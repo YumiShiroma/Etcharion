@@ -51,7 +51,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.41 | **done** — DFM waivers with layer and position matching |
 | 0.0.42 | **done** — pour boundary clearance, holes included; pour-to-pour remains |
 | 0.0.43 | **done for inspection** — `parse`, `native`, `schema` and export aliases |
-| 0.0.44 | next — CLI remainder: `check-nets`, `subtract`, `intersect`, `stencil` |
+| 0.0.44 | **done** — `stencil`, `check-nets`, `subtract`, `intersect` and reference aliases |
+| 0.0.45 | next — 3D view in the shell and panel resizing |
 
 ## Stages
 

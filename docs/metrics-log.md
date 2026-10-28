@@ -625,6 +625,19 @@ OpenAir-Max Gerber directory, release build.
 | `export-fab/odb/ipc2581` | aliases over `export --format` |
 | Tests | 176 |
 
+## 0.0.44 — Remaining CLI commands
+
+OpenAir-Max and the synthetic simple fixture, release build.
+
+| Command | Result |
+|---|---|
+| `stencil` | 1 500 pads on 2 layers, min area 0.88, 15 below aspect |
+| `check-nets` | 247 nets, 3 820 of 4 037 copper objects connected, 217 unconnected, 445 drills |
+| `intersect` | simple board with itself: 7 compounds, 44.052 mm² |
+| `subtract` | simple board with itself: 0 compounds |
+| Aliases | `union`, `extract-netlist`, `compare-netlist` |
+| Tests | 176 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -667,3 +680,4 @@ OpenAir-Max Gerber directory, release build.
 | 0.0.41 | 173 | 18 | 76 | 414 |
 | 0.0.42 | 176 | 18 | 76 | 414 |
 | 0.0.43 | 176 | 18 | 76 | 414 |
+| 0.0.44 | 176 | 18 | 76 | 414 |

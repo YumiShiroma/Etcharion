@@ -62,6 +62,13 @@ fn main() {
         Some("parse") => parse_files(&args[1..]),
         Some("native") => native(&args[1..]),
         Some("schema") => schema(&args[1..]),
+        Some("stencil") => stencil_cli(&args[1..]),
+        Some("check-nets") => check_nets(&args[1..]),
+        Some("subtract") => boolean_between(&args[1..], etcharion_geom::BooleanOp::Subtract),
+        Some("intersect") => boolean_between(&args[1..], etcharion_geom::BooleanOp::Intersect),
+        Some("union") => boolean(&args[1..]),
+        Some("extract-netlist") => netlist(&args[1..]),
+        Some("compare-netlist") => netlist_compare(&args[1..]),
         Some("bom") => bom(&args[1..]),
         Some("positions") => positions(&args[1..]),
         Some("version") => {
@@ -133,6 +140,10 @@ fn usage() {
     println!("  parse <path>                     report parsed primitives per file");
     println!("  native <path>                    scan raw commands and hashes");
     println!("  schema [dfm|info|diff|job]       print a JSON schema");
+    println!("  stencil <path> [--expansion mm] [--thickness mm]  generate paste and report");
+    println!("  check-nets <path> [--json] [--strict]  connectivity health");
+    println!("  subtract <subject> <cutter> [--json]   boolean subtract between boards");
+    println!("  intersect <subject> <cutter> [--json]  boolean intersect between boards");
     println!("  version                          print the build version");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
@@ -931,6 +942,354 @@ fn source_files(path: &std::path::Path) -> Result<Vec<PathBuf>, String> {
         return Err(format!("no Gerber or Excellon files in {}", path.display()));
     }
     Ok(files)
+}
+
+fn stencil_cli(args: &[String]) -> i32 {
+    let mut path: Option<&str> = None;
+    let mut expansion_mm = 0.05_f64;
+    let mut thickness_mm = 0.12_f64;
+    let mut json = false;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--expansion" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--expansion expects millimetres");
+                    return 2;
+                };
+                expansion_mm = value;
+                index += 2;
+            }
+            "--thickness" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--thickness expects millimetres");
+                    return 2;
+                };
+                thickness_mm = value;
+                index += 2;
+            }
+            "--json" => {
+                json = true;
+                index += 1;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(other);
+                index += 1;
+            }
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("stencil needs a file or directory");
+        return 2;
+    };
+    let mut loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    let summary = match etcharion_ops::generate_paste(
+        &mut loaded.board,
+        (expansion_mm * 1e6) as i64,
+        (thickness_mm * 1e6) as i64,
+    ) {
+        Ok(summary) => summary,
+        Err(error) => {
+            eprintln!("stencil: {error}");
+            return 1;
+        }
+    };
+    if json {
+        let value = serde_json::json!({
+            "pads": summary.pads,
+            "layers": summary.layers,
+            "min_area_ratio": summary.min_area_ratio,
+            "below_area": summary.below_area,
+            "below_aspect": summary.below_aspect,
+        });
+        match serde_json::to_string_pretty(&value) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("stencil: {error}");
+                return 1;
+            }
+        }
+    } else {
+        println!(
+            "stencil: {} pads on {} layers, min area {:.2}, {} below area, {} below aspect",
+            summary.pads,
+            summary.layers,
+            summary.min_area_ratio,
+            summary.below_area,
+            summary.below_aspect
+        );
+    }
+    0
+}
+
+fn check_nets(args: &[String]) -> i32 {
+    let mut path: Option<&str> = None;
+    let mut json = false;
+    let mut strict = false;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => json = true,
+            "--strict" => strict = true,
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => path = Some(other),
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("check-nets needs a file or directory");
+        return 2;
+    };
+    let loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    let netlist = etcharion_netlist::extract(&loaded.board);
+    let nets = netlist.net_map();
+    let mut unconnected = Vec::new();
+    let mut copper_objects = 0;
+    for (layer_index, layer) in loaded.board.layers.iter().enumerate() {
+        if layer.kind != etcharion_model::LayerKind::Copper {
+            continue;
+        }
+        for (object_index, _) in layer.objects.iter().enumerate() {
+            copper_objects += 1;
+            if !nets.contains_key(&(layer_index, object_index)) {
+                let point = layer
+                    .objects
+                    .get(object_index)
+                    .and_then(|object| layer.object_points(object).first())
+                    .copied();
+                unconnected.push(serde_json::json!({
+                    "layer": layer.name,
+                    "object": object_index,
+                    "position_mm": point.map(|point| [
+                        point.x.get() as f64 / 1e6,
+                        point.y.get() as f64 / 1e6
+                    ])
+                }));
+            }
+        }
+    }
+    let single = netlist
+        .nets
+        .iter()
+        .filter(|net| net.objects.len() == 1)
+        .count();
+    let drills = loaded
+        .board
+        .layers
+        .iter()
+        .filter(|layer| layer.kind == etcharion_model::LayerKind::Drill)
+        .map(|layer| layer.objects.len())
+        .sum::<usize>();
+
+    if json {
+        let value = serde_json::json!({
+            "nets": netlist.nets.len(),
+            "connected_objects": netlist.connected_objects(),
+            "copper_objects": copper_objects,
+            "unconnected": unconnected.len(),
+            "single_object_nets": single,
+            "drills": drills,
+            "examples": unconnected.iter().take(50).collect::<Vec<_>>(),
+        });
+        match serde_json::to_string_pretty(&value) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("check-nets: {error}");
+                return 1;
+            }
+        }
+    } else {
+        println!(
+            "nets: {}, connected objects: {}/{}, single-object nets: {}",
+            netlist.nets.len(),
+            netlist.connected_objects(),
+            copper_objects,
+            single
+        );
+        println!(
+            "unconnected copper: {}, drills: {}",
+            unconnected.len(),
+            drills
+        );
+        for example in unconnected.iter().take(10) {
+            println!("  {example}");
+        }
+    }
+    if strict && !unconnected.is_empty() {
+        1
+    } else {
+        0
+    }
+}
+
+fn boolean_between(args: &[String], op: etcharion_geom::BooleanOp) -> i32 {
+    let mut paths = Vec::new();
+    let mut json = false;
+    let mut subject_layer: Option<usize> = None;
+    let mut cutter_layer: Option<usize> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--json" => {
+                json = true;
+                index += 1;
+            }
+            "--subject-layer" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--subject-layer expects an index");
+                    return 2;
+                };
+                subject_layer = Some(value);
+                index += 2;
+            }
+            "--cutter-layer" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--cutter-layer expects an index");
+                    return 2;
+                };
+                cutter_layer = Some(value);
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                paths.push(other.to_owned());
+                index += 1;
+            }
+        }
+    }
+    if paths.len() != 2 {
+        eprintln!("expected <subject> <cutter>");
+        return 2;
+    }
+    let subject = match load(std::path::Path::new(&paths[0])) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    let cutter = match load(std::path::Path::new(&paths[1])) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    let pick = |board: &etcharion_model::Board, requested: Option<usize>| {
+        requested
+            .or_else(|| {
+                board
+                    .layers
+                    .iter()
+                    .position(|layer| layer.kind == etcharion_model::LayerKind::Copper)
+            })
+            .or_else(|| board.layers.iter().position(|layer| !layer.is_empty()))
+    };
+    let (Some(subject_index), Some(cutter_index)) = (
+        pick(&subject.board, subject_layer),
+        pick(&cutter.board, cutter_layer),
+    ) else {
+        eprintln!("no copper layer to operate on");
+        return 1;
+    };
+    let Some(subject_layer_ref) = subject.board.layers.get(subject_index) else {
+        eprintln!("no subject layer {subject_index}");
+        return 1;
+    };
+    let Some(cutter_layer_ref) = cutter.board.layers.get(cutter_index) else {
+        eprintln!("no cutter layer {cutter_index}");
+        return 1;
+    };
+    let subject_rings = subject_layer_ref
+        .objects
+        .iter()
+        .flat_map(|object| etcharion_ops::object_rings(subject_layer_ref, object))
+        .collect::<Vec<_>>();
+    let cutter_rings = cutter_layer_ref
+        .objects
+        .iter()
+        .flat_map(|object| etcharion_ops::object_rings(cutter_layer_ref, object))
+        .collect::<Vec<_>>();
+
+    let started = std::time::Instant::now();
+    let compounds = match etcharion_geom::boolean::boolean(&subject_rings, &cutter_rings, op) {
+        Ok(compounds) => compounds,
+        Err(error) => {
+            eprintln!("boolean: {error}");
+            return 1;
+        }
+    };
+    let area: i128 = compounds
+        .iter()
+        .map(|compound| {
+            etcharion_geom::boolean::area(&compound.outer)
+                - compound
+                    .holes
+                    .iter()
+                    .map(|hole| etcharion_geom::boolean::area(hole))
+                    .sum::<i128>()
+        })
+        .sum();
+    let bounds = etcharion_geom::boolean::bounds(&compounds).map(|bounds| {
+        [
+            bounds.min().x.get() as f64 / 1e6,
+            bounds.min().y.get() as f64 / 1e6,
+            bounds.max().x.get() as f64 / 1e6,
+            bounds.max().y.get() as f64 / 1e6,
+        ]
+    });
+
+    if json {
+        let value = serde_json::json!({
+            "operation": format!("{op:?}").to_lowercase(),
+            "subject_rings": subject_rings.len(),
+            "cutter_rings": cutter_rings.len(),
+            "compounds": compounds.len(),
+            "area_mm2": area as f64 / 1e12,
+            "bbox_mm": bounds,
+            "elapsed_ms": started.elapsed().as_secs_f64() * 1_000.0,
+        });
+        match serde_json::to_string_pretty(&value) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("boolean: {error}");
+                return 1;
+            }
+        }
+    } else {
+        println!(
+            "{op:?}: {} subject rings, {} cutter rings -> {} compounds, {:.3} mm2 in {:.0} ms",
+            subject_rings.len(),
+            cutter_rings.len(),
+            compounds.len(),
+            area as f64 / 1e12,
+            started.elapsed().as_secs_f64() * 1_000.0
+        );
+        if let Some([min_x, min_y, max_x, max_y]) = bounds {
+            println!("  bounds: {:.3} × {:.3} mm", max_x - min_x, max_y - min_y);
+        }
+    }
+    0
 }
 
 fn parse_files(args: &[String]) -> i32 {
