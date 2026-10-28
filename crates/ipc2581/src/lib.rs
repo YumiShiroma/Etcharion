@@ -528,6 +528,43 @@ pub fn to_string(board: &Board) -> String {
 
     text.push_str("      <Step name=\"board\">\n");
     text.push_str("        <DictionaryStandard units=\"MILLIMETER\">\n");
+    for component in &board.components {
+        let layer_ref = board
+            .layers
+            .iter()
+            .find(|layer| layer.kind == LayerKind::Copper && layer.side == component.side)
+            .map_or("board", |layer| layer.name.as_str());
+        text.push_str(&format!(
+            "        <Component refDes=\"{}\" part=\"{}\" footprint=\"{}\" layerRef=\"{}\">\n",
+            escape(&component.reference),
+            escape(&component.value),
+            escape(&component.footprint),
+            escape(layer_ref)
+        ));
+        text.push_str(&format!(
+            "          <Location x=\"{}\" y=\"{}\"/>\n",
+            mm(component.position.x.get()),
+            mm(component.position.y.get())
+        ));
+        text.push_str(&format!(
+            "          <Xform rotation=\"{}\"/>\n",
+            component.rotation.get()
+        ));
+        for pin in &component.pins {
+            let net = pin
+                .net
+                .as_ref()
+                .map_or_else(String::new, |net| format!(" net=\"{}\"", escape(net)));
+            text.push_str(&format!(
+                "          <Pin number=\"{}\"{net}><Location x=\"{}\" y=\"{}\"/></Pin>\n",
+                escape(&pin.number),
+                mm(pin.position.x.get()),
+                mm(pin.position.y.get())
+            ));
+        }
+        text.push_str("        </Component>\n");
+    }
+
     for (index, layer) in board.layers.iter().enumerate() {
         for (code, aperture) in &layer.apertures {
             if let Some(body) = primitive_body(&aperture.shape) {
@@ -869,5 +906,53 @@ mod component_tests {
         assert_eq!(component.pins.len(), 2);
         assert_eq!(component.pins[0].net.as_deref(), Some("GND"));
         assert_eq!(component.pins[1].position.x.get(), 3_000_000);
+    }
+
+    #[test]
+    fn components_round_trip_through_the_writer() {
+        use etcharion_model::{Board, Component, ComponentPin};
+
+        let mut layer = Layer::new("top_copper", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(0), Nm::new(0))],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let mut component = Component::new(
+            "R1",
+            "10k",
+            "R0402",
+            LayerSide::Top,
+            Point::new(Nm::new(1_000_000), Nm::new(2_000_000)),
+            Deg::new(90.0),
+        );
+        let mut pin = ComponentPin::new("1", Point::new(Nm::new(1_000_000), Nm::new(1_000_000)));
+        pin.net = Some("GND".to_owned());
+        component.pins.push(pin);
+        board.components.push(component);
+
+        let text = to_string(&board);
+        let parsed = parse(&text).unwrap();
+        assert_eq!(parsed.board.components.len(), 1);
+        let component = &parsed.board.components[0];
+        assert_eq!(component.reference, "R1");
+        assert_eq!(component.value, "10k");
+        assert_eq!(component.footprint, "R0402");
+        assert_eq!(component.rotation.get(), 90.0);
+        assert_eq!(component.pins.len(), 1);
+        assert_eq!(component.pins[0].net.as_deref(), Some("GND"));
     }
 }

@@ -54,7 +54,8 @@ The 4 µm width difference is symbol rounding, not a parsing error.
 `crates/odbpp::write` produces a job directory: `matrix/matrix` plus
 `steps/pcb/layers/<name>/features`. Symbol sizes are written in micrometres,
 matching the convention the reader assumes, so a job written here reads back
-with the same geometry.
+with the same geometry. Components are written to `comp_+_top`/`comp_+_bot` with
+`CMP`, `PRP` and `TOP` records, and their nets to `netlists/cadnet/netlist`.
 
 Round trip on the Arduino Mega board: 19 layers written, read back, poured —
 **86 compounds, 198.394 mm², 79.424 x 49.960 mm**, identical to the Gerber import

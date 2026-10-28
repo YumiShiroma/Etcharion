@@ -685,6 +685,104 @@ pub fn write(board: &etcharion_model::Board, root: &Path) -> Result<(), OdbError
         })?;
     }
 
+    // Components and their net names, when the board has any.
+    if !board.components.is_empty() {
+        let mut nets = BTreeMap::new();
+        for component in &board.components {
+            for pin in &component.pins {
+                if let Some(net) = &pin.net
+                    && !nets.contains_key(net)
+                {
+                    let index = nets.len() + 1;
+                    nets.insert(net.clone(), index);
+                }
+            }
+        }
+        if !nets.is_empty() {
+            let directory = steps.join("netlists").join("cadnet");
+            std::fs::create_dir_all(&directory).map_err(|source| OdbError::Io {
+                path: directory.display().to_string(),
+                source,
+            })?;
+            let mut text = String::from("$0 $NONE$\n");
+            for (name, index) in &nets {
+                let _ = writeln!(text, "${index} {name}");
+            }
+            std::fs::write(directory.join("netlist"), text).map_err(|source| OdbError::Io {
+                path: directory.display().to_string(),
+                source,
+            })?;
+        }
+
+        let mut top = String::from("UNITS=MM\n\n");
+        let mut bottom = String::from("UNITS=MM\n\n");
+        let mut top_id = 0;
+        let mut bottom_id = 0;
+        for component in &board.components {
+            let (text, id) = if component.side == etcharion_model::LayerSide::Bottom {
+                bottom_id += 1;
+                (&mut bottom, bottom_id - 1)
+            } else {
+                top_id += 1;
+                (&mut top, top_id - 1)
+            };
+            let side = if component.side == etcharion_model::LayerSide::Bottom {
+                "M"
+            } else {
+                "N"
+            };
+            let _ = writeln!(
+                text,
+                "CMP {id} {} {} {} {side} {} {} ;0=1",
+                mm_text(component.position.x.get()),
+                mm_text(component.position.y.get()),
+                component.rotation.get(),
+                component.reference,
+                component.footprint.replace(' ', "_")
+            );
+            let _ = writeln!(text, "PRP Value '{}'", component.value.replace('\'', ""));
+            for (key, value) in &component.properties {
+                if key == "Value" {
+                    continue;
+                }
+                let _ = writeln!(text, "PRP {key} '{}'", value.replace('\'', ""));
+            }
+            for (pin_index, pin) in component.pins.iter().enumerate() {
+                let net = pin
+                    .net
+                    .as_ref()
+                    .and_then(|name| nets.get(name))
+                    .copied()
+                    .unwrap_or(0);
+                let _ = writeln!(
+                    text,
+                    "TOP {pin_index} {} {} {} {side} {net} 0 {}",
+                    mm_text(pin.position.x.get()),
+                    mm_text(pin.position.y.get()),
+                    pin.rotation.get(),
+                    pin.number.replace(' ', "_")
+                );
+            }
+        }
+        for (name, text, count) in [
+            ("comp_+_top", &top, top_id),
+            ("comp_+_bot", &bottom, bottom_id),
+        ] {
+            if count == 0 {
+                continue;
+            }
+            let directory = steps.join("layers").join(name);
+            std::fs::create_dir_all(&directory).map_err(|source| OdbError::Io {
+                path: directory.display().to_string(),
+                source,
+            })?;
+            std::fs::write(directory.join("components"), text).map_err(|source| OdbError::Io {
+                path: directory.display().to_string(),
+                source,
+            })?;
+        }
+    }
+
     Ok(())
 }
 
@@ -871,5 +969,60 @@ TOP 1 11.0 -20.0 90.0 N 2 0 2\n";
         assert_eq!(component.pins.len(), 2);
         assert_eq!(component.pins[0].net.as_deref(), Some("GND"));
         assert_eq!(component.pins[1].net, None);
+    }
+
+    #[test]
+    fn components_round_trip_through_the_writer() {
+        use etcharion_model::{Component, ComponentPin, Nm, Point};
+
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(1_000_000), Nm::new(1_000_000))],
+            &[],
+        );
+        let mut board = etcharion_model::Board::new();
+        board.push(layer);
+
+        let mut component = Component::new(
+            "R1",
+            "10k",
+            "R0402",
+            LayerSide::Top,
+            Point::new(Nm::new(5_000_000), Nm::new(6_000_000)),
+            Deg::ZERO,
+        );
+        let mut first = ComponentPin::new("1", Point::new(Nm::new(5_000_000), Nm::new(6_000_000)));
+        first.net = Some("GND".to_owned());
+        let mut second = ComponentPin::new("2", Point::new(Nm::new(6_000_000), Nm::new(6_000_000)));
+        second.net = Some("VCC".to_owned());
+        component.pins.push(first);
+        component.pins.push(second);
+        board.components.push(component);
+
+        let root = std::env::temp_dir().join(format!("etcharion-odb-write-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(&board, &root).unwrap();
+        let parsed = read(&root).unwrap();
+        assert_eq!(parsed.board.components.len(), 1);
+        assert_eq!(parsed.board.components[0].reference, "R1");
+        assert_eq!(parsed.board.components[0].value, "10k");
+        assert_eq!(parsed.board.components[0].pins.len(), 2);
+        assert_eq!(
+            parsed.board.components[0].pins[0].net.as_deref(),
+            Some("GND")
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

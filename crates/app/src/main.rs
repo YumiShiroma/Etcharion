@@ -56,6 +56,7 @@ fn main() {
         Some("batch") => batch(&args[1..]),
         Some("testpoints") => testpoints(&args[1..]),
         Some("export-3d") => export_3d(&args[1..]),
+        Some("bom") => bom(&args[1..]),
         Some("version") => {
             println!("etcharion {}", env!("CARGO_PKG_VERSION"));
             0
@@ -118,6 +119,7 @@ fn usage() {
     println!("  batch <root> --recipe <file>     run one recipe on every board directory");
     println!("  testpoints <path> [--min mm] [--csv file] [--json]  list probe candidates");
     println!("  export-3d <path> -o <file> [--format obj|stl]  extrude the board solid");
+    println!("  bom <path> [-o file.csv]         list the bill of materials");
     println!("  version                          print the build version");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
@@ -552,6 +554,125 @@ fn film(args: &[String]) -> i32 {
     if summary.regions_not_grown > 0 {
         println!("{} regions scaled but not grown", summary.regions_not_grown);
     }
+    0
+}
+
+fn reference_key(reference: &str) -> (String, u64, String) {
+    let split = reference
+        .find(|c: char| c.is_ascii_digit())
+        .unwrap_or(reference.len());
+    let (prefix, rest) = reference.split_at(split);
+    let digits = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
+    (
+        prefix.to_ascii_lowercase(),
+        rest[..digits].parse().unwrap_or(0),
+        rest[digits..].to_ascii_lowercase(),
+    )
+}
+
+fn csv_field(value: &str) -> String {
+    if value.contains(',') || value.contains('"') || value.contains('\n') {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_owned()
+    }
+}
+
+fn bom(args: &[String]) -> i32 {
+    let mut path: Option<&str> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a path");
+                    return 2;
+                };
+                output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(other);
+                index += 1;
+            }
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("bom needs a file or directory");
+        return 2;
+    };
+    let loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    let mut components = loaded.board.components.clone();
+    components.sort_by(|left, right| {
+        reference_key(&left.reference).cmp(&reference_key(&right.reference))
+    });
+
+    let mut csv = String::from("Reference,Value,Footprint,Side,LCSC,MPN,Pins,Connected\n");
+    for component in &components {
+        let lcsc = component
+            .properties
+            .get("LCSC_Part")
+            .map_or("", String::as_str);
+        let mpn = component.properties.get("MPN").map_or("", String::as_str);
+        csv.push_str(&format!(
+            "{},{},{},{:?},{},{},{},{}\n",
+            csv_field(&component.reference),
+            csv_field(&component.value),
+            csv_field(&component.footprint),
+            component.side,
+            csv_field(lcsc),
+            csv_field(mpn),
+            component.pins.len(),
+            component.connected_pins()
+        ));
+    }
+
+    if let Some(path) = output {
+        if let Err(error) = std::fs::write(&path, &csv) {
+            eprintln!("bom: cannot write {}: {error}", path.display());
+            return 1;
+        }
+        println!(
+            "wrote {} components to {}",
+            components.len(),
+            path.display()
+        );
+        return 0;
+    }
+
+    println!(
+        "{:<10} {:<18} {:<30} {:<7} {:>5} {:>5}  LCSC",
+        "REF", "VALUE", "FOOTPRINT", "SIDE", "PINS", "NETS"
+    );
+    for component in &components {
+        println!(
+            "{:<10} {:<18} {:<30} {:<7} {:>5} {:>5}  {}",
+            component.reference,
+            component.value,
+            component.footprint,
+            format!("{:?}", component.side),
+            component.pins.len(),
+            component.connected_pins(),
+            component
+                .properties
+                .get("LCSC_Part")
+                .map_or("—", String::as_str)
+        );
+    }
+    println!("{} components", components.len());
     0
 }
 
@@ -2622,6 +2743,13 @@ fn load(path: &Path) -> Result<Loaded, String> {
 
     let mut files = Vec::new();
     if path.is_dir() {
+        if let Ok(entries) = std::fs::read_dir(path) {
+            for entry in entries.flatten() {
+                if entry.path().is_file() && etcharion_ipc2581::is_ipc2581(&entry.path()) {
+                    return load_ipc2581(&entry.path());
+                }
+            }
+        }
         let entries = std::fs::read_dir(path)
             .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
         for entry in entries {

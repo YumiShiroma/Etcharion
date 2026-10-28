@@ -562,6 +562,17 @@ OpenAir-Max, release build.
 | Formats | OBJ, STL | ASCII |
 | Tests | 165 |
 
+## 0.0.39 — Component round-trip and BOM
+
+OpenAir-Max ODB++ job, release build.
+
+| Path | Result |
+|---|---:|
+| ODB++ export → `parts` | 204 components, 655 pins |
+| IPC-2581 export → `parts` | 204 components, 655 pins |
+| BOM | 204 rows, LCSC column populated |
+| Tests | 167 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -599,3 +610,4 @@ OpenAir-Max, release build.
 | 0.0.36 | 160 | 18 | 76 | 414 |
 | 0.0.37 | 162 | 18 | 76 | 414 |
 | 0.0.38 | 165 | 18 | 76 | 414 |
+| 0.0.39 | 167 | 18 | 76 | 414 |
