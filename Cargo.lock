@@ -1299,6 +1299,7 @@ dependencies = [
 name = "etcharion-project"
 version = "0.0.1"
 dependencies = [
+ "earcutr",
  "etcharion-columnar",
  "etcharion-dfm",
  "etcharion-diff",

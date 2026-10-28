@@ -551,6 +551,17 @@ OpenAir-Max ODB++ job, release build.
 | CSV | `x_mm,y_mm,diameter_mm,layer,net` |
 | Tests | 162 |
 
+## 0.0.38 — 3D export
+
+OpenAir-Max, release build.
+
+| Source | Mesh | Result |
+|---|---:|---|
+| ODB++ (no outline) | 8 vertices, 12 triangles | bounded-box fallback |
+| Gerber directory (Edge_Cuts) | 1 446 vertices, 2 888 triangles | outline strokes unioned before extrusion |
+| Formats | OBJ, STL | ASCII |
+| Tests | 165 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -587,3 +598,4 @@ OpenAir-Max ODB++ job, release build.
 | 0.0.35 | 156 | 18 | 76 | 414 |
 | 0.0.36 | 160 | 18 | 76 | 414 |
 | 0.0.37 | 162 | 18 | 76 | 414 |
+| 0.0.38 | 165 | 18 | 76 | 414 |

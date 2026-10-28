@@ -13,6 +13,7 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod export3d;
 pub mod job;
 
 pub use job::{JobError, JobReport, Recipe, Step, StepResult, read_recipe, run as run_recipe};

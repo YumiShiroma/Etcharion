@@ -55,6 +55,7 @@ fn main() {
         Some("accept") => accept(&args[1..]),
         Some("batch") => batch(&args[1..]),
         Some("testpoints") => testpoints(&args[1..]),
+        Some("export-3d") => export_3d(&args[1..]),
         Some("version") => {
             println!("etcharion {}", env!("CARGO_PKG_VERSION"));
             0
@@ -116,6 +117,7 @@ fn usage() {
     println!("  accept <path> [--profile <id>]   release gate over DFM findings");
     println!("  batch <root> --recipe <file>     run one recipe on every board directory");
     println!("  testpoints <path> [--min mm] [--csv file] [--json]  list probe candidates");
+    println!("  export-3d <path> -o <file> [--format obj|stl]  extrude the board solid");
     println!("  version                          print the build version");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
@@ -675,6 +677,74 @@ fn testpoints(args: &[String]) -> i32 {
         println!("  ... {} more", points.len() - 20);
     }
     0
+}
+
+fn export_3d(args: &[String]) -> i32 {
+    let mut path: Option<&str> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut format: Option<String> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a path");
+                    return 2;
+                };
+                output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            "--format" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--format needs a value");
+                    return 2;
+                };
+                format = Some(value.clone());
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(other);
+                index += 1;
+            }
+        }
+    }
+    let (Some(path), Some(output)) = (path, output) else {
+        eprintln!("export-3d needs a board and -o <file>");
+        return 2;
+    };
+    let format = format.unwrap_or_else(|| {
+        output
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or("obj")
+            .to_ascii_lowercase()
+    });
+    let loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    match etcharion_project::export3d::write(&output, &format, &loaded.board) {
+        Ok(mesh) => {
+            println!(
+                "wrote {} vertices, {} triangles to {}",
+                mesh.vertices.len(),
+                mesh.triangles.len(),
+                output.display()
+            );
+            0
+        }
+        Err(error) => {
+            eprintln!("export-3d: {error}");
+            1
+        }
+    }
 }
 
 fn info(args: &[String]) -> i32 {
