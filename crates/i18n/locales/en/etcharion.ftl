@@ -130,6 +130,14 @@ mode-aperture-desc = the aperture library and applying it
 mode-component-desc = footprints and placement
 mode-stencil-desc = paste derived from copper with release metrics
 
+action-workspaces = Workspaces
+panel-workspace-name = Name
+action-save-workspace = Save current
+action-apply-workspace = Apply
+action-delete-workspace = Delete
+workspace-empty = No saved workspaces
+status-workspace-saved = Workspace saved
+
 panel-layers = Layers
 
 about-title = About Etcharion

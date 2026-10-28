@@ -17,8 +17,11 @@ use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor
 use etcharion_i18n::Localizer;
 use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point, StackupLayer};
 mod layout;
+mod workspace;
 
 pub use layout::{Density, Layout, Mode, ToolbarWidth};
+
+use workspace::WorkspaceBook;
 
 use etcharion_ops::History;
 use etcharion_render::{
@@ -110,10 +113,12 @@ enum PaletteAction {
     Left,
     /// Collapse or reopen the right stack.
     Right,
+    /// Open the workspace manager.
+    Workspaces,
 }
 
 /// Interface palette.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Theme {
     /// Dark grey, the default.
     Dark,
@@ -304,6 +309,9 @@ struct Shell {
     palette_focus: bool,
     palette_query: String,
     palette_selection: usize,
+    show_workspaces: bool,
+    workspace_name: String,
+    workspaces: WorkspaceBook,
     frames: u64,
     frame_times: Vec<Duration>,
     exit_after: Option<u32>,
@@ -440,6 +448,9 @@ impl Shell {
             palette_focus: false,
             palette_query: String::new(),
             palette_selection: 0,
+            show_workspaces: false,
+            workspace_name: String::new(),
+            workspaces: WorkspaceBook::load(),
             frames: 0,
             frame_times: Vec::new(),
             exit_after: options.exit_after,
@@ -1067,6 +1078,11 @@ impl Shell {
                 "]",
                 PaletteAction::Right,
             ),
+            (
+                self.localizer.tr("action-workspaces"),
+                "",
+                PaletteAction::Workspaces,
+            ),
         ]);
         entries
     }
@@ -1088,6 +1104,7 @@ impl Shell {
             PaletteAction::Help => self.show_help = true,
             PaletteAction::Left => self.layout.left.collapsed = !self.layout.left.collapsed,
             PaletteAction::Right => self.layout.right.collapsed = !self.layout.right.collapsed,
+            PaletteAction::Workspaces => self.show_workspaces = true,
         }
     }
 
@@ -1260,6 +1277,92 @@ impl Shell {
                 }
             });
         self.show_help = open;
+    }
+
+    /// Saves, applies and deletes named workspaces.
+    fn workspaces_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_workspaces;
+        egui::Window::new(self.localizer.tr("action-workspaces"))
+            .open(&mut open)
+            .default_size([440.0, 360.0])
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(self.localizer.tr("panel-workspace-name"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.workspace_name).desired_width(180.0),
+                    );
+                    if ui
+                        .button(self.localizer.tr("action-save-workspace"))
+                        .clicked()
+                    {
+                        let name = if self.workspace_name.trim().is_empty() {
+                            format!(
+                                "{} {}",
+                                self.localizer.tr("action-workspaces"),
+                                self.workspaces.workspaces.len() + 1
+                            )
+                        } else {
+                            self.workspace_name.trim().to_owned()
+                        };
+                        self.workspaces
+                            .put(&name, self.layout.clone(), self.mode, self.theme);
+                        self.workspace_name = name.clone();
+                        self.saved = Some(format!(
+                            "{}: {name}",
+                            self.localizer.tr("status-workspace-saved")
+                        ));
+                    }
+                });
+                ui.separator();
+
+                if self.workspaces.workspaces.is_empty() {
+                    ui.weak(self.localizer.tr("workspace-empty"));
+                    return;
+                }
+
+                let mut apply = None;
+                let mut remove = None;
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    for workspace in &self.workspaces.workspaces {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(&workspace.name).strong());
+                            ui.weak(format!("{:?} · {:?}", workspace.mode, workspace.theme));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui
+                                        .small_button(self.localizer.tr("action-delete-workspace"))
+                                        .clicked()
+                                    {
+                                        remove = Some(workspace.name.clone());
+                                    }
+                                    if ui
+                                        .small_button(self.localizer.tr("action-apply-workspace"))
+                                        .clicked()
+                                    {
+                                        apply = Some(workspace.clone());
+                                    }
+                                },
+                            );
+                        });
+                    }
+                });
+
+                if let Some(name) = remove {
+                    self.workspaces.remove(&name);
+                }
+                if let Some(workspace) = apply {
+                    self.layout = workspace.layout;
+                    self.mode = workspace.mode;
+                    self.theme = workspace.theme;
+                    self.saved = Some(format!(
+                        "{}: {}",
+                        self.localizer.tr("action-apply-workspace"),
+                        workspace.name
+                    ));
+                }
+            });
+        self.show_workspaces = open;
     }
 
     fn dfm_window(&mut self, ctx: &egui::Context) {
@@ -2123,6 +2226,7 @@ impl eframe::App for Shell {
         if ui.ctx().input(|input| input.key_pressed(egui::Key::Escape)) {
             self.palette_open = false;
             self.show_help = false;
+            self.show_workspaces = false;
         }
 
         let typing = ui.ctx().egui_wants_keyboard_input();
@@ -2409,6 +2513,10 @@ impl eframe::App for Shell {
                                     self.layout = Layout::default();
                                     self.theme = theme;
                                 }
+                                ui.separator();
+                                if ui.button(self.localizer.tr("action-workspaces")).clicked() {
+                                    self.show_workspaces = true;
+                                }
                             });
                             ui.menu_button(self.localizer.tr("menu-help"), |ui| {
                                 if ui.button(self.localizer.tr("action-about")).clicked() {
@@ -2557,6 +2665,10 @@ impl eframe::App for Shell {
 
         if self.show_help {
             self.help_window(ui.ctx());
+        }
+
+        if self.show_workspaces {
+            self.workspaces_window(ui.ctx());
         }
 
         if self.show_stackup {

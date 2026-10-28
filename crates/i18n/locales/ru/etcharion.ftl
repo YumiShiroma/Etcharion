@@ -130,6 +130,14 @@ mode-aperture-desc = библиотека апертур и её примене�
 mode-component-desc = футпринты и размещение
 mode-stencil-desc = паста из меди с метриками выхода
 
+action-workspaces = Рабочие пространства
+panel-workspace-name = Имя
+action-save-workspace = Сохранить текущее
+action-apply-workspace = Применить
+action-delete-workspace = Удалить
+workspace-empty = Нет сохранённых пространств
+status-workspace-saved = Пространство сохранено
+
 panel-layers = Слои
 
 about-title = О программе

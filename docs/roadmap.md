@@ -28,7 +28,9 @@ declared by the maintainer, not by the roadmap.
 | 0.0.18 | **done for the generator** — Stencil mode derives paste from copper and reports release metrics; recipes and home plates remain |
 | 0.0.19 | **done** — film compensation grows copper and scales the film about the origin; per-layer datum and region growth remain |
 | 0.0.20 | **done** — stackup editor with live validation and preview; per-row layer links and materials |
-| 0.0.21 | in progress — command palette, help and the missing view shortcuts; named workspaces follow |
+| 0.0.21 | **done** — command palette, help window and the view shortcuts that were documented but missing |
+| 0.0.22 | **done** — named workspaces store layout, mode and theme next to the layout file |
+| 0.0.23 | in progress — stencil recipes and the aperture and footprint authoring dialogs |
 
 ## Stages
 

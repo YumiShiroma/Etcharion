@@ -361,6 +361,15 @@ Arduino Mega, four-step recipe, debug build.
 | Context guard | board shortcuts are suppressed while a text field has focus |
 | Tests | 134 |
 
+## 0.0.22 — Named workspaces
+
+| Metric | Result |
+|---|---:|
+| Stored fields | name, layout, mode, theme |
+| Storage | `$XDG_CONFIG_HOME/etcharion/workspaces.json`, rewritten on save and delete |
+| Operations | save current, apply, delete; saving an existing name replaces it in place |
+| Tests | 136 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -381,3 +390,4 @@ Arduino Mega, four-step recipe, debug build.
 | 0.0.19 | 134 | 18 | 75 | 152 |
 | 0.0.20 | 134 | 18 | 75 | 180 |
 | 0.0.21 | 134 | 18 | 75 | 242 |
+| 0.0.22 | 136 | 18 | 75 | 256 |
