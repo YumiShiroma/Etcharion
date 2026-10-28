@@ -713,6 +713,17 @@ OpenAir-Max Gerber directory, release build.
 | Object snap | nearest vertex ranked by distance, pad beats a trace with a smaller box |
 | Tests | 184 |
 
+## 0.0.51 — Snap target priority
+
+OpenAir-Max Gerber directory, release build.
+
+| Fix | Result |
+|---|---|
+| Pick priority | a flash on a trace wins; smaller boxes only break ties within a kind |
+| Object snap | follows the picked object, then its nearest vertex |
+| Refit | first frame and every window resize; 100% after fullscreen |
+| Tests | 185 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -762,3 +773,4 @@ OpenAir-Max Gerber directory, release build.
 | 0.0.48 | 182 | 18 | 76 | 420 |
 | 0.0.49 | 183 | 18 | 76 | 420 |
 | 0.0.50 | 184 | 18 | 76 | 420 |
+| 0.0.51 | 185 | 18 | 76 | 420 |

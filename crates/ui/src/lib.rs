@@ -959,11 +959,26 @@ impl Shell {
                 Nm::new((world[1] * 1e6) as i64),
             );
             let tolerance_nm = (tolerance_mm * 1e6) as i64;
-            if let Some((_, vertex)) =
+            if let Some(hit) =
                 self.index
-                    .nearest_vertex(&self.board, point, tolerance_nm, &self.visible_flags())
+                    .pick(&self.board, point, tolerance_nm, &self.visible_flags())
+                && let Some(layer) = self.board.layers.get(hit.layer)
+                && let Some(object) = layer.objects.get(hit.object)
             {
-                return [vertex.x.get() as f32 / 1e6, vertex.y.get() as f32 / 1e6];
+                let mut nearest: Option<(i128, Point)> = None;
+                for vertex in layer.object_points(object) {
+                    let dx = i128::from(vertex.x.get()) - i128::from(point.x.get());
+                    let dy = i128::from(vertex.y.get()) - i128::from(point.y.get());
+                    let distance = dx * dx + dy * dy;
+                    if distance <= i128::from(tolerance_nm) * i128::from(tolerance_nm)
+                        && nearest.as_ref().is_none_or(|(old, _)| distance < *old)
+                    {
+                        nearest = Some((distance, *vertex));
+                    }
+                }
+                if let Some((_, vertex)) = nearest {
+                    return [vertex.x.get() as f32 / 1e6, vertex.y.get() as f32 / 1e6];
+                }
             }
         }
         if self.snap_grid && self.snap_step_mm > 0.0 {

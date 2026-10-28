@@ -60,9 +60,9 @@ the final window.
 ## Snapping and the grid
 
 Snapping is set in the status panel with two independent checkboxes. Grid rounds
-to the step; Object snaps to the nearest vertex within ten points, ranked by
-distance rather than object area, so a pad beats a trace that happens to have a
-small bounding box; Object wins over Grid.
+to the step; Object first picks the object under the cursor with pads preferred over traces,
+then snaps to that object's nearest vertex within ten points; Object wins over
+Grid.
 The snapped point carries crosshair guides. The scene grid has a fixed 1 mm
 pitch in world coordinates, so zooming reveals more or fewer lines rather than
 changing the pitch.

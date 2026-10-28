@@ -166,7 +166,7 @@ impl PickIndex {
 
         let envelope = AABB::from_corners([x - pad, y - pad], [x + pad, y + pad]);
 
-        let mut best: Option<(f64, Hit)> = None;
+        let mut best: Option<(u8, f64, Hit)> = None;
         for entry in self.tree.locate_in_envelope_intersecting(envelope) {
             if !visible.get(entry.layer as usize).copied().unwrap_or(true) {
                 continue;
@@ -180,9 +180,19 @@ impl PickIndex {
             if !hits(layer, object, point, tolerance) {
                 continue;
             }
-            let better = best.is_none_or(|(area, _)| entry.area < area);
+            // A pad on top of a trace is the more useful hit even when the trace
+            // has the smaller bounding box.
+            let rank = match object.kind {
+                ObjectKind::Flash => 0,
+                ObjectKind::Region => 1,
+                ObjectKind::Trace | ObjectKind::Arc => 2,
+            };
+            let better = best.as_ref().is_none_or(|(old_rank, area, _)| {
+                rank < *old_rank || (rank == *old_rank && entry.area < *area)
+            });
             if better {
                 best = Some((
+                    rank,
                     entry.area,
                     Hit {
                         layer: entry.layer as usize,
@@ -192,7 +202,7 @@ impl PickIndex {
             }
         }
 
-        best.map(|(_, hit)| hit)
+        best.map(|(_, _, hit)| hit)
     }
 
     /// Nearest object vertex within `tolerance`, for cursor snapping.
@@ -580,5 +590,38 @@ mod tests {
             ObjectKind::Flash
         );
         assert_eq!(vertex, point(1_000_000, 1_000_000));
+    }
+
+    #[test]
+    fn a_pad_on_a_trace_is_picked_first() {
+        use etcharion_model::{Aperture, ObjectKind};
+
+        let board = board_with(|layer| {
+            layer.apertures.insert(
+                10,
+                Aperture {
+                    code: 10,
+                    shape: ApertureShape::Circle {
+                        diameter: Nm::new(2_000_000),
+                    },
+                },
+            );
+            layer.add_object(
+                ObjectKind::Trace,
+                0,
+                Nm::new(100_000),
+                &[point(-2_000_000, 0), point(2_000_000, 0)],
+                &[],
+            );
+            layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(0, 0)], &[]);
+        });
+        let index = PickIndex::build(&board);
+        let hit = index
+            .pick(&board, point(0, 0), 100_000, &[true])
+            .expect("hit");
+        assert_eq!(
+            board.layers[hit.layer].objects[hit.object].kind,
+            ObjectKind::Flash
+        );
     }
 }

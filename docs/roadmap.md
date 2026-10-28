@@ -58,7 +58,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.48 | **done for components** — project archives carry components and pins; layer edits remain |
 | 0.0.49 | **done** — panels scroll inside their rectangles, fixed grid pitch, snap crosshair |
 | 0.0.50 | **done** — fit on resize, correct zoom scale and nearest-vertex snapping |
-| 0.0.51 | next — layer-edit persistence and the library manager |
+| 0.0.51 | **done** — pad-over-trace picking, object snap follows the picked object, refit on resize |
+| 0.0.52 | next — layer-edit persistence and the library manager |
 
 ## Stages
 
