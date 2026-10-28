@@ -66,6 +66,7 @@ panel-gap = Зазор
 panel-rail = Рельс
 panel-fiducial = Фидуциал
 panel-vscore = V-скор
+panel-dcode = D-код
 action-build-panel = Собрать панель
 panel-instances = Экземпляры
 

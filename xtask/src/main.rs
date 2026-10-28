@@ -5,6 +5,8 @@
 //! `parity` compares the committed corpus against the Rust writers; `bench` is
 //! still a placeholder.
 
+mod hooks;
+mod literals;
 mod style;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -88,6 +90,7 @@ fn main() -> ExitCode {
             _ => style::check_style(false),
         },
         "check" => check_all(),
+        "install-hooks" => hooks::install_hooks(),
         "i18n-check" => i18n_check(),
         "parity" => parity(flag.as_deref() == Some("--regen")),
         "bench" => Err("xtask: `bench` is not wired up yet".to_owned()),
@@ -162,6 +165,7 @@ fn print_help() {
     println!("  check-style   enforce function, file and nesting limits");
     println!("  check-style --update  rewrite the ratchet baseline");
     println!("  check-style --report  print the longest functions");
+    println!("  install-hooks install the pre-commit and DCO message hooks");
     println!("  i18n-check    verify every locale has the same message keys");
     println!("  parity        compare the parity corpus against the Rust writers");
     println!("  parity --regen  regenerate the corpus with the Python oracle");
@@ -460,6 +464,11 @@ fn workspace_metadata() -> Result<serde_json::Value, String> {
 }
 
 fn i18n_check() -> Result<(), String> {
+    literals::check_literals()?;
+    i18n_keys()
+}
+
+fn i18n_keys() -> Result<(), String> {
     let locales_dir = workspace_root().join("crates/i18n/locales");
     let mut locales: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 

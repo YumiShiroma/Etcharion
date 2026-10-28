@@ -12,6 +12,22 @@ that context is deleted, not quoted.
 - A regression beyond the recorded budget fails CI; a regression inside the
   budget is a note, not a blocker.
 
+## Budgets
+
+| Check | Budget | Measured by | Current |
+|---|---:|---|---:|
+| Frame, 1280×720, OpenAir-Max | 16.7 ms median | `view --frames 300` | 16.8 ms (debug) |
+| Load, 30 Gerber layers, 35 144 objects | 2 s | `view` startup log | not recorded |
+| DFM, OpenAir-Max, 30 layers | 1 s | `dfm` | not recorded |
+
+A budget is a number with a date, not a feeling. Raising one is a commit with a
+written reason; a regression inside the budget is a note in
+`docs/metrics-log.md`, not a blocker. Anything above the budget fails review.
+
+`not recorded` means exactly that: no number has been taken yet. A debug figure
+is an upper bound and is labelled as such; it does not become a release claim by
+being copied into the table.
+
 ## Development machine
 
 | Field | Value |

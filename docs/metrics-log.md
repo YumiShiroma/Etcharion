@@ -871,6 +871,20 @@ The baseline is the current debt, not a target: 5 files over 1 000 lines
 489, `ui` 400, `stackup_window` 276, `table_panel` 246, `edit` 229, `extract`
 229, `status_panel` 229). None may grow; every fix must lower its entry.
 
+## 0.0.64 — Instruction audit
+
+| Metric | Value |
+|---|---:|
+| Literal UI strings found | 2 |
+| Translation keys | 426 → 428 |
+| Gates | `check-style`, `i18n-check` (keys + literals), hooks |
+| Tests | 205 → 209 (literal scanner) |
+
+The audit found two violations of a rule that existed as prose only:
+`ui.label("V-score")` and `ui.label("D-code")`. `i18n-check` now scans the
+render calls for literal words, and the pre-commit hook runs the whole gate set
+so the next one fails on the commit instead of in a review.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -933,3 +947,4 @@ The baseline is the current debt, not a target: 5 files over 1 000 lines
 | 0.0.61 | 189 | 16 | 39 | 426 |
 | 0.0.62 | 205 | 16 | 39 | 426 |
 | 0.0.63 | 205 | 16 | 39 | 426 |
+| 0.0.64 | 209 | 16 | 39 | 428 |

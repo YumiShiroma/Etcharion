@@ -704,7 +704,7 @@ impl Shell {
                     ui.label(format!("{}", summary.instances));
                     ui.label(self.localizer.tr("panel-fiducial"));
                     ui.label(format!("{}", summary.fiducials));
-                    ui.label("V-score");
+                    ui.label(self.localizer.tr("panel-vscore"));
                     ui.label(format!("{}", summary.seams));
                     ui.label(self.localizer.tr("panel-size"));
                     ui.label(format!(
@@ -801,7 +801,7 @@ impl Shell {
                 .show(ui, |ui| {
                     ui.label(self.localizer.tr("panel-layer"));
                     ui.label(&layer.name);
-                    ui.label("D-code");
+                    ui.label(self.localizer.tr("panel-dcode"));
                     ui.label(format!("{}", object.aperture));
                     ui.label(self.localizer.tr("panel-kind"));
                     ui.label(format!("{:?}", object.kind));

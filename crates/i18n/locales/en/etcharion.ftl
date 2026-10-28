@@ -66,6 +66,7 @@ panel-gap = Gap
 panel-rail = Rail
 panel-fiducial = Fiducial
 panel-vscore = V-score
+panel-dcode = D-code
 action-build-panel = Build panel
 panel-instances = Instances
 
