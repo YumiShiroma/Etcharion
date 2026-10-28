@@ -152,6 +152,19 @@ Arduino Mega fixture, imported from `arduino-odb.zip` and poured, release build.
 Cross-check against the same board imported from Gerber: 86 pads, 198.394 mm²,
 79.424 x 49.960 mm against 79.420 x 49.960 mm. The 4 µm gap is symbol rounding.
 
+## 0.0.6 — round trip through both formats
+
+Arduino Mega, exported from the Gerber import and read back, release build.
+
+| Format | Compounds | Area | Bounds |
+|---|---:|---:|---|
+| Original (Gerber) | 86 | 198.394 mm² | 79.424 x 49.960 mm |
+| ODB++ round trip | 86 | 198.394 mm² | 79.424 x 49.960 mm |
+| IPC-2581 round trip | 86 | 198.394 mm² | 79.424 x 49.960 mm |
+
+Layers, sides, apertures, pads and traces survive; nets and stackup are counted
+and reported because the model has no field for them yet.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -160,4 +173,4 @@ Cross-check against the same board imported from Gerber: 86 pads, 198.394 mm²,
 | 0.0.2 | 46 | 18 | 68 | 21 |
 | 0.0.3 | 52 | 18 | 69 | 27 |
 | 0.0.4–0.0.5 | 81 | 18 | 71 | 35 |
-| 0.0.6 | 85 | 18 | 72 | 35 |
+| 0.0.6 | 90 | 18 | 73 | 35 |

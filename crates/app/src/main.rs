@@ -78,6 +78,7 @@ fn usage() {
     println!("  pick <path> [options]  build the pick index and hit one point");
     println!("  edit <path> [options]            hit an object, edit it, save a project");
     println!("  export <path> -o <dir>           write every layer as Gerber or Excellon");
+    println!("    --format gerber|odb|ipc2581     choose the output format");
     println!("  boolean <path> [options]         union a layer's rings and report the result");
     println!("  pour <path> --layer N -o <file>  pour a layer into regions and write it");
     println!("  project write <path> -o <file>   save a .etcharion archive");
@@ -399,6 +400,7 @@ fn pour(args: &[String]) -> i32 {
 fn export(args: &[String]) -> i32 {
     let mut path: Option<PathBuf> = None;
     let mut output: Option<PathBuf> = None;
+    let mut format = String::from("gerber");
     let mut index = 0;
 
     while index < args.len() {
@@ -409,6 +411,14 @@ fn export(args: &[String]) -> i32 {
                     return 2;
                 };
                 output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            "--format" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--format needs a value");
+                    return 2;
+                };
+                format = value.clone();
                 index += 2;
             }
             other => {
@@ -434,6 +444,35 @@ fn export(args: &[String]) -> i32 {
     if let Err(error) = std::fs::create_dir_all(&output) {
         eprintln!("export: cannot create {}: {error}", output.display());
         return 1;
+    }
+
+    match format.as_str() {
+        "odb" | "odbpp" => {
+            return match etcharion_odbpp::write(&loaded.board, &output) {
+                Ok(()) => {
+                    println!("wrote an ODB++ job to {}", output.display());
+                    0
+                }
+                Err(error) => {
+                    eprintln!("export: {error}");
+                    1
+                }
+            };
+        }
+        "ipc2581" | "ipc" => {
+            let target = output.join("board.xml");
+            return match etcharion_ipc2581::write(&loaded.board, &target) {
+                Ok(()) => {
+                    println!("wrote {}", target.display());
+                    0
+                }
+                Err(error) => {
+                    eprintln!("export: {error}");
+                    1
+                }
+            };
+        }
+        _ => {}
     }
 
     let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
@@ -1131,9 +1170,44 @@ fn load_odb(path: &Path) -> Result<Loaded, String> {
     })
 }
 
+fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
+    let parsed = etcharion_ipc2581::read(path).map_err(|error| format!("IPC-2581: {error}"))?;
+    for layer in &parsed.board.layers {
+        println!(
+            "  {:<48} {:>9} objects  {:?} {:?}",
+            layer.name,
+            layer.len(),
+            layer.kind,
+            layer.side
+        );
+    }
+    Ok(Loaded {
+        board_name: path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or("document")
+            .to_owned(),
+        summary: format!(
+            "\n{} layers, {} objects ({} pads, {} traces, {} regions, {} stackup entries, {} skipped)",
+            parsed.stats.layers,
+            parsed.board.object_count(),
+            parsed.stats.pads,
+            parsed.stats.traces,
+            parsed.stats.regions,
+            parsed.stats.stackup_entries,
+            parsed.stats.skipped
+        ),
+        board: parsed.board,
+        sources: Vec::new(),
+    })
+}
+
 fn load(path: &Path) -> Result<Loaded, String> {
     if etcharion_odbpp::is_job(path) {
         return load_odb(path);
+    }
+    if etcharion_ipc2581::is_ipc2581(path) {
+        return load_ipc2581(path);
     }
 
     let mut files = Vec::new();

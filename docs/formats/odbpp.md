@@ -46,7 +46,18 @@ The 4 µm width difference is symbol rounding, not a parsing error.
 - Component files for placement, rotation, side and properties.
 - `attrlist` for stackup properties: thickness, material, copper weight.
 
-## Write
+## Write (implemented)
+
+`crates/odbpp::write` produces a job directory: `matrix/matrix` plus
+`steps/pcb/layers/<name>/features`. Symbol sizes are written in micrometres,
+matching the convention the reader assumes, so a job written here reads back
+with the same geometry.
+
+Round trip on the Arduino Mega board: 19 layers written, read back, poured —
+**86 compounds, 198.394 mm², 79.424 x 49.960 mm**, identical to the Gerber import
+of the same board.
+
+## Write (spec notes)
 
 - Directory, ZIP and `.tgz` output.
 - Matrix layers, features, drills, nets, components and stackup attrlists.

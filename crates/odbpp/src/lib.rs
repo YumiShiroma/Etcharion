@@ -456,6 +456,150 @@ fn split_pair(text: &str) -> Option<(Nm, Nm)> {
     ))
 }
 
+/// Writes a board as an ODB++ job directory.
+///
+/// The layout is the one the reader expects: `matrix/matrix` plus
+/// `steps/pcb/layers/<name>/features`. Symbol sizes are written in micrometres,
+/// matching the KiCad convention the reader assumes.
+///
+/// # Errors
+///
+/// Returns [`OdbError::Io`] when the directory cannot be created or written.
+pub fn write(board: &etcharion_model::Board, root: &Path) -> Result<(), OdbError> {
+    use std::fmt::Write as _;
+
+    let steps = root.join("steps").join("pcb");
+    std::fs::create_dir_all(root.join("matrix")).map_err(|source| OdbError::Io {
+        path: root.display().to_string(),
+        source,
+    })?;
+    std::fs::create_dir_all(steps.join("layers")).map_err(|source| OdbError::Io {
+        path: root.display().to_string(),
+        source,
+    })?;
+
+    let mut matrix = String::from("STEP {\n    COL=1\n    NAME=PCB\n}\n\n");
+    for (row, layer) in board.layers.iter().enumerate() {
+        let _ = write!(
+            matrix,
+            "LAYER {{\n    ROW={}\n    CONTEXT=BOARD\n    TYPE={}\n    NAME={}\n    POLARITY={}\n}}\n\n",
+            row + 1,
+            odb_type(layer.kind),
+            layer.name,
+            match layer.polarity {
+                etcharion_model::Polarity::Negative => "NEGATIVE",
+                etcharion_model::Polarity::Positive => "POSITIVE",
+            }
+        );
+    }
+    std::fs::write(root.join("matrix").join("matrix"), matrix).map_err(|source| OdbError::Io {
+        path: root.display().to_string(),
+        source,
+    })?;
+
+    for layer in &board.layers {
+        let directory = steps.join("layers").join(layer.name.to_lowercase());
+        std::fs::create_dir_all(&directory).map_err(|source| OdbError::Io {
+            path: directory.display().to_string(),
+            source,
+        })?;
+
+        let mut text = String::from("UNITS=MM\n");
+        let mut codes = BTreeMap::new();
+        for (index, (code, aperture)) in layer.apertures.iter().enumerate() {
+            if let Some(symbol) = symbol_text(&aperture.shape) {
+                let _ = writeln!(text, "${index} {symbol}");
+                codes.insert(*code, index);
+            }
+        }
+        let _ = writeln!(text, "F {}\n", layer.objects.len());
+
+        for object in &layer.objects {
+            match object.kind {
+                ObjectKind::Flash => {
+                    let points = layer.object_points(object);
+                    let Some(centre) = points.first() else {
+                        continue;
+                    };
+                    let Some(index) = codes.get(&object.aperture) else {
+                        continue;
+                    };
+                    let _ = writeln!(
+                        text,
+                        "P {} {} {index} P 0 8 0.0",
+                        mm_text(centre.x.get()),
+                        mm_text(centre.y.get())
+                    );
+                }
+                ObjectKind::Trace | ObjectKind::Arc => {
+                    let points = layer.object_points(object);
+                    if points.len() < 2 {
+                        continue;
+                    }
+                    let Some(index) = codes.get(&object.aperture) else {
+                        continue;
+                    };
+                    let _ = writeln!(
+                        text,
+                        "L {} {} {} {} {index} P 0",
+                        mm_text(points[0].x.get()),
+                        mm_text(points[0].y.get()),
+                        mm_text(points[1].x.get()),
+                        mm_text(points[1].y.get())
+                    );
+                }
+                ObjectKind::Region => {}
+            }
+        }
+
+        std::fs::write(directory.join("features"), text).map_err(|source| OdbError::Io {
+            path: directory.display().to_string(),
+            source,
+        })?;
+    }
+
+    Ok(())
+}
+
+fn odb_type(kind: etcharion_model::LayerKind) -> &'static str {
+    use etcharion_model::LayerKind;
+    match kind {
+        LayerKind::Copper => "SIGNAL",
+        LayerKind::SolderMask => "SOLDER_MASK",
+        LayerKind::Silkscreen => "SILK_SCREEN",
+        LayerKind::Paste => "SOLDER_PASTE",
+        LayerKind::Drill => "DRILL",
+        LayerKind::Outline => "ROUT",
+        LayerKind::Mechanical => "DOCUMENT",
+        LayerKind::Other => "DOCUMENT",
+    }
+}
+
+fn symbol_text(shape: &ApertureShape) -> Option<String> {
+    let um = |value: i64| format!("{:.1}", value as f64 / 1_000.0);
+    match shape {
+        ApertureShape::Circle { diameter } => Some(format!("r{}", um(diameter.get()))),
+        ApertureShape::Rectangle { width, height } => {
+            Some(format!("rect{}x{}", um(width.get()), um(height.get())))
+        }
+        ApertureShape::Obround { width, height } => {
+            Some(format!("oval{}x{}", um(width.get()), um(height.get())))
+        }
+        ApertureShape::RoundedRectangle { width, height, .. } => {
+            Some(format!("rect{}x{}", um(width.get()), um(height.get())))
+        }
+        ApertureShape::Polygon { .. }
+        | ApertureShape::Outline { .. }
+        | ApertureShape::Macro { .. }
+        | ApertureShape::Unsupported => None,
+    }
+}
+
+fn mm_text(value: i64) -> String {
+    let text = format!("{:.6}", value as f64 / 1_000_000.0);
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -510,6 +654,55 @@ L 0.0 0.0 5.0 0.0 0 P 0\n";
             })
         );
         assert!(parse_symbol("donut_r3450.0x3350.0").is_none());
+    }
+
+    #[test]
+    fn a_written_job_reads_back() {
+        use etcharion_model::{Aperture, ApertureShape};
+
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(1_500_000), Nm::new(-2_000_000))],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            10,
+            Nm::new(1_000_000),
+            &[
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(5_000_000), Nm::new(0)),
+            ],
+            &[],
+        );
+        let mut board = etcharion_model::Board::new();
+        board.push(layer);
+
+        let root = std::env::temp_dir().join("etcharion-odb-write-test");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        write(&board, &root).unwrap();
+
+        let parsed = read(&root).unwrap();
+        assert_eq!(parsed.stats.layers, 1);
+        assert_eq!(parsed.stats.pads, 1);
+        assert_eq!(parsed.stats.lines, 1);
+        assert_eq!(parsed.board.layers[0].kind, LayerKind::Copper);
+        assert_eq!(parsed.board.layers[0].side, LayerSide::Top);
+        assert_eq!(parsed.board.object_count(), 2);
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]
