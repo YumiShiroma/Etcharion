@@ -15,7 +15,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.5 | in progress — writers are byte-identical on every standard aperture; the boolean kernel and pours work; rounded pads still differ by the reference's corner sampling |
 | 0.0.6 | **done for geometry** — ODB++ and IPC-2581 read and write; nets and stackup are not modelled yet, so those sections are counted and reported rather than stored |
 | 0.0.7 | in progress — six rules, two profiles, JSON and Markdown reports, findings list with jump-to-position; net-aware checks remain |
-| 0.0.8 … 0.0.13 | planned |
+| 0.0.8 | **done for the core** — arrays, rails, fiducials, V-score; mill tabs, mouse bites, venting and panel re-editing remain |
+| 0.0.9 … 0.0.13 | planned |
 
 ## Stages
 
@@ -42,6 +43,21 @@ declared by the maintainer, not by the roadmap.
   and the vertex-shader level of detail removes the sub-pixel cost that tiling
   was meant to address. Tiles return when a board appears whose off-screen
   geometry dominates the frame.
+
+## Open work carried forward
+
+**0.0.7 (DFM) — unfinished:**
+
+- net-aware checks, so same-net copper stops being reported as a clearance
+  violation; needs the netlist from 0.0.10;
+- report parity against the Python oracle, which has 2,492 lines of rules and its
+  own profiles;
+- stackup and mask-depth rules;
+- clearance currently skips regions by design, because a pour spans the layer.
+
+**0.0.8 (panelization) — unfinished:** mill tabs and mouse bites, venting
+patterns, per-instance rotation and bad-board markers, and re-opening a panel
+from a saved specification.
 
 ## Rules
 

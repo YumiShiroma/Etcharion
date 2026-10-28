@@ -188,6 +188,24 @@ board produced 3,258 **errors** for its 0.1 mm laser vias judged against a
 mechanical-drill minimum. Classifying them as information turned a wall of red
 into what it is.
 
+## 0.0.8 — panelization
+
+Arduino Mega, 2x2, gap 3 mm, rail 5 mm, 1 mm fiducials, V-score on. Release build.
+
+| Metric | Result |
+|---|---:|
+| Instances | 4 |
+| Fiducials | 3 |
+| V-score seams | 2 |
+| Panel size | 228.90 x 127.52 mm |
+| Build time | 6 ms |
+| Panel DFM findings | **0** |
+
+Before the panel gained its own outline layer, the fiducials sat outside every
+instance outline and the panel reported 439 copper-to-edge errors. Adding
+`Panel_Outline` — and making the edge check use the union of outline layers
+instead of the first one — took that to zero.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -197,4 +215,5 @@ into what it is.
 | 0.0.3 | 52 | 18 | 69 | 27 |
 | 0.0.4–0.0.5 | 81 | 18 | 71 | 35 |
 | 0.0.6 | 90 | 18 | 73 | 35 |
-| 0.0.7 | 96 | 18 | 74 | 35 |
+| 0.0.7 | 98 | 18 | 74 | 36 |
+| 0.0.8 | 103 | 18 | 74 | 36 |

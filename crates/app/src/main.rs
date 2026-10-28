@@ -41,6 +41,7 @@ fn main() {
         Some("boolean") => boolean(&args[1..]),
         Some("pour") => pour(&args[1..]),
         Some("dfm") => dfm(&args[1..]),
+        Some("panel") => panel(&args[1..]),
         Some("--help" | "-h") => {
             usage();
             0
@@ -83,6 +84,7 @@ fn usage() {
     println!("  boolean <path> [options]         union a layer's rings and report the result");
     println!("  pour <path> --layer N -o <file>  pour a layer into regions and write it");
     println!("  dfm <path> [options]             run design-for-manufacturing checks");
+    println!("  panel <path> [options]           array a board into a panel and write it");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
     println!();
@@ -105,6 +107,14 @@ fn usage() {
     println!("  --frames <n>          measured frames (default 200)");
     println!("  --size <w>x<h>        render target size (default 1920x1080)");
     println!("  --all-layers          draw documentation layers as well");
+    println!();
+    println!("panel options:");
+    println!("  --columns <n> --rows <m>         array size (default 2x2)");
+    println!("  --gap <mm>                       gap between boards (default 3.0)");
+    println!("  --rail <mm>                      rail width, 0 disables (default 5.0)");
+    println!("  --fiducial <mm>                  fiducial diameter, 0 disables (default 1.0)");
+    println!("  --no-v-score                     skip V-score seams");
+    println!("  -o <dir>                         write Gerber and Excellon members");
     println!();
     println!("dfm options:");
     println!("  --profile <id>        jlcpcb | rezonit (default jlcpcb)");
@@ -207,6 +217,168 @@ fn gpu_probe(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+fn panel(args: &[String]) -> i32 {
+    let mut path: Option<PathBuf> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut spec = etcharion_ops::PanelSpec::default();
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "--columns" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--columns expects a number");
+                    return 2;
+                };
+                spec.columns = value;
+                index += 2;
+            }
+            "--rows" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--rows expects a number");
+                    return 2;
+                };
+                spec.rows = value;
+                index += 2;
+            }
+            "--gap" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--gap expects millimetres");
+                    return 2;
+                };
+                spec.gap_mm = value;
+                index += 2;
+            }
+            "--rail" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--rail expects millimetres");
+                    return 2;
+                };
+                spec.rail_mm = value;
+                index += 2;
+            }
+            "--fiducial" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--fiducial expects millimetres");
+                    return 2;
+                };
+                spec.fiducial_mm = value;
+                index += 2;
+            }
+            "--no-v-score" => {
+                spec.v_score = false;
+                index += 1;
+            }
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a value");
+                    return 2;
+                };
+                output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+
+    let Some(path) = path else {
+        eprintln!("panel needs a file or directory");
+        return 2;
+    };
+
+    let loaded = match load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let started = std::time::Instant::now();
+    let (board, summary) = match etcharion_ops::panelize(&loaded.board, &spec) {
+        Ok(result) => result,
+        Err(error) => {
+            eprintln!("panel: {error}");
+            return 1;
+        }
+    };
+    let elapsed = started.elapsed();
+
+    println!(
+        "panel: {} instances, {} fiducials, {} seams, {:.2} x {:.2} mm in {:.0} ms",
+        summary.instances,
+        summary.fiducials,
+        summary.seams,
+        summary.width_nm as f64 / 1e6,
+        summary.height_nm as f64 / 1e6,
+        elapsed.as_secs_f64() * 1_000.0
+    );
+
+    let profile = etcharion_dfm::Profile::built_in("jlcpcb").ok();
+    if let Some(profile) = profile {
+        let report = etcharion_dfm::run(&board, &profile);
+        println!(
+            "panel DFM: {} findings ({} errors)",
+            report.findings.len(),
+            report.count(etcharion_dfm::Severity::Error)
+        );
+        for finding in report
+            .findings
+            .iter()
+            .filter(|finding| finding.severity == etcharion_dfm::Severity::Error)
+            .take(5)
+        {
+            println!(
+                "  {} on {}: {:.4} / {:.4} mm",
+                finding.rule,
+                if finding.layer.is_empty() {
+                    "board"
+                } else {
+                    &finding.layer
+                },
+                finding.measured_nm as f64 / 1e6,
+                finding.limit_nm as f64 / 1e6
+            );
+        }
+    }
+
+    if let Some(output) = output {
+        if let Err(error) = std::fs::create_dir_all(&output) {
+            eprintln!("panel: cannot create {}: {error}", output.display());
+            return 1;
+        }
+        let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
+        for layer in &board.layers {
+            let drill = layer.kind == etcharion_model::LayerKind::Drill;
+            let text = if drill {
+                etcharion_excellon::excellon_text(layer)
+            } else {
+                etcharion_gerber::gerber_text(layer, &software)
+            };
+            let extension = if drill { "drl" } else { "gbr" };
+            let target = output.join(std::path::Path::new(&layer.name).with_extension(extension));
+            if let Err(error) = std::fs::write(&target, text) {
+                eprintln!("panel: cannot write {}: {error}", target.display());
+                return 1;
+            }
+        }
+        println!(
+            "wrote {} layers to {}",
+            board.layers.len(),
+            output.display()
+        );
+    }
+
+    0
 }
 
 fn dfm(args: &[String]) -> i32 {

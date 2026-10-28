@@ -355,11 +355,14 @@ fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
 /// A real clearance needs ring-to-ring distance, which arrives with the
 /// clearance rule; a box test is deliberately conservative and cheap.
 fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    // A panel carries one outline per instance, so the board edge is the union
+    // of them, not the first one found.
     let Some(outline) = board
         .layers
         .iter()
-        .find(|layer| layer.kind == LayerKind::Outline)
-        .and_then(|layer| layer.bounds())
+        .filter(|layer| layer.kind == LayerKind::Outline)
+        .filter_map(|layer| layer.bounds())
+        .reduce(|left, right| left.union(&right))
     else {
         return;
     };

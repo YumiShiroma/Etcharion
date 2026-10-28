@@ -1271,6 +1271,7 @@ dependencies = [
  "etcharion-ipc2581",
  "etcharion-model",
  "etcharion-odbpp",
+ "serde",
  "thiserror 2.0.21",
 ]
 
