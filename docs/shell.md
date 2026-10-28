@@ -37,7 +37,9 @@ written to `$XDG_CONFIG_HOME/etcharion/layout.json` on exit and
 read on start, so a collapsed panel stays collapsed.
 
 `Layout::visible_rect` is the rectangle the chrome leaves free. The fit command
-uses it; zooming is free to put geometry under the panels.
+uses it; zooming is free to put geometry under the panels. A window resize
+refits the board, because the first frame may be tiled at a different size than
+the final window.
 
 ## Keys
 
@@ -58,7 +60,9 @@ uses it; zooming is free to put geometry under the panels.
 ## Snapping and the grid
 
 Snapping is set in the status panel with two independent checkboxes. Grid rounds
-to the step; Object snaps to a vertex within ten points; Object wins over Grid.
+to the step; Object snaps to the nearest vertex within ten points, ranked by
+distance rather than object area, so a pad beats a trace that happens to have a
+small bounding box; Object wins over Grid.
 The snapped point carries crosshair guides. The scene grid has a fixed 1 mm
 pitch in world coordinates, so zooming reveals more or fewer lines rather than
 changing the pitch.

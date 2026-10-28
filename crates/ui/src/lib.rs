@@ -687,6 +687,8 @@ struct Shell {
     orbit_yaw: f32,
     orbit_pitch: f32,
     orbit_zoom: f32,
+    needs_fit: bool,
+    last_screen: Option<egui::Rect>,
     persisted: Layout,
     job: Option<JobKind>,
     job_started: Option<Instant>,
@@ -855,6 +857,8 @@ impl Shell {
             orbit_yaw: -0.7,
             orbit_pitch: 0.9,
             orbit_zoom: 1.0,
+            needs_fit: true,
+            last_screen: None,
             persisted: layout.clone(),
             job: None,
             job_started: None,
@@ -955,24 +959,11 @@ impl Shell {
                 Nm::new((world[1] * 1e6) as i64),
             );
             let tolerance_nm = (tolerance_mm * 1e6) as i64;
-            if let Some(hit) =
+            if let Some((_, vertex)) =
                 self.index
-                    .pick(&self.board, point, tolerance_nm, &self.visible_flags())
-                && let Some(layer) = self.board.layers.get(hit.layer)
-                && let Some(object) = layer.objects.get(hit.object)
+                    .nearest_vertex(&self.board, point, tolerance_nm, &self.visible_flags())
             {
-                let mut best: Option<([f32; 2], f32)> = None;
-                for vertex in layer.object_points(object) {
-                    let x = vertex.x.get() as f32 / 1e6;
-                    let y = vertex.y.get() as f32 / 1e6;
-                    let distance = ((x - world[0]).powi(2) + (y - world[1]).powi(2)).sqrt();
-                    if distance <= tolerance_mm && best.is_none_or(|(_, old)| distance < old) {
-                        best = Some(([x, y], distance));
-                    }
-                }
-                if let Some((vertex, _)) = best {
-                    return vertex;
-                }
+                return [vertex.x.get() as f32 / 1e6, vertex.y.get() as f32 / 1e6];
             }
         }
         if self.snap_grid && self.snap_step_mm > 0.0 {
@@ -1202,6 +1193,7 @@ impl Shell {
         camera.centre[0] += dx / camera.scale;
         camera.centre[1] -= dy / camera.scale;
         self.camera = camera;
+        self.fit_scale = self.camera.scale;
     }
 
     /// Fits the board into the whole window, under the chrome.
@@ -4980,6 +4972,14 @@ impl eframe::App for Shell {
         self.fit_target = visible;
         self.fit_screen = screen;
         self.ppp = pixels_per_point;
+        if self.last_screen != Some(screen) {
+            self.last_screen = Some(screen);
+            self.needs_fit = true;
+        }
+        if self.needs_fit && visible.width() > 1.0 {
+            self.fit();
+            self.needs_fit = false;
+        }
 
         // The canvas and its grid live on the background layer, under every
         // panel and under the board callback.

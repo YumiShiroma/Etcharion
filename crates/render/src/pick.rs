@@ -194,6 +194,67 @@ impl PickIndex {
 
         best.map(|(_, hit)| hit)
     }
+
+    /// Nearest object vertex within `tolerance`, for cursor snapping.
+    ///
+    /// Unlike [`pick`](Self::pick), this ranks by vertex distance, not by
+    /// object area. A large pad under the cursor must win over a trace that
+    /// happens to have a small bounding box.
+    #[must_use]
+    pub fn nearest_vertex(
+        &self,
+        board: &Board,
+        point: Point,
+        tolerance: i64,
+        visible: &[bool],
+    ) -> Option<(Hit, Point)> {
+        let x = point.x.get() as f64 / 1_000_000.0;
+        let y = point.y.get() as f64 / 1_000_000.0;
+        let pad = tolerance as f64 / 1_000_000.0;
+        let envelope = AABB::from_corners([x - pad, y - pad], [x + pad, y + pad]);
+        let limit = i128::from(tolerance) * i128::from(tolerance);
+
+        let mut best: Option<(i128, u8, Hit, Point)> = None;
+        for entry in self.tree.locate_in_envelope_intersecting(envelope) {
+            if !visible.get(entry.layer as usize).copied().unwrap_or(true) {
+                continue;
+            }
+            let Some(layer) = board.layers.get(entry.layer as usize) else {
+                continue;
+            };
+            let Some(object) = layer.objects.get(entry.object as usize) else {
+                continue;
+            };
+            let rank = match object.kind {
+                ObjectKind::Flash => 0,
+                ObjectKind::Region => 1,
+                ObjectKind::Trace | ObjectKind::Arc => 2,
+            };
+            for vertex in layer.object_points(object) {
+                let dx = i128::from(vertex.x.get()) - i128::from(point.x.get());
+                let dy = i128::from(vertex.y.get()) - i128::from(point.y.get());
+                let distance = dx * dx + dy * dy;
+                if distance > limit {
+                    continue;
+                }
+                let better = best.as_ref().is_none_or(|(old, old_rank, _, _)| {
+                    distance < *old || (distance == *old && rank < *old_rank)
+                });
+                if better {
+                    best = Some((
+                        distance,
+                        rank,
+                        Hit {
+                            layer: entry.layer as usize,
+                            object: entry.object as usize,
+                        },
+                        *vertex,
+                    ));
+                }
+            }
+        }
+        best.map(|(_, _, hit, vertex)| (hit, vertex))
+    }
 }
 
 fn hits(
@@ -479,5 +540,45 @@ mod tests {
             .pick(&board, point(5_000_000, 5_000_000), 0, &[true])
             .unwrap();
         assert_eq!(hit.object, 1, "the small flash should win over the pour");
+    }
+
+    #[test]
+    fn a_pad_wins_the_snap_over_a_nearby_trace() {
+        use etcharion_model::{Aperture, ObjectKind};
+
+        let board = board_with(|layer| {
+            layer.apertures.insert(
+                10,
+                Aperture {
+                    code: 10,
+                    shape: ApertureShape::Circle {
+                        diameter: Nm::new(2_000_000),
+                    },
+                },
+            );
+            layer.add_object(
+                ObjectKind::Flash,
+                10,
+                Nm::ZERO,
+                &[point(1_000_000, 1_000_000)],
+                &[],
+            );
+            layer.add_object(
+                ObjectKind::Trace,
+                0,
+                Nm::new(100_000),
+                &[point(0, 0), point(0, 2_000_000)],
+                &[],
+            );
+        });
+        let index = PickIndex::build(&board);
+        let (hit, vertex) = index
+            .nearest_vertex(&board, point(1_050_000, 1_000_000), 300_000, &[true])
+            .expect("snap");
+        assert_eq!(
+            board.layers[hit.layer].objects[hit.object].kind,
+            ObjectKind::Flash
+        );
+        assert_eq!(vertex, point(1_000_000, 1_000_000));
     }
 }

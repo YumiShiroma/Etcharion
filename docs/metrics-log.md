@@ -702,6 +702,17 @@ OpenAir-Max Gerber directory, release build.
 | Zoom | unit test proves the world point under the cursor is unchanged by a 2× zoom |
 | Tests | 183 |
 
+## 0.0.50 — Scale and snap correctness
+
+OpenAir-Max Gerber directory, release build.
+
+| Fix | Result |
+|---|---|
+| Startup fit | runs on the first frame and again on a window resize; the board fills the free area at 100% after fullscreen |
+| Camera scale | fitted in physical pixels; the zoom-under-cursor test keeps the world point fixed |
+| Object snap | nearest vertex ranked by distance, pad beats a trace with a smaller box |
+| Tests | 184 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -750,3 +761,4 @@ OpenAir-Max Gerber directory, release build.
 | 0.0.47 | 181 | 18 | 76 | 420 |
 | 0.0.48 | 182 | 18 | 76 | 420 |
 | 0.0.49 | 183 | 18 | 76 | 420 |
+| 0.0.50 | 184 | 18 | 76 | 420 |

@@ -57,7 +57,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.47 | **done for the editor** — pin nets are editable in Component mode; project persistence remains |
 | 0.0.48 | **done for components** — project archives carry components and pins; layer edits remain |
 | 0.0.49 | **done** — panels scroll inside their rectangles, fixed grid pitch, snap crosshair |
-| 0.0.50 | next — layer-edit persistence and the library manager |
+| 0.0.50 | **done** — fit on resize, correct zoom scale and nearest-vertex snapping |
+| 0.0.51 | next — layer-edit persistence and the library manager |
 
 ## Stages
 
