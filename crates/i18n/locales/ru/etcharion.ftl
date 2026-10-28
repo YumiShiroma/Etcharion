@@ -138,6 +138,22 @@ action-delete-workspace = Удалить
 workspace-empty = Нет сохранённых пространств
 status-workspace-saved = Пространство сохранено
 
+action-new-aperture = Новая апертура
+action-new-footprint = Новый футпринт
+action-save-recipe = Сохранить рецепт
+panel-recipe-name = Имя рецепта
+aperture-shape = Форма
+shape-circle = Круг
+shape-rectangle = Прямоугольник
+shape-obround = Овал
+shape-rounded = Скруглённый прямоугольник
+panel-width = Ширина
+panel-height = Высота
+panel-diameter = Диаметр
+panel-radius = Радиус угла
+action-add-library = В библиотеку
+action-add-pad = Добавить пад
+
 panel-layers = Слои
 
 about-title = О программе

@@ -48,6 +48,27 @@ pub fn collect_apertures(board: &mut Board) -> usize {
     added
 }
 
+/// Stores a custom aperture and returns its item id.
+pub fn add_aperture(library: &mut Library, name: &str, shape: &ApertureShape) -> String {
+    let slug = name
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect::<String>();
+    let id = format!("aperture/custom/{slug}");
+    let payload = json!({
+        "shape": shape_name(shape),
+        "parameters": shape_parameters(shape),
+    });
+    library.insert(LibraryItem::new(
+        id.clone(),
+        LibraryKind::Aperture,
+        name,
+        payload,
+    ));
+    id
+}
+
 /// Applies a library aperture to a layer, returning its new D-code.
 ///
 /// # Errors
@@ -317,5 +338,22 @@ mod tests {
         assert_eq!(board.layers[0].objects.len(), 2);
         let first = board.layers[0].object_points(&board.layers[0].objects[0])[0];
         assert_eq!(first, Point::new(Nm::new(1_500_000), Nm::new(3_000_000)));
+    }
+
+    #[test]
+    fn a_custom_aperture_round_trips_into_a_layer() {
+        let mut library = etcharion_model::Library::default();
+        let shape = ApertureShape::RoundedRectangle {
+            width: Nm::new(1_600_000),
+            height: Nm::new(900_000),
+            radius: Nm::new(150_000),
+            rotation: Deg::ZERO,
+        };
+        let id = add_aperture(&mut library, "SOIC pad", &shape);
+
+        let mut board = board();
+        board.library = library;
+        let code = apply_aperture(&mut board, 0, &id).unwrap();
+        assert_eq!(board.layers[0].apertures[&code].shape, shape);
     }
 }

@@ -30,7 +30,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.20 | **done** — stackup editor with live validation and preview; per-row layer links and materials |
 | 0.0.21 | **done** — command palette, help window and the view shortcuts that were documented but missing |
 | 0.0.22 | **done** — named workspaces store layout, mode and theme next to the layout file |
-| 0.0.23 | in progress — stencil recipes and the aperture and footprint authoring dialogs |
+| 0.0.23 | **done** — stencil recipes and the aperture and footprint authoring dialogs |
+| 0.0.24 | next — library manager import and export, stencil home plates |
 
 ## Stages
 

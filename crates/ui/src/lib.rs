@@ -17,10 +17,12 @@ use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor
 use etcharion_i18n::Localizer;
 use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point, StackupLayer};
 mod layout;
+mod recipe;
 mod workspace;
 
 pub use layout::{Density, Layout, Mode, ToolbarWidth};
 
+use recipe::{RecipeBook, StencilRecipe};
 use workspace::WorkspaceBook;
 
 use etcharion_ops::History;
@@ -80,6 +82,19 @@ enum EditAction {
     Nudge(f32, f32),
     /// Widen (+) or narrow (-) by a step.
     Widen(i8),
+}
+
+/// Which aperture shape the editor builds.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum ShapeChoice {
+    /// A round pad.
+    Circle,
+    /// A rectangular pad.
+    Rectangle,
+    /// A stadium-shaped pad.
+    Obround,
+    /// A rectangle with rounded corners.
+    Rounded,
 }
 
 /// A command reachable from the palette.
@@ -312,6 +327,17 @@ struct Shell {
     show_workspaces: bool,
     workspace_name: String,
     workspaces: WorkspaceBook,
+    recipes: RecipeBook,
+    recipe_name: String,
+    show_aperture_editor: bool,
+    aperture_name: String,
+    aperture_shape: ShapeChoice,
+    aperture_width_mm: f32,
+    aperture_height_mm: f32,
+    aperture_radius_mm: f32,
+    show_footprint_editor: bool,
+    footprint_name: String,
+    footprint_pads: Vec<[f32; 3]>,
     frames: u64,
     frame_times: Vec<Duration>,
     exit_after: Option<u32>,
@@ -451,6 +477,17 @@ impl Shell {
             show_workspaces: false,
             workspace_name: String::new(),
             workspaces: WorkspaceBook::load(),
+            recipes: RecipeBook::load(),
+            recipe_name: String::new(),
+            show_aperture_editor: false,
+            aperture_name: "Custom pad".to_owned(),
+            aperture_shape: ShapeChoice::Rectangle,
+            aperture_width_mm: 1.6,
+            aperture_height_mm: 0.9,
+            aperture_radius_mm: 0.15,
+            show_footprint_editor: false,
+            footprint_name: "0603".to_owned(),
+            footprint_pads: vec![[-0.5, 0.0, 0.6], [0.5, 0.0, 0.6]],
             frames: 0,
             frame_times: Vec::new(),
             exit_after: options.exit_after,
@@ -1365,6 +1402,221 @@ impl Shell {
         self.show_workspaces = open;
     }
 
+    /// Builds a custom aperture and stores it in the project library.
+    fn aperture_editor(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_aperture_editor;
+        let mut close = false;
+        egui::Window::new(self.localizer.tr("action-new-aperture"))
+            .open(&mut open)
+            .default_size([360.0, 260.0])
+            .show(ctx, |ui| {
+                egui::Grid::new("aperture-editor")
+                    .num_columns(2)
+                    .spacing([8.0, 4.0])
+                    .show(ui, |ui| {
+                        ui.label(self.localizer.tr("stackup-name"));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.aperture_name)
+                                .desired_width(180.0),
+                        );
+                        ui.end_row();
+
+                        ui.label(self.localizer.tr("aperture-shape"));
+                        egui::ComboBox::from_id_salt("aperture-shape")
+                            .selected_text(match self.aperture_shape {
+                                ShapeChoice::Circle => self.localizer.tr("shape-circle"),
+                                ShapeChoice::Rectangle => self.localizer.tr("shape-rectangle"),
+                                ShapeChoice::Obround => self.localizer.tr("shape-obround"),
+                                ShapeChoice::Rounded => self.localizer.tr("shape-rounded"),
+                            })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut self.aperture_shape,
+                                    ShapeChoice::Circle,
+                                    self.localizer.tr("shape-circle"),
+                                );
+                                ui.selectable_value(
+                                    &mut self.aperture_shape,
+                                    ShapeChoice::Rectangle,
+                                    self.localizer.tr("shape-rectangle"),
+                                );
+                                ui.selectable_value(
+                                    &mut self.aperture_shape,
+                                    ShapeChoice::Obround,
+                                    self.localizer.tr("shape-obround"),
+                                );
+                                ui.selectable_value(
+                                    &mut self.aperture_shape,
+                                    ShapeChoice::Rounded,
+                                    self.localizer.tr("shape-rounded"),
+                                );
+                            });
+                        ui.end_row();
+
+                        if self.aperture_shape != ShapeChoice::Circle {
+                            ui.label(self.localizer.tr("panel-width"));
+                            ui.add(
+                                egui::DragValue::new(&mut self.aperture_width_mm)
+                                    .speed(0.01)
+                                    .range(0.05..=20.0)
+                                    .suffix(" mm"),
+                            );
+                            ui.end_row();
+
+                            ui.label(self.localizer.tr("panel-height"));
+                            ui.add(
+                                egui::DragValue::new(&mut self.aperture_height_mm)
+                                    .speed(0.01)
+                                    .range(0.05..=20.0)
+                                    .suffix(" mm"),
+                            );
+                            ui.end_row();
+                        }
+
+                        if matches!(
+                            self.aperture_shape,
+                            ShapeChoice::Circle | ShapeChoice::Rounded
+                        ) {
+                            ui.label(if self.aperture_shape == ShapeChoice::Circle {
+                                self.localizer.tr("panel-diameter")
+                            } else {
+                                self.localizer.tr("panel-radius")
+                            });
+                            let value = if self.aperture_shape == ShapeChoice::Circle {
+                                &mut self.aperture_width_mm
+                            } else {
+                                &mut self.aperture_radius_mm
+                            };
+                            ui.add(
+                                egui::DragValue::new(value)
+                                    .speed(0.01)
+                                    .range(0.01..=10.0)
+                                    .suffix(" mm"),
+                            );
+                            ui.end_row();
+                        }
+                    });
+
+                ui.separator();
+                if ui.button(self.localizer.tr("action-add-library")).clicked() {
+                    let nm = |value: f32| Nm::new((f64::from(value) * 1e6).round() as i64);
+                    let shape = match self.aperture_shape {
+                        ShapeChoice::Circle => etcharion_model::ApertureShape::Circle {
+                            diameter: nm(self.aperture_width_mm),
+                        },
+                        ShapeChoice::Rectangle => etcharion_model::ApertureShape::Rectangle {
+                            width: nm(self.aperture_width_mm),
+                            height: nm(self.aperture_height_mm),
+                        },
+                        ShapeChoice::Obround => etcharion_model::ApertureShape::Obround {
+                            width: nm(self.aperture_width_mm),
+                            height: nm(self.aperture_height_mm),
+                        },
+                        ShapeChoice::Rounded => etcharion_model::ApertureShape::RoundedRectangle {
+                            width: nm(self.aperture_width_mm),
+                            height: nm(self.aperture_height_mm),
+                            radius: nm(self.aperture_radius_mm),
+                            rotation: etcharion_model::Deg::ZERO,
+                        },
+                    };
+                    let name = if self.aperture_name.trim().is_empty() {
+                        "Custom pad".to_owned()
+                    } else {
+                        self.aperture_name.trim().to_owned()
+                    };
+                    let id = etcharion_ops::add_aperture(&mut self.board.library, &name, &shape);
+                    self.library_selection = Some(id);
+                    self.mode = Mode::Aperture;
+                    close = true;
+                }
+            });
+        self.show_aperture_editor = open && !close;
+    }
+
+    /// Builds a footprint from pad rows and stores it in the project library.
+    fn footprint_editor(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_footprint_editor;
+        let mut close = false;
+        egui::Window::new(self.localizer.tr("action-new-footprint"))
+            .open(&mut open)
+            .default_size([420.0, 380.0])
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(self.localizer.tr("stackup-name"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.footprint_name).desired_width(180.0),
+                    );
+                });
+                ui.separator();
+
+                egui::Grid::new("footprint-pads")
+                    .num_columns(4)
+                    .striped(true)
+                    .show(ui, |ui| {
+                        ui.label("X");
+                        ui.label("Y");
+                        ui.label(self.localizer.tr("panel-diameter"));
+                        ui.label("");
+                        ui.end_row();
+                        let mut remove = None;
+                        for (index, pad) in self.footprint_pads.iter_mut().enumerate() {
+                            ui.add(
+                                egui::DragValue::new(&mut pad[0])
+                                    .speed(0.01)
+                                    .range(-50.0..=50.0)
+                                    .suffix(" mm"),
+                            );
+                            ui.add(
+                                egui::DragValue::new(&mut pad[1])
+                                    .speed(0.01)
+                                    .range(-50.0..=50.0)
+                                    .suffix(" mm"),
+                            );
+                            ui.add(
+                                egui::DragValue::new(&mut pad[2])
+                                    .speed(0.01)
+                                    .range(0.05..=10.0)
+                                    .suffix(" mm"),
+                            );
+                            if ui.small_button("−").clicked() {
+                                remove = Some(index);
+                            }
+                            ui.end_row();
+                        }
+                        if let Some(index) = remove {
+                            self.footprint_pads.remove(index);
+                        }
+                    });
+
+                if ui.button(self.localizer.tr("action-add-pad")).clicked() {
+                    self.footprint_pads.push([0.0, 0.0, 0.6]);
+                }
+
+                ui.separator();
+                if ui.button(self.localizer.tr("action-add-library")).clicked() {
+                    let pads = self
+                        .footprint_pads
+                        .iter()
+                        .map(|pad| etcharion_ops::FootprintPad {
+                            x_nm: (f64::from(pad[0]) * 1e6).round() as i64,
+                            y_nm: (f64::from(pad[1]) * 1e6).round() as i64,
+                            diameter_nm: (f64::from(pad[2]) * 1e6).round() as i64,
+                        })
+                        .collect::<Vec<_>>();
+                    let name = if self.footprint_name.trim().is_empty() {
+                        "Footprint".to_owned()
+                    } else {
+                        self.footprint_name.trim().to_owned()
+                    };
+                    let id = etcharion_ops::add_footprint(&mut self.board.library, &name, &pads);
+                    self.library_selection = Some(id);
+                    self.mode = Mode::Component;
+                    close = true;
+                }
+            });
+        self.show_footprint_editor = open && !close;
+    }
+
     fn dfm_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_dfm;
         egui::Window::new(self.localizer.tr("action-dfm"))
@@ -1859,6 +2111,12 @@ impl Shell {
             let added = etcharion_ops::collect_apertures(&mut self.board);
             self.saved = Some(format!("+{added}"));
         }
+        if ui
+            .button(self.localizer.tr("action-new-aperture"))
+            .clicked()
+        {
+            self.show_aperture_editor = true;
+        }
         ui.separator();
 
         let items = self
@@ -1909,6 +2167,54 @@ impl Shell {
                 ui.end_row();
             });
 
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.recipe_name)
+                    .hint_text(self.localizer.tr("panel-recipe-name"))
+                    .desired_width(120.0),
+            );
+            if ui.button(self.localizer.tr("action-save-recipe")).clicked() {
+                let name = if self.recipe_name.trim().is_empty() {
+                    format!("Recipe {}", self.recipes.recipes.len() + 1)
+                } else {
+                    self.recipe_name.trim().to_owned()
+                };
+                self.recipes.put(StencilRecipe {
+                    name: name.clone(),
+                    expansion_mm: self.stencil_expansion_mm,
+                    thickness_mm: self.stencil_thickness_mm,
+                });
+                self.recipe_name = name;
+            }
+        });
+
+        let mut remove = None;
+        for recipe in &self.recipes.recipes {
+            ui.horizontal(|ui| {
+                if ui
+                    .selectable_label(
+                        (recipe.expansion_mm - self.stencil_expansion_mm).abs() < 1e-4
+                            && (recipe.thickness_mm - self.stencil_thickness_mm).abs() < 1e-4,
+                        format!(
+                            "{}  {:+.3} / {:.2}",
+                            recipe.name, recipe.expansion_mm, recipe.thickness_mm
+                        ),
+                    )
+                    .clicked()
+                {
+                    self.stencil_expansion_mm = recipe.expansion_mm;
+                    self.stencil_thickness_mm = recipe.thickness_mm;
+                }
+                if ui.small_button("×").clicked() {
+                    remove = Some(recipe.name.clone());
+                }
+            });
+        }
+        if let Some(name) = remove {
+            self.recipes.remove(&name);
+        }
+
         ui.separator();
         if ui
             .button(self.localizer.tr("action-generate-paste"))
@@ -1944,6 +2250,12 @@ impl Shell {
     fn component_panel(&mut self, ui: &mut egui::Ui) {
         ui.strong(self.localizer.tr("mode-component"));
         ui.separator();
+        if ui
+            .button(self.localizer.tr("action-new-footprint"))
+            .clicked()
+        {
+            self.show_footprint_editor = true;
+        }
         if ui.button(self.localizer.tr("action-add-sample")).clicked() {
             let pads = [
                 etcharion_ops::FootprintPad {
@@ -2227,6 +2539,8 @@ impl eframe::App for Shell {
             self.palette_open = false;
             self.show_help = false;
             self.show_workspaces = false;
+            self.show_aperture_editor = false;
+            self.show_footprint_editor = false;
         }
 
         let typing = ui.ctx().egui_wants_keyboard_input();
@@ -2669,6 +2983,14 @@ impl eframe::App for Shell {
 
         if self.show_workspaces {
             self.workspaces_window(ui.ctx());
+        }
+
+        if self.show_aperture_editor {
+            self.aperture_editor(ui.ctx());
+        }
+
+        if self.show_footprint_editor {
+            self.footprint_editor(ui.ctx());
         }
 
         if self.show_stackup {

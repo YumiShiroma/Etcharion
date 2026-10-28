@@ -370,6 +370,16 @@ Arduino Mega, four-step recipe, debug build.
 | Operations | save current, apply, delete; saving an existing name replaces it in place |
 | Tests | 136 |
 
+## 0.0.23 — Recipes and authoring dialogs
+
+| Metric | Result |
+|---|---:|
+| Stencil recipes | named expansion/thickness pairs, stored in `stencil-recipes.json`, applied or deleted in the panel |
+| Aperture editor | circle, rectangle, obround, rounded rectangle; added to the project library |
+| Footprint editor | pad rows with X, Y, diameter; any number of pads; added to the library |
+| Ops coverage | custom aperture round-trips through `add_aperture` into a layer |
+| Tests | 138 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -391,3 +401,4 @@ Arduino Mega, four-step recipe, debug build.
 | 0.0.20 | 134 | 18 | 75 | 180 |
 | 0.0.21 | 134 | 18 | 75 | 242 |
 | 0.0.22 | 136 | 18 | 75 | 256 |
+| 0.0.23 | 138 | 18 | 75 | 286 |

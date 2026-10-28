@@ -138,6 +138,22 @@ action-delete-workspace = Delete
 workspace-empty = No saved workspaces
 status-workspace-saved = Workspace saved
 
+action-new-aperture = New aperture
+action-new-footprint = New footprint
+action-save-recipe = Save recipe
+panel-recipe-name = Recipe name
+aperture-shape = Shape
+shape-circle = Circle
+shape-rectangle = Rectangle
+shape-obround = Obround
+shape-rounded = Rounded rectangle
+panel-width = Width
+panel-height = Height
+panel-diameter = Diameter
+panel-radius = Corner radius
+action-add-library = Add to library
+action-add-pad = Add pad
+
 panel-layers = Layers
 
 about-title = About Etcharion
