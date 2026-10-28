@@ -69,6 +69,11 @@ panel-vscore = V-скор
 action-build-panel = Собрать панель
 panel-instances = Экземпляры
 
+action-collect = Собрать с платы
+panel-empty-library = Библиотека пуста
+action-add-sample = Добавить футпринт 0603
+action-apply = Применить
+
 panel-layers = Слои
 
 about-title = О программе

@@ -69,6 +69,11 @@ panel-vscore = V-score
 action-build-panel = Build panel
 panel-instances = Instances
 
+action-collect = Collect from board
+panel-empty-library = Library is empty
+action-add-sample = Add a 0603 footprint
+action-apply = Apply
+
 panel-layers = Layers
 
 about-title = About Etcharion

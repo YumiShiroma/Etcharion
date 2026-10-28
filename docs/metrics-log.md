@@ -311,6 +311,15 @@ Arduino Mega, four-step recipe, debug build.
 | Build | 2x2 Arduino panel in one click, then DFM runs automatically |
 | Tests | 127 |
 
+## 0.0.17 — Aperture and Component modes
+
+| Metric | Result |
+|---|---:|
+| Aperture source | collect from the board: 18 items on the Arduino fixture |
+| Component source | add a 0603 footprint, or any part already in the library |
+| Apply | aperture to the target copper layer, footprint centred on the board |
+| Tests | 127 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

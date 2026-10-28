@@ -249,6 +249,7 @@ struct Shell {
     nets: Option<usize>,
     panel_spec: etcharion_ops::PanelSpec,
     panel_summary: Option<etcharion_ops::PanelSummary>,
+    library_selection: Option<String>,
     ppp: f32,
     show_tables: bool,
     dfm: Option<etcharion_dfm::Report>,
@@ -371,6 +372,7 @@ impl Shell {
             nets: None,
             panel_spec: etcharion_ops::PanelSpec::default(),
             panel_summary: None,
+            library_selection: None,
             ppp: 1.0,
             show_tables: false,
             dfm: None,
@@ -939,6 +941,36 @@ impl Shell {
         });
         ui.separator();
 
+        if matches!(self.mode, Mode::Aperture | Mode::Component)
+            && let Some(id) = self.library_selection.clone()
+            && let Some(item) = self.board.library.get(&id)
+        {
+            ui.label(egui::RichText::new(&item.name).strong());
+            ui.separator();
+            if ui.button(self.localizer.tr("action-apply")).clicked() {
+                match self.target_layer() {
+                    Some(layer) if self.mode == Mode::Aperture => {
+                        if etcharion_ops::apply_aperture(&mut self.board, layer, &id).is_ok() {
+                            self.rebuild();
+                        }
+                    }
+                    Some(layer) => {
+                        let centre = self
+                            .board
+                            .bounds()
+                            .map_or(Point::ORIGIN, |bounds| bounds.centre());
+                        if etcharion_ops::place_footprint(&mut self.board, layer, &id, centre)
+                            .is_ok()
+                        {
+                            self.rebuild();
+                        }
+                    }
+                    None => {}
+                }
+            }
+            return;
+        }
+
         if matches!(self.mode, Mode::Panelize)
             && let Some(summary) = self.panel_summary
         {
@@ -1131,6 +1163,95 @@ impl Shell {
                 dx.hypot(dy)
             ));
         }
+    }
+
+    /// Left panel in Aperture mode: the project library, filtered to apertures.
+    fn aperture_panel(&mut self, ui: &mut egui::Ui) {
+        ui.strong(self.localizer.tr("mode-aperture"));
+        ui.separator();
+        if ui.button(self.localizer.tr("action-collect")).clicked() {
+            let added = etcharion_ops::collect_apertures(&mut self.board);
+            self.saved = Some(format!("+{added}"));
+        }
+        ui.separator();
+
+        let items = self
+            .board
+            .library
+            .by_kind(etcharion_model::LibraryKind::Aperture)
+            .iter()
+            .map(|item| (item.id.clone(), item.name.clone()))
+            .collect::<Vec<_>>();
+
+        if items.is_empty() {
+            ui.weak(self.localizer.tr("panel-empty-library"));
+            return;
+        }
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            for (id, name) in items {
+                let selected = self.library_selection.as_deref() == Some(id.as_str());
+                if ui.selectable_label(selected, name).clicked() {
+                    self.library_selection = Some(id);
+                }
+            }
+        });
+    }
+
+    /// Left panel in Component mode: footprints from the library.
+    fn component_panel(&mut self, ui: &mut egui::Ui) {
+        ui.strong(self.localizer.tr("mode-component"));
+        ui.separator();
+        if ui.button(self.localizer.tr("action-add-sample")).clicked() {
+            let pads = [
+                etcharion_ops::FootprintPad {
+                    x_nm: -500_000,
+                    y_nm: 0,
+                    diameter_nm: 600_000,
+                },
+                etcharion_ops::FootprintPad {
+                    x_nm: 500_000,
+                    y_nm: 0,
+                    diameter_nm: 600_000,
+                },
+            ];
+            let id = etcharion_ops::add_footprint(&mut self.board.library, "0603", &pads);
+            self.library_selection = Some(id);
+        }
+        ui.separator();
+
+        let items = self
+            .board
+            .library
+            .by_kind(etcharion_model::LibraryKind::Part)
+            .iter()
+            .map(|item| (item.id.clone(), item.name.clone()))
+            .collect::<Vec<_>>();
+
+        if items.is_empty() {
+            ui.weak(self.localizer.tr("panel-empty-library"));
+            return;
+        }
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            for (id, name) in items {
+                let selected = self.library_selection.as_deref() == Some(id.as_str());
+                if ui.selectable_label(selected, name).clicked() {
+                    self.library_selection = Some(id);
+                }
+            }
+        });
+    }
+
+    /// First visible copper layer, or the first copper layer at all.
+    fn target_layer(&self) -> Option<usize> {
+        self.layers
+            .iter()
+            .position(|layer| layer.kind == LayerKind::Copper && layer.visible)
+            .or_else(|| {
+                self.board
+                    .layers
+                    .iter()
+                    .position(|layer| layer.kind == LayerKind::Copper)
+            })
     }
 
     /// Left panel in Panelize mode: the specification and the build button.
@@ -1671,6 +1792,8 @@ impl eframe::App for Shell {
                     match self.mode {
                         Mode::Analysis => self.analysis_panel(ui),
                         Mode::Panelize => self.panelize_panel(ui),
+                        Mode::Aperture => self.aperture_panel(ui),
+                        Mode::Component => self.component_panel(ui),
                         _ => self.layer_panel(ui),
                     }
                 });
