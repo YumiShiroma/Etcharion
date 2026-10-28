@@ -1126,6 +1126,7 @@ version = "0.0.1"
 dependencies = [
  "etcharion-cli",
  "etcharion-dfm",
+ "etcharion-diff",
  "etcharion-excellon",
  "etcharion-geom",
  "etcharion-gerber",
@@ -1138,6 +1139,7 @@ dependencies = [
  "etcharion-project",
  "etcharion-render",
  "etcharion-ui",
+ "serde_json",
 ]
 
 [[package]]
@@ -1186,6 +1188,7 @@ dependencies = [
  "etcharion-geom",
  "etcharion-model",
  "etcharion-ops",
+ "serde",
 ]
 
 [[package]]

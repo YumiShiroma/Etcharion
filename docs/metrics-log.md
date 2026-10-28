@@ -416,6 +416,16 @@ Arduino Mega, four-step recipe, debug build.
 | Parser fix | `.ger` is accepted as a Gerber extension, matching the oracle |
 | Tests | 138 |
 
+## 0.0.27 — Revision diff
+
+| Metric | Result |
+|---|---:|
+| Matching | layer by name; object by kind, aperture, width, polarity, points and holes |
+| Reported | layers added/removed/changed, objects added/removed, apertures added/removed/retyped, bounds |
+| CLI | `etcharion diff <before> <after> [--json]` |
+| Simple revision | one added pad → layers ~1, objects +1; 6 ms debug |
+| Tests | 142 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -441,3 +451,4 @@ Arduino Mega, four-step recipe, debug build.
 | 0.0.24 | 138 | 18 | 75 | 354 |
 | 0.0.25 | 138 | 18 | 75 | 372 |
 | 0.0.26 | 138 | 18 | 75 | 372 |
+| 0.0.27 | 142 | 18 | 76 | 372 |

@@ -48,6 +48,7 @@ fn main() {
         Some("library") => library(&args[1..]),
         Some("build") => build(&args[1..]),
         Some("netlist-compare") => netlist_compare(&args[1..]),
+        Some("diff") => diff(&args[1..]),
         Some("--help" | "-h") => {
             usage();
             0
@@ -97,6 +98,7 @@ fn usage() {
     println!("  library <path> [--collect]       list or fill the project library");
     println!("  build <path> --recipe <file>     run automation steps from a JSON recipe");
     println!("  netlist-compare <board> <ipc356> compare geometry nets against a test netlist");
+    println!("  diff <before> <after> [--json]   compare two revisions of a board");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
     println!();
@@ -529,6 +531,100 @@ fn film(args: &[String]) -> i32 {
     );
     if summary.regions_not_grown > 0 {
         println!("{} regions scaled but not grown", summary.regions_not_grown);
+    }
+    0
+}
+
+fn diff(args: &[String]) -> i32 {
+    let mut paths = Vec::new();
+    let mut json = false;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => json = true,
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => paths.push(other.to_owned()),
+        }
+    }
+    if paths.len() != 2 {
+        eprintln!("diff needs two paths: <before> <after>");
+        return 2;
+    }
+
+    let before = match load(std::path::Path::new(&paths[0])) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    let after = match load(std::path::Path::new(&paths[1])) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let report = etcharion_diff::compare(&before.board, &after.board);
+
+    if json {
+        match serde_json::to_string_pretty(&report) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("diff: {error}");
+                return 1;
+            }
+        }
+        return 0;
+    }
+
+    let summary = &report.summary;
+    println!("{} -> {}", before.board_name, after.board_name);
+    println!(
+        "layers: +{} -{} ~{}",
+        summary.layers_added, summary.layers_removed, summary.layers_changed
+    );
+    println!(
+        "objects: +{} -{}",
+        summary.objects_added, summary.objects_removed
+    );
+    println!(
+        "apertures: +{} -{} ~{}",
+        summary.apertures_added, summary.apertures_removed, summary.apertures_changed
+    );
+    for layer in &report.layers {
+        let mut flags = Vec::new();
+        if layer.added > 0 {
+            flags.push(format!("+{}", layer.added));
+        }
+        if layer.removed > 0 {
+            flags.push(format!("-{}", layer.removed));
+        }
+        if layer.retyped {
+            flags.push("retyped".to_owned());
+        }
+        if !layer.apertures_added.is_empty() {
+            flags.push(format!("apertures +{}", layer.apertures_added.len()));
+        }
+        if !layer.apertures_removed.is_empty() {
+            flags.push(format!("apertures -{}", layer.apertures_removed.len()));
+        }
+        if !layer.apertures_changed.is_empty() {
+            flags.push(format!("apertures ~{}", layer.apertures_changed.len()));
+        }
+        if layer.before_bounds != layer.after_bounds {
+            flags.push("bounds".to_owned());
+        }
+        println!(
+            "  {:<28} {:>6} -> {:>6}  {}",
+            layer.name,
+            layer.before,
+            layer.after,
+            flags.join(", ")
+        );
     }
     0
 }
