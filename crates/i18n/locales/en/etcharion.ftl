@@ -48,6 +48,10 @@ panel-kind = Kind
 panel-size = Size
 panel-table = Table
 
+tab-findings = Findings
+status-clean = No findings
+panel-run-dfm = Run DFM to see findings
+
 panel-layers = Layers
 
 about-title = About Etcharion

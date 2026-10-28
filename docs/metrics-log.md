@@ -285,6 +285,15 @@ Arduino Mega, four-step recipe, debug build.
 | Frame rate, Arduino Mega | 60 fps (display-paced) |
 | Tests | 127 |
 
+## 0.0.14 — CAM mode
+
+| Metric | Result |
+|---|---:|
+| Layer groups | 8 (by kind, empty ones hidden) |
+| Table tabs | 3: layers, apertures, findings |
+| CAM toolbar | fit, fit window, pour, DFM, undo/redo, rotate, mirror ×2, delete, stackup, tables, labels |
+| Tests | 127 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

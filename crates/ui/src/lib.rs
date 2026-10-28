@@ -243,6 +243,7 @@ struct Shell {
     view3d: bool,
     fit_target: egui::Rect,
     fit_screen: egui::Rect,
+    table_tab: usize,
     ppp: f32,
     show_tables: bool,
     dfm: Option<etcharion_dfm::Report>,
@@ -359,6 +360,7 @@ impl Shell {
             view3d: false,
             fit_target: egui::Rect::NOTHING,
             fit_screen: egui::Rect::NOTHING,
+            table_tab: 0,
             ppp: 1.0,
             show_tables: false,
             dfm: None,
@@ -957,29 +959,64 @@ impl Shell {
 
     /// Right-hand bottom: layer and finding counts for the current mode.
     fn table_panel(&mut self, ui: &mut egui::Ui) {
-        ui.strong(self.localizer.tr("panel-table"));
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.table_tab, 0, self.localizer.tr("tab-layers"));
+            ui.selectable_value(&mut self.table_tab, 1, self.localizer.tr("tab-apertures"));
+            ui.selectable_value(&mut self.table_tab, 2, self.localizer.tr("tab-findings"));
+        });
         ui.separator();
-        let mut visible = 0;
-        let mut hidden = 0;
-        for layer in &self.layers {
-            if layer.visible {
-                visible += 1
-            } else {
-                hidden += 1
+
+        let mut jump = None;
+        egui::ScrollArea::vertical().show(ui, |ui| match self.table_tab {
+            1 => {
+                for layer in &self.layers {
+                    if layer.apertures.is_empty() {
+                        continue;
+                    }
+                    ui.label(egui::RichText::new(&layer.name).size(10.0).weak());
+                    for (code, uses) in &layer.apertures {
+                        ui.horizontal(|ui| {
+                            ui.monospace(format!("D{code}"));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| ui.weak(format!("{uses}")),
+                            );
+                        });
+                    }
+                }
             }
-        }
-        ui.label(format!(
-            "{}: {visible} / {}",
-            self.localizer.tr("panel-layers"),
-            visible + hidden
-        ));
-        if let Some(report) = &self.dfm {
-            ui.separator();
-            ui.label(format!(
-                "DFM: {} ({} errors)",
-                report.findings.len(),
-                report.count(etcharion_dfm::Severity::Error)
-            ));
+            2 => match self.dfm.as_ref() {
+                Some(report) if !report.findings.is_empty() => {
+                    for finding in &report.findings {
+                        ui.horizontal(|ui| {
+                            if ui.small_button(format!("{:?}", finding.severity)).clicked() {
+                                jump = Some(finding.position_nm);
+                            }
+                            ui.label(egui::RichText::new(&finding.rule).size(10.0));
+                        });
+                    }
+                }
+                Some(_) => {
+                    ui.weak(self.localizer.tr("status-clean"));
+                }
+                None => {
+                    ui.weak(self.localizer.tr("panel-run-dfm"));
+                }
+            },
+            _ => {
+                for layer in &self.layers {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(&layer.name).size(10.0));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.weak(format!("{}", layer.objects))
+                        });
+                    });
+                }
+            }
+        });
+
+        if let Some(position) = jump {
+            self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
         }
     }
 
@@ -1023,25 +1060,70 @@ impl Shell {
     }
 
     fn layer_panel(&mut self, ui: &mut egui::Ui) {
-        ui.heading(self.localizer.tr("panel-layers"));
+        ui.horizontal(|ui| {
+            ui.strong(self.localizer.tr("panel-layers"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.weak(format!("{}", self.layers.len()));
+            });
+        });
         egui::ScrollArea::vertical().show(ui, |ui| {
-            for layer in &mut self.layers {
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut layer.visible, "");
-                    let [r, g, b, _] = layer_colour(layer.kind, etcharion_model::LayerSide::None);
-                    let colour = egui::Color32::from_rgb(
-                        (r * 255.0) as u8,
-                        (g * 255.0) as u8,
-                        (b * 255.0) as u8,
-                    );
-                    let (rect, _) =
-                        ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
-                    ui.painter().rect_filled(rect, 1.0, colour);
-                    ui.label(&layer.name);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.weak(format!("{}", layer.objects));
+            for kind in [
+                LayerKind::Copper,
+                LayerKind::SolderMask,
+                LayerKind::Silkscreen,
+                LayerKind::Paste,
+                LayerKind::Drill,
+                LayerKind::Outline,
+                LayerKind::Mechanical,
+                LayerKind::Other,
+            ] {
+                let indices = self
+                    .layers
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, layer)| layer.kind == kind)
+                    .map(|(index, _)| index)
+                    .collect::<Vec<_>>();
+                if indices.is_empty() {
+                    continue;
+                }
+
+                ui.add_space(2.0);
+                ui.label(
+                    egui::RichText::new(format!("{:?}", kind).to_uppercase())
+                        .size(10.0)
+                        .color(egui::Color32::from_gray(140)),
+                );
+                for index in indices {
+                    let layer = &mut self.layers[index];
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut layer.visible, "");
+                        let [r, g, b, _] =
+                            layer_colour(layer.kind, etcharion_model::LayerSide::None);
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(9.0, 9.0), egui::Sense::hover());
+                        ui.painter().rect_filled(
+                            rect,
+                            1.0,
+                            egui::Color32::from_rgb(
+                                (r * 255.0) as u8,
+                                (g * 255.0) as u8,
+                                (b * 255.0) as u8,
+                            ),
+                        );
+                        let text = if layer.visible {
+                            egui::RichText::new(&layer.name).size(11.0)
+                        } else {
+                            egui::RichText::new(&layer.name)
+                                .size(11.0)
+                                .color(egui::Color32::from_gray(120))
+                        };
+                        ui.label(text);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.weak(egui::RichText::new(format!("{}", layer.objects)).size(10.0))
+                        });
                     });
-                });
+                }
             }
         });
     }

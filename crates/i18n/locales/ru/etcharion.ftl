@@ -48,6 +48,10 @@ panel-kind = Тип
 panel-size = Размер
 panel-table = Таблица
 
+tab-findings = Находки
+status-clean = Находок нет
+panel-run-dfm = Запустите DFM, чтобы увидеть находки
+
 panel-layers = Слои
 
 about-title = О программе
