@@ -985,7 +985,12 @@ impl Shell {
             }
         }
 
-        let mesh = etcharion_project::export3d::envelope_mesh(&self.board);
+        let mut mesh = etcharion_project::export3d::envelope_mesh(&self.board);
+        // A 1.6 mm board on a 100 mm panel is a line at preview scale; exaggerate
+        // the thickness so the solid reads as a solid. The export keeps real z.
+        for vertex in &mut mesh.vertices {
+            vertex[2] *= 6.0;
+        }
         if mesh.vertices.is_empty() {
             painter.text(
                 rect.center(),

@@ -647,6 +647,7 @@ OpenAir-Max, release build.
 | 3D preview | bounds envelope, 8 vertices, 12 triangles |
 | Export mesh | hulled outline, 282 vertices, 560 triangles on OpenAir-Max |
 | Camera | drag orbits, scroll zooms (0.2–8×) |
+| Thickness | preview z ×6 so a 1.6 mm board reads as a solid |
 | Panel widths | left 220–520 px, right 240–560 px, persisted |
 | Tests | 176 |
 
