@@ -80,7 +80,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.70 | **done** — tabs, mouse bites, vents, rotation and bad-board marks |
 | 0.0.71 | **done** — layer, library and panel commits; film, paste and library actions are undoable |
 | 0.0.72 | **done** — layer name/purpose/side and object aperture/polarity editors, all undoable |
-| 0.0.73 | next — release workflow: fabrication package |
+| 0.0.73 | **done** — `release` writes artwork, reports, BOM, positions and a hashed manifest |
+| 0.0.74 | next — report parity corpus |
 
 ## Stages
 

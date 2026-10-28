@@ -2,6 +2,7 @@
 
 use super::*;
 use etcharion_excellon::parse as parse_drill;
+use etcharion_model::Board;
 use std::path::PathBuf;
 
 pub(crate) fn info(args: &[String]) -> i32 {
@@ -297,30 +298,11 @@ pub(crate) fn positions(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let mut components = loaded.board.components.clone();
-    components.sort_by(|left, right| {
-        reference_key(&left.reference).cmp(&reference_key(&right.reference))
-    });
-    if components.is_empty() {
+    let Some(csv) = positions_csv(&loaded.board) else {
         eprintln!("positions: the board has no components");
         return 1;
-    }
-
-    let mut csv = String::from("Ref,Value,Footprint,Side,X_mm,Y_mm,Rotation,Pins,Connected\n");
-    for component in &components {
-        csv.push_str(&format!(
-            "{},{},{},{:?},{:.4},{:.4},{:.1},{},{}\n",
-            csv_field(&component.reference),
-            csv_field(&component.value),
-            csv_field(&component.footprint),
-            component.side,
-            component.position.x.get() as f64 / 1e6,
-            component.position.y.get() as f64 / 1e6,
-            component.rotation.get(),
-            component.pins.len(),
-            component.connected_pins()
-        ));
-    }
+    };
+    let components = &loaded.board.components;
 
     if let Some(path) = output {
         if let Err(error) = std::fs::write(&path, &csv) {
@@ -335,7 +317,7 @@ pub(crate) fn positions(args: &[String]) -> i32 {
         "{:<10} {:<18} {:<7} {:>10} {:>10} {:>7}",
         "REF", "VALUE", "SIDE", "X MM", "Y MM", "ROT"
     );
-    for component in &components {
+    for component in components {
         println!(
             "{:<10} {:<18} {:<7} {:>10.3} {:>10.3} {:>7.1}",
             component.reference,
@@ -348,6 +330,61 @@ pub(crate) fn positions(args: &[String]) -> i32 {
     }
     println!("{} positions", components.len());
     0
+}
+
+/// The bill of materials as CSV, sorted by reference.
+pub(crate) fn bom_csv(board: &Board) -> String {
+    let mut components = board.components.clone();
+    components.sort_by(|left, right| {
+        reference_key(&left.reference).cmp(&reference_key(&right.reference))
+    });
+    let mut csv = String::from("Reference,Value,Footprint,Side,LCSC,MPN,Pins,Connected\n");
+    for component in components {
+        let lcsc = component
+            .properties
+            .get("LCSC_Part")
+            .map_or("", String::as_str);
+        let mpn = component.properties.get("MPN").map_or("", String::as_str);
+        csv.push_str(&format!(
+            "{},{},{},{:?},{},{},{},{}\n",
+            csv_field(&component.reference),
+            csv_field(&component.value),
+            csv_field(&component.footprint),
+            component.side,
+            csv_field(lcsc),
+            csv_field(mpn),
+            component.pins.len(),
+            component.connected_pins()
+        ));
+    }
+    csv
+}
+
+/// Pick-and-place positions as CSV, or `None` when the board has no components.
+pub(crate) fn positions_csv(board: &Board) -> Option<String> {
+    if board.components.is_empty() {
+        return None;
+    }
+    let mut components = board.components.clone();
+    components.sort_by(|left, right| {
+        reference_key(&left.reference).cmp(&reference_key(&right.reference))
+    });
+    let mut csv = String::from("Ref,Value,Footprint,Side,X_mm,Y_mm,Rotation,Pins,Connected\n");
+    for component in components {
+        csv.push_str(&format!(
+            "{},{},{},{:?},{:.4},{:.4},{:.1},{},{}\n",
+            csv_field(&component.reference),
+            csv_field(&component.value),
+            csv_field(&component.footprint),
+            component.side,
+            component.position.x.get() as f64 / 1e6,
+            component.position.y.get() as f64 / 1e6,
+            component.rotation.get(),
+            component.pins.len(),
+            component.connected_pins()
+        ));
+    }
+    Some(csv)
 }
 
 pub(crate) fn bom(args: &[String]) -> i32 {
@@ -385,30 +422,11 @@ pub(crate) fn bom(args: &[String]) -> i32 {
             return 1;
         }
     };
+    let csv = bom_csv(&loaded.board);
     let mut components = loaded.board.components.clone();
     components.sort_by(|left, right| {
         reference_key(&left.reference).cmp(&reference_key(&right.reference))
     });
-
-    let mut csv = String::from("Reference,Value,Footprint,Side,LCSC,MPN,Pins,Connected\n");
-    for component in &components {
-        let lcsc = component
-            .properties
-            .get("LCSC_Part")
-            .map_or("", String::as_str);
-        let mpn = component.properties.get("MPN").map_or("", String::as_str);
-        csv.push_str(&format!(
-            "{},{},{},{:?},{},{},{},{}\n",
-            csv_field(&component.reference),
-            csv_field(&component.value),
-            csv_field(&component.footprint),
-            component.side,
-            csv_field(lcsc),
-            csv_field(mpn),
-            component.pins.len(),
-            component.connected_pins()
-        ));
-    }
 
     if let Some(path) = output {
         if let Err(error) = std::fs::write(&path, &csv) {

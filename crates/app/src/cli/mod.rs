@@ -7,6 +7,7 @@ mod inspect;
 mod load;
 mod net;
 mod panel;
+mod release;
 mod render;
 
 pub(crate) use automation::*;
@@ -15,6 +16,7 @@ pub(crate) use inspect::*;
 pub(crate) use load::*;
 pub(crate) use net::*;
 pub(crate) use panel::panel;
+pub(crate) use release::release;
 pub(crate) use render::*;
 
 #[cfg(test)]

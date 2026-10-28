@@ -1161,6 +1161,7 @@ dependencies = [
  "etcharion-render",
  "etcharion-ui",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

@@ -1035,6 +1035,21 @@ history does not copy geometry for a rename. Object properties reuse the object
 snapshot. The pin editor moved to `properties.rs` as a free function, which is
 what bought the inspector the room for the object section.
 
+## 0.0.73 — Release package
+
+| Metric | Value |
+|---|---:|
+| Command | `release <board> -o <dir|file.zip>` |
+| Files on OpenAir-Max | 34 (30 layers, drill, 2 reports, BOM, manifest) |
+| Package size, zipped | 746 KB |
+| Gate | errors block; `--force` marks the manifest `forced` |
+| Tests | 241 → 244 |
+
+Export naming gained a fallback: when two layers would get the same tidy name
+(`board.gtl` and `board.gm1` both want `board.gbr`), it keeps the whole name
+instead of refusing, and only a real collision is an error. The release tests
+found this: their synthetic board has exactly that shape.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1106,3 +1121,4 @@ what bought the inspector the room for the object section.
 | 0.0.70 | 231 | 16 | 39 | 448 |
 | 0.0.71 | 236 | 16 | 39 | 448 |
 | 0.0.72 | 241 | 16 | 39 | 482 |
+| 0.0.73 | 244 | 16 | 39 | 482 |

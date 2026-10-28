@@ -25,32 +25,73 @@ fn output_name(layer: &str, extension: &str) -> PathBuf {
     PathBuf::from(format!("{stem}.{extension}"))
 }
 
+/// Names a file by keeping the whole layer name and adding the extension.
+///
+/// Used when the tidy rule above would make two layers collide: `board.gtl`
+/// and `board.gm1` both want `board.gbr`, and losing one of them is worse than
+/// an extra suffix.
+fn appended_name(layer: &str, extension: &str) -> PathBuf {
+    let suffix = format!(".{extension}");
+    if layer.ends_with(&suffix) {
+        PathBuf::from(layer)
+    } else {
+        PathBuf::from(format!("{layer}{suffix}"))
+    }
+}
+
 /// Writes every layer as Gerber or Excellon and reports how many were written.
 ///
-/// Two layers that would land on the same file name are an error, not an
-/// overwrite: a silent overwrite is a missing layer in a fabrication package.
+/// Names are tidy (source extension replaced) when that is unambiguous, and
+/// fall back to keeping the whole layer name when the tidy names collide. Two
+/// layers that still collide are an error: a silent overwrite is a missing
+/// layer in a fabrication package.
 pub(crate) fn write_layers(
     board: &etcharion_model::Board,
     output: &std::path::Path,
     software: &str,
 ) -> Result<usize, String> {
+    let extensions = board
+        .layers
+        .iter()
+        .map(|layer| {
+            if layer.kind == etcharion_model::LayerKind::Drill {
+                "drl"
+            } else {
+                "gbr"
+            }
+        })
+        .collect::<Vec<_>>();
+    let mut names = board
+        .layers
+        .iter()
+        .zip(&extensions)
+        .map(|(layer, extension)| output_name(&layer.name, extension))
+        .collect::<Vec<_>>();
+    let unique = names.iter().collect::<std::collections::BTreeSet<_>>();
+    if unique.len() != names.len() {
+        names = board
+            .layers
+            .iter()
+            .zip(&extensions)
+            .map(|(layer, extension)| appended_name(&layer.name, extension))
+            .collect();
+    }
+
     let mut seen = std::collections::BTreeSet::new();
     let mut written = 0;
-    for layer in &board.layers {
-        let drill = layer.kind == etcharion_model::LayerKind::Drill;
-        let text = if drill {
+    for ((layer, extension), name) in board.layers.iter().zip(&extensions).zip(names) {
+        if !seen.insert(name.clone()) {
+            return Err(format!(
+                "two layers map to {}; rename one before exporting",
+                output.join(&name).display()
+            ));
+        }
+        let text = if *extension == "drl" {
             etcharion_excellon::excellon_text(layer)
         } else {
             etcharion_gerber::gerber_text(layer, software)
         };
-        let extension = if drill { "drl" } else { "gbr" };
-        let target = output.join(output_name(&layer.name, extension));
-        if !seen.insert(target.clone()) {
-            return Err(format!(
-                "two layers map to {}; rename one before exporting",
-                target.display()
-            ));
-        }
+        let target = output.join(&name);
         std::fs::write(&target, text)
             .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
         written += 1;

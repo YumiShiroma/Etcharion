@@ -37,6 +37,7 @@ fn main() {
         Some("pour") => cli::pour(&args[1..]),
         Some("dfm") => cli::dfm(&args[1..]),
         Some("panel") => cli::panel(&args[1..]),
+        Some("release") => cli::release(&args[1..]),
         Some("stackup") => cli::stackup(&args[1..]),
         Some("film") => cli::film(&args[1..]),
         Some("netlist") => cli::netlist(&args[1..]),
@@ -115,6 +116,7 @@ fn usage() {
     println!("    --no-net-aware                 skip the connectivity pass");
     println!("    --waivers <file>               accept matching findings");
     println!("  panel <path> [options]           array a board into a panel and write it");
+    println!("  release <path> -o <dir|zip>      write a fabrication package");
     println!("  stackup <path>                   build and validate the physical stackup");
     println!("  film <path> [options]            compensate copper for etching and film shrinkage");
     println!("  netlist <path>                   extract connectivity from copper geometry");

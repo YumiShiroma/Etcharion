@@ -24,6 +24,7 @@ etcharion-dfm = { workspace = true }
 etcharion-netlist = { workspace = true }
 etcharion-diff = { workspace = true }
 serde_json.workspace = true
+zip = "9.1.3"
 
 [lints]
 workspace = true
