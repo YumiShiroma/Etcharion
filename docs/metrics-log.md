@@ -426,6 +426,17 @@ Arduino Mega, four-step recipe, debug build.
 | Simple revision | one added pad → layers ~1, objects +1; 6 ms debug |
 | Tests | 142 |
 
+## 0.0.28 — Background jobs
+
+| Metric | Result |
+|---|---:|
+| Worker | `crossbeam-channel`, bounded, one job at a time, named threads |
+| Progress | spinner in Analysis, the DFM window, the DFM stage and the status panel |
+| Stale results | the previous report stays visible until the new one arrives |
+| Arduino DFM | completed in the background; badge turned `DFM · OK`, stage `02 DFM OK` |
+| Snapshot | the worker gets a cloned board; the clone remains until columnar storage |
+| Tests | 142 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -452,3 +463,4 @@ Arduino Mega, four-step recipe, debug build.
 | 0.0.25 | 138 | 18 | 75 | 372 |
 | 0.0.26 | 138 | 18 | 75 | 372 |
 | 0.0.27 | 142 | 18 | 76 | 372 |
+| 0.0.28 | 142 | 18 | 76 | 376 |

@@ -34,10 +34,11 @@ etcharion-i18n = { path = "crates/i18n" }
 # `cargo add` at the moment it is first needed, so no version is guessed.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+crossbeam-channel = "0.5"
 
 # Planned, not yet pinned: eframe/egui/egui_extras/egui_kittest 0.36, wgpu,
 # winit, glyphon, i_overlay, clipper2, lyon, earcutr, rstar, parry2d,
-# quick-xml, zip, rayon, crossbeam-channel, thiserror, anyhow, tracing, clap,
+# quick-xml, zip, rayon, thiserror, anyhow, tracing, clap,
 # fluent, fluent-bundle, unic-langid, directories.
 
 [workspace.lints.rust]

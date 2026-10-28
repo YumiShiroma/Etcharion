@@ -47,5 +47,5 @@ uses it; zooming is free to put geometry under the panels.
 - Panels cannot be resized by dragging yet; the layout file has the fields, the
   splitter does not exist. Collapsed sides have no edge stub to reopen them.
 - Theme and mode are not persisted; only named workspaces keep them.
-- DFM and netlist extraction run on the render thread and block the window on a
-  large board.
+- DFM and netlist extraction run on worker threads. The worker receives a
+  cloned board; that snapshot cost remains until columnar storage exists.

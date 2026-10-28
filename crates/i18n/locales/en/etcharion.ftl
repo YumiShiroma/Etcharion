@@ -204,6 +204,9 @@ panel-below-area = Below area
 panel-below-aspect = Below aspect
 panel-position = Position
 
+job-running-dfm = Running DFM…
+job-running-nets = Extracting netlist…
+
 panel-layers = Layers
 
 about-title = About Etcharion

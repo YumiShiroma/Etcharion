@@ -67,6 +67,30 @@ impl Default for ViewOptions {
     }
 }
 
+/// Long work that runs off the render thread.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum JobKind {
+    /// Design-rule checks.
+    Dfm,
+    /// Connectivity extraction.
+    Nets,
+}
+
+/// What a worker sends back.
+enum JobResult {
+    /// A finished DFM report.
+    Dfm(etcharion_dfm::Report),
+    /// A net count and how many objects joined it.
+    Nets {
+        /// Number of nets.
+        count: usize,
+        /// Objects connected to at least one net.
+        objects: usize,
+    },
+    /// The job could not start or finish.
+    Failed(String),
+}
+
 /// One editing action from a menu item or a key.
 #[derive(Copy, Clone, Debug, PartialEq)]
 enum EditAction {
@@ -569,6 +593,9 @@ struct Shell {
     units_mil: bool,
     layer_filter: String,
     persisted: Layout,
+    job: Option<JobKind>,
+    job_started: Option<Instant>,
+    job_rx: Option<crossbeam_channel::Receiver<JobResult>>,
     workspace_name: String,
     workspaces: WorkspaceBook,
     recipes: RecipeBook,
@@ -726,6 +753,9 @@ impl Shell {
             units_mil: false,
             layer_filter: String::new(),
             persisted: layout.clone(),
+            job: None,
+            job_started: None,
+            job_rx: None,
             workspace_name: String::new(),
             workspaces: WorkspaceBook::load(),
             recipes: RecipeBook::load(),
@@ -1378,12 +1408,91 @@ impl Shell {
 
     /// Runs the default DFM profile and opens the findings list.
     fn run_dfm(&mut self) {
-        let profile = match etcharion_dfm::Profile::built_in("jlcpcb") {
-            Ok(profile) => profile,
-            Err(_) => return,
-        };
-        self.dfm = Some(etcharion_dfm::run(&self.board, &profile));
         self.show_dfm = true;
+        self.start_job(JobKind::Dfm);
+    }
+
+    /// Extracts connectivity in the background.
+    fn extract_nets(&mut self) {
+        self.start_job(JobKind::Nets);
+    }
+
+    /// Starts one background job unless another is already running.
+    ///
+    /// The board is cloned for the worker. That clone is the temporary price of
+    /// not having the columnar snapshot the architecture intends; it is still
+    /// far cheaper than blocking the render thread for the whole extraction.
+    fn start_job(&mut self, kind: JobKind) {
+        if self.job_rx.is_some() {
+            return;
+        }
+        let board = self.board.clone();
+        let profile = self.profile.clone();
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        let spawned = std::thread::Builder::new()
+            .name(match kind {
+                JobKind::Dfm => "dfm".to_owned(),
+                JobKind::Nets => "netlist".to_owned(),
+            })
+            .spawn(move || {
+                let result = match kind {
+                    JobKind::Dfm => match etcharion_dfm::Profile::built_in(&profile) {
+                        Ok(profile) => JobResult::Dfm(etcharion_dfm::run(&board, &profile)),
+                        Err(error) => JobResult::Failed(format!("{error}")),
+                    },
+                    JobKind::Nets => {
+                        let netlist = etcharion_netlist::extract(&board);
+                        JobResult::Nets {
+                            count: netlist.nets.len(),
+                            objects: netlist.connected_objects(),
+                        }
+                    }
+                };
+                let _ = tx.send(result);
+            });
+        match spawned {
+            Ok(_) => {
+                self.job = Some(kind);
+                self.job_started = Some(Instant::now());
+                self.job_rx = Some(rx);
+            }
+            Err(error) => self.saved = Some(format!("job: {error}")),
+        }
+    }
+
+    /// Delivers a finished job and schedules the next poll while one is busy.
+    fn poll_jobs(&mut self, ctx: &egui::Context) {
+        let result = self.job_rx.as_ref().map(|rx| rx.try_recv());
+        match result {
+            Some(Ok(JobResult::Dfm(report))) => {
+                self.dfm = Some(report);
+                self.selected_finding = Some(0);
+                self.finish_job();
+            }
+            Some(Ok(JobResult::Nets { count, objects })) => {
+                self.nets = Some(count);
+                self.saved = Some(format!("{count} nets · {objects} objects"));
+                self.finish_job();
+            }
+            Some(Ok(JobResult::Failed(message))) => {
+                self.saved = Some(format!("job: {message}"));
+                self.finish_job();
+            }
+            Some(Err(crossbeam_channel::TryRecvError::Empty)) => {
+                ctx.request_repaint_after(Duration::from_millis(100));
+            }
+            Some(Err(crossbeam_channel::TryRecvError::Disconnected)) => {
+                self.saved = Some("job: worker stopped without a result".to_owned());
+                self.finish_job();
+            }
+            None => {}
+        }
+    }
+
+    fn finish_job(&mut self) {
+        self.job_rx = None;
+        self.job = None;
+        self.job_started = None;
     }
 
     /// Every command the palette can run, with its shortcut.
@@ -1952,6 +2061,13 @@ impl Shell {
             .open(&mut open)
             .default_size([620.0, 420.0])
             .show(ctx, |ui| {
+                if self.job == Some(JobKind::Dfm) {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(self.localizer.tr("job-running-dfm"));
+                    });
+                    ui.separator();
+                }
                 let Some(report) = self.dfm.as_ref() else {
                     return;
                 };
@@ -2581,6 +2697,7 @@ impl Shell {
         match index {
             0 => format!("{}", self.layers.len()),
             1 => match &self.dfm {
+                _ if self.job == Some(JobKind::Dfm) => "…".to_owned(),
                 Some(report) => {
                     let warnings = report.count(etcharion_dfm::Severity::Warning);
                     if warnings > 0 {
@@ -2657,6 +2774,13 @@ impl Shell {
         ui.separator();
 
         match &self.dfm {
+            _ if self.job == Some(JobKind::Dfm) => {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("job-running-dfm"))
+                        .size(10.0)
+                        .color(self.theme.warn()),
+                );
+            }
             Some(report) => {
                 let warnings = report.count(etcharion_dfm::Severity::Warning);
                 let errors = report.count(etcharion_dfm::Severity::Error);
@@ -2751,6 +2875,13 @@ impl Shell {
                 .size(9.0)
                 .color(self.theme.text_tertiary()),
         );
+        if let Some(saved) = &self.saved {
+            ui.label(
+                egui::RichText::new(saved)
+                    .size(9.0)
+                    .color(self.theme.accent()),
+            );
+        }
     }
 
     /// The top card of the inspector: identity, context and state badges.
@@ -3757,6 +3888,12 @@ impl Shell {
         if ui.button(self.localizer.tr("action-run-dfm")).clicked() {
             self.run_dfm();
         }
+        if self.job == Some(JobKind::Dfm) {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(self.localizer.tr("job-running-dfm"));
+            });
+        }
 
         if let Some(report) = &self.dfm {
             ui.separator();
@@ -3780,8 +3917,13 @@ impl Shell {
             .button(self.localizer.tr("action-extract-netlist"))
             .clicked()
         {
-            let netlist = etcharion_netlist::extract(&self.board);
-            self.nets = Some(netlist.nets.len());
+            self.extract_nets();
+        }
+        if self.job == Some(JobKind::Nets) {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(self.localizer.tr("job-running-nets"));
+            });
         }
     }
 
@@ -3886,6 +4028,7 @@ impl eframe::App for Shell {
         self.last_frame = Some(now);
 
         self.theme.apply(ui.ctx());
+        self.poll_jobs(ui.ctx());
 
         let modifiers = ui.ctx().input(|input| input.modifiers);
         if ui.ctx().input(|input| {

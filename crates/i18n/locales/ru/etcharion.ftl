@@ -204,6 +204,9 @@ panel-below-area = Ниже площади
 panel-below-aspect = Ниже аспекта
 panel-position = Позиция
 
+job-running-dfm = Идёт DFM…
+job-running-nets = Извлечение нет-листа…
+
 panel-layers = Слои
 
 about-title = О программе
