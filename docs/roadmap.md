@@ -8,7 +8,7 @@ declared by the maintainer, not by the roadmap.
 
 | Stage | Status |
 |---|---|
-| 0.0.1 | in progress — GPU selection and presentation accepted; viewer next |
+| 0.0.1 | in progress — a real board renders at 140 fps on the discrete GPU; Excellon and the shell remain |
 | 0.0.2 … 0.0.13 | planned |
 
 ## Stages

@@ -73,6 +73,43 @@ driver and the compositor). When it does:
 Every fallback is logged with the reason. A fallback is a degradation, not a
 failure, and it must never produce a black window.
 
+## Board path
+
+A parsed board becomes three buffers:
+
+| Buffer | Primitive | Instance |
+|---|---|---|
+| Segments | traces and sampled arcs | start, end, half width |
+| Shapes | flashes | centre, half extent, corner radius, rotation |
+| Triangles | regions | position, colour |
+
+- A trace or arc is one instance per segment. The vertex shader expands a quad
+  around the segment and the fragment shader evaluates the capsule distance, so
+  caps are round and edges are antialiased without CPU expansion.
+- A flash is one instance. Circles, rectangles and obrounds are the same
+  rounded-box shader with a different corner radius; a polygon or a macro flash
+  becomes one instance per primitive or a triangulated fan.
+- A region is triangulated once with `earcut`, holes included, and cached.
+- Instances are grouped by layer and each layer keeps its ranges, so a frame is
+  one draw per primitive kind per layer and the compositing order is explicit.
+
+A macro aperture is evaluated once at `ADD` time, not per flash: KiCad emits one
+D-code per pad size, so the expansion is shared.
+
+### Documentation layers
+
+`Fab`, `Courtyard`, `User` and `overlay` artwork duplicates the copper at four
+times the instance count. They are hidden by default — as in every CAM viewer —
+and `--show-documentation` draws them. On the Jetson board the difference is
+140 fps against 48 fps.
+
+### Blank-frame check
+
+After the buffers are uploaded the viewer renders one 512x512 frame offscreen,
+reads it back and counts pixels that differ from the clear colour. A parser or
+shader regression that produces an empty scene is caught without a human looking
+at a window.
+
 ## Buffers
 
 - Geometry is built once per layer and kept in static vertex and index buffers.

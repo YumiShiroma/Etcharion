@@ -1,0 +1,691 @@
+//! RS-274X parsing.
+//!
+//! The parser is deliberately lenient: a malformed command is skipped rather
+//! than aborting the file, because real exports from five different CAM tools
+//! disagree about the corners of the specification. Geometry that cannot be
+//! modelled is counted and reported instead of silently dropped.
+
+use std::collections::HashMap;
+
+use etcharion_model::{Aperture, ApertureShape, Deg, Layer, Nm, ObjectKind, Point};
+
+use crate::GerberError;
+use crate::aperture_macro::{self, MacroDef};
+
+const NM_PER_MM: i64 = 1_000_000;
+const NM_PER_INCH: i64 = 25_400_000;
+
+/// What a file contained beyond the geometry that was kept.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ParseStats {
+    /// Primitives added to the layer.
+    pub objects: usize,
+    /// Aperture definitions.
+    pub apertures: usize,
+    /// Primitives drawn with clear polarity.
+    pub clear_objects: usize,
+    /// `ADD` commands naming a macro that was never defined.
+    pub unknown_macros: usize,
+    /// Files that requested step-repeat or layer transforms, which are not
+    /// applied yet.
+    pub unsupported_commands: usize,
+}
+
+/// A parsed layer plus its statistics.
+#[derive(Debug)]
+pub struct Parsed {
+    /// The layer, with apertures and primitives.
+    pub layer: Layer,
+    /// Counters for what was kept and what was skipped.
+    pub stats: ParseStats,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Format {
+    x_int: u32,
+    x_dec: u32,
+    y_int: u32,
+    y_dec: u32,
+    trailing: bool,
+}
+
+impl Default for Format {
+    fn default() -> Self {
+        Self {
+            x_int: 4,
+            x_dec: 6,
+            y_int: 4,
+            y_dec: 6,
+            trailing: false,
+        }
+    }
+}
+
+/// Parses one Gerber file into a layer.
+///
+/// # Errors
+///
+/// Returns [`GerberError::Empty`] for a zero-length input. Everything else is
+/// handled by skipping the offending command and counting it.
+pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, GerberError> {
+    if bytes.is_empty() {
+        return Err(GerberError::Empty(name.to_owned()));
+    }
+    let mut parser = Parser::new(name, bytes);
+    parser.run();
+    Ok(parser.finish())
+}
+
+struct Parser<'a> {
+    bytes: &'a [u8],
+    index: usize,
+    format: Format,
+    scale: i64,
+    region: bool,
+    interpolation: u8,
+    x: i64,
+    y: i64,
+    aperture: u32,
+    modal_op: u8,
+    clear: bool,
+    apertures: HashMap<u32, Aperture>,
+    macros: HashMap<String, MacroDef>,
+    contour: Vec<Point>,
+    layer: Layer,
+    stats: ParseStats,
+}
+
+impl<'a> Parser<'a> {
+    fn new(name: &str, bytes: &'a [u8]) -> Self {
+        let (kind, side) = crate::classify(name);
+        Self {
+            bytes,
+            index: 0,
+            format: Format::default(),
+            scale: NM_PER_MM,
+            region: false,
+            interpolation: 1,
+            x: 0,
+            y: 0,
+            aperture: 0,
+            modal_op: 2,
+            clear: false,
+            apertures: HashMap::new(),
+            macros: HashMap::new(),
+            contour: Vec::new(),
+            layer: Layer::new(name, kind, side),
+            stats: ParseStats::default(),
+        }
+    }
+
+    fn finish(mut self) -> Parsed {
+        self.commit_contour();
+        self.layer.apertures = self.apertures.into_iter().collect();
+        self.stats.apertures = self.layer.apertures.len();
+        self.stats.objects = self.layer.len();
+        Parsed {
+            layer: self.layer,
+            stats: self.stats,
+        }
+    }
+
+    fn run(&mut self) {
+        while self.index < self.bytes.len() {
+            match self.bytes[self.index] {
+                b'%' => self.extended_command(),
+                b'\n' | b'\r' | b' ' | b'\t' => self.index += 1,
+                _ => self.normal_command(),
+            }
+        }
+    }
+
+    fn extended_command(&mut self) {
+        let start = self.index + 1;
+        let end = self.bytes[start..]
+            .iter()
+            .position(|&byte| byte == b'%')
+            .map_or(self.bytes.len(), |offset| start + offset);
+        self.index = (end + 1).min(self.bytes.len());
+
+        let mut content = &self.bytes[start..end];
+        if content.last() == Some(&b'*') {
+            content = &content[..content.len() - 1];
+        }
+
+        if content.starts_with(b"FS") {
+            self.parse_format(content);
+        } else if content.starts_with(b"MO") {
+            self.scale = if contains(content, b"IN") {
+                NM_PER_INCH
+            } else {
+                NM_PER_MM
+            };
+        } else if content.starts_with(b"AD") {
+            self.parse_aperture(content);
+        } else if content.starts_with(b"AM") {
+            self.parse_macro(content);
+        } else if content.starts_with(b"LP") {
+            self.clear = contains(content, b"C");
+        } else if content.starts_with(b"SR")
+            || content.starts_with(b"AB")
+            || content.starts_with(b"LM")
+            || content.starts_with(b"LR")
+            || content.starts_with(b"LS")
+        {
+            self.stats.unsupported_commands += 1;
+        }
+        // TF, TA, TO and TD are X2 metadata; geometry does not depend on them.
+    }
+
+    fn parse_format(&mut self, content: &[u8]) {
+        self.format.trailing = contains(content, b"T");
+        let mut index = 2;
+        while index < content.len() {
+            match content[index] {
+                b'X' => {
+                    index += 1;
+                    let (integer, decimal, next) = read_format_digits(content, index);
+                    self.format.x_int = integer;
+                    self.format.x_dec = decimal;
+                    index = next;
+                }
+                b'Y' => {
+                    index += 1;
+                    let (integer, decimal, next) = read_format_digits(content, index);
+                    self.format.y_int = integer;
+                    self.format.y_dec = decimal;
+                    index = next;
+                }
+                _ => index += 1,
+            }
+        }
+    }
+
+    fn parse_macro(&mut self, content: &[u8]) {
+        let body = &content[2..];
+        let name_end = body
+            .iter()
+            .position(|&byte| byte == b'*')
+            .unwrap_or(body.len());
+        let name = String::from_utf8_lossy(&body[..name_end]).trim().to_owned();
+        if name.is_empty() {
+            return;
+        }
+        let definition = aperture_macro::parse_macro(body);
+        self.macros.insert(name, definition);
+    }
+
+    fn parse_aperture(&mut self, content: &[u8]) {
+        let mut index = 2;
+        while content.get(index) == Some(&b'D') {
+            index += 1;
+        }
+        let Some(code) = read_uint(content, &mut index) else {
+            return;
+        };
+        if index >= content.len() {
+            return;
+        }
+
+        let name_start = index;
+        while index < content.len() && content[index] != b',' && content[index] != b'*' {
+            index += 1;
+        }
+        let name = &content[name_start..index];
+
+        let shape = if let [shape] = name {
+            let raw = split_params(&content[index.min(content.len())..]);
+            match *shape {
+                b'C' => ApertureShape::Circle {
+                    diameter: length(&raw, 0, self.scale),
+                },
+                b'R' => ApertureShape::Rectangle {
+                    width: length(&raw, 0, self.scale),
+                    height: length(&raw, 1, self.scale),
+                },
+                b'O' => ApertureShape::Obround {
+                    width: length(&raw, 0, self.scale),
+                    height: length(&raw, 1, self.scale),
+                },
+                b'P' => ApertureShape::Polygon {
+                    diameter: length(&raw, 0, self.scale),
+                    vertices: raw
+                        .get(1)
+                        .and_then(|field| parse_f64(field))
+                        .map_or(0, |value| value.max(0.0) as u32),
+                    rotation: Deg::new(
+                        raw.get(2).and_then(|field| parse_f64(field)).unwrap_or(0.0),
+                    ),
+                },
+                _ => ApertureShape::Unsupported,
+            }
+        } else {
+            let macro_name = String::from_utf8_lossy(name).trim().to_owned();
+            match self.macros.get(&macro_name) {
+                Some(definition) => {
+                    let params = split_params(&content[index.min(content.len())..])
+                        .iter()
+                        .map(|field| parse_f64(field).unwrap_or(0.0))
+                        .collect::<Vec<_>>();
+                    let shapes = aperture_macro::evaluate(definition, &params, self.scale);
+                    ApertureShape::Macro { shapes }
+                }
+                None => {
+                    self.stats.unknown_macros += 1;
+                    ApertureShape::Unsupported
+                }
+            }
+        };
+
+        self.apertures.insert(code, Aperture { code, shape });
+    }
+
+    fn normal_command(&mut self) {
+        let start = self.index;
+        let end = self.bytes[start..]
+            .iter()
+            .position(|&byte| byte == b'*')
+            .map_or(self.bytes.len(), |offset| start + offset);
+        self.index = (end + 1).min(self.bytes.len());
+        let command = &self.bytes[start..end];
+
+        if command.starts_with(b"G04") || command.is_empty() {
+            return;
+        }
+        if command.starts_with(b"M02") || command.starts_with(b"M00") {
+            self.index = self.bytes.len();
+            return;
+        }
+
+        let mut x: Option<i64> = None;
+        let mut y: Option<i64> = None;
+        let mut i_offset: Option<i64> = None;
+        let mut j_offset: Option<i64> = None;
+        let mut operation: Option<u8> = None;
+        let mut start_region = false;
+        let mut end_region = false;
+        let mut index = 0;
+
+        while index < command.len() {
+            match command[index] {
+                b'G' => {
+                    index += 1;
+                    let Some(code) = read_uint(command, &mut index) else {
+                        continue;
+                    };
+                    match code {
+                        1..=3 => self.interpolation = code as u8,
+                        36 => start_region = true,
+                        37 => end_region = true,
+                        _ => {}
+                    }
+                }
+                b'D' => {
+                    index += 1;
+                    let Some(code) = read_uint(command, &mut index) else {
+                        continue;
+                    };
+                    if code >= 10 {
+                        self.aperture = code;
+                    } else if (1..=3).contains(&code) {
+                        operation = Some(code as u8);
+                    }
+                }
+                b'X' => {
+                    index += 1;
+                    let slice = read_number_slice(command, &mut index);
+                    x = self.parse_coord(slice, self.format.x_int, self.format.x_dec);
+                }
+                b'Y' => {
+                    index += 1;
+                    let slice = read_number_slice(command, &mut index);
+                    y = self.parse_coord(slice, self.format.y_int, self.format.y_dec);
+                }
+                b'I' => {
+                    index += 1;
+                    let slice = read_number_slice(command, &mut index);
+                    i_offset = self.parse_coord(slice, self.format.x_int, self.format.x_dec);
+                }
+                b'J' => {
+                    index += 1;
+                    let slice = read_number_slice(command, &mut index);
+                    j_offset = self.parse_coord(slice, self.format.y_int, self.format.y_dec);
+                }
+                _ => index += 1,
+            }
+        }
+
+        if start_region {
+            self.commit_contour();
+            self.region = true;
+        }
+
+        let op = operation.or_else(|| {
+            if x.is_some() || y.is_some() {
+                Some(self.modal_op)
+            } else {
+                None
+            }
+        });
+
+        if let Some(op) = op {
+            self.execute(op, x, y, i_offset, j_offset);
+        }
+
+        if end_region {
+            self.commit_contour();
+            self.region = false;
+        }
+    }
+
+    fn execute(
+        &mut self,
+        operation: u8,
+        x: Option<i64>,
+        y: Option<i64>,
+        i_offset: Option<i64>,
+        j_offset: Option<i64>,
+    ) {
+        let x1 = self.x;
+        let y1 = self.y;
+        let x2 = x.unwrap_or(x1);
+        let y2 = y.unwrap_or(y1);
+
+        match operation {
+            2 => {
+                if self.region {
+                    self.contour.push(Point::new(Nm::new(x2), Nm::new(y2)));
+                }
+                self.x = x2;
+                self.y = y2;
+                self.modal_op = 2;
+            }
+            3 => {
+                self.x = x2;
+                self.y = y2;
+                self.modal_op = 3;
+                let point = Point::new(Nm::new(x2), Nm::new(y2));
+                let aperture = self.aperture;
+                let object = self.layer.add_object_with_polarity(
+                    ObjectKind::Flash,
+                    aperture,
+                    Nm::ZERO,
+                    &[point],
+                    &[],
+                    self.clear,
+                );
+                if object.clear {
+                    self.stats.clear_objects += 1;
+                }
+            }
+            _ => {
+                let arc = self.interpolation != 1;
+                if self.region {
+                    if self.contour.is_empty() {
+                        self.contour.push(Point::new(Nm::new(x1), Nm::new(y1)));
+                    }
+                    if arc {
+                        self.sample_arc(x1, y1, x2, y2, i_offset, j_offset);
+                    } else {
+                        self.contour.push(Point::new(Nm::new(x2), Nm::new(y2)));
+                    }
+                } else {
+                    let width = self.stroke_width();
+                    let points = if arc {
+                        arc_polyline(x1, y1, x2, y2, i_offset, j_offset, self.interpolation)
+                    } else {
+                        vec![
+                            Point::new(Nm::new(x1), Nm::new(y1)),
+                            Point::new(Nm::new(x2), Nm::new(y2)),
+                        ]
+                    };
+                    let kind = if arc {
+                        ObjectKind::Arc
+                    } else {
+                        ObjectKind::Trace
+                    };
+                    let aperture = self.aperture;
+                    let object = self.layer.add_object_with_polarity(
+                        kind,
+                        aperture,
+                        width,
+                        &points,
+                        &[],
+                        self.clear,
+                    );
+                    if object.clear {
+                        self.stats.clear_objects += 1;
+                    }
+                }
+                self.x = x2;
+                self.y = y2;
+                self.modal_op = 1;
+            }
+        }
+    }
+
+    fn stroke_width(&self) -> Nm {
+        self.apertures
+            .get(&self.aperture)
+            .map_or(Nm::ZERO, |aperture| aperture.shape.stroke_width())
+    }
+
+    fn sample_arc(
+        &mut self,
+        x1: i64,
+        y1: i64,
+        x2: i64,
+        y2: i64,
+        i_offset: Option<i64>,
+        j_offset: Option<i64>,
+    ) {
+        let points = arc_polyline(x1, y1, x2, y2, i_offset, j_offset, self.interpolation);
+        self.contour.extend(points.into_iter().skip(1));
+    }
+
+    fn commit_contour(&mut self) {
+        if self.contour.len() >= 3 {
+            let points = std::mem::take(&mut self.contour);
+            let object = self.layer.add_object_with_polarity(
+                ObjectKind::Region,
+                0,
+                Nm::ZERO,
+                &points,
+                &[],
+                self.clear,
+            );
+            if object.clear {
+                self.stats.clear_objects += 1;
+            }
+        } else {
+            self.contour.clear();
+        }
+    }
+
+    fn parse_coord(&self, raw: &[u8], integer_digits: u32, decimal_digits: u32) -> Option<i64> {
+        parse_coord(
+            raw,
+            integer_digits,
+            decimal_digits,
+            self.format.trailing,
+            self.scale,
+        )
+    }
+}
+
+fn parse_coord(
+    raw: &[u8],
+    integer_digits: u32,
+    decimal_digits: u32,
+    trailing: bool,
+    scale: i64,
+) -> Option<i64> {
+    if raw.is_empty() || raw == b"-" {
+        return None;
+    }
+    let negative = raw[0] == b'-';
+    let digits = if negative { &raw[1..] } else { raw };
+    let mut value: i128 = 0;
+    for &digit in digits {
+        value = value * 10 + i128::from(digit - b'0');
+    }
+    if negative {
+        value = -value;
+    }
+    if trailing {
+        let width = (integer_digits + decimal_digits) as usize;
+        let missing = width.saturating_sub(digits.len());
+        value *= 10i128.pow(missing as u32);
+    }
+    let denominator = 10i128.pow(decimal_digits);
+    let numerator = value * i128::from(scale);
+    let rounded = if numerator >= 0 {
+        (numerator + denominator / 2) / denominator
+    } else {
+        (numerator - denominator / 2) / denominator
+    };
+    i64::try_from(rounded).ok()
+}
+
+fn arc_polyline(
+    x1: i64,
+    y1: i64,
+    x2: i64,
+    y2: i64,
+    i_offset: Option<i64>,
+    j_offset: Option<i64>,
+    interpolation: u8,
+) -> Vec<Point> {
+    let start = Point::new(Nm::new(x1), Nm::new(y1));
+    let end = Point::new(Nm::new(x2), Nm::new(y2));
+
+    // Trigonometry happens in millimetres and is rounded once at the end, so
+    // the sampled points match the reference implementation.
+    let x1_mm = x1 as f64 / NM_PER_MM as f64;
+    let y1_mm = y1 as f64 / NM_PER_MM as f64;
+    let x2_mm = x2 as f64 / NM_PER_MM as f64;
+    let y2_mm = y2 as f64 / NM_PER_MM as f64;
+    let centre_x = x1_mm + i_offset.unwrap_or(0) as f64 / NM_PER_MM as f64;
+    let centre_y = y1_mm + j_offset.unwrap_or(0) as f64 / NM_PER_MM as f64;
+    let radius = ((x1_mm - centre_x).powi(2) + (y1_mm - centre_y).powi(2)).sqrt();
+    if radius < 1e-6 {
+        return vec![start, end];
+    }
+
+    let start_angle = (y1_mm - centre_y).atan2(x1_mm - centre_x);
+    let end_angle = (y2_mm - centre_y).atan2(x2_mm - centre_x);
+    let tau = std::f64::consts::TAU;
+    let mut sweep = if interpolation == 2 {
+        (start_angle - end_angle) % tau
+    } else {
+        (end_angle - start_angle) % tau
+    };
+    if sweep.is_sign_negative() {
+        sweep += tau;
+    }
+    if sweep.abs() < 1e-12 {
+        sweep = tau;
+    }
+
+    let steps = ((sweep / (tau / 64.0)).ceil() as usize).clamp(8, 128);
+    let mut points = Vec::with_capacity(steps + 1);
+    points.push(start);
+    for step in 1..steps {
+        let angle = if interpolation == 2 {
+            start_angle - sweep * step as f64 / steps as f64
+        } else {
+            start_angle + sweep * step as f64 / steps as f64
+        };
+        points.push(Point::new(
+            Nm::new(round_mm(centre_x + radius * angle.cos())),
+            Nm::new(round_mm(centre_y + radius * angle.sin())),
+        ));
+    }
+    points.push(end);
+    points
+}
+
+fn round_mm(x_mm: f64) -> i64 {
+    let scaled = x_mm * NM_PER_MM as f64;
+    if scaled >= 0.0 {
+        (scaled + 0.5) as i64
+    } else {
+        (scaled - 0.5) as i64
+    }
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
+}
+
+fn read_uint(bytes: &[u8], index: &mut usize) -> Option<u32> {
+    let start = *index;
+    while *index < bytes.len() && bytes[*index].is_ascii_digit() {
+        *index += 1;
+    }
+    if *index == start {
+        return None;
+    }
+    std::str::from_utf8(&bytes[start..*index])
+        .ok()?
+        .parse()
+        .ok()
+}
+
+fn read_number_slice<'a>(bytes: &'a [u8], index: &mut usize) -> &'a [u8] {
+    let start = *index;
+    if *index < bytes.len() && bytes[*index] == b'-' {
+        *index += 1;
+    }
+    while *index < bytes.len() && bytes[*index].is_ascii_digit() {
+        *index += 1;
+    }
+    &bytes[start..*index]
+}
+
+fn read_format_digits(bytes: &[u8], mut index: usize) -> (u32, u32, usize) {
+    let start = index;
+    while index < bytes.len() && bytes[index].is_ascii_digit() {
+        index += 1;
+    }
+    let digits = &bytes[start..index];
+    if digits.is_empty() {
+        return (4, 6, index);
+    }
+    let integer = u32::from(digits[0] - b'0');
+    let decimal = if digits.len() > 1 {
+        std::str::from_utf8(&digits[1..])
+            .ok()
+            .and_then(|text| text.parse().ok())
+            .unwrap_or(6)
+    } else {
+        0
+    };
+    (integer, decimal, index)
+}
+
+fn split_params(bytes: &[u8]) -> Vec<&[u8]> {
+    bytes
+        .split(|&byte| byte == b'X' || byte == b',')
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+fn parse_f64(raw: &[u8]) -> Option<f64> {
+    std::str::from_utf8(raw).ok()?.trim().parse().ok()
+}
+
+fn length(fields: &[&[u8]], index: usize, scale: i64) -> Nm {
+    let value = fields
+        .get(index)
+        .and_then(|field| parse_f64(field))
+        .unwrap_or(0.0);
+    let scaled = value * scale as f64;
+    Nm::new(if scaled >= 0.0 {
+        (scaled + 0.5) as i64
+    } else {
+        (scaled - 0.5) as i64
+    })
+}

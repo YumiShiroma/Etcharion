@@ -12,8 +12,13 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod board;
 pub mod geometry;
 pub mod units;
 
+pub use board::{
+    Aperture, ApertureShape, Board, GraphicObject, Layer, LayerKind, LayerSide, MacroShape,
+    ObjectKind, Polarity,
+};
 pub use geometry::{BBox, GeometryError, Point};
 pub use units::{Deg, Mm, NM_PER_INCH, NM_PER_MM, NM_PER_UM, Nm};

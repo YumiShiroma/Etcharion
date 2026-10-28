@@ -1,0 +1,400 @@
+//! Aperture macro parsing and evaluation.
+//!
+//! KiCad emits every rounded-rectangle pad as an aperture macro, so a parser
+//! that treats `%AM` as opaque loses most of the copper on a modern board. This
+//! module evaluates the four primitives KiCad and most other exporters use:
+//! circle, outline, polygon, and the two line forms.
+
+use etcharion_model::{Deg, MacroShape, Nm, Point};
+
+/// One primitive line of a macro, with unevaluated expressions.
+#[derive(Clone, Debug)]
+pub struct Primitive {
+    /// Primitive code: 1 circle, 4 outline, 5 polygon, 20 vector line, 21 centre
+    /// line.
+    pub code: u32,
+    /// Exposure expression; `0` means the primitive clears instead of adds.
+    pub exposure: Expr,
+    /// Parameter expressions, in file order after exposure.
+    pub params: Vec<Expr>,
+}
+
+/// A macro definition: an ordered list of primitives.
+#[derive(Clone, Debug, Default)]
+pub struct MacroDef {
+    /// Primitives in definition order.
+    pub primitives: Vec<Primitive>,
+}
+
+/// A macro arithmetic expression.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Expr {
+    /// A literal.
+    Number(f64),
+    /// A parameter reference, 1-based, written `$n`.
+    Variable(u32),
+    /// Addition.
+    Add(Box<Self>, Box<Self>),
+    /// Subtraction.
+    Sub(Box<Self>, Box<Self>),
+    /// Multiplication.
+    Mul(Box<Self>, Box<Self>),
+    /// Division.
+    Div(Box<Self>, Box<Self>),
+}
+
+impl Expr {
+    /// Evaluates the expression against a parameter list.
+    #[must_use]
+    pub fn eval(&self, params: &[f64]) -> f64 {
+        match self {
+            Self::Number(value) => *value,
+            Self::Variable(index) => params
+                .get(index.saturating_sub(1) as usize)
+                .copied()
+                .unwrap_or(0.0),
+            Self::Add(left, right) => left.eval(params) + right.eval(params),
+            Self::Sub(left, right) => left.eval(params) - right.eval(params),
+            Self::Mul(left, right) => left.eval(params) * right.eval(params),
+            Self::Div(left, right) => {
+                let divisor = right.eval(params);
+                if divisor.abs() < f64::EPSILON {
+                    0.0
+                } else {
+                    left.eval(params) / divisor
+                }
+            }
+        }
+    }
+}
+
+/// Parses one `%AM<name>*<primitive>*...%` body into a definition.
+///
+/// The body is everything between the percent signs with the trailing `*`
+/// removed. Comment lines start with `0`.
+#[must_use]
+pub fn parse_macro(body: &[u8]) -> MacroDef {
+    let mut primitives = Vec::new();
+    for line in body.split(|&byte| byte == b'*').skip(1) {
+        let line = trim(line);
+        if line.is_empty() || line.first() == Some(&b'0') {
+            continue;
+        }
+        let fields = split_fields(line);
+        let Some((code, rest)) = fields.split_first() else {
+            continue;
+        };
+        let Some(code) = parse_u32(code) else {
+            continue;
+        };
+        // Only the primitives this module evaluates are kept; anything else is
+        // definition noise from an exporter we do not need to understand.
+        if !matches!(code, 1 | 2 | 4 | 5 | 20 | 21) {
+            continue;
+        }
+        let Some((exposure, params)) = rest.split_first() else {
+            continue;
+        };
+        primitives.push(Primitive {
+            code,
+            exposure: parse_expr(exposure),
+            params: params.iter().map(|field| parse_expr(field)).collect(),
+        });
+    }
+    MacroDef { primitives }
+}
+
+/// Evaluates a macro into shapes relative to the flash origin.
+///
+/// `params` are the raw parameters from the `ADD` command, in file units.
+/// `scale` converts a file unit into nanometres. Angles stay in degrees.
+#[must_use]
+pub fn evaluate(def: &MacroDef, params: &[f64], scale: i64) -> Vec<MacroShape> {
+    let mut shapes = Vec::new();
+
+    for primitive in &def.primitives {
+        if primitive.exposure.eval(params) == 0.0 {
+            // Clear primitives inside a macro would need per-shape subtraction.
+            // KiCad pads are additive; anything else is left out deliberately.
+            continue;
+        }
+
+        let value = |index: usize| -> f64 {
+            primitive
+                .params
+                .get(index)
+                .map_or(0.0, |expr| expr.eval(params))
+        };
+        let length = |value: f64| Nm::new(to_nm(value, scale));
+        let point = |x: f64, y: f64| Point::new(length(x), length(y));
+
+        match primitive.code {
+            1 => {
+                shapes.push(MacroShape::Circle {
+                    centre: point(value(1), value(2)),
+                    diameter: length(value(0)),
+                });
+            }
+            4 => {
+                let count = value(0).max(0.0) as usize;
+                if count < 3 {
+                    continue;
+                }
+                let mut points = Vec::with_capacity(count);
+                for index in 0..count {
+                    points.push(point(value(1 + index * 2), value(2 + index * 2)));
+                }
+                shapes.push(MacroShape::Polygon { points });
+            }
+            5 => {
+                let count = value(0).max(0.0) as usize;
+                let rotation = value(4);
+                shapes.push(MacroShape::Polygon {
+                    points: regular_polygon(
+                        point(value(1), value(2)),
+                        length(value(3)),
+                        count,
+                        Deg::new(rotation),
+                    ),
+                });
+            }
+            20 | 2 => {
+                let width = value(0);
+                let start = (value(1), value(2));
+                let end = (value(3), value(4));
+                let dx = end.0 - start.0;
+                let dy = end.1 - start.1;
+                let length_units = dx.hypot(dy);
+                let angle = dy.atan2(dx).to_degrees() + value(5);
+                shapes.push(MacroShape::Rectangle {
+                    centre: point((start.0 + end.0) / 2.0, (start.1 + end.1) / 2.0),
+                    width: length(length_units),
+                    height: length(width),
+                    rotation: Deg::new(angle),
+                });
+            }
+            21 => {
+                shapes.push(MacroShape::Rectangle {
+                    centre: point(value(2), value(3)),
+                    width: length(value(0)),
+                    height: length(value(1)),
+                    rotation: Deg::new(value(4)),
+                });
+            }
+            _ => {}
+        }
+    }
+
+    shapes
+}
+
+fn regular_polygon(centre: Point, diameter: Nm, count: usize, rotation: Deg) -> Vec<Point> {
+    if count < 3 {
+        return Vec::new();
+    }
+    let radius = diameter.get() as f64 / 2.0;
+    let start = rotation.get().to_radians();
+    (0..count)
+        .map(|index| {
+            let angle = start + std::f64::consts::TAU * index as f64 / count as f64;
+            Point::new(
+                Nm::new(centre.x.get() + (radius * angle.cos()).round() as i64),
+                Nm::new(centre.y.get() + (radius * angle.sin()).round() as i64),
+            )
+        })
+        .collect()
+}
+
+fn to_nm(value: f64, scale: i64) -> i64 {
+    let scaled = value * scale as f64;
+    if scaled >= 0.0 {
+        (scaled + 0.5) as i64
+    } else {
+        (scaled - 0.5) as i64
+    }
+}
+
+fn trim(bytes: &[u8]) -> &[u8] {
+    let mut start = 0;
+    let mut end = bytes.len();
+    while start < end && bytes[start].is_ascii_whitespace() {
+        start += 1;
+    }
+    while end > start && bytes[end - 1].is_ascii_whitespace() {
+        end -= 1;
+    }
+    &bytes[start..end]
+}
+
+fn split_fields(line: &[u8]) -> Vec<&[u8]> {
+    line.split(|&byte| byte == b',')
+        .map(trim)
+        .filter(|field| !field.is_empty())
+        .collect()
+}
+
+fn parse_u32(raw: &[u8]) -> Option<u32> {
+    std::str::from_utf8(raw).ok()?.trim().parse().ok()
+}
+
+fn parse_expr(raw: &[u8]) -> Expr {
+    let mut parser = ExprParser {
+        bytes: raw,
+        index: 0,
+    };
+    parser.expression()
+}
+
+struct ExprParser<'a> {
+    bytes: &'a [u8],
+    index: usize,
+}
+
+impl ExprParser<'_> {
+    fn expression(&mut self) -> Expr {
+        let mut left = self.term();
+        loop {
+            self.skip_space();
+            match self.peek() {
+                Some(b'+') => {
+                    self.index += 1;
+                    let right = self.term();
+                    left = Expr::Add(Box::new(left), Box::new(right));
+                }
+                Some(b'-') => {
+                    self.index += 1;
+                    let right = self.term();
+                    left = Expr::Sub(Box::new(left), Box::new(right));
+                }
+                _ => return left,
+            }
+        }
+    }
+
+    fn term(&mut self) -> Expr {
+        let mut left = self.factor();
+        loop {
+            self.skip_space();
+            match self.peek() {
+                // Gerber writes multiplication as `x`, and exporters also use `*`.
+                Some(b'x' | b'X' | b'*') => {
+                    self.index += 1;
+                    let right = self.factor();
+                    left = Expr::Mul(Box::new(left), Box::new(right));
+                }
+                Some(b'/') => {
+                    self.index += 1;
+                    let right = self.factor();
+                    left = Expr::Div(Box::new(left), Box::new(right));
+                }
+                _ => return left,
+            }
+        }
+    }
+
+    fn factor(&mut self) -> Expr {
+        self.skip_space();
+        match self.peek() {
+            Some(b'-') => {
+                self.index += 1;
+                let inner = self.factor();
+                Expr::Sub(Box::new(Expr::Number(0.0)), Box::new(inner))
+            }
+            Some(b'+') => {
+                self.index += 1;
+                self.factor()
+            }
+            Some(b'(') => {
+                self.index += 1;
+                let inner = self.expression();
+                self.skip_space();
+                if self.peek() == Some(b')') {
+                    self.index += 1;
+                }
+                inner
+            }
+            Some(b'$') => {
+                self.index += 1;
+                let start = self.index;
+                while matches!(self.peek(), Some(byte) if byte.is_ascii_digit()) {
+                    self.index += 1;
+                }
+                let index = std::str::from_utf8(&self.bytes[start..self.index])
+                    .ok()
+                    .and_then(|text| text.parse::<u32>().ok())
+                    .unwrap_or(0);
+                Expr::Variable(index)
+            }
+            _ => {
+                let start = self.index;
+                while matches!(self.peek(), Some(byte) if byte.is_ascii_digit() || byte == b'.') {
+                    self.index += 1;
+                }
+                let text = std::str::from_utf8(&self.bytes[start..self.index]).unwrap_or("0");
+                Expr::Number(text.parse().unwrap_or(0.0))
+            }
+        }
+    }
+
+    fn skip_space(&mut self) {
+        while matches!(self.peek(), Some(byte) if byte.is_ascii_whitespace()) {
+            self.index += 1;
+        }
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.bytes.get(self.index).copied()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROUND_RECT: &[u8] = b"RoundRect*0 Rectangle with rounded corners*0 $1 Rounding radius*\
+1,1,$1+$1,$2,$3*4,1,4,$2,$3,$4,$5,$6,$7,$8,$9,$2,$3,0*";
+
+    #[test]
+    fn round_rect_evaluates_to_a_body_and_corners() {
+        let definition = parse_macro(ROUND_RECT);
+        assert_eq!(definition.primitives.len(), 2);
+
+        let params = [0.3, 1.0, 1.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0];
+        let shapes = evaluate(&definition, &params, 1_000_000);
+        assert_eq!(shapes.len(), 2);
+        match &shapes[0] {
+            MacroShape::Circle { diameter, .. } => {
+                assert_eq!(diameter.get(), 600_000);
+            }
+            other => panic!("expected a circle, got {other:?}"),
+        }
+        match &shapes[1] {
+            MacroShape::Polygon { points } => assert_eq!(points.len(), 4),
+            other => panic!("expected a polygon, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn expressions_respect_precedence() {
+        let expr = parse_expr(b"$1+$2x3");
+        assert_eq!(expr.eval(&[1.0, 2.0]), 7.0);
+
+        let expr = parse_expr(b"($1+$2)x2");
+        assert_eq!(expr.eval(&[1.0, 2.0]), 6.0);
+
+        let expr = parse_expr(b"-1.5");
+        assert_eq!(expr.eval(&[]), -1.5);
+    }
+
+    #[test]
+    fn division_by_zero_is_not_a_panic() {
+        assert_eq!(parse_expr(b"1/0").eval(&[]), 0.0);
+    }
+
+    #[test]
+    fn comments_and_unknown_primitives_are_skipped() {
+        let definition = parse_macro(b"M*0 comment*7,1,1*1,1,1,0,0*");
+        assert_eq!(definition.primitives.len(), 1);
+        assert_eq!(definition.primitives[0].code, 1);
+    }
+}

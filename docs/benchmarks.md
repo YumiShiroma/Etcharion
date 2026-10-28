@@ -45,13 +45,47 @@ Command:
 cargo run -p etcharion-app -- gpu-probe --gpu discrete --frames 300
 ```
 
-## 0.0.1 — viewer
+## 0.0.1 — board viewer
 
-| Scene | FPS (integrated) | FPS (discrete) | Frame build | Date |
-|---|---:|---:|---:|---|
-| 100k objects, fit | — | — | — | — |
-| 1M objects, fit | — | — | — | — |
-| 1M objects, 8x | — | — | — | — |
+Jetson AGX Thor baseboard, 27 Gerber layers. `etcharion view`, 300 frames,
+no vsync, full fit.
+
+| Scene | Device | Resolution | Instances drawn | Median frame | FPS |
+|---|---|---|---:|---:|---:|
+| Fabrication layers | NVIDIA 940M | 1920x1080 | 189,722 | 7.115 ms | **140.5** |
+| Fabrication layers | Intel HD 520 | 1920x1080 | 189,722 | 22.746 ms | 44.0 |
+| Fabrication layers | Intel HD 520 | 640x360 | 189,722 | 15.165 ms | 65.9 |
+| Fabrication layers | NVIDIA 940M | 640x360 | 189,722 | 6.967 ms | 143.5 |
+| All 27 layers | NVIDIA 940M | 1600x900 | 1,361,416 | 20.656 ms | 48.4 |
+| All 27 layers | Intel HD 520 | 1600x900 | 1,361,416 | 26.262 ms | 38.1 |
+
+Parsed: **955,609 objects** across 27 layers, 0 unknown aperture macros, 0
+unsupported commands, 0 failed region triangulations. `verify` reports 108,052
+of 262,144 pixels lit in an offscreen frame, so the board is drawn rather than a
+blank surface.
+
+What the numbers say:
+
+- The discrete GPU is **fill-insensitive** here — 143.5 fps at 640x360 against
+  140.5 fps at 1080p — so it is bound by geometry submission, not by resolution.
+- The integrated GPU is fill-bound: 65.9 fps at 640x360, 44.0 fps at 1080p.
+- Documentation artwork dominates the cost. `Fab`, `Courtyard`, `User` and
+  `overlay` layers add 1,171,694 instances — 86% of the scene — and drop the
+  940M from 140.5 to 48.4 fps. They are hidden by default, as in every CAM
+  viewer; `--show-documentation` draws them.
+- The 940M clears the 60 fps target with 2.3x headroom on fabrication geometry.
+  The HD 520 does not, which is expected for a 2015 Skylake iGPU.
+
+Not measured yet: drill layers (Excellon is not parsed at 0.0.1, so the board
+loads 27 layers against the 35 the Python oracle reports).
+
+Command:
+
+```bash
+cargo run -p etcharion-app -- view \
+  ~/Projects/openCAM/fixtures-private/kicad/examples/jetson-agx-thor-baseboard \
+  --gpu discrete --frames 300 --size 1920x1080
+```
 
 ## 0.0.2 — model and load
 

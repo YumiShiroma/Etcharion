@@ -1,0 +1,459 @@
+//! Layers, primitives and apertures.
+//!
+//! Primitives live in a per-layer arena: a [`GraphicObject`] stores a range into
+//! the layer's point buffer instead of owning a `Vec`. A million-object board
+//! therefore costs two allocations per layer rather than two million, which is
+//! the difference between a board that opens and one that does not.
+//!
+//! Holes are stored the same way, through a shared hole-point buffer and one
+//! range per hole.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::geometry::{BBox, Point};
+use crate::units::{Deg, Nm};
+
+/// Semantic layer category, used for colour and ordering.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LayerKind {
+    /// Copper, including planes.
+    Copper,
+    /// Solder mask.
+    SolderMask,
+    /// Silkscreen.
+    Silkscreen,
+    /// Paste mask.
+    Paste,
+    /// Drill or mill data.
+    Drill,
+    /// Board outline.
+    Outline,
+    /// Mechanical or documentation layer.
+    Mechanical,
+    /// Anything the importer could not classify.
+    #[default]
+    Other,
+}
+
+/// Board side of a layer.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LayerSide {
+    /// Top side.
+    Top,
+    /// Bottom side.
+    Bottom,
+    /// Inner copper layer.
+    Inner,
+    /// Not side specific.
+    #[default]
+    None,
+}
+
+/// Gerber file polarity.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Polarity {
+    /// Additive image.
+    #[default]
+    Positive,
+    /// Subtractive image.
+    Negative,
+}
+
+/// Primitive kind stored in a layer.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ObjectKind {
+    /// A stroked polyline.
+    Trace,
+    /// A stroked arc, stored as a sampled polyline.
+    Arc,
+    /// A filled region with optional holes.
+    Region,
+    /// An aperture flash.
+    Flash,
+}
+
+/// One shape produced by an evaluated aperture macro.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MacroShape {
+    /// A circle.
+    Circle {
+        /// Centre relative to the flash origin.
+        centre: Point,
+        /// Diameter.
+        diameter: Nm,
+    },
+    /// A rectangle, possibly rotated.
+    Rectangle {
+        /// Centre relative to the flash origin.
+        centre: Point,
+        /// Full width.
+        width: Nm,
+        /// Full height.
+        height: Nm,
+        /// Counter-clockwise rotation.
+        rotation: Deg,
+    },
+    /// A closed polygon whose points are relative to the flash origin.
+    Polygon {
+        /// Outline points.
+        points: Vec<Point>,
+    },
+}
+
+/// Aperture shape.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ApertureShape {
+    /// A circle.
+    Circle {
+        /// Diameter.
+        diameter: Nm,
+    },
+    /// An axis-aligned rectangle.
+    Rectangle {
+        /// Full width.
+        width: Nm,
+        /// Full height.
+        height: Nm,
+    },
+    /// A stadium shape.
+    Obround {
+        /// Full width.
+        width: Nm,
+        /// Full height.
+        height: Nm,
+    },
+    /// A regular polygon.
+    Polygon {
+        /// Circumscribed diameter.
+        diameter: Nm,
+        /// Vertex count.
+        vertices: u32,
+        /// Counter-clockwise rotation.
+        rotation: Deg,
+    },
+    /// An evaluated aperture macro.
+    Macro {
+        /// Shapes, relative to the flash origin.
+        shapes: Vec<MacroShape>,
+    },
+    /// A definition this build does not model.
+    Unsupported,
+}
+
+impl ApertureShape {
+    /// Returns the stroke width this aperture implies for a draw.
+    ///
+    /// A circle draws with its diameter and a rectangle with its diagonal, as
+    /// the reference implementation does. Other shapes return zero rather than
+    /// inventing a width.
+    #[must_use]
+    pub fn stroke_width(&self) -> Nm {
+        match self {
+            Self::Circle { diameter } => *diameter,
+            Self::Rectangle { width, height } => {
+                let w = width.get() as f64;
+                let h = height.get() as f64;
+                Nm::new((w.hypot(h) + 0.5) as i64)
+            }
+            _ => Nm::ZERO,
+        }
+    }
+}
+
+/// An aperture definition from a D-code.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Aperture {
+    /// D-code.
+    pub code: u32,
+    /// Shape.
+    pub shape: ApertureShape,
+}
+
+/// One primitive in a layer.
+///
+/// `start`/`len` index the owning layer's point buffer; `hole_start` and
+/// `hole_count` index its hole ranges.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct GraphicObject {
+    /// Primitive kind.
+    pub kind: ObjectKind,
+    /// D-code, or zero when the object does not use an aperture.
+    pub aperture: u32,
+    /// Stroke width for traces and arcs.
+    pub width: Nm,
+    /// First point index in the layer buffer.
+    pub start: u32,
+    /// Number of points.
+    pub len: u32,
+    /// First hole-range index.
+    pub hole_start: u32,
+    /// Number of holes.
+    pub hole_count: u32,
+    /// True when the object was drawn with clear polarity.
+    pub clear: bool,
+}
+
+/// A range of hole points in the layer buffer.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+struct HoleRange {
+    start: u32,
+    len: u32,
+}
+
+/// A layer of the board.
+#[derive(Clone, Debug, Default)]
+pub struct Layer {
+    /// Layer name, usually derived from the file name.
+    pub name: String,
+    /// Semantic category.
+    pub kind: LayerKind,
+    /// Board side.
+    pub side: LayerSide,
+    /// File polarity.
+    pub polarity: Polarity,
+    /// Apertures by D-code.
+    pub apertures: BTreeMap<u32, Aperture>,
+    /// Primitives, in file order.
+    pub objects: Vec<GraphicObject>,
+    points: Vec<Point>,
+    holes: Vec<Point>,
+    hole_ranges: Vec<HoleRange>,
+}
+
+impl Layer {
+    /// Creates an empty layer.
+    #[must_use]
+    pub fn new(name: impl Into<String>, kind: LayerKind, side: LayerSide) -> Self {
+        Self {
+            name: name.into(),
+            kind,
+            side,
+            ..Self::default()
+        }
+    }
+
+    /// Appends a primitive and returns it.
+    ///
+    /// `holes` are closed rings; each becomes one hole range.
+    pub fn add_object(
+        &mut self,
+        kind: ObjectKind,
+        aperture: u32,
+        width: Nm,
+        points: &[Point],
+        holes: &[&[Point]],
+    ) -> GraphicObject {
+        self.add_object_with_polarity(kind, aperture, width, points, holes, false)
+    }
+
+    /// Appends a primitive, recording whether it was drawn with clear polarity.
+    pub fn add_object_with_polarity(
+        &mut self,
+        kind: ObjectKind,
+        aperture: u32,
+        width: Nm,
+        points: &[Point],
+        holes: &[&[Point]],
+        clear: bool,
+    ) -> GraphicObject {
+        let start = self.points.len() as u32;
+        self.points.extend_from_slice(points);
+
+        let hole_start = self.hole_ranges.len() as u32;
+        for hole in holes {
+            let hole_offset = self.holes.len() as u32;
+            self.holes.extend_from_slice(hole);
+            self.hole_ranges.push(HoleRange {
+                start: hole_offset,
+                len: hole.len() as u32,
+            });
+        }
+
+        let object = GraphicObject {
+            kind,
+            aperture,
+            width,
+            start,
+            len: points.len() as u32,
+            hole_start,
+            hole_count: holes.len() as u32,
+            clear,
+        };
+        self.objects.push(object);
+        object
+    }
+
+    /// Returns the points of an object.
+    #[must_use]
+    pub fn object_points(&self, object: &GraphicObject) -> &[Point] {
+        let start = object.start as usize;
+        let end = start + object.len as usize;
+        self.points.get(start..end).unwrap_or(&[])
+    }
+
+    /// Iterates the holes of an object.
+    pub fn object_holes<'a>(
+        &'a self,
+        object: &'a GraphicObject,
+    ) -> impl Iterator<Item = &'a [Point]> + 'a {
+        let start = object.hole_start as usize;
+        let end = start + object.hole_count as usize;
+        self.hole_ranges
+            .get(start..end)
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(move |range| {
+                let from = range.start as usize;
+                let to = from + range.len as usize;
+                self.holes.get(from..to)
+            })
+    }
+
+    /// Returns the bounds of one object, grown by half its stroke width.
+    #[must_use]
+    pub fn object_bounds(&self, object: &GraphicObject) -> Option<BBox> {
+        bounds_of(self.object_points(object)).map(|bbox| {
+            let half = Nm::new(object.width.get() / 2);
+            bbox.grown(half).unwrap_or(bbox)
+        })
+    }
+
+    /// Returns the bounds of the whole layer.
+    #[must_use]
+    pub fn bounds(&self) -> Option<BBox> {
+        bounds_of(&self.points)
+    }
+
+    /// Number of primitives.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.objects.len()
+    }
+
+    /// Reports whether the layer has no primitives.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.objects.is_empty()
+    }
+}
+
+/// A parsed patch: a set of layers.
+#[derive(Clone, Debug, Default)]
+pub struct Board {
+    /// Layers in file order.
+    pub layers: Vec<Layer>,
+}
+
+impl Board {
+    /// Creates an empty board.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a layer.
+    pub fn push(&mut self, layer: Layer) {
+        self.layers.push(layer);
+    }
+
+    /// Total primitive count across layers.
+    #[must_use]
+    pub fn object_count(&self) -> usize {
+        self.layers.iter().map(Layer::len).sum()
+    }
+
+    /// Bounds of the whole board.
+    #[must_use]
+    pub fn bounds(&self) -> Option<BBox> {
+        self.layers
+            .iter()
+            .filter_map(Layer::bounds)
+            .reduce(|acc, bbox| acc.union(&bbox))
+    }
+}
+
+fn bounds_of(points: &[Point]) -> Option<BBox> {
+    let mut iter = points.iter().copied();
+    let first = iter.next()?;
+    let mut bbox = BBox::from_point(first);
+    for point in iter {
+        bbox = bbox.union(&BBox::from_point(point));
+    }
+    Some(bbox)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn point(x: i64, y: i64) -> Point {
+        Point::new(Nm::new(x), Nm::new(y))
+    }
+
+    #[test]
+    fn objects_index_their_points() {
+        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            10,
+            Nm::new(100),
+            &[point(0, 0), point(1000, 0)],
+            &[],
+        );
+        layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(500, 500)], &[]);
+
+        assert_eq!(layer.len(), 2);
+        assert_eq!(layer.object_points(&layer.objects[0]).len(), 2);
+        assert_eq!(layer.object_points(&layer.objects[1]), &[point(500, 500)]);
+    }
+
+    #[test]
+    fn holes_are_reachable_per_object() {
+        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+        let ring = [point(0, 0), point(10, 0), point(10, 10), point(0, 10)];
+        let hole = [point(2, 2), point(4, 2), point(4, 4)];
+        layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &ring, &[&hole]);
+
+        let object = layer.objects[0];
+        let holes = layer.object_holes(&object).collect::<Vec<_>>();
+        assert_eq!(holes.len(), 1);
+        assert_eq!(holes[0], &hole);
+    }
+
+    #[test]
+    fn bounds_grow_by_half_the_stroke() {
+        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+        let object = layer.add_object(
+            ObjectKind::Trace,
+            10,
+            Nm::new(200),
+            &[point(0, 0), point(1000, 0)],
+            &[],
+        );
+        let bbox = layer.object_bounds(&object).unwrap();
+        assert_eq!(bbox.min(), point(-100, -100));
+        assert_eq!(bbox.max(), point(1100, 100));
+    }
+
+    #[test]
+    fn board_bounds_cover_every_layer() {
+        let mut a = Layer::new("a", LayerKind::Copper, LayerSide::Top);
+        a.add_object(ObjectKind::Flash, 0, Nm::ZERO, &[point(0, 0)], &[]);
+        let mut b = Layer::new("b", LayerKind::Copper, LayerSide::Bottom);
+        b.add_object(ObjectKind::Flash, 0, Nm::ZERO, &[point(100, 50)], &[]);
+
+        let mut board = Board::new();
+        board.push(a);
+        board.push(b);
+
+        assert_eq!(board.object_count(), 2);
+        assert_eq!(board.bounds().unwrap().max(), point(100, 50));
+    }
+
+    #[test]
+    fn empty_boards_have_no_bounds() {
+        assert!(Board::new().bounds().is_none());
+    }
+}

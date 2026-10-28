@@ -1,8 +1,155 @@
-//! Чтение и запись RS-274X/X2/X3, включая макроапертуры и атрибуты объектов.
+//! Gerber reading.
 //!
-//! Инварианты и разрешённые зависимости описаны в `README.md` этого крейта и в
-//! `docs/architecture.md`. Нарушение границ ловит `cargo xtask check-arch`.
+//! One file becomes one [`Layer`]. Classification from the file name follows
+//! KiCad, Altium and PADS conventions; an unknown suffix lands in
+//! [`LayerKind::Other`] rather than being guessed at.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+mod parser;
+
+#[path = "macro.rs"]
+mod aperture_macro;
+
+pub use aperture_macro::{Expr, MacroDef, Primitive, evaluate, parse_macro};
+pub use parser::{ParseStats, Parsed, parse};
+
+use etcharion_model::{LayerKind, LayerSide};
+use thiserror::Error;
+
+/// A failure while reading a Gerber file.
+#[derive(Debug, Error)]
+pub enum GerberError {
+    /// The input had no bytes.
+    #[error("`{0}` is empty")]
+    Empty(String),
+}
+
+/// Classifies a file name into a layer kind and side.
+#[must_use]
+pub fn classify(name: &str) -> (LayerKind, LayerSide) {
+    let lower = name.to_ascii_lowercase();
+    let side = if lower.contains("-f_") || lower.contains("_f_") || lower.contains("top") {
+        LayerSide::Top
+    } else if lower.contains("-b_") || lower.contains("_b_") || lower.contains("bottom") {
+        LayerSide::Bottom
+    } else if lower.contains("in1_") || lower.contains("inner") {
+        LayerSide::Inner
+    } else {
+        LayerSide::None
+    };
+
+    let kind =
+        if lower.contains("edge_cuts") || lower.contains("outline") || lower.contains("keepout") {
+            LayerKind::Outline
+        } else if lower.contains("mask") {
+            LayerKind::SolderMask
+        } else if lower.contains("silk") {
+            LayerKind::Silkscreen
+        } else if lower.contains("paste") {
+            LayerKind::Paste
+        } else if lower.contains("cu.")
+            || lower.contains("copper")
+            || lower.ends_with(".gtl")
+            || lower.ends_with(".gbl")
+        {
+            LayerKind::Copper
+        } else if lower.contains("fab")
+            || lower.contains("courtyard")
+            || lower.contains("user")
+            || lower.contains("drawing")
+            || lower.contains("comment")
+            || lower.contains("mechanical")
+        {
+            LayerKind::Mechanical
+        } else {
+            LayerKind::Other
+        };
+
+    (kind, side)
+}
+
+/// Reports whether a file name looks like Gerber artwork.
+#[must_use]
+pub fn is_gerber(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let Some(extension) = lower.rsplit_once('.').map(|(_, extension)| extension) else {
+        return false;
+    };
+    matches!(
+        extension,
+        "gbr"
+            | "gtl"
+            | "gbl"
+            | "gts"
+            | "gbs"
+            | "gto"
+            | "gbo"
+            | "gtp"
+            | "gbp"
+            | "gm1"
+            | "gm"
+            | "gko"
+            | "pho"
+            | "art"
+            | "cmp"
+            | "sol"
+            | "stc"
+            | "sts"
+            | "sst"
+            | "ssb"
+            | "smt"
+            | "smb"
+            | "spt"
+            | "spb"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kicad_names_are_classified() {
+        assert_eq!(
+            classify("board-F_Cu.gtl"),
+            (LayerKind::Copper, LayerSide::Top)
+        );
+        assert_eq!(
+            classify("board-B_Cu.gbl"),
+            (LayerKind::Copper, LayerSide::Bottom)
+        );
+        assert_eq!(
+            classify("board-F_Mask.gts"),
+            (LayerKind::SolderMask, LayerSide::Top)
+        );
+        assert_eq!(
+            classify("board-F_Silkscreen.gto"),
+            (LayerKind::Silkscreen, LayerSide::Top)
+        );
+        assert_eq!(
+            classify("board-F_Paste.gtp"),
+            (LayerKind::Paste, LayerSide::Top)
+        );
+        assert_eq!(
+            classify("board-Edge_Cuts.gm1"),
+            (LayerKind::Outline, LayerSide::None)
+        );
+        assert_eq!(
+            classify("board-F_Fab.gbr"),
+            (LayerKind::Mechanical, LayerSide::Top)
+        );
+    }
+
+    #[test]
+    fn gerber_extensions_are_recognised() {
+        assert!(is_gerber("a.gtl"));
+        assert!(is_gerber("a.GM1"));
+        assert!(is_gerber("a.gbr"));
+        assert!(!is_gerber("a.drl"));
+        assert!(!is_gerber("a.txt"));
+        assert!(!is_gerber("noextension"));
+    }
+}
