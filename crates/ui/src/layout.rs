@@ -14,6 +14,11 @@ use std::path::PathBuf;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
+/// Distance from the window edge to the chrome.
+pub(crate) const CHROME_MARGIN: f32 = 10.0;
+/// Space between the top bar, the toolbar and the stage panels.
+pub(crate) const CHROME_GAP: f32 = 6.0;
+
 /// Which workspace the application is in.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -43,6 +48,19 @@ impl Mode {
         Self::Component,
         Self::Stencil,
     ];
+
+    /// Short translation key for the top-bar chip.
+    #[must_use]
+    pub fn short_key(self) -> &'static str {
+        match self {
+            Self::Cam => "mode-cam-short",
+            Self::Panelize => "mode-panelize-short",
+            Self::Analysis => "mode-analysis-short",
+            Self::Aperture => "mode-aperture-short",
+            Self::Component => "mode-component-short",
+            Self::Stencil => "mode-stencil-short",
+        }
+    }
 
     /// Translation key for the mode name.
     #[must_use]
@@ -139,19 +157,19 @@ impl Default for Layout {
         Self {
             toolbar_width: ToolbarWidth::Full,
             density: Density::Labels,
-            topbar_h: 34.0,
-            toolbar_h: 38.0,
+            topbar_h: 40.0,
+            toolbar_h: 46.0,
             left: Side {
-                width: 300.0,
+                width: 288.0,
                 split: 0.72,
                 collapsed: false,
             },
             right: Side {
-                width: 330.0,
-                split: 0.58,
+                width: 322.0,
+                split: 0.60,
                 collapsed: false,
             },
-            status_h: 24.0,
+            status_h: CHROME_MARGIN,
         }
     }
 }
@@ -188,10 +206,18 @@ impl Layout {
     /// The rectangle left for the canvas by the chrome, in points.
     #[must_use]
     pub fn visible_rect(&self, screen: egui::Rect) -> egui::Rect {
-        let left = self.left.effective_width();
-        let right = self.right.effective_width();
-        let top = self.topbar_h + self.toolbar_h;
-        let bottom = self.status_h;
+        let left = if self.left.collapsed {
+            CHROME_MARGIN
+        } else {
+            CHROME_MARGIN + self.left.width + CHROME_GAP
+        };
+        let right = if self.right.collapsed {
+            CHROME_MARGIN
+        } else {
+            CHROME_MARGIN + self.right.width + CHROME_GAP
+        };
+        let top = CHROME_MARGIN + self.topbar_h + CHROME_GAP + self.toolbar_h + CHROME_GAP;
+        let bottom = CHROME_MARGIN;
 
         egui::Rect::from_min_max(
             egui::pos2(screen.min.x + left, screen.min.y + top),
@@ -219,10 +245,13 @@ mod tests {
         let layout = Layout::default();
         let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
         let visible = layout.visible_rect(screen);
-        assert_eq!(visible.min.x, 300.0);
-        assert_eq!(visible.min.y, layout.topbar_h + layout.toolbar_h);
-        assert_eq!(visible.max.x, 1600.0 - 330.0);
-        assert_eq!(visible.max.y, 900.0 - layout.status_h);
+        assert_eq!(visible.min.x, 304.0);
+        assert_eq!(
+            visible.min.y,
+            CHROME_MARGIN + layout.topbar_h + CHROME_GAP + layout.toolbar_h + CHROME_GAP
+        );
+        assert_eq!(visible.max.x, 1600.0 - 338.0);
+        assert_eq!(visible.max.y, 900.0 - 10.0);
     }
 
     #[test]
@@ -230,7 +259,7 @@ mod tests {
         let mut layout = Layout::default();
         layout.left.collapsed = true;
         let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
-        assert_eq!(layout.visible_rect(screen).min.x, 0.0);
+        assert_eq!(layout.visible_rect(screen).min.x, 10.0);
     }
 
     #[test]

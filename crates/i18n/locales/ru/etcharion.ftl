@@ -40,7 +40,7 @@ action-stackup = Разрез стека
 panel-cursor = Курсор
 panel-zoom = Масштаб
 panel-selection = Выбор
-panel-object = Объект
+panel-object = Информация об объекте
 panel-inspector = Инспектор
 panel-nothing = Ничего не выбрано
 panel-layer = Слой
@@ -153,6 +153,46 @@ panel-diameter = Диаметр
 panel-radius = Радиус угла
 action-add-library = В библиотеку
 action-add-pad = Добавить пад
+
+toolbar-full = Лента: во всю ширину
+toolbar-left = Лента: слева
+toolbar-centred = Лента: по центру
+density-labels = Подписи
+density-icons = Значки
+action-reset-layout = Сбросить раскладку
+stage-import = Импорт
+stage-dfm = DFM
+stage-etch = Травление
+stage-panel = Панель
+stage-output = Вывод
+panel-units = Единицы
+panel-objects = Объекты
+panel-history = История
+
+mode-cam = CAM
+mode-panelize = Панель
+mode-analysis = Анализ
+mode-aperture = Апертуры
+mode-component = Компоненты
+mode-stencil = Трафарет
+mode-cam-short = CAM
+mode-panelize-short = Панель
+mode-analysis-short = Правила
+mode-aperture-short = Аперт.
+mode-component-short = Комп.
+mode-stencil-short = Паста
+panel-dfm-checks = Проверки DFM
+
+panel-data-layers = Данные заказа
+
+action-more = Ещё
+panel-uses = Использовано
+
+panel-empty-cam = Щёлкните пад, трассу или полигон
+panel-empty-analysis = Запустите DFM и выберите находку
+panel-empty-stencil = Сгенерируйте пасту, чтобы увидеть метрики
+
+panel-filter = Фильтр слоёв…
 
 panel-layers = Слои
 

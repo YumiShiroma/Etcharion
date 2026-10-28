@@ -40,7 +40,7 @@ action-stackup = Stackup preview
 panel-cursor = Cursor
 panel-zoom = Zoom
 panel-selection = Selection
-panel-object = Object
+panel-object = Object info
 panel-inspector = Inspector
 panel-nothing = Nothing selected
 panel-layer = Layer
@@ -153,6 +153,46 @@ panel-diameter = Diameter
 panel-radius = Corner radius
 action-add-library = Add to library
 action-add-pad = Add pad
+
+toolbar-full = Toolbar: full width
+toolbar-left = Toolbar: left
+toolbar-centred = Toolbar: centred
+density-labels = Labels
+density-icons = Icons
+action-reset-layout = Reset layout
+stage-import = Import
+stage-dfm = DFM
+stage-etch = Etch
+stage-panel = Panel
+stage-output = Output
+panel-units = Units
+panel-objects = Objects
+panel-history = History
+
+mode-cam = CAM
+mode-panelize = Panelize
+mode-analysis = Analysis
+mode-aperture = Aperture
+mode-component = Component
+mode-stencil = Stencil
+mode-cam-short = CAM
+mode-panelize-short = Panel
+mode-analysis-short = Rules
+mode-aperture-short = Apt
+mode-component-short = Part
+mode-stencil-short = Paste
+panel-dfm-checks = DFM checks
+
+panel-data-layers = Data layers
+
+action-more = More
+panel-uses = Uses
+
+panel-empty-cam = Click a pad, trace or region to inspect it
+panel-empty-analysis = Run DFM, then pick a finding
+panel-empty-stencil = Generate paste to see release metrics
+
+panel-filter = Filter job data…
 
 panel-layers = Layers
 

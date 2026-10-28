@@ -17,8 +17,10 @@ state of the port.
 ## Layout
 
 `Layout` is data: toolbar width (full, left, centred, strip), density (labels,
-icons, compact), both side widths and their vertical split, and the status strip
-height. It is written to `$XDG_CONFIG_HOME/etcharion/layout.json` on exit and
+icons, compact), both side widths and their vertical split, and the bottom
+margin. The console geometry follows V5: a 10 px outer margin, 6 px gutters, a
+40 px top bar, a 46 px toolbar, 288 px on the left and 322 px on the right. It is
+written to `$XDG_CONFIG_HOME/etcharion/layout.json` on exit and
 read on start, so a collapsed panel stays collapsed.
 
 `Layout::visible_rect` is the rectangle the chrome leaves free. The fit command
@@ -40,8 +42,8 @@ uses it; zooming is free to put geometry under the panels.
 
 ## What is still a stub
 
-- The cursor panel shows a fixed readout; it does not yet follow the pointer,
-  because the scene reports positions only through the selection.
+- The status panel follows the pointer and shows millimetres or mils; it also
+  carries the DFM state, zoom and engine figures.
 - Panels cannot be resized by dragging yet; the layout file has the fields, the
   splitter does not exist. Collapsed sides have no edge stub to reopen them.
 - Theme and mode are not persisted; only named workspaces keep them.

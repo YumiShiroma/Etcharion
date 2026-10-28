@@ -145,35 +145,128 @@ pub enum Theme {
 
 impl Theme {
     /// Applies the palette to an egui context.
+    ///
+    /// This mirrors the V5 console tokens: opaque panels, a near-black canvas,
+    /// squared corners, amber accent and mono figures. It runs every frame, so
+    /// it is the one place that decides what the interface looks like.
     pub fn apply(self, ctx: &egui::Context) {
         let mut visuals = match self {
             Self::Dark | Self::Midnight => egui::Visuals::dark(),
             Self::Light => egui::Visuals::light(),
         };
-        if self == Self::Midnight {
-            visuals.panel_fill = egui::Color32::from_rgb(10, 11, 16);
-            visuals.window_fill = egui::Color32::from_rgb(14, 16, 22);
+
+        let accent = self.accent();
+        let strong = self.accent_strong();
+        let line = self.accent_line();
+        let soft = self.accent_soft();
+        let text = self.text();
+        let text2 = self.text_secondary();
+        let text3 = self.text_tertiary();
+        let border = self.panel_stroke();
+
+        visuals.dark_mode = self != Self::Light;
+        visuals.panel_fill = self.panel();
+        visuals.window_fill = self.panel();
+        visuals.extreme_bg_color = self.field();
+        visuals.faint_bg_color = self.row_alt();
+        visuals.code_bg_color = self.field();
+        visuals.override_text_color = Some(text);
+        visuals.weak_text_color = Some(text3);
+        visuals.hyperlink_color = accent;
+        visuals.warn_fg_color = self.warn();
+        visuals.error_fg_color = self.danger();
+        visuals.window_corner_radius = egui::CornerRadius::same(7);
+        visuals.menu_corner_radius = egui::CornerRadius::same(6);
+        visuals.window_stroke = egui::Stroke::new(1.0, border);
+        visuals.window_shadow = egui::epaint::Shadow {
+            offset: [0, 18],
+            blur: 44,
+            spread: 6,
+            color: egui::Color32::from_black_alpha(110),
+        };
+        visuals.popup_shadow = egui::epaint::Shadow {
+            offset: [0, 10],
+            blur: 30,
+            spread: 4,
+            color: egui::Color32::from_black_alpha(120),
+        };
+
+        visuals.widgets.noninteractive.bg_fill = self.panel();
+        visuals.widgets.noninteractive.weak_bg_fill = self.panel();
+        visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, border);
+        visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, text2);
+        visuals.widgets.noninteractive.corner_radius = egui::CornerRadius::same(4);
+
+        for widget in [
+            &mut visuals.widgets.inactive,
+            &mut visuals.widgets.hovered,
+            &mut visuals.widgets.active,
+            &mut visuals.widgets.open,
+        ] {
+            widget.corner_radius = egui::CornerRadius::same(4);
+            widget.bg_fill = self.field();
+            widget.bg_stroke = egui::Stroke::new(1.0, border);
+            widget.fg_stroke = egui::Stroke::new(1.0, text2);
+            widget.expansion = 0.0;
         }
+        // Resting controls are flat; only hover and press paint a surface.
+        visuals.widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+        visuals.widgets.inactive.bg_stroke = egui::Stroke::NONE;
+        visuals.widgets.hovered.weak_bg_fill = self.hover();
+        visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, border);
+        visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0, text);
+        visuals.widgets.active.weak_bg_fill = self.press();
+        visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0, line);
+        visuals.widgets.active.fg_stroke = egui::Stroke::new(1.0, strong);
+        visuals.widgets.open.weak_bg_fill = self.press();
+        visuals.widgets.open.bg_stroke = egui::Stroke::new(1.0, line);
+        visuals.widgets.open.fg_stroke = egui::Stroke::new(1.0, strong);
+
+        visuals.selection.bg_fill = soft;
+        visuals.selection.stroke = egui::Stroke::new(1.0, line);
+
         ctx.set_visuals(visuals);
+        ctx.all_styles_mut(|style| {
+            style.spacing.item_spacing = egui::vec2(6.0, 4.0);
+            style.spacing.button_padding = egui::vec2(8.0, 3.0);
+            style.spacing.interact_size.y = 22.0;
+            style.spacing.menu_margin = egui::Margin::same(6);
+            style.spacing.scroll.bar_width = 6.0;
+            style
+                .text_styles
+                .insert(egui::TextStyle::Body, egui::FontId::proportional(12.0));
+            style
+                .text_styles
+                .insert(egui::TextStyle::Button, egui::FontId::proportional(11.5));
+            style
+                .text_styles
+                .insert(egui::TextStyle::Small, egui::FontId::proportional(10.0));
+            style
+                .text_styles
+                .insert(egui::TextStyle::Monospace, egui::FontId::monospace(11.0));
+            style
+                .text_styles
+                .insert(egui::TextStyle::Heading, egui::FontId::proportional(14.0));
+        });
     }
 
     /// Viewport background behind the board.
     #[must_use]
     pub fn background(self) -> egui::Color32 {
         match self {
-            Self::Dark => egui::Color32::from_rgb(13, 15, 20),
-            Self::Midnight => egui::Color32::from_rgb(8, 9, 13),
-            Self::Light => egui::Color32::from_rgb(232, 234, 238),
+            Self::Dark => egui::Color32::from_rgb(0x07, 0x0b, 0x10),
+            Self::Midnight => egui::Color32::from_rgb(0x07, 0x0d, 0x13),
+            Self::Light => egui::Color32::from_rgb(0xe7, 0xeb, 0xea),
         }
     }
 
-    /// Panel fill, a shade above the viewport.
+    /// Panel fill.
     #[must_use]
     pub fn panel(self) -> egui::Color32 {
         match self {
-            Self::Dark => egui::Color32::from_rgb(20, 24, 31),
-            Self::Midnight => egui::Color32::from_rgb(14, 16, 22),
-            Self::Light => egui::Color32::from_rgb(248, 249, 251),
+            Self::Dark => egui::Color32::from_rgb(0x11, 0x17, 0x1f),
+            Self::Midnight => egui::Color32::from_rgb(0x0f, 0x14, 0x1b),
+            Self::Light => egui::Color32::from_rgb(0xf7, 0xf9, 0xfa),
         }
     }
 
@@ -181,8 +274,9 @@ impl Theme {
     #[must_use]
     pub fn panel_stroke(self) -> egui::Color32 {
         match self {
-            Self::Dark | Self::Midnight => egui::Color32::from_rgb(44, 50, 60),
-            Self::Light => egui::Color32::from_rgb(206, 210, 218),
+            Self::Dark => egui::Color32::from_rgb(0x2a, 0x30, 0x39),
+            Self::Midnight => egui::Color32::from_rgb(0x25, 0x2c, 0x36),
+            Self::Light => egui::Color32::from_rgb(0xd5, 0xdb, 0xd8),
         }
     }
 
@@ -190,8 +284,132 @@ impl Theme {
     #[must_use]
     pub fn text(self) -> egui::Color32 {
         match self {
-            Self::Dark | Self::Midnight => egui::Color32::from_rgb(232, 236, 243),
-            Self::Light => egui::Color32::from_rgb(24, 28, 34),
+            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0xe9, 0xee, 0xf6),
+            Self::Light => egui::Color32::from_rgb(0x14, 0x1b, 0x24),
+        }
+    }
+
+    /// Secondary text.
+    #[must_use]
+    pub fn text_secondary(self) -> egui::Color32 {
+        match self {
+            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0xaa, 0xb6, 0xc6),
+            Self::Light => egui::Color32::from_rgb(0x4d, 0x58, 0x66),
+        }
+    }
+
+    /// Metadata text.
+    #[must_use]
+    pub fn text_tertiary(self) -> egui::Color32 {
+        match self {
+            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0x75, 0x82, 0x94),
+            Self::Light => egui::Color32::from_rgb(0x78, 0x82, 0x91),
+        }
+    }
+
+    /// Accent.
+    #[must_use]
+    pub fn accent(self) -> egui::Color32 {
+        match self {
+            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0xfb, 0xbf, 0x24),
+            Self::Light => egui::Color32::from_rgb(0xb4, 0x53, 0x09),
+        }
+    }
+
+    /// Accent for text on a soft accent fill.
+    #[must_use]
+    pub fn accent_strong(self) -> egui::Color32 {
+        match self {
+            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0xfc, 0xd3, 0x4d),
+            Self::Light => egui::Color32::from_rgb(0x92, 0x40, 0x0e),
+        }
+    }
+
+    /// Translucent accent fill.
+    #[must_use]
+    pub fn accent_soft(self) -> egui::Color32 {
+        match self {
+            Self::Dark | Self::Midnight => {
+                egui::Color32::from_rgba_unmultiplied(0xfb, 0xbf, 0x24, 34)
+            }
+            Self::Light => egui::Color32::from_rgba_unmultiplied(0xb4, 0x53, 0x09, 24),
+        }
+    }
+
+    /// Accent border.
+    #[must_use]
+    pub fn accent_line(self) -> egui::Color32 {
+        match self {
+            Self::Dark | Self::Midnight => {
+                egui::Color32::from_rgba_unmultiplied(0xfb, 0xbf, 0x24, 100)
+            }
+            Self::Light => egui::Color32::from_rgba_unmultiplied(0xb4, 0x53, 0x09, 84),
+        }
+    }
+
+    /// Field and control surface.
+    #[must_use]
+    pub fn field(self) -> egui::Color32 {
+        match self {
+            Self::Dark => egui::Color32::from_rgb(0x0c, 0x12, 0x19),
+            Self::Midnight => egui::Color32::from_rgb(0x0a, 0x10, 0x16),
+            Self::Light => egui::Color32::from_rgb(0xee, 0xf2, 0xf2),
+        }
+    }
+
+    /// Hovered control surface.
+    #[must_use]
+    pub fn hover(self) -> egui::Color32 {
+        match self {
+            Self::Dark => egui::Color32::from_rgb(0x1a, 0x22, 0x2c),
+            Self::Midnight => egui::Color32::from_rgb(0x17, 0x1e, 0x27),
+            Self::Light => egui::Color32::from_rgb(0xe6, 0xec, 0xeb),
+        }
+    }
+
+    /// Pressed control surface.
+    #[must_use]
+    pub fn press(self) -> egui::Color32 {
+        match self {
+            Self::Dark => egui::Color32::from_rgb(0x20, 0x2a, 0x35),
+            Self::Midnight => egui::Color32::from_rgb(0x1c, 0x24, 0x2e),
+            Self::Light => egui::Color32::from_rgb(0xdd, 0xe5, 0xe3),
+        }
+    }
+
+    /// Alternating row surface.
+    #[must_use]
+    pub fn row_alt(self) -> egui::Color32 {
+        match self {
+            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0x15, 0x1c, 0x25),
+            Self::Light => egui::Color32::from_rgb(0xf0, 0xf4, 0xf3),
+        }
+    }
+
+    /// Success.
+    #[must_use]
+    pub fn ok(self) -> egui::Color32 {
+        match self {
+            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0x48, 0xd5, 0x97),
+            Self::Light => egui::Color32::from_rgb(0x0f, 0x8a, 0x5f),
+        }
+    }
+
+    /// Warning.
+    #[must_use]
+    pub fn warn(self) -> egui::Color32 {
+        match self {
+            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0xf6, 0xc4, 0x53),
+            Self::Light => egui::Color32::from_rgb(0xa9, 0x70, 0x0a),
+        }
+    }
+
+    /// Error.
+    #[must_use]
+    pub fn danger(self) -> egui::Color32 {
+        match self {
+            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0xfb, 0x7d, 0x8e),
+            Self::Light => egui::Color32::from_rgb(0xc0, 0x39, 0x4f),
         }
     }
 
@@ -325,6 +543,11 @@ struct Shell {
     palette_query: String,
     palette_selection: usize,
     show_workspaces: bool,
+    cam_stage: usize,
+    cursor_mm: Option<[f32; 2]>,
+    fit_scale: f32,
+    units_mil: bool,
+    layer_filter: String,
     workspace_name: String,
     workspaces: WorkspaceBook,
     recipes: RecipeBook,
@@ -475,6 +698,11 @@ impl Shell {
             palette_query: String::new(),
             palette_selection: 0,
             show_workspaces: false,
+            cam_stage: 0,
+            cursor_mm: None,
+            fit_scale: camera.scale,
+            units_mil: false,
+            layer_filter: String::new(),
             workspace_name: String::new(),
             workspaces: WorkspaceBook::load(),
             recipes: RecipeBook::load(),
@@ -496,10 +724,88 @@ impl Shell {
     }
 
     /// Fits the board into the area the chrome leaves free.
+    /// Paints the scene grid under the board, in world millimetres.
+    ///
+    /// The spacing follows the zoom in a 1–2–5 ladder so lines stay 40–100
+    /// points apart. Every fifth line is brighter, which is what makes the grid
+    /// readable without a ruler.
+    fn paint_grid(&self, painter: &egui::Painter, rect: egui::Rect) {
+        let scale = self.camera.scale / self.ppp.max(0.01);
+        if scale <= 0.0 {
+            return;
+        }
+        let ladder = [
+            0.01_f32, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0,
+            500.0,
+        ];
+        let spacing = ladder
+            .iter()
+            .copied()
+            .find(|step| step * scale >= 44.0)
+            .unwrap_or(1000.0);
+
+        let half_w = rect.width() * 0.5 / scale;
+        let half_h = rect.height() * 0.5 / scale;
+        let [cx, cy] = self.camera.centre;
+        let min_x = cx - half_w;
+        let max_x = cx + half_w;
+        let min_y = cy - half_h;
+        let max_y = cy + half_h;
+
+        let to_screen = |x: f32, y: f32| -> egui::Pos2 {
+            egui::pos2(
+                rect.center().x + (x - cx) * scale,
+                rect.center().y - (y - cy) * scale,
+            )
+        };
+
+        let first_x = (min_x / spacing).floor() as i64;
+        let last_x = (max_x / spacing).ceil() as i64;
+        let first_y = (min_y / spacing).floor() as i64;
+        let last_y = (max_y / spacing).ceil() as i64;
+        if (last_x - first_x) > 600 || (last_y - first_y) > 600 {
+            return;
+        }
+
+        let weak = egui::Color32::from_rgba_unmultiplied(126, 186, 188, 38);
+        let strong = egui::Color32::from_rgba_unmultiplied(126, 186, 188, 74);
+        for index in first_x..=last_x {
+            let x = index as f32 * spacing;
+            let colour = if index % 5 == 0 { strong } else { weak };
+            painter.line_segment(
+                [to_screen(x, min_y), to_screen(x, max_y)],
+                egui::Stroke::new(0.5, colour),
+            );
+        }
+        for index in first_y..=last_y {
+            let y = index as f32 * spacing;
+            let colour = if index % 5 == 0 { strong } else { weak };
+            painter.line_segment(
+                [to_screen(min_x, y), to_screen(max_x, y)],
+                egui::Stroke::new(0.5, colour),
+            );
+        }
+
+        let axis = egui::Color32::from_rgba_unmultiplied(251, 191, 36, 42);
+        if min_x <= 0.0 && max_x >= 0.0 {
+            painter.line_segment(
+                [to_screen(0.0, min_y), to_screen(0.0, max_y)],
+                egui::Stroke::new(0.8, axis),
+            );
+        }
+        if min_y <= 0.0 && max_y >= 0.0 {
+            painter.line_segment(
+                [to_screen(min_x, 0.0), to_screen(max_x, 0.0)],
+                egui::Stroke::new(0.8, axis),
+            );
+        }
+    }
+
     fn fit(&mut self) {
         let target = self.fit_target;
         if target.width() <= 1.0 || target.height() <= 1.0 {
             self.camera = Camera::fit(self.bounds, self.viewport);
+            self.fit_scale = self.camera.scale;
             return;
         }
         let ppp = self.ppp;
@@ -1729,105 +2035,740 @@ impl Shell {
     }
 
     /// Mode tools. Only buttons that do something appear here.
-    fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let density = self.layout.density;
-        let label = |localizer: &Localizer, key: &str| -> String { localizer.tr(key) };
+    /// The opaque console frame every panel uses.
+    fn panel_frame(&self) -> egui::Frame {
+        egui::Frame::NONE
+            .fill(self.theme.panel())
+            .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+            .corner_radius(egui::CornerRadius::same(7))
+            .inner_margin(egui::Margin::same(8))
+            .shadow(egui::epaint::Shadow {
+                offset: [0, 18],
+                blur: 40,
+                spread: 2,
+                color: egui::Color32::from_black_alpha(110),
+            })
+    }
 
-        if ui
-            .button(label(&self.localizer, "action-fit"))
-            .on_hover_text("Fit the free area (F)")
-            .clicked()
-        {
-            self.fit();
-        }
-        if ui
-            .button("Fit window")
-            .on_hover_text("Fit the whole window (Shift+F)")
-            .clicked()
-        {
-            self.fit_window();
-        }
-        ui.separator();
-        if ui.button(label(&self.localizer, "action-pour")).clicked() {
-            self.pour();
-        }
-        if ui.button(label(&self.localizer, "action-dfm")).clicked() {
-            self.run_dfm();
-        }
-        ui.separator();
-        if ui.button(label(&self.localizer, "action-undo")).clicked()
-            && self.history.undo(&mut self.board).is_some()
-        {
-            self.rebuild();
-        }
-        if ui.button(label(&self.localizer, "action-redo")).clicked()
-            && self.history.redo(&mut self.board).is_some()
-        {
-            self.rebuild();
-        }
-        ui.separator();
-        if ui
-            .button(label(&self.localizer, "action-stackup"))
-            .clicked()
-        {
-            self.show_stackup = true;
-        }
-        if ui.button(label(&self.localizer, "action-tables")).clicked() {
-            self.show_tables = true;
-        }
-        if ui
-            .selectable_label(self.show_labels, label(&self.localizer, "action-labels"))
-            .clicked()
-        {
-            self.show_labels = !self.show_labels;
-        }
-
-        if density == Density::Labels {
+    /// An uppercase panel title with a right-aligned count.
+    fn panel_header(&self, ui: &mut egui::Ui, key: &str, meta: &str) {
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr(key).to_uppercase())
+                    .size(9.5)
+                    .color(self.theme.text_tertiary()),
+            );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.weak(format!("{:?}", self.mode));
+                if !meta.is_empty() {
+                    ui.label(
+                        egui::RichText::new(meta)
+                            .size(9.0)
+                            .color(self.theme.text_tertiary()),
+                    );
+                }
             });
+        });
+        ui.separator();
+    }
+
+    /// Menus, project identity, process state and the mode chips.
+    fn top_bar(&mut self, ui: &mut egui::Ui) {
+        let rect = ui.max_rect();
+        ui.horizontal_centered(|ui| {
+            egui::MenuBar::new().ui(ui, |ui| {
+                ui.menu_button(self.localizer.tr("menu-file"), |ui| {
+                    if ui.button(self.localizer.tr("action-save")).clicked() {
+                        self.save_project();
+                    }
+                    ui.separator();
+                    if ui.button(self.localizer.tr("action-quit")).clicked() {
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                });
+                ui.menu_button(self.localizer.tr("menu-edit"), |ui| {
+                    if ui.button(self.localizer.tr("action-undo")).clicked()
+                        && self.history.undo(&mut self.board).is_some()
+                    {
+                        self.rebuild();
+                    }
+                    if ui.button(self.localizer.tr("action-redo")).clicked()
+                        && self.history.redo(&mut self.board).is_some()
+                    {
+                        self.rebuild();
+                    }
+                });
+                ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
+                    if ui.button(self.localizer.tr("action-dfm")).clicked() {
+                        self.run_dfm();
+                    }
+                    if ui.button(self.localizer.tr("action-stackup")).clicked() {
+                        self.show_stackup = true;
+                    }
+                    if ui.button(self.localizer.tr("action-workspaces")).clicked() {
+                        self.show_workspaces = true;
+                    }
+                });
+                ui.menu_button(self.localizer.tr("menu-view"), |ui| {
+                    for (width, key) in [
+                        (ToolbarWidth::Full, "toolbar-full"),
+                        (ToolbarWidth::Left, "toolbar-left"),
+                        (ToolbarWidth::Centered, "toolbar-centred"),
+                    ] {
+                        if ui
+                            .selectable_label(
+                                self.layout.toolbar_width == width,
+                                self.localizer.tr(key),
+                            )
+                            .clicked()
+                        {
+                            self.layout.toolbar_width = width;
+                        }
+                    }
+                    ui.separator();
+                    if ui
+                        .selectable_label(
+                            self.layout.density == Density::Labels,
+                            self.localizer.tr("density-labels"),
+                        )
+                        .clicked()
+                    {
+                        self.layout.density = Density::Labels;
+                    }
+                    if ui
+                        .selectable_label(
+                            self.layout.density == Density::Icons,
+                            self.localizer.tr("density-icons"),
+                        )
+                        .clicked()
+                    {
+                        self.layout.density = Density::Icons;
+                    }
+                    ui.separator();
+                    ui.checkbox(&mut self.show_labels, self.localizer.tr("action-labels"));
+                    if ui
+                        .button(self.localizer.tr("action-reset-layout"))
+                        .clicked()
+                    {
+                        let theme = self.theme;
+                        self.layout = Layout::default();
+                        self.theme = theme;
+                    }
+                    ui.separator();
+                    if ui.button(self.localizer.tr("action-workspaces")).clicked() {
+                        self.show_workspaces = true;
+                    }
+                });
+                ui.menu_button(self.localizer.tr("menu-help"), |ui| {
+                    if ui.button(self.localizer.tr("action-help")).clicked() {
+                        self.show_help = true;
+                    }
+                    if ui.button(self.localizer.tr("action-about")).clicked() {
+                        self.show_about = true;
+                    }
+                });
+            });
+
+            if rect.width() > 1180.0 {
+                let title = self.title.clone();
+                let galley = ui.painter().layout_no_wrap(
+                    title,
+                    egui::FontId::proportional(12.0),
+                    self.theme.text(),
+                );
+                let origin = egui::pos2(
+                    rect.center().x - galley.size().x * 0.5,
+                    rect.center().y - galley.size().y * 0.5,
+                );
+                ui.painter().galley(origin, galley, self.theme.text());
+                ui.painter().circle_filled(
+                    egui::pos2(origin.x - 10.0, rect.center().y),
+                    2.5,
+                    self.theme.ok(),
+                );
+            }
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let theme = self.theme;
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(if theme == Theme::Light {
+                                "Night"
+                            } else {
+                                "Day"
+                            })
+                            .size(9.5),
+                        )
+                        .frame(false),
+                    )
+                    .on_hover_text(self.localizer.tr("action-theme"))
+                    .clicked()
+                {
+                    self.theme = theme.next();
+                }
+
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(if self.view3d { "3D" } else { "2D" }).size(9.5),
+                        )
+                        .fill(if self.view3d {
+                            self.theme.accent_soft()
+                        } else {
+                            egui::Color32::TRANSPARENT
+                        })
+                        .stroke(if self.view3d {
+                            egui::Stroke::new(1.0, self.theme.accent_line())
+                        } else {
+                            egui::Stroke::NONE
+                        })
+                        .corner_radius(4)
+                        .min_size(egui::vec2(26.0, 22.0)),
+                    )
+                    .clicked()
+                {
+                    self.view3d = !self.view3d;
+                    self.show_stackup = self.view3d;
+                }
+
+                for mode in Mode::ALL.iter().rev() {
+                    self.mode_chip(ui, *mode);
+                }
+
+                self.dfm_badge(ui);
+            });
+        });
+    }
+
+    /// One compact mode chip.
+    fn mode_chip(&mut self, ui: &mut egui::Ui, mode: Mode) {
+        let selected = self.mode == mode;
+        let text = egui::RichText::new(self.localizer.tr(mode.short_key()))
+            .size(10.5)
+            .color(if selected {
+                self.theme.accent_strong()
+            } else {
+                self.theme.text_secondary()
+            });
+        let response = ui.add(
+            egui::Button::new(text)
+                .fill(if selected {
+                    self.theme.accent_soft()
+                } else {
+                    egui::Color32::TRANSPARENT
+                })
+                .stroke(if selected {
+                    egui::Stroke::new(1.0, self.theme.accent_line())
+                } else {
+                    egui::Stroke::NONE
+                })
+                .corner_radius(4)
+                .min_size(egui::vec2(0.0, 22.0)),
+        );
+        if response
+            .on_hover_text(self.localizer.tr(mode.key()))
+            .clicked()
+        {
+            self.mode = mode;
         }
     }
 
-    /// Cursor, snapping and view controls.
-    fn cursor_panel(&mut self, ui: &mut egui::Ui) {
-        ui.strong(self.localizer.tr("panel-cursor"));
-        egui::Grid::new("cursor-grid")
-            .num_columns(2)
-            .spacing([8.0, 2.0])
-            .show(ui, |ui| {
-                ui.label("X");
-                ui.label(egui::RichText::new("—").monospace());
-                ui.label("Y");
-                ui.label(egui::RichText::new("—").monospace());
-                ui.label(self.localizer.tr("panel-zoom"));
-                ui.label(
-                    egui::RichText::new(format!("{:.0}%", self.camera.scale / self.ppp * 13.0))
-                        .monospace(),
+    /// The DFM chip: warning count when a report exists, a quiet label before.
+    fn dfm_badge(&mut self, ui: &mut egui::Ui) {
+        let (label, colour, fill, line) = match &self.dfm {
+            Some(report) => {
+                let warnings = report.count(etcharion_dfm::Severity::Warning);
+                let errors = report.count(etcharion_dfm::Severity::Error);
+                if errors > 0 {
+                    (
+                        format!("DFM · {errors} ERR"),
+                        self.theme.danger(),
+                        egui::Color32::from_rgba_unmultiplied(0xfb, 0x7d, 0x8e, 26),
+                        egui::Color32::from_rgba_unmultiplied(0xfb, 0x7d, 0x8e, 90),
+                    )
+                } else if warnings > 0 {
+                    (
+                        format!("DFM · {warnings} WARN"),
+                        self.theme.warn(),
+                        egui::Color32::from_rgba_unmultiplied(0xf6, 0xc4, 0x53, 24),
+                        egui::Color32::from_rgba_unmultiplied(0xf6, 0xc4, 0x53, 86),
+                    )
+                } else {
+                    (
+                        "DFM · OK".to_owned(),
+                        self.theme.ok(),
+                        egui::Color32::TRANSPARENT,
+                        self.theme.panel_stroke(),
+                    )
+                }
+            }
+            None => (
+                "DFM".to_owned(),
+                self.theme.text_tertiary(),
+                egui::Color32::TRANSPARENT,
+                self.theme.panel_stroke(),
+            ),
+        };
+
+        if ui
+            .add(
+                egui::Button::new(
+                    egui::RichText::new(label)
+                        .size(9.5)
+                        .monospace()
+                        .color(colour),
+                )
+                .fill(fill)
+                .stroke(egui::Stroke::new(1.0, line))
+                .corner_radius(4)
+                .min_size(egui::vec2(0.0, 22.0)),
+            )
+            .clicked()
+        {
+            self.mode = Mode::Analysis;
+            if self.dfm.is_none() {
+                self.run_dfm();
+                self.show_dfm = false;
+            }
+        }
+    }
+
+    /// The preparation ribbon and the contextual actions.
+    fn toolbar(&mut self, ui: &mut egui::Ui) {
+        let wide = ui.available_width() > 1180.0;
+        ui.horizontal_centered(|ui| {
+            let stages = [
+                ("stage-import", Mode::Cam),
+                ("stage-dfm", Mode::Analysis),
+                ("stage-etch", Mode::Cam),
+                ("stage-panel", Mode::Panelize),
+                ("stage-output", Mode::Cam),
+            ];
+            for (index, (key, mode)) in stages.iter().enumerate() {
+                let active = self.cam_stage == index;
+                let state = self.stage_state(index);
+                let text = egui::RichText::new(format!(
+                    "{:02}  {}  {state}",
+                    index + 1,
+                    self.localizer.tr(key)
+                ))
+                .size(10.0)
+                .color(if active {
+                    self.theme.accent_strong()
+                } else {
+                    self.theme.text_secondary()
+                });
+                if ui
+                    .add(
+                        egui::Button::new(text)
+                            .fill(if active {
+                                self.theme.accent_soft()
+                            } else {
+                                egui::Color32::TRANSPARENT
+                            })
+                            .stroke(if active {
+                                egui::Stroke::new(1.0, self.theme.accent_line())
+                            } else {
+                                egui::Stroke::NONE
+                            })
+                            .corner_radius(4)
+                            .min_size(egui::vec2(0.0, 28.0)),
+                    )
+                    .clicked()
+                {
+                    self.cam_stage = index;
+                    self.mode = *mode;
+                }
+            }
+
+            ui.separator();
+
+            let mut actions = vec![
+                ("action-fit", true),
+                ("action-fit-window", true),
+                ("action-undo", self.history.depth() > 0),
+                ("action-redo", self.history.redo_depth() > 0),
+            ];
+            if wide {
+                actions.push(("action-pour", true));
+                actions.push(("action-stackup", true));
+                actions.push(("action-tables", true));
+            }
+            for (key, enabled) in actions {
+                if ui
+                    .add_enabled(
+                        enabled,
+                        egui::Button::new(egui::RichText::new(self.localizer.tr(key)).size(10.5))
+                            .fill(egui::Color32::TRANSPARENT)
+                            .stroke(egui::Stroke::NONE)
+                            .corner_radius(4)
+                            .min_size(egui::vec2(0.0, 26.0)),
+                    )
+                    .clicked()
+                {
+                    match key {
+                        "action-fit" => self.fit(),
+                        "action-fit-window" => self.fit_window(),
+                        "action-pour" => self.pour(),
+                        "action-undo" => {
+                            if self.history.undo(&mut self.board).is_some() {
+                                self.rebuild();
+                            }
+                        }
+                        "action-redo" => {
+                            if self.history.redo(&mut self.board).is_some() {
+                                self.rebuild();
+                            }
+                        }
+                        "action-stackup" => self.show_stackup = true,
+                        _ => self.show_tables = true,
+                    }
+                }
+            }
+
+            if !wide {
+                ui.menu_button(
+                    egui::RichText::new(self.localizer.tr("action-more")).size(10.5),
+                    |ui| {
+                        if ui.button(self.localizer.tr("action-pour")).clicked() {
+                            self.pour();
+                        }
+                        if ui.button(self.localizer.tr("action-stackup")).clicked() {
+                            self.show_stackup = true;
+                        }
+                        if ui.button(self.localizer.tr("action-tables")).clicked() {
+                            self.show_tables = true;
+                        }
+                        ui.checkbox(&mut self.show_labels, self.localizer.tr("action-labels"));
+                    },
                 );
-                ui.label(self.localizer.tr("panel-selection"));
-                ui.label(match self.selection {
-                    Some(hit) => format!("{} · {}", hit.layer, hit.object),
-                    None => "—".to_owned(),
+            }
+
+            if wide
+                && ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(self.localizer.tr("action-labels")).size(10.5),
+                        )
+                        .fill(if self.show_labels {
+                            self.theme.accent_soft()
+                        } else {
+                            egui::Color32::TRANSPARENT
+                        })
+                        .stroke(if self.show_labels {
+                            egui::Stroke::new(1.0, self.theme.accent_line())
+                        } else {
+                            egui::Stroke::NONE
+                        })
+                        .corner_radius(4)
+                        .min_size(egui::vec2(0.0, 26.0)),
+                    )
+                    .clicked()
+            {
+                self.show_labels = !self.show_labels;
+            }
+
+            if wide {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    egui::Frame::NONE
+                        .fill(self.theme.field())
+                        .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+                        .corner_radius(egui::CornerRadius::same(4))
+                        .inner_margin(egui::Margin::symmetric(8, 3))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                let (rect, _) = ui.allocate_exact_size(
+                                    egui::vec2(5.0, 5.0),
+                                    egui::Sense::hover(),
+                                );
+                                ui.painter()
+                                    .circle_filled(rect.center(), 2.5, self.theme.accent());
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "{} · {} · {}",
+                                        self.layers.len(),
+                                        self.localizer.tr("panel-layers").to_lowercase(),
+                                        if self.units_mil { "mil" } else { "mm" }
+                                    ))
+                                    .size(9.0)
+                                    .monospace()
+                                    .color(self.theme.text_secondary()),
+                                );
+                            });
+                        });
+                });
+            }
+        });
+    }
+
+    /// The live state of one preparation stage.
+    fn stage_state(&self, index: usize) -> String {
+        match index {
+            0 => format!("{}", self.layers.len()),
+            1 => match &self.dfm {
+                Some(report) => {
+                    let warnings = report.count(etcharion_dfm::Severity::Warning);
+                    if warnings > 0 {
+                        format!("{warnings}")
+                    } else {
+                        "OK".to_owned()
+                    }
+                }
+                None => "—".to_owned(),
+            },
+            2 => {
+                if self.film_offset_mm.abs() < 1e-6 {
+                    "0µm".to_owned()
+                } else {
+                    format!("{:+.0}µm", self.film_offset_mm * 1000.0)
+                }
+            }
+            3 => self.panel_summary.map_or_else(
+                || "—".to_owned(),
+                |summary| format!("{}-up", summary.instances),
+            ),
+            _ => format!("{}", self.sources.len().max(1)),
+        }
+    }
+
+    /// Bottom-left: pointer, DFM state, zoom and engine figures.
+    fn status_panel(&mut self, ui: &mut egui::Ui) {
+        let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
+        let unit = if self.units_mil { "mil" } else { "mm" };
+
+        match self.cursor_mm {
+            Some([x, y]) => {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new("X")
+                            .size(9.5)
+                            .color(self.theme.text_tertiary()),
+                    );
+                    ui.label(
+                        egui::RichText::new(format!("{:.3}", x * scale))
+                            .size(13.0)
+                            .monospace()
+                            .color(self.theme.text()),
+                    );
+                    ui.add_space(8.0);
+                    ui.label(
+                        egui::RichText::new("Y")
+                            .size(9.5)
+                            .color(self.theme.text_tertiary()),
+                    );
+                    ui.label(
+                        egui::RichText::new(format!("{:.3}", y * scale))
+                            .size(13.0)
+                            .monospace()
+                            .color(self.theme.text()),
+                    );
+                    ui.label(
+                        egui::RichText::new(unit)
+                            .size(9.0)
+                            .color(self.theme.text_tertiary()),
+                    );
+                });
+            }
+            None => {
+                ui.label(
+                    egui::RichText::new("X —   Y —")
+                        .size(12.0)
+                        .monospace()
+                        .color(self.theme.text_tertiary()),
+                );
+            }
+        }
+
+        ui.separator();
+
+        match &self.dfm {
+            Some(report) => {
+                let warnings = report.count(etcharion_dfm::Severity::Warning);
+                let errors = report.count(etcharion_dfm::Severity::Error);
+                ui.label(
+                    egui::RichText::new(format!(
+                        "DFM · {warnings} warn · {errors} err · {} rules",
+                        report.findings.len()
+                    ))
+                    .size(10.0)
+                    .color(if errors > 0 {
+                        self.theme.danger()
+                    } else if warnings > 0 {
+                        self.theme.warn()
+                    } else {
+                        self.theme.ok()
+                    }),
+                );
+            }
+            None => {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("panel-run-dfm"))
+                        .size(10.0)
+                        .color(self.theme.text_tertiary()),
+                );
+            }
+        }
+
+        ui.separator();
+
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("panel-zoom"))
+                    .size(9.5)
+                    .color(self.theme.text_tertiary()),
+            );
+            let mut log = self.camera.scale.max(1e-5).log10();
+            if ui
+                .add(
+                    egui::Slider::new(&mut log, -3.0..=4.0)
+                        .show_value(false)
+                        .trailing_fill(true),
+                )
+                .changed()
+            {
+                self.camera.scale = 10.0_f32.powf(log);
+            }
+            let percent = if self.fit_scale > 0.0 {
+                self.camera.scale / self.fit_scale * 100.0
+            } else {
+                100.0
+            };
+            ui.label(
+                egui::RichText::new(format!("{percent:.0}%"))
+                    .size(9.5)
+                    .monospace()
+                    .color(self.theme.text_secondary()),
+            );
+        });
+
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("panel-units"))
+                    .size(9.5)
+                    .color(self.theme.text_tertiary()),
+            );
+            ui.selectable_value(&mut self.units_mil, false, "mm");
+            ui.selectable_value(&mut self.units_mil, true, "mil");
+        });
+
+        ui.separator();
+
+        ui.label(
+            egui::RichText::new(format!(
+                "{:.0} fps · {} {} · {} {} · {:.0} ms",
+                self.fps,
+                self.localizer.tr("panel-objects").to_lowercase(),
+                self.objects,
+                self.localizer.tr("panel-history").to_lowercase(),
+                self.history.depth(),
+                self.rebuild_ms
+            ))
+            .size(9.0)
+            .color(self.theme.text_tertiary()),
+        );
+        let adapter = if self.adapter.chars().count() > 34 {
+            self.adapter.chars().take(34).collect::<String>()
+        } else {
+            self.adapter.clone()
+        };
+        ui.label(
+            egui::RichText::new(adapter)
+                .size(9.0)
+                .color(self.theme.text_tertiary()),
+        );
+    }
+
+    /// The top card of the inspector: identity, context and state badges.
+    fn inspector_hero(
+        &self,
+        ui: &mut egui::Ui,
+        title: &str,
+        subtitle: &str,
+        badges: &[(String, egui::Color32)],
+    ) {
+        egui::Frame::NONE
+            .fill(self.theme.field())
+            .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+            .corner_radius(egui::CornerRadius::same(6))
+            .inner_margin(egui::Margin::same(10))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
+                    ui.painter().rect_filled(
+                        rect,
+                        egui::CornerRadius::same(6),
+                        self.theme.accent_soft(),
+                    );
+                    ui.painter().rect_stroke(
+                        rect,
+                        egui::CornerRadius::same(6),
+                        egui::Stroke::new(1.0, self.theme.accent_line()),
+                        egui::StrokeKind::Inside,
+                    );
+                    ui.painter().circle_stroke(
+                        rect.center(),
+                        9.0,
+                        egui::Stroke::new(1.2, self.theme.accent()),
+                    );
+                    ui.painter()
+                        .circle_filled(rect.center(), 2.5, self.theme.accent());
+                    ui.add_space(4.0);
+                    ui.vertical(|ui| {
+                        ui.label(
+                            egui::RichText::new(title)
+                                .size(15.0)
+                                .strong()
+                                .color(self.theme.text()),
+                        );
+                        ui.label(
+                            egui::RichText::new(subtitle)
+                                .size(10.0)
+                                .color(self.theme.text_tertiary()),
+                        );
+                        if !badges.is_empty() {
+                            ui.horizontal(|ui| {
+                                for (text, colour) in badges {
+                                    egui::Frame::NONE
+                                        .fill(colour.gamma_multiply(0.16))
+                                        .corner_radius(egui::CornerRadius::same(3))
+                                        .inner_margin(egui::Margin::symmetric(5, 1))
+                                        .show(ui, |ui| {
+                                            ui.label(
+                                                egui::RichText::new(text).size(8.5).color(*colour),
+                                            );
+                                        });
+                                }
+                            });
+                        }
+                    });
                 });
             });
+        ui.add_space(6.0);
     }
 
     /// Right-hand top: what is selected, or what the mode is about.
     fn inspector_panel(&mut self, ui: &mut egui::Ui) {
-        ui.strong(match self.mode {
-            Mode::Cam => self.localizer.tr("panel-object"),
-            Mode::Analysis => self.localizer.tr("action-dfm"),
-            _ => self.localizer.tr("panel-inspector"),
-        });
-        ui.separator();
+        self.panel_header(
+            ui,
+            match self.mode {
+                Mode::Cam => "panel-object",
+                Mode::Analysis => "action-dfm",
+                _ => "panel-inspector",
+            },
+            &format!("{:?}", self.mode).to_uppercase(),
+        );
 
         if matches!(self.mode, Mode::Aperture | Mode::Component)
             && let Some(id) = self.library_selection.clone()
             && let Some(item) = self.board.library.get(&id)
         {
-            ui.label(egui::RichText::new(&item.name).strong());
-            ui.separator();
+            self.inspector_hero(
+                ui,
+                &item.name,
+                &format!("{:?} · {}", item.kind, item.id),
+                &[],
+            );
             if ui.button(self.localizer.tr("action-apply")).clicked() {
                 match self.target_layer() {
                     Some(layer) if self.mode == Mode::Aperture => {
@@ -1855,6 +2796,25 @@ impl Shell {
         if matches!(self.mode, Mode::Panelize)
             && let Some(summary) = self.panel_summary
         {
+            self.inspector_hero(
+                ui,
+                &self.localizer.tr("stage-panel"),
+                &format!(
+                    "{} × {} · {:.1} × {:.1} mm",
+                    self.panel_spec.columns,
+                    self.panel_spec.rows,
+                    summary.width_nm as f64 / 1e6,
+                    summary.height_nm as f64 / 1e6
+                ),
+                &[(
+                    format!(
+                        "{} {}",
+                        summary.instances,
+                        self.localizer.tr("panel-instances")
+                    ),
+                    self.theme.ok(),
+                )],
+            );
             egui::Grid::new("panel-summary")
                 .num_columns(2)
                 .spacing([8.0, 2.0])
@@ -1889,6 +2849,26 @@ impl Shell {
                 .as_ref()
                 .and_then(|report| report.findings.get(self.selected_finding.unwrap_or(0)))
         {
+            let colour = match finding.severity {
+                etcharion_dfm::Severity::Error => self.theme.danger(),
+                etcharion_dfm::Severity::Warning => self.theme.warn(),
+                etcharion_dfm::Severity::Info => self.theme.text_secondary(),
+            };
+            self.inspector_hero(
+                ui,
+                &finding.rule,
+                &format!(
+                    "{} · {:.4} / {:.4} mm",
+                    if finding.layer.is_empty() {
+                        "—"
+                    } else {
+                        &finding.layer
+                    },
+                    finding.measured_nm as f64 / 1e6,
+                    finding.limit_nm as f64 / 1e6
+                ),
+                &[(format!("{:?}", finding.severity), colour)],
+            );
             egui::Grid::new("finding-grid")
                 .num_columns(2)
                 .spacing([8.0, 2.0])
@@ -1915,6 +2895,12 @@ impl Shell {
             && let Some(layer) = self.board.layers.get(hit.layer)
             && let Some(object) = layer.objects.get(hit.object)
         {
+            self.inspector_hero(
+                ui,
+                &layer.name,
+                &format!("{:?} · D{}", object.kind, object.aperture),
+                &[(format!("{:?}", layer.kind), self.theme.text_secondary())],
+            );
             egui::Grid::new("inspector-grid")
                 .num_columns(2)
                 .spacing([8.0, 2.0])
@@ -1935,7 +2921,54 @@ impl Shell {
                     }
                 });
         } else {
-            ui.weak(self.localizer.tr("panel-nothing"));
+            let (title, hint) = match self.mode {
+                Mode::Analysis => (
+                    self.localizer.tr("panel-nothing"),
+                    self.localizer.tr("panel-empty-analysis"),
+                ),
+                Mode::Stencil => (
+                    self.localizer.tr("panel-nothing"),
+                    self.localizer.tr("panel-empty-stencil"),
+                ),
+                _ => (
+                    self.localizer.tr("panel-nothing"),
+                    self.localizer.tr("panel-empty-cam"),
+                ),
+            };
+            self.inspector_hero(ui, &title, &hint, &[]);
+
+            egui::Grid::new("empty-summary")
+                .num_columns(2)
+                .spacing([8.0, 3.0])
+                .show(ui, |ui| {
+                    ui.label(self.localizer.tr("panel-layers"));
+                    ui.label(format!("{}", self.layers.len()));
+                    ui.end_row();
+                    ui.label(self.localizer.tr("panel-objects"));
+                    ui.label(format!("{}", self.objects));
+                    ui.end_row();
+                    ui.label(self.localizer.tr("tab-findings"));
+                    ui.label(match &self.dfm {
+                        Some(report) => format!("{}", report.findings.len()),
+                        None => "—".to_owned(),
+                    });
+                    ui.end_row();
+                    ui.label(self.localizer.tr("panel-netlist"));
+                    ui.label(match self.nets {
+                        Some(nets) => format!("{nets}"),
+                        None => "—".to_owned(),
+                    });
+                    ui.end_row();
+                });
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.button(self.localizer.tr("action-run-dfm")).clicked() {
+                    self.run_dfm();
+                }
+                if ui.button(self.localizer.tr("action-fit")).clicked() {
+                    self.fit();
+                }
+            });
         }
 
         if self.mode == Mode::Cam {
@@ -1998,6 +3031,24 @@ impl Shell {
 
     /// Right-hand bottom: layer and finding counts for the current mode.
     fn table_panel(&mut self, ui: &mut egui::Ui) {
+        self.panel_header(
+            ui,
+            if matches!(self.mode, Mode::Analysis) {
+                "panel-dfm-checks"
+            } else {
+                "panel-objects"
+            },
+            &match (&self.dfm, self.mode) {
+                (Some(report), Mode::Analysis) => {
+                    format!(
+                        "{} {}",
+                        report.findings.len(),
+                        self.localizer.tr("tab-findings").to_lowercase()
+                    )
+                }
+                _ => format!("{}", self.layers.len()),
+            },
+        );
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.table_tab, 0, self.localizer.tr("tab-layers"));
             ui.selectable_value(&mut self.table_tab, 1, self.localizer.tr("tab-apertures"));
@@ -2008,6 +3059,21 @@ impl Shell {
         let mut jump = None;
         egui::ScrollArea::vertical().show(ui, |ui| match self.table_tab {
             1 => {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new("D-CODE")
+                            .size(9.0)
+                            .color(self.theme.text_tertiary()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            egui::RichText::new(self.localizer.tr("panel-uses"))
+                                .size(9.0)
+                                .color(self.theme.text_tertiary()),
+                        );
+                    });
+                });
+                ui.separator();
                 for layer in &self.layers {
                     if layer.apertures.is_empty() {
                         continue;
@@ -2026,16 +3092,88 @@ impl Shell {
             }
             2 => match self.dfm.as_ref() {
                 Some(report) if !report.findings.is_empty() => {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new("STATE")
+                                .size(9.0)
+                                .color(self.theme.text_tertiary()),
+                        );
+                        ui.label(
+                            egui::RichText::new(self.localizer.tr("panel-rule").to_uppercase())
+                                .size(9.0)
+                                .color(self.theme.text_tertiary()),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(
+                                egui::RichText::new(
+                                    self.localizer.tr("panel-limit").to_uppercase(),
+                                )
+                                .size(9.0)
+                                .color(self.theme.text_tertiary()),
+                            );
+                            ui.label(
+                                egui::RichText::new(
+                                    self.localizer.tr("panel-measured").to_uppercase(),
+                                )
+                                .size(9.0)
+                                .color(self.theme.text_tertiary()),
+                            );
+                        });
+                    });
+                    ui.separator();
                     for (index, finding) in report.findings.iter().enumerate() {
+                        let colour = match finding.severity {
+                            etcharion_dfm::Severity::Error => self.theme.danger(),
+                            etcharion_dfm::Severity::Warning => self.theme.warn(),
+                            etcharion_dfm::Severity::Info => self.theme.text_secondary(),
+                        };
                         ui.horizontal(|ui| {
                             let selected = self.selected_finding == Some(index);
+                            let label = if selected {
+                                egui::RichText::new(format!("{:?}", finding.severity))
+                                    .size(8.5)
+                                    .color(self.theme.accent_strong())
+                            } else {
+                                egui::RichText::new(format!("{:?}", finding.severity))
+                                    .size(8.5)
+                                    .color(colour)
+                            };
                             if ui
-                                .selectable_label(selected, format!("{:?}", finding.severity))
+                                .add(
+                                    egui::Button::new(label)
+                                        .fill(colour.gamma_multiply(0.14))
+                                        .stroke(egui::Stroke::NONE)
+                                        .corner_radius(egui::CornerRadius::same(3))
+                                        .min_size(egui::vec2(0.0, 16.0)),
+                                )
                                 .clicked()
                             {
                                 jump = Some((index, finding.position_nm));
                             }
                             ui.label(egui::RichText::new(&finding.rule).size(10.0));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "{:.3}",
+                                            finding.limit_nm as f64 / 1e6
+                                        ))
+                                        .size(9.5)
+                                        .monospace()
+                                        .color(self.theme.text_secondary()),
+                                    );
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "{:.3}",
+                                            finding.measured_nm as f64 / 1e6
+                                        ))
+                                        .size(9.5)
+                                        .monospace()
+                                        .color(colour),
+                                    );
+                                },
+                            );
                         });
                     }
                 }
@@ -2047,6 +3185,21 @@ impl Shell {
                 }
             },
             _ => {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(self.localizer.tr("panel-layer").to_uppercase())
+                            .size(9.0)
+                            .color(self.theme.text_tertiary()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            egui::RichText::new(self.localizer.tr("panel-objects").to_uppercase())
+                                .size(9.0)
+                                .color(self.theme.text_tertiary()),
+                        );
+                    });
+                });
+                ui.separator();
                 for layer in &self.layers {
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new(&layer.name).size(10.0));
@@ -2061,45 +3214,6 @@ impl Shell {
         if let Some((index, position)) = jump {
             self.selected_finding = Some(index);
             self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
-        }
-    }
-
-    /// Bottom strip: adapter, frame rate, counts and the last action.
-    fn status_line(&mut self, ui: &mut egui::Ui) {
-        ui.label(format!(
-            "{}: {}",
-            self.localizer.tr("status-gpu"),
-            self.adapter
-        ));
-        ui.separator();
-        ui.label(format!("{:.0} fps", self.fps));
-        ui.separator();
-        ui.label(format!(
-            "{}: {} / {}",
-            self.localizer.tr("status-objects"),
-            self.objects,
-            self.drawn_instances
-        ));
-        ui.separator();
-        ui.label(format!(
-            "{}: {} · {:.0} ms",
-            self.localizer.tr("status-history"),
-            self.history.depth(),
-            self.rebuild_ms
-        ));
-        if let Some(saved) = &self.saved {
-            ui.separator();
-            ui.label(saved);
-        }
-        if self.measure.len() == 2 {
-            let dx = self.measure[1][0] - self.measure[0][0];
-            let dy = self.measure[1][1] - self.measure[0][1];
-            ui.separator();
-            ui.label(format!(
-                "{}: {:.3} mm",
-                self.localizer.tr("status-measure"),
-                dx.hypot(dy)
-            ));
         }
     }
 
@@ -2433,12 +3547,14 @@ impl Shell {
     }
 
     fn layer_panel(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.strong(self.localizer.tr("panel-layers"));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.weak(format!("{}", self.layers.len()));
-            });
-        });
+        self.panel_header(ui, "panel-data-layers", &format!("{}", self.layers.len()));
+        ui.add(
+            egui::TextEdit::singleline(&mut self.layer_filter)
+                .hint_text(self.localizer.tr("panel-filter"))
+                .desired_width(f32::INFINITY),
+        );
+        ui.add_space(2.0);
+        let filter = self.layer_filter.trim().to_lowercase();
         egui::ScrollArea::vertical().show(ui, |ui| {
             for kind in [
                 LayerKind::Copper,
@@ -2455,6 +3571,9 @@ impl Shell {
                     .iter()
                     .enumerate()
                     .filter(|(_, layer)| layer.kind == kind)
+                    .filter(|(_, layer)| {
+                        filter.is_empty() || layer.name.to_lowercase().contains(&filter)
+                    })
                     .map(|(index, _)| index)
                     .collect::<Vec<_>>();
                 if indices.is_empty() {
@@ -2470,20 +3589,27 @@ impl Shell {
                 for index in indices {
                     let layer = &mut self.layers[index];
                     ui.horizontal(|ui| {
-                        ui.checkbox(&mut layer.visible, "");
                         let [r, g, b, _] =
                             layer_colour(layer.kind, etcharion_model::LayerSide::None);
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(9.0, 9.0), egui::Sense::hover());
-                        ui.painter().rect_filled(
-                            rect,
-                            1.0,
-                            egui::Color32::from_rgb(
-                                (r * 255.0) as u8,
-                                (g * 255.0) as u8,
-                                (b * 255.0) as u8,
-                            ),
+                        let colour = egui::Color32::from_rgb(
+                            (r * 255.0) as u8,
+                            (g * 255.0) as u8,
+                            (b * 255.0) as u8,
                         );
+                        let (rect, response) =
+                            ui.allocate_exact_size(egui::vec2(9.0, 9.0), egui::Sense::click());
+                        if layer.visible {
+                            ui.painter().circle_filled(rect.center(), 3.5, colour);
+                        } else {
+                            ui.painter().circle_stroke(
+                                rect.center(),
+                                3.0,
+                                egui::Stroke::new(1.0, colour.gamma_multiply(0.5)),
+                            );
+                        }
+                        if response.clicked() {
+                            layer.visible = !layer.visible;
+                        }
                         let text = if layer.visible {
                             egui::RichText::new(&layer.name).size(11.0)
                         } else {
@@ -2656,8 +3782,16 @@ impl eframe::App for Shell {
         self.fit_screen = screen;
         self.ppp = pixels_per_point;
 
+        // The canvas and its grid live on the background layer, under every
+        // panel and under the board callback.
+        {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            painter.rect_filled(screen, 0.0, self.theme.background());
+            self.paint_grid(&painter, screen);
+        }
+
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(self.theme.background()))
+            .frame(egui::Frame::NONE.fill(egui::Color32::TRANSPARENT))
             .show(ui, |ui| {
                 let (rect, response) =
                     ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
@@ -2674,6 +3808,13 @@ impl eframe::App for Shell {
                 }
 
                 if let Some(pointer) = response.hover_pos() {
+                    self.cursor_mm = Some(self.camera.screen_to_world(
+                        [
+                            (pointer.x - rect.min.x) * pixels_per_point,
+                            (pointer.y - rect.min.y) * pixels_per_point,
+                        ],
+                        viewport,
+                    ));
                     let scroll = ui.ctx().input(|input| input.smooth_scroll_delta.y);
                     if scroll != 0.0 {
                         let anchor = [
@@ -2727,253 +3868,116 @@ impl eframe::App for Shell {
 
         // Everything below floats above the canvas, so the board stays visible
         // under the chrome.
-        let panel_frame = egui::Frame::NONE
-            .fill(self.theme.panel())
-            .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
-            .inner_margin(egui::Margin::same(6));
+        let panel_frame = self.panel_frame();
+        let outer = layout::CHROME_MARGIN;
+        let gap = layout::CHROME_GAP;
+        let stage = egui::Rect::from_min_max(
+            egui::pos2(
+                screen.min.x + outer,
+                screen.min.y + outer + layout.topbar_h + gap + layout.toolbar_h + gap,
+            ),
+            egui::pos2(screen.max.x - outer, screen.max.y - outer),
+        );
+        let stage_height = stage.height().max(1.0);
+        let left_width = layout.left.effective_width();
+        let right_width = layout.right.effective_width();
 
         egui::Area::new(egui::Id::new("topbar"))
-            .fixed_pos(screen.left_top())
+            .fixed_pos(egui::pos2(screen.min.x + outer, screen.min.y + outer))
             .order(egui::Order::Middle)
             .show(&ctx, |ui| {
-                ui.set_width(screen.width());
+                ui.set_width((screen.width() - outer * 2.0).max(1.0));
                 ui.set_height(layout.topbar_h);
-                egui::Frame::NONE.show(ui, |ui| {
-                    ui.horizontal_centered(|ui| {
-                        egui::MenuBar::new().ui(ui, |ui| {
-                            ui.menu_button(self.localizer.tr("menu-file"), |ui| {
-                                if ui.button(self.localizer.tr("action-save")).clicked() {
-                                    self.save_project();
-                                }
-                                ui.separator();
-                                if ui.button(self.localizer.tr("action-quit")).clicked() {
-                                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                                }
-                            });
-                            ui.menu_button(self.localizer.tr("menu-edit"), |ui| {
-                                if ui.button(self.localizer.tr("action-undo")).clicked()
-                                    && self.history.undo(&mut self.board).is_some()
-                                {
-                                    self.rebuild();
-                                }
-                                if ui.button(self.localizer.tr("action-redo")).clicked()
-                                    && self.history.redo(&mut self.board).is_some()
-                                {
-                                    self.rebuild();
-                                }
-                            });
-                            ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
-                                if ui.button(self.localizer.tr("action-dfm")).clicked() {
-                                    self.run_dfm();
-                                }
-                                if ui.button(self.localizer.tr("action-stackup")).clicked() {
-                                    self.show_stackup = true;
-                                }
-                            });
-                            ui.menu_button(self.localizer.tr("menu-view"), |ui| {
-                                if ui
-                                    .selectable_label(
-                                        self.layout.toolbar_width == ToolbarWidth::Full,
-                                        "Toolbar: full width",
-                                    )
-                                    .clicked()
-                                {
-                                    self.layout.toolbar_width = ToolbarWidth::Full;
-                                }
-                                if ui
-                                    .selectable_label(
-                                        self.layout.toolbar_width == ToolbarWidth::Left,
-                                        "Toolbar: left",
-                                    )
-                                    .clicked()
-                                {
-                                    self.layout.toolbar_width = ToolbarWidth::Left;
-                                }
-                                if ui
-                                    .selectable_label(
-                                        self.layout.toolbar_width == ToolbarWidth::Centered,
-                                        "Toolbar: centred",
-                                    )
-                                    .clicked()
-                                {
-                                    self.layout.toolbar_width = ToolbarWidth::Centered;
-                                }
-                                ui.separator();
-                                if ui
-                                    .selectable_label(
-                                        self.layout.density == Density::Labels,
-                                        "Labels",
-                                    )
-                                    .clicked()
-                                {
-                                    self.layout.density = Density::Labels;
-                                }
-                                if ui
-                                    .selectable_label(
-                                        self.layout.density == Density::Icons,
-                                        "Icons",
-                                    )
-                                    .clicked()
-                                {
-                                    self.layout.density = Density::Icons;
-                                }
-                                ui.separator();
-                                ui.checkbox(
-                                    &mut self.show_labels,
-                                    self.localizer.tr("action-labels"),
-                                );
-                                if ui.button("Reset layout").clicked() {
-                                    let theme = self.theme;
-                                    self.layout = Layout::default();
-                                    self.theme = theme;
-                                }
-                                ui.separator();
-                                if ui.button(self.localizer.tr("action-workspaces")).clicked() {
-                                    self.show_workspaces = true;
-                                }
-                            });
-                            ui.menu_button(self.localizer.tr("menu-help"), |ui| {
-                                if ui.button(self.localizer.tr("action-about")).clicked() {
-                                    self.show_about = true;
-                                }
-                            });
-                        });
-
-                        ui.separator();
-                        ui.label(
-                            egui::RichText::new(&self.title)
-                                .monospace()
-                                .color(self.theme.text()),
-                        );
-                        ui.separator();
-
-                        for mode in Mode::ALL {
-                            let selected = self.mode == mode;
-                            if ui
-                                .selectable_label(selected, self.localizer.tr(mode.key()))
-                                .clicked()
-                            {
-                                self.mode = mode;
-                            }
-                        }
-
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.selectable_label(self.view3d, "3D").clicked() {
-                                self.view3d = true;
-                                self.show_stackup = true;
-                            }
-                            if ui.selectable_label(!self.view3d, "2D").clicked() {
-                                self.view3d = false;
-                                self.show_stackup = false;
-                            }
-                        });
-                    });
-                });
+                panel_frame.show(ui, |ui| self.top_bar(ui));
             });
 
+        let toolbar_width = match layout.toolbar_width {
+            ToolbarWidth::Full | ToolbarWidth::Strip => (screen.width() - outer * 2.0).max(1.0),
+            ToolbarWidth::Left | ToolbarWidth::Centered => {
+                980.0_f32.min(screen.width() - outer * 2.0)
+            }
+        };
+        let toolbar_x = match layout.toolbar_width {
+            ToolbarWidth::Centered => screen.min.x + (screen.width() - toolbar_width) * 0.5,
+            _ => screen.min.x + outer,
+        };
         egui::Area::new(egui::Id::new("toolbar"))
             .fixed_pos(egui::pos2(
-                match layout.toolbar_width {
-                    ToolbarWidth::Centered => {
-                        screen.min.x
-                            + ((screen.width() - 760.0_f32.min(screen.width())) * 0.5).max(0.0)
-                    }
-                    _ => screen.min.x,
-                },
-                screen.min.y + layout.topbar_h,
+                toolbar_x,
+                screen.min.y + outer + layout.topbar_h + gap,
             ))
             .order(egui::Order::Middle)
             .show(&ctx, |ui| {
-                let width = match layout.toolbar_width {
-                    ToolbarWidth::Full | ToolbarWidth::Strip => screen.width(),
-                    ToolbarWidth::Left | ToolbarWidth::Centered => 760.0_f32.min(screen.width()),
-                };
-                ui.set_width(width);
+                ui.set_width(toolbar_width);
                 ui.set_height(layout.toolbar_h);
-                panel_frame.show(ui, |ui| {
-                    ui.horizontal_centered(|ui| self.toolbar(ui));
-                });
+                panel_frame.show(ui, |ui| self.toolbar(ui));
             });
 
-        egui::Area::new(egui::Id::new("layers"))
-            .fixed_pos(egui::pos2(
-                screen.min.x,
-                screen.min.y + layout.topbar_h + layout.toolbar_h,
-            ))
-            .order(egui::Order::Middle)
-            .show(&ctx, |ui| {
-                ui.set_width(layout.left.effective_width());
-                let height = (visible.height() * layout.left.split).max(120.0);
-                ui.set_height(height);
-                panel_frame.show(ui, |ui| {
-                    ui.set_min_height(height - 12.0);
-                    match self.mode {
-                        Mode::Analysis => self.analysis_panel(ui),
-                        Mode::Panelize => self.panelize_panel(ui),
-                        Mode::Aperture => self.aperture_panel(ui),
-                        Mode::Component => self.component_panel(ui),
-                        Mode::Stencil => self.stencil_panel(ui),
-                        _ => self.layer_panel(ui),
-                    }
-                });
-            });
-
-        egui::Area::new(egui::Id::new("cursor"))
-            .fixed_pos(egui::pos2(
-                screen.min.x,
-                screen.max.y
-                    - layout.status_h
-                    - (visible.height() * (1.0 - layout.left.split)).max(80.0),
-            ))
-            .order(egui::Order::Middle)
-            .show(&ctx, |ui| {
-                ui.set_width(layout.left.effective_width());
-                panel_frame.show(ui, |ui| self.cursor_panel(ui));
-            });
-
-        egui::Area::new(egui::Id::new("inspector"))
-            .fixed_pos(egui::pos2(
-                screen.max.x - layout.right.effective_width(),
-                screen.min.y + layout.topbar_h + layout.toolbar_h,
-            ))
-            .order(egui::Order::Middle)
-            .show(&ctx, |ui| {
-                ui.set_width(layout.right.effective_width());
-                let height = (visible.height() * layout.right.split).max(120.0);
-                ui.set_height(height);
-                panel_frame.show(ui, |ui| {
-                    ui.set_min_height(height - 12.0);
-                    self.inspector_panel(ui);
-                });
-            });
-
-        egui::Area::new(egui::Id::new("table"))
-            .fixed_pos(egui::pos2(
-                screen.max.x - layout.right.effective_width(),
-                screen.max.y
-                    - layout.status_h
-                    - (visible.height() * (1.0 - layout.right.split)).max(100.0),
-            ))
-            .order(egui::Order::Middle)
-            .show(&ctx, |ui| {
-                ui.set_width(layout.right.effective_width());
-                panel_frame.show(ui, |ui| self.table_panel(ui));
-            });
-
-        egui::Area::new(egui::Id::new("statusline"))
-            .fixed_pos(egui::pos2(screen.min.x, screen.max.y - layout.status_h))
-            .order(egui::Order::Middle)
-            .show(&ctx, |ui| {
-                ui.set_width(screen.width());
-                ui.set_height(layout.status_h);
-                egui::Frame::NONE
-                    .fill(self.theme.panel())
-                    .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
-                    .inner_margin(egui::Margin::symmetric(8, 2))
-                    .show(ui, |ui| {
-                        ui.horizontal_centered(|ui| self.status_line(ui));
+        if !layout.left.collapsed {
+            let left_height = ((stage_height - gap) * layout.left.split).max(140.0);
+            egui::Area::new(egui::Id::new("layers"))
+                .fixed_pos(stage.left_top())
+                .order(egui::Order::Middle)
+                .show(&ctx, |ui| {
+                    ui.set_width(left_width);
+                    ui.set_height(left_height);
+                    panel_frame.show(ui, |ui| {
+                        ui.set_min_height(left_height - 16.0);
+                        match self.mode {
+                            Mode::Analysis => self.analysis_panel(ui),
+                            Mode::Panelize => self.panelize_panel(ui),
+                            Mode::Aperture => self.aperture_panel(ui),
+                            Mode::Component => self.component_panel(ui),
+                            Mode::Stencil => self.stencil_panel(ui),
+                            _ => self.layer_panel(ui),
+                        }
                     });
-            });
+                });
+
+            let status_y = stage.min.y + left_height + gap;
+            let status_height = (stage.max.y - status_y).max(100.0);
+            egui::Area::new(egui::Id::new("cursor"))
+                .fixed_pos(egui::pos2(stage.min.x, status_y))
+                .order(egui::Order::Middle)
+                .show(&ctx, |ui| {
+                    ui.set_width(left_width);
+                    ui.set_height(status_height);
+                    panel_frame.show(ui, |ui| {
+                        ui.set_min_height(status_height - 16.0);
+                        self.status_panel(ui);
+                    });
+                });
+        }
+
+        if !layout.right.collapsed {
+            let right_height = ((stage_height - gap) * layout.right.split).max(140.0);
+            let right_x = screen.max.x - outer - right_width;
+            egui::Area::new(egui::Id::new("inspector"))
+                .fixed_pos(egui::pos2(right_x, stage.min.y))
+                .order(egui::Order::Middle)
+                .show(&ctx, |ui| {
+                    ui.set_width(right_width);
+                    ui.set_height(right_height);
+                    panel_frame.show(ui, |ui| {
+                        ui.set_min_height(right_height - 16.0);
+                        self.inspector_panel(ui);
+                    });
+                });
+
+            let table_y = stage.min.y + right_height + gap;
+            let table_height = (stage.max.y - table_y).max(100.0);
+            egui::Area::new(egui::Id::new("table"))
+                .fixed_pos(egui::pos2(right_x, table_y))
+                .order(egui::Order::Middle)
+                .show(&ctx, |ui| {
+                    ui.set_width(right_width);
+                    ui.set_height(table_height);
+                    panel_frame.show(ui, |ui| {
+                        ui.set_min_height(table_height - 16.0);
+                        self.table_panel(ui);
+                    });
+                });
+        }
 
         self.command_palette(ui.ctx());
 

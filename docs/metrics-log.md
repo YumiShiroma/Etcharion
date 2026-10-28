@@ -380,6 +380,19 @@ Arduino Mega, four-step recipe, debug build.
 | Ops coverage | custom aperture round-trips through `add_aperture` into a layer |
 | Tests | 138 |
 
+## 0.0.24 — V5 console chrome
+
+| Metric | Result |
+|---|---:|
+| Tokens | near-black canvas, opaque `#11171f` panels, amber accent, 7 px panel radius |
+| Chrome | 10 px outer margin, 6 px gutters, 40 px top bar, 46 px toolbar |
+| Stacks | 288 px left with a live status panel, 322 px right |
+| Stage ribbon | Import → DFM → Etch → Panel → Output with live state and click-to-mode |
+| Scene grid | 1–2–5 spacing ladder, 44–100 pt between lines, every fifth brighter |
+| Inspector | hero card, mode summary and quick actions when nothing is selected |
+| Frame time | 16.674 ms median (60 fps) on the Arduino Mega fixture, 940M |
+| Tests | 138 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -402,3 +415,4 @@ Arduino Mega, four-step recipe, debug build.
 | 0.0.21 | 134 | 18 | 75 | 242 |
 | 0.0.22 | 136 | 18 | 75 | 256 |
 | 0.0.23 | 138 | 18 | 75 | 286 |
+| 0.0.24 | 138 | 18 | 75 | 354 |
