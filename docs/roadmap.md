@@ -73,7 +73,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.63 | **done** — `cargo xtask check` and the code-shape ratchet; AGENTS.md records the test rules |
 | 0.0.64 | **done** — literal-text gate, git hooks, `cargo deny` fixed and wired, CLI/undo/i18n rules |
 | 0.0.65 | **done** — `check-dupes`: the egui family at one version, enforced instead of printed |
-| 0.0.66 | next — board snapshot without a clone, translation cache |
+| 0.0.66 | **done** — panel export keeps instance names; panel DFM is net-aware |
+| 0.0.67 | next — input scheme: mouse and touchpad profiles |
 
 ## Stages
 

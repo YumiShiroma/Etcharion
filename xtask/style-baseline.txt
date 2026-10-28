@@ -1,8 +1,8 @@
 # Code-shape baseline. May only move down; see `cargo xtask check-style`.
 # path	kind	name	value
 crates/app/src/cli/convert.rs	fn	boolean_between	152
-crates/app/src/cli/convert.rs	fn	panel	161
-crates/app/src/cli/convert.rs	file	crates/app/src/cli/convert.rs	1148
+crates/app/src/cli/convert.rs	fn	panel	152
+crates/app/src/cli/convert.rs	file	crates/app/src/cli/convert.rs	1130
 crates/app/src/cli/inspect.rs	fn	testpoints	123
 crates/app/src/cli/inspect.rs	depth	schema	9
 crates/app/src/cli/load.rs	fn	load	127

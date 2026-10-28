@@ -913,6 +913,22 @@ Duplicates outside the family stay a `cargo deny` warning: `syn 2`/`3`,
 through `winit` and `accesskit`, and a hard ban would block upgrades chosen by
 upstream, not by us.
 
+## 0.0.66 — Panel export and DFM reporting
+
+| Metric | Before | After |
+|---|---:|---:|
+| Files written by `panel 2×2` | 33 | 123 |
+| Layers after reading the panel back | 33 | 123 |
+| Drills after reading the panel back | 451 | 1 804 |
+| `panel 1×1` DFM findings | 3 792 (2 999 errors) | 922 (129 errors) |
+| `panel 2×2` DFM findings | 15 168 | 3 688 |
+| Tests | 212 | 217 |
+
+`output_name` replaces a source extension only when the layer name ends with a
+Gerber or Excellon one; `write_layers` errors on two layers mapping to one file
+instead of overwriting. The DFM summary in `panel` now extracts nets, so a 1×1
+panel reports exactly the source board's numbers.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -977,3 +993,4 @@ upstream, not by us.
 | 0.0.63 | 205 | 16 | 39 | 426 |
 | 0.0.64 | 209 | 16 | 39 | 428 |
 | 0.0.65 | 212 | 16 | 39 | 428 |
+| 0.0.66 | 217 | 16 | 39 | 428 |

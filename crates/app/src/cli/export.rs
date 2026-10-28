@@ -1,0 +1,108 @@
+//! Layer output naming and writing.
+//!
+//! `Path::with_extension` replaces everything after the last dot, which quietly
+//! collapsed panel instances onto one file. Keeping the naming here means the
+//! export and panel commands share one rule and one collision check.
+
+use std::path::PathBuf;
+
+/// Names an output file after the layer.
+///
+/// `Path::with_extension` replaces everything after the last dot. A panel names
+/// its layers `One-Air-Max-B_Cu.gbl.c0r0`, so every instance of one layer
+/// collapsed to `One-Air-Max-B_Cu.gbl.gbr` and three of four were overwritten.
+/// Replace the extension only when the name really ends with a Gerber or
+/// Excellon one; otherwise append the target extension.
+fn output_name(layer: &str, extension: &str) -> PathBuf {
+    let stem = if etcharion_gerber::is_gerber(layer) || etcharion_excellon::is_excellon(layer) {
+        std::path::Path::new(layer).file_stem().map_or_else(
+            || layer.to_owned(),
+            |stem| stem.to_string_lossy().into_owned(),
+        )
+    } else {
+        layer.to_owned()
+    };
+    PathBuf::from(format!("{stem}.{extension}"))
+}
+
+/// Writes every layer as Gerber or Excellon and reports how many were written.
+///
+/// Two layers that would land on the same file name are an error, not an
+/// overwrite: a silent overwrite is a missing layer in a fabrication package.
+pub(crate) fn write_layers(
+    board: &etcharion_model::Board,
+    output: &std::path::Path,
+    software: &str,
+) -> Result<usize, String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut written = 0;
+    for layer in &board.layers {
+        let drill = layer.kind == etcharion_model::LayerKind::Drill;
+        let text = if drill {
+            etcharion_excellon::excellon_text(layer)
+        } else {
+            etcharion_gerber::gerber_text(layer, software)
+        };
+        let extension = if drill { "drl" } else { "gbr" };
+        let target = output.join(output_name(&layer.name, extension));
+        if !seen.insert(target.clone()) {
+            return Err(format!(
+                "two layers map to {}; rename one before exporting",
+                target.display()
+            ));
+        }
+        std::fs::write(&target, text)
+            .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
+        written += 1;
+    }
+    Ok(written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::output_name;
+
+    #[test]
+    fn a_source_extension_is_replaced() {
+        assert_eq!(
+            output_name("board.gbl", "gbr"),
+            std::path::Path::new("board.gbr")
+        );
+        assert_eq!(
+            output_name("board.drl", "drl"),
+            std::path::Path::new("board.drl")
+        );
+        assert_eq!(
+            output_name("board.gtl", "gbr"),
+            std::path::Path::new("board.gbr")
+        );
+    }
+
+    #[test]
+    fn a_panel_instance_suffix_is_kept() {
+        // The bug: all four collapsed to `board.gbl.gbr`.
+        let names: Vec<_> = ["c0r0", "c0r1", "c1r0", "c1r1"]
+            .iter()
+            .map(|instance| output_name(&format!("board.gbl.{instance}"), "gbr"))
+            .collect();
+        let unique: std::collections::BTreeSet<_> = names.iter().collect();
+        assert_eq!(unique.len(), 4, "instances must not share a file name");
+        assert_eq!(
+            names[0],
+            std::path::Path::new("board.gbl.c0r0.gbr"),
+            "the instance suffix must survive"
+        );
+    }
+
+    #[test]
+    fn a_name_without_an_extension_gains_one() {
+        assert_eq!(
+            output_name("Panel_Outline", "gbr"),
+            std::path::Path::new("Panel_Outline.gbr")
+        );
+        assert_eq!(
+            output_name("Fiducials", "gbr"),
+            std::path::Path::new("Fiducials.gbr")
+        );
+    }
+}

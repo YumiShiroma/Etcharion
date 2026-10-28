@@ -1,6 +1,7 @@
 //! Conversion and geometry commands.
 
 use super::*;
+use crate::cli::export::write_layers;
 use std::path::PathBuf;
 
 pub(crate) fn export(args: &[String]) -> i32 {
@@ -82,26 +83,16 @@ pub(crate) fn export(args: &[String]) -> i32 {
     }
 
     let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
-    let mut written = 0;
-
-    for layer in &loaded.board.layers {
-        let drill = layer.kind == etcharion_model::LayerKind::Drill;
-        let text = if drill {
-            etcharion_excellon::excellon_text(layer)
-        } else {
-            etcharion_gerber::gerber_text(layer, &software)
-        };
-        let extension = if drill { "drl" } else { "gbr" };
-        let target = output.join(std::path::Path::new(&layer.name).with_extension(extension));
-        if let Err(error) = std::fs::write(&target, text) {
-            eprintln!("export: cannot write {}: {error}", target.display());
-            return 1;
+    match write_layers(&loaded.board, &output, &software) {
+        Ok(written) => {
+            println!("wrote {written} files to {}", output.display());
+            0
         }
-        written += 1;
+        Err(error) => {
+            eprintln!("export: {error}");
+            1
+        }
     }
-
-    println!("wrote {written} files to {}", output.display());
-    0
 }
 
 pub(crate) fn export_with(args: &[String], format: &str) -> i32 {
@@ -631,11 +622,14 @@ pub(crate) fn panel(args: &[String]) -> i32 {
         elapsed.as_secs_f64() * 1_000.0
     );
 
+    // The `dfm` command is net-aware; the panel summary must be too, or the
+    // same geometry reports 3 792 findings here and 922 there.
     let profile = etcharion_dfm::Profile::built_in("jlcpcb").ok();
     if let Some(profile) = profile {
-        let report = etcharion_dfm::run(&board, &profile);
+        let nets = etcharion_netlist::extract(&board).net_map();
+        let report = etcharion_dfm::run_with_nets(&board, &profile, Some(&nets));
         println!(
-            "panel DFM: {} findings ({} errors)",
+            "panel DFM (net-aware): {} findings ({} errors)",
             report.findings.len(),
             report.count(etcharion_dfm::Severity::Error)
         );
@@ -665,25 +659,13 @@ pub(crate) fn panel(args: &[String]) -> i32 {
             return 1;
         }
         let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
-        for layer in &board.layers {
-            let drill = layer.kind == etcharion_model::LayerKind::Drill;
-            let text = if drill {
-                etcharion_excellon::excellon_text(layer)
-            } else {
-                etcharion_gerber::gerber_text(layer, &software)
-            };
-            let extension = if drill { "drl" } else { "gbr" };
-            let target = output.join(std::path::Path::new(&layer.name).with_extension(extension));
-            if let Err(error) = std::fs::write(&target, text) {
-                eprintln!("panel: cannot write {}: {error}", target.display());
+        match write_layers(&board, &output, &software) {
+            Ok(written) => println!("wrote {written} layers to {}", output.display()),
+            Err(error) => {
+                eprintln!("panel: {error}");
                 return 1;
             }
         }
-        println!(
-            "wrote {} layers to {}",
-            board.layers.len(),
-            output.display()
-        );
     }
 
     0
