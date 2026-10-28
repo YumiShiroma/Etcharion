@@ -74,6 +74,18 @@ impl DerefMut for CameraController {
     }
 }
 
+/// Rounds a world point to the grid anchored at `origin`.
+#[must_use]
+pub(crate) fn snap_to_grid(world: [f32; 2], origin: [f32; 2], step: f32) -> [f32; 2] {
+    if step <= 0.0 {
+        return world;
+    }
+    [
+        origin[0] + ((world[0] - origin[0]) / step).round() * step,
+        origin[1] + ((world[1] - origin[1]) / step).round() * step,
+    ]
+}
+
 /// Fits `bounds` into `target` and centres it there.
 ///
 /// `target` and `screen` are in points; the camera scale is in physical pixels
@@ -129,6 +141,13 @@ mod tests {
         let after = controller.screen_to_world(screen, viewport);
         assert!((after[0] - world[0]).abs() < 0.001);
         assert!((after[1] - world[1]).abs() < 0.001);
+    }
+
+    #[test]
+    fn grid_snap_uses_the_board_origin() {
+        let snapped = snap_to_grid([12.3, -7.8], [10.0, -10.0], 1.0);
+        assert!((snapped[0] - 12.0).abs() < 0.001);
+        assert!((snapped[1] - -8.0).abs() < 0.001);
     }
 
     #[test]

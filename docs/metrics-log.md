@@ -830,6 +830,14 @@ smoke test. 188 tests.
 The 339-line `parse` is now a short event loop over a `State`; the three XML
 event handlers are separate. Six IPC tests pass.
 
+## 0.0.61 — Grid snap helper
+
+| Metric | Result |
+|---|---:|
+| Extracted | `snap_to_grid(world, origin, step)` |
+| Test | non-zero origin snaps to the origin-relative grid |
+| Tests | 189 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -889,3 +897,4 @@ event handlers are separate. Six IPC tests pass.
 | 0.0.58 | 188 | 16 | 39 | 426 |
 | 0.0.59 | 188 | 16 | 39 | 426 |
 | 0.0.60 | 188 | 16 | 39 | 426 |
+| 0.0.61 | 189 | 16 | 39 | 426 |

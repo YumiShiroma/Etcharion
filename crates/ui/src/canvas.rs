@@ -1,6 +1,7 @@
 //! Canvas drawing, snapping and camera fit.
 
 use super::*;
+use crate::camera::snap_to_grid;
 
 impl Shell {
     /// Fits the board into the area the chrome leaves free.
@@ -102,11 +103,7 @@ impl Shell {
             }
         }
         if self.snap_grid && self.snap_step_mm > 0.0 {
-            let step = self.snap_step_mm;
-            return [
-                self.origin_mm[0] + ((world[0] - self.origin_mm[0]) / step).round() * step,
-                self.origin_mm[1] + ((world[1] - self.origin_mm[1]) / step).round() * step,
-            ];
+            return snap_to_grid(world, self.origin_mm, self.snap_step_mm);
         }
         world
     }
