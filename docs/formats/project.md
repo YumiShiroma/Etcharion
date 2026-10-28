@@ -82,3 +82,14 @@ error with a member name and a reason, never a best-effort parse.
 - A foreign manifest and a future version are rejected with a specific error.
 - Drill members become drill layers.
 - The interop check above, run by hand until the parity corpus is automated.
+
+## Components
+
+The manifest's `board.components` array carries reference, part, side,
+position in nanometres, rotation, attributes and pins with their nets. This is
+the reference payload shape: the Python oracle reads a project written here with
+all 204 OpenAir-Max components and their pins.
+
+A package import (ODB++, IPC-2581) has no Gerber members to archive. `project
+write` normalises the loaded board back to Gerber/Excellon members first, then
+writes the manifest, so a package round-trips through the project format.

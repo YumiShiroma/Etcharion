@@ -55,7 +55,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.45 | **done** — orbitable 3D envelope in the shell and draggable panel widths |
 | 0.0.46 | **done** — pour-to-pour clearance, mask webs, hole spacing |
 | 0.0.47 | **done for the editor** — pin nets are editable in Component mode; project persistence remains |
-| 0.0.48 | next — persist components and edits in the project archive |
+| 0.0.48 | **done for components** — project archives carry components and pins; layer edits remain |
+| 0.0.49 | next — layer-edit persistence and the library manager |
 
 ## Stages
 

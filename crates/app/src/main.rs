@@ -2992,7 +2992,12 @@ fn edit(args: &[String]) -> i32 {
     );
 
     if let Some(output) = output {
-        match etcharion_project::write(&output, &loaded.board_name, &loaded.sources) {
+        match etcharion_project::write_board(
+            &output,
+            &loaded.board_name,
+            &loaded.sources,
+            &loaded.board,
+        ) {
             Ok(()) => println!("wrote {}", output.display()),
             Err(error) => {
                 eprintln!("edit: {error}");
@@ -3012,6 +3017,25 @@ fn project(args: &[String]) -> i32 {
             eprintln!("project needs `write <path> -o <file>` or `read <file>`");
             2
         }
+    }
+}
+
+fn layer_extension(
+    kind: etcharion_model::LayerKind,
+    side: etcharion_model::LayerSide,
+) -> &'static str {
+    use etcharion_model::{LayerKind, LayerSide};
+    match (kind, side) {
+        (LayerKind::Copper, LayerSide::Top) => "gtl",
+        (LayerKind::Copper, LayerSide::Bottom) => "gbl",
+        (LayerKind::SolderMask, LayerSide::Top) => "gts",
+        (LayerKind::SolderMask, LayerSide::Bottom) => "gbs",
+        (LayerKind::Silkscreen, LayerSide::Top) => "gto",
+        (LayerKind::Silkscreen, LayerSide::Bottom) => "gbo",
+        (LayerKind::Paste, LayerSide::Top) => "gtp",
+        (LayerKind::Paste, LayerSide::Bottom) => "gbp",
+        (LayerKind::Outline, _) => "gm1",
+        _ => "gbr",
     }
 }
 
@@ -3050,12 +3074,33 @@ fn project_write(args: &[String]) -> i32 {
         }
     };
 
-    match etcharion_project::write(&output, &loaded.board_name, &loaded.sources) {
+    let mut sources = loaded.sources.clone();
+    if sources.is_empty() {
+        let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
+        for (index, layer) in loaded.board.layers.iter().enumerate() {
+            let (extension, bytes) = if layer.kind == etcharion_model::LayerKind::Drill {
+                ("drl", etcharion_excellon::excellon_text(layer).into_bytes())
+            } else {
+                (
+                    layer_extension(layer.kind, layer.side),
+                    etcharion_gerber::writer::gerber_text(layer, &software).into_bytes(),
+                )
+            };
+            sources.push(etcharion_project::SourceFile {
+                member: format!("sources/{index}.{extension}"),
+                name: layer.name.clone(),
+                kind: layer.kind,
+                side: layer.side,
+                bytes,
+            });
+        }
+    }
+    match etcharion_project::write_board(&output, &loaded.board_name, &sources, &loaded.board) {
         Ok(()) => {
             println!(
                 "wrote {} ({} sources, {} objects)",
                 output.display(),
-                loaded.sources.len(),
+                sources.len(),
                 loaded.board.object_count()
             );
             0

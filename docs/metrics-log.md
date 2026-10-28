@@ -679,6 +679,17 @@ same-net pours are skipped.
 | Geometry | unchanged; no rebuild on a net edit |
 | Tests | 181 |
 
+## 0.0.48 — Components in project archives
+
+OpenAir-Max ODB++ job, release build.
+
+| Metric | Result |
+|---|---:|
+| Sources synthesised | 11 Gerber/Excellon members from the package |
+| Components in manifest | 204 with pins and nets |
+| Python oracle | `load_project` reads 204 components |
+| Tests | 182 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -725,3 +736,4 @@ same-net pours are skipped.
 | 0.0.45 | 176 | 18 | 76 | 414 |
 | 0.0.46 | 181 | 18 | 76 | 414 |
 | 0.0.47 | 181 | 18 | 76 | 420 |
+| 0.0.48 | 182 | 18 | 76 | 420 |

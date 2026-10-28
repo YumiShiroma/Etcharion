@@ -90,7 +90,33 @@ pub enum ProjectError {
 /// Returns [`ProjectError`] when the file cannot be created, the archive cannot
 /// be written, or a member name repeats.
 pub fn write(path: &Path, title: &str, sources: &[SourceFile]) -> Result<(), ProjectError> {
-    let manifest = manifest_value(title, sources);
+    write_project(path, title, sources, None)
+}
+
+/// Writes an archive including placed components and their pins.
+///
+/// # Errors
+///
+/// Returns [`ProjectError`] for the same reasons as [`write`].
+pub fn write_board(
+    path: &Path,
+    title: &str,
+    sources: &[SourceFile],
+    board: &Board,
+) -> Result<(), ProjectError> {
+    write_project(path, title, sources, Some(board))
+}
+
+fn write_project(
+    path: &Path,
+    title: &str,
+    sources: &[SourceFile],
+    board: Option<&Board>,
+) -> Result<(), ProjectError> {
+    let mut manifest = manifest_value(title, sources);
+    if let Some(board) = board {
+        manifest["board"]["components"] = components_value(board);
+    }
 
     let file = std::fs::File::create(path).map_err(|source| ProjectError::Io {
         path: path.display().to_string(),
@@ -222,7 +248,8 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
         ));
     }
 
-    let board = crate::parse_sources(&sources);
+    let mut board = crate::parse_sources(&sources);
+    apply_components(&mut board, &manifest);
     Ok(Project {
         title,
         board,
@@ -246,6 +273,123 @@ pub fn parse_sources(sources: &[SourceFile]) -> Board {
         }
     }
     board
+}
+
+fn components_value(board: &Board) -> Value {
+    Value::Array(
+        board
+            .components
+            .iter()
+            .map(|component| {
+                let mut attributes = component.properties.clone();
+                attributes.insert("footprint".to_owned(), component.footprint.clone());
+                json!({
+                    "refdes": component.reference,
+                    "part": component.value,
+                    "side": side_name(component.side),
+                    "position_nm": [component.position.x.get(), component.position.y.get()],
+                    "rotation_deg": component.rotation.get(),
+                    "attributes": attributes,
+                    "pins": component.pins.iter().map(|pin| json!({
+                        "number": pin.number,
+                        "name": "",
+                        "net": pin.net,
+                        "position_nm": [pin.position.x.get(), pin.position.y.get()],
+                    })).collect::<Vec<_>>(),
+                })
+            })
+            .collect(),
+    )
+}
+
+fn apply_components(board: &mut Board, manifest: &Value) {
+    let Some(entries) = manifest
+        .get("board")
+        .and_then(|board| board.get("components"))
+        .and_then(Value::as_array)
+    else {
+        return;
+    };
+    let mut components = Vec::new();
+    for entry in entries {
+        let Some(reference) = entry.get("refdes").and_then(Value::as_str) else {
+            continue;
+        };
+        let position = entry
+            .get("position_nm")
+            .and_then(Value::as_array)
+            .and_then(|values| Some((values.first()?.as_i64()?, values.get(1)?.as_i64()?)))
+            .unwrap_or((0, 0));
+        let side = entry
+            .get("side")
+            .and_then(Value::as_str)
+            .map(side_from_str)
+            .unwrap_or(LayerSide::None);
+        let rotation = entry
+            .get("rotation_deg")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let mut properties = std::collections::BTreeMap::new();
+        if let Some(attributes) = entry.get("attributes").and_then(Value::as_object) {
+            for (key, value) in attributes {
+                if let Some(value) = value.as_str() {
+                    properties.insert(key.clone(), value.to_owned());
+                }
+            }
+        }
+        let footprint = properties.remove("footprint").unwrap_or_else(|| {
+            entry
+                .get("part")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        });
+        let mut pins = Vec::new();
+        if let Some(entries) = entry.get("pins").and_then(Value::as_array) {
+            for pin in entries {
+                let Some(number) = pin.get("number").and_then(Value::as_str) else {
+                    continue;
+                };
+                let position = pin
+                    .get("position_nm")
+                    .and_then(Value::as_array)
+                    .and_then(|values| Some((values.first()?.as_i64()?, values.get(1)?.as_i64()?)))
+                    .unwrap_or((0, 0));
+                let mut created = etcharion_model::ComponentPin::new(
+                    number,
+                    etcharion_model::Point::new(
+                        etcharion_model::Nm::new(position.0),
+                        etcharion_model::Nm::new(position.1),
+                    ),
+                );
+                created.net = pin
+                    .get("net")
+                    .and_then(Value::as_str)
+                    .filter(|net| !net.is_empty())
+                    .map(str::to_owned);
+                pins.push(created);
+            }
+        }
+        let value = entry
+            .get("part")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let mut component = etcharion_model::Component::new(
+            reference,
+            value,
+            footprint,
+            side,
+            etcharion_model::Point::new(
+                etcharion_model::Nm::new(position.0),
+                etcharion_model::Nm::new(position.1),
+            ),
+            etcharion_model::Deg::new(rotation),
+        );
+        component.pins = pins;
+        component.properties = properties;
+        components.push(component);
+    }
+    board.components = components;
 }
 
 /// Builds the manifest value for a set of sources.
@@ -384,6 +528,48 @@ M02*
         assert_eq!(project.board.layers.len(), 1);
         assert_eq!(project.board.object_count(), 1);
         assert_eq!(project.sources.len(), 1);
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn components_survive_a_project_archive() {
+        use etcharion_model::{Component, ComponentPin};
+
+        let dir = std::env::temp_dir().join("etcharion-project-components");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("components.etcharion");
+
+        let sources = sample();
+        let mut board = parse_sources(&sources);
+        let mut component = Component::new(
+            "R1",
+            "10k",
+            "R0402",
+            LayerSide::Top,
+            Point::new(Nm::new(2_000_000), Nm::new(3_000_000)),
+            etcharion_model::Deg::new(90.0),
+        );
+        let mut pin = ComponentPin::new("1", Point::new(Nm::new(2_000_000), Nm::new(3_000_000)));
+        pin.net = Some("GND".to_owned());
+        component.pins.push(pin);
+        component
+            .properties
+            .insert("LCSC_Part".to_owned(), "C1".to_owned());
+        board.components.push(component);
+
+        write_board(&path, "components", &sources, &board).unwrap();
+        let project = read(&path).unwrap();
+        assert_eq!(project.board.components.len(), 1);
+        let component = &project.board.components[0];
+        assert_eq!(component.reference, "R1");
+        assert_eq!(component.value, "10k");
+        assert_eq!(component.footprint, "R0402");
+        assert_eq!(component.rotation.get(), 90.0);
+        assert_eq!(component.pins[0].net.as_deref(), Some("GND"));
+        assert_eq!(
+            component.properties.get("LCSC_Part").map(String::as_str),
+            Some("C1")
+        );
         std::fs::remove_file(&path).ok();
     }
 
