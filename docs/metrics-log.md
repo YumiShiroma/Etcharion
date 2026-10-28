@@ -294,6 +294,15 @@ Arduino Mega, four-step recipe, debug build.
 | CAM toolbar | fit, fit window, pour, DFM, undo/redo, rotate, mirror ×2, delete, stackup, tables, labels |
 | Tests | 127 |
 
+## 0.0.15 — Analysis mode
+
+| Metric | Result |
+|---|---:|
+| Profiles selectable | 2 (JLCPCB, Rezonit) |
+| Finding card fields | rule, layer, measured, limit, message |
+| Netlist extraction | on demand, reported as a count |
+| Tests | 127 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

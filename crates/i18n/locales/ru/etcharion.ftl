@@ -52,6 +52,14 @@ tab-findings = Находки
 status-clean = Находок нет
 panel-run-dfm = Запустите DFM, чтобы увидеть находки
 
+panel-profile = Профиль
+action-run-dfm = Запустить DFM
+panel-netlist = Нет-лист
+action-extract-netlist = Извлечь нет-лист
+panel-rule = Правило
+panel-measured = Замер
+panel-limit = Предел
+
 panel-layers = Слои
 
 about-title = О программе

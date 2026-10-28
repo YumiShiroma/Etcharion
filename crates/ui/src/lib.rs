@@ -244,6 +244,9 @@ struct Shell {
     fit_target: egui::Rect,
     fit_screen: egui::Rect,
     table_tab: usize,
+    selected_finding: Option<usize>,
+    profile: String,
+    nets: Option<usize>,
     ppp: f32,
     show_tables: bool,
     dfm: Option<etcharion_dfm::Report>,
@@ -361,6 +364,9 @@ impl Shell {
             fit_target: egui::Rect::NOTHING,
             fit_screen: egui::Rect::NOTHING,
             table_tab: 0,
+            selected_finding: None,
+            profile: "jlcpcb".to_owned(),
+            nets: None,
             ppp: 1.0,
             show_tables: false,
             dfm: None,
@@ -929,6 +935,34 @@ impl Shell {
         });
         ui.separator();
 
+        if matches!(self.mode, Mode::Analysis)
+            && let Some(finding) = self
+                .dfm
+                .as_ref()
+                .and_then(|report| report.findings.get(self.selected_finding.unwrap_or(0)))
+        {
+            egui::Grid::new("finding-grid")
+                .num_columns(2)
+                .spacing([8.0, 2.0])
+                .show(ui, |ui| {
+                    ui.label(self.localizer.tr("panel-rule"));
+                    ui.label(&finding.rule);
+                    ui.label(self.localizer.tr("panel-layer"));
+                    ui.label(if finding.layer.is_empty() {
+                        "—"
+                    } else {
+                        &finding.layer
+                    });
+                    ui.label(self.localizer.tr("panel-measured"));
+                    ui.label(format!("{:.4} mm", finding.measured_nm as f64 / 1e6));
+                    ui.label(self.localizer.tr("panel-limit"));
+                    ui.label(format!("{:.4} mm", finding.limit_nm as f64 / 1e6));
+                });
+            ui.separator();
+            ui.label(&finding.message);
+            return;
+        }
+
         if let Some(hit) = self.selection
             && let Some(layer) = self.board.layers.get(hit.layer)
             && let Some(object) = layer.objects.get(hit.object)
@@ -987,10 +1021,14 @@ impl Shell {
             }
             2 => match self.dfm.as_ref() {
                 Some(report) if !report.findings.is_empty() => {
-                    for finding in &report.findings {
+                    for (index, finding) in report.findings.iter().enumerate() {
                         ui.horizontal(|ui| {
-                            if ui.small_button(format!("{:?}", finding.severity)).clicked() {
-                                jump = Some(finding.position_nm);
+                            let selected = self.selected_finding == Some(index);
+                            if ui
+                                .selectable_label(selected, format!("{:?}", finding.severity))
+                                .clicked()
+                            {
+                                jump = Some((index, finding.position_nm));
                             }
                             ui.label(egui::RichText::new(&finding.rule).size(10.0));
                         });
@@ -1015,7 +1053,8 @@ impl Shell {
             }
         });
 
-        if let Some(position) = jump {
+        if let Some((index, position)) = jump {
+            self.selected_finding = Some(index);
             self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
         }
     }
@@ -1056,6 +1095,51 @@ impl Shell {
                 self.localizer.tr("status-measure"),
                 dx.hypot(dy)
             ));
+        }
+    }
+
+    /// Left panel in Analysis mode: profile, checks and connectivity.
+    fn analysis_panel(&mut self, ui: &mut egui::Ui) {
+        ui.strong(self.localizer.tr("mode-analysis"));
+        ui.separator();
+
+        ui.label(self.localizer.tr("panel-profile"));
+        ui.horizontal(|ui| {
+            for id in etcharion_dfm::Profile::available() {
+                if ui.selectable_label(self.profile == *id, *id).clicked() {
+                    self.profile = (*id).to_owned();
+                }
+            }
+        });
+
+        if ui.button(self.localizer.tr("action-run-dfm")).clicked() {
+            self.run_dfm();
+        }
+
+        if let Some(report) = &self.dfm {
+            ui.separator();
+            ui.label(format!(
+                "{} errors · {} warnings · {} info",
+                report.count(etcharion_dfm::Severity::Error),
+                report.count(etcharion_dfm::Severity::Warning),
+                report.count(etcharion_dfm::Severity::Info)
+            ));
+        } else {
+            ui.weak(self.localizer.tr("panel-run-dfm"));
+        }
+
+        ui.separator();
+        ui.label(self.localizer.tr("panel-netlist"));
+        match self.nets {
+            Some(count) => ui.label(format!("{count} nets")),
+            None => ui.weak("—".to_owned()),
+        };
+        if ui
+            .button(self.localizer.tr("action-extract-netlist"))
+            .clicked()
+        {
+            let netlist = etcharion_netlist::extract(&self.board);
+            self.nets = Some(netlist.nets.len());
         }
     }
 
@@ -1471,7 +1555,11 @@ impl eframe::App for Shell {
                 ui.set_height(height);
                 panel_frame.show(ui, |ui| {
                     ui.set_min_height(height - 12.0);
-                    self.layer_panel(ui);
+                    if matches!(self.mode, Mode::Analysis) {
+                        self.analysis_panel(ui);
+                    } else {
+                        self.layer_panel(ui);
+                    }
                 });
             });
 

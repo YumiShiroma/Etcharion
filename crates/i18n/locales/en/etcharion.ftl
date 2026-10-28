@@ -52,6 +52,14 @@ tab-findings = Findings
 status-clean = No findings
 panel-run-dfm = Run DFM to see findings
 
+panel-profile = Profile
+action-run-dfm = Run DFM
+panel-netlist = Netlist
+action-extract-netlist = Extract netlist
+panel-rule = Rule
+panel-measured = Measured
+panel-limit = Limit
+
 panel-layers = Layers
 
 about-title = About Etcharion

@@ -21,7 +21,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.11 | in progress — library model and operations work; the editors and the Library Manager window remain |
 | 0.0.12 | in progress — recipes run end to end; JSON schemas, batch mode and a documented API surface remain |
 | 0.0.13 | **done** — shell, six modes, overlay panels and a layout that survives a restart |
-| 0.0.14 | in progress — grouped layers, tabbed table and CAM edit tools; per-object property editing and the aperture/drill editors remain |
+| 0.0.14 | **done for the CAM surface** — grouped layers, tabbed table, edit verbs; property editing remains |
+| 0.0.15 | in progress — Analysis mode with profile selection, findings card and one-click netlist; IPC-D-356 comparison is CLI-only |
 
 ## Stages
 
