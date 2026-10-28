@@ -105,6 +105,7 @@ fn usage() {
     println!("  pour <path> --layer N -o <file>  pour a layer into regions and write it");
     println!("  dfm <path> [options]             run design-for-manufacturing checks");
     println!("    --no-net-aware                 skip the connectivity pass");
+    println!("    --waivers <file>               accept matching findings");
     println!("  panel <path> [options]           array a board into a panel and write it");
     println!("  stackup <path>                   build and validate the physical stackup");
     println!("  film <path> [options]            compensate copper for etching and film shrinkage");
@@ -1159,6 +1160,7 @@ fn accept(args: &[String]) -> i32 {
     let mut path: Option<&str> = None;
     let mut profile_id = String::from("jlcpcb");
     let mut fail_on = String::from("error");
+    let mut waivers_path: Option<PathBuf> = None;
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
@@ -1176,6 +1178,14 @@ fn accept(args: &[String]) -> i32 {
                     return 2;
                 };
                 fail_on = value.clone();
+                index += 2;
+            }
+            "--waivers" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--waivers needs a path");
+                    return 2;
+                };
+                waivers_path = Some(PathBuf::from(value));
                 index += 2;
             }
             other if other.starts_with("--") => {
@@ -1213,7 +1223,17 @@ fn accept(args: &[String]) -> i32 {
         .any(|layer| layer.kind == etcharion_model::LayerKind::Outline);
     let started = std::time::Instant::now();
     let nets = etcharion_netlist::extract(&loaded.board).net_map();
-    let report = etcharion_dfm::run_with_nets(&loaded.board, &profile, Some(&nets));
+    let mut report = etcharion_dfm::run_with_nets(&loaded.board, &profile, Some(&nets));
+    if let Some(path) = waivers_path {
+        let waivers = match read_waivers(&path) {
+            Ok(waivers) => waivers,
+            Err(message) => {
+                eprintln!("accept: {message}");
+                return 1;
+            }
+        };
+        report.apply_waivers(&waivers);
+    }
     let errors = report.count(etcharion_dfm::Severity::Error);
     let warnings = report.count(etcharion_dfm::Severity::Warning);
     let hold = !has_outline
@@ -1233,7 +1253,10 @@ fn accept(args: &[String]) -> i32 {
         "  outline: {}",
         if has_outline { "present" } else { "missing" }
     );
-    println!("  findings: {errors} errors, {warnings} warnings");
+    println!(
+        "  findings: {errors} errors, {warnings} warnings, {} waived",
+        report.waived_count()
+    );
     println!("  gate: {}", if hold { "HOLD" } else { "RELEASE" });
     if hold { 1 } else { 0 }
 }
@@ -1696,12 +1719,32 @@ fn panel(args: &[String]) -> i32 {
     0
 }
 
+fn read_waivers(path: &std::path::Path) -> Result<Vec<etcharion_dfm::Waiver>, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let value: serde_json::Value =
+        serde_json::from_str(&text).map_err(|error| format!("invalid waivers: {error}"))?;
+    let array = value
+        .as_array()
+        .cloned()
+        .or_else(|| {
+            value
+                .get("waivers")
+                .and_then(serde_json::Value::as_array)
+                .cloned()
+        })
+        .ok_or_else(|| "waivers must be a list or an object with `waivers`".to_owned())?;
+    serde_json::from_value(serde_json::Value::Array(array))
+        .map_err(|error| format!("invalid waiver: {error}"))
+}
+
 fn dfm(args: &[String]) -> i32 {
     let mut path: Option<PathBuf> = None;
     let mut output: Option<PathBuf> = None;
     let mut profile_id = String::from("jlcpcb");
     let mut json = false;
     let mut net_aware = true;
+    let mut waivers_path: Option<PathBuf> = None;
     let mut index = 0;
 
     while index < args.len() {
@@ -1721,6 +1764,14 @@ fn dfm(args: &[String]) -> i32 {
             "--no-net-aware" => {
                 net_aware = false;
                 index += 1;
+            }
+            "--waivers" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--waivers needs a path");
+                    return 2;
+                };
+                waivers_path = Some(PathBuf::from(value));
+                index += 2;
             }
             "--markdown" => {
                 json = false;
@@ -1772,7 +1823,17 @@ fn dfm(args: &[String]) -> i32 {
     } else {
         None
     };
-    let report = etcharion_dfm::run_with_nets(&loaded.board, &profile, nets.as_ref());
+    let mut report = etcharion_dfm::run_with_nets(&loaded.board, &profile, nets.as_ref());
+    if let Some(path) = waivers_path {
+        let waivers = match read_waivers(&path) {
+            Ok(waivers) => waivers,
+            Err(message) => {
+                eprintln!("dfm: {message}");
+                return 1;
+            }
+        };
+        report.apply_waivers(&waivers);
+    }
     let elapsed = started.elapsed();
 
     let text = if json {
@@ -1804,9 +1865,10 @@ fn dfm(args: &[String]) -> i32 {
         None => {
             println!("{text}");
             eprintln!(
-                "{}: {} findings in {:.0} ms",
+                "{}: {} findings, {} waived, in {:.0} ms",
                 profile_id,
                 report.findings.len(),
+                report.waived_count(),
                 elapsed.as_secs_f64() * 1_000.0
             );
         }

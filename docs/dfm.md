@@ -77,7 +77,25 @@ a broken mechanical drill. The reference validates microvias against the surface
 finish; this build only knows the diameter, so it reports information instead of
 an error.
 
-### Profiles
+### Waivers
+
+A waiver accepts a finding without changing its measurement. The file is a JSON
+list, or an object with a `waivers` key:
+
+```json
+[
+  { "rule": "silkscreen.width", "layer": "B.SILKSCREEN", "reason": "accepted by the fab" },
+  { "rule": "copper.spacing", "layer": "F.CU", "position_mm": [12.5, 8.0], "reason": "known" }
+]
+```
+
+`rule` is required; `layer` and `position_mm` narrow the match; a position is
+matched within 0.01 mm. The report records the waived finding by index, so two
+findings at the same position are both waived only when both match independently.
+`dfm --waivers <file>` and `accept --waivers <file>` apply them; counts and the
+release gate ignore waived findings.
+
+## Profiles
 
 `jlcpcb` and `rezonit` are JSON files compiled into the binary. A profile carries
 one trace-width limit, one copper-to-edge limit, an annular-ring limit, an aspect
@@ -98,6 +116,24 @@ ratio, silkscreen width and pad clearance, outline presence, board size and
 thickness, stackup consistency, via drill and aspect ratio, assembly courtyard
 overlap, inter-layer clearance, and the panel-specific edge, rail, tab, fiducial,
 V-score and mouse-bite checks.
+
+## Waivers
+
+A waiver accepts a finding without changing its measurement. The file is a JSON
+list, or an object with a `waivers` key:
+
+```json
+[
+  { "rule": "silkscreen.width", "layer": "B.SILKSCREEN", "reason": "accepted by the fab" },
+  { "rule": "copper.spacing", "layer": "F.CU", "position_mm": [12.5, 8.0], "reason": "known" }
+]
+```
+
+`rule` is required; `layer` and `position_mm` narrow the match; a position is
+matched within 0.01 mm. The report records the waived finding by index, so two
+findings at the same position are both waived only when both match independently.
+`dfm --waivers <file>` and `accept --waivers <file>` apply them; counts and the
+release gate ignore waived findings.
 
 ## Profiles
 

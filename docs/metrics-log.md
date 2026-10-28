@@ -584,6 +584,18 @@ OpenAir-Max ODB++ job, release build.
 | Total DFM | 983 findings, unchanged |
 | Tests | 171 |
 
+## 0.0.41 — DFM waivers
+
+OpenAir-Max ODB++ job, release build.
+
+| Metric | Result |
+|---|---:|
+| Waiver | all `silkscreen.width` findings |
+| Waived | 44 findings |
+| Active findings | 939 of 983 |
+| Matching | rule, optional layer, optional position within 0.01 mm |
+| Tests | 173 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -623,3 +635,4 @@ OpenAir-Max ODB++ job, release build.
 | 0.0.38 | 165 | 18 | 76 | 414 |
 | 0.0.39 | 167 | 18 | 76 | 414 |
 | 0.0.40 | 171 | 18 | 76 | 414 |
+| 0.0.41 | 173 | 18 | 76 | 414 |

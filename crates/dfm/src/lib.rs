@@ -123,6 +123,37 @@ pub struct Finding {
     pub message: String,
 }
 
+/// A reviewed finding that is accepted without changing its measurement.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Waiver {
+    /// Rule identifier.
+    pub rule: String,
+    /// Layer, when the waiver is layer-specific.
+    #[serde(default)]
+    pub layer: Option<String>,
+    /// Position in millimetres, when the waiver is position-specific.
+    #[serde(default)]
+    pub position_mm: Option<[f64; 2]>,
+    /// Why it is accepted.
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+/// A finding that matched a waiver.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct WaivedFinding {
+    /// Index in the report's findings.
+    pub index: usize,
+    /// Rule identifier.
+    pub rule: String,
+    /// Layer.
+    pub layer: String,
+    /// Position in nanometres.
+    pub position_nm: [i64; 2],
+    /// Why it was accepted.
+    pub reason: Option<String>,
+}
+
 /// A finished report.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Report {
@@ -130,16 +161,65 @@ pub struct Report {
     pub profile: String,
     /// Findings, sorted by rule, layer and position.
     pub findings: Vec<Finding>,
+    /// Findings accepted by a waiver.
+    #[serde(default)]
+    pub waived: Vec<WaivedFinding>,
 }
 
 impl Report {
-    /// Counts findings of one severity.
+    /// Counts active findings of one severity.
     #[must_use]
     pub fn count(&self, severity: Severity) -> usize {
         self.findings
             .iter()
-            .filter(|finding| finding.severity == severity)
+            .enumerate()
+            .filter(|(index, finding)| finding.severity == severity && !self.is_waived(*index))
             .count()
+    }
+
+    /// Number of waived findings.
+    #[must_use]
+    pub fn waived_count(&self) -> usize {
+        self.waived.len()
+    }
+
+    /// Whether a finding index was accepted by a waiver.
+    #[must_use]
+    pub fn is_waived(&self, index: usize) -> bool {
+        self.waived.iter().any(|waived| waived.index == index)
+    }
+
+    /// Applies waivers to the report. Measurements are not changed.
+    pub fn apply_waivers(&mut self, waivers: &[Waiver]) {
+        for waiver in waivers {
+            for (index, finding) in self.findings.iter().enumerate() {
+                if finding.rule != waiver.rule {
+                    continue;
+                }
+                if let Some(layer) = &waiver.layer
+                    && layer != &finding.layer
+                {
+                    continue;
+                }
+                if let Some([x, y]) = waiver.position_mm {
+                    let dx = (finding.position_nm[0] as f64 / 1e6 - x).abs();
+                    let dy = (finding.position_nm[1] as f64 / 1e6 - y).abs();
+                    if dx > 0.01 || dy > 0.01 {
+                        continue;
+                    }
+                }
+                if self.is_waived(index) {
+                    continue;
+                }
+                self.waived.push(WaivedFinding {
+                    index,
+                    rule: finding.rule.clone(),
+                    layer: finding.layer.clone(),
+                    position_nm: finding.position_nm,
+                    reason: waiver.reason.clone(),
+                });
+            }
+        }
     }
 
     /// Renders the report as JSON.
@@ -162,6 +242,9 @@ impl Report {
             self.count(Severity::Warning),
             self.count(Severity::Info)
         );
+        if self.waived_count() > 0 {
+            text.push_str(&format!("\n{} finding(s) waived.\n", self.waived_count()));
+        }
         if self.findings.is_empty() {
             text.push_str("\nNo findings.\n");
             return text;
@@ -237,6 +320,7 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
     Report {
         profile: profile.id.clone(),
         findings,
+        waived: Vec::new(),
     }
 }
 
@@ -1760,5 +1844,57 @@ mod tests {
         assert_eq!(first, second);
         assert!(first.to_json().unwrap().contains("copper.trace_width"));
         assert!(first.to_markdown().contains("DFM report"));
+    }
+
+    #[test]
+    fn a_waiver_removes_a_finding_from_the_counts() {
+        let mut report = Report {
+            profile: "test".to_owned(),
+            findings: vec![Finding {
+                rule: "copper.spacing".to_owned(),
+                severity: Severity::Error,
+                layer: "F.CU".to_owned(),
+                measured_nm: 50_000,
+                limit_nm: 100_000,
+                position_nm: [1_000_000, 2_000_000],
+                message: "close".to_owned(),
+            }],
+            waived: Vec::new(),
+        };
+        report.apply_waivers(&[Waiver {
+            rule: "copper.spacing".to_owned(),
+            layer: Some("F.CU".to_owned()),
+            position_mm: Some([1.0, 2.0]),
+            reason: Some("accepted by the fab".to_owned()),
+        }]);
+        assert_eq!(report.count(Severity::Error), 0);
+        assert_eq!(report.waived_count(), 1);
+        // The measurement is untouched.
+        assert_eq!(report.findings[0].measured_nm, 50_000);
+    }
+
+    #[test]
+    fn a_waiver_for_another_layer_does_not_apply() {
+        let mut report = Report {
+            profile: "test".to_owned(),
+            findings: vec![Finding {
+                rule: "copper.spacing".to_owned(),
+                severity: Severity::Error,
+                layer: "F.CU".to_owned(),
+                measured_nm: 50_000,
+                limit_nm: 100_000,
+                position_nm: [1_000_000, 2_000_000],
+                message: "close".to_owned(),
+            }],
+            waived: Vec::new(),
+        };
+        report.apply_waivers(&[Waiver {
+            rule: "copper.spacing".to_owned(),
+            layer: Some("B.CU".to_owned()),
+            position_mm: None,
+            reason: None,
+        }]);
+        assert_eq!(report.count(Severity::Error), 1);
+        assert_eq!(report.waived_count(), 0);
     }
 }
