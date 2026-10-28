@@ -72,7 +72,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.62 | **done** — `egui_kittest` harness; mode chips, stages, tool buttons and the shortcut table are tested |
 | 0.0.63 | **done** — `cargo xtask check` and the code-shape ratchet; AGENTS.md records the test rules |
 | 0.0.64 | **done** — literal-text gate, git hooks, `cargo deny` fixed and wired, CLI/undo/i18n rules |
-| 0.0.65 | next — board snapshot without a clone, translation cache |
+| 0.0.65 | **done** — `check-dupes`: the egui family at one version, enforced instead of printed |
+| 0.0.66 | next — board snapshot without a clone, translation cache |
 
 ## Stages
 

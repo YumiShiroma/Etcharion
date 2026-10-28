@@ -300,10 +300,17 @@ docs/
 
 **MSRV** зафиксирован в `rust-toolchain.toml` и поднимается осознанно.
 
-**Зависимости:** минимум. `cargo-machete` (неиспользуемые),
-`cargo tree --duplicates` (все egui-крейты одной версии) и `cargo deny check`
+**Зависимости:** минимум. `cargo-machete` (неиспользуемые), `cargo xtask
+check-dupes` (все крейты семейства egui одной версии) и `cargo deny check`
 (лицензии, advisory-база, wildcard-версии) работают в CI и в `cargo xtask
 check`.
+
+`cargo tree --duplicates` сам по себе ничего не проверяет: он печатает и
+выходит с нулём. Поэтому одинаковость версий egui держит отдельная задача.
+Остальные дубликаты (`syn 2`/`3`, `thiserror 1`/`2`, два `calloop`) приходят
+транзитивно от `winit` и `accesskit`; `cargo deny` сообщает о них
+предупреждением. Запрет на них заблокировал бы обновления, которые мы не
+выбираем, поэтому `multiple-versions = "deny"` не ставится.
 
 Advisory можно подавить только записью в `deny.toml` с причиной и
 недоступностью апгрейда; четыре таких записи — unmaintained-транзитивы winit и

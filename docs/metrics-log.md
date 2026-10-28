@@ -893,6 +893,26 @@ wildcards, and four unmaintained advisories came from `winit` and `accesskit`
 with no upgrade path in egui 0.36. All are now explicit, and the check is green:
 `advisories ok, bans ok, licenses ok, sources ok`.
 
+## 0.0.65 — Duplicate-version gate
+
+| Metric | Value |
+|---|---:|
+| `cargo tree --duplicates` exit code | always 0 |
+| Enforced family | 9 egui crates |
+| Current duplicates in the family | 0 |
+| Duplicates elsewhere | 8+ pairs, all transitive |
+| Tests | 209 → 212 |
+
+The CI step that claimed to keep the egui stack at one version ran a command
+that always succeeds. It is now `cargo xtask check-dupes`, which parses the tree
+and fails when any of `egui`, `eframe`, `epaint`, `ecolor`, `emath`,
+`egui-wgpu`, `egui-winit`, `egui_extras` or `egui_kittest` appears twice.
+
+Duplicates outside the family stay a `cargo deny` warning: `syn 2`/`3`,
+`thiserror 1`/`2`, `calloop`, `smithay-client-toolkit` and friends arrive
+through `winit` and `accesskit`, and a hard ban would block upgrades chosen by
+upstream, not by us.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -956,3 +976,4 @@ with no upgrade path in egui 0.36. All are now explicit, and the check is green:
 | 0.0.62 | 205 | 16 | 39 | 426 |
 | 0.0.63 | 205 | 16 | 39 | 426 |
 | 0.0.64 | 209 | 16 | 39 | 428 |
+| 0.0.65 | 212 | 16 | 39 | 428 |

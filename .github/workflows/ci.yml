@@ -38,7 +38,7 @@ jobs:
       - name: Translation keys
         run: cargo xtask i18n-check
       - name: Duplicate egui versions
-        run: cargo tree --duplicates --workspace
+        run: cargo xtask check-dupes
       - uses: taiki-e/install-action@cargo-machete
       - name: Unused dependencies
         run: cargo machete

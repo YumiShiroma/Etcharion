@@ -5,6 +5,7 @@
 //! `parity` compares the committed corpus against the Rust writers; `bench` is
 //! still a placeholder.
 
+mod dupes;
 mod hooks;
 mod literals;
 mod style;
@@ -84,6 +85,7 @@ fn main() -> ExitCode {
 
     let result = match task.as_str() {
         "check-arch" => check_arch(),
+        "check-dupes" => dupes::check_dupes(),
         "check-style" => match flag.as_deref() {
             Some("--update") => style::check_style(true),
             Some("--report") => style::report_style(),
@@ -118,6 +120,8 @@ fn check_all() -> Result<(), String> {
     check_arch()?;
     println!("check: code shape");
     style::check_style(false)?;
+    println!("check: interface versions");
+    dupes::check_dupes()?;
     println!("check: translation keys");
     i18n_check()?;
     println!("check: formatting");
@@ -168,6 +172,7 @@ fn print_help() {
     println!();
     println!("  check         run every gate below plus fmt, clippy and tests");
     println!("  check-arch    verify the crate graph against AGENTS.md");
+    println!("  check-dupes   keep the egui family at one version each");
     println!("  check-style   enforce function, file and nesting limits");
     println!("  check-style --update  rewrite the ratchet baseline");
     println!("  check-style --report  print the longest functions");
