@@ -136,6 +136,21 @@ Jetson `F_Cu`, release build, `etcharion boolean --layer 8`.
 
 Runs on `i32` nanometres, so this is the whole board's copper as one union.
 
+## 0.0.5 — pour
+
+Whole-layer union including stroked traces, release build, `etcharion pour`.
+
+| Fixture | Rings in | Regions out | Holes | Wall time |
+|---|---:|---:|---:|---:|
+| Flagman Universal, copper | 140 | 140 | 0 | 5 ms |
+| sample-HFv3, copper | 1,484 | 48 | 1,360 | 84 ms |
+| Jetson AGX Thor, `F_Cu` | 12,657 | 3,170 | 786 | 431 ms |
+
+sample is the interesting row: a ground plane with 1,360 antipads collapses into
+48 outer rings, which is what the boolean kernel is for. On the Jetson board,
+adding stroked traces to the union drops the region count from 4,804 to 3,170 —
+pads and their traces became one piece of copper, as they should.
+
 ## 0.0.2 — model and load
 
 | Metric | Target | Result | Date |

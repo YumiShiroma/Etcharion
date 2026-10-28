@@ -42,6 +42,49 @@ pub enum GeomError {
     /// A coordinate does not fit the kernel's integer range.
     #[error("coordinate {0} nm is outside the supported range")]
     OutOfRange(i64),
+    /// The stroker refused the path.
+    #[error("cannot stroke the path: {0}")]
+    Stroke(String),
+}
+
+/// Expands a polyline into the area a round-capped stroke covers.
+///
+/// This is how a Gerber trace becomes geometry: the canonical model keeps the
+/// centreline and the width, and a pour needs the copper the stroke actually
+/// covers. Caps and joins are round, matching how the stroke is drawn.
+///
+/// # Errors
+///
+/// Returns [`GeomError`] for a coordinate outside the integer range or a path the
+/// stroker rejects.
+pub fn stroke(path: &[Point], width: Nm) -> Result<Vec<Compound>, GeomError> {
+    use i_overlay::mesh::int::arc::ArcOptions;
+    use i_overlay::mesh::int::stroke::offset::IntStrokeOffset;
+    use i_overlay::mesh::int::style::{IntLineCap, IntLineJoin, IntStrokeStyle};
+
+    let width = width.get();
+    if width <= 1 || path.len() < 2 {
+        return Ok(Vec::new());
+    }
+
+    let mut points = Vec::with_capacity(path.len());
+    for point in path {
+        points.push(IntPoint::new(
+            narrow(point.x.get())?,
+            narrow(point.y.get())?,
+        ));
+    }
+
+    let mut style = IntStrokeStyle::new(narrow(width)?);
+    let arc = ArcOptions::default();
+    style.start_cap = IntLineCap::Round(arc);
+    style.end_cap = IntLineCap::Round(arc);
+    style.join = IntLineJoin::Round(arc);
+
+    let shapes = points
+        .stroke(&style, false)
+        .map_err(|error| GeomError::Stroke(format!("{error:?}")))?;
+    Ok(shapes.into_iter().filter_map(from_int).collect())
 }
 
 /// Applies a boolean to two ring sets.
@@ -265,6 +308,31 @@ mod tests {
             boolean(&[huge], &[], BooleanOp::Union),
             Err(GeomError::OutOfRange(_))
         ));
+    }
+
+    #[test]
+    fn a_stroke_covers_the_trace_and_its_caps() {
+        let path = [
+            Point::new(Nm::new(0), Nm::new(0)),
+            Point::new(Nm::new(10_000_000), Nm::new(0)),
+        ];
+        let compounds = stroke(&path, Nm::new(1_000_000)).unwrap();
+        assert_eq!(compounds.len(), 1);
+
+        let covered = area(&compounds[0].outer) as f64 / 1e12;
+        // 10 mm of body plus two half-discs of radius 0.5 mm.
+        let expected = 10.0 + std::f64::consts::PI * 0.25;
+        // The round caps are polylines, so the area sits slightly inside the true circle.
+        assert!((covered - expected).abs() < 0.1, "covered {covered}");
+    }
+
+    #[test]
+    fn a_zero_width_trace_strokes_to_nothing() {
+        let path = [
+            Point::new(Nm::new(0), Nm::new(0)),
+            Point::new(Nm::new(10), Nm::new(0)),
+        ];
+        assert!(stroke(&path, Nm::ZERO).unwrap().is_empty());
     }
 
     #[test]

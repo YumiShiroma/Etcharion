@@ -81,9 +81,13 @@ The shell exposes it as **Edit > Pour layer**, on the selection's layer or the
 first visible copper layer. `etcharion pour <board> --layer N -o out.gbr` runs
 the same path headlessly.
 
-Not converted yet: traces and arcs. Turning a stroked polyline into an outline
-needs an offset, which is a separate operation. `ops::object_rings` returns
-regions and flashes only, and says so.
+Traces and arcs are stroked: the centreline and the width become the copper the
+stroke covers, with round caps and joins. The round cap is a polyline, so a
+stroked area sits slightly inside the true circle — about 0.7% on a 1 mm cap —
+which is the same approximation every integer stroker makes.
+
+`etcharion pour <board> --layer N` runs the whole path headlessly; the numbers
+are in [benchmarks.md](benchmarks.md).
 
 ## What is tested
 

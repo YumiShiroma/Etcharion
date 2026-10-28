@@ -40,7 +40,19 @@ pub fn object_rings(layer: &Layer, object: &GraphicObject) -> Vec<Ring> {
                 })
                 .collect()
         }
-        ObjectKind::Trace | ObjectKind::Arc => Vec::new(),
+        ObjectKind::Trace | ObjectKind::Arc => {
+            let points = layer.object_points(object);
+            if object.width.get() <= 1 {
+                return Vec::new();
+            }
+            match etcharion_geom::boolean::stroke(points, object.width) {
+                Ok(compounds) => compounds
+                    .into_iter()
+                    .map(|compound| compound.outer)
+                    .collect(),
+                Err(_) => Vec::new(),
+            }
+        }
     }
 }
 
@@ -60,6 +72,24 @@ mod tests {
         layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &ring, &[]);
         let rings = object_rings(&layer, &layer.objects[0]);
         assert_eq!(rings, vec![ring.to_vec()]);
+    }
+
+    #[test]
+    fn a_trace_is_stroked_into_rings() {
+        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(5_000_000), Nm::new(0)),
+            ],
+            &[],
+        );
+        let rings = object_rings(&layer, &layer.objects[0]);
+        assert_eq!(rings.len(), 1);
+        assert!(rings[0].len() >= 4);
     }
 
     #[test]
