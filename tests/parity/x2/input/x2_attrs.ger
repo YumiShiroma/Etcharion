@@ -1,0 +1,16 @@
+G04 X2 attributes test*
+%TF.FileFunction,Copper,L2,Inr*%
+%TF.FilePolarity,Positive*%
+%TF.Part,Single*%
+%FSLAX46Y46*%
+%MOMM*%
+%ADD10C,0.500*%
+%TO.N,VCC*%
+%TO.P,R1,1*%
+%TO.C,R1*%
+G01*
+D10*
+X0Y0D03*
+X1000000Y0D02*
+X1000000Y1000000D01*
+M02*

@@ -2,7 +2,8 @@
 //!
 //! `check-arch` enforces the crate graph from `AGENTS.md` against
 //! `cargo metadata`. `i18n-check` keeps every locale on the same key set.
-//! `parity` and `bench` are placeholders until the parity corpus exists.
+//! `parity` compares the committed corpus against the Rust writers; `bench` is
+//! still a placeholder.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -136,13 +137,13 @@ const MODEL_EXTERNALS: &[&str] = &["serde", "serde_json", "thiserror"];
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let task = args.next().unwrap_or_else(|| "help".to_owned());
+    let flag = args.next();
 
     let result = match task.as_str() {
         "check-arch" => check_arch(),
         "i18n-check" => i18n_check(),
-        "parity" | "bench" => Err(format!(
-            "xtask: `{task}` is not wired up yet; it lands with the parity corpus at 0.0.3"
-        )),
+        "parity" => parity(flag.as_deref() == Some("--regen")),
+        "bench" => Err("xtask: `bench` is not wired up yet".to_owned()),
         "help" | "--help" | "-h" => {
             print_help();
             return ExitCode::SUCCESS;
@@ -166,14 +167,195 @@ fn print_help() {
     println!();
     println!("  check-arch    verify the crate graph against AGENTS.md");
     println!("  i18n-check    verify every locale has the same message keys");
-    println!("  parity        regenerate and compare the parity corpus (0.0.3)");
-    println!("  bench         run the performance budgets (0.0.3)");
+    println!("  parity        compare the parity corpus against the Rust writers");
+    println!("  parity --regen  regenerate the corpus with the Python oracle");
+    println!("  bench         run the performance budgets");
 }
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+}
+
+/// Compares every fixture's exported files with the committed oracle output.
+///
+/// The corpus is flat by design: one directory per fixture with `input/` and
+/// `export/`. Byte identity is the contract for Gerber and Excellon, so the
+/// comparison is a byte comparison with the first difference reported.
+fn parity(regen: bool) -> Result<(), String> {
+    let root = workspace_root();
+    let corpus = root.join("tests/parity");
+    if !corpus.is_dir() {
+        return Err(format!(
+            "parity: no corpus at {}; create tests/parity/<name>/input",
+            corpus.display()
+        ));
+    }
+
+    let mut fixtures = Vec::new();
+    for entry in std::fs::read_dir(&corpus).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        if entry.path().is_dir() {
+            fixtures.push(entry.path());
+        }
+    }
+    fixtures.sort();
+    if fixtures.is_empty() {
+        return Err("parity: the corpus is empty".to_owned());
+    }
+
+    if regen {
+        return regenerate(&root, &fixtures);
+    }
+
+    let app = root.join("target/debug/etcharion-app");
+    if !app.exists() {
+        return Err("parity: build the app first: cargo build -p etcharion-app".to_owned());
+    }
+
+    let scratch = std::env::temp_dir().join("etcharion-parity");
+    let mut files = 0;
+    let mut failures = 0;
+
+    for fixture in &fixtures {
+        let name = fixture
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("fixture");
+        let input = fixture.join("input");
+        let expected = fixture.join("export");
+        if !input.is_dir() || !expected.is_dir() {
+            println!("{name}: skipped, needs input/ and export/");
+            continue;
+        }
+
+        let actual = scratch.join(name);
+        let _ = std::fs::remove_dir_all(&actual);
+        std::fs::create_dir_all(&actual).map_err(|error| error.to_string())?;
+
+        let status = Command::new(&app)
+            .arg("export")
+            .arg(&input)
+            .arg("-o")
+            .arg(&actual)
+            .status()
+            .map_err(|error| format!("parity: cannot run the app: {error}"))?;
+        if !status.success() {
+            println!("{name}: export failed");
+            failures += 1;
+            continue;
+        }
+
+        let mut compared = 0;
+        let mut bad = 0;
+        let mut expected_files = std::fs::read_dir(&expected)
+            .map_err(|error| error.to_string())?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.is_file())
+            .collect::<Vec<_>>();
+        expected_files.sort();
+
+        for file in expected_files {
+            let Some(file_name) = file.file_name() else {
+                continue;
+            };
+            let candidate = actual.join(file_name);
+            compared += 1;
+            match (std::fs::read(&file), std::fs::read(&candidate)) {
+                (Ok(left), Ok(right)) if left == right => {}
+                (Ok(left), Ok(right)) => {
+                    bad += 1;
+                    let at = left
+                        .iter()
+                        .zip(right.iter())
+                        .position(|(a, b)| a != b)
+                        .unwrap_or_else(|| left.len().min(right.len()));
+                    println!(
+                        "{name}: {} differs at byte {at} ({} vs {} bytes)",
+                        file_name.to_string_lossy(),
+                        left.len(),
+                        right.len()
+                    );
+                }
+                (Ok(_), Err(_)) => {
+                    bad += 1;
+                    println!("{name}: {} is missing", file_name.to_string_lossy());
+                }
+                (Err(error), _) => {
+                    bad += 1;
+                    println!("{name}: cannot read expected {}: {error}", file.display());
+                }
+            }
+        }
+
+        files += compared;
+        if bad == 0 {
+            println!("{name}: {compared}/{compared} files byte-identical");
+        } else {
+            failures += bad;
+        }
+        let _ = std::fs::remove_dir_all(&actual);
+    }
+
+    let _ = std::fs::remove_dir_all(&scratch);
+    if failures > 0 {
+        Err(format!("parity: {failures} file(s) differ"))
+    } else {
+        println!(
+            "parity: {} fixtures, {files} files byte-identical",
+            fixtures.len()
+        );
+        Ok(())
+    }
+}
+
+/// Rewrites `export/` for every fixture using the Python oracle.
+fn regenerate(root: &Path, fixtures: &[PathBuf]) -> Result<(), String> {
+    let oracle = std::env::var("ETCHARION_ORACLE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            root.parent().map_or_else(
+                || PathBuf::from("../openCAM"),
+                |parent| parent.join("openCAM"),
+            )
+        });
+    if !oracle.is_dir() {
+        return Err(format!(
+            "parity: oracle not found at {}; set ETCHARION_ORACLE",
+            oracle.display()
+        ));
+    }
+    let venv = oracle.join(".venv/bin/python");
+    let python = if venv.exists() {
+        venv
+    } else {
+        PathBuf::from("python3")
+    };
+
+    for fixture in fixtures {
+        let input = fixture.join("input");
+        let export = fixture.join("export");
+        if !input.is_dir() {
+            continue;
+        }
+        let _ = std::fs::remove_dir_all(&export);
+        std::fs::create_dir_all(&export).map_err(|error| error.to_string())?;
+        let status = Command::new(&python)
+            .current_dir(&oracle)
+            .args(["-m", "etcharion.cli.main", "export-fab"])
+            .arg(&input)
+            .arg("-o")
+            .arg(&export)
+            .status()
+            .map_err(|error| format!("parity: cannot run the oracle: {error}"))?;
+        if !status.success() {
+            return Err(format!("parity: the oracle failed on {}", input.display()));
+        }
+        println!("{}: regenerated", fixture.display());
+    }
+    Ok(())
 }
 
 fn check_arch() -> Result<(), String> {

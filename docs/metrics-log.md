@@ -405,6 +405,17 @@ Arduino Mega, four-step recipe, debug build.
 | Light theme | loaded from the layout and applied; verified on the Arduino fixture |
 | Tests | 138 |
 
+## 0.0.26 — Parity corpus
+
+| Metric | Result |
+|---|---:|
+| Fixtures | 2: `simple` (Gerber + Excellon), `x2` (attributes) |
+| Files compared | 3, all byte-identical |
+| Task | `cargo xtask parity`; `--regen` rewrites the corpus with the oracle |
+| CI | parity job enabled on push and pull request |
+| Parser fix | `.ger` is accepted as a Gerber extension, matching the oracle |
+| Tests | 138 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -429,3 +440,4 @@ Arduino Mega, four-step recipe, debug build.
 | 0.0.23 | 138 | 18 | 75 | 286 |
 | 0.0.24 | 138 | 18 | 75 | 354 |
 | 0.0.25 | 138 | 18 | 75 | 372 |
+| 0.0.26 | 138 | 18 | 75 | 372 |

@@ -33,7 +33,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.23 | **done** — stencil recipes and the aperture and footprint authoring dialogs |
 | 0.0.24 | **done** — V5 console chrome, stage ribbon, scene grid and inspector hero |
 | 0.0.25 | **done** — persisted theme and mode, edge stubs, per-mode inspector cards and table detail |
-| 0.0.26 | next — parity corpus and the CI jobs that consume it |
+| 0.0.26 | **done for writers** — committed corpus, `xtask parity` byte comparison and a CI job; info and DFM JSON follow |
+| 0.0.27 | next — revision diff engine and its CLI |
 
 ## Stages
 

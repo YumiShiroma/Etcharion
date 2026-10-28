@@ -90,6 +90,7 @@ pub fn is_gerber(name: &str) -> bool {
     matches!(
         extension,
         "gbr"
+            | "ger"
             | "gtl"
             | "gbl"
             | "gts"
@@ -157,6 +158,7 @@ mod tests {
         assert!(is_gerber("a.gtl"));
         assert!(is_gerber("a.GM1"));
         assert!(is_gerber("a.gbr"));
+        assert!(is_gerber("a.ger"));
         assert!(!is_gerber("a.drl"));
         assert!(!is_gerber("a.txt"));
         assert!(!is_gerber("noextension"));
