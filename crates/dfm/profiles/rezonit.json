@@ -21,5 +21,7 @@
   "aspect_max": 8.0,
   "mask_expansion_nm": 50000,
   "silkscreen_width_nm": 150000,
-  "silkscreen_clearance_nm": 0
+  "silkscreen_clearance_nm": 0,
+  "mask_web_nm": 100000,
+  "hole_spacing_nm": 250000
 }

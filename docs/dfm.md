@@ -36,6 +36,8 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `mask.expansion` | mask opening beyond the copper pad it exposes | warning |
 | `silkscreen.width` | silkscreen stroke width | warning |
 | `silkscreen.over_pad` | silkscreen touching or inside a mask opening | warning |
+| `mask.web` | web between two solder-mask openings | warning |
+| `drill.spacing` | copper web between two drilled holes | error |
 | `assembly.reference` | duplicate reference designators | error |
 | `assembly.missing` | component with no value or footprint | warning |
 | `assembly.outside` | component origin outside the board outline | warning |
@@ -54,6 +56,10 @@ anything; the rule indexes the pour's boundary segments instead, including hole
 rings. A trace inside a pour hole is therefore measured against the hole, which
 is exactly where a clearance violation lives. Pour-to-pour spacing is not checked
 yet: adjacent pours of different nets need their own pass.
+
+`mask.web` and `drill.spacing` are pairwise rules over openings and holes. The
+hole rule is a plain sweep: drill counts are small enough that an R-tree would
+cost more than it saves.
 
 Assembly checks need no profile: a duplicate reference, an empty value or a part
 placed outside the outline is wrong for every fabricator.
@@ -103,7 +109,7 @@ release gate ignore waived findings.
 
 `jlcpcb` and `rezonit` are JSON files compiled into the binary. A profile carries
 one trace-width limit, one copper-to-edge limit, an annular-ring limit, an aspect
-limit, mask expansion, silkscreen width and clearance, a drill range, a multilayer drill range that applies from four copper
+limit, mask expansion, mask web, silkscreen width and clearance, hole spacing, a drill range, a multilayer drill range that applies from four copper
 layers, a microvia range and board size bounds. Layer-count and copper-weight variants of every limit are not
 modelled yet; the reference profile splits them by layer count and copper
 weight.

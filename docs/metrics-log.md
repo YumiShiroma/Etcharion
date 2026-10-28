@@ -651,6 +651,25 @@ OpenAir-Max, release build.
 | Panel widths | left 220–520 px, right 240–560 px, persisted |
 | Tests | 176 |
 
+## 0.0.46 — Pour-to-pour, mask web and hole spacing
+
+OpenAir-Max Gerber directory, release build.
+
+| Rule | Findings |
+|---|---:|
+| `mask.expansion` | 676 |
+| `copper.spacing` | 83 |
+| `silkscreen.width` | 66 |
+| `annular.ring` | 44 |
+| `silkscreen.over_pad` | 36 |
+| `mask.web` | 15 |
+| `drill.spacing` | 2 |
+| Total | 922 |
+| Wall time | 2.56 s |
+
+Pour-to-pour added no findings on this board; the synthetic tests cover it and
+same-net pours are skipped.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -695,3 +714,4 @@ OpenAir-Max, release build.
 | 0.0.43 | 176 | 18 | 76 | 414 |
 | 0.0.44 | 176 | 18 | 76 | 414 |
 | 0.0.45 | 176 | 18 | 76 | 414 |
+| 0.0.46 | 181 | 18 | 76 | 414 |

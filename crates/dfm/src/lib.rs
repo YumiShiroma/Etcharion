@@ -13,7 +13,7 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use etcharion_model::{Board, LayerKind, LayerSide, Nm, ObjectKind, Point};
 use serde::{Deserialize, Serialize};
@@ -80,6 +80,12 @@ pub struct Profile {
     /// Clearance between silkscreen and a mask opening.
     #[serde(default)]
     pub silkscreen_clearance_nm: i64,
+    /// Minimum web between two solder-mask openings.
+    #[serde(default)]
+    pub mask_web_nm: i64,
+    /// Minimum copper web between two drilled holes.
+    #[serde(default)]
+    pub hole_spacing_nm: i64,
 }
 
 impl Profile {
@@ -298,6 +304,8 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
     check_mask_expansion(board, profile, &mut findings);
     check_silkscreen_width(board, profile, &mut findings);
     check_silkscreen_over_pad(board, profile, &mut findings);
+    check_mask_web(board, profile, &mut findings);
+    check_hole_spacing(board, profile, &mut findings);
     check_assembly(board, &mut findings);
     check_copper_to_edge(board, profile, &mut findings);
     check_spacing(board, profile, nets, &mut findings);
@@ -879,6 +887,143 @@ fn ring_distance_between(left: &[Point], right: &[Point]) -> Option<i64> {
     (best != i64::MAX).then_some(best)
 }
 
+/// Mask openings need a printable web between them.
+fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    use rstar::RTree;
+
+    let limit_nm = profile.mask_web_nm;
+    if limit_nm <= 0 {
+        return;
+    }
+    let limit = limit_nm as f64 / 1e6;
+
+    for layer in &board.layers {
+        if layer.kind != LayerKind::SolderMask {
+            continue;
+        }
+        let mut candidates = Vec::new();
+        for (index, object) in layer.objects.iter().enumerate() {
+            if object.kind != ObjectKind::Flash {
+                continue;
+            }
+            let Some(bounds) = layer.object_bounds_geometry(object) else {
+                continue;
+            };
+            candidates.push(Candidate {
+                envelope: rstar::AABB::from_corners(
+                    [
+                        bounds.min().x.get() as f64 / 1e6,
+                        bounds.min().y.get() as f64 / 1e6,
+                    ],
+                    [
+                        bounds.max().x.get() as f64 / 1e6,
+                        bounds.max().y.get() as f64 / 1e6,
+                    ],
+                ),
+                object: index as u32,
+            });
+        }
+        if candidates.len() < 2 {
+            continue;
+        }
+        let tree = RTree::bulk_load(candidates);
+        for (index, object) in layer.objects.iter().enumerate() {
+            if object.kind != ObjectKind::Flash {
+                continue;
+            }
+            let Some(bounds) = layer.object_bounds_geometry(object) else {
+                continue;
+            };
+            let query = rstar::AABB::from_corners(
+                [
+                    bounds.min().x.get() as f64 / 1e6 - limit,
+                    bounds.min().y.get() as f64 / 1e6 - limit,
+                ],
+                [
+                    bounds.max().x.get() as f64 / 1e6 + limit,
+                    bounds.max().y.get() as f64 / 1e6 + limit,
+                ],
+            );
+            for other in tree.locate_in_envelope_intersecting(query) {
+                if other.object as usize <= index {
+                    continue;
+                }
+                let Some(neighbour) = layer.objects.get(other.object as usize) else {
+                    continue;
+                };
+                let Some(gap) = ring_distance(layer, object, neighbour) else {
+                    continue;
+                };
+                if gap >= limit_nm {
+                    continue;
+                }
+                let position = layer
+                    .object_points(object)
+                    .first()
+                    .copied()
+                    .unwrap_or(Point::ORIGIN);
+                findings.push(Finding {
+                    rule: "mask.web".to_owned(),
+                    severity: Severity::Warning,
+                    layer: layer.name.clone(),
+                    measured_nm: gap,
+                    limit_nm,
+                    position_nm: [position.x.get(), position.y.get()],
+                    message: "mask openings are closer than the profile allows".to_owned(),
+                });
+            }
+        }
+    }
+}
+
+/// Holes need a copper web between them as well.
+fn check_hole_spacing(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    let limit_nm = profile.hole_spacing_nm;
+    if limit_nm <= 0 {
+        return;
+    }
+
+    for layer in &board.layers {
+        if layer.kind != LayerKind::Drill {
+            continue;
+        }
+        let mut holes = Vec::new();
+        for object in &layer.objects {
+            let Some(point) = layer.object_points(object).first() else {
+                continue;
+            };
+            let Some(aperture) = layer.apertures.get(&object.aperture) else {
+                continue;
+            };
+            let radius = match aperture.shape {
+                etcharion_model::ApertureShape::Circle { diameter } => diameter.get() / 2,
+                _ => continue,
+            };
+            holes.push((point.x.get(), point.y.get(), radius));
+        }
+        for (index, (x, y, radius)) in holes.iter().enumerate() {
+            for (other_x, other_y, other_radius) in holes.iter().skip(index + 1) {
+                let dx = i128::from(*x) - i128::from(*other_x);
+                let dy = i128::from(*y) - i128::from(*other_y);
+                let distance = ((dx * dx + dy * dy) as f64).sqrt() as i64;
+                let gap = distance - radius - other_radius;
+                if gap >= limit_nm {
+                    continue;
+                }
+                findings.push(Finding {
+                    rule: "drill.spacing".to_owned(),
+                    severity: Severity::Error,
+                    layer: layer.name.clone(),
+                    measured_nm: gap.max(0),
+                    limit_nm,
+                    position_nm: [*x, *y],
+                    message: "holes are closer than the profile allows".to_owned(),
+                });
+            }
+        }
+    }
+}
+
 /// Assembly sanity: unique references, complete rows and placement on the board.
 ///
 /// These checks do not need a profile: a duplicate reference or a component
@@ -1177,6 +1322,56 @@ fn check_region_spacing(
                     message: "copper is closer to a pour than the profile allows".to_owned(),
                 });
                 break;
+            }
+        }
+
+        // Pour against pour: one finding per pair of region objects.
+        let mut reported = BTreeSet::new();
+        for segment in tree.iter() {
+            let query = rstar::AABB::from_corners(
+                [
+                    segment.a.x.get().min(segment.b.x.get()) as f64 / 1e6 - limit,
+                    segment.a.y.get().min(segment.b.y.get()) as f64 / 1e6 - limit,
+                ],
+                [
+                    segment.a.x.get().max(segment.b.x.get()) as f64 / 1e6 + limit,
+                    segment.a.y.get().max(segment.b.y.get()) as f64 / 1e6 + limit,
+                ],
+            );
+            for other in tree.locate_in_envelope_intersecting(query) {
+                if other.object <= segment.object {
+                    continue;
+                }
+                let pair = (segment.object, other.object);
+                if reported.contains(&pair) {
+                    continue;
+                }
+                if let Some(nets) = nets {
+                    let left = nets.get(&(layer_index, segment.object as usize));
+                    let right = nets.get(&(layer_index, other.object as usize));
+                    if let (Some(left), Some(right)) = (left, right)
+                        && left == right
+                    {
+                        continue;
+                    }
+                }
+                let gap = segment_distance(segment.a, segment.b, other.a, other.b);
+                if gap >= limit_nm {
+                    continue;
+                }
+                reported.insert(pair);
+                findings.push(Finding {
+                    rule: "copper.spacing".to_owned(),
+                    severity: Severity::Error,
+                    layer: layer.name.clone(),
+                    measured_nm: gap,
+                    limit_nm,
+                    position_nm: [
+                        (segment.a.x.get() + segment.b.x.get()) / 2,
+                        (segment.a.y.get() + segment.b.y.get()) / 2,
+                    ],
+                    message: "pours are closer than the profile allows".to_owned(),
+                });
             }
         }
     }
@@ -1896,6 +2091,56 @@ mod tests {
     }
 
     #[test]
+    fn two_close_mask_openings_are_reported() {
+        let mut layer = Layer::new("F.Mask", LayerKind::SolderMask, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+        layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.9, 1.0)], &[]);
+        let mut board = Board::new();
+        board.push(layer);
+        let report = run(&board, &profile());
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "mask.web")
+        );
+    }
+
+    #[test]
+    fn two_close_drills_are_reported() {
+        let mut layer = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        layer.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(400_000),
+                },
+            },
+        );
+        layer.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+        layer.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(1.5, 1.0)], &[]);
+        let mut board = Board::new();
+        board.push(layer);
+        let report = run(&board, &profile());
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "drill.spacing")
+        );
+    }
+
+    #[test]
     fn a_thin_annular_ring_is_reported() {
         let report = run(&pad_and_drill(800_000), &profile());
         let finding = report
@@ -1965,6 +2210,76 @@ mod tests {
     fn a_same_net_trace_in_a_pour_is_not_reported() {
         let (board, nets) = pour_and_trace(10.1, true);
         let report = run_with_nets(&board, &profile(), Some(&nets));
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "copper.spacing")
+        );
+    }
+
+    fn two_pours(gap_mm: f64) -> Board {
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Region,
+            0,
+            Nm::ZERO,
+            &[
+                point(0.0, 0.0),
+                point(10.0, 0.0),
+                point(10.0, 10.0),
+                point(0.0, 10.0),
+            ],
+            &[],
+        );
+        let start = 10.0 + gap_mm;
+        layer.add_object(
+            ObjectKind::Region,
+            0,
+            Nm::ZERO,
+            &[
+                point(start, 0.0),
+                point(start + 10.0, 0.0),
+                point(start + 10.0, 10.0),
+                point(start, 10.0),
+            ],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        board
+    }
+
+    #[test]
+    fn two_close_pours_are_reported() {
+        let report = run(&two_pours(0.05), &profile());
+        let finding = report
+            .findings
+            .iter()
+            .find(|finding| finding.rule == "copper.spacing")
+            .expect("pour spacing finding");
+        assert_eq!(finding.measured_nm, 50_000);
+        assert!(finding.message.contains("pours"));
+    }
+
+    #[test]
+    fn two_pours_on_the_same_net_are_not_reported() {
+        let board = two_pours(0.05);
+        let mut nets = NetMap::new();
+        nets.insert((0, 0), 7);
+        nets.insert((0, 1), 7);
+        let report = run_with_nets(&board, &profile(), Some(&nets));
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "copper.spacing")
+        );
+    }
+
+    #[test]
+    fn two_pours_with_space_are_not_reported() {
+        let report = run(&two_pours(0.2), &profile());
         assert!(
             !report
                 .findings
