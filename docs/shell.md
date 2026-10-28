@@ -33,7 +33,9 @@ uses it; zooming is free to put geometry under the panels.
 | `[` / `]` | collapse the left or right stack |
 | `L` | toggle D-code labels |
 | `M` | measurement mode |
-| `Esc` | clear selection and measurement |
+| `Ctrl+P` / `Ctrl+K` | command palette |
+| `F1` | help and this key table |
+| `Esc` | close the palette, help or workspace window |
 | `R`, `Shift+R`, `X`, `Y`, `Delete`, arrows, `+`/`-` | editing |
 
 ## What is still a stub
@@ -41,6 +43,7 @@ uses it; zooming is free to put geometry under the panels.
 - The cursor panel shows a fixed readout; it does not yet follow the pointer,
   because the scene reports positions only through the selection.
 - Panels cannot be resized by dragging yet; the layout file has the fields, the
-  splitter does not exist.
-- `Analysis`, `Aperture`, `Component` and `Stencil` modes open the shared panels;
-  their own tools land in the next stages.
+  splitter does not exist. Collapsed sides have no edge stub to reopen them.
+- Theme and mode are not persisted; only named workspaces keep them.
+- DFM and netlist extraction run on the render thread and block the window on a
+  large board.

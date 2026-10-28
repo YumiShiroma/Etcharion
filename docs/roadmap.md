@@ -61,6 +61,9 @@ declared by the maintainer, not by the roadmap.
 
 ## Open work carried forward
 
+The consolidated, prioritised list lives in [backlog.md](backlog.md). The notes
+below are the stage-local remains that fed it.
+
 **0.0.7 (DFM) — unfinished:**
 
 - net-aware checks, so same-net copper stops being reported as a clearance
