@@ -341,6 +341,16 @@ Arduino Mega, four-step recipe, debug build.
 | Regions | 419 on sample scaled but not grown — offsetting a filled ring needs the outline kernel |
 | Tests | 134 |
 
+## 0.0.20 — Stackup editor
+
+| Metric | Result |
+|---|---:|
+| Editable fields | kind, linked copper layer, thickness, material |
+| Row operations | add copper, add dielectric, remove, rebuild from board |
+| Validation | thickness, link, duplicate and dielectric-link issues, live |
+| Preview | isometric slabs rebuild on every edit in the same window |
+| Tests | 134 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -359,3 +369,4 @@ Arduino Mega, four-step recipe, debug build.
 | 0.0.13 | 127 | 18 | 75 | 47 |
 | 0.0.14–0.0.18 | 131 | 18 | 75 | 144 |
 | 0.0.19 | 134 | 18 | 75 | 152 |
+| 0.0.20 | 134 | 18 | 75 | 180 |

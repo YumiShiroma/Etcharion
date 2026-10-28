@@ -83,6 +83,21 @@ panel-offset = Смещение
 panel-scale = Масштаб
 action-apply-film = Компенсировать
 
+stackup-copper = меди
+action-rebuild = Пересобрать с платы
+stackup-kind = Тип
+stackup-name = Имя
+stackup-thickness = Толщина
+stackup-material = Материал
+action-add-copper = Добавить медь
+action-add-dielectric = Добавить диэлектрик
+stackup-clean = Стек согласован
+stackup-issue-thickness = строка без толщины
+stackup-issue-link = медная строка не связана с медным слоем
+stackup-issue-duplicate = слой занят двумя медными строками
+stackup-issue-dielectric = диэлектрик ссылается на медный слой
+stackup-preview = ПРЕДПРОСМОТР
+
 panel-layers = Слои
 
 about-title = О программе

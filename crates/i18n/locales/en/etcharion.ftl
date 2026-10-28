@@ -83,6 +83,21 @@ panel-offset = Offset
 panel-scale = Scale
 action-apply-film = Compensate
 
+stackup-copper = copper
+action-rebuild = Rebuild from board
+stackup-kind = Kind
+stackup-name = Name
+stackup-thickness = Thickness
+stackup-material = Material
+action-add-copper = Add copper
+action-add-dielectric = Add dielectric
+stackup-clean = Stackup is consistent
+stackup-issue-thickness = row without thickness
+stackup-issue-link = copper row not linked to a copper layer
+stackup-issue-duplicate = layer used by two copper rows
+stackup-issue-dielectric = dielectric row claims a copper link
+stackup-preview = PREVIEW
+
 panel-layers = Layers
 
 about-title = About Etcharion
