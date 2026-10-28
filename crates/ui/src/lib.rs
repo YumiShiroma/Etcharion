@@ -22,6 +22,8 @@ mod chrome;
 mod layout;
 mod panels;
 mod recipe;
+mod shortcuts;
+mod widgets;
 mod windows;
 mod workspace;
 
@@ -29,6 +31,7 @@ pub use layout::{Density, Layout, Mode, ToolbarWidth};
 
 use camera::{CameraController, fit_camera};
 use recipe::{RecipeBook, StencilRecipe};
+use shortcuts::{Shortcut, shortcuts};
 use workspace::WorkspaceBook;
 
 use etcharion_ops::History;
@@ -1483,137 +1486,93 @@ impl eframe::App for Shell {
         self.poll_jobs(ui.ctx());
 
         let modifiers = ui.ctx().input(|input| input.modifiers);
-        if ui.ctx().input(|input| {
-            (input.key_pressed(egui::Key::P) || input.key_pressed(egui::Key::K))
-                && input.modifiers.command
-        }) {
+        let typing = ui.ctx().egui_wants_keyboard_input();
+        let keys = ui
+            .ctx()
+            .input(|input| shortcuts(|key| input.key_pressed(key), input.modifiers, typing));
+
+        if keys.has(Shortcut::Palette) {
             self.palette_open = true;
             self.palette_focus = true;
             self.palette_query.clear();
             self.palette_selection = 0;
         }
-        if ui.ctx().input(|input| input.key_pressed(egui::Key::F1)) {
+        if keys.has(Shortcut::Help) {
             self.show_help = true;
         }
-        if ui.ctx().input(|input| input.key_pressed(egui::Key::Escape)) {
+        if keys.has(Shortcut::CloseWindows) {
             self.palette_open = false;
             self.show_help = false;
             self.show_workspaces = false;
             self.show_aperture_editor = false;
             self.show_footprint_editor = false;
         }
-
-        let typing = ui.ctx().egui_wants_keyboard_input();
-        if !typing
-            && ui.ctx().input(|input| {
-                input.key_pressed(egui::Key::OpenBracket)
-                    || input.key_pressed(egui::Key::CloseBracket)
-            })
-        {
-            let left = ui
-                .ctx()
-                .input(|input| input.key_pressed(egui::Key::OpenBracket));
-            if left {
-                self.layout.left.collapsed = !self.layout.left.collapsed;
-            } else {
-                self.layout.right.collapsed = !self.layout.right.collapsed;
-            }
+        if keys.has(Shortcut::LeftStack) {
+            self.layout.left.collapsed = !self.layout.left.collapsed;
         }
-        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::F)) {
-            if modifiers.shift {
-                self.fit_window();
-            } else {
-                self.fit();
-            }
+        if keys.has(Shortcut::RightStack) {
+            self.layout.right.collapsed = !self.layout.right.collapsed;
         }
-        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::L)) {
+        if keys.has(Shortcut::Fit) {
+            self.fit();
+        }
+        if keys.has(Shortcut::FitWindow) {
+            self.fit_window();
+        }
+        if keys.has(Shortcut::Labels) {
             self.show_labels = !self.show_labels;
         }
-        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::M)) {
+        if keys.has(Shortcut::Measure) {
             self.tool_mode = if self.tool_mode == ToolMode::Measure {
                 ToolMode::Select
             } else {
                 ToolMode::Measure
             };
         }
-        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::V)) {
+        if keys.has(Shortcut::SelectTool) {
             self.tool_mode = ToolMode::Select;
         }
-        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::H)) {
+        if keys.has(Shortcut::PanTool) {
             self.tool_mode = ToolMode::Pan;
         }
-        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::Z)) && modifiers.command {
-            {
-                let undone = if modifiers.shift {
-                    self.history.redo(&mut self.board)
-                } else {
-                    self.history.undo(&mut self.board)
-                };
-                if undone.is_some() {
-                    self.rebuild();
-                }
-            }
+        if keys.has(Shortcut::Undo) && self.history.undo(&mut self.board).is_some() {
+            self.rebuild();
         }
-        if !typing
-            && (ui.ctx().input(|input| input.key_pressed(egui::Key::Delete))
-                || ui
-                    .ctx()
-                    .input(|input| input.key_pressed(egui::Key::Backspace)))
-        {
+        if keys.has(Shortcut::Redo) && self.history.redo(&mut self.board).is_some() {
+            self.rebuild();
+        }
+        if keys.has(Shortcut::Delete) {
             self.edit_selected(EditAction::Delete, 0.0);
         }
-        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::R)) && !modifiers.command
-        {
-            self.edit_selected(
-                EditAction::Rotate(if modifiers.shift { -90.0 } else { 90.0 }),
-                0.0,
-            );
+        if keys.has(Shortcut::RotateClockwise) {
+            self.edit_selected(EditAction::Rotate(90.0), 0.0);
         }
-        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::X)) && !modifiers.command
-        {
+        if keys.has(Shortcut::RotateAnticlockwise) {
+            self.edit_selected(EditAction::Rotate(-90.0), 0.0);
+        }
+        if keys.has(Shortcut::MirrorX) {
             self.edit_selected(EditAction::MirrorX, 0.0);
         }
-        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::Y)) && !modifiers.command
-        {
+        if keys.has(Shortcut::MirrorY) {
             self.edit_selected(EditAction::MirrorY, 0.0);
         }
         let nudge = if modifiers.shift { 1.0 } else { 0.1 };
-        if !typing
-            && ui
-                .ctx()
-                .input(|input| input.key_pressed(egui::Key::ArrowLeft))
-        {
+        if keys.has(Shortcut::NudgeLeft) {
             self.edit_selected(EditAction::Nudge(-nudge, 0.0), 0.0);
         }
-        if !typing
-            && ui
-                .ctx()
-                .input(|input| input.key_pressed(egui::Key::ArrowRight))
-        {
+        if keys.has(Shortcut::NudgeRight) {
             self.edit_selected(EditAction::Nudge(nudge, 0.0), 0.0);
         }
-        if !typing
-            && ui
-                .ctx()
-                .input(|input| input.key_pressed(egui::Key::ArrowUp))
-        {
+        if keys.has(Shortcut::NudgeUp) {
             self.edit_selected(EditAction::Nudge(0.0, nudge), 0.0);
         }
-        if !typing
-            && ui
-                .ctx()
-                .input(|input| input.key_pressed(egui::Key::ArrowDown))
-        {
+        if keys.has(Shortcut::NudgeDown) {
             self.edit_selected(EditAction::Nudge(0.0, -nudge), 0.0);
         }
-        if !typing
-            && ui.ctx().input(|input| {
-                input.key_pressed(egui::Key::Plus) || input.key_pressed(egui::Key::Equals)
-            })
-        {
+        if keys.has(Shortcut::Widen) {
             self.edit_selected(EditAction::Widen(1), 0.05);
         }
-        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::Minus)) {
+        if keys.has(Shortcut::Narrow) {
             self.edit_selected(EditAction::Widen(-1), 0.05);
         }
 

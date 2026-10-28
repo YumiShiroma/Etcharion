@@ -162,47 +162,14 @@ impl Shell {
                     self.view3d = !self.view3d;
                 }
 
-                for mode in Mode::ALL.iter().rev() {
-                    self.mode_chip(ui, *mode);
+                if let Some(mode) = widgets::mode_chips(ui, self.theme, &self.localizer, self.mode)
+                {
+                    self.mode = mode;
                 }
 
                 self.dfm_badge(ui);
             });
         });
-    }
-
-    /// One compact mode chip.
-    pub(crate) fn mode_chip(&mut self, ui: &mut egui::Ui, mode: Mode) {
-        let selected = self.mode == mode;
-        let text = egui::RichText::new(self.localizer.tr(mode.short_key()))
-            .size(11.5)
-            .strong()
-            .color(if selected {
-                self.theme.accent_strong()
-            } else {
-                self.theme.text_secondary()
-            });
-        let response = ui.add(
-            egui::Button::new(text)
-                .fill(if selected {
-                    self.theme.accent_soft()
-                } else {
-                    egui::Color32::TRANSPARENT
-                })
-                .stroke(if selected {
-                    egui::Stroke::new(1.0, self.theme.accent_line())
-                } else {
-                    egui::Stroke::NONE
-                })
-                .corner_radius(4)
-                .min_size(egui::vec2(44.0, 26.0)),
-        );
-        if response
-            .on_hover_text(self.localizer.tr(mode.key()))
-            .clicked()
-        {
-            self.mode = mode;
-        }
     }
 
     /// The DFM chip: warning count when a report exists, a quiet label before.
@@ -306,48 +273,12 @@ impl Shell {
             }
             ui.separator();
             if self.mode == Mode::Cam {
-                let stages = [
-                    ("stage-import", Mode::Cam),
-                    ("stage-dfm", Mode::Analysis),
-                    ("stage-etch", Mode::Cam),
-                    ("stage-panel", Mode::Panelize),
-                    ("stage-output", Mode::Cam),
-                ];
-                for (index, (key, mode)) in stages.iter().enumerate() {
-                    let active = self.cam_stage == index;
-                    let state = self.stage_state(index);
-                    let text = egui::RichText::new(format!(
-                        "{:02}  {}  {state}",
-                        index + 1,
-                        self.localizer.tr(key)
-                    ))
-                    .size(11.0)
-                    .color(if active {
-                        self.theme.accent_strong()
-                    } else {
-                        self.theme.text_secondary()
-                    });
-                    if ui
-                        .add(
-                            egui::Button::new(text)
-                                .fill(if active {
-                                    self.theme.accent_soft()
-                                } else {
-                                    egui::Color32::TRANSPARENT
-                                })
-                                .stroke(if active {
-                                    egui::Stroke::new(1.0, self.theme.accent_line())
-                                } else {
-                                    egui::Stroke::NONE
-                                })
-                                .corner_radius(4)
-                                .min_size(egui::vec2(0.0, 30.0)),
-                        )
-                        .clicked()
-                    {
-                        self.cam_stage = index;
-                        self.mode = *mode;
-                    }
+                let states = [0, 1, 2, 3, 4].map(|index| self.stage_state(index));
+                if let Some((index, mode)) =
+                    widgets::stage_buttons(ui, self.theme, &self.localizer, self.cam_stage, &states)
+                {
+                    self.cam_stage = index;
+                    self.mode = mode;
                 }
                 ui.separator();
             } else {
@@ -360,41 +291,19 @@ impl Shell {
                 ui.separator();
             }
 
-            let tools = Self::tools_for(self.mode);
-            let mut actions = tools.to_vec();
+            let mut tools = Self::tools_for(self.mode).to_vec();
             if !wide {
-                actions.retain(|tool| {
-                    matches!(
-                        tool,
-                        Tool::Fit | Tool::Dfm | Tool::Undo | Tool::Redo | Tool::BuildPanel
-                    )
-                });
+                tools.retain(|tool| widgets::is_primary(*tool));
             }
-            for tool in actions {
-                let enabled = self.tool_enabled(tool);
-                if ui
-                    .add_enabled(
-                        enabled,
-                        egui::Button::new(
-                            egui::RichText::new(self.localizer.tr(tool.key())).size(11.0),
-                        )
-                        .fill(if self.tool_active(tool) {
-                            self.theme.accent_soft()
-                        } else {
-                            egui::Color32::TRANSPARENT
-                        })
-                        .stroke(if self.tool_active(tool) {
-                            egui::Stroke::new(1.0, self.theme.accent_line())
-                        } else {
-                            egui::Stroke::NONE
-                        })
-                        .corner_radius(4)
-                        .min_size(egui::vec2(0.0, 28.0)),
-                    )
-                    .clicked()
-                {
-                    self.run_tool(tool);
-                }
+            if let Some(tool) = widgets::tool_buttons(
+                ui,
+                self.theme,
+                &self.localizer,
+                &tools,
+                |tool| self.tool_enabled(tool),
+                |tool| self.tool_active(tool),
+            ) {
+                self.run_tool(tool);
             }
 
             if !wide {

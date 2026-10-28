@@ -104,3 +104,8 @@ exactly.
 The GUI. The interface is redesigned in Rust, so screenshots and widget
 behaviour have no oracle. UI acceptance is `egui_kittest` scenarios plus a
 screenshot review, not a diff against Python.
+
+The scenarios live with the widgets they drive (`ui/src/widgets.rs`,
+`ui/src/shortcuts.rs`) because the shell needs a wgpu device to exist. They
+click real buttons through AccessKit: mode chips, the CAM ribbon, the tool row
+and its disabled states. Screenshot regression is still manual.

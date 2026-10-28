@@ -1,0 +1,354 @@
+//! Keyboard bindings as data.
+//!
+//! Every binding used to be its own `if` in `Shell::ui`, each one reading the
+//! input state again. Nothing could test them: the shortest path to a test was
+//! to open a window and press the key. The table is now a pure function over
+//! "is this key down" and the modifiers, so the bindings are checked without a
+//! window, a GPU or a shell.
+
+use eframe::egui;
+
+/// One binding.
+///
+/// The values are bit positions, so a frame can carry several pressed keys
+/// without allocating.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Shortcut {
+    /// Open the command palette.
+    Palette,
+    /// Open the help window.
+    Help,
+    /// Close every floating window.
+    CloseWindows,
+    /// Collapse or reopen the left stack.
+    LeftStack,
+    /// Collapse or reopen the right stack.
+    RightStack,
+    /// Fit the free area.
+    Fit,
+    /// Fit the whole window.
+    FitWindow,
+    /// Toggle D-code labels.
+    Labels,
+    /// Toggle the measure tool.
+    Measure,
+    /// Select tool.
+    SelectTool,
+    /// Pan tool.
+    PanTool,
+    /// Undo the last edit.
+    Undo,
+    /// Redo the last undone edit.
+    Redo,
+    /// Delete the selection.
+    Delete,
+    /// Rotate the selection clockwise.
+    RotateClockwise,
+    /// Rotate the selection anticlockwise.
+    RotateAnticlockwise,
+    /// Mirror the selection in X.
+    MirrorX,
+    /// Mirror the selection in Y.
+    MirrorY,
+    /// Nudge left.
+    NudgeLeft,
+    /// Nudge right.
+    NudgeRight,
+    /// Nudge up.
+    NudgeUp,
+    /// Nudge down.
+    NudgeDown,
+    /// Widen the selection.
+    Widen,
+    /// Narrow the selection.
+    Narrow,
+}
+
+impl Shortcut {
+    const fn bit(self) -> u32 {
+        1 << (self as u32)
+    }
+}
+
+/// The bindings pressed in one frame.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Shortcuts(u32);
+
+impl Shortcuts {
+    /// Adds a binding.
+    fn insert(&mut self, shortcut: Shortcut) {
+        self.0 |= shortcut.bit();
+    }
+
+    /// Whether this frame pressed `shortcut`.
+    #[must_use]
+    pub(crate) fn has(self, shortcut: Shortcut) -> bool {
+        self.0 & shortcut.bit() != 0
+    }
+}
+
+/// Resolves the keys pressed in this frame.
+///
+/// `pressed` answers "was this key pressed this frame"; `typing` is true when a
+/// text field owns the keyboard, which suppresses everything except closing a
+/// window and opening the palette — a user searching in a box still expects
+/// `Esc` and `Ctrl+P` to work.
+pub(crate) fn shortcuts(
+    pressed: impl Fn(egui::Key) -> bool,
+    modifiers: egui::Modifiers,
+    typing: bool,
+) -> Shortcuts {
+    use egui::Key;
+
+    let mut keys = Shortcuts::default();
+    let command = modifiers.command;
+    let shift = modifiers.shift;
+
+    if (pressed(Key::P) || pressed(Key::K)) && command {
+        keys.insert(Shortcut::Palette);
+    }
+    if pressed(Key::F1) {
+        keys.insert(Shortcut::Help);
+    }
+    if pressed(Key::Escape) {
+        keys.insert(Shortcut::CloseWindows);
+    }
+    if typing {
+        return keys;
+    }
+
+    // Only one stack per frame: pressing both brackets is a mistake, not a
+    // request to collapse everything.
+    if pressed(Key::OpenBracket) {
+        keys.insert(Shortcut::LeftStack);
+    } else if pressed(Key::CloseBracket) {
+        keys.insert(Shortcut::RightStack);
+    }
+
+    if pressed(Key::F) {
+        if shift {
+            keys.insert(Shortcut::FitWindow);
+        } else {
+            keys.insert(Shortcut::Fit);
+        }
+    }
+    if pressed(Key::L) {
+        keys.insert(Shortcut::Labels);
+    }
+    if pressed(Key::M) {
+        keys.insert(Shortcut::Measure);
+    }
+    if pressed(Key::V) {
+        keys.insert(Shortcut::SelectTool);
+    }
+    if pressed(Key::H) {
+        keys.insert(Shortcut::PanTool);
+    }
+
+    if pressed(Key::Z) && command {
+        if shift {
+            keys.insert(Shortcut::Redo);
+        } else {
+            keys.insert(Shortcut::Undo);
+        }
+    }
+    if pressed(Key::Delete) || pressed(Key::Backspace) {
+        keys.insert(Shortcut::Delete);
+    }
+    if !command {
+        if pressed(Key::R) {
+            if shift {
+                keys.insert(Shortcut::RotateAnticlockwise);
+            } else {
+                keys.insert(Shortcut::RotateClockwise);
+            }
+        }
+        if pressed(Key::X) {
+            keys.insert(Shortcut::MirrorX);
+        }
+        if pressed(Key::Y) {
+            keys.insert(Shortcut::MirrorY);
+        }
+    }
+
+    for (key, shortcut) in [
+        (Key::ArrowLeft, Shortcut::NudgeLeft),
+        (Key::ArrowRight, Shortcut::NudgeRight),
+        (Key::ArrowUp, Shortcut::NudgeUp),
+        (Key::ArrowDown, Shortcut::NudgeDown),
+    ] {
+        if pressed(key) {
+            keys.insert(shortcut);
+        }
+    }
+    if pressed(Key::Plus) || pressed(Key::Equals) {
+        keys.insert(Shortcut::Widen);
+    }
+    if pressed(Key::Minus) {
+        keys.insert(Shortcut::Narrow);
+    }
+
+    keys
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Key, Modifiers};
+
+    fn with(keys: &[Key], modifiers: Modifiers) -> Shortcuts {
+        shortcuts(|key| keys.contains(&key), modifiers, false)
+    }
+
+    fn command() -> Modifiers {
+        Modifiers {
+            command: true,
+            ..Modifiers::default()
+        }
+    }
+
+    fn shift() -> Modifiers {
+        Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        }
+    }
+
+    #[test]
+    fn the_project_asks_for_two_palette_bindings() {
+        // The reference implementation accepts both Ctrl+P and Ctrl+K.
+        assert!(with(&[Key::P], command()).has(Shortcut::Palette));
+        assert!(with(&[Key::K], command()).has(Shortcut::Palette));
+        assert!(!with(&[Key::P], Modifiers::default()).has(Shortcut::Palette));
+    }
+
+    #[test]
+    fn help_and_escape_work_while_a_field_has_focus() {
+        let pressed: &[Key] = &[Key::F1, Key::Escape];
+        let keys = shortcuts(|key| pressed.contains(&key), Modifiers::default(), true);
+        assert!(keys.has(Shortcut::Help));
+        assert!(keys.has(Shortcut::CloseWindows));
+        // Everything else is suppressed while typing.
+        assert!(!keys.has(Shortcut::Fit));
+    }
+
+    #[test]
+    fn typing_suppresses_the_letter_bindings() {
+        let keys = shortcuts(
+            |key| matches!(key, Key::L | Key::M | Key::Delete | Key::Z),
+            command(),
+            true,
+        );
+        assert!(!keys.has(Shortcut::Labels));
+        assert!(!keys.has(Shortcut::Measure));
+        assert!(!keys.has(Shortcut::Delete));
+        assert!(!keys.has(Shortcut::Undo));
+    }
+
+    #[test]
+    fn brackets_collapse_one_stack_at_a_time() {
+        let left = with(&[Key::OpenBracket], Modifiers::default());
+        assert!(left.has(Shortcut::LeftStack));
+        assert!(!left.has(Shortcut::RightStack));
+
+        let both = with(&[Key::OpenBracket, Key::CloseBracket], Modifiers::default());
+        assert!(both.has(Shortcut::LeftStack));
+        assert!(!both.has(Shortcut::RightStack));
+    }
+
+    #[test]
+    fn shift_changes_fit_zoom_rotate_and_nudge_not_the_key() {
+        assert!(with(&[Key::F], Modifiers::default()).has(Shortcut::Fit));
+        assert!(with(&[Key::F], shift()).has(Shortcut::FitWindow));
+        assert!(with(&[Key::Z], command()).has(Shortcut::Undo));
+        assert!(with(&[Key::Z], command() | shift()).has(Shortcut::Redo));
+        assert!(with(&[Key::R], Modifiers::default()).has(Shortcut::RotateClockwise));
+        assert!(with(&[Key::R], shift()).has(Shortcut::RotateAnticlockwise));
+    }
+
+    #[test]
+    fn command_suppresses_the_edit_letters() {
+        // Ctrl+R and Ctrl+X belong to other commands; rotating a pad instead
+        // would be a surprise.
+        let keys = with(&[Key::R, Key::X, Key::Y], command());
+        assert!(!keys.has(Shortcut::RotateClockwise));
+        assert!(!keys.has(Shortcut::MirrorX));
+        assert!(!keys.has(Shortcut::MirrorY));
+    }
+
+    #[test]
+    fn delete_accepts_the_backspace_key() {
+        assert!(with(&[Key::Delete], Modifiers::default()).has(Shortcut::Delete));
+        assert!(with(&[Key::Backspace], Modifiers::default()).has(Shortcut::Delete));
+    }
+
+    #[test]
+    fn arrows_nudge_and_the_operators_resize() {
+        let keys = with(&[Key::ArrowLeft, Key::ArrowUp], Modifiers::default());
+        assert!(keys.has(Shortcut::NudgeLeft));
+        assert!(keys.has(Shortcut::NudgeUp));
+        assert!(!keys.has(Shortcut::NudgeRight));
+        assert!(with(&[Key::Equals], Modifiers::default()).has(Shortcut::Widen));
+        assert!(with(&[Key::Plus], Modifiers::default()).has(Shortcut::Widen));
+        assert!(with(&[Key::Minus], Modifiers::default()).has(Shortcut::Narrow));
+    }
+
+    #[test]
+    fn an_unbound_key_does_nothing() {
+        assert_eq!(with(&[Key::Q], Modifiers::default()), Shortcuts::default());
+    }
+
+    #[test]
+    fn the_bindings_read_the_input_state_egui_produces() {
+        use egui_kittest::Harness;
+
+        // A key press is two events, down and up, and each is its own frame at
+        // zero dt. The test records whether the binding fired in either frame.
+        let mut harness = Harness::new_ui_state(
+            |ui, seen: &mut (bool, bool)| {
+                let typing = ui.ctx().egui_wants_keyboard_input();
+                let keys = ui.ctx().input(|input| {
+                    shortcuts(|key| input.key_pressed(key), input.modifiers, typing)
+                });
+                seen.0 |= keys.has(Shortcut::Labels);
+                seen.1 |= keys.has(Shortcut::Narrow);
+            },
+            (false, false),
+        );
+        harness.run_steps(1);
+        assert_eq!(*harness.state(), (false, false));
+
+        harness.key_press(Key::L);
+        harness.run_steps(2);
+        assert_eq!(*harness.state(), (true, false));
+
+        harness.key_press(Key::Minus);
+        harness.run_steps(2);
+        assert_eq!(*harness.state(), (true, true));
+    }
+
+    #[test]
+    fn a_focused_text_field_suppresses_the_letter_bindings() {
+        use egui_kittest::Harness;
+
+        let mut harness = Harness::new_ui_state(
+            |ui, seen: &mut bool| {
+                let mut text = String::from("search");
+                let id = ui.make_persistent_id("search-field");
+                ui.add(egui::TextEdit::singleline(&mut text).id(id));
+                ui.memory_mut(|memory| memory.request_focus(id));
+                let typing = ui.ctx().egui_wants_keyboard_input();
+                let keys = ui.ctx().input(|input| {
+                    shortcuts(|key| input.key_pressed(key), input.modifiers, typing)
+                });
+                *seen |= keys.has(Shortcut::Labels);
+            },
+            false,
+        );
+        harness.run();
+
+        harness.key_press(Key::L);
+        harness.run_steps(2);
+        assert!(!*harness.state(), "a search box must not toggle labels");
+    }
+}

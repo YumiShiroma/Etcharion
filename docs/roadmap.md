@@ -69,7 +69,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.59 | **done** — theme styles applied only on change |
 | 0.0.60 | **done** — IPC-2581 state machine split into start/empty/end handlers |
 | 0.0.61 | **done for grid snap** — pure snap helper and test; board snapshot and translation cache remain |
-| 0.0.62 | next — board snapshot without a clone, translation cache |
+| 0.0.62 | **done** — `egui_kittest` harness; mode chips, stages, tool buttons and the shortcut table are tested |
+| 0.0.63 | next — board snapshot without a clone, translation cache |
 
 ## Stages
 

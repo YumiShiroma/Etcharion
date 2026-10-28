@@ -838,6 +838,21 @@ event handlers are separate. Six IPC tests pass.
 | Test | non-zero origin snaps to the origin-relative grid |
 | Tests | 189 |
 
+## 0.0.62 — UI tests
+
+| Metric | Before | After |
+|---|---:|---:|
+| Tests | 189 | 205 |
+| UI tests | 9 | 26 |
+| `egui_kittest` | absent | 0.36.2 (dev-dependency) |
+| `ui/src/lib.rs` | 1 976 lines | 1 940 |
+| `Shell::ui` | 442 lines | 401 |
+
+`egui_kittest` needs no GPU: it runs egui headlessly and drives widgets through
+AccessKit. The shell itself still cannot be built without a wgpu device, so the
+tests cover the extracted widgets — mode chips, the CAM ribbon, the tool row and
+the shortcut table — rather than a full window.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -898,3 +913,4 @@ event handlers are separate. Six IPC tests pass.
 | 0.0.59 | 188 | 16 | 39 | 426 |
 | 0.0.60 | 188 | 16 | 39 | 426 |
 | 0.0.61 | 189 | 16 | 39 | 426 |
+| 0.0.62 | 205 | 16 | 39 | 426 |
