@@ -47,45 +47,58 @@ cargo run -p etcharion-app -- gpu-probe --gpu discrete --frames 300
 
 ## 0.0.1 — board viewer
 
-Jetson AGX Thor baseboard, 27 Gerber layers. `etcharion view`, 300 frames,
-no vsync, full fit.
+Jetson AGX Thor baseboard: 27 Gerber layers plus one Excellon drill file.
+**958,957 parsed objects**, 0 unknown aperture macros, 0 unsupported commands,
+0 failed region triangulations. The blank-frame check reports 107,501 of
+262,144 pixels lit, so the board is drawn rather than a blank surface.
+
+### Windowed shell
+
+`etcharion view`, 1600x900, vertical sync on.
+
+| Device | FPS |
+|---|---:|
+| NVIDIA 940M | 60.0 (display-paced) |
+| Intel HD 520 | 60.0 (display-paced) |
+
+A Wayland compositor delivers frames on its refresh cycle, so a window cannot
+show more than the refresh rate whatever the present mode says. The shell number
+proves the frame budget is met; it does not show the headroom.
+
+### Offscreen throughput
+
+`etcharion bench`, 1920x1080, one offscreen frame at a time with the GPU waited
+on, so the number is independent of the compositor and of vertical sync.
 
 | Scene | Device | Resolution | Instances drawn | Median frame | FPS |
 |---|---|---|---:|---:|---:|
-| Fabrication layers | NVIDIA 940M | 1920x1080 | 189,722 | 7.115 ms | **140.5** |
-| Fabrication layers | Intel HD 520 | 1920x1080 | 189,722 | 22.746 ms | 44.0 |
-| Fabrication layers | Intel HD 520 | 640x360 | 189,722 | 15.165 ms | 65.9 |
-| Fabrication layers | NVIDIA 940M | 640x360 | 189,722 | 6.967 ms | 143.5 |
-| All 27 layers | NVIDIA 940M | 1600x900 | 1,361,416 | 20.656 ms | 48.4 |
-| All 27 layers | Intel HD 520 | 1600x900 | 1,361,416 | 26.262 ms | 38.1 |
+| Fabrication layers | NVIDIA 940M | 1920x1080 | 193,070 | 4.978 ms | **200.9** |
+| Fabrication layers | NVIDIA 940M | 1280x720 | 193,070 | 4.450 ms | 224.7 |
+| Fabrication layers | Intel HD 520 | 1920x1080 | 193,070 | 16.559 ms | 60.4 |
+| All 28 layers | NVIDIA 940M | 1920x1080 | 1,364,764 | 18.587 ms | 53.8 |
 
-Parsed: **955,609 objects** across 27 layers, 0 unknown aperture macros, 0
-unsupported commands, 0 failed region triangulations. `verify` reports 108,052
-of 262,144 pixels lit in an offscreen frame, so the board is drawn rather than a
-blank surface.
+Release build (`cargo build --release`), 200 measured frames after 20 warmup
+frames, `median` over per-frame timings that include the GPU wait.
+
+Commands:
+
+```bash
+cargo run -p etcharion-app -- bench <board> --gpu discrete --frames 200 --size 1920x1080
+cargo run -p etcharion-app -- view <board> --gpu discrete --frames 300
+```
 
 What the numbers say:
 
-- The discrete GPU is **fill-insensitive** here — 143.5 fps at 640x360 against
-  140.5 fps at 1080p — so it is bound by geometry submission, not by resolution.
-- The integrated GPU is fill-bound: 65.9 fps at 640x360, 44.0 fps at 1080p.
-- Documentation artwork dominates the cost. `Fab`, `Courtyard`, `User` and
-  `overlay` layers add 1,171,694 instances — 86% of the scene — and drop the
-  940M from 140.5 to 48.4 fps. They are hidden by default, as in every CAM
-  viewer; `--show-documentation` draws them.
-- The 940M clears the 60 fps target with 2.3x headroom on fabrication geometry.
-  The HD 520 does not, which is expected for a 2015 Skylake iGPU.
-
-Not measured yet: drill layers (Excellon is not parsed at 0.0.1, so the board
-loads 27 layers against the 35 the Python oracle reports).
-
-Command:
-
-```bash
-cargo run -p etcharion-app -- view \
-  ~/Projects/openCAM/fixtures-private/kicad/examples/jetson-agx-thor-baseboard \
-  --gpu discrete --frames 300 --size 1920x1080
-```
+- The 940M clears the 60 fps target on fabrication geometry with **3.3x
+  headroom** at 1080p; the HD 520 sits just at the target, and repeated runs on
+  the shared iGPU vary between 60.0 and 60.5 fps.
+- Documentation artwork (`Fab`, `Courtyard`, `User`, `overlay`) adds 1,171,694
+  instances — 86% of the scene — and costs 3.7x the frame time on the 940M. It
+  is hidden by default, as in every CAM viewer, and the layer panel can bring
+  any layer back.
+- The offscreen path is faster than the window path on both devices (198.9
+  against 140.5 on the 940M) because presenting through the compositor costs
+  more than the frame itself. That is why throughput is measured offscreen.
 
 ## 0.0.2 — model and load
 

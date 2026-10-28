@@ -1,8 +1,440 @@
-//! Интерфейс на egui: доки, диалоги, инструменты, лента команд.
+//! The egui shell.
 //!
-//! Инварианты и разрешённые зависимости описаны в `README.md` этого крейта и в
-//! `docs/architecture.md`. Нарушение границ ловит `cargo xtask check-arch`.
+//! The board is drawn by a wgpu paint callback into the same render pass as the
+//! interface, so there is no widget compositing between the viewport and the
+//! panels. Everything the shell needs from the renderer is a [`BoardGpu`] in the
+//! callback resources and a [`Camera`] per frame.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use eframe::egui;
+use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
+use etcharion_i18n::Localizer;
+use etcharion_model::{Board, LayerKind};
+use etcharion_render::{BoardGpu, Camera, GpuPreference, Scene, default_visibility, layer_colour};
+
+/// Options for the shell.
+#[derive(Clone, Debug)]
+pub struct ViewOptions {
+    /// Which GPU to ask for.
+    pub preference: GpuPreference,
+    /// Window title.
+    pub title: String,
+    /// Interface language.
+    pub language: String,
+    /// Request vertical sync.
+    pub vsync: bool,
+    /// Close the window after this many frames and print a summary, for
+    /// measurement runs.
+    pub exit_after: Option<u32>,
+}
+
+impl Default for ViewOptions {
+    fn default() -> Self {
+        Self {
+            preference: GpuPreference::default(),
+            title: "Etcharion".to_owned(),
+            language: "en".to_owned(),
+            vsync: true,
+            exit_after: None,
+        }
+    }
+}
+
+/// Everything the shell needs to describe one layer.
+struct LayerRow {
+    name: String,
+    kind: LayerKind,
+    visible: bool,
+}
+
+/// Opens the shell on a board and blocks until the window closes.
+///
+/// # Errors
+///
+/// Returns a message when the wgpu render state is unavailable, the localisation
+/// bundle cannot be loaded, or the window cannot be created.
+pub fn run(board: Board, options: ViewOptions) -> Result<(), String> {
+    let localizer = Localizer::new(&options.language).map_err(|error| error.to_string())?;
+
+    let mut wgpu_options = egui_wgpu::WgpuConfiguration::default();
+    wgpu_options.surface.present_mode = if options.vsync {
+        wgpu::PresentMode::AutoVsync
+    } else {
+        wgpu::PresentMode::AutoNoVsync
+    };
+    if let egui_wgpu::WgpuSetup::CreateNew(setup) = &mut wgpu_options.wgpu_setup {
+        setup.instance_descriptor.backends = wgpu::Backends::VULKAN;
+        setup.power_preference = wgpu::PowerPreference::HighPerformance;
+        let preference = options.preference;
+        setup.native_adapter_selector =
+            Some(Arc::new(move |adapters: &[wgpu::Adapter], _surface| {
+                adapters
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(index, adapter)| {
+                        (preference.rank(adapter.get_info().device_type), *index)
+                    })
+                    .map(|(_, adapter)| adapter.clone())
+                    .ok_or_else(|| "no Vulkan adapter is available".to_owned())
+            }));
+    }
+
+    let exit_after = options.exit_after;
+
+    let native = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title(options.title.clone())
+            .with_inner_size([1600.0, 900.0])
+            .with_app_id("etcharion"),
+        renderer: eframe::Renderer::Wgpu,
+        wgpu_options,
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "etcharion",
+        native,
+        Box::new(move |cc| {
+            let app =
+                Shell::new(cc, board, localizer, exit_after).map_err(|error| error.to_string())?;
+            Ok(Box::new(app))
+        }),
+    )
+    .map_err(|error| error.to_string())
+}
+
+struct Shell {
+    localizer: Localizer,
+    layers: Vec<LayerRow>,
+    camera: Camera,
+    fps: f32,
+    last_frame: Option<Instant>,
+    adapter: String,
+    objects: usize,
+    drawn_instances: usize,
+    lit_pixels: (u32, u32),
+    bounds: [f32; 4],
+    viewport: [f32; 2],
+    show_about: bool,
+    frames: u64,
+    frame_times: Vec<Duration>,
+    exit_after: Option<u32>,
+    object_count: usize,
+}
+
+impl Shell {
+    fn new(
+        cc: &eframe::CreationContext<'_>,
+        board: Board,
+        localizer: Localizer,
+        options_exit_after: Option<u32>,
+    ) -> Result<Self, String> {
+        let render_state = cc
+            .wgpu_render_state
+            .as_ref()
+            .ok_or_else(|| "the wgpu render state is unavailable".to_owned())?;
+
+        let scene = Scene::build(&board);
+        let gpu = BoardGpu::new(
+            &render_state.device,
+            &render_state.queue,
+            render_state.target_format,
+            &scene,
+        );
+
+        let lit_pixels = gpu.verify(&render_state.device, &render_state.queue);
+        let visible = default_visibility(gpu.layers());
+        let drawn_instances = gpu.drawn_instances();
+        let adapter_info = render_state.adapter.get_info();
+        let adapter = format!(
+            "{} [{:?}, {}]",
+            adapter_info.name,
+            adapter_info.backend,
+            if adapter_info.driver_info.is_empty() {
+                adapter_info.driver.clone()
+            } else {
+                adapter_info.driver_info.clone()
+            }
+        );
+
+        let bounds = gpu.bounds();
+        let camera = Camera::fit(bounds, [1600.0, 900.0]);
+
+        let layers = board
+            .layers
+            .iter()
+            .zip(visible.iter())
+            .map(|(layer, visible)| LayerRow {
+                name: layer.name.clone(),
+                kind: layer.kind,
+                visible: *visible,
+            })
+            .collect::<Vec<_>>();
+
+        let objects = board.object_count();
+
+        render_state.renderer.write().callback_resources.insert(gpu);
+
+        Ok(Self {
+            localizer,
+            layers,
+            camera,
+            fps: 0.0,
+            last_frame: None,
+            adapter,
+            objects,
+            drawn_instances,
+            lit_pixels,
+            bounds,
+            viewport: [1600.0, 900.0],
+            show_about: false,
+            frames: 0,
+            frame_times: Vec::new(),
+            exit_after: options_exit_after,
+            object_count: objects,
+        })
+    }
+
+    fn fit(&mut self) {
+        let viewport = self.viewport;
+        self.camera = Camera::fit(self.bounds, viewport);
+    }
+
+    fn visible_flags(&self) -> Vec<bool> {
+        self.layers.iter().map(|layer| layer.visible).collect()
+    }
+
+    fn layer_panel(&mut self, ui: &mut egui::Ui) {
+        ui.heading(self.localizer.tr("panel-layers"));
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            for layer in &mut self.layers {
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut layer.visible, "");
+                    let [r, g, b, _] = layer_colour(layer.kind, etcharion_model::LayerSide::None);
+                    let colour = egui::Color32::from_rgb(
+                        (r * 255.0) as u8,
+                        (g * 255.0) as u8,
+                        (b * 255.0) as u8,
+                    );
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+                    ui.painter().rect_filled(rect, 1.0, colour);
+                    ui.label(&layer.name);
+                });
+            }
+        });
+    }
+}
+
+impl eframe::App for Shell {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let now = Instant::now();
+        self.frames += 1;
+        if let Some(previous) = self.last_frame {
+            self.frame_times.push(now.duration_since(previous));
+            let delta = now.duration_since(previous).as_secs_f32();
+            if delta > 0.0 {
+                let instant = 1.0 / delta;
+                self.fps = if self.fps == 0.0 {
+                    instant
+                } else {
+                    self.fps * 0.9 + instant * 0.1
+                };
+            }
+        }
+        self.last_frame = Some(now);
+
+        egui::Panel::top("menu").show(ui, |ui| {
+            egui::MenuBar::new().ui(ui, |ui| {
+                ui.menu_button(self.localizer.tr("menu-file"), |ui| {
+                    if ui.button(self.localizer.tr("action-quit")).clicked() {
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                });
+                ui.menu_button(self.localizer.tr("menu-view"), |ui| {
+                    if ui.button(self.localizer.tr("action-fit")).clicked() {
+                        self.fit();
+                    }
+                });
+                ui.menu_button(self.localizer.tr("menu-help"), |ui| {
+                    if ui.button(self.localizer.tr("action-about")).clicked() {
+                        self.show_about = true;
+                    }
+                });
+            });
+        });
+
+        egui::Panel::left("layers")
+            .resizable(true)
+            .default_size(240.0)
+            .show(ui, |ui| self.layer_panel(ui));
+
+        egui::Panel::bottom("status").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(format!(
+                    "{}: {}",
+                    self.localizer.tr("status-gpu"),
+                    self.adapter
+                ));
+                ui.separator();
+                ui.label(format!("{:.0} fps", self.fps));
+                ui.separator();
+                ui.label(format!(
+                    "{}: {} / {}",
+                    self.localizer.tr("status-objects"),
+                    self.objects,
+                    self.drawn_instances
+                ));
+            });
+        });
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(13, 15, 20)))
+            .show(ui, |ui| {
+                let available = ui.available_size();
+                let (rect, response) =
+                    ui.allocate_exact_size(available, egui::Sense::click_and_drag());
+                let pixels_per_point = ui.ctx().pixels_per_point();
+                let viewport = [
+                    rect.width() * pixels_per_point,
+                    rect.height() * pixels_per_point,
+                ];
+                self.viewport = viewport;
+
+                if response.dragged() {
+                    let delta = response.drag_delta();
+                    self.camera
+                        .pan([delta.x * pixels_per_point, delta.y * pixels_per_point]);
+                }
+
+                if let Some(pointer) = response.hover_pos() {
+                    let scroll = ui.ctx().input(|input| input.smooth_scroll_delta.y);
+                    if scroll != 0.0 {
+                        let anchor = [
+                            (pointer.x - rect.min.x) * pixels_per_point,
+                            (pointer.y - rect.min.y) * pixels_per_point,
+                        ];
+                        self.camera
+                            .zoom_at(anchor, viewport, 1.001_5_f32.powf(scroll));
+                    }
+                }
+
+                if ui.input(|input| input.key_pressed(egui::Key::F)) {
+                    self.camera = Camera::fit(self.bounds, viewport);
+                }
+
+                ui.painter().add(egui_wgpu::Callback::new_paint_callback(
+                    rect,
+                    BoardPaint {
+                        camera: self.camera,
+                        size_points: [rect.width(), rect.height()],
+                        visible: self.visible_flags(),
+                    },
+                ));
+            });
+
+        if self.show_about {
+            let mut open = true;
+            egui::Window::new(self.localizer.tr("about-title"))
+                .open(&mut open)
+                .show(ui.ctx(), |ui| {
+                    ui.label(format!("Etcharion {}", env!("CARGO_PKG_VERSION")));
+                    ui.label(&self.adapter);
+                    ui.label(format!(
+                        "{} {}x{}",
+                        self.localizer.tr("about-verify"),
+                        self.lit_pixels.0,
+                        self.lit_pixels.1
+                    ));
+                });
+            self.show_about = open;
+        }
+
+        if let Some(limit) = self.exit_after
+            && self.frames >= u64::from(limit)
+        {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+
+        ui.ctx().request_repaint();
+    }
+
+    fn on_exit(&mut self) {
+        let mut times = self.frame_times.clone();
+        times.sort_unstable();
+        let median = times
+            .get(times.len() / 2)
+            .copied()
+            .unwrap_or(Duration::ZERO);
+        let fps = if median.is_zero() {
+            0.0
+        } else {
+            1.0 / median.as_secs_f64()
+        };
+        println!(
+            "adapter: {}\nobjects: {}\ndrawn instances: {}\nframes: {}\nmedian frame: {:.3} ms ({:.1} fps)\nlit pixels: {}/{}",
+            self.adapter,
+            self.object_count,
+            self.drawn_instances,
+            self.frames,
+            median.as_secs_f64() * 1_000.0,
+            fps,
+            self.lit_pixels.0,
+            self.lit_pixels.1,
+        );
+    }
+}
+
+struct BoardPaint {
+    camera: Camera,
+    size_points: [f32; 2],
+    visible: Vec<bool>,
+}
+
+impl CallbackTrait for BoardPaint {
+    fn prepare(
+        &self,
+        _device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        screen_descriptor: &ScreenDescriptor,
+        _encoder: &mut wgpu::CommandEncoder,
+        resources: &mut CallbackResources,
+    ) -> Vec<wgpu::CommandBuffer> {
+        if let Some(gpu) = resources.get::<BoardGpu>() {
+            let ppp = screen_descriptor.pixels_per_point;
+            gpu.write_camera(
+                queue,
+                self.camera,
+                [self.size_points[0] * ppp, self.size_points[1] * ppp],
+            );
+        }
+        Vec::new()
+    }
+
+    fn paint(
+        &self,
+        info: egui::PaintCallbackInfo,
+        pass: &mut wgpu::RenderPass<'static>,
+        resources: &CallbackResources,
+    ) {
+        let Some(gpu) = resources.get::<BoardGpu>() else {
+            return;
+        };
+        let viewport = info.viewport_in_pixels();
+        pass.set_viewport(
+            viewport.left_px as f32,
+            viewport.top_px as f32,
+            viewport.width_px as f32,
+            viewport.height_px as f32,
+            0.0,
+            1.0,
+        );
+        gpu.draw(pass, &self.visible);
+    }
+}

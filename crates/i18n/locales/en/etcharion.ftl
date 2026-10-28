@@ -13,3 +13,12 @@ menu-help = Help
 
 action-open = Open…
 action-quit = Quit
+action-fit = Fit to board
+action-about = About
+
+panel-layers = Layers
+
+about-title = About Etcharion
+about-verify = Lit pixels:
+status-gpu = GPU
+status-objects = Objects

@@ -13,3 +13,12 @@ menu-help = Справка
 
 action-open = Открыть…
 action-quit = Выход
+action-fit = Вписать плату
+action-about = О программе
+
+panel-layers = Слои
+
+about-title = О программе
+about-verify = Закрашено пикселей:
+status-gpu = GPU
+status-objects = Объектов

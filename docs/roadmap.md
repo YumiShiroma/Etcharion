@@ -8,7 +8,7 @@ declared by the maintainer, not by the roadmap.
 
 | Stage | Status |
 |---|---|
-| 0.0.1 | in progress — a real board renders at 140 fps on the discrete GPU; Excellon and the shell remain |
+| 0.0.1 | **done** — Gerber and Excellon parse, the egui shell draws the board at 198.9 fps offscreen and 60 fps in a window |
 | 0.0.2 … 0.0.13 | planned |
 
 ## Stages

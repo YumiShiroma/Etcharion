@@ -1,0 +1,555 @@
+//! Board geometry on the GPU, shared by the viewer and the interactive shell.
+//!
+//! One [`BoardGpu`] owns the three pipelines, the instance buffers and the
+//! camera uniform. Both the offscreen blank-frame check and the egui paint
+//! callback go through the same draw call, so the picture in the window and the
+//! picture in the test are produced by the same code.
+
+use etcharion_model::LayerKind;
+use wgpu::RenderPipeline;
+
+use crate::scene::{LayerRange, RegionVertex, Scene, SegmentInstance, ShapeInstance};
+
+const SEGMENT_SHADER: &str = include_str!("../shaders/segment.wgsl");
+const SHAPE_SHADER: &str = include_str!("../shaders/shape.wgsl");
+const REGION_SHADER: &str = include_str!("../shaders/region.wgsl");
+
+/// A 2D camera in millimetres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera {
+    /// World point at the centre of the viewport.
+    pub centre: [f32; 2],
+    /// Pixels per millimetre.
+    pub scale: f32,
+}
+
+impl Camera {
+    /// Fits `bounds` into a viewport with a small margin.
+    #[must_use]
+    pub fn fit(bounds: [f32; 4], viewport: [f32; 2]) -> Self {
+        let width = (bounds[2] - bounds[0]).max(0.001);
+        let height = (bounds[3] - bounds[1]).max(0.001);
+        let scale = (viewport[0] / width).min(viewport[1] / height) * 0.92;
+        Self {
+            centre: [(bounds[0] + bounds[2]) * 0.5, (bounds[1] + bounds[3]) * 0.5],
+            scale: scale.max(0.000_5),
+        }
+    }
+
+    /// Converts a viewport position, in pixels from the top left, to world
+    /// millimetres.
+    #[must_use]
+    pub fn screen_to_world(self, point: [f32; 2], viewport: [f32; 2]) -> [f32; 2] {
+        [
+            self.centre[0] + (point[0] - viewport[0] * 0.5) / self.scale,
+            self.centre[1] - (point[1] - viewport[1] * 0.5) / self.scale,
+        ]
+    }
+
+    /// Zooms by `factor` while keeping the world point under `anchor` fixed.
+    pub fn zoom_at(&mut self, anchor: [f32; 2], viewport: [f32; 2], factor: f32) {
+        let before = self.screen_to_world(anchor, viewport);
+        self.scale = (self.scale * factor).clamp(0.000_5, 10_000.0);
+        let after = self.screen_to_world(anchor, viewport);
+        self.centre[0] += before[0] - after[0];
+        self.centre[1] += before[1] - after[1];
+    }
+
+    /// Pans by a delta in pixels.
+    pub fn pan(&mut self, delta: [f32; 2]) {
+        self.centre[0] -= delta[0] / self.scale;
+        self.centre[1] += delta[1] / self.scale;
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct CameraUniform {
+    centre: [f32; 2],
+    scale: f32,
+    _pad: f32,
+    viewport: [f32; 2],
+    _pad2: [f32; 2],
+}
+
+/// The board, ready to draw into any render pass.
+pub struct BoardGpu {
+    segments: RenderPipeline,
+    shapes: RenderPipeline,
+    regions: RenderPipeline,
+    bind_group: wgpu::BindGroup,
+    camera_buffer: wgpu::Buffer,
+    segment_buffer: Option<wgpu::Buffer>,
+    shape_buffer: Option<wgpu::Buffer>,
+    triangle_buffer: Option<wgpu::Buffer>,
+    layers: Vec<LayerRange>,
+    format: wgpu::TextureFormat,
+    bounds: [f32; 4],
+    drawn_instances: usize,
+    scene_instances: usize,
+    skipped_clear: usize,
+    failed_regions: usize,
+}
+
+impl BoardGpu {
+    /// Uploads a scene and builds the pipelines for `format`.
+    #[must_use]
+    pub fn new(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        format: wgpu::TextureFormat,
+        scene: &Scene,
+    ) -> Self {
+        let camera_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("camera"),
+            size: std::mem::size_of::<CameraUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+        let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("camera"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("camera"),
+            layout: &bind_group_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: camera_buffer.as_entire_binding(),
+            }],
+        });
+
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("board"),
+            bind_group_layouts: &[Some(&bind_group_layout)],
+            immediate_size: 0,
+        });
+
+        let blend = Some(wgpu::BlendState::ALPHA_BLENDING);
+
+        let segments = build_pipeline(
+            device,
+            &layout,
+            SEGMENT_SHADER,
+            "segment",
+            &[Some(wgpu::VertexBufferLayout {
+                array_stride: SegmentInstance::SIZE,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &[
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32x2,
+                        offset: 0,
+                        shader_location: 0,
+                    },
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32x2,
+                        offset: 8,
+                        shader_location: 1,
+                    },
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32,
+                        offset: 16,
+                        shader_location: 2,
+                    },
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32x4,
+                        offset: 24,
+                        shader_location: 3,
+                    },
+                ],
+            })],
+            blend,
+            format,
+        );
+
+        let shapes = build_pipeline(
+            device,
+            &layout,
+            SHAPE_SHADER,
+            "shape",
+            &[Some(wgpu::VertexBufferLayout {
+                array_stride: ShapeInstance::SIZE,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &[
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32x2,
+                        offset: 0,
+                        shader_location: 0,
+                    },
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32x2,
+                        offset: 8,
+                        shader_location: 1,
+                    },
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32,
+                        offset: 16,
+                        shader_location: 2,
+                    },
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32,
+                        offset: 20,
+                        shader_location: 3,
+                    },
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32x4,
+                        offset: 24,
+                        shader_location: 4,
+                    },
+                ],
+            })],
+            blend,
+            format,
+        );
+
+        let regions = build_pipeline(
+            device,
+            &layout,
+            REGION_SHADER,
+            "region",
+            &[Some(wgpu::VertexBufferLayout {
+                array_stride: RegionVertex::SIZE,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &[
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32x2,
+                        offset: 0,
+                        shader_location: 0,
+                    },
+                    wgpu::VertexAttribute {
+                        format: wgpu::VertexFormat::Float32x4,
+                        offset: 8,
+                        shader_location: 1,
+                    },
+                ],
+            })],
+            blend,
+            format,
+        );
+
+        let segment_buffer = upload(
+            device,
+            queue,
+            "segments",
+            bytemuck::cast_slice(&scene.segments),
+        );
+        let shape_buffer = upload(device, queue, "shapes", bytemuck::cast_slice(&scene.shapes));
+        let triangle_buffer = upload(
+            device,
+            queue,
+            "regions",
+            bytemuck::cast_slice(&scene.triangles),
+        );
+
+        Self {
+            segments,
+            shapes,
+            regions,
+            bind_group,
+            camera_buffer,
+            segment_buffer,
+            shape_buffer,
+            triangle_buffer,
+            layers: scene.layers.clone(),
+            format,
+            bounds: scene.bounds,
+            drawn_instances: scene
+                .layers
+                .iter()
+                .filter(|layer| !matches!(layer.kind, LayerKind::Mechanical | LayerKind::Other))
+                .map(|layer| layer.segments.len() + layer.shapes.len())
+                .sum(),
+            scene_instances: scene.primitive_count(),
+            skipped_clear: scene.skipped_clear,
+            failed_regions: scene.failed_regions,
+        }
+    }
+
+    /// World bounds of the board, in millimetres.
+    #[must_use]
+    pub fn bounds(&self) -> [f32; 4] {
+        self.bounds
+    }
+
+    /// Instances and vertices in the whole scene.
+    #[must_use]
+    pub fn scene_instances(&self) -> usize {
+        self.scene_instances
+    }
+
+    /// Instances that a default view actually draws.
+    #[must_use]
+    pub fn drawn_instances(&self) -> usize {
+        self.drawn_instances
+    }
+
+    /// Clear-polarity objects that are parsed but not composited.
+    #[must_use]
+    pub fn skipped_clear(&self) -> usize {
+        self.skipped_clear
+    }
+
+    /// Regions whose triangulation failed.
+    #[must_use]
+    pub fn failed_regions(&self) -> usize {
+        self.failed_regions
+    }
+
+    /// Layer metadata, in draw order.
+    #[must_use]
+    pub fn layers(&self) -> &[LayerRange] {
+        &self.layers
+    }
+
+    /// Writes the camera uniform. Call before [`Self::draw`].
+    pub fn write_camera(&self, queue: &wgpu::Queue, camera: Camera, viewport: [f32; 2]) {
+        let uniform = CameraUniform {
+            centre: camera.centre,
+            scale: camera.scale,
+            _pad: 0.0,
+            viewport,
+            _pad2: [0.0; 2],
+        };
+        queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&uniform));
+    }
+
+    /// Records the board draw calls.
+    ///
+    /// `visible` is indexed by layer position; a missing entry is treated as
+    /// visible so a caller that does not track layers still draws the board.
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, visible: &[bool]) {
+        pass.set_bind_group(0, &self.bind_group, &[]);
+
+        for (index, layer) in self.layers.iter().enumerate() {
+            if !visible.get(index).copied().unwrap_or(true) {
+                continue;
+            }
+            if let Some(buffer) = self.triangle_buffer.as_ref()
+                && !layer.triangles.is_empty()
+            {
+                pass.set_pipeline(&self.regions);
+                pass.set_vertex_buffer(0, buffer.slice(..));
+                pass.draw(layer.triangles.clone(), 0..1);
+            }
+            if let Some(buffer) = self.segment_buffer.as_ref()
+                && !layer.segments.is_empty()
+            {
+                pass.set_pipeline(&self.segments);
+                pass.set_vertex_buffer(0, buffer.slice(..));
+                pass.draw(0..6, layer.segments.clone());
+            }
+            if let Some(buffer) = self.shape_buffer.as_ref()
+                && !layer.shapes.is_empty()
+            {
+                pass.set_pipeline(&self.shapes);
+                pass.set_vertex_buffer(0, buffer.slice(..));
+                pass.draw(0..6, layer.shapes.clone());
+            }
+        }
+    }
+
+    /// Renders one offscreen frame and counts the pixels that are not the clear
+    /// colour.
+    #[must_use]
+    pub fn verify(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> (u32, u32) {
+        const SIZE: u32 = 512;
+        let total = SIZE * SIZE;
+
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("verify"),
+            size: wgpu::Extent3d {
+                width: SIZE,
+                height: SIZE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+
+        let bytes_per_row = SIZE * 4;
+        let readback = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("verify-readback"),
+            size: u64::from(bytes_per_row * SIZE),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+
+        let viewport = [SIZE as f32, SIZE as f32];
+        let camera = Camera::fit(self.bounds, viewport);
+        self.write_camera(queue, camera, viewport);
+
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("verify"),
+        });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("verify"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(CLEAR),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            let visible = vec![true; self.layers.len()];
+            self.draw(&mut pass, &visible);
+        }
+
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(bytes_per_row),
+                    rows_per_image: Some(SIZE),
+                },
+            },
+            wgpu::Extent3d {
+                width: SIZE,
+                height: SIZE,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit(Some(encoder.finish()));
+
+        let slice = readback.slice(..);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            let _ = sender.send(result);
+        });
+        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = receiver.recv();
+
+        let Ok(data) = slice.get_mapped_range() else {
+            return (0, total);
+        };
+        let mut lit = 0u32;
+        if data.len() >= 4 {
+            let background = [data[0], data[1], data[2]];
+            let (pixels, _) = data.as_chunks::<4>();
+            for pixel in pixels {
+                let differs = (0..3).any(|channel| {
+                    (i32::from(pixel[channel]) - i32::from(background[channel])).abs() > 6
+                });
+                if differs {
+                    lit += 1;
+                }
+            }
+        }
+        drop(data);
+        readback.unmap();
+
+        (lit, total)
+    }
+}
+
+/// The clear colour, shared by every pass so the offscreen check and the window
+/// agree on what "background" means.
+pub const CLEAR: wgpu::Color = wgpu::Color {
+    r: 0.05,
+    g: 0.06,
+    b: 0.08,
+    a: 1.0,
+};
+
+/// Builds the visibility vector for a default view: everything except
+/// documentation artwork.
+#[must_use]
+pub fn default_visibility(layers: &[LayerRange]) -> Vec<bool> {
+    layers
+        .iter()
+        .map(|layer| !matches!(layer.kind, LayerKind::Mechanical | LayerKind::Other))
+        .collect()
+}
+
+fn build_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    source: &str,
+    label: &str,
+    buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
+    blend: Option<wgpu::BlendState>,
+    format: wgpu::TextureFormat,
+) -> RenderPipeline {
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(label),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    });
+
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(label),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: Some("vs_main"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers,
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: Some("fs_main"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            ..Default::default()
+        },
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+fn upload(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    label: &str,
+    bytes: &[u8],
+) -> Option<wgpu::Buffer> {
+    if bytes.is_empty() {
+        return None;
+    }
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size: bytes.len() as u64,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    queue.write_buffer(&buffer, 0, bytes);
+    Some(buffer)
+}

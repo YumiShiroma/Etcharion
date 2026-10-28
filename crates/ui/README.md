@@ -1,18 +1,29 @@
 # etcharion-ui
 
-Интерфейс на egui: доки, диалоги, инструменты, лента команд.
+Интерфейс на egui: панель слоёв, строка состояния, меню и вьювер платы.
+
+Плата рисуется wgpu-колбэком в тот же render pass, что и интерфейс: между
+вьювером и панелями нет композитинга виджетов. Всё, что нужно оболочке от
+рендера, — `BoardGpu` в `callback_resources` и `Camera` на кадр.
 
 ## Разрешённые зависимости
 
-`etcharion-model`, `etcharion-geom`, `etcharion-columnar`, `etcharion-ops`, `etcharion-dfm`, `etcharion-netlist`, `etcharion-diff`, `etcharion-project`, `etcharion-render`, `etcharion-i18n`
+Внутренние: `model`, `geom`, `columnar`, `ops`, `dfm`, `netlist`, `diff`,
+`project`, `render`, `i18n`. Внешние: `eframe` (он же приносит `egui` и
+`egui-wgpu`), `wgpu` через ре-экспорт `egui_wgpu::wgpu`.
 
-Полная таблица рёбер — в `AGENTS.md` и `docs/architecture.md`. Проверяется
-`cargo xtask check-arch`.
+`wgpu` и `winit` напрямую подключать нельзя — это территория `render`.
 
 ## Инварианты
 
-Ни одной строки интерфейса в коде — только ключи локализации. UI-поток не блокируется.
+- Ни одной строки интерфейса в коде: только ключи Fluent.
+- Видимость слоя меняет только чекбокс в панели; рендер её не выдумывает.
+- Кадр не блокирует UI-поток: построение сцены происходит один раз при
+  открытии, дальше только запись uniform и draw.
+- Строка состояния показывает выбранный адаптер, а не догадку.
 
 ## Что тестируется
 
-`egui_kittest` на сценарии, скриншот-снапшоты.
+- `cargo xtask i18n-check` на пары ключей.
+- Ручная проверка: `cargo run --release -p etcharion-app -- view <board>
+  --gpu discrete --frames 300`, затем `bench` для чисел без композитора.

@@ -24,9 +24,14 @@ Measured on the development machine, 1280x720, 300 frames:
 
 A clear-only frame is presentation-bound, and the discrete path pays for a
 cross-GPU copy into the compositor. That number says nothing about geometry
-throughput; it says that the GPU choice has to be settled later with a real
-board on screen, not with this probe. Details in
-[benchmarks.md](benchmarks.md).
+throughput; with a real board on screen the discrete device is three times
+faster. Details in [benchmarks.md](benchmarks.md).
+
+`etcharion view` opens the egui shell, which draws the board through the same
+`BoardGpu` as `etcharion bench`. The shell is paced by the compositor to the
+refresh rate, so it can prove the frame budget is met but not how much headroom
+is left; `bench` renders offscreen and waits for the GPU to get the throughput
+number.
 
 ## GPU selection
 

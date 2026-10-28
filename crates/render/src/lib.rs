@@ -12,16 +12,18 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod adapter;
+mod bench;
+mod board_gpu;
 mod error;
 mod probe;
 mod scene;
-mod viewer;
 
 pub use adapter::{
     AdapterChoice, GpuPreference, adapter_pairs, describe, device_type_label, list_adapters,
     select_index,
 };
+pub use bench::{BenchOptions, BenchReport, run_bench};
+pub use board_gpu::{BoardGpu, CLEAR, Camera, default_visibility};
 pub use error::RenderError;
 pub use probe::{ProbeOptions, ProbeReport, run_probe};
 pub use scene::{LayerRange, RegionVertex, Scene, SegmentInstance, ShapeInstance, layer_colour};
-pub use viewer::{ViewerOptions, ViewerReport, run_viewer};

@@ -12,12 +12,11 @@
 
 use std::path::{Path, PathBuf};
 
+use etcharion_excellon::{is_excellon, parse as parse_drill};
 use etcharion_gerber::{is_gerber, parse};
 use etcharion_i18n::Localizer;
 use etcharion_model::Board;
-use etcharion_render::{
-    GpuPreference, ProbeOptions, ViewerOptions, list_adapters, run_probe, run_viewer,
-};
+use etcharion_render::{GpuPreference, ProbeOptions, list_adapters, run_probe};
 
 fn main() {
     let requested = std::env::var("ETCHARION_LANG").unwrap_or_else(|_| "en".to_owned());
@@ -33,6 +32,7 @@ fn main() {
     let code = match args.first().map(String::as_str) {
         Some("gpu-probe") => gpu_probe(&args[1..]),
         Some("view") => view(&args[1..]),
+        Some("bench") => bench(&args[1..]),
         Some("--help" | "-h") => {
             usage();
             0
@@ -67,6 +67,7 @@ fn usage() {
     println!("  (none)                print the build banner");
     println!("  gpu-probe [options]   enumerate adapters and present frames");
     println!("  view <path> [options] open a Gerber file or directory");
+    println!("  bench <path> [options] render offscreen and report throughput");
     println!();
     println!("gpu-probe options:");
     println!("  --gpu <preference>    discrete | integrated | software | index:N");
@@ -76,10 +77,15 @@ fn usage() {
     println!();
     println!("view options:");
     println!("  --gpu <preference>    discrete | integrated | software | index:N");
-    println!("  --frames <n>          exit after n frames and print the summary");
-    println!("  --vsync               enable vertical sync");
-    println!("  --size <w>x<h>        window size (default 1600x900)");
-    println!("  --show-documentation  draw mechanical and unclassified layers too");
+    println!("  --lang <code>         interface language (en, ru)");
+    println!("  --frames <n>          close after n frames and print a summary");
+    println!("  --no-vsync            disable vertical sync, for measurement");
+    println!();
+    println!("bench options:");
+    println!("  --gpu <preference>    discrete | integrated | software | index:N");
+    println!("  --frames <n>          measured frames (default 200)");
+    println!("  --size <w>x<h>        render target size (default 1920x1080)");
+    println!("  --all-layers          draw documentation layers as well");
 }
 
 fn gpu_probe(args: &[String]) -> i32 {
@@ -165,8 +171,8 @@ fn gpu_probe(args: &[String]) -> i32 {
     }
 }
 
-fn view(args: &[String]) -> i32 {
-    let mut options = ViewerOptions::default();
+fn bench(args: &[String]) -> i32 {
+    let mut options = etcharion_render::BenchOptions::default();
     let mut path: Option<PathBuf> = None;
     let mut index = 0;
 
@@ -178,7 +184,7 @@ fn view(args: &[String]) -> i32 {
                     return 2;
                 };
                 match value.parse::<GpuPreference>() {
-                    Ok(preference) => options.preference = preference,
+                    Ok(parsed) => options.preference = parsed,
                     Err(message) => {
                         eprintln!("{message}");
                         return 2;
@@ -187,35 +193,112 @@ fn view(args: &[String]) -> i32 {
                 index += 2;
             }
             "--frames" => {
-                let Some(frames) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                let Some(parsed) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
                     eprintln!("--frames expects a positive integer");
                     return 2;
                 };
-                options.frames = Some(frames);
+                options.frames = parsed;
                 index += 2;
             }
-            "--vsync" => {
-                options.vsync = true;
-                index += 1;
-            }
-            "--show-documentation" => {
-                options.hide_documentation = false;
-                index += 1;
-            }
             "--size" => {
-                let Some((width, height)) =
-                    args.get(index + 1).and_then(|value| value.split_once('x'))
+                let Some((w, h)) = args.get(index + 1).and_then(|value| value.split_once('x'))
                 else {
                     eprintln!("--size expects WxH");
                     return 2;
                 };
-                let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) else {
+                let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>()) else {
                     eprintln!("--size expects WxH");
                     return 2;
                 };
-                options.width = width;
-                options.height = height;
+                options.width = w;
+                options.height = h;
                 index += 2;
+            }
+            "--all-layers" => {
+                options.all_layers = true;
+                index += 1;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+
+    let Some(path) = path else {
+        eprintln!("bench needs a file or directory");
+        return 2;
+    };
+
+    let loaded = match load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    println!("{}", loaded.summary);
+
+    match etcharion_render::run_bench(&loaded.board, options) {
+        Ok(report) => {
+            println!();
+            println!("{}", report.summary());
+            0
+        }
+        Err(error) => {
+            eprintln!("bench: {error}");
+            1
+        }
+    }
+}
+
+fn view(args: &[String]) -> i32 {
+    let mut preference = GpuPreference::default();
+    let mut language = std::env::var("ETCHARION_LANG").unwrap_or_else(|_| "en".to_owned());
+    let mut exit_after = None;
+    let mut vsync = true;
+    let mut path: Option<PathBuf> = None;
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "--gpu" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--gpu needs a value");
+                    return 2;
+                };
+                match value.parse::<GpuPreference>() {
+                    Ok(parsed) => preference = parsed,
+                    Err(message) => {
+                        eprintln!("{message}");
+                        return 2;
+                    }
+                }
+                index += 2;
+            }
+            "--lang" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--lang needs a value");
+                    return 2;
+                };
+                language = value.clone();
+                index += 2;
+            }
+            "--frames" => {
+                let Some(frames) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--frames expects a positive integer");
+                    return 2;
+                };
+                exit_after = Some(frames);
+                index += 2;
+            }
+            "--no-vsync" => {
+                vsync = false;
+                index += 1;
             }
             other if other.starts_with("--") => {
                 eprintln!("unknown option `{other}`");
@@ -242,16 +325,20 @@ fn view(args: &[String]) -> i32 {
     };
 
     println!("{}", loaded.summary);
-    options.title = format!("Etcharion — {}", loaded.board_name);
 
-    match run_viewer(loaded.board, options) {
-        Ok(report) => {
-            println!();
-            println!("{}", report.summary());
-            0
-        }
-        Err(error) => {
-            eprintln!("view: {error}");
+    match etcharion_ui::run(
+        loaded.board,
+        etcharion_ui::ViewOptions {
+            preference,
+            title: format!("Etcharion — {}", loaded.board_name),
+            language,
+            vsync,
+            exit_after,
+        },
+    ) {
+        Ok(()) => 0,
+        Err(message) => {
+            eprintln!("view: {message}");
             1
         }
     }
@@ -273,7 +360,7 @@ fn load(path: &Path) -> Result<Loaded, String> {
             let file = entry.path();
             if file.is_file()
                 && let Some(name) = file.file_name().and_then(|name| name.to_str())
-                && is_gerber(name)
+                && (is_gerber(name) || is_excellon(name))
             {
                 files.push(file);
             }
@@ -298,6 +385,25 @@ fn load(path: &Path) -> Result<Loaded, String> {
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or("layer");
+
+        if is_excellon(name) {
+            match parse_drill(name, &bytes) {
+                Ok(parsed) => {
+                    println!(
+                        "  {:<48} {:>9} objects  {:>4} tools  {} hits, {} slots",
+                        parsed.layer.name,
+                        parsed.layer.len(),
+                        parsed.stats.tools,
+                        parsed.stats.hits,
+                        parsed.stats.slots,
+                    );
+                    board.push(parsed.layer);
+                }
+                Err(error) => eprintln!("  {}: {error}", file.display()),
+            }
+            continue;
+        }
+
         match parse(name, &bytes) {
             Ok(parsed) => {
                 unknown_macros += parsed.stats.unknown_macros;
