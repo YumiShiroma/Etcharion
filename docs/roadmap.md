@@ -52,7 +52,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.42 | **done** — pour boundary clearance, holes included; pour-to-pour remains |
 | 0.0.43 | **done for inspection** — `parse`, `native`, `schema` and export aliases |
 | 0.0.44 | **done** — `stencil`, `check-nets`, `subtract`, `intersect` and reference aliases |
-| 0.0.45 | next — 3D view in the shell and panel resizing |
+| 0.0.45 | **done** — orbitable 3D envelope in the shell and draggable panel widths |
+| 0.0.46 | next — pour-to-pour clearance and the last DFM rules |
 
 ## Stages
 

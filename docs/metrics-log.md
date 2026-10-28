@@ -638,6 +638,18 @@ OpenAir-Max and the synthetic simple fixture, release build.
 | Aliases | `union`, `extract-netlist`, `compare-netlist` |
 | Tests | 176 |
 
+## 0.0.45 — 3D view and panel resizing
+
+OpenAir-Max, release build.
+
+| Metric | Result |
+|---|---:|
+| 3D preview | bounds envelope, 8 vertices, 12 triangles |
+| Export mesh | hulled outline, 282 vertices, 560 triangles on OpenAir-Max |
+| Camera | drag orbits, scroll zooms (0.2–8×) |
+| Panel widths | left 220–520 px, right 240–560 px, persisted |
+| Tests | 176 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -681,3 +693,4 @@ OpenAir-Max and the synthetic simple fixture, release build.
 | 0.0.42 | 176 | 18 | 76 | 414 |
 | 0.0.43 | 176 | 18 | 76 | 414 |
 | 0.0.44 | 176 | 18 | 76 | 414 |
+| 0.0.45 | 176 | 18 | 76 | 414 |

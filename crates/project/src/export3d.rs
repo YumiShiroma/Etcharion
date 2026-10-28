@@ -44,12 +44,30 @@ fn mm(value: i64) -> f64 {
 /// Builds the board solid from the outline layer, or the bounding box.
 #[must_use]
 pub fn board_mesh(board: &Board) -> Mesh {
-    let ring = outline_ring(board).unwrap_or_else(|| bounds_ring(board));
+    let outline = outline_ring(board).unwrap_or_else(|| bounds_ring(board));
+    // The outline may be concave or carry cut-outs that this exporter does not
+    // triangulate yet. A convex hull keeps the solid watertight and readable;
+    // the OBJ/STL are a mechanical envelope, not the fabrication outline.
+    let ring = convex_hull(&outline);
     let thickness = match board.stackup.total_thickness().get() {
         0 => 1_600_000,
         value => value,
     };
     extrude(&ring, mm(thickness))
+}
+
+/// A clean envelope solid: the board bounds extruded to its thickness.
+///
+/// The interactive preview uses this instead of the outline mesh, because a
+/// dense Edge_Cuts ring triangulates into long slivers that read as a spiderweb
+/// at preview scale. The OBJ/STL still use the hulled outline.
+#[must_use]
+pub fn envelope_mesh(board: &Board) -> Mesh {
+    let thickness = match board.stackup.total_thickness().get() {
+        0 => 1_600_000,
+        value => value,
+    };
+    extrude(&bounds_ring(board), mm(thickness))
 }
 
 fn outline_ring(board: &Board) -> Option<Vec<Point>> {
@@ -102,6 +120,44 @@ fn area(ring: &[Point]) -> i128 {
             - i128::from(b.x.get()) * i128::from(a.y.get());
     }
     sum
+}
+
+fn convex_hull(points: &[Point]) -> Vec<Point> {
+    let mut sorted = points.to_vec();
+    sorted.sort_by_key(|point| (point.x.get(), point.y.get()));
+    sorted.dedup();
+    if sorted.len() < 3 {
+        return sorted;
+    }
+
+    let cross = |a: Point, b: Point, c: Point| -> i128 {
+        let abx = i128::from(b.x.get()) - i128::from(a.x.get());
+        let aby = i128::from(b.y.get()) - i128::from(a.y.get());
+        let acx = i128::from(c.x.get()) - i128::from(a.x.get());
+        let acy = i128::from(c.y.get()) - i128::from(a.y.get());
+        abx * acy - aby * acx
+    };
+
+    let mut lower: Vec<Point> = Vec::new();
+    for point in &sorted {
+        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], *point) <= 0
+        {
+            lower.pop();
+        }
+        lower.push(*point);
+    }
+    let mut upper: Vec<Point> = Vec::new();
+    for point in sorted.iter().rev() {
+        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], *point) <= 0
+        {
+            upper.pop();
+        }
+        upper.push(*point);
+    }
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
 }
 
 fn extrude(ring: &[Point], thickness: f64) -> Mesh {

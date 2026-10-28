@@ -232,6 +232,8 @@ tool-measure = Замер
 help-select = Инструмент выбора
 help-pan = Инструмент панорамы
 
+panel-3d-hint = Тяните для вращения · колесо для масштаба
+
 panel-layers = Слои
 
 about-title = О программе
