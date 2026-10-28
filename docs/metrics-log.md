@@ -451,6 +451,15 @@ OpenAir-Max ODB++ job, release build.
 | Component panel | lists 204 components by reference and value |
 | Tests | 144 |
 
+## 0.0.30 — IPC-2581 components
+
+| Metric | Result |
+|---|---:|
+| Read fields | `refDes`, `part`, `layerRef`, `Location`, `Xform`, `Pin` number/name/net/location |
+| Synthetic fixture | 1 component, 2 pins, both connected (GND, VCC), 90° rotation |
+| Side | resolved from the component's `layerRef` |
+| Tests | 145 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -479,3 +488,4 @@ OpenAir-Max ODB++ job, release build.
 | 0.0.27 | 142 | 18 | 76 | 372 |
 | 0.0.28 | 142 | 18 | 76 | 376 |
 | 0.0.29 | 144 | 18 | 76 | 394 |
+| 0.0.30 | 145 | 18 | 76 | 394 |

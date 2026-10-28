@@ -5,8 +5,8 @@
 //! dictionary, and `LayerFeature` blocks holding pads, lines, polylines and
 //! polygons.
 //!
-//! Nets and stackup are not stored: the canonical model has no field for them
-//! yet, so they are counted and reported rather than silently dropped.
+//! Placed components and their pins are read from `Step/Component`; logical
+//! nets are reported per pin, not as a separate netlist object.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -16,7 +16,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use etcharion_model::{
-    Aperture, ApertureShape, Board, Deg, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
+    Aperture, ApertureShape, Board, Component, ComponentPin, Deg, Layer, LayerKind, LayerSide, Nm,
+    ObjectKind, Point,
 };
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
@@ -40,6 +41,10 @@ pub struct IpcStats {
     pub stackup_entries: usize,
     /// Features this build does not model, such as arcs.
     pub skipped: usize,
+    /// Placed components.
+    pub components: usize,
+    /// Component pins.
+    pub component_pins: usize,
 }
 
 /// A loaded document.
@@ -115,6 +120,8 @@ pub fn parse(text: &str) -> Result<Parsed, IpcError> {
     let mut in_polygon = false;
     let mut line_start: Option<Point> = None;
     let mut line_end: Option<Point> = None;
+    let mut component: Option<Component> = None;
+    let mut pin: Option<ComponentPin> = None;
 
     let mut buffer = Vec::new();
     loop {
@@ -140,6 +147,43 @@ pub fn parse(text: &str) -> Result<Parsed, IpcError> {
                             .copied()
                             .unwrap_or((LayerKind::Other, LayerSide::None));
                         layer = Some(Layer::new(reference, kind, side));
+                    }
+                    "Component" => {
+                        let reference = attr(&start, "refDes").unwrap_or_default();
+                        let part = attr(&start, "part").unwrap_or_default();
+                        let footprint = attr(&start, "footprint")
+                            .or_else(|| attr(&start, "package"))
+                            .unwrap_or_else(|| part.clone());
+                        let side = attr(&start, "layerRef")
+                            .and_then(|reference| layers.get(&reference).map(|(_, side)| *side))
+                            .unwrap_or(LayerSide::Top);
+                        component = Some(Component::new(
+                            reference,
+                            part,
+                            footprint,
+                            side,
+                            Point::ORIGIN,
+                            Deg::ZERO,
+                        ));
+                    }
+                    "Pin" => {
+                        if component.is_some() {
+                            let number = attr(&start, "number")
+                                .or_else(|| attr(&start, "name"))
+                                .unwrap_or_default();
+                            let mut created = ComponentPin::new(number, Point::ORIGIN);
+                            created.net = attr(&start, "net");
+                            pin = Some(created);
+                        }
+                    }
+                    "Xform" => {
+                        if let Some(component) = component.as_mut() {
+                            component.rotation = Deg::new(
+                                attr(&start, "rotation")
+                                    .and_then(|value| value.parse().ok())
+                                    .unwrap_or(0.0),
+                            );
+                        }
                     }
                     "EntryStandard" => primitive_id = attr(&start, "id"),
                     "EntryLineDesc" => line_ref = attr(&start, "id"),
@@ -224,7 +268,20 @@ pub fn parse(text: &str) -> Result<Parsed, IpcError> {
                             line_widths.insert(id, length_attr(&empty, "lineWidth", scale));
                         }
                     }
-                    "Location" => pad_location = point_named(&empty, "x", "y", scale),
+                    "Location" => {
+                        let point = point_named(&empty, "x", "y", scale);
+                        if let Some(pin) = pin.as_mut() {
+                            if let Some(point) = point {
+                                pin.position = point;
+                            }
+                        } else if let Some(component) = component.as_mut() {
+                            if let Some(point) = point {
+                                component.position = point;
+                            }
+                        } else {
+                            pad_location = point;
+                        }
+                    }
                     "PolyBegin" => {
                         if let Some(point) = point_named(&empty, "x", "y", scale) {
                             if in_polygon {
@@ -248,6 +305,15 @@ pub fn parse(text: &str) -> Result<Parsed, IpcError> {
                             } else {
                                 polyline.push(point);
                             }
+                        }
+                    }
+                    "Xform" => {
+                        if let Some(component) = component.as_mut() {
+                            component.rotation = Deg::new(
+                                attr(&empty, "rotation")
+                                    .and_then(|value| value.parse().ok())
+                                    .unwrap_or(0.0),
+                            );
                         }
                     }
                     "StackupLayer" => stats.stackup_entries += 1,
@@ -333,6 +399,20 @@ pub fn parse(text: &str) -> Result<Parsed, IpcError> {
                             stats.traces += 1;
                         }
                     }
+                    "Pin" => {
+                        if let Some(component) = component.as_mut()
+                            && let Some(pin) = pin.take()
+                        {
+                            component.pins.push(pin);
+                            stats.component_pins += 1;
+                        }
+                    }
+                    "Component" => {
+                        if let Some(component) = component.take() {
+                            stats.components += 1;
+                            board.components.push(component);
+                        }
+                    }
                     "LayerFeature" => {
                         if let Some(layer) = layer.take()
                             && !layer.is_empty()
@@ -349,6 +429,10 @@ pub fn parse(text: &str) -> Result<Parsed, IpcError> {
         }
         buffer.clear();
     }
+
+    board
+        .components
+        .sort_by(|left, right| left.reference.cmp(&right.reference));
 
     Ok(Parsed { board, stats })
 }
@@ -750,5 +834,40 @@ mod tests {
         let parsed = parse("<Other><Thing/></Other>").unwrap();
         assert!(parsed.board.layers.is_empty());
         assert_eq!(parsed.stats.pads, 0);
+    }
+}
+
+#[cfg(test)]
+mod component_tests {
+    use super::*;
+
+    #[test]
+    fn a_component_carries_placement_pins_and_nets() {
+        let xml = r#"<?xml version="1.0"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content><CadData>
+    <Layer name="top_copper" layerFunction="CONDUCTOR" side="TOP"/>
+    <Step name="board">
+      <Component refDes="R1" part="10k" layerRef="top_copper">
+        <Location x="1.0" y="2.0"/>
+        <Xform rotation="90"/>
+        <Pin number="1" name="A" net="GND"><Location x="1.0" y="1.0"/></Pin>
+        <Pin number="2" name="B" net="VCC"><Location x="3.0" y="1.0"/></Pin>
+      </Component>
+    </Step>
+  </CadData></Content>
+</IPC-2581>"#;
+        let parsed = parse(xml).unwrap();
+        assert_eq!(parsed.board.components.len(), 1);
+        let component = &parsed.board.components[0];
+        assert_eq!(component.reference, "R1");
+        assert_eq!(component.value, "10k");
+        assert_eq!(component.side, LayerSide::Top);
+        assert_eq!(component.position.x.get(), 1_000_000);
+        assert_eq!(component.position.y.get(), 2_000_000);
+        assert_eq!(component.rotation.get(), 90.0);
+        assert_eq!(component.pins.len(), 2);
+        assert_eq!(component.pins[0].net.as_deref(), Some("GND"));
+        assert_eq!(component.pins[1].position.x.get(), 3_000_000);
     }
 }

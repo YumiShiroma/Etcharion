@@ -1999,14 +1999,16 @@ fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
             .unwrap_or("document")
             .to_owned(),
         summary: format!(
-            "\n{} layers, {} objects ({} pads, {} traces, {} regions, {} stackup entries, {} skipped)",
+            "\n{} layers, {} objects ({} pads, {} traces, {} regions, {} stackup entries, {} skipped)\n{} components, {} pins",
             parsed.stats.layers,
             parsed.board.object_count(),
             parsed.stats.pads,
             parsed.stats.traces,
             parsed.stats.regions,
             parsed.stats.stackup_entries,
-            parsed.stats.skipped
+            parsed.stats.skipped,
+            parsed.stats.components,
+            parsed.stats.component_pins
         ),
         board: parsed.board,
         sources: Vec::new(),

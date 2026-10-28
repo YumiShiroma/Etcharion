@@ -37,7 +37,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.27 | **done for geometry** — revision diff, text and JSON reporting, `etcharion diff`; nets and components remain |
 | 0.0.28 | **done** — DFM and netlist run on workers with progress; the board snapshot is still a clone |
 | 0.0.29 | **done for ODB++** — component model, ODB++ import with pins and nets, `parts`, Component mode; IPC-2581 and assembly checks remain |
-| 0.0.30 | next — IPC-2581 components and component round-trip |
+| 0.0.30 | **done for reading** — IPC-2581 components with pins and nets; component writing, BOM and assembly checks remain |
+| 0.0.31 | next — DFM depth: net-aware clearance and annular ring |
 
 ## Stages
 
