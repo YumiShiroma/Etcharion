@@ -68,3 +68,30 @@ fn panelising_does_not_invent_annular_findings() {
         "a 1x1 panel must analyse like the source board"
     );
 }
+
+/// Measures the snapshot cost the worker used to pay on the UI thread.
+///
+/// Run with `ETCHARION_FIXTURES=<dir with openair-max>` and `--ignored`.
+#[test]
+#[ignore = "manual measurement; needs ETCHARION_FIXTURES"]
+fn measure_board_clone() {
+    let Ok(root) = std::env::var("ETCHARION_FIXTURES") else {
+        return;
+    };
+    let path = std::path::Path::new(&root).join("openair-max");
+    let loaded = crate::cli::load(&path).unwrap();
+    let objects = loaded.board.object_count();
+    let start = std::time::Instant::now();
+    for _ in 0..10 {
+        let copy = loaded.board.clone();
+        std::hint::black_box(&copy);
+    }
+    let clone_ms = start.elapsed().as_secs_f64() * 100.0;
+    let shared = std::sync::Arc::new(loaded.board);
+    let start = std::time::Instant::now();
+    for _ in 0..100_000 {
+        std::hint::black_box(std::sync::Arc::clone(&shared));
+    }
+    let arc_ns = start.elapsed().as_secs_f64() * 1e9 / 100_000.0;
+    println!("clone: {objects} objects, {clone_ms:.2} ms each; arc: {arc_ns:.1} ns");
+}

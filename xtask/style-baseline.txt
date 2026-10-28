@@ -24,7 +24,7 @@ crates/render/src/board_gpu.rs	fn	new	183
 crates/ui/src/canvas.rs	fn	paint_3d	130
 crates/ui/src/lib.rs	fn	new	169
 crates/ui/src/lib.rs	fn	ui	400
-crates/ui/src/lib.rs	file	crates/ui/src/lib.rs	1888
+crates/ui/src/lib.rs	file	crates/ui/src/lib.rs	1796
 crates/ui/src/panels.rs	fn	inspector_panel	489
 crates/ui/src/panels.rs	fn	status_panel	229
 crates/ui/src/panels.rs	fn	table_panel	246

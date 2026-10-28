@@ -168,3 +168,37 @@ mod tests {
         ));
     }
 }
+
+#[cfg(test)]
+mod bench {
+    use super::*;
+    use std::time::Instant;
+
+    #[test]
+    #[ignore = "manual measurement"]
+    fn measure_tr_throughput() {
+        let localizer = Localizer::new("en").unwrap();
+        let keys = [
+            "app-title",
+            "status-ready",
+            "menu-view",
+            "action-fit",
+            "panel-layers",
+            "help-shortcuts",
+        ];
+        let start = Instant::now();
+        let mut total = 0usize;
+        for _ in 0..20_000 {
+            for key in keys {
+                total += localizer.tr(key).len();
+            }
+        }
+        let elapsed = start.elapsed();
+        println!(
+            "tr: {} calls in {:.1} ms ({:.2} us each), {total} bytes",
+            20_000 * keys.len(),
+            elapsed.as_secs_f64() * 1_000.0,
+            elapsed.as_secs_f64() * 1_000_000.0 / (20_000.0 * keys.len() as f64)
+        );
+    }
+}

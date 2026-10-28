@@ -518,7 +518,8 @@ impl Shell {
                         diameter_nm: 600_000,
                     },
                 ];
-                let id = etcharion_ops::add_footprint(&mut self.board.library, "0603", &pads);
+                let library = &mut self.board.library;
+                let id = etcharion_ops::add_footprint(library, "0603", &pads);
                 self.library_selection = Some(id);
                 self.component_selection = None;
             }
@@ -586,7 +587,7 @@ impl Shell {
     pub(crate) fn build_panel(&mut self) {
         match etcharion_ops::panelize(&self.board, &self.panel_spec) {
             Ok((board, summary)) => {
-                self.board = board;
+                self.board = crate::shared::SharedBoard::new(board);
                 self.panel_summary = Some(summary);
                 self.selection = None;
                 self.component_selection = None;

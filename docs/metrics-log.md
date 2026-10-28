@@ -961,6 +961,25 @@ polyline and read back as one trace per segment. The second pass is a fixed
 point, so there is no duplication or leak. Writing true arcs needs the centre,
 radius and direction in the model and an ADR; a test now pins both behaviours.
 
+## 0.0.69 — Worker snapshot
+
+| Metric | Before | After |
+|---|---:|---:|
+| Snapshot for a job, 35 144 objects | 8.71 ms | 47 ns |
+| Extrapolated at 1 M objects | ~250 ms | 47 ns |
+| `tr()` per call | 0.49–0.69 µs | unchanged |
+| `tr()` per frame (226 calls) | 0.11–0.16 ms | unchanged |
+| Frame, OpenAir-Max | 16.709 ms | 16.637 ms |
+
+`Shell.board` is a `SharedBoard` over an `Arc<Board>`: `DerefMut` calls
+`Arc::make_mut`, so call sites still read `&mut self.board`, a job takes a
+pointer, and the first edit after a job start copies once while analysis never
+does. The palette moved to `ui/src/palette.rs` in the same change, which took
+`lib.rs` from 1 888 to 1 796 lines. The translation cache was tried and removed: the hash lookup plus
+the `String` clone cost more than Fluent formatting for messages this short.
+Both numbers come from `measure_board_clone` in `app/src/cli/tests.rs` and
+`measure_tr_throughput` in `i18n`, both `#[ignore]` and run by hand.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1028,3 +1047,4 @@ radius and direction in the model and an ADR; a test now pins both behaviours.
 | 0.0.66 | 217 | 16 | 39 | 448 |
 | 0.0.67 | 223 | 16 | 39 | 448 |
 | 0.0.68 | 224 | 16 | 39 | 448 |
+| 0.0.69 | 226 | 16 | 39 | 448 |

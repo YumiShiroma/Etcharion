@@ -113,7 +113,7 @@ impl Shell {
         if ui.button(self.localizer.tr("action-build-panel")).clicked() {
             match etcharion_ops::panelize(&self.board, &self.panel_spec) {
                 Ok((board, summary)) => {
-                    self.board = board;
+                    self.board = crate::shared::SharedBoard::new(board);
                     self.panel_summary = Some(summary);
                     self.selection = None;
                     self.rebuild();

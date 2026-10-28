@@ -21,8 +21,10 @@ mod canvas;
 mod chrome;
 mod input;
 mod layout;
+mod palette;
 mod panels;
 mod recipe;
+mod shared;
 mod shortcuts;
 mod widgets;
 mod windows;
@@ -641,7 +643,7 @@ struct Shell {
     lit_pixels: (u32, u32),
     bounds: [f32; 4],
     viewport: [f32; 2],
-    board: Board,
+    board: shared::SharedBoard,
     index: PickIndex,
     render_state: egui_wgpu::RenderState,
     selection: Option<Hit>,
@@ -811,7 +813,7 @@ impl Shell {
             lit_pixels,
             bounds,
             viewport: [1600.0, 900.0],
-            board,
+            board: shared::SharedBoard::new(board),
             index,
             render_state,
             selection: None,
@@ -1060,7 +1062,7 @@ impl Shell {
         if self.job_rx.is_some() {
             return;
         }
-        let board = self.board.clone();
+        let board = self.board.snapshot();
         let profile = self.profile.clone();
         let (tx, rx) = crossbeam_channel::bounded(1);
         let spawned = std::thread::Builder::new()
@@ -1135,100 +1137,6 @@ impl Shell {
         self.job_rx = None;
         self.job = None;
         self.job_started = None;
-    }
-
-    /// Every command the palette can run, with its shortcut.
-    fn palette_entries(&self) -> Vec<(String, &'static str, PaletteAction)> {
-        let mut entries = Mode::ALL
-            .iter()
-            .map(|mode| {
-                (
-                    self.localizer.tr(mode.key()),
-                    "",
-                    PaletteAction::Mode(*mode),
-                )
-            })
-            .collect::<Vec<_>>();
-        entries.extend([
-            (self.localizer.tr("action-fit"), "F", PaletteAction::Fit),
-            (
-                self.localizer.tr("action-fit-window"),
-                "Shift+F",
-                PaletteAction::FitWindow,
-            ),
-            (self.localizer.tr("action-pour"), "", PaletteAction::Pour),
-            (self.localizer.tr("action-dfm"), "", PaletteAction::Dfm),
-            (
-                self.localizer.tr("action-stackup"),
-                "",
-                PaletteAction::Stackup,
-            ),
-            (
-                self.localizer.tr("action-tables"),
-                "",
-                PaletteAction::Tables,
-            ),
-            (
-                self.localizer.tr("action-save"),
-                "Ctrl+S",
-                PaletteAction::Save,
-            ),
-            (
-                self.localizer.tr("action-labels"),
-                "L",
-                PaletteAction::Labels,
-            ),
-            (
-                self.localizer.tr("panel-measure"),
-                "M",
-                PaletteAction::Measure,
-            ),
-            (self.localizer.tr("action-theme"), "", PaletteAction::Theme),
-            (self.localizer.tr("action-help"), "F1", PaletteAction::Help),
-            (
-                self.localizer.tr("action-collapse-left"),
-                "[",
-                PaletteAction::Left,
-            ),
-            (
-                self.localizer.tr("action-collapse-right"),
-                "]",
-                PaletteAction::Right,
-            ),
-            (
-                self.localizer.tr("action-workspaces"),
-                "",
-                PaletteAction::Workspaces,
-            ),
-        ]);
-        entries
-    }
-
-    /// Runs one palette command.
-    fn run_palette_action(&mut self, action: PaletteAction) {
-        match action {
-            PaletteAction::Mode(mode) => self.mode = mode,
-            PaletteAction::Fit => self.fit(),
-            PaletteAction::FitWindow => self.fit_window(),
-            PaletteAction::Pour => self.pour(),
-            PaletteAction::Dfm => self.run_dfm(),
-            PaletteAction::Stackup => self.show_stackup = true,
-            PaletteAction::Tables => self.show_tables = true,
-            PaletteAction::Save => self.save_project(),
-            PaletteAction::Labels => self.show_labels = !self.show_labels,
-            PaletteAction::Measure => {
-                self.tool_mode = if self.tool_mode == ToolMode::Measure {
-                    ToolMode::Select
-                } else {
-                    ToolMode::Measure
-                };
-            }
-            PaletteAction::Theme => self.theme = self.theme.next(),
-            PaletteAction::Help => self.show_help = true,
-            PaletteAction::Left => self.layout.left.collapsed = !self.layout.left.collapsed,
-            PaletteAction::Right => self.layout.right.collapsed = !self.layout.right.collapsed,
-            PaletteAction::Workspaces => self.show_workspaces = true,
-        }
     }
 
     fn save_project(&mut self) {

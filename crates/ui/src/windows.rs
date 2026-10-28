@@ -519,6 +519,13 @@ impl Shell {
     /// The preview is a diagram, not a render: the board outline is projected
     /// once and each row is a parallelogram at its own height. Editing sits
     /// above it, so a thickness change is visible in the same window.
+    /// Rebuilds the stackup from the copper layers.
+    fn stackup_rebuild(&mut self, ui: &mut egui::Ui) {
+        if ui.button(self.localizer.tr("action-rebuild")).clicked() {
+            self.board.stackup = etcharion_model::Stackup::auto_build(&self.board);
+        }
+    }
+
     pub(crate) fn stackup_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_stackup;
         egui::Window::new(self.localizer.tr("action-stackup"))
@@ -534,9 +541,7 @@ impl Shell {
                         self.localizer.tr("stackup-copper")
                     ));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(self.localizer.tr("action-rebuild")).clicked() {
-                            self.board.stackup = etcharion_model::Stackup::auto_build(&self.board);
-                        }
+                        self.stackup_rebuild(ui);
                     });
                 });
                 ui.separator();
@@ -590,8 +595,10 @@ impl Shell {
                                     if copper_row {
                                         let selected = row
                                             .layer_index
-                                            .and_then(|layer| self.board.layers.get(layer))
-                                            .map_or("—".to_owned(), |layer| layer.name.clone());
+                                            .and_then(|layer| {
+                                                copper.iter().find(|(i, _)| *i == layer)
+                                            })
+                                            .map_or("—".to_owned(), |(_, name)| name.clone());
                                         egui::ComboBox::from_id_salt(("stackup-layer", index))
                                             .selected_text(egui::RichText::new(selected).size(10.5))
                                             .width(118.0)

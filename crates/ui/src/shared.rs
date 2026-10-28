@@ -1,0 +1,73 @@
+//! A board shared with a worker thread.
+//!
+//! Jobs need an owned `Board` for `'static`, but cloning 35 144 objects on the
+//! UI thread costs 8.7 ms, and a million-object board would cost about a
+//! quarter of a second. The shell holds an `Arc` instead and hands the worker a
+//! pointer.
+//!
+//! Editing stays ergonomic: `DerefMut` calls `Arc::make_mut`, so `&mut board`
+//! copies only when a worker still holds the old snapshot. That is the price of
+//! the first edit after a job starts, not of analysing.
+
+use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
+
+use etcharion_model::Board;
+
+/// A board behind an `Arc`, copy-on-write on mutation.
+pub(crate) struct SharedBoard(Arc<Board>);
+
+impl SharedBoard {
+    /// Wraps a board that no worker has seen yet.
+    pub(crate) fn new(board: Board) -> Self {
+        Self(Arc::new(board))
+    }
+
+    /// A snapshot to send to a worker.
+    pub(crate) fn snapshot(&self) -> Arc<Board> {
+        Arc::clone(&self.0)
+    }
+}
+
+impl Deref for SharedBoard {
+    type Target = Board;
+
+    fn deref(&self) -> &Board {
+        &self.0
+    }
+}
+
+impl DerefMut for SharedBoard {
+    fn deref_mut(&mut self) -> &mut Board {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{Layer, LayerKind, LayerSide};
+
+    fn board() -> Board {
+        let mut board = Board::new();
+        board.push(Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top));
+        board
+    }
+
+    #[test]
+    fn mutating_a_shared_board_does_not_disturb_the_snapshot() {
+        let mut shared = SharedBoard::new(board());
+        let snapshot = shared.snapshot();
+        shared.push(Layer::new("B.Cu", LayerKind::Copper, LayerSide::Bottom));
+        assert_eq!(shared.layers.len(), 2, "the editor sees the new layer");
+        assert_eq!(snapshot.layers.len(), 1, "the worker keeps the old board");
+    }
+
+    #[test]
+    fn a_snapshot_without_mutation_is_one_allocation() {
+        let shared = SharedBoard::new(board());
+        let first = shared.snapshot();
+        let second = shared.snapshot();
+        assert!(Arc::ptr_eq(&first, &second));
+    }
+}
