@@ -217,6 +217,32 @@ Jetson AGX Thor, auto-built stackup.
 | Total thickness | 1.565 mm |
 | Validation issues | 0 |
 
+## 0.0.10 — connectivity extraction
+
+`etcharion netlist`, release build.
+
+| Fixture | Nets | Objects connected | Wall time |
+|---|---:|---:|---:|
+| Arduino Mega | 86 | 172 | 6 ms (debug) |
+| Flagman Universal | 64 | 778 | **4 ms** |
+| sample-HFv3 | 180 | 4,771 | **6,607 ms** |
+| Jetson AGX Thor | — | — | did not finish in 600 s |
+
+Two runs of sample tell the story:
+
+| Change | Nets | Objects | Time (debug) |
+|---|---:|---:|---:|
+| pairwise sweep only | 273 | 1,993 | 141,651 ms |
+| + drill index | 273 | 1,993 | 137,532 ms |
+| + midpoint containment | 180 | 4,771 | 39,657 ms |
+
+The midpoint check made it both faster and more correct: a trace lying wholly
+inside a pour has no boundary contact, so the sweep alone missed the connection.
+
+The Jetson board is the open problem: 12,657 rings with large pours. The exact
+pairwise distance does not scale to pours with thousands of vertices; a segment
+index per layer is the fix.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -229,3 +255,4 @@ Jetson AGX Thor, auto-built stackup.
 | 0.0.7 | 98 | 18 | 74 | 36 |
 | 0.0.8 | 103 | 18 | 74 | 36 |
 | 0.0.9 | 108 | 18 | 74 | 37 |
+| 0.0.10 | 111 | 18 | 75 | 37 |

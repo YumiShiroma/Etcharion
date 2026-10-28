@@ -1132,6 +1132,7 @@ dependencies = [
  "etcharion-i18n",
  "etcharion-ipc2581",
  "etcharion-model",
+ "etcharion-netlist",
  "etcharion-odbpp",
  "etcharion-ops",
  "etcharion-project",
@@ -1248,6 +1249,7 @@ dependencies = [
  "etcharion-geom",
  "etcharion-model",
  "etcharion-ops",
+ "rstar",
 ]
 
 [[package]]

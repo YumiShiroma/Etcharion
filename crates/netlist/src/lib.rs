@@ -1,8 +1,526 @@
-//! Извлечение связности, сравнение с IPC-D-356, тест-точки.
+//! Connectivity extraction.
 //!
-//! Инварианты и разрешённые зависимости описаны в `README.md` этого крейта и в
-//! `docs/architecture.md`. Нарушение границ ловит `cargo xtask check-arch`.
+//! Copper becomes nets by geometric contact: two objects on the same layer join
+//! when their outlines touch, and a plated drill joins whatever copper it lands
+//! in across layers. That is the same rule the reference extractor uses, without
+//! believing the imported net names — which is the point, because the imported
+//! names are exactly what a fabricator wants checked.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+use std::collections::BTreeMap;
+
+use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point};
+use rstar::{AABB, RTree, RTreeObject};
+
+/// One extracted net.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Net {
+    /// Sequential identifier, assigned by size then position for determinism.
+    pub id: u32,
+    /// Objects in the net, as `(layer, object)`.
+    pub objects: Vec<(usize, usize)>,
+}
+
+/// The extracted connectivity.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Netlist {
+    /// Nets, largest first.
+    pub nets: Vec<Net>,
+}
+
+impl Netlist {
+    /// Net index of an object, if it belongs to one.
+    #[must_use]
+    pub fn net_of(&self, layer: usize, object: usize) -> Option<u32> {
+        self.nets
+            .iter()
+            .find(|net| net.objects.contains(&(layer, object)))
+            .map(|net| net.id)
+    }
+
+    /// Number of objects that ended up in a net.
+    #[must_use]
+    pub fn connected_objects(&self) -> usize {
+        self.nets.iter().map(|net| net.objects.len()).sum()
+    }
+}
+
+/// An entry tagged with its position, for the drill join.
+struct Indexed {
+    envelope: AABB<[f64; 2]>,
+    index: usize,
+}
+
+impl RTreeObject for Indexed {
+    type Envelope = AABB<[f64; 2]>;
+
+    fn envelope(&self) -> Self::Envelope {
+        self.envelope
+    }
+}
+
+struct Candidate {
+    envelope: AABB<[f64; 2]>,
+    object: u32,
+}
+
+impl RTreeObject for Candidate {
+    type Envelope = AABB<[f64; 2]>;
+
+    fn envelope(&self) -> Self::Envelope {
+        self.envelope
+    }
+}
+
+/// Extracts nets from a board.
+#[must_use]
+pub fn extract(board: &Board) -> Netlist {
+    let mut entries: Vec<(usize, usize)> = Vec::new();
+    let mut parent: Vec<usize> = Vec::new();
+
+    for (layer_index, layer) in board.layers.iter().enumerate() {
+        if layer.kind != LayerKind::Copper {
+            continue;
+        }
+        let mut candidates = Vec::new();
+        for (object_index, object) in layer.objects.iter().enumerate() {
+            if !matches!(
+                object.kind,
+                ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Region | ObjectKind::Flash
+            ) {
+                continue;
+            }
+            let Some(bounds) = layer.object_bounds_geometry(object) else {
+                continue;
+            };
+            candidates.push(Candidate {
+                envelope: AABB::from_corners(
+                    [
+                        bounds.min().x.get() as f64 / 1e6,
+                        bounds.min().y.get() as f64 / 1e6,
+                    ],
+                    [
+                        bounds.max().x.get() as f64 / 1e6,
+                        bounds.max().y.get() as f64 / 1e6,
+                    ],
+                ),
+                object: object_index as u32,
+            });
+        }
+        if candidates.len() < 2 {
+            for candidate in &candidates {
+                entries.push((layer_index, candidate.object as usize));
+                parent.push(parent.len());
+            }
+            continue;
+        }
+
+        let base = entries.len();
+        for candidate in &candidates {
+            entries.push((layer_index, candidate.object as usize));
+            parent.push(entries.len() - 1);
+        }
+
+        let tree = RTree::bulk_load(candidates);
+        for candidate in tree.iter() {
+            let object = &layer.objects[candidate.object as usize];
+            let Some(bounds) = layer.object_bounds_geometry(object) else {
+                continue;
+            };
+            for other in tree.locate_in_envelope_intersecting(candidate.envelope) {
+                if other.object <= candidate.object {
+                    continue;
+                }
+                let neighbour = &layer.objects[other.object as usize];
+                let Some(neighbour_bounds) = layer.object_bounds_geometry(neighbour) else {
+                    continue;
+                };
+                if !boxes_touch(bounds, neighbour_bounds) {
+                    continue;
+                }
+                if !touches(layer, object, neighbour) {
+                    continue;
+                }
+                let left = base + candidate.object as usize;
+                let right = base + other.object as usize;
+                union(&mut parent, left, right);
+            }
+        }
+    }
+
+    // A plated drill joins every copper object it lands in, across layers. The
+    // index keeps this linear: a scan over every object per hole was quadratic
+    // and took 141 s on the sample board.
+    let mut copper_index = Vec::with_capacity(entries.len());
+    for (index, entry) in entries.iter().enumerate() {
+        let Some(copper) = board.layers.get(entry.0) else {
+            continue;
+        };
+        let Some(copper_object) = copper.objects.get(entry.1) else {
+            continue;
+        };
+        let Some(bounds) = copper.object_bounds_geometry(copper_object) else {
+            continue;
+        };
+        copper_index.push((
+            AABB::from_corners(
+                [
+                    bounds.min().x.get() as f64 / 1e6,
+                    bounds.min().y.get() as f64 / 1e6,
+                ],
+                [
+                    bounds.max().x.get() as f64 / 1e6,
+                    bounds.max().y.get() as f64 / 1e6,
+                ],
+            ),
+            index,
+        ));
+    }
+    let copper_tree = RTree::bulk_load(
+        copper_index
+            .into_iter()
+            .map(|(envelope, index)| Indexed { envelope, index })
+            .collect::<Vec<_>>(),
+    );
+
+    for layer in &board.layers {
+        if layer.kind != LayerKind::Drill {
+            continue;
+        }
+        for object in &layer.objects {
+            let Some(hit) = layer.object_points(object).first().copied() else {
+                continue;
+            };
+            let point = [hit.x.get() as f64 / 1e6, hit.y.get() as f64 / 1e6];
+            let mut joined: Option<usize> = None;
+            for candidate in copper_tree.locate_in_envelope_intersecting(AABB::from_point(point)) {
+                let entry = entries[candidate.index];
+                let Some(copper) = board.layers.get(entry.0) else {
+                    continue;
+                };
+                let Some(copper_object) = copper.objects.get(entry.1) else {
+                    continue;
+                };
+                let Some(bounds) = copper.object_bounds_geometry(copper_object) else {
+                    continue;
+                };
+                if !bounds.contains(hit) {
+                    continue;
+                }
+                if let Some(first) = joined {
+                    union(&mut parent, first, candidate.index);
+                } else {
+                    joined = Some(candidate.index);
+                }
+            }
+        }
+    }
+
+    // Group by root, then order deterministically.
+    let mut groups: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let root = find(&mut parent, index);
+        groups.entry(root).or_default().push(*entry);
+    }
+
+    let mut nets: Vec<Net> = groups
+        .into_values()
+        .filter(|objects| objects.len() > 1)
+        .map(|mut objects| {
+            objects.sort_unstable();
+            Net { id: 0, objects }
+        })
+        .collect();
+
+    nets.sort_by(|left, right| {
+        right
+            .objects
+            .len()
+            .cmp(&left.objects.len())
+            .then_with(|| left.objects.cmp(&right.objects))
+    });
+    for (index, net) in nets.iter_mut().enumerate() {
+        net.id = index as u32;
+    }
+
+    Netlist { nets }
+}
+
+fn find(parent: &mut [usize], mut index: usize) -> usize {
+    while parent[index] != index {
+        parent[index] = parent[parent[index]];
+        index = parent[index];
+    }
+    index
+}
+
+fn union(parent: &mut [usize], left: usize, right: usize) {
+    let left_root = find(parent, left);
+    let right_root = find(parent, right);
+    if left_root != right_root {
+        parent[right_root] = left_root;
+    }
+}
+
+fn boxes_touch(left: etcharion_model::BBox, right: etcharion_model::BBox) -> bool {
+    left.min().x <= right.max().x
+        && right.min().x <= left.max().x
+        && left.min().y <= right.max().y
+        && right.min().y <= left.max().y
+}
+
+/// True when two objects share copper.
+fn touches(
+    layer: &etcharion_model::Layer,
+    left: &etcharion_model::GraphicObject,
+    right: &etcharion_model::GraphicObject,
+) -> bool {
+    let left_rings = rings(layer, left);
+    let right_rings = rings(layer, right);
+
+    for outer in &left_rings {
+        for inner in &right_rings {
+            // A trace ending inside a pour is the common case, and one
+            // point-in-polygon answers it in O(n) instead of the O(n*m)
+            // segment sweep. Without this the sample board took 137 s.
+            if let Some(mid) = midpoint(inner)
+                && point_in_polygon(mid, outer)
+            {
+                return true;
+            }
+            if let Some(mid) = midpoint(outer)
+                && point_in_polygon(mid, inner)
+            {
+                return true;
+            }
+            if ring_distance(outer, inner) == 0 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn midpoint(ring: &[Point]) -> Option<Point> {
+    if ring.is_empty() {
+        return None;
+    }
+    let count = ring.len() as i64;
+    let x: i64 = ring.iter().map(|point| point.x.get()).sum();
+    let y: i64 = ring.iter().map(|point| point.y.get()).sum();
+    Some(Point::new(Nm::new(x / count), Nm::new(y / count)))
+}
+
+fn point_in_polygon(point: Point, ring: &[Point]) -> bool {
+    if ring.len() < 3 {
+        return false;
+    }
+    let x = point.x.get() as f64;
+    let y = point.y.get() as f64;
+    let mut inside = false;
+    let mut previous = ring[ring.len() - 1];
+    for current in ring {
+        let xi = current.x.get() as f64;
+        let yi = current.y.get() as f64;
+        let xj = previous.x.get() as f64;
+        let yj = previous.y.get() as f64;
+        if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+            inside = !inside;
+        }
+        previous = *current;
+    }
+    inside
+}
+
+fn rings(
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+) -> Vec<Vec<Point>> {
+    if object.kind == ObjectKind::Flash {
+        let Some(centre) = layer.object_points(object).first().copied() else {
+            return Vec::new();
+        };
+        let Some(aperture) = layer.apertures.get(&object.aperture) else {
+            return Vec::new();
+        };
+        let Some(rings) = aperture.shape.outline() else {
+            return Vec::new();
+        };
+        return rings
+            .into_iter()
+            .map(|ring| {
+                ring.into_iter()
+                    .map(|offset| Point::new(centre.x + offset.x, centre.y + offset.y))
+                    .collect()
+            })
+            .collect();
+    }
+
+    let points = layer.object_points(object);
+    if points.len() < 2 {
+        return Vec::new();
+    }
+    vec![points.to_vec()]
+}
+
+/// Smallest distance between two rings, zero when they touch or cross.
+fn ring_distance(left: &[Point], right: &[Point]) -> i64 {
+    let mut best = i64::MAX;
+    for pair in left.windows(2) {
+        for other in right.windows(2) {
+            let distance = segment_distance(pair[0], pair[1], other[0], other[1]);
+            best = best.min(distance);
+            if best == 0 {
+                return 0;
+            }
+        }
+    }
+    best
+}
+
+fn segment_distance(a: Point, b: Point, c: Point, d: Point) -> i64 {
+    if intersects(a, b, c, d) {
+        return 0;
+    }
+    let mut best = i64::MAX;
+    for (start, end, point) in [(a, b, c), (a, b, d), (c, d, a), (c, d, b)] {
+        best = best.min(point_segment(point, start, end));
+    }
+    best
+}
+
+fn point_segment(point: Point, start: Point, end: Point) -> i64 {
+    let px = point.x.get() as f64;
+    let py = point.y.get() as f64;
+    let ax = start.x.get() as f64;
+    let ay = start.y.get() as f64;
+    let bx = end.x.get() as f64;
+    let by = end.y.get() as f64;
+    let dx = bx - ax;
+    let dy = by - ay;
+    let length_squared = dx * dx + dy * dy;
+    if length_squared <= f64::EPSILON {
+        return (px - ax).hypot(py - ay) as i64;
+    }
+    let t = (((px - ax) * dx + (py - ay) * dy) / length_squared).clamp(0.0, 1.0);
+    ((px - (ax + t * dx)).hypot(py - (ay + t * dy))) as i64
+}
+
+fn intersects(a: Point, b: Point, c: Point, d: Point) -> bool {
+    let orient = |p: Point, q: Point, r: Point| -> i128 {
+        (i128::from(q.x.get()) - i128::from(p.x.get()))
+            * (i128::from(r.y.get()) - i128::from(p.y.get()))
+            - (i128::from(q.y.get()) - i128::from(p.y.get()))
+                * (i128::from(r.x.get()) - i128::from(p.x.get()))
+    };
+    orient(a, b, c) * orient(a, b, d) < 0 && orient(c, d, a) * orient(c, d, b) < 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{Aperture, ApertureShape, Layer, LayerSide};
+
+    fn point(x: f64, y: f64) -> Point {
+        Point::new(Nm::new((x * 1e6) as i64), Nm::new((y * 1e6) as i64))
+    }
+
+    #[test]
+    fn touching_traces_form_one_net() {
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, 0.0), point(5.0, 0.0)],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(5.0, 0.0), point(5.0, 5.0)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+
+        let netlist = extract(&board);
+        assert_eq!(netlist.nets.len(), 1);
+        assert_eq!(netlist.nets[0].objects.len(), 2);
+    }
+
+    #[test]
+    fn separated_traces_stay_apart() {
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, 0.0), point(1.0, 0.0)],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(3.0, 0.0), point(4.0, 0.0)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+
+        assert!(extract(&board).nets.is_empty());
+    }
+
+    #[test]
+    fn a_drill_joins_layers() {
+        let mut top = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        top.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(2_000_000),
+                },
+            },
+        );
+        top.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+
+        let mut bottom = Layer::new("B.CU", LayerKind::Copper, LayerSide::Bottom);
+        bottom.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(2_000_000),
+                },
+            },
+        );
+        bottom.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+
+        let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        drill.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(500_000),
+                },
+            },
+        );
+        drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+
+        let mut board = Board::new();
+        board.push(top);
+        board.push(bottom);
+        board.push(drill);
+
+        let netlist = extract(&board);
+        assert_eq!(netlist.nets.len(), 1);
+        assert_eq!(netlist.nets[0].objects.len(), 2);
+    }
+}

@@ -43,6 +43,7 @@ fn main() {
         Some("dfm") => dfm(&args[1..]),
         Some("panel") => panel(&args[1..]),
         Some("stackup") => stackup(&args[1..]),
+        Some("netlist") => netlist(&args[1..]),
         Some("--help" | "-h") => {
             usage();
             0
@@ -87,6 +88,7 @@ fn usage() {
     println!("  dfm <path> [options]             run design-for-manufacturing checks");
     println!("  panel <path> [options]           array a board into a panel and write it");
     println!("  stackup <path>                   build and validate the physical stackup");
+    println!("  netlist <path>                   extract connectivity from copper geometry");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
     println!();
@@ -219,6 +221,40 @@ fn gpu_probe(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+fn netlist(args: &[String]) -> i32 {
+    let Some(path) = args.first() else {
+        eprintln!("netlist needs a file or directory");
+        return 2;
+    };
+
+    let loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let started = std::time::Instant::now();
+    let netlist = etcharion_netlist::extract(&loaded.board);
+    let elapsed = started.elapsed();
+
+    println!(
+        "nets: {} ({} objects connected) in {:.0} ms",
+        netlist.nets.len(),
+        netlist.connected_objects(),
+        elapsed.as_secs_f64() * 1_000.0
+    );
+    for net in netlist.nets.iter().take(10) {
+        println!("  net {}: {} objects", net.id, net.objects.len());
+    }
+    if netlist.nets.len() > 10 {
+        println!("  ... and {} more", netlist.nets.len() - 10);
+    }
+
+    0
 }
 
 fn stackup(args: &[String]) -> i32 {
