@@ -735,6 +735,18 @@ OpenAir-Max, release build.
 | Panels | scroll areas get `max_width` and layer names truncate; width cannot be pushed by content |
 | Tests | 185 |
 
+## 0.0.53 — Pinch zoom and board origin
+
+OpenAir-Max, release build.
+
+| Fix | Result |
+|---|---|
+| Pinch | `zoom_delta` handled, anchored at the pointer |
+| Pan during zoom | suppressed; per-frame pointer delta instead of cumulative drag |
+| Origin | settable from the cursor, resettable, persisted in `layout.json` |
+| Grid / X-Y | drawn relative to the origin |
+| Tests | 185 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -786,3 +798,4 @@ OpenAir-Max, release build.
 | 0.0.50 | 184 | 18 | 76 | 420 |
 | 0.0.51 | 185 | 18 | 76 | 420 |
 | 0.0.52 | 185 | 18 | 76 | 420 |
+| 0.0.53 | 185 | 18 | 76 | 426 |

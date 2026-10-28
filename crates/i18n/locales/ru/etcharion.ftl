@@ -237,6 +237,10 @@ panel-3d-hint = Тяните для вращения · колесо для ма
 panel-pin-net = Цепь вывода
 action-clear = Очистить
 
+panel-origin = Начало
+action-set-origin = Задать
+action-reset-origin = Сброс
+
 panel-layers = Слои
 
 about-title = О программе

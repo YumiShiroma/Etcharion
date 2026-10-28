@@ -689,6 +689,7 @@ struct Shell {
     orbit_zoom: f32,
     needs_fit: bool,
     last_screen: Option<egui::Rect>,
+    origin_mm: [f32; 2],
     persisted: Layout,
     job: Option<JobKind>,
     job_started: Option<Instant>,
@@ -859,6 +860,7 @@ impl Shell {
             orbit_zoom: 1.0,
             needs_fit: true,
             last_screen: None,
+            origin_mm: layout.origin_mm,
             persisted: layout.clone(),
             job: None,
             job_started: None,
@@ -984,8 +986,8 @@ impl Shell {
         if self.snap_grid && self.snap_step_mm > 0.0 {
             let step = self.snap_step_mm;
             return [
-                (world[0] / step).round() * step,
-                (world[1] / step).round() * step,
+                self.origin_mm[0] + ((world[0] - self.origin_mm[0]) / step).round() * step,
+                self.origin_mm[1] + ((world[1] - self.origin_mm[1]) / step).round() * step,
             ];
         }
         world
@@ -1148,10 +1150,11 @@ impl Shell {
             )
         };
 
-        let first_x = (min_x / spacing).floor() as i64;
-        let last_x = (max_x / spacing).ceil() as i64;
-        let first_y = (min_y / spacing).floor() as i64;
-        let last_y = (max_y / spacing).ceil() as i64;
+        let [origin_x, origin_y] = self.origin_mm;
+        let first_x = ((min_x - origin_x) / spacing).floor() as i64;
+        let last_x = ((max_x - origin_x) / spacing).ceil() as i64;
+        let first_y = ((min_y - origin_y) / spacing).floor() as i64;
+        let last_y = ((max_y - origin_y) / spacing).ceil() as i64;
         if (last_x - first_x) > 4000 || (last_y - first_y) > 4000 {
             return;
         }
@@ -1159,7 +1162,7 @@ impl Shell {
         let weak = egui::Color32::from_rgba_unmultiplied(126, 186, 188, 26);
         let strong = egui::Color32::from_rgba_unmultiplied(126, 186, 188, 64);
         for index in first_x..=last_x {
-            let x = index as f32 * spacing;
+            let x = origin_x + index as f32 * spacing;
             let colour = if index % 10 == 0 { strong } else { weak };
             painter.line_segment(
                 [to_screen(x, min_y), to_screen(x, max_y)],
@@ -1167,7 +1170,7 @@ impl Shell {
             );
         }
         for index in first_y..=last_y {
-            let y = index as f32 * spacing;
+            let y = origin_y + index as f32 * spacing;
             let colour = if index % 10 == 0 { strong } else { weak };
             painter.line_segment(
                 [to_screen(min_x, y), to_screen(max_x, y)],
@@ -1176,15 +1179,15 @@ impl Shell {
         }
 
         let axis = egui::Color32::from_rgba_unmultiplied(251, 191, 36, 42);
-        if min_x <= 0.0 && max_x >= 0.0 {
+        if min_x <= origin_x && max_x >= origin_x {
             painter.line_segment(
-                [to_screen(0.0, min_y), to_screen(0.0, max_y)],
+                [to_screen(origin_x, min_y), to_screen(origin_x, max_y)],
                 egui::Stroke::new(0.8, axis),
             );
         }
-        if min_y <= 0.0 && max_y >= 0.0 {
+        if min_y <= origin_y && max_y >= origin_y {
             painter.line_segment(
-                [to_screen(min_x, 0.0), to_screen(max_x, 0.0)],
+                [to_screen(min_x, origin_y), to_screen(max_x, origin_y)],
                 egui::Stroke::new(0.8, axis),
             );
         }
@@ -3363,8 +3366,11 @@ impl Shell {
     fn status_panel(&mut self, ui: &mut egui::Ui) {
         let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
         let unit = if self.units_mil { "mil" } else { "mm" };
+        let cursor_relative = self
+            .cursor_mm
+            .map(|[x, y]| [x - self.origin_mm[0], y - self.origin_mm[1]]);
 
-        match self.cursor_mm {
+        match cursor_relative {
             Some([x, y]) => {
                 ui.horizontal(|ui| {
                     ui.label(
@@ -3530,6 +3536,36 @@ impl Shell {
             );
             ui.selectable_value(&mut self.units_mil, false, "mm");
             ui.selectable_value(&mut self.units_mil, true, "mil");
+        });
+
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("panel-origin"))
+                    .size(10.0)
+                    .color(self.theme.text_tertiary()),
+            );
+            ui.label(
+                egui::RichText::new(format!(
+                    "{:.3}, {:.3}",
+                    self.origin_mm[0], self.origin_mm[1]
+                ))
+                .size(9.5)
+                .monospace()
+                .color(self.theme.text_secondary()),
+            );
+            if ui
+                .small_button(self.localizer.tr("action-set-origin"))
+                .clicked()
+                && let Some(cursor) = self.cursor_mm
+            {
+                self.origin_mm = cursor;
+            }
+            if ui
+                .small_button(self.localizer.tr("action-reset-origin"))
+                .clicked()
+            {
+                self.origin_mm = [0.0, 0.0];
+            }
         });
 
         ui.separator();
@@ -5035,8 +5071,16 @@ impl eframe::App for Shell {
                     return;
                 }
 
-                if response.dragged() {
-                    let delta = response.drag_delta();
+                // A pinch on a touchpad reports both a drag and a scroll. Panning
+                // with the cumulative drag delta while zooming makes the board
+                // fly away from the cursor, so use the per-frame delta and only
+                // when there is no zoom this frame.
+                let (scroll, zoom_delta) = ui
+                    .ctx()
+                    .input(|input| (input.smooth_scroll_delta.y, input.zoom_delta()));
+                let zooming = scroll != 0.0 || (zoom_delta - 1.0).abs() > 0.0001;
+                if response.dragged() && !zooming {
+                    let delta = ui.ctx().input(|input| input.pointer.delta());
                     self.camera
                         .pan([delta.x * pixels_per_point, delta.y * pixels_per_point]);
                 }
@@ -5049,14 +5093,19 @@ impl eframe::App for Shell {
                         ],
                         viewport,
                     )));
-                    let scroll = ui.ctx().input(|input| input.smooth_scroll_delta.y);
-                    if scroll != 0.0 {
+                    if zooming {
                         let anchor = [
                             (pointer.x - rect.min.x) * pixels_per_point,
                             (pointer.y - rect.min.y) * pixels_per_point,
                         ];
-                        self.camera
-                            .zoom_at(anchor, viewport, 1.001_5_f32.powf(scroll));
+                        // A touchpad pinch arrives as zoom_delta; a wheel as
+                        // smooth scroll. Both anchor at the same pointer.
+                        let factor = if (zoom_delta - 1.0).abs() > 0.0001 {
+                            zoom_delta
+                        } else {
+                            1.001_5_f32.powf(scroll)
+                        };
+                        self.camera.zoom_at(anchor, viewport, factor);
                     }
                 }
 
@@ -5356,6 +5405,7 @@ impl eframe::App for Shell {
 
         self.layout.theme = self.theme.name().to_owned();
         self.layout.mode = self.mode;
+        self.layout.origin_mm = self.origin_mm;
         if self.layout != self.persisted {
             self.layout.save();
             self.persisted = self.layout.clone();

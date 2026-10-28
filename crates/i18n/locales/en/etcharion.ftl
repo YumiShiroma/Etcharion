@@ -237,6 +237,10 @@ panel-3d-hint = Drag to orbit · scroll to zoom
 panel-pin-net = Pin net
 action-clear = Clear
 
+panel-origin = Origin
+action-set-origin = Set
+action-reset-origin = Reset
+
 panel-layers = Layers
 
 about-title = About Etcharion

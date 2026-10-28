@@ -161,6 +161,9 @@ pub struct Layout {
     /// File revision.
     #[serde(default)]
     pub version: u32,
+    /// Grid and coordinate origin in millimetres.
+    #[serde(default)]
+    pub origin_mm: [f32; 2],
 }
 
 impl Default for Layout {
@@ -184,6 +187,7 @@ impl Default for Layout {
             theme: default_theme(),
             mode: Mode::Cam,
             version: LAYOUT_VERSION,
+            origin_mm: [0.0, 0.0],
         }
     }
 }

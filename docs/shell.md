@@ -62,8 +62,14 @@ the final window.
 Snapping is set in the status panel with two independent checkboxes. Grid rounds
 to the step; Object first picks the object under the cursor with pads preferred over traces,
 then snaps to that object's nearest vertex within ten points; Object wins over
-Grid. Zoom keeps the world point under the cursor fixed for both the wheel and
-the status slider; the slider uses the last cursor position.
+Grid. Zoom keeps the world point under the cursor fixed for the wheel, a touchpad
+pinch (`zoom_delta`) and the status slider. A pinch also reports a drag; panning
+is suppressed while zooming, and pan uses the per-frame pointer delta rather
+than the cumulative drag delta.
+
+The grid and the coordinate readout use a settable origin, stored in the layout.
+`Set` takes the cursor position, `Reset` returns to world zero; the grid and X/Y
+are drawn relative to it.
 The snapped point carries crosshair guides. The scene grid has a fixed 1 mm
 pitch in world coordinates, so zooming reveals more or fewer lines rather than
 changing the pitch.

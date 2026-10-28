@@ -60,7 +60,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.50 | **done** — fit on resize, correct zoom scale and nearest-vertex snapping |
 | 0.0.51 | **done** — pad-over-trace picking, object snap follows the picked object, refit on resize |
 | 0.0.52 | **done** — slider zoom anchored at the cursor, hard panel widths |
-| 0.0.53 | next — layer-edit persistence and the library manager |
+| 0.0.53 | **done** — pinch zoom anchored at the pointer, settable board origin |
+| 0.0.54 | next — layer-edit persistence and the library manager |
 
 ## Stages
 
