@@ -15,9 +15,9 @@ use eframe::egui;
 use serde::{Deserialize, Serialize};
 
 /// Distance from the window edge to the chrome.
-pub(crate) const CHROME_MARGIN: f32 = 10.0;
+pub(crate) const CHROME_MARGIN: f32 = 12.0;
 /// Space between the top bar, the toolbar and the stage panels.
-pub(crate) const CHROME_GAP: f32 = 6.0;
+pub(crate) const CHROME_GAP: f32 = 12.0;
 /// Layout file revision; older files are replaced, not migrated.
 const LAYOUT_VERSION: u32 = 1;
 
@@ -168,15 +168,15 @@ impl Default for Layout {
         Self {
             toolbar_width: ToolbarWidth::Full,
             density: Density::Labels,
-            topbar_h: 40.0,
-            toolbar_h: 46.0,
+            topbar_h: 44.0,
+            toolbar_h: 50.0,
             left: Side {
-                width: 288.0,
+                width: 300.0,
                 split: 0.72,
                 collapsed: false,
             },
             right: Side {
-                width: 322.0,
+                width: 336.0,
                 split: 0.60,
                 collapsed: false,
             },
@@ -201,6 +201,7 @@ impl Layout {
             .unwrap_or_default();
         if layout.version < LAYOUT_VERSION {
             layout = Self::default();
+            layout.save();
         }
         layout
     }
@@ -267,13 +268,13 @@ mod tests {
         let layout = Layout::default();
         let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
         let visible = layout.visible_rect(screen);
-        assert_eq!(visible.min.x, 304.0);
+        assert_eq!(visible.min.x, 324.0);
         assert_eq!(
             visible.min.y,
             CHROME_MARGIN + layout.topbar_h + CHROME_GAP + layout.toolbar_h + CHROME_GAP
         );
-        assert_eq!(visible.max.x, 1600.0 - 338.0);
-        assert_eq!(visible.max.y, 900.0 - 10.0);
+        assert_eq!(visible.max.x, 1600.0 - 360.0);
+        assert_eq!(visible.max.y, 900.0 - 12.0);
     }
 
     #[test]
@@ -281,7 +282,7 @@ mod tests {
         let mut layout = Layout::default();
         layout.left.collapsed = true;
         let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
-        assert_eq!(layout.visible_rect(screen).min.x, 10.0);
+        assert_eq!(layout.visible_rect(screen).min.x, 12.0);
     }
 
     #[test]

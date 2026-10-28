@@ -10,6 +10,10 @@ the interface — a deliberate choice, and the reason `F` has to decide what
 Six workspaces, each with its own toolbar: `CAM`, `Panelize`, `Analysis`,
 `Aperture`, `Component`, `Stencil`. 2D and 3D are a toggle, not a mode.
 
+CAM keeps the Import → DFM → Etch → Panel → Output ribbon. Every other mode gets
+only its own actions: build a panel, run DFM and extract nets, collect and author
+apertures, author and place footprints, or generate paste and save a recipe.
+
 The toolbar only shows buttons that do something. A mode whose tools are not
 built yet shows the shared actions and nothing else, which is honest about the
 state of the port.
@@ -18,8 +22,10 @@ state of the port.
 
 `Layout` is data: toolbar width (full, left, centred, strip), density (labels,
 icons, compact), both side widths and their vertical split, and the bottom
-margin. The console geometry follows V5: a 10 px outer margin, 6 px gutters, a
-40 px top bar, a 46 px toolbar, 288 px on the left and 322 px on the right. It is
+margin. The console geometry follows V5 with a larger type scale: a 12 px outer margin,
+12 px gutters, a 44 px top bar, a 50 px toolbar, 300 px on the left and 336 px on
+the right. Panels size to their content and stop at the gaps; an overflowing list
+scrolls instead of covering its neighbour. It is
 written to `$XDG_CONFIG_HOME/etcharion/layout.json` on exit and
 read on start, so a collapsed panel stays collapsed.
 
@@ -35,6 +41,7 @@ uses it; zooming is free to put geometry under the panels.
 | `[` / `]` | collapse the left or right stack |
 | `L` | toggle D-code labels |
 | `M` | measurement mode |
+| `Esc` | close the palette, help or workspace window |
 | `Ctrl+P` / `Ctrl+K` | command palette |
 | `F1` | help and this key table |
 | `Esc` | close the palette, help or workspace window |

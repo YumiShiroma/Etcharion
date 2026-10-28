@@ -474,6 +474,20 @@ OpenAir-Max ODB++ job, release build, `etcharion dfm --json`.
 Connectivity removes 97.6% of clearance findings on this board: same-net copper
 was the bulk of the noise.
 
+## 0.0.32 — Interface polish
+
+OpenAir-Max ODB++ job, 11 layers, 204 components.
+
+| Metric | Result |
+|---|---:|
+| Type scale | body 13, small 11, button 12.5, mono 12, heading 15 |
+| Chrome | 12 px margin, 12 px gutters, 44 px top bar, 50 px toolbar |
+| Stacks | 300 px left, 336 px right |
+| Content sizing | 11-layer panel ends at its last row; 204 components cap and scroll; table and inspector fit their content |
+| Contextual toolbar | six tool sets; CAM keeps the stage ribbon |
+| Snapping | grid 0.5 mm and object vertices within 10 pt, toggled in the status panel |
+| Tests | 149 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -504,3 +518,4 @@ was the bulk of the noise.
 | 0.0.29 | 144 | 18 | 76 | 394 |
 | 0.0.30 | 145 | 18 | 76 | 394 |
 | 0.0.31 | 149 | 18 | 76 | 394 |
+| 0.0.32 | 149 | 18 | 76 | 404 |

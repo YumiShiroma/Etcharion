@@ -121,6 +121,72 @@ enum ShapeChoice {
     Rounded,
 }
 
+/// A contextual toolbar action.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum Tool {
+    /// Fit the free area.
+    Fit,
+    /// Fit the whole window.
+    FitWindow,
+    /// Pour the target copper layer.
+    Pour,
+    /// Run design-rule checks.
+    Dfm,
+    /// Open the stackup editor.
+    Stackup,
+    /// Open the tables window.
+    Tables,
+    /// Toggle D-code labels.
+    Labels,
+    /// Undo.
+    Undo,
+    /// Redo.
+    Redo,
+    /// Build a panel from the specification.
+    BuildPanel,
+    /// Collect apertures from the board.
+    Collect,
+    /// Open the aperture editor.
+    NewAperture,
+    /// Open the footprint editor.
+    NewFootprint,
+    /// Add the sample 0603 footprint.
+    AddSample,
+    /// Apply the selected library item.
+    Apply,
+    /// Generate paste from copper.
+    GeneratePaste,
+    /// Save the current stencil recipe.
+    SaveRecipe,
+    /// Extract connectivity.
+    ExtractNets,
+}
+
+impl Tool {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Fit => "action-fit",
+            Self::FitWindow => "action-fit-window",
+            Self::Pour => "action-pour",
+            Self::Dfm => "action-dfm",
+            Self::Stackup => "action-stackup",
+            Self::Tables => "action-tables",
+            Self::Labels => "action-labels",
+            Self::Undo => "action-undo",
+            Self::Redo => "action-redo",
+            Self::BuildPanel => "action-build-panel",
+            Self::Collect => "action-collect",
+            Self::NewAperture => "action-new-aperture",
+            Self::NewFootprint => "action-new-footprint",
+            Self::AddSample => "action-add-sample",
+            Self::Apply => "action-apply",
+            Self::GeneratePaste => "action-generate-paste",
+            Self::SaveRecipe => "action-save-recipe",
+            Self::ExtractNets => "action-extract-netlist",
+        }
+    }
+}
+
 /// A command reachable from the palette.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum PaletteAction {
@@ -592,6 +658,9 @@ struct Shell {
     cursor_mm: Option<[f32; 2]>,
     fit_scale: f32,
     units_mil: bool,
+    snap_grid: bool,
+    snap_object: bool,
+    snap_step_mm: f32,
     layer_filter: String,
     persisted: Layout,
     job: Option<JobKind>,
@@ -753,6 +822,9 @@ impl Shell {
             cursor_mm: None,
             fit_scale: camera.scale,
             units_mil: false,
+            snap_grid: true,
+            snap_object: true,
+            snap_step_mm: 0.5,
             layer_filter: String::new(),
             persisted: layout.clone(),
             job: None,
@@ -779,6 +851,48 @@ impl Shell {
     }
 
     /// Fits the board into the area the chrome leaves free.
+    /// Applies object and grid snapping to a world position.
+    ///
+    /// Object snapping wins: a vertex within ten points is a stronger signal
+    /// than a grid line. Grid snapping then rounds to the configured step.
+    fn snap_world(&self, world: [f32; 2]) -> [f32; 2] {
+        if self.snap_object {
+            let tolerance_mm = 10.0 / self.camera.scale.max(0.000_1);
+            let point = Point::new(
+                Nm::new((world[0] * 1e6) as i64),
+                Nm::new((world[1] * 1e6) as i64),
+            );
+            let tolerance_nm = (tolerance_mm * 1e6) as i64;
+            if let Some(hit) =
+                self.index
+                    .pick(&self.board, point, tolerance_nm, &self.visible_flags())
+                && let Some(layer) = self.board.layers.get(hit.layer)
+                && let Some(object) = layer.objects.get(hit.object)
+            {
+                let mut best: Option<([f32; 2], f32)> = None;
+                for vertex in layer.object_points(object) {
+                    let x = vertex.x.get() as f32 / 1e6;
+                    let y = vertex.y.get() as f32 / 1e6;
+                    let distance = ((x - world[0]).powi(2) + (y - world[1]).powi(2)).sqrt();
+                    if distance <= tolerance_mm && best.is_none_or(|(_, old)| distance < old) {
+                        best = Some(([x, y], distance));
+                    }
+                }
+                if let Some((vertex, _)) = best {
+                    return vertex;
+                }
+            }
+        }
+        if self.snap_grid && self.snap_step_mm > 0.0 {
+            let step = self.snap_step_mm;
+            return [
+                (world[0] / step).round() * step,
+                (world[1] / step).round() * step,
+            ];
+        }
+        world
+    }
+
     /// Paints the scene grid under the board, in world millimetres.
     ///
     /// The spacing follows the zoom in a 1–2–5 ladder so lines stay 40–100
@@ -1401,7 +1515,7 @@ impl Shell {
                     rect.left_bottom() + egui::vec2(8.0, -8.0),
                     egui::Align2::LEFT_BOTTOM,
                     format!("{total:.3} mm"),
-                    egui::FontId::monospace(11.0),
+                    egui::FontId::monospace(12.0),
                     egui::Color32::LIGHT_GRAY,
                 );
             });
@@ -1658,9 +1772,9 @@ impl Shell {
                                 for (index, (label, hint, action)) in entries.iter().enumerate() {
                                     let selected = index == self.palette_selection;
                                     let text = if hint.is_empty() {
-                                        egui::RichText::new(label).size(12.0)
+                                        egui::RichText::new(label).size(13.0)
                                     } else {
-                                        egui::RichText::new(format!("{label}    {hint}")).size(12.0)
+                                        egui::RichText::new(format!("{label}    {hint}")).size(13.0)
                                     };
                                     if ui
                                         .add_sized(
@@ -2236,6 +2350,107 @@ impl Shell {
             });
     }
 
+    /// Estimated height of the left stack for the current mode and content.
+    fn left_height(&self, stage_height: f32, gap: f32, status_height: f32) -> f32 {
+        let filtered = |layer: &LayerRow| {
+            self.layer_filter.trim().is_empty()
+                || layer
+                    .name
+                    .to_lowercase()
+                    .contains(&self.layer_filter.trim().to_lowercase())
+        };
+        let wanted = match self.mode {
+            Mode::Cam => {
+                let rows = self.layers.iter().filter(|layer| filtered(layer)).count();
+                let groups = [
+                    LayerKind::Copper,
+                    LayerKind::SolderMask,
+                    LayerKind::Silkscreen,
+                    LayerKind::Paste,
+                    LayerKind::Drill,
+                    LayerKind::Outline,
+                    LayerKind::Mechanical,
+                    LayerKind::Other,
+                ]
+                .iter()
+                .filter(|kind| {
+                    self.layers
+                        .iter()
+                        .any(|layer| layer.kind == **kind && filtered(layer))
+                })
+                .count();
+                16.0 + 34.0 + 30.0 + groups as f32 * 20.0 + rows as f32 * 28.0 + 10.0
+            }
+            Mode::Component => {
+                let placed = self.board.components.len().min(8) as f32 * 26.0;
+                let library = self
+                    .board
+                    .library
+                    .by_kind(etcharion_model::LibraryKind::Part)
+                    .len()
+                    .min(5) as f32
+                    * 26.0;
+                16.0 + 34.0 + 24.0 + placed + 40.0 + 2.0 * 30.0 + library + 20.0
+            }
+            Mode::Analysis => 16.0 + 34.0 + 2.0 * 28.0 + 60.0 + 40.0 + 60.0,
+            Mode::Panelize => 16.0 + 34.0 + 5.0 * 28.0 + 30.0 + 30.0 + 60.0,
+            Mode::Aperture => {
+                let items = self
+                    .board
+                    .library
+                    .by_kind(etcharion_model::LibraryKind::Aperture)
+                    .len()
+                    .min(8) as f32
+                    * 26.0;
+                16.0 + 34.0 + 2.0 * 30.0 + items + 20.0
+            }
+            Mode::Stencil => {
+                16.0 + 34.0
+                    + 2.0 * 28.0
+                    + 30.0
+                    + self.recipes.recipes.len().min(5) as f32 * 26.0
+                    + 40.0
+            }
+        };
+        wanted.clamp(170.0, (stage_height - gap - status_height).max(170.0))
+    }
+
+    /// Estimated height of the inspector for the current content.
+    fn inspector_height(&self) -> f32 {
+        let header = 16.0 + 30.0;
+        let hero = 110.0;
+        let row = 22.0;
+        let base = header + hero;
+        match self.mode {
+            Mode::Component if self.component_selection.is_some() => {
+                let pins = self
+                    .component_selection
+                    .and_then(|index| self.board.components.get(index))
+                    .map_or(0.0, |component| {
+                        (component.pins.len() as f32 * 18.0).min(180.0)
+                    });
+                base + 6.0 * row + 50.0 + pins
+            }
+            Mode::Component => base + 2.0 * row + 50.0,
+            Mode::Analysis => base + 5.0 * row + 70.0,
+            Mode::Panelize if self.panel_summary.is_some() => base + 4.0 * row,
+            Mode::Stencil if self.stencil.is_some() => base + 3.0 * row,
+            Mode::Aperture => base + 2.0 * row + 50.0,
+            _ if self.selection.is_some() => base + 6.0 * row,
+            _ => base + 4.0 * row + 50.0,
+        }
+    }
+
+    /// Estimated height of the table for the active tab.
+    fn table_height(&self) -> f32 {
+        let rows = match self.table_tab {
+            1 => self.layers.iter().map(|layer| layer.apertures.len()).sum(),
+            2 => self.dfm.as_ref().map_or(0, |report| report.findings.len()),
+            _ => self.layers.len(),
+        };
+        16.0 + 34.0 + 28.0 + 22.0 + rows as f32 * 26.0 + 24.0
+    }
+
     /// The opaque console frame every panel uses.
     fn panel_frame(&self) -> egui::Frame {
         egui::Frame::NONE
@@ -2251,19 +2466,25 @@ impl Shell {
             })
     }
 
+    /// The top bar frame: the same surface, with symmetric side padding.
+    fn topbar_frame(&self) -> egui::Frame {
+        self.panel_frame()
+            .inner_margin(egui::Margin::symmetric(16, 0))
+    }
+
     /// An uppercase panel title with a right-aligned count.
     fn panel_header(&self, ui: &mut egui::Ui, key: &str, meta: &str) {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(self.localizer.tr(key).to_uppercase())
-                    .size(9.5)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if !meta.is_empty() {
                     ui.label(
                         egui::RichText::new(meta)
-                            .size(9.0)
+                            .size(9.5)
                             .color(self.theme.text_tertiary()),
                     );
                 }
@@ -2373,7 +2594,7 @@ impl Shell {
                 let title = self.title.clone();
                 let galley = ui.painter().layout_no_wrap(
                     title,
-                    egui::FontId::proportional(12.0),
+                    egui::FontId::proportional(13.0),
                     self.theme.text(),
                 );
                 let origin = egui::pos2(
@@ -2445,7 +2666,8 @@ impl Shell {
     fn mode_chip(&mut self, ui: &mut egui::Ui, mode: Mode) {
         let selected = self.mode == mode;
         let text = egui::RichText::new(self.localizer.tr(mode.short_key()))
-            .size(10.5)
+            .size(11.5)
+            .strong()
             .color(if selected {
                 self.theme.accent_strong()
             } else {
@@ -2464,7 +2686,7 @@ impl Shell {
                     egui::Stroke::NONE
                 })
                 .corner_radius(4)
-                .min_size(egui::vec2(0.0, 22.0)),
+                .min_size(egui::vec2(44.0, 26.0)),
         );
         if response
             .on_hover_text(self.localizer.tr(mode.key()))
@@ -2534,139 +2756,119 @@ impl Shell {
         }
     }
 
-    /// The preparation ribbon and the contextual actions.
+    /// The contextual toolbar for the current mode.
+    ///
+    /// CAM keeps the five-stage preparation ribbon because that is its whole
+    /// workflow. Every other mode gets only the actions it owns, which is the
+    /// point of a contextual toolbar: no dead buttons from another workspace.
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         let wide = ui.available_width() > 1180.0;
         ui.horizontal_centered(|ui| {
-            let stages = [
-                ("stage-import", Mode::Cam),
-                ("stage-dfm", Mode::Analysis),
-                ("stage-etch", Mode::Cam),
-                ("stage-panel", Mode::Panelize),
-                ("stage-output", Mode::Cam),
-            ];
-            for (index, (key, mode)) in stages.iter().enumerate() {
-                let active = self.cam_stage == index;
-                let state = self.stage_state(index);
-                let text = egui::RichText::new(format!(
-                    "{:02}  {}  {state}",
-                    index + 1,
-                    self.localizer.tr(key)
-                ))
-                .size(10.0)
-                .color(if active {
-                    self.theme.accent_strong()
-                } else {
-                    self.theme.text_secondary()
-                });
-                if ui
-                    .add(
-                        egui::Button::new(text)
-                            .fill(if active {
-                                self.theme.accent_soft()
-                            } else {
-                                egui::Color32::TRANSPARENT
-                            })
-                            .stroke(if active {
-                                egui::Stroke::new(1.0, self.theme.accent_line())
-                            } else {
-                                egui::Stroke::NONE
-                            })
-                            .corner_radius(4)
-                            .min_size(egui::vec2(0.0, 28.0)),
-                    )
-                    .clicked()
-                {
-                    self.cam_stage = index;
-                    self.mode = *mode;
+            if self.mode == Mode::Cam {
+                let stages = [
+                    ("stage-import", Mode::Cam),
+                    ("stage-dfm", Mode::Analysis),
+                    ("stage-etch", Mode::Cam),
+                    ("stage-panel", Mode::Panelize),
+                    ("stage-output", Mode::Cam),
+                ];
+                for (index, (key, mode)) in stages.iter().enumerate() {
+                    let active = self.cam_stage == index;
+                    let state = self.stage_state(index);
+                    let text = egui::RichText::new(format!(
+                        "{:02}  {}  {state}",
+                        index + 1,
+                        self.localizer.tr(key)
+                    ))
+                    .size(11.0)
+                    .color(if active {
+                        self.theme.accent_strong()
+                    } else {
+                        self.theme.text_secondary()
+                    });
+                    if ui
+                        .add(
+                            egui::Button::new(text)
+                                .fill(if active {
+                                    self.theme.accent_soft()
+                                } else {
+                                    egui::Color32::TRANSPARENT
+                                })
+                                .stroke(if active {
+                                    egui::Stroke::new(1.0, self.theme.accent_line())
+                                } else {
+                                    egui::Stroke::NONE
+                                })
+                                .corner_radius(4)
+                                .min_size(egui::vec2(0.0, 30.0)),
+                        )
+                        .clicked()
+                    {
+                        self.cam_stage = index;
+                        self.mode = *mode;
+                    }
                 }
+                ui.separator();
+            } else {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr(self.mode.key()).to_uppercase())
+                        .size(11.0)
+                        .strong()
+                        .color(self.theme.accent_strong()),
+                );
+                ui.separator();
             }
 
-            ui.separator();
-
-            let mut actions = vec![
-                ("action-fit", true),
-                ("action-fit-window", true),
-                ("action-undo", self.history.depth() > 0),
-                ("action-redo", self.history.redo_depth() > 0),
-            ];
-            if wide {
-                actions.push(("action-pour", true));
-                actions.push(("action-stackup", true));
-                actions.push(("action-tables", true));
+            let tools = Self::tools_for(self.mode);
+            let mut actions = tools.to_vec();
+            if !wide {
+                actions.retain(|tool| {
+                    matches!(
+                        tool,
+                        Tool::Fit | Tool::Dfm | Tool::Undo | Tool::Redo | Tool::BuildPanel
+                    )
+                });
             }
-            for (key, enabled) in actions {
+            for tool in actions {
+                let enabled = self.tool_enabled(tool);
                 if ui
                     .add_enabled(
                         enabled,
-                        egui::Button::new(egui::RichText::new(self.localizer.tr(key)).size(10.5))
-                            .fill(egui::Color32::TRANSPARENT)
-                            .stroke(egui::Stroke::NONE)
-                            .corner_radius(4)
-                            .min_size(egui::vec2(0.0, 26.0)),
-                    )
-                    .clicked()
-                {
-                    match key {
-                        "action-fit" => self.fit(),
-                        "action-fit-window" => self.fit_window(),
-                        "action-pour" => self.pour(),
-                        "action-undo" => {
-                            if self.history.undo(&mut self.board).is_some() {
-                                self.rebuild();
-                            }
-                        }
-                        "action-redo" => {
-                            if self.history.redo(&mut self.board).is_some() {
-                                self.rebuild();
-                            }
-                        }
-                        "action-stackup" => self.show_stackup = true,
-                        _ => self.show_tables = true,
-                    }
-                }
-            }
-
-            if !wide {
-                ui.menu_button(
-                    egui::RichText::new(self.localizer.tr("action-more")).size(10.5),
-                    |ui| {
-                        if ui.button(self.localizer.tr("action-pour")).clicked() {
-                            self.pour();
-                        }
-                        if ui.button(self.localizer.tr("action-stackup")).clicked() {
-                            self.show_stackup = true;
-                        }
-                        if ui.button(self.localizer.tr("action-tables")).clicked() {
-                            self.show_tables = true;
-                        }
-                        ui.checkbox(&mut self.show_labels, self.localizer.tr("action-labels"));
-                    },
-                );
-            }
-
-            if wide
-                && ui
-                    .add(
                         egui::Button::new(
-                            egui::RichText::new(self.localizer.tr("action-labels")).size(10.5),
+                            egui::RichText::new(self.localizer.tr(tool.key())).size(11.0),
                         )
-                        .fill(if self.show_labels {
+                        .fill(if self.tool_active(tool) {
                             self.theme.accent_soft()
                         } else {
                             egui::Color32::TRANSPARENT
                         })
-                        .stroke(if self.show_labels {
+                        .stroke(if self.tool_active(tool) {
                             egui::Stroke::new(1.0, self.theme.accent_line())
                         } else {
                             egui::Stroke::NONE
                         })
                         .corner_radius(4)
-                        .min_size(egui::vec2(0.0, 26.0)),
+                        .min_size(egui::vec2(0.0, 28.0)),
                     )
                     .clicked()
-            {
-                self.show_labels = !self.show_labels;
+                {
+                    self.run_tool(tool);
+                }
+            }
+
+            if !wide {
+                ui.menu_button(
+                    egui::RichText::new(self.localizer.tr("action-more")).size(11.0),
+                    |ui| {
+                        for tool in Self::tools_for(self.mode) {
+                            if ui.button(self.localizer.tr(tool.key())).clicked() {
+                                self.run_tool(*tool);
+                                ui.close();
+                            }
+                        }
+                        ui.checkbox(&mut self.show_labels, self.localizer.tr("action-labels"));
+                    },
+                );
             }
 
             if wide {
@@ -2691,7 +2893,7 @@ impl Shell {
                                         self.localizer.tr("panel-layers").to_lowercase(),
                                         if self.units_mil { "mil" } else { "mm" }
                                     ))
-                                    .size(9.0)
+                                    .size(9.5)
                                     .monospace()
                                     .color(self.theme.text_secondary()),
                                 );
@@ -2700,6 +2902,170 @@ impl Shell {
                 });
             }
         });
+    }
+
+    fn tools_for(mode: Mode) -> &'static [Tool] {
+        match mode {
+            Mode::Cam => &[
+                Tool::Fit,
+                Tool::FitWindow,
+                Tool::Pour,
+                Tool::Dfm,
+                Tool::Undo,
+                Tool::Redo,
+                Tool::Stackup,
+                Tool::Tables,
+                Tool::Labels,
+            ],
+            Mode::Panelize => &[
+                Tool::Fit,
+                Tool::BuildPanel,
+                Tool::Dfm,
+                Tool::Undo,
+                Tool::Redo,
+            ],
+            Mode::Analysis => &[
+                Tool::Dfm,
+                Tool::ExtractNets,
+                Tool::Fit,
+                Tool::FitWindow,
+                Tool::Tables,
+            ],
+            Mode::Aperture => &[Tool::Collect, Tool::NewAperture, Tool::Apply, Tool::Fit],
+            Mode::Component => &[Tool::NewFootprint, Tool::AddSample, Tool::Apply, Tool::Fit],
+            Mode::Stencil => &[Tool::GeneratePaste, Tool::SaveRecipe, Tool::Fit],
+        }
+    }
+
+    fn tool_enabled(&self, tool: Tool) -> bool {
+        match tool {
+            Tool::Undo => self.history.depth() > 0,
+            Tool::Redo => self.history.redo_depth() > 0,
+            Tool::Apply => self.library_selection.is_some(),
+            _ => true,
+        }
+    }
+
+    fn tool_active(&self, tool: Tool) -> bool {
+        match tool {
+            Tool::Labels => self.show_labels,
+            Tool::Dfm => self.job == Some(JobKind::Dfm),
+            Tool::ExtractNets => self.job == Some(JobKind::Nets),
+            _ => false,
+        }
+    }
+
+    fn run_tool(&mut self, tool: Tool) {
+        match tool {
+            Tool::Fit => self.fit(),
+            Tool::FitWindow => self.fit_window(),
+            Tool::Pour => self.pour(),
+            Tool::Dfm => self.run_dfm(),
+            Tool::Stackup => self.show_stackup = true,
+            Tool::Tables => self.show_tables = true,
+            Tool::Labels => self.show_labels = !self.show_labels,
+            Tool::Undo => {
+                if self.history.undo(&mut self.board).is_some() {
+                    self.rebuild();
+                }
+            }
+            Tool::Redo => {
+                if self.history.redo(&mut self.board).is_some() {
+                    self.rebuild();
+                }
+            }
+            Tool::BuildPanel => self.build_panel(),
+            Tool::Collect => {
+                let added = etcharion_ops::collect_apertures(&mut self.board);
+                self.saved = Some(format!("+{added}"));
+            }
+            Tool::NewAperture => self.show_aperture_editor = true,
+            Tool::NewFootprint => self.show_footprint_editor = true,
+            Tool::AddSample => {
+                let pads = [
+                    etcharion_ops::FootprintPad {
+                        x_nm: -500_000,
+                        y_nm: 0,
+                        diameter_nm: 600_000,
+                    },
+                    etcharion_ops::FootprintPad {
+                        x_nm: 500_000,
+                        y_nm: 0,
+                        diameter_nm: 600_000,
+                    },
+                ];
+                let id = etcharion_ops::add_footprint(&mut self.board.library, "0603", &pads);
+                self.library_selection = Some(id);
+                self.component_selection = None;
+            }
+            Tool::Apply => self.apply_library_item(),
+            Tool::GeneratePaste => self.build_paste(),
+            Tool::SaveRecipe => self.save_stencil_recipe(),
+            Tool::ExtractNets => self.extract_nets(),
+        }
+    }
+
+    fn apply_library_item(&mut self) {
+        let Some(id) = self.library_selection.clone() else {
+            return;
+        };
+        match self.target_layer() {
+            Some(layer) if self.mode == Mode::Aperture => {
+                if etcharion_ops::apply_aperture(&mut self.board, layer, &id).is_ok() {
+                    self.rebuild();
+                }
+            }
+            Some(layer) => {
+                let centre = self
+                    .board
+                    .bounds()
+                    .map_or(Point::ORIGIN, |bounds| bounds.centre());
+                if etcharion_ops::place_footprint(&mut self.board, layer, &id, centre).is_ok() {
+                    self.rebuild();
+                }
+            }
+            None => {}
+        }
+    }
+
+    fn build_panel(&mut self) {
+        match etcharion_ops::panelize(&self.board, &self.panel_spec) {
+            Ok((board, summary)) => {
+                self.board = board;
+                self.panel_summary = Some(summary);
+                self.selection = None;
+                self.component_selection = None;
+                self.rebuild();
+                self.run_dfm();
+            }
+            Err(error) => self.saved = Some(format!("panel: {error}")),
+        }
+    }
+
+    fn build_paste(&mut self) {
+        let expansion = (f64::from(self.stencil_expansion_mm) * 1e6) as i64;
+        let thickness = (f64::from(self.stencil_thickness_mm) * 1e6) as i64;
+        match etcharion_ops::generate_paste(&mut self.board, expansion, thickness) {
+            Ok(summary) => {
+                self.stencil = Some(summary);
+                self.rebuild();
+            }
+            Err(error) => self.saved = Some(format!("stencil: {error}")),
+        }
+    }
+
+    fn save_stencil_recipe(&mut self) {
+        let name = if self.recipe_name.trim().is_empty() {
+            format!("Recipe {}", self.recipes.recipes.len() + 1)
+        } else {
+            self.recipe_name.trim().to_owned()
+        };
+        self.recipes.put(StencilRecipe {
+            name: name.clone(),
+            expansion_mm: self.stencil_expansion_mm,
+            thickness_mm: self.stencil_thickness_mm,
+        });
+        self.recipe_name = name;
     }
 
     /// The live state of one preparation stage.
@@ -2822,8 +3188,39 @@ impl Shell {
 
         ui.horizontal(|ui| {
             ui.label(
+                egui::RichText::new(self.localizer.tr("panel-snap"))
+                    .size(10.0)
+                    .color(self.theme.text_tertiary()),
+            );
+            if ui
+                .selectable_label(self.snap_grid, self.localizer.tr("panel-grid"))
+                .on_hover_text(self.localizer.tr("panel-snap-grid"))
+                .clicked()
+            {
+                self.snap_grid = !self.snap_grid;
+            }
+            if ui
+                .selectable_label(
+                    self.snap_object,
+                    self.localizer.tr("panel-snap-object-short"),
+                )
+                .on_hover_text(self.localizer.tr("panel-snap-object"))
+                .clicked()
+            {
+                self.snap_object = !self.snap_object;
+            }
+            ui.add(
+                egui::DragValue::new(&mut self.snap_step_mm)
+                    .speed(0.01)
+                    .range(0.01..=10.0)
+                    .suffix(" mm"),
+            );
+        });
+
+        ui.horizontal(|ui| {
+            ui.label(
                 egui::RichText::new(self.localizer.tr("panel-zoom"))
-                    .size(9.5)
+                    .size(10.0)
                     .color(self.theme.text_tertiary()),
             );
             let mut log = self.camera.scale.max(1e-5).log10();
@@ -2933,13 +3330,13 @@ impl Shell {
                     ui.vertical(|ui| {
                         ui.label(
                             egui::RichText::new(title)
-                                .size(15.0)
+                                .size(16.0)
                                 .strong()
                                 .color(self.theme.text()),
                         );
                         ui.label(
                             egui::RichText::new(subtitle)
-                                .size(10.0)
+                                .size(11.0)
                                 .color(self.theme.text_tertiary()),
                         );
                         if !badges.is_empty() {
@@ -4094,7 +4491,7 @@ impl Shell {
                 ui.add_space(2.0);
                 ui.label(
                     egui::RichText::new(format!("{:?}", kind).to_uppercase())
-                        .size(10.0)
+                        .size(10.5)
                         .color(egui::Color32::from_gray(140)),
                 );
                 for index in indices {
@@ -4122,15 +4519,15 @@ impl Shell {
                             layer.visible = !layer.visible;
                         }
                         let text = if layer.visible {
-                            egui::RichText::new(&layer.name).size(11.0)
+                            egui::RichText::new(&layer.name).size(12.0)
                         } else {
                             egui::RichText::new(&layer.name)
-                                .size(11.0)
+                                .size(12.0)
                                 .color(egui::Color32::from_gray(120))
                         };
                         ui.label(text);
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.weak(egui::RichText::new(format!("{}", layer.objects)).size(10.0))
+                            ui.weak(egui::RichText::new(format!("{}", layer.objects)).size(10.5))
                         });
                     });
                 }
@@ -4320,13 +4717,13 @@ impl eframe::App for Shell {
                 }
 
                 if let Some(pointer) = response.hover_pos() {
-                    self.cursor_mm = Some(self.camera.screen_to_world(
+                    self.cursor_mm = Some(self.snap_world(self.camera.screen_to_world(
                         [
                             (pointer.x - rect.min.x) * pixels_per_point,
                             (pointer.y - rect.min.y) * pixels_per_point,
                         ],
                         viewport,
-                    ));
+                    )));
                     let scroll = ui.ctx().input(|input| input.smooth_scroll_delta.y);
                     if scroll != 0.0 {
                         let anchor = [
@@ -4358,7 +4755,7 @@ impl eframe::App for Shell {
                         (pointer.x - rect.min.x) * pixels_per_point,
                         (pointer.y - rect.min.y) * pixels_per_point,
                     ];
-                    let world = self.camera.screen_to_world(anchor, viewport);
+                    let world = self.snap_world(self.camera.screen_to_world(anchor, viewport));
                     if self.measure_mode {
                         if self.measure.len() >= 2 {
                             self.measure.clear();
@@ -4400,7 +4797,10 @@ impl eframe::App for Shell {
             .show(&ctx, |ui| {
                 ui.set_width((screen.width() - outer * 2.0).max(1.0));
                 ui.set_height(layout.topbar_h);
-                panel_frame.show(ui, |ui| self.top_bar(ui));
+                self.topbar_frame().show(ui, |ui| {
+                    ui.spacing_mut().button_padding = egui::vec2(10.0, 5.0);
+                    self.top_bar(ui);
+                });
             });
 
         let toolbar_width = match layout.toolbar_width {
@@ -4426,7 +4826,8 @@ impl eframe::App for Shell {
             });
 
         if !layout.left.collapsed {
-            let left_height = ((stage_height - gap) * layout.left.split).max(140.0);
+            let status_height = 220.0_f32.min((stage_height - gap - 150.0).max(120.0));
+            let left_height = self.left_height(stage_height, gap, status_height);
             egui::Area::new(egui::Id::new("layers"))
                 .fixed_pos(stage.left_top())
                 .order(egui::Order::Middle)
@@ -4446,8 +4847,7 @@ impl eframe::App for Shell {
                     });
                 });
 
-            let status_y = stage.min.y + left_height + gap;
-            let status_height = (stage.max.y - status_y).max(100.0);
+            let status_y = stage.max.y - status_height;
             egui::Area::new(egui::Id::new("cursor"))
                 .fixed_pos(egui::pos2(stage.min.x, status_y))
                 .order(egui::Order::Middle)
@@ -4462,8 +4862,13 @@ impl eframe::App for Shell {
         }
 
         if !layout.right.collapsed {
-            let right_height = ((stage_height - gap) * layout.right.split).max(140.0);
             let right_x = screen.max.x - outer - right_width;
+            let table_wanted = self
+                .table_height()
+                .clamp(150.0, (stage_height - gap - 220.0).max(150.0));
+            let right_height = self
+                .inspector_height()
+                .clamp(180.0, (stage_height - gap - table_wanted).max(180.0));
             egui::Area::new(egui::Id::new("inspector"))
                 .fixed_pos(egui::pos2(right_x, stage.min.y))
                 .order(egui::Order::Middle)
@@ -4476,8 +4881,8 @@ impl eframe::App for Shell {
                     });
                 });
 
-            let table_y = stage.min.y + right_height + gap;
-            let table_height = (stage.max.y - table_y).max(100.0);
+            let table_y = stage.max.y - table_wanted;
+            let table_height = table_wanted;
             egui::Area::new(egui::Id::new("table"))
                 .fixed_pos(egui::pos2(right_x, table_y))
                 .order(egui::Order::Middle)

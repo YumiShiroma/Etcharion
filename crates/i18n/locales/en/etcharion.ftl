@@ -218,6 +218,14 @@ panel-pins = Pins
 
 panel-empty-component = Pick a placed component or a library item
 
+panel-snap = Snap
+panel-snap-grid = Snap to the grid step
+panel-snap-object = Snap to object vertices
+
+panel-grid = Grid
+
+panel-snap-object-short = Object
+
 panel-layers = Layers
 
 about-title = About Etcharion

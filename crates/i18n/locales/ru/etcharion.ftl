@@ -218,6 +218,14 @@ panel-pins = Выводы
 
 panel-empty-component = Выберите компонент на плате или в библиотеке
 
+panel-snap = Привязка
+panel-snap-grid = Привязка к шагу сетки
+panel-snap-object = Привязка к вершинам объектов
+
+panel-grid = Сетка
+
+panel-snap-object-short = Объект
+
 panel-layers = Слои
 
 about-title = О программе
