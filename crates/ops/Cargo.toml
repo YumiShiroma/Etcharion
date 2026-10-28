@@ -1,0 +1,21 @@
+[package]
+name = "etcharion-ops"
+description = "Операции над моделью: команды правок, булевы, панелизация, трафареты, теардропы"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+etcharion-model = { workspace = true }
+etcharion-geom = { workspace = true }
+etcharion-columnar = { workspace = true }
+etcharion-gerber = { workspace = true }
+etcharion-excellon = { workspace = true }
+etcharion-odbpp = { workspace = true }
+etcharion-ipc2581 = { workspace = true }
+
+[lints]
+workspace = true

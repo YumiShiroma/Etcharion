@@ -1,0 +1,15 @@
+# Etcharion — русский
+
+app-title = Etcharion
+app-subtitle = Открытая CAM/DFM-станция для подготовки производства печатных плат
+status-ready = Готово
+status-no-board = Плата не открыта
+
+menu-file = Файл
+menu-edit = Правка
+menu-view = Вид
+menu-tools = Инструменты
+menu-help = Справка
+
+action-open = Открыть…
+action-quit = Выход

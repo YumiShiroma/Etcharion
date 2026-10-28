@@ -1,0 +1,48 @@
+# Panelization
+
+A panel is a normal board. Panelization builds one canonical board out of many
+instances plus the fabrication features around them, so every downstream step —
+DFM, export, artwork, diff — works without a panel-specific code path.
+
+## Panel specification
+
+`PanelSpec` is Qt-free, serializable and stored in the project next to the
+unflattened source board. Reopening a project re-opens the specification, not a
+flattened result, so a panel can be edited after it was created.
+
+It carries:
+
+| Field | Meaning |
+|---|---|
+| array | columns, rows, gaps, margins, origin |
+| instances | per-instance transform, identifier, side, bad-board flag |
+| rails | width, tooling holes, rail templates |
+| fiducials | global, local, panel and image scope; copper, mask, clearance, shape |
+| venting | solid, dot, hatched and robber-bar patterns with polarity and partial coverage |
+| separation | mill tabs, mouse bites, V-score seams |
+| attributes | panel-level metadata and outline copy |
+
+## Applying a specification
+
+`panelize` deep-copies the canonical layers and drills, translates each instance,
+rotates or flips it, rewrites tool tables, padstacks, vias, components, pins and
+nets per instance, and adds fabrication features as ordinary layers.
+
+Two properties make this safe:
+
+- the result is a plain `Board`;
+- the whole application is one undo step, and the specification is restored with
+  it.
+
+## Checks
+
+Panel rules run through the same DFM engine: board-to-board spacing, edge and
+rail clearance, tab and V-score geometry, fiducial count and clearance,
+mouse-bite spacing, and venting coverage. A panel that fails them is rejected by
+`accept` exactly like a board.
+
+## Deliberately out of scope
+
+Vendor-specific panel formats, bed-of-nails fixtures (0.0.10 handles test data)
+and automatic panel optimization. The specification is explicit; the tool does
+not guess a panel for you.

@@ -1,0 +1,88 @@
+# Renderer and GPU selection
+
+The board and the interface are drawn into **one wgpu surface**. There is no
+widget compositing step: the board is a set of wgpu pipelines and the egui pass
+is drawn on top in the same command encoder.
+
+This is the structural difference from the Qt attempts, where a
+`QQuickWidget` was composited under a repainting `QGraphicsView` and the
+application could not choose the GPU at all.
+
+## GPU selection
+
+The application owns adapter selection. `wgpu` enumerates physical devices
+directly, so the discrete GPU is a choice rather than a driver side effect:
+
+```text
+--gpu discrete     prefer DeviceType::DiscreteGpu
+--gpu integrated   prefer DeviceType::IntegratedGpu
+--gpu index:N      exact adapter index, for diagnostics
+--gpu software     allow a CPU adapter
+```
+
+The default is `discrete`, falling back to `integrated` and then to `software`.
+The chosen adapter name, driver and backend are shown in **Help > About** and
+written to the log, because "which GPU am I on" must never be a guess.
+
+The development machine exposes both devices to one Vulkan loader:
+
+```text
+GPU0  Intel(R) HD Graphics 520    INTEGRATED_GPU  Mesa 26.2.4
+GPU1  NVIDIA GeForce 940M         DISCRETE_GPU    NVIDIA 580.178.04
+```
+
+Both advertise `VK_KHR_wayland_surface`, so no XWayland and no GLX are involved.
+
+## Failure ladder
+
+Presentation on a discrete GPU under a Wayland compositor can fail for reasons
+outside the application's control (dma-buf modifier negotiation between the
+driver and the compositor). When it does:
+
+1. **Direct Vulkan WSI on the discrete device.** The target path.
+2. **Offscreen render on the discrete device, read back, upload to the
+   integrated device.** Slower, still correct, still uses the discrete GPU for
+   geometry.
+3. **Integrated device.** Sufficient for 2D vector content with instancing and
+   LOD.
+4. **Software adapter.** Correct but slow; never the default.
+
+Every fallback is logged with the reason. A fallback is a degradation, not a
+failure, and it must never produce a black window.
+
+## Buffers
+
+- Geometry is built once per layer and kept in static vertex and index buffers.
+  Nothing is rebuilt during pan or zoom.
+- Layers above a threshold are split into a square tile grid; each tile stores
+  its world-space bounds for culling.
+- Traces are drawn as instanced segments with a signed-distance fragment shader,
+  which gives round caps and antialiasing without CPU expansion.
+- Flashes are instanced quads with the aperture shape evaluated in the shader;
+  custom outlines fall back to a triangulated instance.
+- Regions are triangulated once, with holes, and cached per tile.
+- Negative layers are resolved with the stencil buffer, not by CPU subtraction.
+- Text (D-code labels, measurements) comes from a glyph atlas.
+
+## Level of detail
+
+A tile switches to a decimated index prefix when a typical object falls below
+three pixels on screen, with hysteresis so it does not oscillate. The coarse
+index is built at load time, not per frame.
+
+## Hit testing
+
+Picking never reads the GPU. A CPU R-tree over object bounding boxes is built
+from the columnar arrays, and an exact test runs on the materialised object only
+after the box test passes.
+
+## Budget
+
+| Scene | Target |
+|---|---|
+| 1M objects, 1080p, full fit | 60 FPS on integrated, 120 FPS on the discrete GPU |
+| Open a 1M-object board | under 6 s, model and geometry included |
+| Interactive pan at 8x zoom | no frame above 33 ms |
+
+Numbers are recorded in [benchmarks.md](benchmarks.md) with the machine and the
+date. A budget without a measurement is a wish.

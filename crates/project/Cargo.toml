@@ -1,0 +1,25 @@
+[package]
+name = "etcharion-project"
+description = "Архив `"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+etcharion-model = { workspace = true }
+etcharion-geom = { workspace = true }
+etcharion-columnar = { workspace = true }
+etcharion-gerber = { workspace = true }
+etcharion-excellon = { workspace = true }
+etcharion-odbpp = { workspace = true }
+etcharion-ipc2581 = { workspace = true }
+etcharion-ops = { workspace = true }
+etcharion-dfm = { workspace = true }
+etcharion-netlist = { workspace = true }
+etcharion-diff = { workspace = true }
+
+[lints]
+workspace = true

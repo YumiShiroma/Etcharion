@@ -1,0 +1,19 @@
+//! Canonical PCB fabrication model: units, geometry, layers, objects, apertures,
+//! stackup and components.
+//!
+//! Every other crate treats this one as the single source of truth. It depends
+//! on nothing but `serde` and `thiserror`, so it can be reused by the CLI,
+//! tests and native kernels without pulling in a renderer or a parser.
+//!
+//! Coordinates are integer nanometres. Floating point is accepted only at the
+//! boundaries and rounded once.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+pub mod geometry;
+pub mod units;
+
+pub use geometry::{BBox, GeometryError, Point};
+pub use units::{Deg, Mm, NM_PER_INCH, NM_PER_MM, NM_PER_UM, Nm};

@@ -1,0 +1,18 @@
+[package]
+name = "etcharion-app"
+description = "Точка входа: сборка зависимостей, окно, CLI-режим"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+etcharion-model = { workspace = true }
+etcharion-ui = { workspace = true }
+etcharion-cli = { workspace = true }
+etcharion-i18n = { workspace = true }
+
+[lints]
+workspace = true

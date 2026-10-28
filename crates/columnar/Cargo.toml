@@ -1,0 +1,15 @@
+[package]
+name = "etcharion-columnar"
+description = "Колоночное хранение слоёв: SoA-буферы, copy-on-write срезы, итераторы без материализации"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+etcharion-model = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,23 @@
+# Build output
+/target
+**/target
+
+# Local tooling
+.direnv/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.iml
+
+# Test and project output
+*.etcharion
+!tests/fixtures/**/*.etcharion
+/out/
+
+# Real customer fabrication data is never committed.
+fixtures-private/
+
+# Logs and profiles
+*.log
+/perf.data*
+/samply-*

@@ -1,0 +1,16 @@
+[package]
+name = "etcharion-model"
+description = "Canonical PCB fabrication model: units, geometry, layers, objects"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+thiserror = "2"
+
+[lints]
+workspace = true

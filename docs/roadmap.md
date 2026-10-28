@@ -1,0 +1,60 @@
+# Roadmap
+
+Stages are numbered `0.0.1`, `0.0.2`, … One stage is in progress at a time and
+its version is bumped only when every acceptance line is met. `0.1.0` is
+declared by the maintainer, not by the roadmap.
+
+## Status
+
+| Stage | Status |
+|---|---|
+| 0.0.1 | in progress |
+| 0.0.2 … 0.0.13 | planned |
+
+## Stages
+
+| Version | Scope | Accepted when |
+|---|---|---|
+| **0.0.1** | Workspace, `model`, `gerber`, `excellon`, window, wgpu viewer | a real board opens; 1M objects at 1080p full fit holds 60 FPS; the discrete GPU is selected explicitly and reported in About |
+| 0.0.2 | `columnar`, tiles, LOD, selection, measurement, D-code labels | a pick lands on the clicked object in a 1M-object board; a fit frame builds under 30 ms |
+| 0.0.3 | Layer, drill and aperture tables; layer properties; themes; `.etcharion` v6 read and write | a project written by Rust opens in the Python oracle, and the reverse |
+| 0.0.4 | Editing: transforms, apertures, undo/redo, tool-first picking, vertex tools | a typical CAM repair runs end to end in the new UI |
+| 0.0.5 | Booleans, offsets, pours, Gerber and Excellon writers | output is byte-identical to the oracle across the corpus |
+| 0.0.6 | ODB++ and IPC-2581 read and write | round-trip loses no layer, drill, net or stackup entry |
+| 0.0.7 | DFM engine, JLCPCB and Rezonit profiles, streams, Error Explorer | the report matches the oracle on the corpus |
+| 0.0.8 | Panelization, fiducials, venting, V-score, mouse bites | a panel exports and passes panel DFM |
+| 0.0.9 | Stackup and materials, 3D preview on wgpu | stackup edits persist and feed DFM and 3D |
+| 0.0.10 | Netlist extraction, IPC-D-356 comparison, test points | extracted nets match the oracle netlist |
+| 0.0.11 | Libraries: apertures, stencils, parts, symbols | the editors work without editing files by hand |
+| 0.0.12 | CLI, automation recipes, API, JSON schemas | every Python CLI command is reproduced |
+| 0.0.13 | Ribbon, workspaces, command palette, in-app help | a user can customise the ribbon and finish core flows by keyboard |
+
+## Rules
+
+- A stage is not "mostly done". Its acceptance block is met or the version does
+  not move.
+- The roadmap is updated in the same commit as the behaviour it describes.
+- Work discovered inside a stage but outside its scope becomes a follow-up line
+  under the next stage, not a silent expansion.
+- Performance acceptance is a measured number on a named machine, recorded in
+  [benchmarks.md](benchmarks.md).
+
+## Ported from the Python roadmap
+
+The previous roadmap (phases `0` … `8L` plus `8U`) is fully burned down in the
+Python implementation. Its scope maps onto the stages above:
+
+| Old phase | New stage |
+|---|---|
+| 1 viewer, 8K native parser | 0.0.1 |
+| 8L array model | 0.0.2 |
+| 5A editing core, 8A layer semantics | 0.0.3, 0.0.4 |
+| 5B booleans, 8B.1 export | 0.0.5 |
+| 5C import, 6 connectivity, 8B.2–8B.3 | 0.0.6 |
+| 3 DFM, 8E streams | 0.0.7 |
+| 4 panelization, 8F | 0.0.8 |
+| 8G stackup, 7 preview | 0.0.9 |
+| 8C netlist, 8J test data | 0.0.10 |
+| 8H editors | 0.0.11 |
+| 8I automation | 0.0.12 |
+| 8U interface | 0.0.13 |

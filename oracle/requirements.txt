@@ -1,0 +1,8 @@
+# Python dependencies for the parity oracle.
+#
+# The oracle is the existing Python implementation of Etcharion at the commit
+# recorded in docs/parity.md. These pins are copied from the environment that
+# generated the corpus, so regeneration is reproducible.
+#
+# Left empty until the corpus is generated at 0.0.3; fill it from
+# `python -m pip freeze` of the oracle environment and never widen a pin.

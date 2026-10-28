@@ -1,0 +1,17 @@
+# Documentation
+
+| Page | What it answers |
+|---|---|
+| [architecture.md](architecture.md) | What the crates are, what may depend on what, and who enforces it |
+| [geometry.md](geometry.md) | Which units are canonical, which invariants hold, how determinism is guaranteed |
+| [render.md](render.md) | How the board is drawn, how the GPU is chosen, what the frame budget is |
+| [roadmap.md](roadmap.md) | What each `0.0.x` stage delivers and how it is accepted |
+| [parity.md](parity.md) | How the Python oracle and the parity corpus work |
+| [benchmarks.md](benchmarks.md) | Dated measurements with their environment |
+| [dfm.md](dfm.md) | Rule engine, streams and reports |
+| [panelization.md](panelization.md) | Panel specification and fabrication features |
+| [formats/](formats/) | What must round-trip for each input format |
+| [adr/](adr/) | Irreversible decisions and their consequences |
+
+Rules for writing here: a page describes the current design, not a plan; a plan
+belongs to the roadmap. When behaviour and a page disagree, the page is wrong.

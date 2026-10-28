@@ -1,0 +1,35 @@
+repos:
+  - repo: https://github.com/crate-ci/typos
+    rev: v1.29.7
+    hooks:
+      - id: typos
+
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt --
+        language: system
+        types: [rust]
+        pass_filenames: false
+
+      - id: cargo-clippy
+        name: cargo clippy
+        entry: cargo clippy --workspace --all-targets -- -D warnings
+        language: system
+        types: [rust]
+        pass_filenames: false
+
+      - id: check-arch
+        name: architecture check
+        entry: cargo xtask check-arch
+        language: system
+        pass_filenames: false
+        files: (Cargo\.toml|crates/[^/]+/Cargo\.toml|xtask/src/main\.rs)$
+
+      - id: i18n-check
+        name: translation keys
+        entry: cargo xtask i18n-check
+        language: system
+        pass_filenames: false
+        files: \.ftl$

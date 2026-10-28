@@ -1,0 +1,62 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.95"
+license = "GPL-3.0-or-later"
+authors = ["Etcharion contributors"]
+publish = false
+
+[workspace.dependencies]
+# Internal crates. The allowed edges between them are enforced by
+# `cargo xtask check-arch` against the table in AGENTS.md.
+etcharion-model = { path = "crates/model" }
+etcharion-geom = { path = "crates/geom" }
+etcharion-gerber = { path = "crates/gerber" }
+etcharion-excellon = { path = "crates/excellon" }
+etcharion-odbpp = { path = "crates/odbpp" }
+etcharion-ipc2581 = { path = "crates/ipc2581" }
+etcharion-columnar = { path = "crates/columnar" }
+etcharion-ops = { path = "crates/ops" }
+etcharion-dfm = { path = "crates/dfm" }
+etcharion-netlist = { path = "crates/netlist" }
+etcharion-diff = { path = "crates/diff" }
+etcharion-project = { path = "crates/project" }
+etcharion-render = { path = "crates/render" }
+etcharion-ui = { path = "crates/ui" }
+etcharion-cli = { path = "crates/cli" }
+etcharion-i18n = { path = "crates/i18n" }
+
+# External crates that are used today. Everything else is added with
+# `cargo add` at the moment it is first needed, so no version is guessed.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Planned, not yet pinned: eframe/egui/egui_extras/egui_kittest 0.36, wgpu,
+# winit, glyphon, i_overlay, clipper2, lyon, earcutr, rstar, parry2d,
+# quick-xml, zip, rayon, crossbeam-channel, thiserror, anyhow, tracing, clap,
+# fluent, fluent-bundle, unic-langid, directories.
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+
+[profile.release]
+panic = "abort"
+lto = "thin"
+codegen-units = 1
+
+# GPU and font stacks are unusable in an unoptimised debug build.
+[profile.dev.package."*"]
+opt-level = 2

@@ -1,0 +1,83 @@
+# Etcharion
+
+Open-source CAM/DFM workstation for PCB fabrication. Linux, Rust, native
+Vulkan.
+
+Etcharion prepares printed circuit boards for production: Gerber, Excellon,
+ODB++ and IPC-2581 import, layer and drill review, CAM editing, panelization,
+design-for-manufacturing checks, fabrication exports and revision comparison.
+
+This repository is a **from-scratch Rust port**. It starts at 0.0.1 and grows one
+stage at a time. The Python implementation in `openCAM` is used only as a
+read-only reference and test oracle; see [`docs/parity.md`](docs/parity.md).
+
+## Status
+
+0.0.1 — skeleton. The workspace, the canonical model, the localisation layer and
+the architecture guard exist. The GPU viewer, the parsers and the UI land in
+the following stages; see [`docs/roadmap.md`](docs/roadmap.md).
+
+## Requirements
+
+- Linux
+- Rust 1.99.1 (pinned in `rust-toolchain.toml`; MSRV is 1.95)
+- A Vulkan 1.2 driver (Intel, AMD, NVIDIA, or lavapipe)
+
+## Build and run
+
+```bash
+cargo xtask check-arch
+cargo fmt --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run --package etcharion-app
+```
+
+`ETCHARION_LANG=en|ru` selects the interface language.
+
+## Layout
+
+```text
+crates/
+  model/     canonical integer-nanometre model, units, geometry
+  geom/      integer geometry: booleans, offsets, tessellation, arcs
+  gerber/    RS-274X/X2/X3 read and write
+  excellon/  drill and mill data
+  odbpp/     ODB++ job directories and archives
+  ipc2581/   IPC-2581 XML
+  columnar/  columnar layer storage with copy-on-write slices
+  ops/       editing commands, booleans, panelization, stencils
+  dfm/       rule engine, profiles, streams, reports
+  netlist/   connectivity extraction and IPC-D-356 comparison
+  diff/      revision comparison
+  project/   .etcharion archive and format migrations
+  render/    wgpu renderer: batches, tiles, LOD, glyph atlas
+  ui/        egui interface
+  cli/       command line
+  i18n/      Fluent resources and the `tr!` surface
+  app/       binary
+xtask/       repository tasks: check-arch, i18n-check, parity, bench
+```
+
+## Documentation
+
+- [Architecture and crate boundaries](docs/architecture.md)
+- [Geometry, units and determinism](docs/geometry.md)
+- [Renderer and GPU selection](docs/render.md)
+- [Roadmap](docs/roadmap.md)
+- [Parity corpus](docs/parity.md)
+- [Benchmarks](docs/benchmarks.md)
+- [Decisions](docs/adr/)
+
+## Contributing
+
+Read [`AGENTS.md`](AGENTS.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md). Every
+commit needs a `Signed-off-by` line (`git commit -s`).
+
+## Licensing
+
+GPL-3.0-or-later. See [`LICENSE`](LICENSE).
+
+The name and logo are covered by the trademark policy in
+[`TRADEMARK.md`](TRADEMARK.md): forks are welcome, but they must not use the
+Etcharion name or artwork.

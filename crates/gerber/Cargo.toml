@@ -1,0 +1,16 @@
+[package]
+name = "etcharion-gerber"
+description = "Чтение и запись RS-274X/X2/X3, включая макроапертуры и атрибуты объектов"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+etcharion-model = { workspace = true }
+etcharion-geom = { workspace = true }
+
+[lints]
+workspace = true

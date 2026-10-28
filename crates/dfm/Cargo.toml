@@ -1,0 +1,18 @@
+[package]
+name = "etcharion-dfm"
+description = "Движок правил, профили производства, стримы, waivers, отчёты"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+etcharion-model = { workspace = true }
+etcharion-geom = { workspace = true }
+etcharion-columnar = { workspace = true }
+etcharion-ops = { workspace = true }
+
+[lints]
+workspace = true
