@@ -250,6 +250,9 @@ struct Shell {
     panel_spec: etcharion_ops::PanelSpec,
     panel_summary: Option<etcharion_ops::PanelSummary>,
     library_selection: Option<String>,
+    stencil_expansion_mm: f32,
+    stencil_thickness_mm: f32,
+    stencil: Option<etcharion_ops::StencilSummary>,
     ppp: f32,
     show_tables: bool,
     dfm: Option<etcharion_dfm::Report>,
@@ -373,6 +376,9 @@ impl Shell {
             panel_spec: etcharion_ops::PanelSpec::default(),
             panel_summary: None,
             library_selection: None,
+            stencil_expansion_mm: 0.05,
+            stencil_thickness_mm: 0.12,
+            stencil: None,
             ppp: 1.0,
             show_tables: false,
             dfm: None,
@@ -532,6 +538,39 @@ impl Shell {
             .map_or(Point::ORIGIN, |bounds| bounds.centre())
     }
 
+    /// Rebuilds the layer rows from the board, keeping visibility by name.
+    fn rebuild_layers(&mut self) {
+        let previous = self
+            .layers
+            .iter()
+            .map(|layer| (layer.name.clone(), layer.visible))
+            .collect::<std::collections::BTreeMap<_, _>>();
+
+        self.layers = self
+            .board
+            .layers
+            .iter()
+            .map(|layer| {
+                let mut counts: std::collections::BTreeMap<u32, usize> =
+                    std::collections::BTreeMap::new();
+                for object in &layer.objects {
+                    *counts.entry(object.aperture).or_default() += 1;
+                }
+                LayerRow {
+                    name: layer.name.clone(),
+                    kind: layer.kind,
+                    side: layer.side,
+                    visible: previous.get(&layer.name).copied().unwrap_or(!matches!(
+                        layer.kind,
+                        LayerKind::Mechanical | LayerKind::Other
+                    )),
+                    objects: layer.len(),
+                    apertures: counts.into_iter().collect(),
+                }
+            })
+            .collect();
+    }
+
     /// Rebuilds the scene, the pick index and the GPU buffers after an edit.
     fn rebuild(&mut self) {
         let started = Instant::now();
@@ -544,6 +583,7 @@ impl Shell {
         );
         self.bounds = gpu.bounds();
         self.index = PickIndex::build(&self.board);
+        self.rebuild_layers();
         self.render_state
             .renderer
             .write()
@@ -1197,6 +1237,63 @@ impl Shell {
         });
     }
 
+    /// Left panel in Stencil mode: expansion, thickness and the build button.
+    fn stencil_panel(&mut self, ui: &mut egui::Ui) {
+        ui.strong(self.localizer.tr("mode-stencil"));
+        ui.separator();
+
+        egui::Grid::new("stencil-spec")
+            .num_columns(2)
+            .spacing([8.0, 3.0])
+            .show(ui, |ui| {
+                ui.label(self.localizer.tr("panel-expansion"));
+                ui.add(
+                    egui::DragValue::new(&mut self.stencil_expansion_mm)
+                        .speed(0.01)
+                        .range(-0.1..=0.3),
+                );
+                ui.end_row();
+
+                ui.label(self.localizer.tr("panel-thickness"));
+                ui.add(
+                    egui::DragValue::new(&mut self.stencil_thickness_mm)
+                        .speed(0.01)
+                        .range(0.02..=0.5),
+                );
+                ui.end_row();
+            });
+
+        ui.separator();
+        if ui
+            .button(self.localizer.tr("action-generate-paste"))
+            .clicked()
+        {
+            let expansion = (f64::from(self.stencil_expansion_mm) * 1e6) as i64;
+            let thickness = (f64::from(self.stencil_thickness_mm) * 1e6) as i64;
+            match etcharion_ops::generate_paste(&mut self.board, expansion, thickness) {
+                Ok(summary) => {
+                    self.stencil = Some(summary);
+                    self.rebuild();
+                }
+                Err(error) => self.saved = Some(format!("stencil: {error}")),
+            }
+        }
+
+        if let Some(summary) = &self.stencil {
+            ui.separator();
+            ui.label(format!(
+                "{} pads · min area {:.2}",
+                summary.pads, summary.min_area_ratio
+            ));
+            if summary.below_area > 0 || summary.below_aspect > 0 {
+                ui.label(format!(
+                    "{} below area · {} below aspect",
+                    summary.below_area, summary.below_aspect
+                ));
+            }
+        }
+    }
+
     /// Left panel in Component mode: footprints from the library.
     fn component_panel(&mut self, ui: &mut egui::Ui) {
         ui.strong(self.localizer.tr("mode-component"));
@@ -1794,6 +1891,7 @@ impl eframe::App for Shell {
                         Mode::Panelize => self.panelize_panel(ui),
                         Mode::Aperture => self.aperture_panel(ui),
                         Mode::Component => self.component_panel(ui),
+                        Mode::Stencil => self.stencil_panel(ui),
                         _ => self.layer_panel(ui),
                     }
                 });

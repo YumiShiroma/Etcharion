@@ -1,0 +1,295 @@
+//! Paste stencil generation.
+//!
+//! A paste layer is not artwork a designer draws: it is derived from the copper
+//! pads, grown by an expansion, and then judged by how well paste releases from
+//! the stencil aperture. This module does the derivation and the two release
+//! metrics that decide whether a pad can be printed at all.
+
+use etcharion_model::{
+    Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind,
+};
+use thiserror::Error;
+
+/// Area ratio below which paste release becomes unreliable.
+pub const MIN_AREA_RATIO: f64 = 0.66;
+/// Aspect ratio below which paste release becomes unreliable.
+pub const MIN_ASPECT_RATIO: f64 = 1.5;
+
+/// What a stencil build produced.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StencilSummary {
+    /// Paste pads created.
+    pub pads: usize,
+    /// Layers written.
+    pub layers: usize,
+    /// Smallest area ratio found.
+    pub min_area_ratio: f64,
+    /// Pads below the area-ratio threshold.
+    pub below_area: usize,
+    /// Pads below the aspect-ratio threshold.
+    pub below_aspect: usize,
+}
+
+/// A stencil failure.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum StencilError {
+    /// The board has no copper to derive paste from.
+    #[error("the board has no copper pads")]
+    NoCopper,
+    /// Expansion or thickness is not positive.
+    #[error("expansion and thickness must be positive")]
+    InvalidParameters,
+}
+
+/// Builds paste layers from the copper pads on both sides.
+///
+/// Existing paste layers are replaced, so running it twice does not stack pads.
+///
+/// # Errors
+///
+/// Returns [`StencilError`] when there is no copper or the parameters are
+/// degenerate.
+pub fn generate_paste(
+    board: &mut Board,
+    expansion_nm: i64,
+    thickness_nm: i64,
+) -> Result<StencilSummary, StencilError> {
+    // A negative expansion shrinks the opening, which is normal for fine pitch.
+    if thickness_nm <= 0 {
+        return Err(StencilError::InvalidParameters);
+    }
+
+    // Copper layers by side, in the order the board lists them.
+    let sources = board
+        .layers
+        .iter()
+        .enumerate()
+        .filter(|(_, layer)| layer.kind == LayerKind::Copper)
+        .filter(|(_, layer)| matches!(layer.side, LayerSide::Top | LayerSide::Bottom))
+        .map(|(index, layer)| (index, layer.side))
+        .collect::<Vec<_>>();
+
+    if sources.is_empty() {
+        return Err(StencilError::NoCopper);
+    }
+
+    let mut summary = StencilSummary {
+        pads: 0,
+        layers: 0,
+        min_area_ratio: f64::INFINITY,
+        below_area: 0,
+        below_aspect: 0,
+    };
+    let mut built = Vec::new();
+
+    for (source_index, side) in sources {
+        let source = &board.layers[source_index];
+        let mut layer = Layer::new(
+            match side {
+                LayerSide::Top => "F.Paste",
+                _ => "B.Paste",
+            },
+            LayerKind::Paste,
+            side,
+        );
+
+        for object in &source.objects {
+            if object.kind != ObjectKind::Flash {
+                continue;
+            }
+            let Some(point) = source.object_points(object).first().copied() else {
+                continue;
+            };
+            let Some(aperture) = source.apertures.get(&object.aperture) else {
+                continue;
+            };
+            let Some(shape) = grow(&aperture.shape, expansion_nm) else {
+                continue;
+            };
+
+            let (width, height) = dimensions(&shape);
+            let area_ratio = area_ratio(width, height, thickness_nm);
+            let aspect_ratio = aspect_ratio(width, thickness_nm);
+            summary.min_area_ratio = summary.min_area_ratio.min(area_ratio);
+            if area_ratio < MIN_AREA_RATIO {
+                summary.below_area += 1;
+            }
+            if aspect_ratio < MIN_ASPECT_RATIO {
+                summary.below_aspect += 1;
+            }
+
+            let code = 10 + layer.apertures.len() as u32;
+            layer.apertures.insert(code, Aperture { code, shape });
+            layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], false);
+            summary.pads += 1;
+        }
+
+        if !layer.is_empty() {
+            summary.layers += 1;
+            built.push(layer);
+        }
+    }
+
+    board.layers.retain(|layer| layer.kind != LayerKind::Paste);
+    for layer in built {
+        board.push(layer);
+    }
+
+    if summary.min_area_ratio.is_infinite() {
+        summary.min_area_ratio = 0.0;
+    }
+
+    Ok(summary)
+}
+
+fn grow(shape: &ApertureShape, expansion: i64) -> Option<ApertureShape> {
+    let twice = expansion * 2;
+    let grown = |value: Nm| -> Option<Nm> {
+        let result = value.get() + twice;
+        (result > 0).then_some(Nm::new(result))
+    };
+    match shape {
+        ApertureShape::Circle { diameter } => Some(ApertureShape::Circle {
+            diameter: grown(*diameter)?,
+        }),
+        ApertureShape::Rectangle { width, height } => Some(ApertureShape::Rectangle {
+            width: grown(*width)?,
+            height: grown(*height)?,
+        }),
+        ApertureShape::Obround { width, height } => Some(ApertureShape::Obround {
+            width: grown(*width)?,
+            height: grown(*height)?,
+        }),
+        ApertureShape::RoundedRectangle {
+            width,
+            height,
+            radius,
+            rotation,
+        } => Some(ApertureShape::RoundedRectangle {
+            width: grown(*width)?,
+            height: grown(*height)?,
+            radius: Nm::new((radius.get() + expansion).max(0)),
+            rotation: *rotation,
+        }),
+        ApertureShape::Polygon { .. }
+        | ApertureShape::Outline { .. }
+        | ApertureShape::Macro { .. }
+        | ApertureShape::Unsupported => None,
+    }
+}
+
+/// Bounding-box dimensions of an aperture, for the release metrics.
+fn dimensions(shape: &ApertureShape) -> (i64, i64) {
+    match shape {
+        ApertureShape::Circle { diameter } => (diameter.get(), diameter.get()),
+        ApertureShape::Rectangle { width, height }
+        | ApertureShape::Obround { width, height }
+        | ApertureShape::RoundedRectangle { width, height, .. } => (width.get(), height.get()),
+        _ => (0, 0),
+    }
+}
+
+/// Area of the opening over the area of the aperture walls.
+#[must_use]
+pub fn area_ratio(width_nm: i64, height_nm: i64, thickness_nm: i64) -> f64 {
+    if width_nm <= 0 || height_nm <= 0 || thickness_nm <= 0 {
+        return 0.0;
+    }
+    let width = width_nm as f64 / 1e6;
+    let height = height_nm as f64 / 1e6;
+    let thickness = thickness_nm as f64 / 1e6;
+    (width * height) / (2.0 * thickness * (width + height))
+}
+
+/// Opening width over twice the stencil thickness.
+#[must_use]
+pub fn aspect_ratio(width_nm: i64, thickness_nm: i64) -> f64 {
+    if width_nm <= 0 || thickness_nm <= 0 {
+        return 0.0;
+    }
+    (width_nm as f64 / 1e6) / (2.0 * thickness_nm as f64 / 1e6)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::Point;
+
+    fn board() -> Board {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Rectangle {
+                    width: Nm::new(300_000),
+                    height: Nm::new(300_000),
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(1_000_000), Nm::new(1_000_000))],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        board
+    }
+
+    #[test]
+    fn paste_is_grown_by_the_expansion() {
+        let mut board = board();
+        let summary = generate_paste(&mut board, 50_000, 120_000).unwrap();
+        assert_eq!(summary.pads, 1);
+
+        let paste = board
+            .layers
+            .iter()
+            .find(|layer| layer.kind == LayerKind::Paste)
+            .unwrap();
+        let aperture = paste.apertures.values().next().unwrap();
+        match aperture.shape {
+            ApertureShape::Rectangle { width, height } => {
+                assert_eq!(width.get(), 400_000);
+                assert_eq!(height.get(), 400_000);
+            }
+            ref other => panic!("expected a rectangle, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_small_pad_fails_the_area_ratio() {
+        let mut board = board();
+        // 0.2 mm opening on a 0.12 mm stencil: 0.42 area ratio.
+        let summary = generate_paste(&mut board, -50_000, 120_000).unwrap();
+        assert_eq!(summary.below_area, 1);
+        assert!((summary.min_area_ratio - 0.4166).abs() < 0.01);
+    }
+
+    #[test]
+    fn running_twice_does_not_stack_layers() {
+        let mut board = board();
+        generate_paste(&mut board, 50_000, 120_000).unwrap();
+        generate_paste(&mut board, 50_000, 120_000).unwrap();
+        assert_eq!(
+            board
+                .layers
+                .iter()
+                .filter(|layer| layer.kind == LayerKind::Paste)
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn degenerate_parameters_are_rejected() {
+        let mut board = board();
+        assert_eq!(
+            generate_paste(&mut board, 10, 0),
+            Err(StencilError::InvalidParameters)
+        );
+    }
+}

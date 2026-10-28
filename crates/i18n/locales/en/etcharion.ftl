@@ -74,6 +74,10 @@ panel-empty-library = Library is empty
 action-add-sample = Add a 0603 footprint
 action-apply = Apply
 
+panel-expansion = Expansion
+panel-thickness = Stencil
+action-generate-paste = Generate paste
+
 panel-layers = Layers
 
 about-title = About Etcharion

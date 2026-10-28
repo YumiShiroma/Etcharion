@@ -320,6 +320,15 @@ Arduino Mega, four-step recipe, debug build.
 | Apply | aperture to the target copper layer, footprint centred on the board |
 | Tests | 127 |
 
+## 0.0.18 — Stencil mode
+
+| Metric | Result |
+|---|---:|
+| Expansion range | −0.1 … +0.3 mm (negative shrinks, which fine pitch needs) |
+| Release metrics | area ratio and aspect ratio per opening |
+| Thresholds | area 0.66, aspect 1.5 |
+| Tests | 131 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

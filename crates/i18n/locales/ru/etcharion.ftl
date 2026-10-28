@@ -74,6 +74,10 @@ panel-empty-library = Библиотека пуста
 action-add-sample = Добавить футпринт 0603
 action-apply = Применить
 
+panel-expansion = Расширение
+panel-thickness = Трафарет
+action-generate-paste = Сгенерировать пасту
+
 panel-layers = Слои
 
 about-title = О программе

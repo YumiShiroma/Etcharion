@@ -12,6 +12,7 @@ pub mod library;
 pub mod panel;
 pub mod pour;
 pub mod shapes;
+pub mod stencil;
 
 pub use edit::{Commit, EditError, History, delete, mirror, rotate, set_width, translate};
 pub use library::{
@@ -20,3 +21,7 @@ pub use library::{
 pub use panel::{PanelError, PanelSpec, PanelSummary, panelize};
 pub use pour::{PourError, PourSummary, pour_layer};
 pub use shapes::object_rings;
+pub use stencil::{
+    MIN_AREA_RATIO, MIN_ASPECT_RATIO, StencilError, StencilSummary, area_ratio, aspect_ratio,
+    generate_paste,
+};
