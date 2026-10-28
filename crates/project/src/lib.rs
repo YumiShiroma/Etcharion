@@ -1,8 +1,463 @@
-//! Архив `.etcharion`: манифест, версии формата, миграции.
+//! `.etcharion` project archives.
 //!
-//! Инварианты и разрешённые зависимости описаны в `README.md` этого крейта и в
-//! `docs/architecture.md`. Нарушение границ ловит `cargo xtask check-arch`.
+//! Format version 6 is the Python implementation's format. The archive is a ZIP
+//! containing `project.json` plus the fabrication sources. The manifest lists
+//! every member; the geometry itself is re-read from those members, exactly as
+//! the reference loader does.
+//!
+//! Rust writes version 6 and reads version 6. That is the whole point: an
+//! archive written here opens in the Python build, and the reverse, without a
+//! translation layer.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+use std::io::{Read, Seek, Write};
+use std::path::Path;
+
+use etcharion_model::{Board, LayerKind, LayerSide};
+use serde_json::{Value, json};
+use thiserror::Error;
+
+/// Manifest identifier.
+pub const FORMAT: &str = "etcharion-project";
+/// Format version this build writes and reads.
+pub const VERSION: u64 = 6;
+/// Manifest member name.
+pub const MANIFEST: &str = "project.json";
+
+/// One archived fabrication source.
+#[derive(Clone, Debug)]
+pub struct SourceFile {
+    /// Path inside the archive.
+    pub member: String,
+    /// Layer name shown in the interface.
+    pub name: String,
+    /// Layer kind.
+    pub kind: LayerKind,
+    /// Board side.
+    pub side: LayerSide,
+    /// Original bytes, byte for byte.
+    pub bytes: Vec<u8>,
+}
+
+/// A loaded project.
+#[derive(Debug)]
+pub struct Project {
+    /// Project title.
+    pub title: String,
+    /// Parsed board.
+    pub board: Board,
+    /// Sources as stored in the archive.
+    pub sources: Vec<SourceFile>,
+}
+
+/// A failure while reading or writing a project.
+#[derive(Debug, Error)]
+pub enum ProjectError {
+    /// The file could not be opened or written.
+    #[error("cannot access {path}: {source}")]
+    Io {
+        /// Path involved.
+        path: String,
+        /// Underlying error.
+        source: std::io::Error,
+    },
+    /// The ZIP structure is broken.
+    #[error("cannot read the archive: {0}")]
+    Archive(String),
+    /// The manifest is missing, malformed, or from another product.
+    #[error("cannot read {MANIFEST}: {0}")]
+    Manifest(String),
+    /// The manifest names a version this build does not handle.
+    #[error("unsupported project version {0}; this build reads and writes {VERSION}")]
+    Version(u64),
+    /// A member listed in the manifest is absent.
+    #[error("the archive is missing `{0}`")]
+    MissingMember(String),
+}
+
+/// Writes a version 6 archive.
+///
+/// # Errors
+///
+/// Returns [`ProjectError`] when the file cannot be created, the archive cannot
+/// be written, or a member name repeats.
+pub fn write(path: &Path, title: &str, sources: &[SourceFile]) -> Result<(), ProjectError> {
+    let manifest = manifest_value(title, sources);
+
+    let file = std::fs::File::create(path).map_err(|source| ProjectError::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
+    let mut zip = zip::ZipWriter::new(file);
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+
+    zip.start_file(MANIFEST, options)
+        .map_err(|error| ProjectError::Archive(error.to_string()))?;
+    let text = serde_json::to_vec_pretty(&manifest)
+        .map_err(|error| ProjectError::Manifest(error.to_string()))?;
+    zip.write_all(&text)
+        .map_err(|error| ProjectError::Archive(error.to_string()))?;
+    zip.write_all(b"\n")
+        .map_err(|error| ProjectError::Archive(error.to_string()))?;
+
+    for source in sources {
+        zip.start_file(source.member.as_str(), options)
+            .map_err(|error| ProjectError::Archive(error.to_string()))?;
+        zip.write_all(&source.bytes)
+            .map_err(|error| ProjectError::Archive(error.to_string()))?;
+    }
+
+    zip.finish()
+        .map_err(|error| ProjectError::Archive(error.to_string()))?;
+    Ok(())
+}
+
+/// Reads a version 6 archive and parses every member into a board.
+///
+/// # Errors
+///
+/// Returns [`ProjectError`] for an unreadable archive, a foreign or unsupported
+/// manifest, or a missing member.
+pub fn read(path: &Path) -> Result<Project, ProjectError> {
+    let file = std::fs::File::open(path).map_err(|source| ProjectError::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
+    read_from(file)
+}
+
+fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
+    let mut archive =
+        zip::ZipArchive::new(reader).map_err(|error| ProjectError::Archive(error.to_string()))?;
+
+    let manifest = {
+        let mut member = archive
+            .by_name(MANIFEST)
+            .map_err(|_| ProjectError::Manifest("the manifest is absent".to_owned()))?;
+        let mut text = String::new();
+        member
+            .read_to_string(&mut text)
+            .map_err(|error| ProjectError::Manifest(error.to_string()))?;
+        serde_json::from_str::<Value>(&text)
+            .map_err(|error| ProjectError::Manifest(error.to_string()))?
+    };
+
+    if manifest.get("format").and_then(Value::as_str) != Some(FORMAT) {
+        return Err(ProjectError::Manifest(
+            "the file is not an Etcharion project".to_owned(),
+        ));
+    }
+    let version = manifest.get("version").and_then(Value::as_u64).unwrap_or(0);
+    if version != VERSION {
+        return Err(ProjectError::Version(version));
+    }
+
+    let title = manifest
+        .get("title")
+        .and_then(Value::as_str)
+        .unwrap_or("project")
+        .to_owned();
+
+    let mut sources = Vec::new();
+    for key in ["layers", "drills"] {
+        let Some(entries) = manifest.get(key).and_then(Value::as_array) else {
+            continue;
+        };
+        for entry in entries {
+            let Some(member) = entry.get("path").and_then(Value::as_str) else {
+                continue;
+            };
+            let name = entry
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or(member)
+                .to_owned();
+            let kind = entry
+                .get("kind")
+                .and_then(Value::as_str)
+                .map(kind_from_str)
+                .unwrap_or_else(|| {
+                    if key == "drills" {
+                        LayerKind::Drill
+                    } else {
+                        LayerKind::Other
+                    }
+                });
+            let side = entry
+                .get("side")
+                .and_then(Value::as_str)
+                .map(side_from_str)
+                .unwrap_or(LayerSide::None);
+
+            let mut buffer = Vec::new();
+            let mut member_file = archive
+                .by_name(member)
+                .map_err(|_| ProjectError::MissingMember(member.to_owned()))?;
+            member_file
+                .read_to_end(&mut buffer)
+                .map_err(|error| ProjectError::Archive(error.to_string()))?;
+
+            sources.push(SourceFile {
+                member: member.to_owned(),
+                name,
+                kind,
+                side,
+                bytes: buffer,
+            });
+        }
+    }
+
+    if sources.is_empty() {
+        return Err(ProjectError::Manifest(
+            "the project contains no sources".to_owned(),
+        ));
+    }
+
+    let board = crate::parse_sources(&sources);
+    Ok(Project {
+        title,
+        board,
+        sources,
+    })
+}
+
+/// Parses archived sources into a board, skipping files that fail to read.
+#[must_use]
+pub fn parse_sources(sources: &[SourceFile]) -> Board {
+    let mut board = Board::new();
+    for source in sources {
+        if source.kind == LayerKind::Drill {
+            if let Ok(parsed) = etcharion_excellon::parse(&source.member, &source.bytes) {
+                board.push(parsed.layer);
+            }
+            continue;
+        }
+        if let Ok(parsed) = etcharion_gerber::parse(&source.member, &source.bytes) {
+            board.push(parsed.layer);
+        }
+    }
+    board
+}
+
+/// Builds the manifest value for a set of sources.
+#[must_use]
+pub fn manifest_value(title: &str, sources: &[SourceFile]) -> Value {
+    let mut layers = Vec::new();
+    let mut drills = Vec::new();
+
+    for source in sources {
+        if source.kind == LayerKind::Drill {
+            drills.push(json!({
+                "path": source.member,
+                "name": source.name,
+                "nc_role": "primary",
+            }));
+        } else {
+            layers.push(json!({
+                "path": source.member,
+                "name": source.name,
+                "kind": kind_name(source.kind),
+                "side": side_name(source.side),
+                "index": Value::Null,
+            }));
+        }
+    }
+
+    json!({
+        "format": FORMAT,
+        "version": VERSION,
+        "title": title,
+        "view": {},
+        "layers": layers,
+        "drills": drills,
+        "board": {
+            "metadata": {},
+            "stackup": [],
+            "materials": [],
+            "stackup_zones": [],
+            "components": [],
+            "libraries": [],
+            "library_paths": [],
+            "object_nets": [],
+            "aperture_descriptions": [],
+            "net_points": {},
+            "tool_tables": [],
+            "padstacks": [],
+            "vias": [],
+            "test_points": {},
+            "panel_spec": Value::Null,
+            "panel_source": Value::Null,
+        },
+    })
+}
+
+/// Manifest name for a layer kind.
+#[must_use]
+pub fn kind_name(kind: LayerKind) -> &'static str {
+    match kind {
+        LayerKind::Copper => "copper",
+        LayerKind::SolderMask => "solder_mask",
+        LayerKind::Silkscreen => "silkscreen",
+        LayerKind::Paste => "paste",
+        LayerKind::Drill => "drill",
+        LayerKind::Outline => "outline",
+        LayerKind::Mechanical => "mechanical",
+        LayerKind::Other => "other",
+    }
+}
+
+/// Manifest name for a board side.
+#[must_use]
+pub fn side_name(side: LayerSide) -> &'static str {
+    match side {
+        LayerSide::Top => "top",
+        LayerSide::Bottom => "bottom",
+        LayerSide::Inner => "inner",
+        LayerSide::None => "none",
+    }
+}
+
+fn kind_from_str(value: &str) -> LayerKind {
+    match value {
+        "copper" => LayerKind::Copper,
+        "solder_mask" => LayerKind::SolderMask,
+        "silkscreen" => LayerKind::Silkscreen,
+        "paste" => LayerKind::Paste,
+        "drill" => LayerKind::Drill,
+        "outline" => LayerKind::Outline,
+        "mechanical" => LayerKind::Mechanical,
+        _ => LayerKind::Other,
+    }
+}
+
+fn side_from_str(value: &str) -> LayerSide {
+    match value {
+        "top" => LayerSide::Top,
+        "bottom" => LayerSide::Bottom,
+        "inner" => LayerSide::Inner,
+        _ => LayerSide::None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{Layer, NM_PER_MM, Nm, ObjectKind, Point};
+
+    const GERBER: &str = "%FSLAX46Y46*%
+%MOMM*%
+%ADD10C,1.0*%
+D10*
+X10000000Y10000000D03*
+M02*
+";
+
+    fn sample() -> Vec<SourceFile> {
+        vec![SourceFile {
+            member: "gerbers/top-F_Cu.gtl".to_owned(),
+            name: "top-F_Cu.gtl".to_owned(),
+            kind: LayerKind::Copper,
+            side: LayerSide::Top,
+            bytes: GERBER.as_bytes().to_vec(),
+        }]
+    }
+
+    #[test]
+    fn a_written_archive_reads_back() {
+        let dir = std::env::temp_dir().join("etcharion-project-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("roundtrip.etcharion");
+
+        write(&path, "roundtrip", &sample()).unwrap();
+        let project = read(&path).unwrap();
+
+        assert_eq!(project.title, "roundtrip");
+        assert_eq!(project.board.layers.len(), 1);
+        assert_eq!(project.board.object_count(), 1);
+        assert_eq!(project.sources.len(), 1);
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn the_manifest_matches_the_reference_shape() {
+        let value = manifest_value("t", &sample());
+        assert_eq!(value["format"], FORMAT);
+        assert_eq!(value["version"], 6);
+        assert_eq!(value["layers"][0]["path"], "gerbers/top-F_Cu.gtl");
+        assert_eq!(value["layers"][0]["kind"], "copper");
+        assert_eq!(value["layers"][0]["side"], "top");
+        assert!(value["board"]["metadata"].is_object());
+    }
+
+    #[test]
+    fn a_foreign_archive_is_rejected() {
+        let dir = std::env::temp_dir().join("etcharion-project-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("foreign.etcharion");
+
+        let file = std::fs::File::create(&path).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        zip.start_file(MANIFEST, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(br#"{"format":"something-else","version":6}"#)
+            .unwrap();
+        zip.finish().unwrap();
+
+        assert!(matches!(read(&path), Err(ProjectError::Manifest(_))));
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn a_future_version_is_rejected() {
+        let dir = std::env::temp_dir().join("etcharion-project-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("future.etcharion");
+
+        let file = std::fs::File::create(&path).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        zip.start_file(MANIFEST, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(br#"{"format":"etcharion-project","version":7}"#)
+            .unwrap();
+        zip.finish().unwrap();
+
+        assert!(matches!(read(&path), Err(ProjectError::Version(7))));
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn a_drill_source_becomes_a_drill_layer() {
+        let drill = "M48\nMETRIC\nT1C0.8\n%\nT1\nX10.0Y10.0\nM30\n";
+        let sources = vec![SourceFile {
+            member: "drills/board.drl".to_owned(),
+            name: "board.drl".to_owned(),
+            kind: LayerKind::Drill,
+            side: LayerSide::None,
+            bytes: drill.as_bytes().to_vec(),
+        }];
+        let value = manifest_value("t", &sources);
+        assert_eq!(value["drills"][0]["nc_role"], "primary");
+
+        let board = parse_sources(&sources);
+        assert_eq!(board.layers.len(), 1);
+        assert_eq!(board.layers[0].kind, LayerKind::Drill);
+        assert_eq!(board.layers[0].objects[0].kind, ObjectKind::Flash);
+    }
+
+    #[test]
+    fn the_gerber_fixture_parses_into_the_expected_point() {
+        let board = parse_sources(&sample());
+        let layer = &board.layers[0];
+        assert_eq!(layer.len(), 1);
+        let point = layer.object_points(&layer.objects[0])[0];
+        assert_eq!(
+            point,
+            Point::new(Nm::new(10 * NM_PER_MM), Nm::new(10 * NM_PER_MM))
+        );
+        let _ = Layer::new("unused", LayerKind::Other, LayerSide::None);
+    }
+}

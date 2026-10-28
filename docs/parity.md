@@ -60,6 +60,20 @@ comparison does not.
   the difference, and the commit message says which side was wrong.
 - A corpus file changed without a corresponding behaviour change fails review.
 
+## Project interop
+
+The project format is the first parity check that is not a report diff: a file
+written here has to open in the oracle and the other way round.
+
+| Direction | Check | Result |
+|---|---|---|
+| Rust → Python | `etcharion-cli debris <rust>.etcharion --json` on the Arduino Mega fixture | the oracle analysed 19 layers and reported only its own findings |
+| Python → Rust | `etcharion-app project read <python>.etcharion` | 19 members, layer kinds and sides preserved |
+
+The Arduino Mega fixture is used rather than the Jetson board because the point
+is the archive shape, not the geometry volume; the Jetson archive is written and
+read in Rust as a smoke test of the same code on 958,957 objects.
+
 ## What parity does not cover
 
 The GUI. The interface is redesigned in Rust, so screenshots and widget

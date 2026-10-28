@@ -16,6 +16,7 @@ use etcharion_excellon::{is_excellon, parse as parse_drill};
 use etcharion_gerber::{is_gerber, parse};
 use etcharion_i18n::Localizer;
 use etcharion_model::Board;
+use etcharion_project::SourceFile;
 use etcharion_render::{GpuPreference, ProbeOptions, list_adapters, run_probe};
 
 fn main() {
@@ -34,6 +35,7 @@ fn main() {
         Some("view") => view(&args[1..]),
         Some("bench") => bench(&args[1..]),
         Some("pick") => pick(&args[1..]),
+        Some("project") => project(&args[1..]),
         Some("--help" | "-h") => {
             usage();
             0
@@ -70,6 +72,8 @@ fn usage() {
     println!("  view <path> [options] open a Gerber file or directory");
     println!("  bench <path> [options] render offscreen and report throughput");
     println!("  pick <path> [options]  build the pick index and hit one point");
+    println!("  project write <path> -o <file>   save a .etcharion archive");
+    println!("  project read <file>              open a .etcharion archive");
     println!();
     println!("gpu-probe options:");
     println!("  --gpu <preference>    discrete | integrated | software | index:N");
@@ -174,6 +178,102 @@ fn gpu_probe(args: &[String]) -> i32 {
         }
         Err(error) => {
             eprintln!("gpu-probe: {error}");
+            1
+        }
+    }
+}
+
+fn project(args: &[String]) -> i32 {
+    match args.first().map(String::as_str) {
+        Some("write") => project_write(&args[1..]),
+        Some("read") => project_read(&args[1..]),
+        _ => {
+            eprintln!("project needs `write <path> -o <file>` or `read <file>`");
+            2
+        }
+    }
+}
+
+fn project_write(args: &[String]) -> i32 {
+    let mut path: Option<PathBuf> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a value");
+                    return 2;
+                };
+                output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+
+    let (Some(path), Some(output)) = (path, output) else {
+        eprintln!("project write needs a source path and -o <file>");
+        return 2;
+    };
+
+    let loaded = match load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    match etcharion_project::write(&output, &loaded.board_name, &loaded.sources) {
+        Ok(()) => {
+            println!(
+                "wrote {} ({} sources, {} objects)",
+                output.display(),
+                loaded.sources.len(),
+                loaded.board.object_count()
+            );
+            0
+        }
+        Err(error) => {
+            eprintln!("project write: {error}");
+            1
+        }
+    }
+}
+
+fn project_read(args: &[String]) -> i32 {
+    let Some(path) = args.first() else {
+        eprintln!("project read needs a file");
+        return 2;
+    };
+
+    match etcharion_project::read(std::path::Path::new(path)) {
+        Ok(project) => {
+            println!("title: {}", project.title);
+            println!("sources: {}", project.sources.len());
+            println!(
+                "layers: {}  objects: {}",
+                project.board.layers.len(),
+                project.board.object_count()
+            );
+            for layer in &project.board.layers {
+                println!(
+                    "  {:<48} {:>9} objects  {:?} {:?}",
+                    layer.name,
+                    layer.len(),
+                    layer.kind,
+                    layer.side
+                );
+            }
+            0
+        }
+        Err(error) => {
+            eprintln!("project read: {error}");
             1
         }
     }
@@ -481,6 +581,7 @@ fn view(args: &[String]) -> i32 {
             exit_after,
             zoom,
             labels,
+            sources: loaded.sources,
         },
     ) {
         Ok(()) => 0,
@@ -495,6 +596,7 @@ struct Loaded {
     board: Board,
     board_name: String,
     summary: String,
+    sources: Vec<SourceFile>,
 }
 
 fn load(path: &Path) -> Result<Loaded, String> {
@@ -522,6 +624,7 @@ fn load(path: &Path) -> Result<Loaded, String> {
     }
 
     let mut board = Board::new();
+    let mut sources = Vec::new();
     let mut unknown_macros = 0usize;
     let mut unsupported = 0usize;
 
@@ -544,6 +647,13 @@ fn load(path: &Path) -> Result<Loaded, String> {
                         parsed.stats.hits,
                         parsed.stats.slots,
                     );
+                    sources.push(SourceFile {
+                        member: format!("drills/{}", parsed.layer.name),
+                        name: parsed.layer.name.clone(),
+                        kind: etcharion_model::LayerKind::Drill,
+                        side: etcharion_model::LayerSide::None,
+                        bytes,
+                    });
                     board.push(parsed.layer);
                 }
                 Err(error) => eprintln!("  {}: {error}", file.display()),
@@ -566,6 +676,13 @@ fn load(path: &Path) -> Result<Loaded, String> {
                         String::new()
                     }
                 );
+                sources.push(SourceFile {
+                    member: format!("gerbers/{}", parsed.layer.name),
+                    name: parsed.layer.name.clone(),
+                    kind: parsed.layer.kind,
+                    side: parsed.layer.side,
+                    bytes,
+                });
                 board.push(parsed.layer);
             }
             Err(error) => eprintln!("  {}: {error}", file.display()),
@@ -590,5 +707,6 @@ fn load(path: &Path) -> Result<Loaded, String> {
         board,
         board_name,
         summary,
+        sources,
     })
 }

@@ -17,6 +17,13 @@ action-fit = Вписать плату
 action-about = О программе
 
 action-labels = Подписи D-кодов
+action-save = Сохранить проект
+action-tables = Таблицы
+action-theme = Следующая тема
+tab-layers = Слои
+tab-apertures = Апертуры
+status-saved = Сохранено
+
 panel-layers = Слои
 
 about-title = О программе

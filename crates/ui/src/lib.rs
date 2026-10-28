@@ -38,6 +38,8 @@ pub struct ViewOptions {
     pub zoom: f32,
     /// Show D-code labels at startup.
     pub labels: bool,
+    /// Sources that came with the board, for saving a project.
+    pub sources: Vec<etcharion_project::SourceFile>,
 }
 
 impl Default for ViewOptions {
@@ -50,6 +52,53 @@ impl Default for ViewOptions {
             exit_after: None,
             zoom: 1.0,
             labels: false,
+            sources: Vec::new(),
+        }
+    }
+}
+
+/// Interface palette.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Theme {
+    /// Dark grey, the default.
+    Dark,
+    /// Near-black with a warmer accent.
+    Midnight,
+    /// Light background for print-like review.
+    Light,
+}
+
+impl Theme {
+    /// Applies the palette to an egui context.
+    pub fn apply(self, ctx: &egui::Context) {
+        let mut visuals = match self {
+            Self::Dark | Self::Midnight => egui::Visuals::dark(),
+            Self::Light => egui::Visuals::light(),
+        };
+        if self == Self::Midnight {
+            visuals.panel_fill = egui::Color32::from_rgb(10, 11, 16);
+            visuals.window_fill = egui::Color32::from_rgb(14, 16, 22);
+        }
+        ctx.set_visuals(visuals);
+    }
+
+    /// Viewport background behind the board.
+    #[must_use]
+    pub fn background(self) -> egui::Color32 {
+        match self {
+            Self::Dark => egui::Color32::from_rgb(13, 15, 20),
+            Self::Midnight => egui::Color32::from_rgb(8, 9, 13),
+            Self::Light => egui::Color32::from_rgb(232, 234, 238),
+        }
+    }
+
+    /// Next palette in the cycle.
+    #[must_use]
+    pub fn next(self) -> Self {
+        match self {
+            Self::Dark => Self::Midnight,
+            Self::Midnight => Self::Light,
+            Self::Light => Self::Dark,
         }
     }
 }
@@ -58,7 +107,10 @@ impl Default for ViewOptions {
 struct LayerRow {
     name: String,
     kind: LayerKind,
+    side: etcharion_model::LayerSide,
     visible: bool,
+    objects: usize,
+    apertures: Vec<(u32, usize)>,
 }
 
 /// Opens the shell on a board and blocks until the window closes.
@@ -93,10 +145,6 @@ pub fn run(board: Board, options: ViewOptions) -> Result<(), String> {
             }));
     }
 
-    let exit_after = options.exit_after;
-    let start_zoom = options.zoom;
-    let start_labels = options.labels;
-
     let native = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(options.title.clone())
@@ -111,8 +159,8 @@ pub fn run(board: Board, options: ViewOptions) -> Result<(), String> {
         "etcharion",
         native,
         Box::new(move |cc| {
-            let app = Shell::new(cc, board, localizer, exit_after, start_zoom, start_labels)
-                .map_err(|error| error.to_string())?;
+            let app =
+                Shell::new(cc, board, localizer, &options).map_err(|error| error.to_string())?;
             Ok(Box::new(app))
         }),
     )
@@ -139,6 +187,12 @@ struct Shell {
     measure_mode: bool,
     show_labels: bool,
     labels_drawn: u64,
+    theme: Theme,
+    show_tables: bool,
+    tables_tab: usize,
+    saved: Option<String>,
+    title: String,
+    sources: Vec<etcharion_project::SourceFile>,
     show_about: bool,
     frames: u64,
     frame_times: Vec<Duration>,
@@ -151,9 +205,7 @@ impl Shell {
         cc: &eframe::CreationContext<'_>,
         board: Board,
         localizer: Localizer,
-        options_exit_after: Option<u32>,
-        start_zoom: f32,
-        start_labels: bool,
+        options: &ViewOptions,
     ) -> Result<Self, String> {
         let render_state = cc
             .wgpu_render_state
@@ -185,8 +237,8 @@ impl Shell {
 
         let bounds = gpu.bounds();
         let mut camera = Camera::fit(bounds, [1600.0, 900.0]);
-        if start_zoom > 0.0 {
-            camera.scale *= start_zoom;
+        if options.zoom > 0.0 {
+            camera.scale *= options.zoom;
         }
 
         let index_started = Instant::now();
@@ -198,10 +250,20 @@ impl Shell {
             .layers
             .iter()
             .zip(visible.iter())
-            .map(|(layer, visible)| LayerRow {
-                name: layer.name.clone(),
-                kind: layer.kind,
-                visible: *visible,
+            .map(|(layer, visible)| {
+                let mut counts: std::collections::BTreeMap<u32, usize> =
+                    std::collections::BTreeMap::new();
+                for object in &layer.objects {
+                    *counts.entry(object.aperture).or_default() += 1;
+                }
+                LayerRow {
+                    name: layer.name.clone(),
+                    kind: layer.kind,
+                    side: layer.side,
+                    visible: *visible,
+                    objects: layer.len(),
+                    apertures: counts.into_iter().collect(),
+                }
             })
             .collect::<Vec<_>>();
 
@@ -228,12 +290,18 @@ impl Shell {
             selection: None,
             measure: Vec::new(),
             measure_mode: false,
-            show_labels: start_labels,
+            show_labels: options.labels,
             labels_drawn: 0,
+            theme: Theme::Dark,
+            show_tables: false,
+            tables_tab: 0,
+            saved: None,
+            title: options.title.clone(),
+            sources: options.sources.clone(),
             show_about: false,
             frames: 0,
             frame_times: Vec::new(),
-            exit_after: options_exit_after,
+            exit_after: options.exit_after,
             object_count: objects,
         })
     }
@@ -345,6 +413,71 @@ impl Shell {
         }
     }
 
+    fn save_project(&mut self) {
+        let stem = self
+            .title
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+            .collect::<String>();
+        let path = std::path::PathBuf::from(format!("{stem}.etcharion"));
+        match etcharion_project::write(&path, &self.title, &self.sources) {
+            Ok(()) => {
+                self.saved = Some(format!(
+                    "{}: {}",
+                    self.localizer.tr("status-saved"),
+                    path.display()
+                ));
+            }
+            Err(error) => {
+                self.saved = Some(format!("save failed: {error}"));
+            }
+        }
+    }
+
+    fn tables_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_tables;
+        egui::Window::new(self.localizer.tr("action-tables"))
+            .open(&mut open)
+            .default_size([520.0, 420.0])
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.tables_tab, 0, self.localizer.tr("tab-layers"));
+                    ui.selectable_value(
+                        &mut self.tables_tab,
+                        1,
+                        self.localizer.tr("tab-apertures"),
+                    );
+                });
+                ui.separator();
+
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    if self.tables_tab == 0 {
+                        egui::Grid::new("layers").striped(true).show(ui, |ui| {
+                            for layer in &self.layers {
+                                ui.label(&layer.name);
+                                ui.label(format!("{:?}", layer.kind));
+                                ui.label(format!("{:?}", layer.side));
+                                ui.label(format!("{}", layer.objects));
+                                ui.end_row();
+                            }
+                        });
+                    } else {
+                        egui::Grid::new("apertures").striped(true).show(ui, |ui| {
+                            for layer in &self.layers {
+                                for (code, count) in &layer.apertures {
+                                    ui.label(&layer.name);
+                                    ui.label(format!("D{code}"));
+                                    ui.label(format!("{count}"));
+                                    ui.end_row();
+                                }
+                            }
+                        });
+                    }
+                });
+            });
+        self.show_tables = open;
+    }
+
     fn visible_flags(&self) -> Vec<bool> {
         self.layers.iter().map(|layer| layer.visible).collect()
     }
@@ -365,6 +498,9 @@ impl Shell {
                         ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
                     ui.painter().rect_filled(rect, 1.0, colour);
                     ui.label(&layer.name);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.weak(format!("{}", layer.objects));
+                    });
                 });
             }
         });
@@ -389,9 +525,15 @@ impl eframe::App for Shell {
         }
         self.last_frame = Some(now);
 
+        self.theme.apply(ui.ctx());
+
         egui::Panel::top("menu").show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
                 ui.menu_button(self.localizer.tr("menu-file"), |ui| {
+                    if ui.button(self.localizer.tr("action-save")).clicked() {
+                        self.save_project();
+                    }
+                    ui.separator();
                     if ui.button(self.localizer.tr("action-quit")).clicked() {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     }
@@ -446,6 +588,11 @@ impl eframe::App for Shell {
                     ));
                 }
 
+                if let Some(saved) = &self.saved {
+                    ui.separator();
+                    ui.label(saved);
+                }
+
                 if self.measure.len() == 2 {
                     let dx = self.measure[1][0] - self.measure[0][0];
                     let dy = self.measure[1][1] - self.measure[0][1];
@@ -460,7 +607,7 @@ impl eframe::App for Shell {
         });
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(egui::Color32::from_rgb(13, 15, 20)))
+            .frame(egui::Frame::NONE.fill(self.theme.background()))
             .show(ui, |ui| {
                 let available = ui.available_size();
                 let (rect, response) =
@@ -547,6 +694,10 @@ impl eframe::App for Shell {
                     self.refresh_overlay();
                 }
             });
+
+        if self.show_tables {
+            self.tables_window(ui.ctx());
+        }
 
         if self.show_about {
             let mut open = true;

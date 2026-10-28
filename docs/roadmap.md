@@ -10,7 +10,8 @@ declared by the maintainer, not by the roadmap.
 |---|---|
 | 0.0.1 | **done** — Gerber and Excellon parse, the egui shell draws the board at 198.9 fps offscreen and 60 fps in a window |
 | 0.0.2 | **done** — picking, measurement, level of detail and D-code labels |
-| 0.0.3 … 0.0.13 | planned |
+| 0.0.3 | in progress — project v6 interop, layer and aperture tables, themes are in; property editing remains |
+| 0.0.4 … 0.0.13 | planned |
 
 ## Stages
 

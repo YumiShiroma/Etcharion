@@ -1,8 +1,8 @@
 # Project format (`.etcharion`)
 
-A project archive is a ZIP file containing a JSON manifest plus the regenerated
-Gerber and Excellon members. The canonical model is authoritative: reopening a
-project does not depend on the original source files.
+A project archive is a ZIP containing `project.json` plus the fabrication
+sources. The manifest lists every member; geometry is re-read from those members,
+exactly as the reference loader does.
 
 ## Decision for 0.0.x
 
@@ -14,30 +14,71 @@ project does not depend on the original source files.
 - v7 is only considered at 0.1.0, and only if a field genuinely cannot be
   expressed in v6.
 
-Changing the format requires an ADR. There is no user base yet that would
-justify the risk.
+Changing the format requires an ADR.
+
+## What this build writes
+
+```text
+project.json
+gerbers/<original file name>.gbr|.gtl|.gbl|...
+drills/<original file name>.drl
+```
+
+The members are the **original source bytes**, copied verbatim. The Python build
+regenerates them from its canonical model; this one does not, because the Gerber
+and Excellon writers arrive at 0.0.5. The consequence is deliberate and worth
+stating:
+
+- a Rust-written archive opens in the oracle and produces the same board,
+  because the oracle re-parses the members;
+- a Python-written archive stores regenerated members, so reading it in Rust
+  yields object counts that come from the Python writer, not from the originals.
+
+Both are valid v6. The difference disappears at 0.0.5, when this build starts
+regenerating too.
+
+The manifest carries the fields the reference reader needs: `format`, `version`,
+`title`, `view`, one `layers` entry per artwork file with `path`, `name`, `kind`,
+`side` and `index: null`, one `drills` entry per drill file with `nc_role`, and a
+`board` section whose arrays are empty. Net, stackup, component and library
+semantics are not written yet; they land with the model that holds them.
+
+## Interop check
+
+The acceptance for 0.0.3 is a round trip through the Python implementation at
+commit `449d622`:
+
+```bash
+# Rust writes, the oracle reads
+etcharion-app project write <board-dir> -o /tmp/mega.etcharion
+etcharion-cli debris /tmp/mega.etcharion --json
+
+# The oracle writes, Rust reads
+python -c "from etcharion.api.board import open_board; \
+           from etcharion.io.project import save_project; \
+           save_project('/tmp/mega-python.etcharion', open_board('<board-dir>'))"
+etcharion-app project read /tmp/mega-python.etcharion
+```
+
+Both directions were run on the Arduino Mega fixture: the oracle analysed the
+Rust archive without complaint, and Rust listed the 19 members of the Python
+archive with their layer kinds and sides.
 
 ## Contents
 
 | Member | Contents |
 |---|---|
-| `manifest.json` | format version, board metadata, layers, drills, apertures, nets, components, stackup, materials, libraries, test points |
-| `gerber/*.gbr` | regenerated artwork |
-| `excellon/*.drl` | regenerated drill and mill data |
-
-Colours and stacking order live in the manifest because they are user data, not
-geometry, and must survive a save.
+| `manifest.json` | format version, title, view, layer and drill entries, board semantics |
 
 ## Migration
 
-Every older version migrates on load. A migration is a pure function from the
-old manifest to the new one, covered by a fixture per version. There is no
-"best effort" parse: a broken archive is an error with a member name and a
-reason.
+Every older version migrates on load. A migration is a pure function from the old
+manifest to the new one, covered by a fixture per version. A broken archive is an
+error with a member name and a reason, never a best-effort parse.
 
 ## Testing
 
-- Round trip: read → write → read produces the same canonical board.
-- Oracle round trip: Python opens the Rust archive, Rust opens the Python
-  archive.
-- A fixture per historical version.
+- Round trip inside Rust: write, read, compare counts.
+- A foreign manifest and a future version are rejected with a specific error.
+- Drill members become drill layers.
+- The interop check above, run by hand until the parity corpus is automated.

@@ -17,6 +17,13 @@ action-fit = Fit to board
 action-about = About
 
 action-labels = D-code labels
+action-save = Save project
+action-tables = Tables
+action-theme = Next theme
+tab-layers = Layers
+tab-apertures = Apertures
+status-saved = Saved
+
 panel-layers = Layers
 
 about-title = About Etcharion
