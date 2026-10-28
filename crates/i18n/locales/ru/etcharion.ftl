@@ -24,6 +24,14 @@ tab-layers = Слои
 tab-apertures = Апертуры
 status-saved = Сохранено
 
+action-undo = Отменить
+action-redo = Вернуть
+action-rotate = Повернуть на 90°
+action-mirror-x = Отразить по X
+action-mirror-y = Отразить по Y
+action-delete = Удалить
+status-history = История
+
 panel-layers = Слои
 
 about-title = О программе

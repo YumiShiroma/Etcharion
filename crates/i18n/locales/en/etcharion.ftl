@@ -24,6 +24,14 @@ tab-layers = Layers
 tab-apertures = Apertures
 status-saved = Saved
 
+action-undo = Undo
+action-redo = Redo
+action-rotate = Rotate 90°
+action-mirror-x = Mirror X
+action-mirror-y = Mirror Y
+action-delete = Delete
+status-history = History
+
 panel-layers = Layers
 
 about-title = About Etcharion

@@ -21,6 +21,13 @@ directly.
 Tool diameters, hit positions, slot endpoints and width, plating, and the
 distinction between a drill layer and a mill layer.
 
+## Write
+
+`excellon_text` numbers tools by diameter, emits `METRIC,TZ` and `G90`, one
+`TnnC<diameter>` line per tool, then groups hits and routed slots under their
+tool. It is byte-identical to the reference writer on both fixtures: 1/1 file on
+the Arduino Mega and 1/1 on the Jetson board.
+
 ## Testing
 
 - Parity corpus: counts, positions and byte output against the oracle.

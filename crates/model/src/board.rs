@@ -195,6 +195,8 @@ pub struct GraphicObject {
     pub clear: bool,
     /// Index into the layer's cached extents.
     pub bounds_index: u32,
+    /// Index into the layer's attribute pool plus one; zero means none.
+    pub attributes: u32,
 }
 
 /// A cached axis-aligned extent.
@@ -247,6 +249,19 @@ impl Extent {
     }
 }
 
+/// Everything about an object except its geometry.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct ObjectSpec {
+    /// Primitive kind.
+    pub kind: ObjectKind,
+    /// D-code.
+    pub aperture: u32,
+    /// Stroke width.
+    pub width: Nm,
+    /// Clear polarity.
+    pub clear: bool,
+}
+
 /// A range of hole points in the layer buffer.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 struct HoleRange {
@@ -267,6 +282,11 @@ pub struct Layer {
     pub polarity: Polarity,
     /// Apertures by D-code.
     pub apertures: BTreeMap<u32, Aperture>,
+    /// X2 file attributes such as `.FileFunction`, keyed with the leading dot.
+    pub attributes: BTreeMap<String, String>,
+    /// Interned X2 object attribute sets. Object ids index this pool; zero
+    /// means "no attributes".
+    pub attribute_sets: Vec<BTreeMap<String, String>>,
     /// Primitives, in file order.
     pub objects: Vec<GraphicObject>,
     points: Vec<Point>,
@@ -337,6 +357,7 @@ impl Layer {
             hole_count: holes.len() as u32,
             clear,
             bounds_index: self.object_extents.len() as u32,
+            attributes: 0,
         };
         if object.len == 0 {
             self.object_extents.push(Extent::default());
@@ -372,6 +393,91 @@ impl Layer {
                 let to = from + range.len as usize;
                 self.holes.get(from..to)
             })
+    }
+
+    /// Stores an attribute set and returns its id, reusing an identical one.
+    pub fn intern_attributes(&mut self, attributes: &BTreeMap<String, String>) -> u32 {
+        if attributes.is_empty() {
+            return 0;
+        }
+        if let Some(index) = self
+            .attribute_sets
+            .iter()
+            .position(|existing| existing == attributes)
+        {
+            return index as u32 + 1;
+        }
+        self.attribute_sets.push(attributes.clone());
+        self.attribute_sets.len() as u32
+    }
+
+    /// Attaches an attribute set to an object by index.
+    pub fn assign_attributes(&mut self, index: usize, attributes: u32) {
+        if let Some(object) = self.objects.get_mut(index) {
+            object.attributes = attributes;
+        }
+    }
+
+    /// Returns the attribute set of an object, if it has one.
+    #[must_use]
+    pub fn object_attributes(&self, object: &GraphicObject) -> Option<&BTreeMap<String, String>> {
+        if object.attributes == 0 {
+            return None;
+        }
+        self.attribute_sets.get(object.attributes as usize - 1)
+    }
+
+    /// Replaces an object's geometry in place.
+    ///
+    /// The new points are appended to the layer arena and the object's ranges
+    /// are repointed at them. Appending rather than rewriting keeps undo simple:
+    /// the old range stays readable, so a snapshot is a copy of the object plus
+    /// its points, and restoring it is one more call to this method.
+    pub fn replace_object(
+        &mut self,
+        index: usize,
+        spec: ObjectSpec,
+        points: &[Point],
+        holes: &[&[Point]],
+    ) -> Option<GraphicObject> {
+        if index >= self.objects.len() {
+            return None;
+        }
+
+        let start = self.points.len() as u32;
+        self.points.extend_from_slice(points);
+
+        let hole_start = self.hole_ranges.len() as u32;
+        for hole in holes {
+            let offset = self.holes.len() as u32;
+            self.holes.extend_from_slice(hole);
+            self.hole_ranges.push(HoleRange {
+                start: offset,
+                len: hole.len() as u32,
+            });
+        }
+
+        let extent = if points.is_empty() {
+            Extent::default()
+        } else {
+            Extent::of(points, spec.width.get() / 2)
+        };
+
+        let object = GraphicObject {
+            kind: spec.kind,
+            aperture: spec.aperture,
+            width: spec.width,
+            start,
+            len: points.len() as u32,
+            hole_start,
+            hole_count: holes.len() as u32,
+            clear: spec.clear,
+            bounds_index: self.object_extents.len() as u32,
+            attributes: 0,
+        };
+        self.object_extents.push(extent);
+        self.objects[index] = object;
+        Some(object)
     }
 
     /// Returns the bounds of one object, grown by half its stroke width.

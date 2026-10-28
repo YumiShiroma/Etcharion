@@ -5,9 +5,9 @@
 //! disagree about the corners of the specification. Geometry that cannot be
 //! modelled is counted and reported instead of silently dropped.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use etcharion_model::{Aperture, ApertureShape, Deg, Layer, Nm, ObjectKind, Point};
+use etcharion_model::{Aperture, ApertureShape, Deg, Layer, Nm, ObjectKind, Point, Polarity};
 
 use crate::GerberError;
 use crate::aperture_macro::{self, MacroDef};
@@ -91,6 +91,7 @@ struct Parser<'a> {
     apertures: HashMap<u32, Aperture>,
     macros: HashMap<String, MacroDef>,
     contour: Vec<Point>,
+    object_attributes: BTreeMap<String, String>,
     layer: Layer,
     stats: ParseStats,
 }
@@ -113,6 +114,7 @@ impl<'a> Parser<'a> {
             apertures: HashMap::new(),
             macros: HashMap::new(),
             contour: Vec::new(),
+            object_attributes: BTreeMap::new(),
             layer: Layer::new(name, kind, side),
             stats: ParseStats::default(),
         }
@@ -164,6 +166,38 @@ impl<'a> Parser<'a> {
             self.parse_aperture(content);
         } else if content.starts_with(b"AM") {
             self.parse_macro(content);
+        } else if let Some(body) = content.strip_prefix(b"TO.") {
+            // `%TO.<key>,<value>*%` attaches to every following object until
+            // `%TD*%`. The writer has to reproduce them, so they are kept.
+            if let Some(comma) = body.iter().position(|&byte| byte == b',') {
+                let key = format!(".{}", String::from_utf8_lossy(&body[..comma]).trim());
+                let value = String::from_utf8_lossy(&body[comma + 1..])
+                    .trim()
+                    .to_owned();
+                if !value.is_empty() {
+                    self.object_attributes.insert(key, value);
+                }
+            }
+        } else if content == b"TD" || content.starts_with(b"TD*") {
+            self.object_attributes.clear();
+        } else if let Some(body) = content.strip_prefix(b"TF.") {
+            // `%TF.<key>,<value>*%` is a file attribute; the writer has to put
+            // it back byte for byte, so it is kept verbatim.
+            if let Some(comma) = body.iter().position(|&byte| byte == b',') {
+                let (key, value) = (&body[..comma], &body[comma + 1..]);
+                let key = format!(".{}", String::from_utf8_lossy(key).trim());
+                let value = String::from_utf8_lossy(value).trim().to_owned();
+                if !key.is_empty() && !value.is_empty() {
+                    if key == ".FilePolarity" {
+                        self.layer.polarity = if value == "Negative" {
+                            Polarity::Negative
+                        } else {
+                            Polarity::Positive
+                        };
+                    }
+                    self.layer.attributes.insert(key, value);
+                }
+            }
         } else if content.starts_with(b"LP") {
             self.clear = contains(content, b"C");
         } else if content.starts_with(b"SR")
@@ -417,6 +451,7 @@ impl<'a> Parser<'a> {
                 if object.clear {
                     self.stats.clear_objects += 1;
                 }
+                self.bind_attributes();
             }
             _ => {
                 let arc = self.interpolation != 1;
@@ -456,12 +491,25 @@ impl<'a> Parser<'a> {
                     if object.clear {
                         self.stats.clear_objects += 1;
                     }
+                    self.bind_attributes();
                 }
                 self.x = x2;
                 self.y = y2;
                 self.modal_op = 1;
             }
         }
+    }
+
+    /// Interns the pending object attributes and attaches them to the object
+    /// that was just added.
+    fn bind_attributes(&mut self) {
+        if self.object_attributes.is_empty() {
+            return;
+        }
+        let attributes = self.object_attributes.clone();
+        let id = self.layer.intern_attributes(&attributes);
+        let index = self.layer.objects.len();
+        self.layer.assign_attributes(index.saturating_sub(1), id);
     }
 
     fn stroke_width(&self) -> Nm {
@@ -497,6 +545,10 @@ impl<'a> Parser<'a> {
             if object.clear {
                 self.stats.clear_objects += 1;
             }
+            // Region attributes are deliberately not attached: the reference
+            // reader drops X2 attributes on region contours, so keeping them
+            // would make the two writers disagree on layers that mix pours and
+            // pads.
         } else {
             self.contour.clear();
         }

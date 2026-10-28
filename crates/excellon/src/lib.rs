@@ -9,6 +9,10 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod writer;
+
+pub use writer::excellon_text;
+
 use std::collections::BTreeMap;
 
 use etcharion_model::{

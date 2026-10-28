@@ -16,6 +16,7 @@ use eframe::egui;
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
 use etcharion_i18n::Localizer;
 use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point};
+use etcharion_ops::History;
 use etcharion_render::{
     BoardGpu, Camera, GpuPreference, Hit, PickIndex, Scene, default_visibility, layer_colour,
 };
@@ -55,6 +56,23 @@ impl Default for ViewOptions {
             sources: Vec::new(),
         }
     }
+}
+
+/// One editing action from a menu item or a key.
+#[derive(Copy, Clone, Debug, PartialEq)]
+enum EditAction {
+    /// Rotate by degrees around the object centre.
+    Rotate(f64),
+    /// Mirror across the vertical axis.
+    MirrorX,
+    /// Mirror across the horizontal axis.
+    MirrorY,
+    /// Delete the objects.
+    Delete,
+    /// Move by millimetres.
+    Nudge(f32, f32),
+    /// Widen (+) or narrow (-) by a step.
+    Widen(i8),
 }
 
 /// Interface palette.
@@ -198,6 +216,8 @@ struct Shell {
     frame_times: Vec<Duration>,
     exit_after: Option<u32>,
     object_count: usize,
+    history: History,
+    rebuild_ms: f64,
 }
 
 impl Shell {
@@ -298,6 +318,8 @@ impl Shell {
             saved: None,
             title: options.title.clone(),
             sources: options.sources.clone(),
+            history: History::new(100),
+            rebuild_ms: 0.0,
             show_about: false,
             frames: 0,
             frame_times: Vec::new(),
@@ -410,6 +432,99 @@ impl Shell {
         let mut renderer = self.render_state.renderer.write();
         if let Some(gpu) = renderer.callback_resources.get_mut::<BoardGpu>() {
             gpu.set_overlay(&self.render_state.device, &self.render_state.queue, &lines);
+        }
+    }
+
+    fn selection_targets(&self) -> Option<(usize, usize)> {
+        self.selection.map(|hit| (hit.layer, hit.object))
+    }
+
+    fn pivot_of(&self, layer: usize, object: usize) -> Point {
+        self.board
+            .layers
+            .get(layer)
+            .and_then(|layer| layer.objects.get(object).map(|o| layer.object_bounds(o)))
+            .flatten()
+            .map_or(Point::ORIGIN, |bounds| bounds.centre())
+    }
+
+    /// Rebuilds the scene, the pick index and the GPU buffers after an edit.
+    fn rebuild(&mut self) {
+        let started = Instant::now();
+        let scene = Scene::build(&self.board);
+        let gpu = BoardGpu::new(
+            &self.render_state.device,
+            &self.render_state.queue,
+            self.render_state.target_format,
+            &scene,
+        );
+        self.bounds = gpu.bounds();
+        self.index = PickIndex::build(&self.board);
+        self.render_state
+            .renderer
+            .write()
+            .callback_resources
+            .insert(gpu);
+        self.rebuild_ms = started.elapsed().as_secs_f64() * 1_000.0;
+        self.refresh_overlay();
+    }
+
+    fn edit_selected(&mut self, action: EditAction, amount: f32) {
+        let Some((layer, object)) = self.selection_targets() else {
+            return;
+        };
+        let pivot = self.pivot_of(layer, object);
+        let step = (f64::from(amount) * 1_000_000.0) as i64;
+
+        let result = match action {
+            EditAction::Rotate(degrees) => etcharion_ops::rotate(
+                &mut self.board,
+                &mut self.history,
+                layer,
+                &[object],
+                pivot,
+                degrees,
+            ),
+            EditAction::MirrorX => etcharion_ops::mirror(
+                &mut self.board,
+                &mut self.history,
+                layer,
+                &[object],
+                pivot,
+                false,
+            ),
+            EditAction::MirrorY => etcharion_ops::mirror(
+                &mut self.board,
+                &mut self.history,
+                layer,
+                &[object],
+                pivot,
+                true,
+            ),
+            EditAction::Delete => {
+                etcharion_ops::delete(&mut self.board, &mut self.history, layer, &[object])
+            }
+            EditAction::Nudge(dx, dy) => etcharion_ops::translate(
+                &mut self.board,
+                &mut self.history,
+                layer,
+                &[object],
+                etcharion_model::Nm::new((f64::from(dx) * 1_000_000.0) as i64),
+                etcharion_model::Nm::new((f64::from(dy) * 1_000_000.0) as i64),
+            ),
+            EditAction::Widen(sign) => {
+                let width = self.board.layers[layer].objects[object].width;
+                let next =
+                    etcharion_model::Nm::new((width.get() + i64::from(sign) * step).max(1_000));
+                etcharion_ops::set_width(&mut self.board, &mut self.history, layer, &[object], next)
+            }
+        };
+
+        if result.is_ok() {
+            if action == EditAction::Delete {
+                self.selection = None;
+            }
+            self.rebuild();
         }
     }
 
@@ -527,6 +642,72 @@ impl eframe::App for Shell {
 
         self.theme.apply(ui.ctx());
 
+        let modifiers = ui.ctx().input(|input| input.modifiers);
+        if ui.ctx().input(|input| input.key_pressed(egui::Key::Z)) && modifiers.command {
+            {
+                let undone = if modifiers.shift {
+                    self.history.redo(&mut self.board)
+                } else {
+                    self.history.undo(&mut self.board)
+                };
+                if undone.is_some() {
+                    self.rebuild();
+                }
+            }
+        }
+        if ui.ctx().input(|input| input.key_pressed(egui::Key::Delete))
+            || ui
+                .ctx()
+                .input(|input| input.key_pressed(egui::Key::Backspace))
+        {
+            self.edit_selected(EditAction::Delete, 0.0);
+        }
+        if ui.ctx().input(|input| input.key_pressed(egui::Key::R)) && !modifiers.command {
+            self.edit_selected(
+                EditAction::Rotate(if modifiers.shift { -90.0 } else { 90.0 }),
+                0.0,
+            );
+        }
+        if ui.ctx().input(|input| input.key_pressed(egui::Key::X)) && !modifiers.command {
+            self.edit_selected(EditAction::MirrorX, 0.0);
+        }
+        if ui.ctx().input(|input| input.key_pressed(egui::Key::Y)) && !modifiers.command {
+            self.edit_selected(EditAction::MirrorY, 0.0);
+        }
+        let nudge = if modifiers.shift { 1.0 } else { 0.1 };
+        if ui
+            .ctx()
+            .input(|input| input.key_pressed(egui::Key::ArrowLeft))
+        {
+            self.edit_selected(EditAction::Nudge(-nudge, 0.0), 0.0);
+        }
+        if ui
+            .ctx()
+            .input(|input| input.key_pressed(egui::Key::ArrowRight))
+        {
+            self.edit_selected(EditAction::Nudge(nudge, 0.0), 0.0);
+        }
+        if ui
+            .ctx()
+            .input(|input| input.key_pressed(egui::Key::ArrowUp))
+        {
+            self.edit_selected(EditAction::Nudge(0.0, nudge), 0.0);
+        }
+        if ui
+            .ctx()
+            .input(|input| input.key_pressed(egui::Key::ArrowDown))
+        {
+            self.edit_selected(EditAction::Nudge(0.0, -nudge), 0.0);
+        }
+        if ui.ctx().input(|input| {
+            input.key_pressed(egui::Key::Plus) || input.key_pressed(egui::Key::Equals)
+        }) {
+            self.edit_selected(EditAction::Widen(1), 0.05);
+        }
+        if ui.ctx().input(|input| input.key_pressed(egui::Key::Minus)) {
+            self.edit_selected(EditAction::Widen(-1), 0.05);
+        }
+
         egui::Panel::top("menu").show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
                 ui.menu_button(self.localizer.tr("menu-file"), |ui| {
@@ -536,6 +717,31 @@ impl eframe::App for Shell {
                     ui.separator();
                     if ui.button(self.localizer.tr("action-quit")).clicked() {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                });
+                ui.menu_button(self.localizer.tr("menu-edit"), |ui| {
+                    if ui.button(self.localizer.tr("action-undo")).clicked()
+                        && self.history.undo(&mut self.board).is_some()
+                    {
+                        self.rebuild();
+                    }
+                    if ui.button(self.localizer.tr("action-redo")).clicked()
+                        && self.history.redo(&mut self.board).is_some()
+                    {
+                        self.rebuild();
+                    }
+                    ui.separator();
+                    if ui.button(self.localizer.tr("action-rotate")).clicked() {
+                        self.edit_selected(EditAction::Rotate(90.0), 0.0);
+                    }
+                    if ui.button(self.localizer.tr("action-mirror-x")).clicked() {
+                        self.edit_selected(EditAction::MirrorX, 0.0);
+                    }
+                    if ui.button(self.localizer.tr("action-mirror-y")).clicked() {
+                        self.edit_selected(EditAction::MirrorY, 0.0);
+                    }
+                    if ui.button(self.localizer.tr("action-delete")).clicked() {
+                        self.edit_selected(EditAction::Delete, 0.0);
                     }
                 });
                 ui.menu_button(self.localizer.tr("menu-view"), |ui| {
@@ -587,6 +793,14 @@ impl eframe::App for Shell {
                         object.kind
                     ));
                 }
+
+                ui.separator();
+                ui.label(format!(
+                    "{}: {} · {:.0} ms",
+                    self.localizer.tr("status-history"),
+                    self.history.depth(),
+                    self.rebuild_ms
+                ));
 
                 if let Some(saved) = &self.saved {
                     ui.separator();

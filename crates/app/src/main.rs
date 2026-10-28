@@ -36,6 +36,8 @@ fn main() {
         Some("bench") => bench(&args[1..]),
         Some("pick") => pick(&args[1..]),
         Some("project") => project(&args[1..]),
+        Some("edit") => edit(&args[1..]),
+        Some("export") => export(&args[1..]),
         Some("--help" | "-h") => {
             usage();
             0
@@ -72,6 +74,8 @@ fn usage() {
     println!("  view <path> [options] open a Gerber file or directory");
     println!("  bench <path> [options] render offscreen and report throughput");
     println!("  pick <path> [options]  build the pick index and hit one point");
+    println!("  edit <path> [options]            hit an object, edit it, save a project");
+    println!("  export <path> -o <dir>           write every layer as Gerber or Excellon");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
     println!();
@@ -94,6 +98,13 @@ fn usage() {
     println!("  --frames <n>          measured frames (default 200)");
     println!("  --size <w>x<h>        render target size (default 1920x1080)");
     println!("  --all-layers          draw documentation layers as well");
+    println!();
+    println!("edit options:");
+    println!("  --x <mm> --y <mm>     point to hit (default: board centre)");
+    println!("  --rotate <deg>        rotate the hit object around its centre");
+    println!("  --nudge <mm>          move the hit object along x");
+    println!("  --width <mm>          set the hit object's stroke width");
+    println!("  -o <file>             write the result as a project archive");
     println!();
     println!("pick options:");
     println!("  --x <mm> --y <mm>     point to hit (default: board centre)");
@@ -181,6 +192,294 @@ fn gpu_probe(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+fn export(args: &[String]) -> i32 {
+    let mut path: Option<PathBuf> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a value");
+                    return 2;
+                };
+                output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+
+    let (Some(path), Some(output)) = (path, output) else {
+        eprintln!("export needs a source path and -o <dir>");
+        return 2;
+    };
+
+    let loaded = match load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    if let Err(error) = std::fs::create_dir_all(&output) {
+        eprintln!("export: cannot create {}: {error}", output.display());
+        return 1;
+    }
+
+    let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
+    let mut written = 0;
+
+    for layer in &loaded.board.layers {
+        let drill = layer.kind == etcharion_model::LayerKind::Drill;
+        let text = if drill {
+            etcharion_excellon::excellon_text(layer)
+        } else {
+            etcharion_gerber::gerber_text(layer, &software)
+        };
+        let extension = if drill { "drl" } else { "gbr" };
+        let target = output.join(std::path::Path::new(&layer.name).with_extension(extension));
+        if let Err(error) = std::fs::write(&target, text) {
+            eprintln!("export: cannot write {}: {error}", target.display());
+            return 1;
+        }
+        written += 1;
+    }
+
+    println!("wrote {written} files to {}", output.display());
+    0
+}
+
+fn edit(args: &[String]) -> i32 {
+    let mut x: Option<f64> = None;
+    let mut y: Option<f64> = None;
+    let mut rotate_deg = 0.0f64;
+    let mut nudge_mm = 0.0f64;
+    let mut width_mm: Option<f64> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut path: Option<PathBuf> = None;
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "--x" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--x expects millimetres");
+                    return 2;
+                };
+                x = Some(value);
+                index += 2;
+            }
+            "--y" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--y expects millimetres");
+                    return 2;
+                };
+                y = Some(value);
+                index += 2;
+            }
+            "--rotate" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--rotate expects degrees");
+                    return 2;
+                };
+                rotate_deg = value;
+                index += 2;
+            }
+            "--nudge" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--nudge expects millimetres");
+                    return 2;
+                };
+                nudge_mm = value;
+                index += 2;
+            }
+            "--width" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--width expects millimetres");
+                    return 2;
+                };
+                width_mm = Some(value);
+                index += 2;
+            }
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a value");
+                    return 2;
+                };
+                output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+
+    let Some(path) = path else {
+        eprintln!("edit needs a file or directory");
+        return 2;
+    };
+
+    let mut loaded = match load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let index = etcharion_render::PickIndex::build(&loaded.board);
+    let bounds = loaded
+        .board
+        .bounds()
+        .unwrap_or_else(|| etcharion_model::BBox::from_point(etcharion_model::Point::ORIGIN));
+    let centre = [bounds.centre().x.get(), bounds.centre().y.get()];
+    let px = x.map_or(centre[0], |value| (value * 1_000_000.0) as i64);
+    let py = y.map_or(centre[1], |value| (value * 1_000_000.0) as i64);
+    let point =
+        etcharion_model::Point::new(etcharion_model::Nm::new(px), etcharion_model::Nm::new(py));
+    let visible = vec![true; loaded.board.layers.len()];
+
+    let hit = match index.pick(&loaded.board, point, 50_000, &visible) {
+        Some(hit) => hit,
+        None => {
+            // Headless runs need a deterministic target when the caller has no
+            // idea where the copper is; the first flash is as good as any.
+            let bounds = loaded.board.bounds().unwrap_or_else(|| {
+                etcharion_model::BBox::from_point(etcharion_model::Point::ORIGIN)
+            });
+            let fallback = index.query(
+                &loaded.board,
+                bounds.min(),
+                bounds.max(),
+                &visible,
+                Some(etcharion_model::ObjectKind::Flash),
+                1,
+            );
+            match fallback.first() {
+                Some(hit) => {
+                    println!(
+                        "no object at {:.3}, {:.3} mm; using the first flash",
+                        px as f64 / 1e6,
+                        py as f64 / 1e6
+                    );
+                    *hit
+                }
+                None => {
+                    eprintln!(
+                        "edit: nothing at {:.3}, {:.3} mm",
+                        px as f64 / 1e6,
+                        py as f64 / 1e6
+                    );
+                    return 1;
+                }
+            }
+        }
+    };
+
+    let layer = &loaded.board.layers[hit.layer];
+    let object = &layer.objects[hit.object];
+    let pivot = layer
+        .object_bounds(object)
+        .map_or(etcharion_model::Point::ORIGIN, |bounds| bounds.centre());
+    println!(
+        "hit: {} object {} ({:?}), centre {:.3}, {:.3} mm",
+        layer.name,
+        hit.object,
+        object.kind,
+        pivot.x.get() as f64 / 1e6,
+        pivot.y.get() as f64 / 1e6
+    );
+
+    let mut history = etcharion_ops::History::new(100);
+    let before = layer.object_points(object).to_vec();
+
+    if rotate_deg != 0.0
+        && etcharion_ops::rotate(
+            &mut loaded.board,
+            &mut history,
+            hit.layer,
+            &[hit.object],
+            pivot,
+            rotate_deg,
+        )
+        .is_err()
+    {
+        eprintln!("edit: rotate failed");
+        return 1;
+    }
+    if nudge_mm != 0.0
+        && etcharion_ops::translate(
+            &mut loaded.board,
+            &mut history,
+            hit.layer,
+            &[hit.object],
+            etcharion_model::Nm::new((nudge_mm * 1_000_000.0) as i64),
+            etcharion_model::Nm::ZERO,
+        )
+        .is_err()
+    {
+        eprintln!("edit: move failed");
+        return 1;
+    }
+    if let Some(width) = width_mm
+        && etcharion_ops::set_width(
+            &mut loaded.board,
+            &mut history,
+            hit.layer,
+            &[hit.object],
+            etcharion_model::Nm::new((width * 1_000_000.0) as i64),
+        )
+        .is_err()
+    {
+        eprintln!("edit: width change failed");
+        return 1;
+    }
+
+    let after = loaded.board.layers[hit.layer]
+        .object_points(&loaded.board.layers[hit.layer].objects[hit.object])
+        .to_vec();
+    println!(
+        "edited: {} points before, {} after",
+        before.len(),
+        after.len()
+    );
+
+    let undone = history.undo(&mut loaded.board).is_some();
+    let restored = loaded.board.layers[hit.layer]
+        .object_points(&loaded.board.layers[hit.layer].objects[hit.object])
+        .to_vec();
+    let redo_ok = history.redo(&mut loaded.board).is_some();
+    println!(
+        "history: undo={undone} restores={} redo={redo_ok} depth={}",
+        restored == before,
+        history.depth()
+    );
+
+    if let Some(output) = output {
+        match etcharion_project::write(&output, &loaded.board_name, &loaded.sources) {
+            Ok(()) => println!("wrote {}", output.display()),
+            Err(error) => {
+                eprintln!("edit: {error}");
+                return 1;
+            }
+        }
+    }
+
+    0
 }
 
 fn project(args: &[String]) -> i32 {

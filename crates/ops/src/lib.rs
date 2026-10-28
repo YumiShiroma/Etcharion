@@ -6,3 +6,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+pub mod edit;
+
+pub use edit::{Commit, EditError, History, delete, mirror, rotate, set_width, translate};

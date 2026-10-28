@@ -1129,6 +1129,7 @@ dependencies = [
  "etcharion-gerber",
  "etcharion-i18n",
  "etcharion-model",
+ "etcharion-ops",
  "etcharion-project",
  "etcharion-render",
  "etcharion-ui",
@@ -1255,6 +1256,7 @@ dependencies = [
  "etcharion-ipc2581",
  "etcharion-model",
  "etcharion-odbpp",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

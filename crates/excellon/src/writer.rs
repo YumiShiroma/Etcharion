@@ -1,0 +1,158 @@
+//! Decimal Excellon writing.
+//!
+//! Only round hits and routed slots are emitted, and tool numbers are
+//! canonicalised by diameter, so reopening a written file does not depend on the
+//! exporter-local numbering. The layout matches the reference writer.
+
+use std::collections::BTreeMap;
+
+use etcharion_model::{ApertureShape, Layer, ObjectKind};
+
+const NM_PER_MM: i64 = 1_000_000;
+const DIGITS: usize = 3;
+
+fn length(nm: i64) -> String {
+    format!("{:.1$}", nm as f64 / NM_PER_MM as f64, DIGITS)
+}
+
+fn pair(point: etcharion_model::Point) -> String {
+    format!("X{}Y{}", length(point.x.get()), length(point.y.get()))
+}
+
+/// Renders a drill layer as a decimal Excellon document.
+///
+/// Returns an empty string when the layer holds no drill geometry.
+#[must_use]
+pub fn excellon_text(layer: &Layer) -> String {
+    // Only circle apertures become tools; anything else is not drill data.
+    let mut diameters: BTreeMap<u32, i64> = BTreeMap::new();
+    for (code, aperture) in &layer.apertures {
+        if let ApertureShape::Circle { diameter } = aperture.shape {
+            diameters.insert(*code, diameter.get());
+        }
+    }
+
+    let mut unique = diameters.values().copied().collect::<Vec<_>>();
+    unique.sort_unstable();
+    unique.dedup();
+
+    let mut tool_of: BTreeMap<u32, u32> = BTreeMap::new();
+    for (code, diameter) in &diameters {
+        if let Some(index) = unique.iter().position(|value| value == diameter) {
+            tool_of.insert(*code, index as u32 + 1);
+        }
+    }
+
+    let mut text = String::from("M48\nMETRIC,TZ\nG90\n");
+    for (index, diameter) in unique.iter().enumerate() {
+        text.push_str(&format!("T{}C{}\n", index + 1, length(*diameter)));
+    }
+    text.push_str("%\nG05\n");
+
+    for tool in 1..=unique.len() as u32 {
+        text.push_str(&format!("T{tool}\n"));
+
+        for object in &layer.objects {
+            if object.kind != ObjectKind::Flash || tool_of.get(&object.aperture) != Some(&tool) {
+                continue;
+            }
+            let points = layer.object_points(object);
+            if let Some(point) = points.first() {
+                text.push_str(&pair(*point));
+                text.push('\n');
+            }
+        }
+
+        for object in &layer.objects {
+            if object.kind != ObjectKind::Trace || tool_of.get(&object.aperture) != Some(&tool) {
+                continue;
+            }
+            let points = layer.object_points(object);
+            if points.len() < 2 {
+                continue;
+            }
+            text.push_str(&format!(
+                "G00{}\nM15\nG01{}\nM16\n",
+                pair(points[0]),
+                pair(points[1])
+            ));
+        }
+    }
+
+    text.push_str("M30\n");
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{Aperture, LayerKind, LayerSide, Nm, Point};
+
+    fn drill_layer() -> Layer {
+        let mut layer = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        layer.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(800_000),
+                },
+            },
+        );
+        layer.apertures.insert(
+            2,
+            Aperture {
+                code: 2,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(3_200_000),
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            1,
+            Nm::ZERO,
+            &[Point::new(Nm::new(10_000_000), Nm::new(20_000_000))],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            2,
+            Nm::ZERO,
+            &[Point::new(Nm::new(0), Nm::new(0))],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            2,
+            Nm::new(3_200_000),
+            &[
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(5_000_000), Nm::new(0)),
+            ],
+            &[],
+        );
+        layer
+    }
+
+    #[test]
+    fn tools_are_numbered_by_diameter() {
+        let text = excellon_text(&drill_layer());
+        assert!(text.starts_with("M48\nMETRIC,TZ\nG90\nT1C0.800\nT2C3.200\n%\nG05\n"));
+        assert!(text.ends_with("M30\n"));
+    }
+
+    #[test]
+    fn hits_and_slots_are_grouped_by_tool() {
+        let text = excellon_text(&drill_layer());
+        assert!(text.contains("T1\nX10.000Y20.000\n"));
+        assert!(text.contains("T2\nX0.000Y0.000\nG00X0.000Y0.000\nM15\nG01X5.000Y0.000\nM16\n"));
+    }
+
+    #[test]
+    fn an_empty_layer_still_produces_a_valid_file() {
+        let layer = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        let text = excellon_text(&layer);
+        assert_eq!(text, "M48\nMETRIC,TZ\nG90\n%\nG05\nM30\n");
+    }
+}

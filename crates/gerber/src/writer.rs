@@ -1,0 +1,444 @@
+//! RS-274X writing.
+//!
+//! The output deliberately mirrors the reference writer line for line: the same
+//! zero suppression, the same six-decimal aperture fields, the same two `G01`
+//! markers, the same order of aperture definitions and operations. A project
+//! written by either implementation must reopen in the other, and the cheapest
+//! way to keep that true is to emit the same bytes.
+//!
+//! Sampled arcs are written as polylines because the canonical model stores
+//! tessellated points rather than a centre and a direction.
+
+use std::collections::BTreeMap;
+
+use etcharion_model::{
+    Aperture, ApertureShape, GraphicObject, Layer, Nm, ObjectKind, Point, Polarity,
+};
+
+/// Fallback stroke diameter for regions and unknown apertures, in nanometres.
+pub const DEFAULT_APERTURE_NM: i64 = 100_000;
+
+const NM_PER_MM: i64 = 1_000_000;
+const INTEGER_DIGITS: u32 = 4;
+const DECIMAL_DIGITS: u32 = 6;
+
+/// Formats a length in millimetres with six decimals.
+fn unit(value: Nm) -> String {
+    format!("{:.6}", value.get() as f64 / NM_PER_MM as f64)
+}
+
+/// Formats one coordinate. Leading zero suppression means the raw nanometre
+/// count, because six decimals and one unit per nanometre cancel out.
+fn coordinate(value: Nm) -> String {
+    value.get().to_string()
+}
+
+fn xy(value: Point) -> String {
+    format!("X{}Y{}", coordinate(value.x), coordinate(value.y))
+}
+
+fn supported(shape: &ApertureShape) -> bool {
+    match shape {
+        ApertureShape::Circle { .. } => true,
+        ApertureShape::Rectangle { .. } | ApertureShape::Obround { .. } => true,
+        ApertureShape::Polygon { vertices, .. } => *vertices >= 3,
+        // Aperture macros are not written back: their evaluated shapes would
+        // have to be unioned into one outline first, which needs the boolean
+        // kernel. Such apertures fall back to a circle from the object bounds.
+        ApertureShape::Macro { .. } | ApertureShape::Unsupported => false,
+    }
+}
+
+/// Allocates output D-codes while preserving valid source numbers.
+struct Registry {
+    definitions: BTreeMap<u32, Aperture>,
+    code_map: BTreeMap<u32, u32>,
+    diameter_codes: BTreeMap<i64, u32>,
+    next: u32,
+}
+
+impl Registry {
+    fn from_layer(layer: &Layer) -> Self {
+        let mut definitions = BTreeMap::new();
+        let mut code_map = BTreeMap::new();
+        let mut diameter_codes = BTreeMap::new();
+        let mut next = 10u32;
+
+        for (source, aperture) in &layer.apertures {
+            if !supported(&aperture.shape) {
+                continue;
+            }
+            let mut code = if *source >= 10 && !definitions.contains_key(source) {
+                *source
+            } else {
+                0
+            };
+            if code == 0 {
+                while definitions.contains_key(&next) || layer.apertures.contains_key(&next) {
+                    next += 1;
+                }
+                code = next;
+                next += 1;
+            }
+            let converted = Aperture {
+                code,
+                shape: aperture.shape.clone(),
+            };
+            if let ApertureShape::Circle { diameter } = converted.shape {
+                diameter_codes.entry(diameter.get()).or_insert(code);
+            }
+            definitions.insert(code, converted);
+            code_map.insert(*source, code);
+        }
+
+        Self {
+            definitions,
+            code_map,
+            diameter_codes,
+            next: next.max(10),
+        }
+    }
+
+    fn allocate(&mut self, shape: ApertureShape) -> u32 {
+        let mut code = self.next;
+        while self.definitions.contains_key(&code) {
+            code += 1;
+        }
+        self.next = code + 1;
+        self.definitions.insert(
+            code,
+            Aperture {
+                code,
+                shape: shape.clone(),
+            },
+        );
+        if let ApertureShape::Circle { diameter } = shape {
+            self.diameter_codes.entry(diameter.get()).or_insert(code);
+        }
+        code
+    }
+
+    fn circle_code(&mut self, diameter: Nm) -> u32 {
+        let diameter = diameter.get().max(1);
+        if let Some(code) = self.diameter_codes.get(&diameter) {
+            return *code;
+        }
+        let code = self.allocate(ApertureShape::Circle {
+            diameter: Nm::new(diameter),
+        });
+        self.diameter_codes.insert(diameter, code);
+        code
+    }
+
+    fn source_code(&mut self, source: u32, object: &GraphicObject, layer: &Layer) -> u32 {
+        if let Some(code) = self.code_map.get(&source) {
+            return *code;
+        }
+        let diameter = layer
+            .object_bounds(object)
+            .map_or(DEFAULT_APERTURE_NM, |bounds| {
+                bounds.width().get().max(bounds.height().get()).max(1)
+            });
+        self.circle_code(Nm::new(diameter))
+    }
+}
+
+fn aperture_definition(aperture: &Aperture) -> Option<String> {
+    match &aperture.shape {
+        ApertureShape::Circle { diameter } => {
+            Some(format!("%ADD{}C,{}*%", aperture.code, unit(*diameter)))
+        }
+        ApertureShape::Rectangle { width, height } => Some(format!(
+            "%ADD{}R,{}X{}*%",
+            aperture.code,
+            unit(*width),
+            unit(*height)
+        )),
+        ApertureShape::Obround { width, height } => Some(format!(
+            "%ADD{}O,{}X{}*%",
+            aperture.code,
+            unit(*width),
+            unit(*height)
+        )),
+        ApertureShape::Polygon {
+            diameter,
+            vertices,
+            rotation,
+        } => Some(format!(
+            "%ADD{}P,{}X{}X{}*%",
+            aperture.code,
+            unit(*diameter),
+            vertices,
+            degrees(rotation.get())
+        )),
+        ApertureShape::Macro { .. } | ApertureShape::Unsupported => None,
+    }
+}
+
+/// Formats an angle the way `str.format` does with `{:g}`.
+fn degrees(value: f64) -> String {
+    let text = format!("{value}");
+    if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        text
+    }
+}
+
+/// Renders the `TO` attributes that attach to the next object.
+fn object_attributes(object: &GraphicObject, layer: &Layer) -> String {
+    let Some(attributes) = layer.object_attributes(object) else {
+        return String::new();
+    };
+    let mut text = String::new();
+    for (key, value) in attributes {
+        text.push_str(&format!("%TO{key},{value}*%\n"));
+    }
+    text
+}
+
+/// Clears object attributes after the object they described.
+fn reset_attributes(object: &GraphicObject, layer: &Layer) -> &'static str {
+    if layer.object_attributes(object).is_some() {
+        "%TD*%\n"
+    } else {
+        ""
+    }
+}
+
+fn write_flash(object: &GraphicObject, code: u32, layer: &Layer) -> String {
+    let Some(first) = layer.object_points(object).first() else {
+        return String::new();
+    };
+    format!(
+        "{}{}D{code}*\n{}D03*\n{}",
+        object_attributes(object, layer),
+        "",
+        xy(*first),
+        reset_attributes(object, layer)
+    )
+}
+
+fn write_trace(object: &GraphicObject, code: u32, layer: &Layer) -> String {
+    let points = layer.object_points(object);
+    if points.len() < 2 {
+        return String::new();
+    }
+    let mut text = object_attributes(object, layer);
+    text.push_str(&format!("D{code}*\n{}D02*\n", xy(points[0])));
+    for point in &points[1..] {
+        text.push_str(&format!("{}D01*\n", xy(*point)));
+    }
+    text.push_str(reset_attributes(object, layer));
+    text
+}
+
+fn contour(points: &[Point]) -> String {
+    if points.len() < 3 {
+        return String::new();
+    }
+    let mut text = format!("G36*\n{}D02*\n", xy(points[0]));
+    for point in &points[1..] {
+        text.push_str(&format!("{}D01*\n", xy(*point)));
+    }
+    text.push_str("G37*\n");
+    text
+}
+
+fn write_region(object: &GraphicObject, positive: bool, layer: &Layer) -> String {
+    let points = layer.object_points(object);
+    if points.len() < 3 {
+        return String::new();
+    }
+    let mut text = object_attributes(object, layer);
+    text.push_str(&contour(points));
+    let holes = layer.object_holes(object).collect::<Vec<_>>();
+    if !holes.is_empty() {
+        let hole_polarity = if positive { "LPC" } else { "LPD" };
+        let restore = if positive { "LPD" } else { "LPC" };
+        text.push_str(&format!("%{hole_polarity}*%\n"));
+        for hole in holes {
+            text.push_str(&contour(hole));
+        }
+        text.push_str(&format!("%{restore}*%\n"));
+    }
+    text.push_str(reset_attributes(object, layer));
+    text
+}
+
+/// Renders a layer as an RS-274X document.
+///
+/// `software` is the generator string for the `TF.GenerationSoftware` attribute.
+#[must_use]
+pub fn gerber_text(layer: &Layer, software: &str) -> String {
+    let mut registry = Registry::from_layer(layer);
+    let positive = layer.polarity == Polarity::Positive;
+
+    let mut attributes = layer.attributes.clone();
+    attributes.insert(
+        ".FilePolarity".to_owned(),
+        if positive { "Positive" } else { "Negative" }.to_owned(),
+    );
+
+    let mut body = String::new();
+    for (key, value) in &attributes {
+        body.push_str(&format!("%TF{key},{value}*%\n"));
+    }
+    if layer.attributes.is_empty() {
+        body.push_str(&format!("%TF.GenerationSoftware,{software}*%\n"));
+    }
+    body.push_str(&format!(
+        "%FSLAX{INTEGER_DIGITS}{DECIMAL_DIGITS}Y{INTEGER_DIGITS}{DECIMAL_DIGITS}*%\n%MOMM*%\n"
+    ));
+    body.push_str(if positive { "%LPD*%\n" } else { "%LPC*%\n" });
+    body.push_str("G01*\n");
+
+    let has_region = layer
+        .objects
+        .iter()
+        .any(|object| object.kind == ObjectKind::Region && object.len >= 3);
+    let region_code = if has_region {
+        Some(registry.circle_code(Nm::new(DEFAULT_APERTURE_NM)))
+    } else {
+        None
+    };
+
+    let mut operations = String::new();
+    for object in &layer.objects {
+        match object.kind {
+            ObjectKind::Flash => {
+                let code = registry.source_code(object.aperture, object, layer);
+                operations.push_str(&write_flash(object, code, layer));
+            }
+            ObjectKind::Trace | ObjectKind::Arc => {
+                if object.len < 2 {
+                    continue;
+                }
+                let code = registry.circle_code(object.width);
+                operations.push_str(&write_trace(object, code, layer));
+            }
+            ObjectKind::Region => {
+                if let Some(code) = region_code {
+                    operations.push_str(&format!("D{code}*\n"));
+                    operations.push_str(&write_region(object, positive, layer));
+                }
+            }
+        }
+    }
+
+    for (code, aperture) in &registry.definitions {
+        if let Some(definition) = aperture_definition(aperture) {
+            body.push_str(&definition);
+            body.push('\n');
+        }
+        let _ = code;
+    }
+
+    body.push_str("G01*\n");
+    body.push_str(&operations);
+    body.push_str("M02*\n");
+    body
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{LayerKind, LayerSide};
+
+    fn layer_with(objects: impl FnOnce(&mut Layer)) -> Layer {
+        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+        objects(&mut layer);
+        layer
+    }
+
+    #[test]
+    fn a_flash_is_written_with_its_aperture() {
+        let layer = layer_with(|layer| {
+            layer.apertures.insert(
+                10,
+                Aperture {
+                    code: 10,
+                    shape: ApertureShape::Circle {
+                        diameter: Nm::new(1_000_000),
+                    },
+                },
+            );
+            layer.add_object(
+                ObjectKind::Flash,
+                10,
+                Nm::ZERO,
+                &[Point::new(Nm::new(1_000_000), Nm::new(2_000_000))],
+                &[],
+            );
+        });
+
+        let text = gerber_text(&layer, "Etcharion,test");
+        assert!(text.contains("%ADD10C,1.000000*%"));
+        assert!(text.contains("D10*\nX1000000Y2000000D03*\n"));
+        assert!(text.starts_with("%TF.FilePolarity,Positive*%"));
+        assert!(text.ends_with("M02*\n"));
+    }
+
+    #[test]
+    fn a_trace_starts_with_d02_and_continues_with_d01() {
+        let layer = layer_with(|layer| {
+            layer.add_object(
+                ObjectKind::Trace,
+                0,
+                Nm::new(200_000),
+                &[
+                    Point::new(Nm::new(0), Nm::new(0)),
+                    Point::new(Nm::new(1_000_000), Nm::new(0)),
+                    Point::new(Nm::new(2_000_000), Nm::new(0)),
+                ],
+                &[],
+            );
+        });
+
+        let text = gerber_text(&layer, "Etcharion,test");
+        assert!(text.contains("%ADD10C,0.200000*%"));
+        assert!(text.contains("D10*\nX0Y0D02*\nX1000000Y0D01*\nX2000000Y0D01*\n"));
+    }
+
+    #[test]
+    fn a_region_with_a_hole_flips_polarity() {
+        let layer = layer_with(|layer| {
+            let ring = [
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(10), Nm::new(0)),
+                Point::new(Nm::new(10), Nm::new(10)),
+            ];
+            let hole = [
+                Point::new(Nm::new(2), Nm::new(2)),
+                Point::new(Nm::new(4), Nm::new(2)),
+                Point::new(Nm::new(4), Nm::new(4)),
+            ];
+            layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &ring, &[&hole]);
+        });
+
+        let text = gerber_text(&layer, "Etcharion,test");
+        assert!(text.contains("G36*"));
+        assert!(text.contains("%LPC*%"));
+        assert!(text.contains("%LPD*%"));
+    }
+
+    #[test]
+    fn a_negative_layer_writes_clear_polarity() {
+        let mut layer = layer_with(|layer| {
+            layer.apertures.insert(
+                10,
+                Aperture {
+                    code: 10,
+                    shape: ApertureShape::Circle {
+                        diameter: Nm::new(1_000_000),
+                    },
+                },
+            );
+        });
+        layer.polarity = Polarity::Negative;
+
+        let text = gerber_text(&layer, "Etcharion,test");
+        assert!(text.contains("%LPC*%"));
+        assert!(text.contains("%TF.FilePolarity,Negative*%"));
+    }
+}

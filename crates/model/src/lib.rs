@@ -18,7 +18,7 @@ pub mod units;
 
 pub use board::{
     Aperture, ApertureShape, Board, GraphicObject, Layer, LayerKind, LayerSide, MacroShape,
-    ObjectKind, Polarity,
+    ObjectKind, ObjectSpec, Polarity,
 };
 pub use geometry::{BBox, GeometryError, Point};
 pub use units::{Deg, Mm, NM_PER_INCH, NM_PER_MM, NM_PER_UM, Nm};

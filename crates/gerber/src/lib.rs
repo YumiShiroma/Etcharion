@@ -9,12 +9,14 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod parser;
+pub mod writer;
 
 #[path = "macro.rs"]
 mod aperture_macro;
 
 pub use aperture_macro::{Expr, MacroDef, Primitive, evaluate, parse_macro};
 pub use parser::{ParseStats, Parsed, parse};
+pub use writer::{DEFAULT_APERTURE_NM, gerber_text};
 
 use etcharion_model::{LayerKind, LayerSide};
 use thiserror::Error;
@@ -78,6 +80,13 @@ pub fn is_gerber(name: &str) -> bool {
     let Some(extension) = lower.rsplit_once('.').map(|(_, extension)| extension) else {
         return false;
     };
+    // Inner copper layers use `g1`..`g9` in Altium and older KiCad exports.
+    if extension.len() >= 2
+        && extension.starts_with('g')
+        && extension[1..].chars().all(|c| c.is_ascii_digit())
+    {
+        return true;
+    }
     matches!(
         extension,
         "gbr"

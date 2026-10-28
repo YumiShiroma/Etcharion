@@ -16,6 +16,7 @@ etcharion-gerber = { workspace = true }
 etcharion-excellon = { workspace = true }
 etcharion-odbpp = { workspace = true }
 etcharion-ipc2581 = { workspace = true }
+thiserror = "2.0.21"
 
 [lints]
 workspace = true

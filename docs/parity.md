@@ -74,6 +74,20 @@ The Arduino Mega fixture is used rather than the Jetson board because the point
 is the archive shape, not the geometry volume; the Jetson archive is written and
 read in Rust as a smoke test of the same code on 958,957 objects.
 
+## Writer parity
+
+The writers are compared byte for byte against the oracle on the same board:
+
+| Fixture | Gerber files identical | Excellon files identical |
+|---|---:|---:|
+| Arduino Mega | 18 / 18 | 1 / 1 |
+| Jetson AGX Thor | 19 / 35 | 1 / 1 |
+
+The Jetson gap is aperture macros: the reference expands a KiCad `RoundRect`
+into an `AM` outline with its own corner sampling, which this build cannot
+reproduce without a boolean union of the macro primitives. Everything else,
+including X2 file and object attributes, matches exactly.
+
 ## What parity does not cover
 
 The GUI. The interface is redesigned in Rust, so screenshots and widget
