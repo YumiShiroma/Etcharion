@@ -56,6 +56,12 @@ fn main() {
         Some("batch") => batch(&args[1..]),
         Some("testpoints") => testpoints(&args[1..]),
         Some("export-3d") => export_3d(&args[1..]),
+        Some("export-fab") => export_with(&args[1..], "gerber"),
+        Some("export-odb") => export_with(&args[1..], "odb"),
+        Some("export-ipc2581") => export_with(&args[1..], "ipc2581"),
+        Some("parse") => parse_files(&args[1..]),
+        Some("native") => native(&args[1..]),
+        Some("schema") => schema(&args[1..]),
         Some("bom") => bom(&args[1..]),
         Some("positions") => positions(&args[1..]),
         Some("version") => {
@@ -123,6 +129,10 @@ fn usage() {
     println!("  export-3d <path> -o <file> [--format obj|stl]  extrude the board solid");
     println!("  bom <path> [-o file.csv]         list the bill of materials");
     println!("  positions <path> [-o file.csv]   export pick-and-place positions");
+    println!("  export-fab|export-odb|export-ipc2581 <path> -o <dir>  export aliases");
+    println!("  parse <path>                     report parsed primitives per file");
+    println!("  native <path>                    scan raw commands and hashes");
+    println!("  schema [dfm|info|diff|job]       print a JSON schema");
     println!("  version                          print the build version");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
@@ -887,6 +897,239 @@ fn testpoints(args: &[String]) -> i32 {
     }
     if points.len() > 20 {
         println!("  ... {} more", points.len() - 20);
+    }
+    0
+}
+
+fn export_with(args: &[String], format: &str) -> i32 {
+    let mut forwarded = args.to_vec();
+    forwarded.push("--format".to_owned());
+    forwarded.push(format.to_owned());
+    export(&forwarded)
+}
+
+fn source_files(path: &std::path::Path) -> Result<Vec<PathBuf>, String> {
+    if path.is_file() {
+        return Ok(vec![path.to_path_buf()]);
+    }
+    let mut files = std::fs::read_dir(path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|file| {
+            file.is_file()
+                && file
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| {
+                        etcharion_gerber::is_gerber(name) || etcharion_excellon::is_excellon(name)
+                    })
+        })
+        .collect::<Vec<_>>();
+    files.sort();
+    if files.is_empty() {
+        return Err(format!("no Gerber or Excellon files in {}", path.display()));
+    }
+    Ok(files)
+}
+
+fn parse_files(args: &[String]) -> i32 {
+    let Some(path) = args.first() else {
+        eprintln!("parse needs a file or directory");
+        return 2;
+    };
+    let files = match source_files(std::path::Path::new(path)) {
+        Ok(files) => files,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    for file in files {
+        let name = file
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("layer");
+        let bytes = match std::fs::read(&file) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                eprintln!("{name}: {error}");
+                continue;
+            }
+        };
+        if etcharion_excellon::is_excellon(name) {
+            match parse_drill(name, &bytes) {
+                Ok(parsed) => println!(
+                    "{name}: drill, {} objects, {} tools, {} hits, {} slots",
+                    parsed.layer.len(),
+                    parsed.stats.tools,
+                    parsed.stats.hits,
+                    parsed.stats.slots
+                ),
+                Err(error) => println!("{name}: {error}"),
+            }
+        } else {
+            match etcharion_gerber::parse(name, &bytes) {
+                Ok(parsed) => {
+                    let bounds = parsed.layer.bounds().map_or_else(
+                        || "—".to_owned(),
+                        |bounds| {
+                            format!(
+                                "{:.3} × {:.3} mm",
+                                bounds.width().get() as f64 / 1e6,
+                                bounds.height().get() as f64 / 1e6
+                            )
+                        },
+                    );
+                    println!(
+                        "{name}: {} objects, {} apertures, {bounds}, {} unknown macros, {} unsupported",
+                        parsed.stats.objects,
+                        parsed.stats.apertures,
+                        parsed.stats.unknown_macros,
+                        parsed.stats.unsupported_commands
+                    );
+                }
+                Err(error) => println!("{name}: {error}"),
+            }
+        }
+    }
+    0
+}
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+fn native(args: &[String]) -> i32 {
+    let Some(path) = args.first() else {
+        eprintln!("native needs a file or directory");
+        return 2;
+    };
+    let files = match source_files(std::path::Path::new(path)) {
+        Ok(files) => files,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    for file in files {
+        let name = file
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("file");
+        let bytes = match std::fs::read(&file) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                eprintln!("{name}: {error}");
+                continue;
+            }
+        };
+        let mut counts = [0usize; 4];
+        for line in bytes.split(|byte| *byte == b'\n') {
+            let first = line.iter().find(|byte| !byte.is_ascii_whitespace());
+            match first {
+                Some(b'G') | Some(b'g') => counts[0] += 1,
+                Some(b'D') | Some(b'd') => counts[1] += 1,
+                Some(b'M') | Some(b'm') => counts[2] += 1,
+                Some(b'X') | Some(b'x') => counts[3] += 1,
+                _ => {}
+            }
+        }
+        println!(
+            "{name}: {} bytes, G {}, D {}, M {}, X {}, hash {:016x}",
+            bytes.len(),
+            counts[0],
+            counts[1],
+            counts[2],
+            counts[3],
+            fnv1a(&bytes)
+        );
+    }
+    0
+}
+
+fn schema(args: &[String]) -> i32 {
+    let kind = args.first().map_or("dfm", String::as_str);
+    let value = match kind {
+        "dfm" => serde_json::json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "https://etcharion.dev/schema/dfm.schema.json",
+            "title": "DFM report",
+            "type": "object",
+            "required": ["profile", "findings"],
+            "properties": {
+                "profile": {"type": "string"},
+                "findings": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["rule", "severity", "layer", "measured_nm", "limit_nm", "position_nm", "message"],
+                        "properties": {
+                            "rule": {"type": "string"},
+                            "severity": {"enum": ["info", "warning", "error"]},
+                            "layer": {"type": "string"},
+                            "measured_nm": {"type": "integer"},
+                            "limit_nm": {"type": "integer"},
+                            "position_nm": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+                            "message": {"type": "string"}
+                        }
+                    }
+                },
+                "waived": {"type": "array", "items": {"type": "object"}}
+            }
+        }),
+        "info" => serde_json::json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "https://etcharion.dev/schema/info.schema.json",
+            "title": "Board summary",
+            "type": "object",
+            "required": ["title", "layer_count", "object_count"],
+            "properties": {
+                "title": {"type": "string"},
+                "layer_count": {"type": "integer"},
+                "object_count": {"type": "integer"},
+                "component_count": {"type": "integer"},
+                "layers": {"type": "array", "items": {"type": "object"}}
+            }
+        }),
+        "diff" => serde_json::json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "https://etcharion.dev/schema/diff.schema.json",
+            "title": "Board revision diff",
+            "type": "object",
+            "required": ["summary", "layers"],
+            "properties": {
+                "summary": {"type": "object"},
+                "layers": {"type": "array", "items": {"type": "object"}}
+            }
+        }),
+        "job" => serde_json::json!({
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "$id": "https://etcharion.dev/schema/job.schema.json",
+            "title": "Recipe run report",
+            "type": "object",
+            "required": ["steps", "passed"],
+            "properties": {
+                "steps": {"type": "array", "items": {"type": "object"}},
+                "passed": {"type": "boolean"}
+            }
+        }),
+        other => {
+            eprintln!("schema: unknown report `{other}`; use dfm, info, diff or job");
+            return 2;
+        }
+    };
+    match serde_json::to_string_pretty(&value) {
+        Ok(text) => println!("{text}"),
+        Err(error) => {
+            eprintln!("schema: {error}");
+            return 1;
+        }
     }
     0
 }

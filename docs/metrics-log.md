@@ -613,6 +613,18 @@ OpenAir-Max Gerber directory (with pours), release build, net-aware DFM.
 The ODB++ job skips surfaces, so its totals stay at 983; the Gerber source models
 pours and exercises the boundary-segment pass.
 
+## 0.0.43 — Parser inspection CLI
+
+OpenAir-Max Gerber directory, release build.
+
+| Command | Result |
+|---|---|
+| `parse` | per-file objects, apertures, bounds, unknown macros |
+| `native` | raw G/D/M/X counts and FNV-1a hash per file |
+| `schema dfm/info/diff/job` | versioned JSON Schema printed |
+| `export-fab/odb/ipc2581` | aliases over `export --format` |
+| Tests | 176 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -654,3 +666,4 @@ pours and exercises the boundary-segment pass.
 | 0.0.40 | 171 | 18 | 76 | 414 |
 | 0.0.41 | 173 | 18 | 76 | 414 |
 | 0.0.42 | 176 | 18 | 76 | 414 |
+| 0.0.43 | 176 | 18 | 76 | 414 |
