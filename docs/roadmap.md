@@ -25,7 +25,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.15 | **done** — Analysis mode with profile selection, findings card and one-click netlist; IPC-D-356 stays on the CLI |
 | 0.0.16 | **done for the interface** — Panelize builds and checks a panel; tabs, mouse bites and re-editing remain |
 | 0.0.17 | **done for the modes** — Aperture and Component read the library and apply items; authoring dialogs remain |
-| 0.0.18 | in progress — Stencil mode generates paste from copper and reports release metrics; recipes and home plates remain |
+| 0.0.18 | **done for the generator** — Stencil mode derives paste from copper and reports release metrics; recipes and home plates remain |
+| 0.0.19 | in progress — film compensation grows copper and scales the film about the origin; per-layer datum and region growth remain |
 
 ## Stages
 

@@ -78,6 +78,11 @@ panel-expansion = Расширение
 panel-thickness = Трафарет
 action-generate-paste = Сгенерировать пасту
 
+panel-film = Компенсация плёнки
+panel-offset = Смещение
+panel-scale = Масштаб
+action-apply-film = Компенсировать
+
 panel-layers = Слои
 
 about-title = О программе

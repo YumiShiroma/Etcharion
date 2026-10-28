@@ -253,6 +253,9 @@ struct Shell {
     stencil_expansion_mm: f32,
     stencil_thickness_mm: f32,
     stencil: Option<etcharion_ops::StencilSummary>,
+    film_offset_mm: f32,
+    film_scale: f32,
+    film: Option<etcharion_ops::FilmSummary>,
     ppp: f32,
     show_tables: bool,
     dfm: Option<etcharion_dfm::Report>,
@@ -379,6 +382,9 @@ impl Shell {
             stencil_expansion_mm: 0.05,
             stencil_thickness_mm: 0.12,
             stencil: None,
+            film_offset_mm: 0.0,
+            film_scale: 1.0,
+            film: None,
             ppp: 1.0,
             show_tables: false,
             dfm: None,
@@ -1095,6 +1101,63 @@ impl Shell {
                 });
         } else {
             ui.weak(self.localizer.tr("panel-nothing"));
+        }
+
+        if self.mode == Mode::Cam {
+            ui.separator();
+            egui::CollapsingHeader::new(self.localizer.tr("panel-film"))
+                .default_open(false)
+                .show(ui, |ui| {
+                    egui::Grid::new("film-grid")
+                        .num_columns(2)
+                        .spacing([8.0, 2.0])
+                        .show(ui, |ui| {
+                            ui.label(self.localizer.tr("panel-offset"));
+                            ui.add(
+                                egui::DragValue::new(&mut self.film_offset_mm)
+                                    .speed(0.005)
+                                    .range(-0.5..=0.5),
+                            );
+                            ui.end_row();
+
+                            ui.label(self.localizer.tr("panel-scale"));
+                            ui.add(
+                                egui::DragValue::new(&mut self.film_scale)
+                                    .speed(0.0001)
+                                    .range(0.9..=1.1),
+                            );
+                            ui.end_row();
+                        });
+
+                    if ui.button(self.localizer.tr("action-apply-film")).clicked() {
+                        let offset = (f64::from(self.film_offset_mm) * 1e6) as i64;
+                        let scale = f64::from(self.film_scale);
+                        match etcharion_ops::compensate(&mut self.board, offset, scale) {
+                            Ok(summary) => {
+                                self.film = Some(summary);
+                                self.rebuild();
+                            }
+                            Err(error) => self.saved = Some(format!("film: {error}")),
+                        }
+                    }
+
+                    if let Some(summary) = &self.film {
+                        ui.label(format!(
+                            "{} objects · {} apertures",
+                            summary.objects, summary.apertures
+                        ));
+                        if summary.regions_not_grown > 0 {
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "{} regions scaled only",
+                                    summary.regions_not_grown
+                                ))
+                                .size(10.0)
+                                .color(egui::Color32::from_rgb(220, 180, 80)),
+                            );
+                        }
+                    }
+                });
         }
     }
 

@@ -329,6 +329,18 @@ Arduino Mega, four-step recipe, debug build.
 | Thresholds | area 0.66, aspect 1.5 |
 | Tests | 131 |
 
+## 0.0.19 — Film compensation
+
+| Metric | Result |
+|---|---:|
+| Datum | board origin; every coordinate multiplied by the scale |
+| Offset | applied to aperture dimensions and trace widths, not to polygon vertices |
+| `film` on Arduino Mega | 2 copper layers, 172 objects, 4 apertures, 0 ms |
+| `film` on Flagman Universal | 2 layers, 795 objects, 32 apertures, 1 ms |
+| `film` on sample-HFv3 | 2 layers, 4 913 objects, 84 apertures, 6 ms |
+| Regions | 419 on sample scaled but not grown — offsetting a filled ring needs the outline kernel |
+| Tests | 134 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -345,3 +357,5 @@ Arduino Mega, four-step recipe, debug build.
 | 0.0.11 | 120 | 18 | 75 | 37 |
 | 0.0.12 | 124 | 18 | 76 | 37 |
 | 0.0.13 | 127 | 18 | 75 | 47 |
+| 0.0.14–0.0.18 | 131 | 18 | 75 | 144 |
+| 0.0.19 | 134 | 18 | 75 | 152 |

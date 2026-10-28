@@ -43,6 +43,7 @@ fn main() {
         Some("dfm") => dfm(&args[1..]),
         Some("panel") => panel(&args[1..]),
         Some("stackup") => stackup(&args[1..]),
+        Some("film") => film(&args[1..]),
         Some("netlist") => netlist(&args[1..]),
         Some("library") => library(&args[1..]),
         Some("build") => build(&args[1..]),
@@ -91,6 +92,7 @@ fn usage() {
     println!("  dfm <path> [options]             run design-for-manufacturing checks");
     println!("  panel <path> [options]           array a board into a panel and write it");
     println!("  stackup <path>                   build and validate the physical stackup");
+    println!("  film <path> [options]            compensate copper for etching and film shrinkage");
     println!("  netlist <path>                   extract connectivity from copper geometry");
     println!("  library <path> [--collect]       list or fill the project library");
     println!("  build <path> --recipe <file>     run automation steps from a JSON recipe");
@@ -455,6 +457,79 @@ fn netlist(args: &[String]) -> i32 {
         println!("  ... and {} more", netlist.nets.len() - 10);
     }
 
+    0
+}
+
+fn film(args: &[String]) -> i32 {
+    let mut path: Option<&str> = None;
+    let mut offset_mm = 0.0_f64;
+    let mut scale = 1.0_f64;
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "--offset" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--offset expects millimetres");
+                    return 2;
+                };
+                offset_mm = value;
+                index += 2;
+            }
+            "--scale" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--scale expects a factor");
+                    return 2;
+                };
+                scale = value;
+                index += 2;
+            }
+            other => {
+                path = Some(other);
+                index += 1;
+            }
+        }
+    }
+
+    let Some(path) = path else {
+        eprintln!("film needs a file or directory");
+        return 2;
+    };
+
+    let mut loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let offset_nm = (offset_mm * 1e6) as i64;
+    let started = std::time::Instant::now();
+    let summary = match etcharion_ops::compensate(&mut loaded.board, offset_nm, scale) {
+        Ok(summary) => summary,
+        Err(error) => {
+            eprintln!("film: {error}");
+            return 1;
+        }
+    };
+    let elapsed = started.elapsed();
+
+    println!(
+        "film: {} layers, {} objects, {} apertures in {:.0} ms",
+        summary.layers,
+        summary.objects,
+        summary.apertures,
+        elapsed.as_secs_f64() * 1_000.0
+    );
+    println!(
+        "offset {:.3} mm, scale {:.6}",
+        offset_nm as f64 / 1e6,
+        scale
+    );
+    if summary.regions_not_grown > 0 {
+        println!("{} regions scaled but not grown", summary.regions_not_grown);
+    }
     0
 }
 

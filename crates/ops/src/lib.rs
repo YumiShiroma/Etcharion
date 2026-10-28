@@ -8,6 +8,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod edit;
+pub mod film;
 pub mod library;
 pub mod panel;
 pub mod pour;
@@ -15,6 +16,7 @@ pub mod shapes;
 pub mod stencil;
 
 pub use edit::{Commit, EditError, History, delete, mirror, rotate, set_width, translate};
+pub use film::{FilmError, FilmSummary, compensate};
 pub use library::{
     FootprintPad, LibraryError, add_footprint, apply_aperture, collect_apertures, place_footprint,
 };

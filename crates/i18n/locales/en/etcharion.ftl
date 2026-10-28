@@ -78,6 +78,11 @@ panel-expansion = Expansion
 panel-thickness = Stencil
 action-generate-paste = Generate paste
 
+panel-film = Film compensation
+panel-offset = Offset
+panel-scale = Scale
+action-apply-film = Compensate
+
 panel-layers = Layers
 
 about-title = About Etcharion
