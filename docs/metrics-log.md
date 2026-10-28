@@ -853,6 +853,24 @@ AccessKit. The shell itself still cannot be built without a wgpu device, so the
 tests cover the extracted widgets — mode chips, the CAM ribbon, the tool row and
 the shortcut table — rather than a full window.
 
+## 0.0.63 — Code-shape ratchet
+
+| Metric | Value |
+|---|---:|
+| Files scanned | 72 |
+| Functions scanned | 850 |
+| Function limit | 120 lines |
+| File limit | 1 000 lines |
+| Nesting limit | 7 |
+| Baselined offenders | 37 |
+| Aggregate gate | `cargo xtask check` |
+
+The baseline is the current debt, not a target: 5 files over 1 000 lines
+(`ui/lib.rs` 1 940, `ui/panels.rs` 1 497, `dfm/lib.rs` 1 409, `app/cli/convert.rs`
+1 148, `odbpp/lib.rs` 1 028) and 7 functions over 200 lines (`inspector_panel`
+489, `ui` 400, `stackup_window` 276, `table_panel` 246, `edit` 229, `extract`
+229, `status_panel` 229). None may grow; every fix must lower its entry.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -914,3 +932,4 @@ the shortcut table — rather than a full window.
 | 0.0.60 | 188 | 16 | 39 | 426 |
 | 0.0.61 | 189 | 16 | 39 | 426 |
 | 0.0.62 | 205 | 16 | 39 | 426 |
+| 0.0.63 | 205 | 16 | 39 | 426 |

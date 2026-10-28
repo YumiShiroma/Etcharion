@@ -94,8 +94,24 @@ the XDG configuration directory.
 ## Enforcing it
 
 ```bash
-cargo xtask check-arch
+cargo xtask check
 ```
 
-The task prints the crate count and edge count on success, and every violation on
-failure. It runs in CI on every push.
+The aggregate task runs the architecture walk, the code-shape ratchet, the
+translation check, `fmt`, `clippy -D warnings` and the tests. In CI the same
+gates are separate steps, so a failure names itself.
+
+`check-arch` prints the crate count and edge count on success, and every
+violation on failure.
+
+## Code shape
+
+A file that outgrows a screen and a function that outgrows a page are how this
+tree lost its shape once already. `cargo xtask check-style` enforces three
+limits — 120 lines per function, 1 000 lines per file, nesting depth 7 — against
+`xtask/style-baseline.txt`.
+
+The baseline is a ratchet: current offenders are listed with their size, a
+listed item may not grow, and the check fails when an item shrank but the
+baseline was not lowered. New code cannot be added to the baseline; it is
+decomposed instead.

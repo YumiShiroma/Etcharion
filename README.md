@@ -26,12 +26,12 @@ the following stages; see [`docs/roadmap.md`](docs/roadmap.md).
 ## Build and run
 
 ```bash
-cargo xtask check-arch
-cargo fmt --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo xtask check            # every gate: graph, code shape, i18n, fmt, clippy, tests
 cargo run --package etcharion-app
 ```
+
+`cargo xtask check` is the one command to run before a commit; CI runs the same
+gates in the `lint` job.
 
 `ETCHARION_LANG=en|ru` selects the interface language.
 
@@ -55,7 +55,7 @@ crates/
   cli/       command line
   i18n/      Fluent resources and the `tr!` surface
   app/       binary
-xtask/       repository tasks: check-arch, i18n-check, parity, bench
+xtask/       repository tasks: check, check-arch, check-style, i18n-check, parity
 ```
 
 ## Documentation

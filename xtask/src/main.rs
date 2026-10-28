@@ -5,6 +5,8 @@
 //! `parity` compares the committed corpus against the Rust writers; `bench` is
 //! still a placeholder.
 
+mod style;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -80,6 +82,12 @@ fn main() -> ExitCode {
 
     let result = match task.as_str() {
         "check-arch" => check_arch(),
+        "check-style" => match flag.as_deref() {
+            Some("--update") => style::check_style(true),
+            Some("--report") => style::report_style(),
+            _ => style::check_style(false),
+        },
+        "check" => check_all(),
         "i18n-check" => i18n_check(),
         "parity" => parity(flag.as_deref() == Some("--regen")),
         "bench" => Err("xtask: `bench` is not wired up yet".to_owned()),
@@ -101,10 +109,59 @@ fn main() -> ExitCode {
     }
 }
 
+/// Every gate that must pass before a commit.
+fn check_all() -> Result<(), String> {
+    println!("check: architecture");
+    check_arch()?;
+    println!("check: code shape");
+    style::check_style(false)?;
+    println!("check: translation keys");
+    i18n_check()?;
+    println!("check: formatting");
+    run_cargo(&["fmt", "--all", "--check"])?;
+    println!("check: clippy");
+    run_cargo(&[
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings",
+    ])?;
+    println!("check: tests");
+    run_cargo(&["test", "--workspace", "--quiet"])?;
+    if run_cargo(&["machete", "--version"]).is_ok() {
+        println!("check: unused dependencies");
+        run_cargo(&["machete"])?;
+    } else {
+        println!("check: cargo-machete is not installed, skipped");
+    }
+    println!("check: all gates passed");
+    Ok(())
+}
+
+fn run_cargo(args: &[&str]) -> Result<(), String> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let status = Command::new(cargo)
+        .args(args)
+        .current_dir(workspace_root())
+        .status()
+        .map_err(|error| format!("check: cannot run `cargo {}`: {error}", args.join(" ")))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("check: `cargo {}` failed", args.join(" ")))
+    }
+}
+
 fn print_help() {
     println!("cargo xtask <task>");
     println!();
+    println!("  check         run every gate below plus fmt, clippy and tests");
     println!("  check-arch    verify the crate graph against AGENTS.md");
+    println!("  check-style   enforce function, file and nesting limits");
+    println!("  check-style --update  rewrite the ratchet baseline");
+    println!("  check-style --report  print the longest functions");
     println!("  i18n-check    verify every locale has the same message keys");
     println!("  parity        compare the parity corpus against the Rust writers");
     println!("  parity --regen  regenerate the corpus with the Python oracle");

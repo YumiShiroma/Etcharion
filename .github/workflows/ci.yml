@@ -33,6 +33,8 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Architecture
         run: cargo xtask check-arch
+      - name: Code shape
+        run: cargo xtask check-style
       - name: Translation keys
         run: cargo xtask i18n-check
       - name: Duplicate egui versions
