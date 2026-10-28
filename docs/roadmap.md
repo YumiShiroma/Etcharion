@@ -65,7 +65,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.55 | **done** — camera controller extracted; pan, slider zoom and fit are unit-tested |
 | 0.0.56 | **done** — shell split into camera, canvas, chrome, panels, windows |
 | 0.0.57 | **done** — command dispatch 192 lines; implementations grouped in `cli/` |
-| 0.0.58 | next — split DFM rules and the IPC-2581 parser into modules |
+| 0.0.58 | **done for DFM** — rules split into six modules; IPC-2581 parser next |
+| 0.0.59 | next — split the IPC-2581 parser state machine |
 
 ## Stages
 

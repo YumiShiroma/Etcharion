@@ -797,6 +797,20 @@ canvas now live apart. Behaviour unchanged: 188 tests, 58.7 fps on OpenAir-Max.
 Dispatch and help stay in `main.rs`; `info` was re-run on the parity fixture as a
 smoke test. 188 tests.
 
+## 0.0.58 — DFM rule modules
+
+| File | Lines |
+|---|---:|
+| `dfm/src/lib.rs` | 1 423 (was 2 435) |
+| `dfm/src/rules/copper.rs` | 380 |
+| `dfm/src/rules/drill.rs` | 245 |
+| `dfm/src/rules/mask.rs` | 163 |
+| `dfm/src/rules/silkscreen.rs` | 148 |
+| `dfm/src/rules/assembly.rs` | 76 |
+| `dfm/src/rules/board.rs` | 36 |
+
+33 DFM tests still pass; the graph is unchanged.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -853,3 +867,4 @@ smoke test. 188 tests.
 | 0.0.55 | 188 | 16 | 39 | 426 |
 | 0.0.56 | 188 | 16 | 39 | 426 |
 | 0.0.57 | 188 | 16 | 39 | 426 |
+| 0.0.58 | 188 | 16 | 39 | 426 |

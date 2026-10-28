@@ -1,0 +1,380 @@
+//! copper rules.
+
+use crate::*;
+
+pub(crate) fn check_trace_width(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    for layer in &board.layers {
+        if layer.kind != LayerKind::Copper {
+            continue;
+        }
+        for object in &layer.objects {
+            if !matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
+                continue;
+            }
+            if object.width.get() == 0 || object.width.get() >= profile.trace_width_nm {
+                continue;
+            }
+            let Some(point) = layer.object_points(object).first() else {
+                continue;
+            };
+            findings.push(Finding {
+                rule: "copper.trace_width".to_owned(),
+                severity: Severity::Error,
+                layer: layer.name.clone(),
+                measured_nm: object.width.get(),
+                limit_nm: profile.trace_width_nm,
+                position_nm: [point.x.get(), point.y.get()],
+                message: "trace is narrower than the profile minimum".to_owned(),
+            });
+        }
+    }
+}
+
+/// Reports copper closer than the profile spacing allows.
+///
+/// Pads and traces are compared pairwise. Pours are handled separately: their
+/// bounding boxes cover the layer, so a box query cannot narrow anything; the
+/// next pass queries their boundary segments instead.
+pub(crate) fn check_spacing(
+    board: &Board,
+    profile: &Profile,
+    nets: Option<&NetMap>,
+    findings: &mut Vec<Finding>,
+) {
+    use rstar::RTree;
+
+    let limit_nm = profile.spacing_nm;
+    if limit_nm <= 0 {
+        return;
+    }
+    let limit = limit_nm as f64 / 1_000_000.0;
+
+    for (layer_index, layer) in board.layers.iter().enumerate() {
+        if layer.kind != LayerKind::Copper {
+            continue;
+        }
+
+        let mut candidates = Vec::new();
+        for (index, object) in layer.objects.iter().enumerate() {
+            if !matches!(
+                object.kind,
+                ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Flash
+            ) {
+                continue;
+            }
+            let Some(bounds) = layer.object_bounds_geometry(object) else {
+                continue;
+            };
+            candidates.push(Candidate {
+                envelope: rstar::AABB::from_corners(
+                    [
+                        bounds.min().x.get() as f64 / 1e6,
+                        bounds.min().y.get() as f64 / 1e6,
+                    ],
+                    [
+                        bounds.max().x.get() as f64 / 1e6,
+                        bounds.max().y.get() as f64 / 1e6,
+                    ],
+                ),
+                object: index as u32,
+            });
+        }
+        if candidates.len() < 2 {
+            continue;
+        }
+        let tree = RTree::bulk_load(candidates);
+
+        for (index, object) in layer.objects.iter().enumerate() {
+            if !matches!(
+                object.kind,
+                ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Flash
+            ) {
+                continue;
+            }
+            let Some(bounds) = layer.object_bounds_geometry(object) else {
+                continue;
+            };
+            let query = rstar::AABB::from_corners(
+                [
+                    bounds.min().x.get() as f64 / 1e6 - limit,
+                    bounds.min().y.get() as f64 / 1e6 - limit,
+                ],
+                [
+                    bounds.max().x.get() as f64 / 1e6 + limit,
+                    bounds.max().y.get() as f64 / 1e6 + limit,
+                ],
+            );
+
+            for other in tree.locate_in_envelope_intersecting(query) {
+                if other.object as usize <= index {
+                    continue;
+                }
+                if let Some(nets) = nets {
+                    let left = nets.get(&(layer_index, index));
+                    let right = nets.get(&(layer_index, other.object as usize));
+                    if let (Some(left), Some(right)) = (left, right)
+                        && left == right
+                    {
+                        continue;
+                    }
+                }
+                let Some(neighbour) = layer.objects.get(other.object as usize) else {
+                    continue;
+                };
+                let Some(neighbour_bounds) = layer.object_bounds_geometry(neighbour) else {
+                    continue;
+                };
+                let box_gap = box_distance(bounds, neighbour_bounds);
+                if box_gap >= limit_nm {
+                    continue;
+                }
+                let Some(gap) = ring_distance(layer, object, neighbour) else {
+                    continue;
+                };
+                if gap >= limit_nm {
+                    continue;
+                }
+                let position = layer
+                    .object_points(object)
+                    .first()
+                    .copied()
+                    .unwrap_or(etcharion_model::Point::ORIGIN);
+                findings.push(Finding {
+                    rule: "copper.spacing".to_owned(),
+                    severity: Severity::Error,
+                    layer: layer.name.clone(),
+                    measured_nm: gap,
+                    limit_nm,
+                    position_nm: [position.x.get(), position.y.get()],
+                    message: "copper is closer to a neighbour than the profile allows".to_owned(),
+                });
+            }
+        }
+    }
+}
+
+/// Clearance between a pour boundary and pads or traces.
+///
+/// Only the boundary is indexed, including holes: a trace inside a pour hole is
+/// near the hole ring, which is exactly where the rule should look. Pour-to-pour
+/// spacing is not checked yet.
+pub(crate) fn check_region_spacing(
+    board: &Board,
+    profile: &Profile,
+    nets: Option<&NetMap>,
+    findings: &mut Vec<Finding>,
+) {
+    use rstar::RTree;
+
+    let limit_nm = profile.spacing_nm;
+    if limit_nm <= 0 {
+        return;
+    }
+    let limit = limit_nm as f64 / 1e6;
+
+    for (layer_index, layer) in board.layers.iter().enumerate() {
+        if layer.kind != LayerKind::Copper {
+            continue;
+        }
+
+        let mut segments = Vec::new();
+        for (object_index, object) in layer.objects.iter().enumerate() {
+            if object.kind != ObjectKind::Region {
+                continue;
+            }
+            let mut rings = vec![layer.object_points(object).to_vec()];
+            rings.extend(layer.object_holes(object).map(<[Point]>::to_vec));
+            for ring in &rings {
+                for (a, b) in ring_segments(ring) {
+                    segments.push(PourSegment {
+                        envelope: rstar::AABB::from_corners(
+                            [
+                                a.x.get().min(b.x.get()) as f64 / 1e6,
+                                a.y.get().min(b.y.get()) as f64 / 1e6,
+                            ],
+                            [
+                                a.x.get().max(b.x.get()) as f64 / 1e6,
+                                a.y.get().max(b.y.get()) as f64 / 1e6,
+                            ],
+                        ),
+                        a,
+                        b,
+                        object: object_index as u32,
+                    });
+                }
+            }
+        }
+        if segments.is_empty() {
+            continue;
+        }
+        let tree = RTree::bulk_load(segments);
+
+        for (index, object) in layer.objects.iter().enumerate() {
+            if !matches!(
+                object.kind,
+                ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Flash
+            ) {
+                continue;
+            }
+            let ring = object_ring(layer, object);
+            if ring.is_empty() {
+                continue;
+            }
+            let Some(bounds) = layer.object_bounds_geometry(object) else {
+                continue;
+            };
+            let query = rstar::AABB::from_corners(
+                [
+                    bounds.min().x.get() as f64 / 1e6 - limit,
+                    bounds.min().y.get() as f64 / 1e6 - limit,
+                ],
+                [
+                    bounds.max().x.get() as f64 / 1e6 + limit,
+                    bounds.max().y.get() as f64 / 1e6 + limit,
+                ],
+            );
+            let reach = object.width.get() / 2;
+
+            for segment in tree.locate_in_envelope_intersecting(query) {
+                if segment.object as usize == index {
+                    continue;
+                }
+                if let Some(nets) = nets {
+                    let left = nets.get(&(layer_index, index));
+                    let right = nets.get(&(layer_index, segment.object as usize));
+                    if let (Some(left), Some(right)) = (left, right)
+                        && left == right
+                    {
+                        continue;
+                    }
+                }
+                let mut best = i64::MAX;
+                for (c, d) in ring_segments(&ring) {
+                    best = best.min(segment_distance(c, d, segment.a, segment.b));
+                }
+                if best == i64::MAX {
+                    continue;
+                }
+                let gap = (best - reach).max(0);
+                if gap >= limit_nm {
+                    continue;
+                }
+                let position = layer
+                    .object_points(object)
+                    .first()
+                    .copied()
+                    .unwrap_or(Point::ORIGIN);
+                findings.push(Finding {
+                    rule: "copper.spacing".to_owned(),
+                    severity: Severity::Error,
+                    layer: layer.name.clone(),
+                    measured_nm: gap,
+                    limit_nm,
+                    position_nm: [position.x.get(), position.y.get()],
+                    message: "copper is closer to a pour than the profile allows".to_owned(),
+                });
+                break;
+            }
+        }
+
+        // Pour against pour: one finding per pair of region objects.
+        let mut reported = BTreeSet::new();
+        for segment in tree.iter() {
+            let query = rstar::AABB::from_corners(
+                [
+                    segment.a.x.get().min(segment.b.x.get()) as f64 / 1e6 - limit,
+                    segment.a.y.get().min(segment.b.y.get()) as f64 / 1e6 - limit,
+                ],
+                [
+                    segment.a.x.get().max(segment.b.x.get()) as f64 / 1e6 + limit,
+                    segment.a.y.get().max(segment.b.y.get()) as f64 / 1e6 + limit,
+                ],
+            );
+            for other in tree.locate_in_envelope_intersecting(query) {
+                if other.object <= segment.object {
+                    continue;
+                }
+                let pair = (segment.object, other.object);
+                if reported.contains(&pair) {
+                    continue;
+                }
+                if let Some(nets) = nets {
+                    let left = nets.get(&(layer_index, segment.object as usize));
+                    let right = nets.get(&(layer_index, other.object as usize));
+                    if let (Some(left), Some(right)) = (left, right)
+                        && left == right
+                    {
+                        continue;
+                    }
+                }
+                let gap = segment_distance(segment.a, segment.b, other.a, other.b);
+                if gap >= limit_nm {
+                    continue;
+                }
+                reported.insert(pair);
+                findings.push(Finding {
+                    rule: "copper.spacing".to_owned(),
+                    severity: Severity::Error,
+                    layer: layer.name.clone(),
+                    measured_nm: gap,
+                    limit_nm,
+                    position_nm: [
+                        (segment.a.x.get() + segment.b.x.get()) / 2,
+                        (segment.a.y.get() + segment.b.y.get()) / 2,
+                    ],
+                    message: "pours are closer than the profile allows".to_owned(),
+                });
+            }
+        }
+    }
+}
+
+/// Approximates copper-to-edge with bounding boxes.
+///
+/// A real clearance needs ring-to-ring distance, which arrives with the
+/// clearance rule; a box test is deliberately conservative and cheap.
+pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    // A panel carries one outline per instance, so the board edge is the union
+    // of them, not the first one found.
+    let Some(outline) = board
+        .layers
+        .iter()
+        .filter(|layer| layer.kind == LayerKind::Outline)
+        .filter_map(|layer| layer.bounds())
+        .reduce(|left, right| left.union(&right))
+    else {
+        return;
+    };
+
+    for layer in &board.layers {
+        if layer.kind != LayerKind::Copper {
+            continue;
+        }
+        for object in &layer.objects {
+            let Some(bounds) = layer.object_bounds_geometry(object) else {
+                continue;
+            };
+            let inset = [
+                bounds.min().x.get() - outline.min().x.get(),
+                bounds.min().y.get() - outline.min().y.get(),
+                outline.max().x.get() - bounds.max().x.get(),
+                outline.max().y.get() - bounds.max().y.get(),
+            ];
+            let Some(distance) = inset.iter().copied().min() else {
+                continue;
+            };
+            if distance >= profile.copper_to_edge_nm {
+                continue;
+            }
+            findings.push(Finding {
+                rule: "copper.to_edge".to_owned(),
+                severity: Severity::Error,
+                layer: layer.name.clone(),
+                measured_nm: distance,
+                limit_nm: profile.copper_to_edge_nm,
+                position_nm: [bounds.min().x.get(), bounds.min().y.get()],
+                message: "copper is closer to the board edge than the profile allows".to_owned(),
+            });
+        }
+    }
+}
