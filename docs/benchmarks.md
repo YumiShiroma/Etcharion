@@ -123,6 +123,19 @@ two coordinates.
 cargo run --release -p etcharion-app -- pick <board> --x 100 --y -100
 ```
 
+## 0.0.5 — boolean kernel
+
+Jetson `F_Cu`, release build, `etcharion boolean --layer 8`.
+
+| Metric | Result |
+|---|---:|
+| Rings in | 6,082 |
+| Compounds out | 4,804 (812 holes) |
+| Copper area | 4,399.295 mm² |
+| Wall time | **237 ms** |
+
+Runs on `i32` nanometres, so this is the whole board's copper as one union.
+
 ## 0.0.2 — model and load
 
 | Metric | Target | Result | Date |

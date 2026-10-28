@@ -55,10 +55,24 @@ drift is the fastest way to lose that comparison.
 
 ## Boolean kernel
 
-The kernel works on integers. `i_overlay` is the current choice; see
-[ADR 0002](adr/0002-boolean-kernel.md). Offsets are computed on a fixed-point
-grid and rounded back, which is why the offset tolerance is expressed in
-nanometres and never as a percentage.
+The kernel takes rings, not apertures, and returns compounds: an outer ring plus
+its holes. That is the contract from [ADR 0004](adr/0004-aperture-geometry.md),
+and it is why a new aperture type never touches this code.
+
+- Input and output are integer nanometres; `i_overlay` runs on `i32`, so a
+  coordinate beyond about two metres is rejected rather than truncated.
+- Union, subtract and intersect all use the non-zero fill rule.
+- The result is normalised: repeated points dropped, each ring rotated to its
+  smallest point, outer rings counter-clockwise, holes clockwise.
+- Holes survive as holes. Flattening them into one ring would lose the only
+  thing that distinguishes a pad from a washer.
+
+Measured on the Jetson copper layer, release build: 6,082 rings in, 4,804
+compounds out with 812 holes, 4,399 mm² of copper, 237 ms.
+
+Not converted yet: traces and arcs. Turning a stroked polyline into an outline
+needs an offset, which is a separate operation. `ops::object_rings` returns
+regions and flashes only, and says so.
 
 ## What is tested
 

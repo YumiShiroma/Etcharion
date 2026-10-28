@@ -6,3 +6,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+pub mod boolean;
+
+pub use boolean::{BooleanOp, Compound, GeomError};

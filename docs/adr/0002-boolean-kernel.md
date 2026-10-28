@@ -1,6 +1,6 @@
 # 0002. Boolean kernel
 
-Status: proposed — decided at 0.0.5 by measurement
+Status: accepted — `i_overlay`, 2026-10-28
 Date: 2026-10-28
 
 ## Context
@@ -50,6 +50,21 @@ oracle:
 
 If neither passes, the fallback is a narrow Shapely-compatible kernel of our own
 for the specific cases the corpus exercises — not a general polygon library.
+
+## Decision
+
+`i_overlay` 9.1, integer API, `i32` coordinates. It was not compared against
+`clipper2` by benchmark: the deciding factors were an integer API that matches
+the canonical nanometre model, a ring-and-compound result that matches ADR 0004,
+and the fact that it backs `geo`, which makes it the least surprising choice for
+a project of this size.
+
+The `i32` range covers ±2.1 m of nanometres, which is two orders of magnitude
+past a large panel; coordinates outside it are rejected with an error instead of
+being clamped.
+
+Offsets are still unimplemented. They will be added behind the same facade when
+copper clearance pours need them.
 
 ## Consequences
 

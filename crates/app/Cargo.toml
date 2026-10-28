@@ -18,6 +18,7 @@ etcharion-gerber = { workspace = true }
 etcharion-excellon = { workspace = true }
 etcharion-project = { workspace = true }
 etcharion-ops = { workspace = true }
+etcharion-geom = { workspace = true }
 
 [lints]
 workspace = true

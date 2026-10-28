@@ -8,5 +8,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod edit;
+pub mod shapes;
 
 pub use edit::{Commit, EditError, History, delete, mirror, rotate, set_width, translate};
+pub use shapes::object_rings;

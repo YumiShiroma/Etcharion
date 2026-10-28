@@ -38,6 +38,7 @@ fn main() {
         Some("project") => project(&args[1..]),
         Some("edit") => edit(&args[1..]),
         Some("export") => export(&args[1..]),
+        Some("boolean") => boolean(&args[1..]),
         Some("--help" | "-h") => {
             usage();
             0
@@ -76,6 +77,7 @@ fn usage() {
     println!("  pick <path> [options]  build the pick index and hit one point");
     println!("  edit <path> [options]            hit an object, edit it, save a project");
     println!("  export <path> -o <dir>           write every layer as Gerber or Excellon");
+    println!("  boolean <path> [options]         union a layer's rings and report the result");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
     println!();
@@ -98,6 +100,9 @@ fn usage() {
     println!("  --frames <n>          measured frames (default 200)");
     println!("  --size <w>x<h>        render target size (default 1920x1080)");
     println!("  --all-layers          draw documentation layers as well");
+    println!();
+    println!("boolean options:");
+    println!("  --layer <n>           layer index (default: first copper layer)");
     println!();
     println!("edit options:");
     println!("  --x <mm> --y <mm>     point to hit (default: board centre)");
@@ -192,6 +197,107 @@ fn gpu_probe(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+fn boolean(args: &[String]) -> i32 {
+    let mut path: Option<PathBuf> = None;
+    let mut layer_index: Option<usize> = None;
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "--layer" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--layer expects an index");
+                    return 2;
+                };
+                layer_index = Some(value);
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+
+    let Some(path) = path else {
+        eprintln!("boolean needs a file or directory");
+        return 2;
+    };
+
+    let loaded = match load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let layer_index = layer_index.unwrap_or_else(|| {
+        loaded
+            .board
+            .layers
+            .iter()
+            .position(|layer| layer.kind == etcharion_model::LayerKind::Copper)
+            .unwrap_or(0)
+    });
+
+    let Some(layer) = loaded.board.layers.get(layer_index) else {
+        eprintln!("boolean: no layer {layer_index}");
+        return 1;
+    };
+
+    let started = std::time::Instant::now();
+    let rings = layer
+        .objects
+        .iter()
+        .flat_map(|object| etcharion_ops::object_rings(layer, object))
+        .collect::<Vec<_>>();
+    let source_rings = rings.len();
+
+    let compounds = match etcharion_geom::boolean::union_all(&rings) {
+        Ok(compounds) => compounds,
+        Err(error) => {
+            eprintln!("boolean: {error}");
+            return 1;
+        }
+    };
+    let elapsed = started.elapsed();
+
+    let area: i128 = compounds
+        .iter()
+        .map(|compound| {
+            etcharion_geom::boolean::area(&compound.outer)
+                - compound
+                    .holes
+                    .iter()
+                    .map(|hole| etcharion_geom::boolean::area(hole))
+                    .sum::<i128>()
+        })
+        .sum();
+    let holes: usize = compounds.iter().map(|compound| compound.holes.len()).sum();
+
+    println!("layer: {} ({:?})", layer.name, layer.kind);
+    println!("rings in: {source_rings}");
+    println!("compounds out: {} ({holes} holes)", compounds.len());
+    println!(
+        "area: {:.3} mm2 in {:.0} ms",
+        area as f64 / 1e12,
+        elapsed.as_secs_f64() * 1_000.0
+    );
+    if let Some(bounds) = etcharion_geom::boolean::bounds(&compounds) {
+        println!(
+            "bounds: {:.3} x {:.3} mm",
+            bounds.width().get() as f64 / 1e6,
+            bounds.height().get() as f64 / 1e6
+        );
+    }
+    0
 }
 
 fn export(args: &[String]) -> i32 {
