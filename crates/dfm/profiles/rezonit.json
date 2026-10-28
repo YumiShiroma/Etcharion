@@ -9,6 +9,13 @@
   "microvia_min_nm": 100000,
   "microvia_max_nm": 150000,
   "drill_max_nm": 6000000,
-  "board_min_nm": [10000000, 10000000],
-  "board_max_nm": [500000000, 500000000]
+  "board_min_nm": [
+    10000000,
+    10000000
+  ],
+  "board_max_nm": [
+    500000000,
+    500000000
+  ],
+  "annular_nm": 150000
 }

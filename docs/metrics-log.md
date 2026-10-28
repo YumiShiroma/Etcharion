@@ -460,6 +460,20 @@ OpenAir-Max ODB++ job, release build.
 | Side | resolved from the component's `layerRef` |
 | Tests | 145 |
 
+## 0.0.31 — Net-aware clearance and annular rings
+
+OpenAir-Max ODB++ job, release build, `etcharion dfm --json`.
+
+| Finding | Without nets | With nets |
+|---|---:|---:|
+| `copper.spacing` | 3 351 | **82** |
+| `annular.ring` | 100 | 100 |
+| Total | 3 451 | **182** |
+| Wall time | — | 1.9 s including connectivity |
+
+Connectivity removes 97.6% of clearance findings on this board: same-net copper
+was the bulk of the noise.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -489,3 +503,4 @@ OpenAir-Max ODB++ job, release build.
 | 0.0.28 | 142 | 18 | 76 | 376 |
 | 0.0.29 | 144 | 18 | 76 | 394 |
 | 0.0.30 | 145 | 18 | 76 | 394 |
+| 0.0.31 | 149 | 18 | 76 | 394 |

@@ -45,6 +45,18 @@ impl Netlist {
             .map(|net| net.id)
     }
 
+    /// Object to net id, for rules that need to compare connectivity.
+    #[must_use]
+    pub fn net_map(&self) -> BTreeMap<(usize, usize), u32> {
+        let mut map = BTreeMap::new();
+        for net in &self.nets {
+            for object in &net.objects {
+                map.insert(*object, net.id);
+            }
+        }
+        map
+    }
+
     /// Number of objects that ended up in a net.
     #[must_use]
     pub fn connected_objects(&self) -> usize {

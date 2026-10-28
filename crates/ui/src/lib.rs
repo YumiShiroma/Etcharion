@@ -1439,7 +1439,15 @@ impl Shell {
             .spawn(move || {
                 let result = match kind {
                     JobKind::Dfm => match etcharion_dfm::Profile::built_in(&profile) {
-                        Ok(profile) => JobResult::Dfm(etcharion_dfm::run(&board, &profile)),
+                        Ok(profile) => {
+                            let netlist = etcharion_netlist::extract(&board);
+                            let nets = netlist.net_map();
+                            JobResult::Dfm(etcharion_dfm::run_with_nets(
+                                &board,
+                                &profile,
+                                Some(&nets),
+                            ))
+                        }
                         Err(error) => JobResult::Failed(format!("{error}")),
                     },
                     JobKind::Nets => {

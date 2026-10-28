@@ -5,13 +5,15 @@
 //! value, the limit and the position, sorted so two runs on the same board
 //! produce the same report.
 //!
-//! This slice covers the rules that need no connectivity: trace width, copper to
-//! edge, drill diameter and board size. Clearance between neighbours and
-//! net-aware checks need pairs and nets, and land with the netlist.
+//! Connectivity is passed in as a net map, not computed here: the DFM crate
+//! does not know the netlist crate, and a caller that has connectivity can make
+//! clearance net-aware without adding an edge to the graph.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+use std::collections::BTreeMap;
 
 use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point};
 use serde::{Deserialize, Serialize};
@@ -63,6 +65,9 @@ pub struct Profile {
     pub board_min_nm: [i64; 2],
     /// Largest board, as width and height.
     pub board_max_nm: [i64; 2],
+    /// Minimum annular ring, the copper web around a drilled hole.
+    #[serde(default)]
+    pub annular_nm: i64,
 }
 
 impl Profile {
@@ -177,15 +182,25 @@ pub enum DfmError {
     Profile(String),
 }
 
-/// Runs every implemented rule.
+/// Object to net id, keyed by layer and object index.
+pub type NetMap = BTreeMap<(usize, usize), u32>;
+
+/// Runs every implemented rule without connectivity.
 #[must_use]
 pub fn run(board: &Board, profile: &Profile) -> Report {
+    run_with_nets(board, profile, None)
+}
+
+/// Runs every implemented rule, optionally skipping same-net clearance pairs.
+#[must_use]
+pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) -> Report {
     let mut findings = Vec::new();
     check_board_size(board, profile, &mut findings);
     check_trace_width(board, profile, &mut findings);
     check_drills(board, profile, &mut findings);
+    check_annular(board, profile, &mut findings);
     check_copper_to_edge(board, profile, &mut findings);
-    check_spacing(board, profile, &mut findings);
+    check_spacing(board, profile, nets, &mut findings);
 
     findings.sort_by(|left, right| {
         (
@@ -350,6 +365,97 @@ fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
     }
 }
 
+/// Minimum copper web between a drilled hole and its pad.
+///
+/// Pads and drills share a centre in every format this build reads, so the rule
+/// is a lookup by position rather than a containment test. A pad whose shape
+/// has no single radius — a polygon, an outline, a macro — is skipped instead of
+/// guessed at.
+fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    if profile.annular_nm <= 0 {
+        return;
+    }
+
+    let mut pads: BTreeMap<(i64, i64), Vec<(usize, usize)>> = BTreeMap::new();
+    for (layer_index, layer) in board.layers.iter().enumerate() {
+        if layer.kind != LayerKind::Copper {
+            continue;
+        }
+        for (object_index, object) in layer.objects.iter().enumerate() {
+            if object.kind != ObjectKind::Flash {
+                continue;
+            }
+            if let Some(point) = layer.object_points(object).first() {
+                pads.entry((point.x.get(), point.y.get()))
+                    .or_default()
+                    .push((layer_index, object_index));
+            }
+        }
+    }
+
+    for layer in &board.layers {
+        if layer.kind != LayerKind::Drill {
+            continue;
+        }
+        for object in &layer.objects {
+            let Some(point) = layer.object_points(object).first() else {
+                continue;
+            };
+            let Some(drill) = layer.apertures.get(&object.aperture) else {
+                continue;
+            };
+            let drill_radius = match drill.shape {
+                etcharion_model::ApertureShape::Circle { diameter } => diameter.get() / 2,
+                _ => continue,
+            };
+            let Some(candidates) = pads.get(&(point.x.get(), point.y.get())) else {
+                continue;
+            };
+            for (layer_index, object_index) in candidates {
+                let copper = &board.layers[*layer_index];
+                let Some(pad) = copper.objects.get(*object_index) else {
+                    continue;
+                };
+                let Some(aperture) = copper.apertures.get(&pad.aperture) else {
+                    continue;
+                };
+                let Some(pad_radius) = pad_radius(&aperture.shape) else {
+                    continue;
+                };
+                let annular = pad_radius - drill_radius;
+                if annular >= profile.annular_nm {
+                    continue;
+                }
+                findings.push(Finding {
+                    rule: "annular.ring".to_owned(),
+                    severity: Severity::Error,
+                    layer: copper.name.clone(),
+                    measured_nm: annular.max(0),
+                    limit_nm: profile.annular_nm,
+                    position_nm: [point.x.get(), point.y.get()],
+                    message: "annular ring is narrower than the profile allows".to_owned(),
+                });
+            }
+        }
+    }
+}
+
+fn pad_radius(shape: &etcharion_model::ApertureShape) -> Option<i64> {
+    use etcharion_model::ApertureShape;
+    match shape {
+        ApertureShape::Circle { diameter } => Some(diameter.get() / 2),
+        ApertureShape::Rectangle { width, height }
+        | ApertureShape::Obround { width, height }
+        | ApertureShape::RoundedRectangle { width, height, .. } => {
+            Some(width.get().min(height.get()) / 2)
+        }
+        ApertureShape::Polygon { .. }
+        | ApertureShape::Outline { .. }
+        | ApertureShape::Macro { .. }
+        | ApertureShape::Unsupported => None,
+    }
+}
+
 /// Approximates copper-to-edge with bounding boxes.
 ///
 /// A real clearance needs ring-to-ring distance, which arrives with the
@@ -433,7 +539,12 @@ impl rstar::RTreeObject for Candidate {
 /// and every pair would pay for a ring-to-ring distance. Spacing between pads
 /// and traces is where the rule earns its keep; pour clearances are already
 /// baked into the pour geometry.
-fn check_spacing(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+fn check_spacing(
+    board: &Board,
+    profile: &Profile,
+    nets: Option<&NetMap>,
+    findings: &mut Vec<Finding>,
+) {
     use rstar::RTree;
 
     let limit_nm = profile.spacing_nm;
@@ -442,7 +553,7 @@ fn check_spacing(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) 
     }
     let limit = limit_nm as f64 / 1_000_000.0;
 
-    for layer in &board.layers {
+    for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind != LayerKind::Copper {
             continue;
         }
@@ -501,6 +612,15 @@ fn check_spacing(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) 
             for other in tree.locate_in_envelope_intersecting(query) {
                 if other.object as usize <= index {
                     continue;
+                }
+                if let Some(nets) = nets {
+                    let left = nets.get(&(layer_index, index));
+                    let right = nets.get(&(layer_index, other.object as usize));
+                    if let (Some(left), Some(right)) = (left, right)
+                        && left == right
+                    {
+                        continue;
+                    }
                 }
                 let Some(neighbour) = layer.objects.get(other.object as usize) else {
                     continue;
@@ -805,6 +925,111 @@ mod tests {
                 .any(|finding| finding.rule == "copper.to_edge"),
             "{:?}",
             report.findings
+        );
+    }
+
+    fn close_pair() -> Board {
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, 0.0), point(5.0, 0.0)],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, 0.25), point(5.0, 0.25)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        board
+    }
+
+    #[test]
+    fn same_net_copper_is_not_a_clearance_violation() {
+        let mut nets = NetMap::new();
+        nets.insert((0, 0), 7);
+        nets.insert((0, 1), 7);
+
+        let report = run_with_nets(&close_pair(), &profile(), Some(&nets));
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "copper.spacing")
+        );
+    }
+
+    #[test]
+    fn different_nets_still_report_clearance() {
+        let mut nets = NetMap::new();
+        nets.insert((0, 0), 7);
+        nets.insert((0, 1), 8);
+
+        let report = run_with_nets(&close_pair(), &profile(), Some(&nets));
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "copper.spacing")
+        );
+    }
+
+    fn pad_and_drill(drill_nm: i64) -> Board {
+        let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        copper.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        copper.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+
+        let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        drill.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(drill_nm),
+                },
+            },
+        );
+        drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+
+        let mut board = Board::new();
+        board.push(copper);
+        board.push(drill);
+        board
+    }
+
+    #[test]
+    fn a_thin_annular_ring_is_reported() {
+        let report = run(&pad_and_drill(800_000), &profile());
+        let finding = report
+            .findings
+            .iter()
+            .find(|finding| finding.rule == "annular.ring")
+            .expect("annular finding");
+        assert_eq!(finding.measured_nm, 100_000);
+        assert_eq!(finding.limit_nm, 130_000);
+    }
+
+    #[test]
+    fn a_wide_annular_ring_is_not_reported() {
+        let report = run(&pad_and_drill(500_000), &profile());
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "annular.ring")
         );
     }
 

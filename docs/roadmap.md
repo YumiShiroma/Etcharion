@@ -38,7 +38,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.28 | **done** — DFM and netlist run on workers with progress; the board snapshot is still a clone |
 | 0.0.29 | **done for ODB++** — component model, ODB++ import with pins and nets, `parts`, Component mode; IPC-2581 and assembly checks remain |
 | 0.0.30 | **done for reading** — IPC-2581 components with pins and nets; component writing, BOM and assembly checks remain |
-| 0.0.31 | next — DFM depth: net-aware clearance and annular ring |
+| 0.0.31 | **done** — net-aware clearance and annular ring; mask, silkscreen, via and waivers remain |
+| 0.0.32 | next — DFM mask, silkscreen and via rules |
 
 ## Stages
 

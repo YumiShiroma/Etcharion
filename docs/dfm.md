@@ -30,7 +30,8 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `copper.trace_width` | stroke width of every copper trace and arc | error |
 | `drill.diameter` | every drill and slot diameter | error |
 | `copper.to_edge` | bounding-box inset from the outline | error |
-| `copper.spacing` | distance between neighbouring copper objects | error |
+| `copper.spacing` | distance between neighbouring copper objects, skipping same-net pairs when connectivity is supplied | error |
+| `annular.ring` | copper web between a drill and its pad, matched by position | error |
 | `drill.microvia` | a hole in the laser range on a multilayer board | info |
 
 `copper.to_edge` uses bounding boxes, which is conservative: a rotated object
@@ -43,6 +44,15 @@ the pad size — the opposite of what the rule is for. Regions are skipped: a po
 spans the layer, so its box overlaps everything and every pair would pay for a
 ring-to-ring distance. Pour clearances are already baked into the pour geometry.
 
+`annular.ring` compares the pad radius with the drill radius. Pads and drills
+share a centre in every format this build reads, so the rule is a positional
+lookup. Polygons, outlines and macros have no single radius and are skipped
+rather than guessed at.
+
+Connectivity is passed to `run_with_nets` as a map from `(layer, object)` to a
+net id. The DFM crate does not depend on the netlist crate: the caller that has
+connectivity supplies it, which keeps the graph unchanged.
+
 `drill.microvia` exists because a 0.1 mm hole on an HDI board is a laser via, not
 a broken mechanical drill. The reference validates microvias against the surface
 finish; this build only knows the diameter, so it reports information instead of
@@ -51,9 +61,9 @@ an error.
 ### Profiles
 
 `jlcpcb` and `rezonit` are JSON files compiled into the binary. A profile carries
-one trace-width limit, one copper-to-edge limit, a drill range, a multilayer
-drill range that applies from four copper layers, a microvia range and board
-size bounds. Layer-count and copper-weight variants of every limit are not
+one trace-width limit, one copper-to-edge limit, an annular-ring limit, a drill
+range, a multilayer drill range that applies from four copper layers, a microvia
+range and board size bounds. Layer-count and copper-weight variants of every limit are not
 modelled yet; the reference profile splits them by layer count and copper
 weight.
 

@@ -92,6 +92,7 @@ fn usage() {
     println!("  boolean <path> [options]         union a layer's rings and report the result");
     println!("  pour <path> --layer N -o <file>  pour a layer into regions and write it");
     println!("  dfm <path> [options]             run design-for-manufacturing checks");
+    println!("    --no-net-aware                 skip the connectivity pass");
     println!("  panel <path> [options]           array a board into a panel and write it");
     println!("  stackup <path>                   build and validate the physical stackup");
     println!("  film <path> [options]            compensate copper for etching and film shrinkage");
@@ -903,6 +904,7 @@ fn dfm(args: &[String]) -> i32 {
     let mut output: Option<PathBuf> = None;
     let mut profile_id = String::from("jlcpcb");
     let mut json = false;
+    let mut net_aware = true;
     let mut index = 0;
 
     while index < args.len() {
@@ -917,6 +919,10 @@ fn dfm(args: &[String]) -> i32 {
             }
             "--json" => {
                 json = true;
+                index += 1;
+            }
+            "--no-net-aware" => {
+                net_aware = false;
                 index += 1;
             }
             "--markdown" => {
@@ -964,7 +970,12 @@ fn dfm(args: &[String]) -> i32 {
     };
 
     let started = std::time::Instant::now();
-    let report = etcharion_dfm::run(&loaded.board, &profile);
+    let nets = if net_aware {
+        Some(etcharion_netlist::extract(&loaded.board).net_map())
+    } else {
+        None
+    };
+    let report = etcharion_dfm::run_with_nets(&loaded.board, &profile, nets.as_ref());
     let elapsed = started.elapsed();
 
     let text = if json {
