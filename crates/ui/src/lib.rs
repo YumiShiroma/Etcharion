@@ -850,7 +850,7 @@ impl Shell {
             units_mil: false,
             snap_grid: true,
             snap_object: false,
-            snap_step_mm: 0.5,
+            snap_step_mm: 1.0,
             layer_filter: String::new(),
             orbit_yaw: -0.7,
             orbit_pitch: 0.9,
@@ -897,6 +897,21 @@ impl Shell {
             return;
         }
         let stroke = egui::Stroke::new(1.0, self.theme.accent_line());
+        let guide = egui::Stroke::new(0.5, self.theme.accent_line().gamma_multiply(0.45));
+        painter.line_segment(
+            [
+                egui::pos2(rect.left(), position.y),
+                egui::pos2(rect.right(), position.y),
+            ],
+            guide,
+        );
+        painter.line_segment(
+            [
+                egui::pos2(position.x, rect.top()),
+                egui::pos2(position.x, rect.bottom()),
+            ],
+            guide,
+        );
         painter.circle_stroke(position, 4.0, stroke);
         painter.line_segment(
             [
@@ -1107,15 +1122,10 @@ impl Shell {
         if scale <= 0.0 {
             return;
         }
-        let ladder = [
-            0.01_f32, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0,
-            500.0,
-        ];
-        let spacing = ladder
-            .iter()
-            .copied()
-            .find(|step| step * scale >= 44.0)
-            .unwrap_or(1000.0);
+        // The grid is world geometry, not a screen-space aid: one fixed 1 mm
+        // step. Zooming reveals more or fewer lines instead of changing the
+        // pitch, which is what makes a grid trustworthy.
+        let spacing = 1.0_f32;
 
         let half_w = rect.width() * 0.5 / scale;
         let half_h = rect.height() * 0.5 / scale;
@@ -1136,15 +1146,15 @@ impl Shell {
         let last_x = (max_x / spacing).ceil() as i64;
         let first_y = (min_y / spacing).floor() as i64;
         let last_y = (max_y / spacing).ceil() as i64;
-        if (last_x - first_x) > 600 || (last_y - first_y) > 600 {
+        if (last_x - first_x) > 4000 || (last_y - first_y) > 4000 {
             return;
         }
 
-        let weak = egui::Color32::from_rgba_unmultiplied(126, 186, 188, 38);
-        let strong = egui::Color32::from_rgba_unmultiplied(126, 186, 188, 74);
+        let weak = egui::Color32::from_rgba_unmultiplied(126, 186, 188, 26);
+        let strong = egui::Color32::from_rgba_unmultiplied(126, 186, 188, 64);
         for index in first_x..=last_x {
             let x = index as f32 * spacing;
-            let colour = if index % 5 == 0 { strong } else { weak };
+            let colour = if index % 10 == 0 { strong } else { weak };
             painter.line_segment(
                 [to_screen(x, min_y), to_screen(x, max_y)],
                 egui::Stroke::new(0.5, colour),
@@ -1152,7 +1162,7 @@ impl Shell {
         }
         for index in first_y..=last_y {
             let y = index as f32 * spacing;
-            let colour = if index % 5 == 0 { strong } else { weak };
+            let colour = if index % 10 == 0 { strong } else { weak };
             painter.line_segment(
                 [to_screen(min_x, y), to_screen(max_x, y)],
                 egui::Stroke::new(0.5, colour),
@@ -5230,8 +5240,13 @@ impl eframe::App for Shell {
                     ui.set_height(right_height);
                     panel_frame.show(ui, |ui| {
                         ui.set_width(right_width - 18.0);
-                        ui.set_min_height(right_height - 16.0);
-                        self.inspector_panel(ui);
+                        egui::ScrollArea::vertical()
+                            .id_salt("inspector-scroll")
+                            .max_height(right_height - 16.0)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                self.inspector_panel(ui);
+                            });
                     });
                 });
 
@@ -5246,8 +5261,13 @@ impl eframe::App for Shell {
                     ui.set_height(table_height);
                     panel_frame.show(ui, |ui| {
                         ui.set_width(right_width - 18.0);
-                        ui.set_min_height(table_height - 16.0);
-                        self.table_panel(ui);
+                        egui::ScrollArea::vertical()
+                            .id_salt("table-scroll")
+                            .max_height(table_height - 16.0)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                self.table_panel(ui);
+                            });
                     });
                 });
         }

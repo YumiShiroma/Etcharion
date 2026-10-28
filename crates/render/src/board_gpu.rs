@@ -612,3 +612,24 @@ fn upload(
     queue.write_buffer(&buffer, 0, bytes);
     Some(buffer)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zoom_keeps_the_world_point_under_the_cursor() {
+        let mut camera = Camera {
+            centre: [10.0, 20.0],
+            scale: 8.0,
+        };
+        let viewport = [1600.0, 900.0];
+        let anchor = [1200.0, 300.0];
+        let before = camera.screen_to_world(anchor, viewport);
+        camera.zoom_at(anchor, viewport, 2.0);
+        let after = camera.screen_to_world(anchor, viewport);
+        assert!((before[0] - after[0]).abs() < 0.001);
+        assert!((before[1] - after[1]).abs() < 0.001);
+        assert!((camera.scale - 16.0).abs() < 0.001);
+    }
+}

@@ -690,6 +690,18 @@ OpenAir-Max ODB++ job, release build.
 | Python oracle | `load_project` reads 204 components |
 | Tests | 182 |
 
+## 0.0.49 — Panel containment and a stable grid
+
+OpenAir-Max Gerber directory, release build.
+
+| Fix | Result |
+|---|---|
+| Inspector and table | bodies scroll inside their rectangles; long content cannot cover the neighbour |
+| Grid pitch | fixed 1 mm in world coordinates, independent of zoom |
+| Snap | grid step defaults to 1 mm; crosshair guides at the snapped point |
+| Zoom | unit test proves the world point under the cursor is unchanged by a 2× zoom |
+| Tests | 183 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -737,3 +749,4 @@ OpenAir-Max ODB++ job, release build.
 | 0.0.46 | 181 | 18 | 76 | 414 |
 | 0.0.47 | 181 | 18 | 76 | 420 |
 | 0.0.48 | 182 | 18 | 76 | 420 |
+| 0.0.49 | 183 | 18 | 76 | 420 |
