@@ -33,6 +33,9 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `copper.spacing` | distance between neighbouring copper objects, skipping same-net pairs when connectivity is supplied | error |
 | `annular.ring` | copper web between a drill and its pad, matched by position | error |
 | `drill.aspect_ratio` | board thickness divided by drill diameter | error |
+| `mask.expansion` | mask opening beyond the copper pad it exposes | warning |
+| `silkscreen.width` | silkscreen stroke width | warning |
+| `silkscreen.over_pad` | silkscreen touching or inside a mask opening | warning |
 | `drill.microvia` | a hole in the laser range on a multilayer board | info |
 
 `copper.to_edge` uses bounding boxes, which is conservative: a rotated object
@@ -44,6 +47,11 @@ aperture outline first, because comparing two centres would overstate the gap by
 the pad size — the opposite of what the rule is for. Regions are skipped: a pour
 spans the layer, so its box overlaps everything and every pair would pay for a
 ring-to-ring distance. Pour clearances are already baked into the pour geometry.
+
+`mask.expansion` matches openings to pads by side and centre. An opening with no
+copper beneath it is intentional and skipped. `silkscreen.over_pad` indexes mask
+openings by box, then uses outline distance or containment, so a stroke inside an
+opening is caught even when it never touches the outline.
 
 `drill.aspect_ratio` reports a drill against the smallest diameter the profile's
 aspect limit allows, so the finding points at a hole that can be changed rather
@@ -67,7 +75,7 @@ an error.
 
 `jlcpcb` and `rezonit` are JSON files compiled into the binary. A profile carries
 one trace-width limit, one copper-to-edge limit, an annular-ring limit, an aspect
-limit, a drill range, a multilayer drill range that applies from four copper
+limit, mask expansion, silkscreen width and clearance, a drill range, a multilayer drill range that applies from four copper
 layers, a microvia range and board size bounds. Layer-count and copper-weight variants of every limit are not
 modelled yet; the reference profile splits them by layer count and copper
 weight.

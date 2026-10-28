@@ -18,5 +18,8 @@
     500000000
   ],
   "annular_nm": 150000,
-  "aspect_max": 8.0
+  "aspect_max": 8.0,
+  "mask_expansion_nm": 50000,
+  "silkscreen_width_nm": 150000,
+  "silkscreen_clearance_nm": 0
 }

@@ -510,6 +510,23 @@ OpenAir-Max ODB++ job, component selected.
 | Defaults | Grid on at 0.5 mm, Object off |
 | Tests | 151 |
 
+## 0.0.35 — Mask and silkscreen rules
+
+OpenAir-Max ODB++ job, release build.
+
+| Rule | Findings |
+|---|---:|
+| `mask.expansion` | 678 |
+| `silkscreen.over_pad` | 79 |
+| `silkscreen.width` | 44 |
+| `copper.spacing` | 82 |
+| `annular.ring` | 100 |
+| Total | 983 |
+| Wall time | 2.05 s including connectivity |
+
+The 678 mask findings are consistent with the source's zero solder-mask expansion:
+every opening is reported against the 0.05 mm profile minimum.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -543,3 +560,4 @@ OpenAir-Max ODB++ job, component selected.
 | 0.0.32 | 149 | 18 | 76 | 404 |
 | 0.0.33 | 151 | 18 | 76 | 404 |
 | 0.0.34 | 151 | 18 | 76 | 414 |
+| 0.0.35 | 156 | 18 | 76 | 414 |

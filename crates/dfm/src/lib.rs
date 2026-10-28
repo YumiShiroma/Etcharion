@@ -15,7 +15,7 @@
 
 use std::collections::BTreeMap;
 
-use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point};
+use etcharion_model::{Board, LayerKind, LayerSide, Nm, ObjectKind, Point};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -71,6 +71,15 @@ pub struct Profile {
     /// Largest board thickness divided by drill diameter.
     #[serde(default)]
     pub aspect_max: f32,
+    /// Minimum mask opening beyond the copper pad.
+    #[serde(default)]
+    pub mask_expansion_nm: i64,
+    /// Minimum silkscreen stroke width.
+    #[serde(default)]
+    pub silkscreen_width_nm: i64,
+    /// Clearance between silkscreen and a mask opening.
+    #[serde(default)]
+    pub silkscreen_clearance_nm: i64,
 }
 
 impl Profile {
@@ -203,6 +212,9 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
     check_drills(board, profile, &mut findings);
     check_aspect(board, profile, &mut findings);
     check_annular(board, profile, &mut findings);
+    check_mask_expansion(board, profile, &mut findings);
+    check_silkscreen_width(board, profile, &mut findings);
+    check_silkscreen_over_pad(board, profile, &mut findings);
     check_copper_to_edge(board, profile, &mut findings);
     check_spacing(board, profile, nets, &mut findings);
 
@@ -504,6 +516,281 @@ fn pad_radius(shape: &etcharion_model::ApertureShape) -> Option<i64> {
         | ApertureShape::Macro { .. }
         | ApertureShape::Unsupported => None,
     }
+}
+
+/// Minimum mask opening beyond the copper pad it exposes.
+///
+/// A mask opening and its pad share a centre in the formats read here. A mask
+/// opening with no copper under it is intentional (a test point, a fiducial)
+/// and is skipped.
+fn check_mask_expansion(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    if profile.mask_expansion_nm <= 0 {
+        return;
+    }
+    let mut pads: BTreeMap<(u8, i64, i64), i64> = BTreeMap::new();
+    for layer in &board.layers {
+        if layer.kind != LayerKind::Copper {
+            continue;
+        }
+        for object in &layer.objects {
+            if object.kind != ObjectKind::Flash {
+                continue;
+            }
+            let Some(point) = layer.object_points(object).first() else {
+                continue;
+            };
+            let Some(aperture) = layer.apertures.get(&object.aperture) else {
+                continue;
+            };
+            let Some(radius) = pad_radius(&aperture.shape) else {
+                continue;
+            };
+            pads.entry((side_key(layer.side), point.x.get(), point.y.get()))
+                .and_modify(|current| *current = (*current).max(radius))
+                .or_insert(radius);
+        }
+    }
+
+    for layer in &board.layers {
+        if layer.kind != LayerKind::SolderMask {
+            continue;
+        }
+        for object in &layer.objects {
+            if object.kind != ObjectKind::Flash {
+                continue;
+            }
+            let Some(point) = layer.object_points(object).first() else {
+                continue;
+            };
+            let Some(aperture) = layer.apertures.get(&object.aperture) else {
+                continue;
+            };
+            let Some(mask_radius) = pad_radius(&aperture.shape) else {
+                continue;
+            };
+            let Some(pad_radius) = pads.get(&(side_key(layer.side), point.x.get(), point.y.get()))
+            else {
+                continue;
+            };
+            let expansion = mask_radius - pad_radius;
+            if expansion >= profile.mask_expansion_nm {
+                continue;
+            }
+            findings.push(Finding {
+                rule: "mask.expansion".to_owned(),
+                severity: Severity::Warning,
+                layer: layer.name.clone(),
+                measured_nm: expansion.max(0),
+                limit_nm: profile.mask_expansion_nm,
+                position_nm: [point.x.get(), point.y.get()],
+                message: "solder-mask opening is too close to the pad".to_owned(),
+            });
+        }
+    }
+}
+
+/// Thin silkscreen strokes are not printed reliably.
+fn check_silkscreen_width(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    if profile.silkscreen_width_nm <= 0 {
+        return;
+    }
+    for layer in &board.layers {
+        if layer.kind != LayerKind::Silkscreen {
+            continue;
+        }
+        for object in &layer.objects {
+            if !matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
+                continue;
+            }
+            if object.width.get() >= profile.silkscreen_width_nm {
+                continue;
+            }
+            let Some(point) = layer.object_points(object).first() else {
+                continue;
+            };
+            findings.push(Finding {
+                rule: "silkscreen.width".to_owned(),
+                severity: Severity::Warning,
+                layer: layer.name.clone(),
+                measured_nm: object.width.get(),
+                limit_nm: profile.silkscreen_width_nm,
+                position_nm: [point.x.get(), point.y.get()],
+                message: "silkscreen stroke is thinner than the profile allows".to_owned(),
+            });
+        }
+    }
+}
+
+/// Silkscreen must not touch exposed copper.
+///
+/// Mask openings are indexed by box and queried with the silkscreen box, then
+/// the exact outline distance decides. A silkscreen object is reported once,
+/// at its first point.
+fn check_silkscreen_over_pad(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    use rstar::{RTree, RTreeObject};
+
+    struct Opening {
+        envelope: rstar::AABB<[f64; 2]>,
+        ring: Vec<Point>,
+    }
+    impl RTreeObject for Opening {
+        type Envelope = rstar::AABB<[f64; 2]>;
+        fn envelope(&self) -> Self::Envelope {
+            self.envelope
+        }
+    }
+
+    let mut openings: BTreeMap<u8, Vec<Opening>> = BTreeMap::new();
+    for layer in &board.layers {
+        if layer.kind != LayerKind::SolderMask {
+            continue;
+        }
+        for object in &layer.objects {
+            let ring = object_ring(layer, object);
+            if ring.len() < 2 {
+                continue;
+            }
+            let Some(bounds) = bounds_of(&ring) else {
+                continue;
+            };
+            openings
+                .entry(side_key(layer.side))
+                .or_default()
+                .push(Opening {
+                    envelope: rstar::AABB::from_corners(
+                        [
+                            bounds.min().x.get() as f64 / 1e6,
+                            bounds.min().y.get() as f64 / 1e6,
+                        ],
+                        [
+                            bounds.max().x.get() as f64 / 1e6,
+                            bounds.max().y.get() as f64 / 1e6,
+                        ],
+                    ),
+                    ring,
+                });
+        }
+    }
+    if openings.is_empty() {
+        return;
+    }
+    let trees = openings
+        .into_iter()
+        .map(|(side, list)| (side, RTree::bulk_load(list)))
+        .collect::<BTreeMap<_, _>>();
+
+    let clearance = profile.silkscreen_clearance_nm;
+    for layer in &board.layers {
+        if layer.kind != LayerKind::Silkscreen {
+            continue;
+        }
+        let Some(tree) = trees.get(&side_key(layer.side)) else {
+            continue;
+        };
+        for object in &layer.objects {
+            let ring = object_ring(layer, object);
+            if ring.len() < 2 {
+                continue;
+            }
+            let Some(bounds) = bounds_of(&ring) else {
+                continue;
+            };
+            let delta = clearance as f64 / 1e6;
+            let query = rstar::AABB::from_corners(
+                [
+                    bounds.min().x.get() as f64 / 1e6 - delta,
+                    bounds.min().y.get() as f64 / 1e6 - delta,
+                ],
+                [
+                    bounds.max().x.get() as f64 / 1e6 + delta,
+                    bounds.max().y.get() as f64 / 1e6 + delta,
+                ],
+            );
+            let mut hit = false;
+            for opening in tree.locate_in_envelope_intersecting(query) {
+                if ring_distance_between(&ring, &opening.ring).is_some_and(|gap| gap <= clearance)
+                    || ring_inside(&ring, &opening.ring)
+                {
+                    hit = true;
+                    break;
+                }
+            }
+            if !hit {
+                continue;
+            }
+            let Some(point) = ring.first() else {
+                continue;
+            };
+            findings.push(Finding {
+                rule: "silkscreen.over_pad".to_owned(),
+                severity: Severity::Warning,
+                layer: layer.name.clone(),
+                measured_nm: clearance,
+                limit_nm: clearance,
+                position_nm: [point.x.get(), point.y.get()],
+                message: "silkscreen touches a mask opening".to_owned(),
+            });
+        }
+    }
+}
+
+fn side_key(side: LayerSide) -> u8 {
+    match side {
+        LayerSide::Top => 0,
+        LayerSide::Bottom => 1,
+        LayerSide::Inner => 2,
+        LayerSide::None => 3,
+    }
+}
+
+fn bounds_of(points: &[Point]) -> Option<etcharion_model::BBox> {
+    let first = points.first().copied()?;
+    let (mut min_x, mut min_y) = (first.x, first.y);
+    let (mut max_x, mut max_y) = (first.x, first.y);
+    for point in points {
+        min_x = Nm::new(min_x.get().min(point.x.get()));
+        min_y = Nm::new(min_y.get().min(point.y.get()));
+        max_x = Nm::new(max_x.get().max(point.x.get()));
+        max_y = Nm::new(max_y.get().max(point.y.get()));
+    }
+    etcharion_model::BBox::new(Point::new(min_x, min_y), Point::new(max_x, max_y)).ok()
+}
+
+/// Whether any point of `inner` lies inside `outer`.
+fn ring_inside(inner: &[Point], outer: &[Point]) -> bool {
+    inner.iter().any(|point| point_in_ring(*point, outer))
+}
+
+fn point_in_ring(point: Point, ring: &[Point]) -> bool {
+    let x = point.x.get() as f64;
+    let y = point.y.get() as f64;
+    let mut inside = false;
+    let mut previous = ring.last().copied();
+    for current in ring {
+        if let Some(previous) = previous {
+            let (xi, yi) = (current.x.get() as f64, current.y.get() as f64);
+            let (xj, yj) = (previous.x.get() as f64, previous.y.get() as f64);
+            if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+                inside = !inside;
+            }
+        }
+        previous = Some(*current);
+    }
+    inside
+}
+
+/// Smallest distance between two point rings.
+fn ring_distance_between(left: &[Point], right: &[Point]) -> Option<i64> {
+    if left.is_empty() || right.is_empty() {
+        return None;
+    }
+    let mut best = i64::MAX;
+    for (a, b) in &segments(left) {
+        for (c, d) in &segments(right) {
+            best = best.min(segment_distance(*a, *b, *c, *d));
+        }
+    }
+    (best != i64::MAX).then_some(best)
 }
 
 /// Approximates copper-to-edge with bounding boxes.
@@ -1058,6 +1345,124 @@ mod tests {
         board.push(copper);
         board.push(drill);
         board
+    }
+
+    fn mask_and_copper(mask_diameter_nm: i64) -> Board {
+        let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        copper.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        copper.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+
+        let mut mask = Layer::new("F.Mask", LayerKind::SolderMask, LayerSide::Top);
+        mask.apertures.insert(
+            11,
+            Aperture {
+                code: 11,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(mask_diameter_nm),
+                },
+            },
+        );
+        mask.add_object(ObjectKind::Flash, 11, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+
+        let mut board = Board::new();
+        board.push(copper);
+        board.push(mask);
+        board
+    }
+
+    #[test]
+    fn a_tight_mask_opening_is_reported() {
+        let report = run(&mask_and_copper(1_020_000), &profile());
+        let finding = report
+            .findings
+            .iter()
+            .find(|finding| finding.rule == "mask.expansion")
+            .expect("mask finding");
+        assert_eq!(finding.measured_nm, 10_000);
+    }
+
+    #[test]
+    fn a_generous_mask_opening_is_not_reported() {
+        let report = run(&mask_and_copper(1_200_000), &profile());
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "mask.expansion")
+        );
+    }
+
+    #[test]
+    fn a_thin_silkscreen_stroke_is_reported() {
+        let mut silk = Layer::new("F.Silk", LayerKind::Silkscreen, LayerSide::Top);
+        silk.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[point(0.0, 0.0), point(2.0, 0.0)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(silk);
+        let report = run(&board, &profile());
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "silkscreen.width")
+        );
+    }
+
+    #[test]
+    fn silkscreen_over_an_opening_is_reported() {
+        let mut board = mask_and_copper(1_200_000);
+        let mut silk = Layer::new("F.Silk", LayerKind::Silkscreen, LayerSide::Top);
+        silk.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.5, 1.0), point(1.5, 1.0)],
+            &[],
+        );
+        board.push(silk);
+        let report = run(&board, &profile());
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "silkscreen.over_pad"),
+            "{:?}",
+            report.findings
+        );
+    }
+
+    #[test]
+    fn silkscreen_away_from_opening_is_not_reported() {
+        let mut board = mask_and_copper(1_200_000);
+        let mut silk = Layer::new("F.Silk", LayerKind::Silkscreen, LayerSide::Top);
+        silk.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(5.0, 5.0), point(6.0, 5.0)],
+            &[],
+        );
+        board.push(silk);
+        let report = run(&board, &profile());
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "silkscreen.over_pad")
+        );
     }
 
     #[test]

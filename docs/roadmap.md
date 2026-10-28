@@ -42,7 +42,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.32 | **done** — larger type, wider gutters, content-sized stacks, contextual toolbar, snapping |
 | 0.0.33 | **done for aspect** — drill aspect ratio; mask and silkscreen rules remain |
 | 0.0.34 | **done** — tool modes before actions, explicit snap toggles and a fixed inspector width |
-| 0.0.35 | next — DFM mask and silkscreen rules |
+| 0.0.35 | **done** — mask expansion, silkscreen width and silkscreen over pads |
+| 0.0.36 | next — CLI parity: `info`, `accept`, `testpoints`, `debris`, `export-3d`, `batch` |
 
 ## Stages
 
