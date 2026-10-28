@@ -10,7 +10,7 @@
 //! bounded, and a session that edits a million-object board heavily will hold
 //! the touched objects twice. That is the trade for a three-line undo.
 
-use etcharion_model::{Board, GraphicObject, Layer, Library, Nm, Point};
+use etcharion_model::{Board, GraphicObject, Layer, LayerKind, LayerSide, Library, Nm, Point};
 
 use crate::panel::PanelSpec;
 use thiserror::Error;
@@ -102,6 +102,28 @@ pub struct LibraryEdit {
     pub after: Library,
 }
 
+/// The editable properties of a layer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LayerMetaState {
+    /// Layer name.
+    pub name: String,
+    /// Semantic category.
+    pub kind: LayerKind,
+    /// Board side.
+    pub side: LayerSide,
+}
+
+/// A layer whose name, kind or side changed.
+#[derive(Clone, Debug)]
+pub struct LayerMeta {
+    /// Layer index.
+    pub index: usize,
+    /// Properties before the command.
+    pub before: LayerMetaState,
+    /// Properties after the command.
+    pub after: LayerMetaState,
+}
+
 /// A panel built from the board, kept as its source and specification.
 ///
 /// Redo re-runs the panelizer instead of storing a second copy of the board:
@@ -126,6 +148,8 @@ pub struct Commit {
     pub library: Option<LibraryEdit>,
     /// A panel built from the board.
     pub panel: Option<PanelEdit>,
+    /// Layer properties changed by a command.
+    pub meta: Vec<LayerMeta>,
     /// Per-object changes.
     pub changes: Vec<Change>,
     /// Object count per layer before a structural change.
@@ -153,6 +177,7 @@ impl Commit {
             layers,
             library: None,
             panel: None,
+            meta: Vec::new(),
             changes: Vec::new(),
             base_len: Vec::new(),
             removed: Vec::new(),
@@ -168,6 +193,23 @@ impl Commit {
             layers: Vec::new(),
             library: Some(LibraryEdit { before, after }),
             panel: None,
+            meta: Vec::new(),
+            changes: Vec::new(),
+            base_len: Vec::new(),
+            removed: Vec::new(),
+            added: Vec::new(),
+        }
+    }
+
+    /// A commit that changed layer properties.
+    #[must_use]
+    pub fn layer_meta(label: impl Into<String>, meta: Vec<LayerMeta>) -> Self {
+        Self {
+            label: label.into(),
+            layers: Vec::new(),
+            library: None,
+            panel: None,
+            meta,
             changes: Vec::new(),
             base_len: Vec::new(),
             removed: Vec::new(),
@@ -183,6 +225,7 @@ impl Commit {
             layers: Vec::new(),
             library: None,
             panel: Some(PanelEdit { before, spec }),
+            meta: Vec::new(),
             changes: Vec::new(),
             base_len: Vec::new(),
             removed: Vec::new(),
@@ -235,6 +278,9 @@ impl History {
         for edit in commit.layers.iter().rev() {
             apply_layer(board, edit.index, edit.before.as_ref());
         }
+        for meta in commit.meta.iter().rev() {
+            apply_meta(board, meta.index, &meta.before);
+        }
         if let Some(library) = &commit.library {
             board.library = library.before.clone();
         }
@@ -282,6 +328,9 @@ impl History {
         for edit in &commit.layers {
             apply_layer(board, edit.index, edit.after.as_ref());
         }
+        for meta in &commit.meta {
+            apply_meta(board, meta.index, &meta.after);
+        }
         if let Some(library) = &commit.library {
             board.library = library.after.clone();
         }
@@ -312,6 +361,15 @@ impl History {
         let label = commit.label.clone();
         self.undo.push(commit);
         Some(label)
+    }
+}
+
+/// Writes layer properties back.
+fn apply_meta(board: &mut Board, index: usize, state: &LayerMetaState) {
+    if let Some(layer) = board.layers.get_mut(index) {
+        layer.name.clone_from(&state.name);
+        layer.kind = state.kind;
+        layer.side = state.side;
     }
 }
 
@@ -348,6 +406,20 @@ pub enum EditError {
         layer: usize,
         /// Object index.
         object: usize,
+    },
+    /// A layer name cannot be blank.
+    #[error("a layer name cannot be empty")]
+    EmptyLayerName,
+    /// Two layers cannot share a name.
+    #[error("another layer already has this name")]
+    DuplicateLayerName,
+    /// The aperture is not defined on the layer.
+    #[error("aperture D{code} is not defined on layer {layer}")]
+    NoAperture {
+        /// Layer index.
+        layer: usize,
+        /// Aperture code.
+        code: u32,
     },
 }
 
@@ -537,6 +609,143 @@ pub fn delete(
     Ok(count)
 }
 
+/// Changes a layer's name, category and side.
+///
+/// # Errors
+///
+/// Returns [`EditError::NoLayer`] when the layer is missing,
+/// [`EditError::EmptyLayerName`] for a blank name, and
+/// [`EditError::DuplicateLayerName`] when another layer already has that name.
+pub fn set_layer_properties(
+    board: &mut Board,
+    history: &mut History,
+    index: usize,
+    name: &str,
+    kind: LayerKind,
+    side: LayerSide,
+) -> Result<(), EditError> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err(EditError::EmptyLayerName);
+    }
+    if board
+        .layers
+        .iter()
+        .enumerate()
+        .any(|(other, layer)| other != index && layer.name.eq_ignore_ascii_case(trimmed))
+    {
+        return Err(EditError::DuplicateLayerName);
+    }
+
+    let layer = board.layers.get(index).ok_or(EditError::NoLayer(index))?;
+    let before = LayerMetaState {
+        name: layer.name.clone(),
+        kind: layer.kind,
+        side: layer.side,
+    };
+    let after = LayerMetaState {
+        name: trimmed.to_owned(),
+        kind,
+        side,
+    };
+    if before == after {
+        return Ok(());
+    }
+
+    apply_meta(board, index, &after);
+    history.push(Commit::layer_meta(
+        "layer",
+        vec![LayerMeta {
+            index,
+            before,
+            after,
+        }],
+    ));
+    Ok(())
+}
+
+/// Sets the aperture of one object.
+///
+/// # Errors
+///
+/// Returns [`EditError::NoLayer`], [`EditError::NoObject`] or
+/// [`EditError::NoAperture`] when the layer, the object or the D-code is
+/// missing.
+pub fn set_object_aperture(
+    board: &mut Board,
+    history: &mut History,
+    layer: usize,
+    object: usize,
+    code: u32,
+) -> Result<(), EditError> {
+    if !board
+        .layers
+        .get(layer)
+        .ok_or(EditError::NoLayer(layer))?
+        .apertures
+        .contains_key(&code)
+    {
+        return Err(EditError::NoAperture { layer, code });
+    }
+    set_object(board, history, layer, object, "aperture", |record| {
+        GraphicObject {
+            aperture: code,
+            ..*record
+        }
+    })
+}
+
+/// Sets the polarity of one object.
+///
+/// # Errors
+///
+/// Returns [`EditError::NoLayer`] or [`EditError::NoObject`].
+pub fn set_object_polarity(
+    board: &mut Board,
+    history: &mut History,
+    layer: usize,
+    object: usize,
+    clear: bool,
+) -> Result<(), EditError> {
+    set_object(board, history, layer, object, "polarity", |record| {
+        GraphicObject { clear, ..*record }
+    })
+}
+
+/// Rewrites one object record, keeping its geometry for undo.
+fn set_object(
+    board: &mut Board,
+    history: &mut History,
+    layer: usize,
+    object: usize,
+    label: &str,
+    update: impl FnOnce(&GraphicObject) -> GraphicObject,
+) -> Result<(), EditError> {
+    let layer_ref = board.layers.get(layer).ok_or(EditError::NoLayer(layer))?;
+    let before =
+        Snapshot::capture(layer_ref, object).ok_or(EditError::NoObject { layer, object })?;
+    let after = Snapshot {
+        object: update(&before.object),
+        points: before.points.clone(),
+        holes: before.holes.clone(),
+    };
+    let change = Change {
+        layer,
+        object,
+        before,
+        after,
+    };
+    change
+        .after
+        .restore(&mut board.layers[layer], change.object);
+    history.push(Commit {
+        label: label.to_owned(),
+        changes: vec![change],
+        ..Commit::default()
+    });
+    Ok(())
+}
+
 /// Sets the stroke width of objects.
 ///
 /// # Errors
@@ -591,264 +800,13 @@ pub fn set_width(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use etcharion_model::{LayerKind, LayerSide, ObjectKind};
-
-    fn board() -> Board {
-        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
-        layer.add_object(
-            ObjectKind::Trace,
-            10,
-            Nm::new(100_000),
-            &[
-                Point::new(Nm::new(0), Nm::new(0)),
-                Point::new(Nm::new(1_000_000), Nm::new(0)),
-            ],
-            &[],
-        );
-        let mut board = Board::new();
-        board.push(layer);
-        board
-    }
-
-    #[test]
-    fn translate_moves_points_and_undo_restores_them() {
-        let mut board = board();
-        let mut history = History::new(10);
-
-        translate(
-            &mut board,
-            &mut history,
-            0,
-            &[0],
-            Nm::new(500),
-            Nm::new(250),
-        )
-        .unwrap();
-        let moved = board.layers[0].object_points(&board.layers[0].objects[0])[0];
-        assert_eq!(moved, Point::new(Nm::new(500), Nm::new(250)));
-
-        history.undo(&mut board).unwrap();
-        let restored = board.layers[0].object_points(&board.layers[0].objects[0])[0];
-        assert_eq!(restored, Point::new(Nm::new(0), Nm::new(0)));
-
-        history.redo(&mut board).unwrap();
-        let again = board.layers[0].object_points(&board.layers[0].objects[0])[0];
-        assert_eq!(again, Point::new(Nm::new(500), Nm::new(250)));
-    }
-
-    #[test]
-    fn rotate_is_exact_for_right_angles() {
-        let mut board = board();
-        let mut history = History::new(10);
-        rotate(
-            &mut board,
-            &mut history,
-            0,
-            &[0],
-            Point::new(Nm::new(0), Nm::new(0)),
-            90.0,
-        )
-        .unwrap();
-
-        let end = board.layers[0].object_points(&board.layers[0].objects[0])[1];
-        assert_eq!(end, Point::new(Nm::new(0), Nm::new(1_000_000)));
-    }
-
-    #[test]
-    fn delete_empties_the_object_and_keeps_the_index() {
-        let mut board = board();
-        let mut history = History::new(4);
-        delete(&mut board, &mut history, 0, &[0]).unwrap();
-
-        assert_eq!(board.layers[0].objects.len(), 1);
-        assert_eq!(board.layers[0].objects[0].len, 0);
-        assert!(
-            board.layers[0]
-                .object_bounds(&board.layers[0].objects[0])
-                .is_none()
-        );
-
-        history.undo(&mut board).unwrap();
-        assert_eq!(board.layers[0].objects[0].len, 2);
-    }
-
-    #[test]
-    fn the_history_is_bounded() {
-        let mut board = board();
-        let mut history = History::new(2);
-        for _ in 0..5 {
-            translate(&mut board, &mut history, 0, &[0], Nm::new(10), Nm::new(0)).unwrap();
-        }
-        assert_eq!(history.depth(), 2);
-    }
-
-    #[test]
-    fn a_new_edit_clears_redo() {
-        let mut board = board();
-        let mut history = History::new(10);
-        translate(&mut board, &mut history, 0, &[0], Nm::new(10), Nm::new(0)).unwrap();
-        history.undo(&mut board);
-        assert_eq!(history.redo_depth(), 1);
-        translate(&mut board, &mut history, 0, &[0], Nm::new(20), Nm::new(0)).unwrap();
-        assert_eq!(history.redo_depth(), 0);
-    }
-
-    #[test]
-    fn a_missing_object_is_an_error() {
-        let mut board = board();
-        let mut history = History::new(10);
-        assert!(matches!(
-            translate(&mut board, &mut history, 0, &[7], Nm::ZERO, Nm::ZERO),
-            Err(EditError::NoObject { .. })
-        ));
-    }
-}
+#[cfg(test)]
+#[cfg(test)]
+#[cfg(test)]
+mod tests;
 
 #[cfg(test)]
-mod commit_tests {
-    use super::*;
-    use etcharion_model::{
-        Board, Layer, LayerKind, LayerSide, Library, LibraryItem, Nm, ObjectKind,
-    };
-    use serde_json::json;
+mod commit_tests;
 
-    fn source() -> Board {
-        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
-        layer.add_object(
-            ObjectKind::Trace,
-            0,
-            Nm::new(200_000),
-            &[
-                Point::new(Nm::ZERO, Nm::ZERO),
-                Point::new(Nm::new(5_000_000), Nm::ZERO),
-            ],
-            &[],
-        );
-        let mut board = Board::new();
-        board.push(layer);
-        board
-    }
-
-    fn spec() -> crate::panel::PanelSpec {
-        crate::panel::PanelSpec {
-            columns: 2,
-            rows: 1,
-            gap_mm: 1.0,
-            rail_mm: 1.0,
-            fiducial_mm: 0.0,
-            v_score: false,
-            ..crate::panel::PanelSpec::default()
-        }
-    }
-
-    #[test]
-    fn a_layer_replacement_undoes_and_redoes() {
-        let mut board = source();
-        let before = board.layers[0].clone();
-        board.layers[0].add_object(
-            ObjectKind::Flash,
-            0,
-            Nm::ZERO,
-            &[Point::new(Nm::new(1_000_000), Nm::new(1_000_000))],
-            &[],
-        );
-        let after = board.layers[0].clone();
-        let mut history = History::new(10);
-        history.push(Commit::layers(
-            "paste",
-            vec![LayerEdit {
-                index: 0,
-                before: Some(before),
-                after: Some(after),
-            }],
-        ));
-
-        assert_eq!(board.layers[0].len(), 2);
-        assert_eq!(history.undo(&mut board).as_deref(), Some("paste"));
-        assert_eq!(board.layers[0].len(), 1, "undo restores the old layer");
-        assert_eq!(history.redo(&mut board).as_deref(), Some("paste"));
-        assert_eq!(board.layers[0].len(), 2, "redo brings the new layer back");
-    }
-
-    #[test]
-    fn an_appended_layer_disappears_on_undo() {
-        let mut board = source();
-        let mut paste = Layer::new("F.Paste", LayerKind::Paste, LayerSide::Top);
-        paste.add_object(
-            ObjectKind::Flash,
-            0,
-            Nm::ZERO,
-            &[Point::new(Nm::ZERO, Nm::ZERO)],
-            &[],
-        );
-        board.push(paste.clone());
-        let mut history = History::new(10);
-        history.push(Commit::layers(
-            "paste",
-            vec![LayerEdit {
-                index: 1,
-                before: None,
-                after: Some(paste),
-            }],
-        ));
-
-        assert_eq!(board.layers.len(), 2);
-        history.undo(&mut board);
-        assert_eq!(board.layers.len(), 1, "undo removes the generated layer");
-        history.redo(&mut board);
-        assert_eq!(board.layers.len(), 2, "redo puts it back");
-    }
-
-    #[test]
-    fn a_library_edit_undoes_and_redoes() {
-        let mut board = source();
-        let before = board.library.clone();
-        board.library.insert(LibraryItem::new(
-            "aperture/test/1",
-            etcharion_model::LibraryKind::Aperture,
-            "Test",
-            json!({"shape": "circle"}),
-        ));
-        let after = board.library.clone();
-        let mut history = History::new(10);
-        history.push(Commit::library("new aperture", before, after));
-
-        assert_eq!(board.library.len(), 1);
-        history.undo(&mut board);
-        assert_eq!(board.library.len(), 0, "undo removes the library item");
-        history.redo(&mut board);
-        assert_eq!(board.library.len(), 1, "redo restores it");
-    }
-
-    #[test]
-    fn a_panel_undoes_to_the_source_and_redoes_deterministically() {
-        let source_board = source();
-        let (panel, _) = crate::panel::panelize(&source_board, &spec()).unwrap();
-        let panel_layers = panel.layers.len();
-        let mut board = panel;
-        let mut history = History::new(10);
-        history.push(Commit::panel("panel", source_board, spec()));
-
-        assert!(panel_layers > 1, "the panel has instances and an outline");
-        history.undo(&mut board);
-        assert_eq!(board.layers.len(), 1, "undo restores the source board");
-        history.redo(&mut board);
-        assert_eq!(
-            board.layers.len(),
-            panel_layers,
-            "redo rebuilds the same panel"
-        );
-    }
-
-    #[test]
-    fn the_library_type_is_unchanged_by_a_commit() {
-        // A guard against `Commit::library` accidentally sharing state.
-        let library = Library::default();
-        let commit = Commit::library("noop", library.clone(), library);
-        assert!(commit.library.is_some());
-        assert!(commit.layers.is_empty());
-        assert!(commit.panel.is_none());
-    }
-}
+#[cfg(test)]
+mod property_tests;

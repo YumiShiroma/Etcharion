@@ -23,6 +23,7 @@ mod input;
 mod layout;
 mod palette;
 mod panels;
+mod properties;
 mod recipe;
 mod shared;
 mod shortcuts;
@@ -897,19 +898,6 @@ impl Shell {
             exit_after: options.exit_after,
             object_count: objects,
         })
-    }
-
-    fn selection_targets(&self) -> Option<(usize, usize)> {
-        self.selection.map(|hit| (hit.layer, hit.object))
-    }
-
-    fn pivot_of(&self, layer: usize, object: usize) -> Point {
-        self.board
-            .layers
-            .get(layer)
-            .and_then(|layer| layer.objects.get(object).map(|o| layer.object_bounds(o)))
-            .flatten()
-            .map_or(Point::ORIGIN, |bounds| bounds.centre())
     }
 
     /// Rebuilds the layer rows from the board, keeping visibility by name.

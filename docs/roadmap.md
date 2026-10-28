@@ -79,7 +79,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.69 | **done** — workers share an `Arc<Board>`; translations measured and left alone; palette module |
 | 0.0.70 | **done** — tabs, mouse bites, vents, rotation and bad-board marks |
 | 0.0.71 | **done** — layer, library and panel commits; film, paste and library actions are undoable |
-| 0.0.72 | next — layer and object property editing |
+| 0.0.72 | **done** — layer name/purpose/side and object aperture/polarity editors, all undoable |
+| 0.0.73 | next — release workflow: fabrication package |
 
 ## Stages
 

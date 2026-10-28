@@ -1018,6 +1018,23 @@ a panel is never held twice. Layer commits store only the layers a command
 touched. The interface now calls one shell method per action, which removed
 four copies of the same `panelize`/`paste`/`library` block from the panels.
 
+## 0.0.72 — Property editing
+
+| Metric | Value |
+|---|---:|
+| New commands | `set_layer_properties`, `set_object_aperture`, `set_object_polarity` |
+| Validation | empty name, duplicate name, unknown D-code |
+| Tests | 236 → 241 |
+| Translation keys | 448 → 482 |
+| `inspector_panel` | 465 → 446 lines |
+| `edit.rs` | 812 lines (test modules split into `edit/`) |
+| Frame, OpenAir-Max | 16.67 ms (60.0 fps) |
+
+Layer properties are a `Commit::layer_meta` — name, kind and side only, so the
+history does not copy geometry for a rename. Object properties reuse the object
+snapshot. The pin editor moved to `properties.rs` as a free function, which is
+what bought the inspector the room for the object section.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1088,3 +1105,4 @@ four copies of the same `panelize`/`paste`/`library` block from the panels.
 | 0.0.69 | 226 | 16 | 39 | 448 |
 | 0.0.70 | 231 | 16 | 39 | 448 |
 | 0.0.71 | 236 | 16 | 39 | 448 |
+| 0.0.72 | 241 | 16 | 39 | 482 |

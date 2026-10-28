@@ -401,18 +401,7 @@ impl Shell {
                             (g * 255.0) as u8,
                             (b * 255.0) as u8,
                         );
-                        let (rect, response) =
-                            ui.allocate_exact_size(egui::vec2(9.0, 9.0), egui::Sense::click());
-                        if layer.visible {
-                            ui.painter().circle_filled(rect.center(), 3.5, colour);
-                        } else {
-                            ui.painter().circle_stroke(
-                                rect.center(),
-                                3.0,
-                                egui::Stroke::new(1.0, colour.gamma_multiply(0.5)),
-                            );
-                        }
-                        if response.clicked() {
+                        if crate::properties::visibility_toggle(ui, colour, layer.visible) {
                             layer.visible = !layer.visible;
                         }
                         let text = if layer.visible {
@@ -430,6 +419,7 @@ impl Shell {
                 }
             }
         });
+        self.layer_properties(ui);
     }
 
     /// Right-hand top: what is selected, or what the mode is about.
@@ -517,27 +507,7 @@ impl Shell {
                 && let Some(component) = self.board.components.get_mut(index)
                 && let Some(pin) = component.pins.get_mut(pin_index)
             {
-                ui.separator();
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("panel-pin-net").to_uppercase())
-                        .size(9.0)
-                        .color(self.theme.text_tertiary()),
-                );
-                let mut net = pin.net.clone().unwrap_or_default();
-                if ui
-                    .add(egui::TextEdit::singleline(&mut net).desired_width(ui.available_width()))
-                    .changed()
-                {
-                    let trimmed = net.trim();
-                    pin.net = if trimmed.is_empty() {
-                        None
-                    } else {
-                        Some(trimmed.to_owned())
-                    };
-                }
-                if ui.button(self.localizer.tr("action-clear")).clicked() {
-                    pin.net = None;
-                }
+                crate::properties::pin_net_editor(ui, self.theme, &self.localizer, pin);
             }
             return;
         }
@@ -789,6 +759,7 @@ impl Shell {
                         );
                     }
                 });
+            self.object_properties(ui);
         } else {
             let (title, hint) = match self.mode {
                 Mode::Analysis => (
