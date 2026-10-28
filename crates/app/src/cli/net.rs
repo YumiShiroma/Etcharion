@@ -1,0 +1,361 @@
+//! Connectivity and DFM commands.
+
+use super::*;
+use std::path::PathBuf;
+
+pub(crate) fn netlist(args: &[String]) -> i32 {
+    let Some(path) = args.first() else {
+        eprintln!("netlist needs a file or directory");
+        return 2;
+    };
+
+    let loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let started = std::time::Instant::now();
+    let netlist = etcharion_netlist::extract(&loaded.board);
+    let elapsed = started.elapsed();
+
+    println!(
+        "nets: {} ({} objects connected) in {:.0} ms",
+        netlist.nets.len(),
+        netlist.connected_objects(),
+        elapsed.as_secs_f64() * 1_000.0
+    );
+    for net in netlist.nets.iter().take(10) {
+        println!("  net {}: {} objects", net.id, net.objects.len());
+    }
+    if netlist.nets.len() > 10 {
+        println!("  ... and {} more", netlist.nets.len() - 10);
+    }
+
+    0
+}
+
+pub(crate) fn netlist_compare(args: &[String]) -> i32 {
+    let mut scale_nm = 25_400i64;
+    let mut positional = Vec::new();
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "--scale" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--scale expects nanometres per unit");
+                    return 2;
+                };
+                scale_nm = value;
+                index += 2;
+            }
+            other => {
+                positional.push(other.to_owned());
+                index += 1;
+            }
+        }
+    }
+
+    let [board_path, netlist_path] = positional.as_slice() else {
+        eprintln!("netlist-compare needs a board and an IPC-D-356 file");
+        return 2;
+    };
+
+    let loaded = match load(std::path::Path::new(board_path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let text = match std::fs::read_to_string(netlist_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("netlist-compare: cannot read {netlist_path}: {error}");
+            return 1;
+        }
+    };
+
+    let started = std::time::Instant::now();
+    let netlist = etcharion_netlist::extract(&loaded.board);
+    let records = etcharion_netlist::parse_ipc356(&text, scale_nm);
+    let comparison = etcharion_netlist::compare(&loaded.board, &netlist, &records);
+    let elapsed = started.elapsed();
+
+    println!(
+        "records: {} in {} groups; extracted nets: {}",
+        records.len(),
+        comparison.groups,
+        netlist.nets.len()
+    );
+    println!(
+        "consistent groups: {} / {}; unmatched records: {}",
+        comparison.consistent, comparison.groups, comparison.unmatched
+    );
+    for name in comparison.split.iter().take(10) {
+        println!("  split net: {name}");
+    }
+    println!(
+        "{} in {:.0} ms",
+        if comparison.is_consistent() {
+            "consistent"
+        } else {
+            "differs"
+        },
+        elapsed.as_secs_f64() * 1_000.0
+    );
+
+    if comparison.is_consistent() { 0 } else { 1 }
+}
+
+pub(crate) fn dfm(args: &[String]) -> i32 {
+    let mut path: Option<PathBuf> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut profile_id = String::from("jlcpcb");
+    let mut json = false;
+    let mut net_aware = true;
+    let mut waivers_path: Option<PathBuf> = None;
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "--profile" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--profile needs a value");
+                    return 2;
+                };
+                profile_id = value.clone();
+                index += 2;
+            }
+            "--json" => {
+                json = true;
+                index += 1;
+            }
+            "--no-net-aware" => {
+                net_aware = false;
+                index += 1;
+            }
+            "--waivers" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--waivers needs a path");
+                    return 2;
+                };
+                waivers_path = Some(PathBuf::from(value));
+                index += 2;
+            }
+            "--markdown" => {
+                json = false;
+                index += 1;
+            }
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a value");
+                    return 2;
+                };
+                output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+
+    let Some(path) = path else {
+        eprintln!("dfm needs a file or directory");
+        return 2;
+    };
+
+    let profile = match etcharion_dfm::Profile::built_in(&profile_id) {
+        Ok(profile) => profile,
+        Err(error) => {
+            eprintln!("dfm: {error}");
+            return 2;
+        }
+    };
+
+    let loaded = match load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let started = std::time::Instant::now();
+    let nets = if net_aware {
+        Some(etcharion_netlist::extract(&loaded.board).net_map())
+    } else {
+        None
+    };
+    let mut report = etcharion_dfm::run_with_nets(&loaded.board, &profile, nets.as_ref());
+    if let Some(path) = waivers_path {
+        let waivers = match read_waivers(&path) {
+            Ok(waivers) => waivers,
+            Err(message) => {
+                eprintln!("dfm: {message}");
+                return 1;
+            }
+        };
+        report.apply_waivers(&waivers);
+    }
+    let elapsed = started.elapsed();
+
+    let text = if json {
+        match report.to_json() {
+            Ok(text) => text,
+            Err(error) => {
+                eprintln!("dfm: {error}");
+                return 1;
+            }
+        }
+    } else {
+        report.to_markdown()
+    };
+
+    match output {
+        Some(output) => {
+            if let Err(error) = std::fs::write(&output, &text) {
+                eprintln!("dfm: cannot write {}: {error}", output.display());
+                return 1;
+            }
+            println!(
+                "{}: {} findings in {:.0} ms -> {}",
+                profile_id,
+                report.findings.len(),
+                elapsed.as_secs_f64() * 1_000.0,
+                output.display()
+            );
+        }
+        None => {
+            println!("{text}");
+            eprintln!(
+                "{}: {} findings, {} waived, in {:.0} ms",
+                profile_id,
+                report.findings.len(),
+                report.waived_count(),
+                elapsed.as_secs_f64() * 1_000.0
+            );
+        }
+    }
+
+    if report.count(etcharion_dfm::Severity::Error) > 0 {
+        1
+    } else {
+        0
+    }
+}
+
+pub(crate) fn accept(args: &[String]) -> i32 {
+    let mut path: Option<&str> = None;
+    let mut profile_id = String::from("jlcpcb");
+    let mut fail_on = String::from("error");
+    let mut waivers_path: Option<PathBuf> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--profile" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--profile needs a value");
+                    return 2;
+                };
+                profile_id = value.clone();
+                index += 2;
+            }
+            "--fail-on" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--fail-on needs a value");
+                    return 2;
+                };
+                fail_on = value.clone();
+                index += 2;
+            }
+            "--waivers" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--waivers needs a path");
+                    return 2;
+                };
+                waivers_path = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(other);
+                index += 1;
+            }
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("accept needs a file or directory");
+        return 2;
+    };
+    let profile = match etcharion_dfm::Profile::built_in(&profile_id) {
+        Ok(profile) => profile,
+        Err(error) => {
+            eprintln!("accept: {error}");
+            return 2;
+        }
+    };
+    let loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    let has_outline = loaded
+        .board
+        .layers
+        .iter()
+        .any(|layer| layer.kind == etcharion_model::LayerKind::Outline);
+    let started = std::time::Instant::now();
+    let nets = etcharion_netlist::extract(&loaded.board).net_map();
+    let mut report = etcharion_dfm::run_with_nets(&loaded.board, &profile, Some(&nets));
+    if let Some(path) = waivers_path {
+        let waivers = match read_waivers(&path) {
+            Ok(waivers) => waivers,
+            Err(message) => {
+                eprintln!("accept: {message}");
+                return 1;
+            }
+        };
+        report.apply_waivers(&waivers);
+    }
+    let errors = report.count(etcharion_dfm::Severity::Error);
+    let warnings = report.count(etcharion_dfm::Severity::Warning);
+    let hold = !has_outline
+        || match fail_on.as_str() {
+            "never" => false,
+            "warning" => warnings + errors > 0,
+            _ => errors > 0,
+        };
+
+    println!(
+        "accept: {} / {} in {:.0} ms",
+        loaded.board_name,
+        profile.id,
+        started.elapsed().as_secs_f64() * 1_000.0
+    );
+    println!(
+        "  outline: {}",
+        if has_outline { "present" } else { "missing" }
+    );
+    println!(
+        "  findings: {errors} errors, {warnings} warnings, {} waived",
+        report.waived_count()
+    );
+    println!("  gate: {}", if hold { "HOLD" } else { "RELEASE" });
+    if hold { 1 } else { 0 }
+}

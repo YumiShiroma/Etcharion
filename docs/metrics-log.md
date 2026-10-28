@@ -782,6 +782,21 @@ Both are retired (ADR 0005); `cargo machete` now runs in CI.
 `Shell::ui` is 442 lines instead of 544; panel bodies, windows, chrome and
 canvas now live apart. Behaviour unchanged: 188 tests, 58.7 fps on OpenAir-Max.
 
+## 0.0.57 — CLI modules
+
+| File | Lines |
+|---|---:|
+| `app/src/main.rs` | 192 (was 3 661) |
+| `app/src/cli/convert.rs` | 1 148 |
+| `app/src/cli/inspect.rs` | 870 |
+| `app/src/cli/render.rs` | 631 |
+| `app/src/cli/net.rs` | 361 |
+| `app/src/cli/load.rs` | 304 |
+| `app/src/cli/automation.rs` | 179 |
+
+Dispatch and help stay in `main.rs`; `info` was re-run on the parity fixture as a
+smoke test. 188 tests.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -837,3 +852,4 @@ canvas now live apart. Behaviour unchanged: 188 tests, 58.7 fps on OpenAir-Max.
 | 0.0.54 | 185 | 16 | 39 | 426 |
 | 0.0.55 | 188 | 16 | 39 | 426 |
 | 0.0.56 | 188 | 16 | 39 | 426 |
+| 0.0.57 | 188 | 16 | 39 | 426 |
