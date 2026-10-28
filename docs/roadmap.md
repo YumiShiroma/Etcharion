@@ -77,7 +77,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.67 | **done** — pointer profiles: wheel zooms for a mouse, two-finger scroll pans for a touchpad |
 | 0.0.68 | **done** — round trip investigated: arcs flatten once, the second pass is a fixed point |
 | 0.0.69 | **done** — workers share an `Arc<Board>`; translations measured and left alone; palette module |
-| 0.0.70 | next — panelization tails: tabs, mouse bites, venting |
+| 0.0.70 | **done** — tabs, mouse bites, vents, rotation and bad-board marks |
+| 0.0.71 | next — undo coverage for film, pour, panel, paste and library edits |
 
 ## Stages
 

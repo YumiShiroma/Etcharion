@@ -787,9 +787,16 @@ impl Layer {
     }
 
     /// Returns the bounds of the whole layer.
+    ///
+    /// Computed from the objects, not from the point pool: `replace_object`
+    /// appends new points and leaves the old ones behind, so scanning the pool
+    /// would report the union of the current and every previous position.
     #[must_use]
     pub fn bounds(&self) -> Option<BBox> {
-        bounds_of(&self.points)
+        self.objects
+            .iter()
+            .filter_map(|object| bounds_of(self.object_points(object)))
+            .reduce(|acc, bbox| acc.union(&bbox))
     }
 
     /// Number of primitives.
@@ -906,6 +913,39 @@ mod tests {
         let holes = layer.object_holes(&object).collect::<Vec<_>>();
         assert_eq!(holes.len(), 1);
         assert_eq!(holes[0], &hole);
+    }
+
+    #[test]
+    fn moving_an_object_shrinks_the_layer_bounds() {
+        let mut layer = Layer::new("F.Cu", super::LayerKind::Copper, super::LayerSide::Top);
+        layer.add_object(
+            super::ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[
+                Point::new(Nm::ZERO, Nm::ZERO),
+                Point::new(Nm::new(10_000_000), Nm::ZERO),
+            ],
+            &[],
+        );
+        assert_eq!(layer.bounds().unwrap().width(), Nm::new(10_000_000));
+
+        // Replacing a trace with a shorter one must not keep the old extent.
+        layer.replace_object(
+            0,
+            super::ObjectSpec {
+                kind: super::ObjectKind::Trace,
+                aperture: 0,
+                width: Nm::new(100_000),
+                clear: false,
+            },
+            &[
+                Point::new(Nm::ZERO, Nm::ZERO),
+                Point::new(Nm::new(2_000_000), Nm::ZERO),
+            ],
+            &[],
+        );
+        assert_eq!(layer.bounds().unwrap().width(), Nm::new(2_000_000));
     }
 
     #[test]

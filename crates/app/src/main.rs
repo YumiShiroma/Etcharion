@@ -169,6 +169,11 @@ fn usage() {
     println!("  --rail <mm>                      rail width, 0 disables (default 5.0)");
     println!("  --fiducial <mm>                  fiducial diameter, 0 disables (default 1.0)");
     println!("  --no-v-score                     skip V-score seams");
+    println!("  --tab <mm> --tabs-per-edge <n>   bridge tabs; zero tabs disables");
+    println!("  --mouse-bite <mm>                mouse-bite drill through each tab");
+    println!("  --rotation <deg>                 rotate instances; a multiple of 90");
+    println!("  --bad <i,j>                      mark instances as bad");
+    println!("  --vent <mm> --vents-per-rail <n> vent holes in the rails");
     println!("  -o <dir>                         write Gerber and Excellon members");
     println!();
     println!("dfm options:");

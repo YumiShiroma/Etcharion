@@ -60,6 +60,7 @@ fn panelising_does_not_invent_annular_findings() {
         rail_mm: 0.0,
         fiducial_mm: 0.0,
         v_score: false,
+        ..etcharion_ops::PanelSpec::default()
     };
     let (panel, _) = etcharion_ops::panelize(&pad_with_hole(), &spec).unwrap();
     assert_eq!(

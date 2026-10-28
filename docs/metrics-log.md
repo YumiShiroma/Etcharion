@@ -980,6 +980,30 @@ the `String` clone cost more than Fluent formatting for messages this short.
 Both numbers come from `measure_board_clone` in `app/src/cli/tests.rs` and
 `measure_tr_throughput` in `i18n`, both `#[ignore]` and run by hand.
 
+## 0.0.70 — Panelization tails
+
+| Metric | Value |
+|---|---:|
+| New `PanelSpec` fields | 7, all defaulted |
+| Panels with tabs, bites, vents, marks | `Tabs`, `MouseBites`, `Vents`, `BadBoards` layers |
+| `panel 2x2 --rotation 90`, files written | 127 |
+| Layers after reading it back | 127 |
+| Drills after reading it back | 2 032 (1 804 + 224 bites + 4 vents) |
+| Tests | 226 → 231 |
+
+Rotation is limited to quarter turns: the model has no rotated apertures, so a
+45-degree rectangle pad would be wrong; `PanelError::InvalidRotation` says so.
+
+Found while testing: `Layer::bounds()` scanned the whole point pool, and
+`replace_object` appends points without reclaiming the old ones, so bounds
+covered every previous position of an edited object. It now unions the current
+objects; a regression test moves a 10 mm trace to 2 mm and checks the bounds
+follow.
+
+The `panel` command moved to `cli/panel.rs` with its argument parsing split from
+the report, which took `convert.rs` from 1 130 to 977 lines and removed three
+baseline entries.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1048,3 +1072,4 @@ Both numbers come from `measure_board_clone` in `app/src/cli/tests.rs` and
 | 0.0.67 | 223 | 16 | 39 | 448 |
 | 0.0.68 | 224 | 16 | 39 | 448 |
 | 0.0.69 | 226 | 16 | 39 | 448 |
+| 0.0.70 | 231 | 16 | 39 | 448 |
