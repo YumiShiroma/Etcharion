@@ -8,6 +8,26 @@ This is the structural difference from the Qt attempts, where a
 `QQuickWidget` was composited under a repainting `QGraphicsView` and the
 application could not choose the GPU at all.
 
+## Status (2026-10-28)
+
+`etcharion gpu-probe --gpu discrete` enumerates both Vulkan devices, requests
+the discrete one by index and presents frames on it under niri/Wayland, with no
+XWayland and no GLX. The fallback ladder below is therefore **not in use**; it
+stays documented because a driver or compositor update can change that.
+
+Measured on the development machine, 1280x720, 300 frames:
+
+| Device | Median frame |
+|---|---|
+| NVIDIA GeForce 940M (discrete) | 3.213 ms |
+| Intel HD Graphics 520 (integrated) | 0.520 ms |
+
+A clear-only frame is presentation-bound, and the discrete path pays for a
+cross-GPU copy into the compositor. That number says nothing about geometry
+throughput; it says that the GPU choice has to be settled later with a real
+board on screen, not with this probe. Details in
+[benchmarks.md](benchmarks.md).
+
 ## GPU selection
 
 The application owns adapter selection. `wgpu` enumerates physical devices
@@ -27,11 +47,14 @@ written to the log, because "which GPU am I on" must never be a guess.
 The development machine exposes both devices to one Vulkan loader:
 
 ```text
-GPU0  Intel(R) HD Graphics 520    INTEGRATED_GPU  Mesa 26.2.4
-GPU1  NVIDIA GeForce 940M         DISCRETE_GPU    NVIDIA 580.178.04
+#0 Intel(R) HD Graphics 520 (SKL GT2)   [Vulkan, integrated, Mesa 26.2.4]
+#1 NVIDIA GeForce 940M                  [Vulkan, discrete, driver 580.178.04]
 ```
 
-Both advertise `VK_KHR_wayland_surface`, so no XWayland and no GLX are involved.
+`--gpu index:N` refers to this enumeration order. The backends are pinned to
+Vulkan: enabling the GL backend makes Mesa initialise EGL and print driver noise
+on every start, and Vulkan is the only backend this renderer targets. A GL
+fallback would be a separate decision, not an accident of enumeration.
 
 ## Failure ladder
 
@@ -39,7 +62,7 @@ Presentation on a discrete GPU under a Wayland compositor can fail for reasons
 outside the application's control (dma-buf modifier negotiation between the
 driver and the compositor). When it does:
 
-1. **Direct Vulkan WSI on the discrete device.** The target path.
+1. **Direct Vulkan WSI on the discrete device.** The current, working path.
 2. **Offscreen render on the discrete device, read back, upload to the
    integrated device.** Slower, still correct, still uses the discrete GPU for
    geometry.

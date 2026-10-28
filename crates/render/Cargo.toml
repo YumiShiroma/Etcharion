@@ -12,6 +12,10 @@ publish.workspace = true
 etcharion-model = { workspace = true }
 etcharion-geom = { workspace = true }
 etcharion-columnar = { workspace = true }
+wgpu = "30.0.1"
+winit = "0.30.13"
+pollster = "1.0.1"
+thiserror = "2.0.21"
 
 [lints]
 workspace = true

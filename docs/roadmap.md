@@ -8,7 +8,7 @@ declared by the maintainer, not by the roadmap.
 
 | Stage | Status |
 |---|---|
-| 0.0.1 | in progress |
+| 0.0.1 | in progress — GPU selection and presentation accepted; viewer next |
 | 0.0.2 … 0.0.13 | planned |
 
 ## Stages

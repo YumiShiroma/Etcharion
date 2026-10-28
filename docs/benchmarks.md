@@ -27,10 +27,23 @@ that context is deleted, not quoted.
 
 | Check | Result | Date |
 |---|---|---|
-| Adapters enumerated | 2 (Intel integrated, NVIDIA discrete) | 2026-10-28 |
-| Discrete adapter requested | *(pending)* | — |
-| Presentation on discrete | *(pending)* | — |
-| Presentation on integrated | *(pending)* | — |
+| Adapters enumerated (Vulkan) | 2: Intel HD 520 integrated, NVIDIA 940M discrete | 2026-10-28 |
+| Discrete adapter requested | `#1 NVIDIA GeForce 940M [Vulkan, discrete, driver 580.178.04]` | 2026-10-28 |
+| Presentation on discrete | 300 frames, 1280x720, median **3.213 ms** (311 fps) | 2026-10-28 |
+| Presentation on integrated | 300 frames, 1280x720, median **0.520 ms** (1924 fps) | 2026-10-28 |
+| Out-of-range index rejected | `adapter index 9 is out of range; 2 adapters were found` | 2026-10-28 |
+
+A clear-only frame is presentation-bound. The discrete path pays for a cross-GPU
+copy into the compositor, so it is slower than the integrated device for an empty
+frame; this is not a geometry-throughput comparison and says nothing about a real
+board. The adapter choice gets revisited at 0.0.1 with the viewer, and at 0.0.2
+with the million-object scene.
+
+Command:
+
+```bash
+cargo run -p etcharion-app -- gpu-probe --gpu discrete --frames 300
+```
 
 ## 0.0.1 — viewer
 
