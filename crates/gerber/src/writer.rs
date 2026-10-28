@@ -382,6 +382,7 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parse;
     use etcharion_model::{LayerKind, LayerSide};
 
     fn layer_with(objects: impl FnOnce(&mut Layer)) -> Layer {
@@ -437,6 +438,75 @@ mod tests {
         let text = gerber_text(&layer, "Etcharion,test");
         assert!(text.contains("%ADD10C,0.200000*%"));
         assert!(text.contains("D10*\nX0Y0D02*\nX1000000Y0D01*\nX2000000Y0D01*\n"));
+    }
+
+    #[test]
+    fn a_round_trip_is_stable_after_arcs_become_segments() {
+        // The model stores tessellated points, so an `Arc` is written as a
+        // polyline and comes back as one trace per segment. That is a one-time
+        // normalisation, not a leak: a second pass must not change the count.
+        let layer = layer_with(|layer| {
+            layer.apertures.insert(
+                10,
+                Aperture {
+                    code: 10,
+                    shape: ApertureShape::Circle {
+                        diameter: Nm::new(200_000),
+                    },
+                },
+            );
+            layer.add_object(
+                ObjectKind::Trace,
+                10,
+                Nm::new(200_000),
+                &[
+                    Point::new(Nm::new(0), Nm::new(0)),
+                    Point::new(Nm::new(1_000_000), Nm::new(0)),
+                    Point::new(Nm::new(2_000_000), Nm::new(0)),
+                ],
+                &[],
+            );
+            let arc: Vec<Point> = (0..=8)
+                .map(|step| {
+                    let angle = std::f64::consts::FRAC_PI_2 * f64::from(step) / 8.0;
+                    Point::new(
+                        Nm::new((1_000_000.0 * angle.cos()) as i64),
+                        Nm::new((1_000_000.0 * angle.sin()) as i64),
+                    )
+                })
+                .collect();
+            layer.add_object(ObjectKind::Arc, 10, Nm::new(200_000), &arc, &[]);
+            layer.add_object(
+                ObjectKind::Region,
+                0,
+                Nm::ZERO,
+                &[
+                    Point::new(Nm::new(0), Nm::new(0)),
+                    Point::new(Nm::new(1_000_000), Nm::new(0)),
+                    Point::new(Nm::new(1_000_000), Nm::new(1_000_000)),
+                ],
+                &[],
+            );
+        });
+
+        let first = gerber_text(&layer, "Etcharion,test");
+        let parsed = parse("t.gbr", first.as_bytes()).unwrap();
+        assert!(
+            parsed
+                .layer
+                .objects
+                .iter()
+                .all(|object| object.kind != ObjectKind::Arc),
+            "arcs are flattened by the writer, matching the reference implementation"
+        );
+
+        let second = gerber_text(&parsed.layer, "Etcharion,test");
+        let again = parse("t.gbr", second.as_bytes()).unwrap();
+        assert_eq!(
+            again.layer.len(),
+            parsed.layer.len(),
+            "the second pass must be a fixed point"
+        );
     }
 
     #[test]

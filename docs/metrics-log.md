@@ -946,6 +946,21 @@ active profile; a pinch suppresses the drag that arrives beside it. The profile
 is chosen in View → Profile, stored in `layout.json`, and the help window renders
 the matching table.
 
+## 0.0.68 — Gerber round trip
+
+| Metric | Value |
+|---|---:|
+| Source objects (OpenAir-Max) | 34 699 + 445 drills |
+| First export → read | 57 056 |
+| Second export → read | 57 056 |
+| Arc-carrying files in the source | 8 |
+| Tests | 223 → 224 |
+
+The gap is arcs: the model stores sampled points, so `Arc` is written as a
+polyline and read back as one trace per segment. The second pass is a fixed
+point, so there is no duplication or leak. Writing true arcs needs the centre,
+radius and direction in the model and an ADR; a test now pins both behaviours.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1012,3 +1027,4 @@ the matching table.
 | 0.0.65 | 212 | 16 | 39 | 428 |
 | 0.0.66 | 217 | 16 | 39 | 448 |
 | 0.0.67 | 223 | 16 | 39 | 448 |
+| 0.0.68 | 224 | 16 | 39 | 448 |

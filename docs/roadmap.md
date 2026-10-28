@@ -75,7 +75,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.65 | **done** — `check-dupes`: the egui family at one version, enforced instead of printed |
 | 0.0.66 | **done** — panel export keeps instance names; panel DFM is net-aware |
 | 0.0.67 | **done** — pointer profiles: wheel zooms for a mouse, two-finger scroll pans for a touchpad |
-| 0.0.68 | next — Gerber round trip is not idempotent |
+| 0.0.68 | **done** — round trip investigated: arcs flatten once, the second pass is a fixed point |
+| 0.0.69 | next — worker snapshot without a clone, cached translations |
 
 ## Stages
 
