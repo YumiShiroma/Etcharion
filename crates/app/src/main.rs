@@ -57,6 +57,7 @@ fn main() {
         Some("testpoints") => testpoints(&args[1..]),
         Some("export-3d") => export_3d(&args[1..]),
         Some("bom") => bom(&args[1..]),
+        Some("positions") => positions(&args[1..]),
         Some("version") => {
             println!("etcharion {}", env!("CARGO_PKG_VERSION"));
             0
@@ -120,6 +121,7 @@ fn usage() {
     println!("  testpoints <path> [--min mm] [--csv file] [--json]  list probe candidates");
     println!("  export-3d <path> -o <file> [--format obj|stl]  extrude the board solid");
     println!("  bom <path> [-o file.csv]         list the bill of materials");
+    println!("  positions <path> [-o file.csv]   export pick-and-place positions");
     println!("  version                          print the build version");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
@@ -578,6 +580,94 @@ fn csv_field(value: &str) -> String {
     } else {
         value.to_owned()
     }
+}
+
+fn positions(args: &[String]) -> i32 {
+    let mut path: Option<&str> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a path");
+                    return 2;
+                };
+                output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(other);
+                index += 1;
+            }
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("positions needs a file or directory");
+        return 2;
+    };
+    let loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    let mut components = loaded.board.components.clone();
+    components.sort_by(|left, right| {
+        reference_key(&left.reference).cmp(&reference_key(&right.reference))
+    });
+    if components.is_empty() {
+        eprintln!("positions: the board has no components");
+        return 1;
+    }
+
+    let mut csv = String::from("Ref,Value,Footprint,Side,X_mm,Y_mm,Rotation,Pins,Connected\n");
+    for component in &components {
+        csv.push_str(&format!(
+            "{},{},{},{:?},{:.4},{:.4},{:.1},{},{}\n",
+            csv_field(&component.reference),
+            csv_field(&component.value),
+            csv_field(&component.footprint),
+            component.side,
+            component.position.x.get() as f64 / 1e6,
+            component.position.y.get() as f64 / 1e6,
+            component.rotation.get(),
+            component.pins.len(),
+            component.connected_pins()
+        ));
+    }
+
+    if let Some(path) = output {
+        if let Err(error) = std::fs::write(&path, &csv) {
+            eprintln!("positions: cannot write {}: {error}", path.display());
+            return 1;
+        }
+        println!("wrote {} positions to {}", components.len(), path.display());
+        return 0;
+    }
+
+    println!(
+        "{:<10} {:<18} {:<7} {:>10} {:>10} {:>7}",
+        "REF", "VALUE", "SIDE", "X MM", "Y MM", "ROT"
+    );
+    for component in &components {
+        println!(
+            "{:<10} {:<18} {:<7} {:>10.3} {:>10.3} {:>7.1}",
+            component.reference,
+            component.value,
+            format!("{:?}", component.side),
+            component.position.x.get() as f64 / 1e6,
+            component.position.y.get() as f64 / 1e6,
+            component.rotation.get()
+        );
+    }
+    println!("{} positions", components.len());
+    0
 }
 
 fn bom(args: &[String]) -> i32 {

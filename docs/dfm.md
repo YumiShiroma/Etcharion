@@ -36,6 +36,9 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `mask.expansion` | mask opening beyond the copper pad it exposes | warning |
 | `silkscreen.width` | silkscreen stroke width | warning |
 | `silkscreen.over_pad` | silkscreen touching or inside a mask opening | warning |
+| `assembly.reference` | duplicate reference designators | error |
+| `assembly.missing` | component with no value or footprint | warning |
+| `assembly.outside` | component origin outside the board outline | warning |
 | `drill.microvia` | a hole in the laser range on a multilayer board | info |
 
 `copper.to_edge` uses bounding boxes, which is conservative: a rotated object
@@ -47,6 +50,9 @@ aperture outline first, because comparing two centres would overstate the gap by
 the pad size — the opposite of what the rule is for. Regions are skipped: a pour
 spans the layer, so its box overlaps everything and every pair would pay for a
 ring-to-ring distance. Pour clearances are already baked into the pour geometry.
+
+Assembly checks need no profile: a duplicate reference, an empty value or a part
+placed outside the outline is wrong for every fabricator.
 
 `mask.expansion` matches openings to pads by side and centre. An opening with no
 copper beneath it is intentional and skipped. `silkscreen.over_pad` indexes mask

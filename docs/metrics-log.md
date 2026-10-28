@@ -573,6 +573,17 @@ OpenAir-Max ODB++ job, release build.
 | BOM | 204 rows, LCSC column populated |
 | Tests | 167 |
 
+## 0.0.40 — Assembly checks and positions
+
+OpenAir-Max ODB++ job, release build.
+
+| Metric | Result |
+|---|---:|
+| Assembly findings | 0: references unique, values present, placements inside the outline |
+| `positions` | 204 rows with side, X/Y, rotation, pins |
+| Total DFM | 983 findings, unchanged |
+| Tests | 171 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -611,3 +622,4 @@ OpenAir-Max ODB++ job, release build.
 | 0.0.37 | 162 | 18 | 76 | 414 |
 | 0.0.38 | 165 | 18 | 76 | 414 |
 | 0.0.39 | 167 | 18 | 76 | 414 |
+| 0.0.40 | 171 | 18 | 76 | 414 |

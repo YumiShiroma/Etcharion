@@ -47,7 +47,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.37 | **done for test points** — probe candidates with nets and CSV; `export-3d` remains |
 | 0.0.38 | **done** — board extrusion to OBJ and STL |
 | 0.0.39 | **done** — components round-trip through ODB++ and IPC-2581; `bom` output |
-| 0.0.40 | next — assembly checks and pick-and-place output |
+| 0.0.40 | **done** — assembly sanity checks and pick-and-place CSV |
+| 0.0.41 | next — region clearance and DFM waivers |
 
 ## Stages
 

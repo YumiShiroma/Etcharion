@@ -215,6 +215,7 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
     check_mask_expansion(board, profile, &mut findings);
     check_silkscreen_width(board, profile, &mut findings);
     check_silkscreen_over_pad(board, profile, &mut findings);
+    check_assembly(board, &mut findings);
     check_copper_to_edge(board, profile, &mut findings);
     check_spacing(board, profile, nets, &mut findings);
 
@@ -791,6 +792,79 @@ fn ring_distance_between(left: &[Point], right: &[Point]) -> Option<i64> {
         }
     }
     (best != i64::MAX).then_some(best)
+}
+
+/// Assembly sanity: unique references, complete rows and placement on the board.
+///
+/// These checks do not need a profile: a duplicate reference or a component
+/// outside the outline is wrong for every fabricator.
+fn check_assembly(board: &Board, findings: &mut Vec<Finding>) {
+    let mut references: BTreeMap<&str, usize> = BTreeMap::new();
+    for component in &board.components {
+        *references.entry(component.reference.as_str()).or_default() += 1;
+    }
+    for (reference, count) in references {
+        if count < 2 {
+            continue;
+        }
+        let position = board
+            .components
+            .iter()
+            .find(|component| component.reference == reference)
+            .map_or([0, 0], |component| {
+                [component.position.x.get(), component.position.y.get()]
+            });
+        findings.push(Finding {
+            rule: "assembly.reference".to_owned(),
+            severity: Severity::Error,
+            layer: String::new(),
+            measured_nm: count as i64,
+            limit_nm: 1,
+            position_nm: position,
+            message: format!("duplicate reference `{reference}`"),
+        });
+    }
+
+    let bounds = board.bounds();
+    for component in &board.components {
+        let position = [component.position.x.get(), component.position.y.get()];
+        if component.value.trim().is_empty() || component.footprint.trim().is_empty() {
+            findings.push(Finding {
+                rule: "assembly.missing".to_owned(),
+                severity: Severity::Warning,
+                layer: format!("{:?}", component.side),
+                measured_nm: 0,
+                limit_nm: 1,
+                position_nm: position,
+                message: format!(
+                    "component `{}` has no value or footprint",
+                    component.reference
+                ),
+            });
+        }
+        if let Some(bounds) = bounds
+            && !bounds.contains(component.position)
+        {
+            let dx = (bounds.min().x.get() - component.position.x.get())
+                .max(component.position.x.get() - bounds.max().x.get())
+                .max(0);
+            let dy = (bounds.min().y.get() - component.position.y.get())
+                .max(component.position.y.get() - bounds.max().y.get())
+                .max(0);
+            findings.push(Finding {
+                rule: "assembly.outside".to_owned(),
+                severity: Severity::Warning,
+                layer: format!("{:?}", component.side),
+                measured_nm: dx.max(dy),
+                limit_nm: 0,
+                position_nm: position,
+                message: format!(
+                    "component `{}` is outside the board outline",
+                    component.reference
+                ),
+            });
+        }
+    }
 }
 
 /// Approximates copper-to-edge with bounding boxes.
@@ -1462,6 +1536,89 @@ mod tests {
                 .findings
                 .iter()
                 .any(|finding| finding.rule == "silkscreen.over_pad")
+        );
+    }
+
+    fn component_board() -> Board {
+        use etcharion_model::Component;
+
+        let mut outline = Layer::new("outline", LayerKind::Outline, LayerSide::None);
+        outline.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[
+                point(0.0, 0.0),
+                point(20.0, 0.0),
+                point(20.0, 20.0),
+                point(0.0, 20.0),
+            ],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(outline);
+        let mut component = Component::new(
+            "R1",
+            "10k",
+            "R0402",
+            LayerSide::Top,
+            point(5.0, 5.0),
+            etcharion_model::Deg::ZERO,
+        );
+        component.reference = "R1".to_owned();
+        board.components.push(component);
+        board
+    }
+
+    #[test]
+    fn a_duplicate_reference_is_reported() {
+        let mut board = component_board();
+        let mut copy = board.components[0].clone();
+        copy.position = point(8.0, 8.0);
+        board.components.push(copy);
+        let report = run(&board, &profile());
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "assembly.reference")
+        );
+    }
+
+    #[test]
+    fn a_component_outside_the_outline_is_reported() {
+        let mut board = component_board();
+        board.components[0].position = point(30.0, 5.0);
+        let report = run(&board, &profile());
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "assembly.outside")
+        );
+    }
+
+    #[test]
+    fn a_component_without_value_is_reported() {
+        let mut board = component_board();
+        board.components[0].value.clear();
+        let report = run(&board, &profile());
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "assembly.missing")
+        );
+    }
+
+    #[test]
+    fn a_placed_component_passes_assembly() {
+        let report = run(&component_board(), &profile());
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|finding| finding.rule.starts_with("assembly."))
         );
     }
 
