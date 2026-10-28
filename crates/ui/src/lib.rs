@@ -209,6 +209,7 @@ struct Shell {
     show_tables: bool,
     dfm: Option<etcharion_dfm::Report>,
     show_dfm: bool,
+    show_stackup: bool,
     tables_tab: usize,
     saved: Option<String>,
     title: String,
@@ -318,6 +319,7 @@ impl Shell {
             show_tables: false,
             dfm: None,
             show_dfm: false,
+            show_stackup: false,
             tables_tab: 0,
             saved: None,
             title: options.title.clone(),
@@ -546,6 +548,104 @@ impl Shell {
             self.selection = None;
             self.rebuild();
         }
+    }
+
+    /// Draws the stackup as an isometric stack of slabs.
+    ///
+    /// This is a diagram, not a render: the board outline is projected once and
+    /// each stackup row is a parallelogram at its own height. It answers "how
+    /// thick is what I am looking at" without a second GPU path.
+    fn stackup_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_stackup;
+        egui::Window::new(self.localizer.tr("action-stackup"))
+            .open(&mut open)
+            .default_size([520.0, 460.0])
+            .show(ctx, |ui| {
+                let bounds = self.bounds;
+                let width = (bounds[2] - bounds[0]).max(0.1) as f64;
+                let height = (bounds[3] - bounds[1]).max(0.1) as f64;
+                let total = self.board.stackup.total_thickness().get().max(1) as f64 / 1e6;
+                // The side wall is exaggerated, otherwise a 1.6 mm board on a
+                // 200 mm panel is a line.
+                let vertical = (height * 0.6).max(total * 12.0);
+
+                let (rect, _) = ui.allocate_exact_size(ui.available_size(), egui::Sense::hover());
+                let painter = ui.painter_at(rect);
+                let scale = (rect.width() as f64 * 0.55 / (width + height * 0.5))
+                    .min(rect.height() as f64 * 0.7 / (height * 0.9 + vertical));
+
+                let project = |x: f64, y: f64, z: f64| -> egui::Pos2 {
+                    let sx = (x + y * 0.5) * scale;
+                    let sy = (y * 0.45 - z) * scale;
+                    egui::pos2(
+                        rect.center().x + sx as f32 - (width * 0.75 * scale) as f32,
+                        rect.center().y + sy as f32 + (vertical * 0.45 * scale) as f32,
+                    )
+                };
+
+                let mut elevation = 0.0;
+                for row in &self.board.stackup.layers {
+                    let thickness = row.thickness_nm.max(0) as f64 / 1e6;
+                    let bottom = elevation;
+                    let top = elevation + thickness.max(total * 0.02) * 12.0;
+                    let colour = match row.kind {
+                        etcharion_model::StackupKind::Copper => {
+                            let layer = row
+                                .layer_index
+                                .and_then(|index| self.board.layers.get(index));
+                            match layer {
+                                Some(layer) => {
+                                    let [r, g, b, _] = layer_colour(layer.kind, layer.side);
+                                    egui::Color32::from_rgb(
+                                        (r * 255.0) as u8,
+                                        (g * 255.0) as u8,
+                                        (b * 255.0) as u8,
+                                    )
+                                }
+                                None => egui::Color32::from_rgb(200, 140, 40),
+                            }
+                        }
+                        etcharion_model::StackupKind::Dielectric => {
+                            egui::Color32::from_rgb(70, 74, 82)
+                        }
+                    };
+
+                    let corners = [
+                        project(0.0, 0.0, top),
+                        project(width, 0.0, top),
+                        project(width, height, top),
+                        project(0.0, height, top),
+                    ];
+                    let lower = [
+                        project(0.0, 0.0, bottom),
+                        project(width, 0.0, bottom),
+                        project(width, height, bottom),
+                        project(0.0, height, bottom),
+                    ];
+                    painter.add(egui::Shape::convex_polygon(
+                        corners.to_vec(),
+                        colour,
+                        egui::Stroke::new(0.6, egui::Color32::from_black_alpha(120)),
+                    ));
+                    // Front edge, so rows read as slabs.
+                    painter.add(egui::Shape::convex_polygon(
+                        vec![lower[1], corners[1], corners[2], lower[2]],
+                        colour.gamma_multiply(0.75),
+                        egui::Stroke::NONE,
+                    ));
+                    elevation = top;
+                }
+
+                ui.allocate_space(egui::Vec2::ZERO);
+                painter.text(
+                    rect.left_bottom() + egui::vec2(8.0, -8.0),
+                    egui::Align2::LEFT_BOTTOM,
+                    format!("{:.3} mm", total),
+                    egui::FontId::monospace(11.0),
+                    egui::Color32::LIGHT_GRAY,
+                );
+            });
+        self.show_stackup = open;
     }
 
     /// Runs the default DFM profile and opens the findings list.
@@ -830,6 +930,9 @@ impl eframe::App for Shell {
                     if ui.button(self.localizer.tr("action-dfm")).clicked() {
                         self.run_dfm();
                     }
+                    if ui.button(self.localizer.tr("action-stackup")).clicked() {
+                        self.show_stackup = true;
+                    }
                 });
                 ui.menu_button(self.localizer.tr("menu-help"), |ui| {
                     if ui.button(self.localizer.tr("action-about")).clicked() {
@@ -989,6 +1092,10 @@ impl eframe::App for Shell {
                     self.refresh_overlay();
                 }
             });
+
+        if self.show_stackup {
+            self.stackup_window(ui.ctx());
+        }
 
         if self.show_dfm {
             self.dfm_window(ui.ctx());

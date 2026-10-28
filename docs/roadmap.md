@@ -16,7 +16,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.6 | **done for geometry** — ODB++ and IPC-2581 read and write; nets and stackup are not modelled yet, so those sections are counted and reported rather than stored |
 | 0.0.7 | in progress — six rules, two profiles, JSON and Markdown reports, findings list with jump-to-position; net-aware checks remain |
 | 0.0.8 | **done for the core** — arrays, rails, fiducials, V-score; mill tabs, mouse bites, venting and panel re-editing remain |
-| 0.0.9 … 0.0.13 | planned |
+| 0.0.9 | **done for the model** — stackup rows, auto-build, validation and an isometric preview; a real 3D render with artwork remains |
+| 0.0.10 … 0.0.13 | planned |
 
 ## Stages
 
@@ -54,6 +55,10 @@ declared by the maintainer, not by the roadmap.
   own profiles;
 - stackup and mask-depth rules;
 - clearance currently skips regions by design, because a pour spans the layer.
+
+**0.0.9 (stackup) — unfinished:** a real 3D render with copper artwork on each
+face, impedance rules driven by the dielectric rows, and material import from
+ODB++/IPC-2581 stackup sections.
 
 **0.0.8 (panelization) — unfinished:** mill tabs and mouse bites, venting
 patterns, per-instance rotation and bad-board markers, and re-opening a panel

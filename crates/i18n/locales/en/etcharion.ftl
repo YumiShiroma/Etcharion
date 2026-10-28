@@ -35,6 +35,8 @@ status-history = History
 action-pour = Pour layer
 action-dfm = DFM check
 
+action-stackup = Stackup preview
+
 panel-layers = Layers
 
 about-title = About Etcharion

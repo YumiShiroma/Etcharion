@@ -42,6 +42,7 @@ fn main() {
         Some("pour") => pour(&args[1..]),
         Some("dfm") => dfm(&args[1..]),
         Some("panel") => panel(&args[1..]),
+        Some("stackup") => stackup(&args[1..]),
         Some("--help" | "-h") => {
             usage();
             0
@@ -85,6 +86,7 @@ fn usage() {
     println!("  pour <path> --layer N -o <file>  pour a layer into regions and write it");
     println!("  dfm <path> [options]             run design-for-manufacturing checks");
     println!("  panel <path> [options]           array a board into a panel and write it");
+    println!("  stackup <path>                   build and validate the physical stackup");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
     println!();
@@ -216,6 +218,50 @@ fn gpu_probe(args: &[String]) -> i32 {
             eprintln!("gpu-probe: {error}");
             1
         }
+    }
+}
+
+fn stackup(args: &[String]) -> i32 {
+    let Some(path) = args.first() else {
+        eprintln!("stackup needs a file or directory");
+        return 2;
+    };
+
+    let loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let stackup = etcharion_model::Stackup::auto_build(&loaded.board);
+    println!(
+        "stackup: {} rows, {} copper, {:.3} mm total",
+        stackup.layers.len(),
+        stackup.copper_count(),
+        stackup.total_thickness().get() as f64 / 1e6
+    );
+    for row in &stackup.layers {
+        println!(
+            "  {:<24} {:?}  {:>8.4} mm  {}",
+            row.name,
+            row.kind,
+            row.thickness_nm as f64 / 1e6,
+            row.material
+        );
+    }
+
+    let issues = stackup.validate(&loaded.board);
+    if issues.is_empty() {
+        println!("validation: clean");
+        0
+    } else {
+        for issue in &issues {
+            println!("  issue: {issue:?}");
+        }
+        println!("validation: {} issues", issues.len());
+        1
     }
 }
 
@@ -1604,6 +1650,8 @@ fn load(path: &Path) -> Result<Loaded, String> {
         .and_then(|name| name.to_str())
         .unwrap_or("board")
         .to_owned();
+
+    board.stackup = etcharion_model::Stackup::auto_build(&board);
 
     Ok(Loaded {
         board,

@@ -206,6 +206,17 @@ instance outline and the panel reported 439 copper-to-edge errors. Adding
 `Panel_Outline` — and making the edge check use the union of outline layers
 instead of the first one — took that to zero.
 
+## 0.0.9 — stackup
+
+Jetson AGX Thor, auto-built stackup.
+
+| Metric | Result |
+|---|---:|
+| Rows | 19 |
+| Copper rows | 10 |
+| Total thickness | 1.565 mm |
+| Validation issues | 0 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -217,3 +228,4 @@ instead of the first one — took that to zero.
 | 0.0.6 | 90 | 18 | 73 | 35 |
 | 0.0.7 | 98 | 18 | 74 | 36 |
 | 0.0.8 | 103 | 18 | 74 | 36 |
+| 0.0.9 | 108 | 18 | 74 | 37 |

@@ -810,6 +810,8 @@ impl Layer {
 pub struct Board {
     /// Layers in file order.
     pub layers: Vec<Layer>,
+    /// Physical stackup, top to bottom.
+    pub stackup: crate::stackup::Stackup,
 }
 
 impl Board {

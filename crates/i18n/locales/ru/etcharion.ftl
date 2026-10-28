@@ -35,6 +35,8 @@ status-history = История
 action-pour = Залить слой
 action-dfm = Проверка DFM
 
+action-stackup = Разрез стека
+
 panel-layers = Слои
 
 about-title = О программе
