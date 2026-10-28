@@ -45,7 +45,6 @@ crates/
   excellon/  drill and mill data
   odbpp/     ODB++ job directories and archives
   ipc2581/   IPC-2581 XML
-  columnar/  columnar layer storage with copy-on-write slices
   ops/       editing commands, booleans, panelization, stencils
   dfm/       rule engine, profiles, streams, reports
   netlist/   connectivity extraction and IPC-D-356 comparison

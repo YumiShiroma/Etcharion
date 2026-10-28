@@ -1,6 +1,6 @@
 # 0003. Columnar layer storage
 
-Status: accepted
+Status: superseded by ADR 0005 (not implemented)
 Date: 2026-10-28
 
 ## Context

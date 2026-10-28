@@ -4,7 +4,7 @@
 
 ## Разрешённые зависимости
 
-`etcharion-model`, `etcharion-ui`, `etcharion-cli`, `etcharion-i18n`
+`etcharion-model`, `etcharion-ui`, `etcharion-i18n`
 
 Полная таблица рёбер — в `AGENTS.md` и `docs/architecture.md`. Проверяется
 `cargo xtask check-arch`.

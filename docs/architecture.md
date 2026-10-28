@@ -15,14 +15,12 @@ gerber, excellon, odbpp, ipc2581, project      parse and normalise
         v
 model                                          integer-nanometre board
         |
-        +--> columnar      columnar layers, copy-on-write slices
         +--> geom          booleans, offsets, tessellation, arcs
         +--> ops           editing commands, panelization, stencils
         +--> dfm           rule engine and reports
         +--> netlist       connectivity extraction and IPC-D-356
         +--> diff          revision comparison
         |
-        +--> cli           headless commands
         +--> render        wgpu batches, tiles, LOD
         +--> ui            egui shell
 ```
@@ -30,9 +28,8 @@ model                                          integer-nanometre board
 ## Crate graph
 
 ```text
-model <- geom <- {gerber, excellon, odbpp, ipc2581} <- ops
-      <- dfm/netlist/diff <- project <- cli
-model <- columnar <- render <- ui <- app
+model <- geom <- ops <- {dfm, netlist, diff} <- project <- ui <- app
+model <- render <- ui
 ```
 
 Read `a <- b` as "b depends on a". The graph is enforced by
@@ -43,20 +40,18 @@ is not in the table below.
 |---|---|
 | `etcharion-model` | — |
 | `etcharion-geom` | model |
-| `etcharion-gerber` | model, geom |
-| `etcharion-excellon` | model, geom |
-| `etcharion-odbpp` | model, geom |
-| `etcharion-ipc2581` | model, geom |
-| `etcharion-columnar` | model |
-| `etcharion-ops` | model, geom, columnar, gerber, excellon, odbpp, ipc2581 |
-| `etcharion-dfm` | model, geom, columnar, ops |
-| `etcharion-netlist` | model, geom, columnar, ops |
-| `etcharion-diff` | model, geom, columnar, ops |
-| `etcharion-project` | model, geom, columnar, gerber, excellon, odbpp, ipc2581, ops, dfm, netlist, diff |
-| `etcharion-render` | model, geom, columnar |
+| `etcharion-gerber` | model |
+| `etcharion-excellon` | model |
+| `etcharion-odbpp` | model |
+| `etcharion-ipc2581` | model |
+| `etcharion-ops` | model, geom |
+| `etcharion-dfm` | model |
+| `etcharion-netlist` | model |
+| `etcharion-diff` | model |
+| `etcharion-project` | model, geom, gerber, excellon, ops, dfm, netlist |
+| `etcharion-render` | model |
 | `etcharion-i18n` | — |
-| `etcharion-ui` | model, geom, columnar, ops, dfm, netlist, diff, project, render, i18n |
-| `etcharion-cli` | model, geom, columnar, ops, dfm, netlist, diff, project |
+| `etcharion-ui` | model, ops, dfm, netlist, project, render, i18n |
 | `etcharion-app` | every product crate |
 
 ## The allowed set is a ceiling

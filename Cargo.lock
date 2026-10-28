@@ -1133,7 +1133,6 @@ checksum = "0b5343afd4a8365a643ac588dab4cf234a190c7f6c88c9f6dd6ffe00837661b7"
 name = "etcharion-app"
 version = "0.0.1"
 dependencies = [
- "etcharion-cli",
  "etcharion-dfm",
  "etcharion-diff",
  "etcharion-excellon",
@@ -1152,37 +1151,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "etcharion-cli"
-version = "0.0.1"
-dependencies = [
- "etcharion-columnar",
- "etcharion-dfm",
- "etcharion-diff",
- "etcharion-geom",
- "etcharion-model",
- "etcharion-netlist",
- "etcharion-ops",
- "etcharion-project",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "etcharion-columnar"
-version = "0.0.1"
-dependencies = [
- "etcharion-model",
-]
-
-[[package]]
 name = "etcharion-dfm"
 version = "0.0.1"
 dependencies = [
- "etcharion-columnar",
- "etcharion-geom",
  "etcharion-model",
- "etcharion-ops",
  "rstar",
  "serde",
  "serde_json",
@@ -1193,10 +1165,7 @@ dependencies = [
 name = "etcharion-diff"
 version = "0.0.1"
 dependencies = [
- "etcharion-columnar",
- "etcharion-geom",
  "etcharion-model",
- "etcharion-ops",
  "serde",
 ]
 
@@ -1204,7 +1173,6 @@ dependencies = [
 name = "etcharion-excellon"
 version = "0.0.1"
 dependencies = [
- "etcharion-geom",
  "etcharion-model",
  "thiserror 2.0.21",
 ]
@@ -1223,7 +1191,6 @@ dependencies = [
 name = "etcharion-gerber"
 version = "0.0.1"
 dependencies = [
- "etcharion-geom",
  "etcharion-model",
  "thiserror 2.0.21",
 ]
@@ -1242,7 +1209,6 @@ dependencies = [
 name = "etcharion-ipc2581"
 version = "0.0.1"
 dependencies = [
- "etcharion-geom",
  "etcharion-model",
  "quick-xml 0.42.0",
  "thiserror 2.0.21",
@@ -1261,10 +1227,7 @@ dependencies = [
 name = "etcharion-netlist"
 version = "0.0.1"
 dependencies = [
- "etcharion-columnar",
- "etcharion-geom",
  "etcharion-model",
- "etcharion-ops",
  "rstar",
  "serde",
 ]
@@ -1273,7 +1236,6 @@ dependencies = [
 name = "etcharion-odbpp"
 version = "0.0.1"
 dependencies = [
- "etcharion-geom",
  "etcharion-model",
  "thiserror 2.0.21",
  "zip",
@@ -1283,13 +1245,8 @@ dependencies = [
 name = "etcharion-ops"
 version = "0.0.1"
 dependencies = [
- "etcharion-columnar",
- "etcharion-excellon",
  "etcharion-geom",
- "etcharion-gerber",
- "etcharion-ipc2581",
  "etcharion-model",
- "etcharion-odbpp",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -1300,16 +1257,12 @@ name = "etcharion-project"
 version = "0.0.1"
 dependencies = [
  "earcutr",
- "etcharion-columnar",
  "etcharion-dfm",
- "etcharion-diff",
  "etcharion-excellon",
  "etcharion-geom",
  "etcharion-gerber",
- "etcharion-ipc2581",
  "etcharion-model",
  "etcharion-netlist",
- "etcharion-odbpp",
  "etcharion-ops",
  "serde",
  "serde_json",
@@ -1323,8 +1276,6 @@ version = "0.0.1"
 dependencies = [
  "bytemuck",
  "earcutr",
- "etcharion-columnar",
- "etcharion-geom",
  "etcharion-model",
  "pollster",
  "rstar",
@@ -1339,10 +1290,7 @@ version = "0.0.1"
 dependencies = [
  "crossbeam-channel",
  "eframe",
- "etcharion-columnar",
  "etcharion-dfm",
- "etcharion-diff",
- "etcharion-geom",
  "etcharion-i18n",
  "etcharion-model",
  "etcharion-netlist",

@@ -4,7 +4,7 @@
 
 ## Разрешённые зависимости
 
-`etcharion-model`, `etcharion-geom`, `etcharion-columnar`, `etcharion-gerber`, `etcharion-excellon`, `etcharion-odbpp`, `etcharion-ipc2581`
+`etcharion-model`, `etcharion-geom`
 
 Полная таблица рёбер — в `AGENTS.md` и `docs/architecture.md`. Проверяется
 `cargo xtask check-arch`.

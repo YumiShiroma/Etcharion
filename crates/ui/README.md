@@ -8,8 +8,7 @@
 
 ## Разрешённые зависимости
 
-Внутренние: `model`, `geom`, `columnar`, `ops`, `dfm`, `netlist`, `diff`,
-`project`, `render`, `i18n`. Внешние: `eframe` (он же приносит `egui` и
+Внутренние: `model`, `ops`, `dfm`, `netlist`, `project`, `render`, `i18n`. Внешние: `eframe` (он же приносит `egui` и
 `egui-wgpu`), `wgpu` через ре-экспорт `egui_wgpu::wgpu`.
 
 `wgpu` и `winit` напрямую подключать нельзя — это территория `render`.

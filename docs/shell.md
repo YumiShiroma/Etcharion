@@ -77,7 +77,7 @@ changing the pitch.
 ## What is still open
 
 - DFM and netlist extraction run on worker threads. The worker receives a
-  cloned board; that snapshot cost remains until columnar storage exists.
+  cloned board; that snapshot cost remains until snapshots are cheap.
 - The 3D view is an envelope solid; components, outline cut-outs and real
   material colours are not drawn.
 - Layer geometry edits are not persisted in the project archive; components are.

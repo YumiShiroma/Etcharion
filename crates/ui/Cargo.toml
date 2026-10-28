@@ -10,12 +10,9 @@ publish.workspace = true
 
 [dependencies]
 etcharion-model = { workspace = true }
-etcharion-geom = { workspace = true }
-etcharion-columnar = { workspace = true }
 etcharion-ops = { workspace = true }
 etcharion-dfm = { workspace = true }
 etcharion-netlist = { workspace = true }
-etcharion-diff = { workspace = true }
 etcharion-project = { workspace = true }
 etcharion-render = { workspace = true }
 etcharion-i18n = { workspace = true }

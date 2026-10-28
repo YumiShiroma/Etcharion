@@ -8,7 +8,7 @@
 
 ## Разрешённые зависимости
 
-`etcharion-model`, `etcharion-geom`, `etcharion-columnar`. Внешние: `wgpu`,
+`etcharion-model`. Внешние: `wgpu`,
 `winit`, `pollster`, `earcutr`, `bytemuck`, `thiserror`. `egui` здесь
 появляться не должен — интерфейс рисуется в `ui` и передаёт рендеру данные.
 

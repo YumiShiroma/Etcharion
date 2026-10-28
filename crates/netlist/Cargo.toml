@@ -10,9 +10,6 @@ publish.workspace = true
 
 [dependencies]
 etcharion-model = { workspace = true }
-etcharion-geom = { workspace = true }
-etcharion-columnar = { workspace = true }
-etcharion-ops = { workspace = true }
 rstar = "0.13.0"
 serde = { workspace = true, features = ["derive"] }
 

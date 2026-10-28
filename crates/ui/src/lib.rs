@@ -2467,7 +2467,7 @@ impl Shell {
             .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
             .collect::<String>();
         let path = std::path::PathBuf::from(format!("{stem}.etcharion"));
-        match etcharion_project::write(&path, &self.title, &self.sources) {
+        match etcharion_project::write_board(&path, &self.title, &self.sources, &self.board) {
             Ok(()) => {
                 self.saved = Some(format!(
                     "{}: {}",

@@ -747,6 +747,18 @@ OpenAir-Max, release build.
 | Grid / X-Y | drawn relative to the origin |
 | Tests | 185 |
 
+## 0.0.54 — Dependency graph cleanup
+
+| Metric | Before | After |
+|---|---:|---:|
+| Crates | 18 | 16 |
+| Internal edges | 76 | 39 |
+| Unused internal dependencies | 28 | 0 |
+| Tests | 185 | 185 |
+
+`columnar` and `cli` were headers with no code and ten declared dependants.
+Both are retired (ADR 0005); `cargo machete` now runs in CI.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -799,3 +811,4 @@ OpenAir-Max, release build.
 | 0.0.51 | 185 | 18 | 76 | 420 |
 | 0.0.52 | 185 | 18 | 76 | 420 |
 | 0.0.53 | 185 | 18 | 76 | 426 |
+| 0.0.54 | 185 | 16 | 39 | 426 |

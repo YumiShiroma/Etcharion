@@ -61,7 +61,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.51 | **done** — pad-over-trace picking, object snap follows the picked object, refit on resize |
 | 0.0.52 | **done** — slider zoom anchored at the cursor, hard panel widths |
 | 0.0.53 | **done** — pinch zoom anchored at the pointer, settable board origin |
-| 0.0.54 | next — layer-edit persistence and the library manager |
+| 0.0.54 | **done** — 16 crates and 39 edges; empty `columnar`/`cli` retired, unused edges removed |
+| 0.0.55 | next — extract the canvas camera controller with tests |
 
 ## Stages
 
@@ -83,6 +84,8 @@ declared by the maintainer, not by the roadmap.
 
 ## Decisions
 
+- **Columnar and cli retired (0.0.53).** Both crates were headers with no code;
+  ADR 0005 records the removal and ADR 0003 remains as the design.
 - **Tiles deferred (0.0.2).** Tiling was in the stage scope as a way to skip
   draws. Measurement showed the frame is not draw-bound at the boards we have,
   and the vertex-shader level of detail removes the sub-pixel cost that tiling

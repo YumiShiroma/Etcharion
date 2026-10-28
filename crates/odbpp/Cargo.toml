@@ -10,7 +10,6 @@ publish.workspace = true
 
 [dependencies]
 etcharion-model = { workspace = true }
-etcharion-geom = { workspace = true }
 zip = "9.1.3"
 thiserror = "2.0.21"
 

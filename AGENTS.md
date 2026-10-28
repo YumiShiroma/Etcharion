@@ -25,8 +25,11 @@ cargo xtask i18n-check
 Разрешения только в одну сторону:
 
 ```text
-model <- geom <- {gerber, excellon, odbpp, ipc2581} <- ops <- dfm/netlist/diff <- project <- cli
-model <- columnar <- render <- ui <- app
+model <- geom <- ops
+model <- {gerber, excellon, odbpp, ipc2581}
+model <- {dfm, netlist, diff}
+{model, geom, gerber, excellon, ops, dfm, netlist} <- project <- ui <- app
+model <- render <- ui
 ```
 
 `model` не зависит ни от чего, кроме `std`, `serde`, `serde_json` и `thiserror`. `ui` не
@@ -45,16 +48,14 @@ model <- columnar <- render <- ui <- app
 | `etcharion-excellon` | model, geom |
 | `etcharion-odbpp` | model, geom |
 | `etcharion-ipc2581` | model, geom |
-| `etcharion-columnar` | model |
-| `etcharion-ops` | model, geom, columnar, gerber, excellon, odbpp, ipc2581 |
-| `etcharion-dfm` | model, geom, columnar, ops |
-| `etcharion-netlist` | model, geom, columnar, ops |
-| `etcharion-diff` | model, geom, columnar, ops |
-| `etcharion-project` | model, geom, columnar, gerber, excellon, odbpp, ipc2581, ops, dfm, netlist, diff |
-| `etcharion-render` | model, geom, columnar |
+| `etcharion-ops` | model, geom |
+| `etcharion-dfm` | model |
+| `etcharion-netlist` | model |
+| `etcharion-diff` | model |
+| `etcharion-project` | model, geom, gerber, excellon, ops, dfm, netlist |
+| `etcharion-render` | model |
 | `etcharion-i18n` | — |
-| `etcharion-ui` | model, geom, columnar, ops, dfm, netlist, diff, project, render, i18n |
-| `etcharion-cli` | model, geom, columnar, ops, dfm, netlist, diff, project |
+| `etcharion-ui` | model, ops, dfm, netlist, project, render, i18n |
 | `etcharion-app` | все продуктовые крейты |
 | `xtask` | — (инструмент разработчика, не продуктовый крейт) |
 
@@ -122,7 +123,7 @@ mmap) — отдельный маленький крейт с явным раз�
 **Trunk-based.** `master` всегда зелёный, короткие ветки, линейная история без
 merge-коммитов. Никакой долгоживущей `dev`.
 
-- Ветки: `feat/0.0.2-columnar`, `fix/gerber-macro-rotation`, `perf/render-lod`.
+- Ветки: `feat/0.0.2-lod`, `fix/gerber-macro-rotation`, `perf/render-lod`.
 - Коммиты: Conventional Commits. Scope — имя крейта: `feat(gerber):`,
   `perf(render):`, `docs(roadmap):`. В теле — почему, не что.
 - Теги: аннотированные `v0.0.1`. Версия в `Cargo.toml` через

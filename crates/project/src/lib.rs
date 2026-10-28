@@ -89,10 +89,6 @@ pub enum ProjectError {
 ///
 /// Returns [`ProjectError`] when the file cannot be created, the archive cannot
 /// be written, or a member name repeats.
-pub fn write(path: &Path, title: &str, sources: &[SourceFile]) -> Result<(), ProjectError> {
-    write_project(path, title, sources, None)
-}
-
 /// Writes an archive including placed components and their pins.
 ///
 /// # Errors
@@ -521,7 +517,8 @@ M02*
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("roundtrip.etcharion");
 
-        write(&path, "roundtrip", &sample()).unwrap();
+        let sources = sample();
+        write_board(&path, "roundtrip", &sources, &parse_sources(&sources)).unwrap();
         let project = read(&path).unwrap();
 
         assert_eq!(project.title, "roundtrip");

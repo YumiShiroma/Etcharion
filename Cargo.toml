@@ -19,7 +19,6 @@ etcharion-gerber = { path = "crates/gerber" }
 etcharion-excellon = { path = "crates/excellon" }
 etcharion-odbpp = { path = "crates/odbpp" }
 etcharion-ipc2581 = { path = "crates/ipc2581" }
-etcharion-columnar = { path = "crates/columnar" }
 etcharion-ops = { path = "crates/ops" }
 etcharion-dfm = { path = "crates/dfm" }
 etcharion-netlist = { path = "crates/netlist" }
@@ -27,7 +26,6 @@ etcharion-diff = { path = "crates/diff" }
 etcharion-project = { path = "crates/project" }
 etcharion-render = { path = "crates/render" }
 etcharion-ui = { path = "crates/ui" }
-etcharion-cli = { path = "crates/cli" }
 etcharion-i18n = { path = "crates/i18n" }
 
 # External crates that are used today. Everything else is added with
