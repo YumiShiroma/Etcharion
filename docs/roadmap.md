@@ -62,7 +62,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.52 | **done** — slider zoom anchored at the cursor, hard panel widths |
 | 0.0.53 | **done** — pinch zoom anchored at the pointer, settable board origin |
 | 0.0.54 | **done** — 16 crates and 39 edges; empty `columnar`/`cli` retired, unused edges removed |
-| 0.0.55 | next — extract the canvas camera controller with tests |
+| 0.0.55 | **done** — camera controller extracted; pan, slider zoom and fit are unit-tested |
+| 0.0.56 | next — split the UI shell into panel modules |
 
 ## Stages
 

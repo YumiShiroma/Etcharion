@@ -759,6 +759,15 @@ OpenAir-Max, release build.
 `columnar` and `cli` were headers with no code and ten declared dependants.
 Both are retired (ADR 0005); `cargo machete` now runs in CI.
 
+## 0.0.55 — Camera controller
+
+| Metric | Result |
+|---|---:|
+| Extracted | `CameraController`, `fit_camera` in `ui/src/camera.rs` |
+| Tests | pan with DPI, slider zoom anchor, fit centring |
+| Tests total | 188 |
+| UI file | 5 509 lines (was 5 497; the controller lives in its own file) |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -812,3 +821,4 @@ Both are retired (ADR 0005); `cargo machete` now runs in CI.
 | 0.0.52 | 185 | 18 | 76 | 420 |
 | 0.0.53 | 185 | 18 | 76 | 426 |
 | 0.0.54 | 185 | 16 | 39 | 426 |
+| 0.0.55 | 188 | 16 | 39 | 426 |

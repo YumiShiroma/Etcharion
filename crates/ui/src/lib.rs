@@ -16,12 +16,14 @@ use eframe::egui;
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
 use etcharion_i18n::Localizer;
 use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point, StackupLayer};
+mod camera;
 mod layout;
 mod recipe;
 mod workspace;
 
 pub use layout::{Density, Layout, Mode, ToolbarWidth};
 
+use camera::{CameraController, fit_camera};
 use recipe::{RecipeBook, StencilRecipe};
 use workspace::WorkspaceBook;
 
@@ -622,7 +624,7 @@ pub fn run(board: Board, options: ViewOptions) -> Result<(), String> {
 struct Shell {
     localizer: Localizer,
     layers: Vec<LayerRow>,
-    camera: Camera,
+    camera: CameraController,
     fps: f32,
     last_frame: Option<Instant>,
     adapter: String,
@@ -791,7 +793,7 @@ impl Shell {
         Ok(Self {
             localizer,
             layers,
-            camera,
+            camera: CameraController::new(camera),
             fps: 0.0,
             last_frame: None,
             adapter,
@@ -1196,27 +1198,18 @@ impl Shell {
     fn fit(&mut self) {
         let target = self.fit_target;
         if target.width() <= 1.0 || target.height() <= 1.0 {
-            self.camera = Camera::fit(self.bounds, self.viewport);
+            self.camera.set(Camera::fit(self.bounds, self.viewport));
             self.fit_scale = self.camera.scale;
             return;
         }
-        let ppp = self.ppp;
-        let viewport = [target.width() * ppp, target.height() * ppp];
-        let mut camera = Camera::fit(self.bounds, viewport);
-        // The camera centres on the window, but the free area is off centre by
-        // the difference between the two stacks.
-        let screen = self.fit_screen;
-        let dx = (target.center().x - screen.center().x) * ppp;
-        let dy = (target.center().y - screen.center().y) * ppp;
-        camera.centre[0] += dx / camera.scale;
-        camera.centre[1] -= dy / camera.scale;
-        self.camera = camera;
+        self.camera
+            .set(fit_camera(self.bounds, target, self.fit_screen, self.ppp));
         self.fit_scale = self.camera.scale;
     }
 
     /// Fits the board into the whole window, under the chrome.
     fn fit_window(&mut self) {
-        self.camera = Camera::fit(self.bounds, self.viewport);
+        self.camera.set(Camera::fit(self.bounds, self.viewport));
     }
 
     /// Draws D-code labels for flashes in the viewport.
@@ -3498,19 +3491,10 @@ impl Shell {
                 )
                 .changed()
             {
-                let old_scale = self.camera.scale;
                 let new_scale = 10.0_f32.powf(log);
-                // Slider zoom uses the last cursor position as its anchor, so
-                // both wheel and slider keep the point under the pointer fixed.
                 if let Some(world) = self.cursor_mm {
-                    let viewport = self.viewport;
-                    let screen = [
-                        viewport[0] * 0.5 + (world[0] - self.camera.centre[0]) * old_scale,
-                        viewport[1] * 0.5 - (world[1] - self.camera.centre[1]) * old_scale,
-                    ];
-                    self.camera.scale = new_scale;
-                    self.camera.centre[0] = world[0] - (screen[0] - viewport[0] * 0.5) / new_scale;
-                    self.camera.centre[1] = world[1] + (screen[1] - viewport[1] * 0.5) / new_scale;
+                    self.camera
+                        .zoom_to_scale_about(world, self.viewport, new_scale);
                 } else {
                     self.camera.scale = new_scale;
                 }
@@ -5081,8 +5065,7 @@ impl eframe::App for Shell {
                 let zooming = scroll != 0.0 || (zoom_delta - 1.0).abs() > 0.0001;
                 if response.dragged() && !zooming {
                     let delta = ui.ctx().input(|input| input.pointer.delta());
-                    self.camera
-                        .pan([delta.x * pixels_per_point, delta.y * pixels_per_point]);
+                    self.camera.pan_points([delta.x, delta.y], pixels_per_point);
                 }
 
                 if let Some(pointer) = response.hover_pos() {
@@ -5112,7 +5095,7 @@ impl eframe::App for Shell {
                 ui.painter().add(egui_wgpu::Callback::new_paint_callback(
                     rect,
                     BoardPaint {
-                        camera: self.camera,
+                        camera: *self.camera,
                         size_points: [rect.width(), rect.height()],
                         visible: self.visible_flags(),
                     },
