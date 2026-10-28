@@ -670,6 +670,15 @@ OpenAir-Max Gerber directory, release build.
 Pour-to-pour added no findings on this board; the synthetic tests cover it and
 same-net pours are skipped.
 
+## 0.0.47 — Pin net editor
+
+| Metric | Result |
+|---|---:|
+| Pin list | selectable, one row per pin |
+| Edit | net text field and Clear |
+| Geometry | unchanged; no rebuild on a net edit |
+| Tests | 181 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -715,3 +724,4 @@ same-net pours are skipped.
 | 0.0.44 | 176 | 18 | 76 | 414 |
 | 0.0.45 | 176 | 18 | 76 | 414 |
 | 0.0.46 | 181 | 18 | 76 | 414 |
+| 0.0.47 | 181 | 18 | 76 | 420 |

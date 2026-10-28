@@ -10,6 +10,9 @@ the interface — a deliberate choice, and the reason `F` has to decide what
 Six workspaces, each with its own toolbar: `CAM`, `Panelize`, `Analysis`,
 `Aperture`, `Component`, `Stencil`. 2D and 3D are a toggle, not a mode.
 
+In Component mode a placed component's pins are selectable and the selected pin's
+net can be edited or cleared from the inspector.
+
 3D draws the board envelope as an orbitable solid: drag to rotate, scroll to
 zoom. The preview uses the bounding envelope so a dense Edge_Cuts ring does not
 collapse into slivers; the OBJ/STL export uses the hulled outline.

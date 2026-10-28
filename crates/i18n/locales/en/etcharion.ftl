@@ -234,6 +234,9 @@ help-pan = Pan tool
 
 panel-3d-hint = Drag to orbit · scroll to zoom
 
+panel-pin-net = Pin net
+action-clear = Clear
+
 panel-layers = Layers
 
 about-title = About Etcharion

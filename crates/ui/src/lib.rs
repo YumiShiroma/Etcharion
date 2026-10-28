@@ -653,6 +653,7 @@ struct Shell {
     panel_summary: Option<etcharion_ops::PanelSummary>,
     library_selection: Option<String>,
     component_selection: Option<usize>,
+    selected_pin: Option<usize>,
     stencil_expansion_mm: f32,
     stencil_thickness_mm: f32,
     stencil: Option<etcharion_ops::StencilSummary>,
@@ -818,6 +819,7 @@ impl Shell {
             panel_summary: None,
             library_selection: None,
             component_selection: None,
+            selected_pin: None,
             stencil_expansion_mm: 0.05,
             stencil_thickness_mm: 0.12,
             stencil: None,
@@ -3670,30 +3672,50 @@ impl Shell {
                     .size(9.0)
                     .color(self.theme.text_tertiary()),
             );
+            let mut clicked_pin = None;
             egui::ScrollArea::vertical()
                 .id_salt("component-pins")
                 .max_height(240.0)
                 .show(ui, |ui| {
-                    egui::Grid::new("component-pin-grid")
-                        .num_columns(2)
-                        .striped(true)
-                        .spacing([8.0, 2.0])
-                        .show(ui, |ui| {
-                            for pin in &component.pins {
-                                ui.label(egui::RichText::new(&pin.number).size(9.5).monospace());
-                                ui.label(
-                                    egui::RichText::new(pin.net.as_deref().unwrap_or("—"))
-                                        .size(9.5)
-                                        .color(if pin.net.is_some() {
-                                            self.theme.text_secondary()
-                                        } else {
-                                            self.theme.text_tertiary()
-                                        }),
-                                );
-                                ui.end_row();
-                            }
-                        });
+                    for (pin_index, pin) in component.pins.iter().enumerate() {
+                        let selected = self.selected_pin == Some(pin_index);
+                        let text =
+                            format!("{}    {}", pin.number, pin.net.as_deref().unwrap_or("—"));
+                        if ui.selectable_label(selected, text).clicked() {
+                            clicked_pin = Some(pin_index);
+                        }
+                    }
                 });
+            if let Some(pin_index) = clicked_pin {
+                self.selected_pin = Some(pin_index);
+            }
+
+            if let Some(pin_index) = self.selected_pin
+                && let Some(component) = self.board.components.get_mut(index)
+                && let Some(pin) = component.pins.get_mut(pin_index)
+            {
+                ui.separator();
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("panel-pin-net").to_uppercase())
+                        .size(9.0)
+                        .color(self.theme.text_tertiary()),
+                );
+                let mut net = pin.net.clone().unwrap_or_default();
+                if ui
+                    .add(egui::TextEdit::singleline(&mut net).desired_width(ui.available_width()))
+                    .changed()
+                {
+                    let trimmed = net.trim();
+                    pin.net = if trimmed.is_empty() {
+                        None
+                    } else {
+                        Some(trimmed.to_owned())
+                    };
+                }
+                if ui.button(self.localizer.tr("action-clear")).clicked() {
+                    pin.net = None;
+                }
+            }
             return;
         }
 
@@ -4494,6 +4516,7 @@ impl Shell {
                         let label = format!("{}  {}", component.reference, component.value);
                         if ui.selectable_label(selected, label).clicked() {
                             self.component_selection = Some(index);
+                            self.selected_pin = None;
                             self.library_selection = None;
                         }
                     }

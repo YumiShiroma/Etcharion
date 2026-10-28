@@ -234,6 +234,9 @@ help-pan = Инструмент панорамы
 
 panel-3d-hint = Тяните для вращения · колесо для масштаба
 
+panel-pin-net = Цепь вывода
+action-clear = Очистить
+
 panel-layers = Слои
 
 about-title = О программе
