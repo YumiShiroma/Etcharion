@@ -1168,6 +1168,7 @@ dependencies = [
  "etcharion-geom",
  "etcharion-model",
  "etcharion-ops",
+ "rstar",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

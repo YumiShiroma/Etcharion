@@ -33,6 +33,8 @@ action-delete = Delete
 status-history = History
 
 action-pour = Pour layer
+action-dfm = DFM check
+
 panel-layers = Layers
 
 about-title = About Etcharion

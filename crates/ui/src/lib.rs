@@ -207,6 +207,8 @@ struct Shell {
     labels_drawn: u64,
     theme: Theme,
     show_tables: bool,
+    dfm: Option<etcharion_dfm::Report>,
+    show_dfm: bool,
     tables_tab: usize,
     saved: Option<String>,
     title: String,
@@ -314,6 +316,8 @@ impl Shell {
             labels_drawn: 0,
             theme: Theme::Dark,
             show_tables: false,
+            dfm: None,
+            show_dfm: false,
             tables_tab: 0,
             saved: None,
             title: options.title.clone(),
@@ -544,6 +548,58 @@ impl Shell {
         }
     }
 
+    /// Runs the default DFM profile and opens the findings list.
+    fn run_dfm(&mut self) {
+        let profile = match etcharion_dfm::Profile::built_in("jlcpcb") {
+            Ok(profile) => profile,
+            Err(_) => return,
+        };
+        self.dfm = Some(etcharion_dfm::run(&self.board, &profile));
+        self.show_dfm = true;
+    }
+
+    fn dfm_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_dfm;
+        egui::Window::new(self.localizer.tr("action-dfm"))
+            .open(&mut open)
+            .default_size([620.0, 420.0])
+            .show(ctx, |ui| {
+                let Some(report) = self.dfm.as_ref() else {
+                    return;
+                };
+                ui.label(format!(
+                    "{}: {} findings",
+                    report.profile,
+                    report.findings.len()
+                ));
+                ui.separator();
+                let mut jump: Option<[i64; 2]> = None;
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    egui::Grid::new("dfm").striped(true).show(ui, |ui| {
+                        for finding in &report.findings {
+                            if ui.button(format!("{:?}", finding.severity)).clicked() {
+                                jump = Some(finding.position_nm);
+                            }
+                            ui.label(&finding.rule);
+                            ui.label(&finding.layer);
+                            ui.label(format!(
+                                "{:.4} / {:.4} mm",
+                                finding.measured_nm as f64 / 1e6,
+                                finding.limit_nm as f64 / 1e6
+                            ));
+                            ui.label(&finding.message);
+                            ui.end_row();
+                        }
+                    });
+                });
+                if let Some(position) = jump {
+                    self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
+                    self.camera.scale = self.camera.scale.max(40.0);
+                }
+            });
+        self.show_dfm = open;
+    }
+
     fn save_project(&mut self) {
         let stem = self
             .title
@@ -770,6 +826,11 @@ impl eframe::App for Shell {
                     }
                     ui.checkbox(&mut self.show_labels, self.localizer.tr("action-labels"));
                 });
+                ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
+                    if ui.button(self.localizer.tr("action-dfm")).clicked() {
+                        self.run_dfm();
+                    }
+                });
                 ui.menu_button(self.localizer.tr("menu-help"), |ui| {
                     if ui.button(self.localizer.tr("action-about")).clicked() {
                         self.show_about = true;
@@ -928,6 +989,10 @@ impl eframe::App for Shell {
                     self.refresh_overlay();
                 }
             });
+
+        if self.show_dfm {
+            self.dfm_window(ui.ctx());
+        }
 
         if self.show_tables {
             self.tables_window(ui.ctx());

@@ -33,6 +33,8 @@ action-delete = Удалить
 status-history = История
 
 action-pour = Залить слой
+action-dfm = Проверка DFM
+
 panel-layers = Слои
 
 about-title = О программе

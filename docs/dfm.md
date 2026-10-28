@@ -30,11 +30,18 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `copper.trace_width` | stroke width of every copper trace and arc | error |
 | `drill.diameter` | every drill and slot diameter | error |
 | `copper.to_edge` | bounding-box inset from the outline | error |
+| `copper.spacing` | distance between neighbouring copper objects | error |
 | `drill.microvia` | a hole in the laser range on a multilayer board | info |
 
 `copper.to_edge` uses bounding boxes, which is conservative: a rotated object
-whose box touches the edge is reported even if its copper does not. Ring-to-ring
-clearance arrives with the clearance rule, which needs pairs.
+whose box touches the edge is reported even if its copper does not.
+
+`copper.spacing` does the opposite: an R-tree narrows the search by boxes, then
+the exact distance runs between outlines. A flash is expanded through its
+aperture outline first, because comparing two centres would overstate the gap by
+the pad size — the opposite of what the rule is for. Regions are skipped: a pour
+spans the layer, so its box overlaps everything and every pair would pay for a
+ring-to-ring distance. Pour clearances are already baked into the pour geometry.
 
 `drill.microvia` exists because a 0.1 mm hole on an HDI board is a laser via, not
 a broken mechanical drill. The reference validates microvias against the surface

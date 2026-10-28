@@ -2,6 +2,7 @@
   "id": "jlcpcb",
   "name": "JLCPCB standard rigid PCB",
   "trace_width_nm": 100000,
+  "spacing_nm": 100000,
   "copper_to_edge_nm": 200000,
   "drill_min_nm_multilayer": 150000,
   "drill_min_nm": 300000,

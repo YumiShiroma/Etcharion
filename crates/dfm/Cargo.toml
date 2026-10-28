@@ -16,6 +16,7 @@ etcharion-ops = { workspace = true }
 serde_json.workspace = true
 thiserror = "2.0.21"
 serde.workspace = true
+rstar = "0.13.0"
 
 [lints]
 workspace = true

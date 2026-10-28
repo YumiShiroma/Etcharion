@@ -176,6 +176,13 @@ and reported because the model has no field for them yet.
 | sample-HFv3 | 0 | — | < 10 ms |
 | Jetson AGX Thor | 3,258 | all `drill.microvia` (info) | ~1 s |
 
+With the spacing rule added, same profile, release build:
+
+| Fixture | Findings | Breakdown | Wall time |
+|---|---:|---|---:|
+| Flagman Universal | 715 | all `copper.spacing` | 14 ms |
+| sample-HFv3 | 2,050 | all `copper.spacing` | 134 ms |
+
 The Jetson result is the interesting one: before the microvia rule the same
 board produced 3,258 **errors** for its 0.1 mm laser vias judged against a
 mechanical-drill minimum. Classifying them as information turned a wall of red

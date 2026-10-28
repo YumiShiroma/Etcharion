@@ -43,6 +43,9 @@ pub struct Profile {
     pub trace_width_nm: i64,
     /// Minimum copper distance to the board edge.
     pub copper_to_edge_nm: i64,
+    /// Minimum copper-to-copper spacing.
+    #[serde(default)]
+    pub spacing_nm: i64,
     /// Smallest drill on a one- or two-layer board.
     pub drill_min_nm: i64,
     /// Smallest drill on a multilayer board, where the process is finer.
@@ -182,6 +185,7 @@ pub fn run(board: &Board, profile: &Profile) -> Report {
     check_trace_width(board, profile, &mut findings);
     check_drills(board, profile, &mut findings);
     check_copper_to_edge(board, profile, &mut findings);
+    check_spacing(board, profile, &mut findings);
 
     findings.sort_by(|left, right| {
         (
@@ -406,6 +410,274 @@ pub fn point(x_mm: f64, y_mm: f64) -> Point {
     )
 }
 
+/// One copper object's box, for the pair search.
+struct Candidate {
+    envelope: rstar::AABB<[f64; 2]>,
+    object: u32,
+}
+
+impl rstar::RTreeObject for Candidate {
+    type Envelope = rstar::AABB<[f64; 2]>;
+
+    fn envelope(&self) -> Self::Envelope {
+        self.envelope
+    }
+}
+
+/// Reports copper closer than the profile spacing allows.
+///
+/// Regions are skipped: a pour spans the layer, so its box overlaps everything
+/// and every pair would pay for a ring-to-ring distance. Spacing between pads
+/// and traces is where the rule earns its keep; pour clearances are already
+/// baked into the pour geometry.
+fn check_spacing(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    use rstar::RTree;
+
+    let limit_nm = profile.spacing_nm;
+    if limit_nm <= 0 {
+        return;
+    }
+    let limit = limit_nm as f64 / 1_000_000.0;
+
+    for layer in &board.layers {
+        if layer.kind != LayerKind::Copper {
+            continue;
+        }
+
+        let mut candidates = Vec::new();
+        for (index, object) in layer.objects.iter().enumerate() {
+            if !matches!(
+                object.kind,
+                ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Flash
+            ) {
+                continue;
+            }
+            let Some(bounds) = layer.object_bounds_geometry(object) else {
+                continue;
+            };
+            candidates.push(Candidate {
+                envelope: rstar::AABB::from_corners(
+                    [
+                        bounds.min().x.get() as f64 / 1e6,
+                        bounds.min().y.get() as f64 / 1e6,
+                    ],
+                    [
+                        bounds.max().x.get() as f64 / 1e6,
+                        bounds.max().y.get() as f64 / 1e6,
+                    ],
+                ),
+                object: index as u32,
+            });
+        }
+        if candidates.len() < 2 {
+            continue;
+        }
+        let tree = RTree::bulk_load(candidates);
+
+        for (index, object) in layer.objects.iter().enumerate() {
+            if !matches!(
+                object.kind,
+                ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Flash
+            ) {
+                continue;
+            }
+            let Some(bounds) = layer.object_bounds_geometry(object) else {
+                continue;
+            };
+            let query = rstar::AABB::from_corners(
+                [
+                    bounds.min().x.get() as f64 / 1e6 - limit,
+                    bounds.min().y.get() as f64 / 1e6 - limit,
+                ],
+                [
+                    bounds.max().x.get() as f64 / 1e6 + limit,
+                    bounds.max().y.get() as f64 / 1e6 + limit,
+                ],
+            );
+
+            for other in tree.locate_in_envelope_intersecting(query) {
+                if other.object as usize <= index {
+                    continue;
+                }
+                let Some(neighbour) = layer.objects.get(other.object as usize) else {
+                    continue;
+                };
+                let Some(neighbour_bounds) = layer.object_bounds_geometry(neighbour) else {
+                    continue;
+                };
+                let box_gap = box_distance(bounds, neighbour_bounds);
+                if box_gap >= limit_nm {
+                    continue;
+                }
+                let Some(gap) = ring_distance(layer, object, neighbour) else {
+                    continue;
+                };
+                if gap >= limit_nm {
+                    continue;
+                }
+                let position = layer
+                    .object_points(object)
+                    .first()
+                    .copied()
+                    .unwrap_or(etcharion_model::Point::ORIGIN);
+                findings.push(Finding {
+                    rule: "copper.spacing".to_owned(),
+                    severity: Severity::Error,
+                    layer: layer.name.clone(),
+                    measured_nm: gap,
+                    limit_nm,
+                    position_nm: [position.x.get(), position.y.get()],
+                    message: "copper is closer to a neighbour than the profile allows".to_owned(),
+                });
+            }
+        }
+    }
+}
+
+fn box_distance(left: etcharion_model::BBox, right: etcharion_model::BBox) -> i64 {
+    let dx = (right.min().x.get() - left.max().x.get())
+        .max(left.min().x.get() - right.max().x.get())
+        .max(0);
+    let dy = (right.min().y.get() - left.max().y.get())
+        .max(left.min().y.get() - right.max().y.get())
+        .max(0);
+    dx.max(dy)
+}
+
+/// The outline of an object, with a flash expanded into its aperture.
+///
+/// A flash is stored as its centre, so using the raw points would compare two
+/// centres and overstate the gap by the pad size — the exact opposite of what a
+/// spacing rule is for.
+fn object_ring(
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+) -> Vec<etcharion_model::Point> {
+    if object.kind != ObjectKind::Flash {
+        return layer.object_points(object).to_vec();
+    }
+    let Some(centre) = layer.object_points(object).first().copied() else {
+        return Vec::new();
+    };
+    let Some(aperture) = layer.apertures.get(&object.aperture) else {
+        return Vec::new();
+    };
+    let Some(rings) = aperture.shape.outline() else {
+        return Vec::new();
+    };
+    rings
+        .into_iter()
+        .next()
+        .map(|ring| {
+            ring.into_iter()
+                .map(|offset| etcharion_model::Point::new(centre.x + offset.x, centre.y + offset.y))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Smallest distance between two objects' outlines.
+fn ring_distance(
+    layer: &etcharion_model::Layer,
+    left: &etcharion_model::GraphicObject,
+    right: &etcharion_model::GraphicObject,
+) -> Option<i64> {
+    let left_points = object_ring(layer, left);
+    let right_points = object_ring(layer, right);
+    if left_points.is_empty() || right_points.is_empty() {
+        return None;
+    }
+
+    let mut best = i64::MAX;
+    let left_segments = segments(&left_points);
+    let right_segments = segments(&right_points);
+
+    for (a, b) in &left_segments {
+        for (c, d) in &right_segments {
+            let distance = segment_distance(*a, *b, *c, *d);
+            if distance < best {
+                best = distance;
+            }
+        }
+    }
+
+    if best == i64::MAX {
+        return None;
+    }
+    // A stroke has a body: two centrelines half a width apart are touching.
+    let reach = left.width.get() / 2 + right.width.get() / 2;
+    Some((best - reach).max(0))
+}
+
+fn segments(
+    points: &[etcharion_model::Point],
+) -> Vec<(etcharion_model::Point, etcharion_model::Point)> {
+    if points.len() == 1 {
+        return vec![(points[0], points[0])];
+    }
+    points.windows(2).map(|pair| (pair[0], pair[1])).collect()
+}
+
+fn segment_distance(
+    a: etcharion_model::Point,
+    b: etcharion_model::Point,
+    c: etcharion_model::Point,
+    d: etcharion_model::Point,
+) -> i64 {
+    let mut best = i64::MAX;
+    for (start, end, point) in [(a, b, c), (a, b, d), (c, d, a), (c, d, b)] {
+        let distance = point_segment_distance(point, start, end);
+        if distance < best {
+            best = distance;
+        }
+    }
+    if segments_intersect(a, b, c, d) {
+        return 0;
+    }
+    best
+}
+
+fn point_segment_distance(
+    point: etcharion_model::Point,
+    start: etcharion_model::Point,
+    end: etcharion_model::Point,
+) -> i64 {
+    let px = point.x.get() as f64;
+    let py = point.y.get() as f64;
+    let ax = start.x.get() as f64;
+    let ay = start.y.get() as f64;
+    let bx = end.x.get() as f64;
+    let by = end.y.get() as f64;
+
+    let dx = bx - ax;
+    let dy = by - ay;
+    let length_squared = dx * dx + dy * dy;
+    if length_squared <= f64::EPSILON {
+        return (px - ax).hypot(py - ay) as i64;
+    }
+    let t = (((px - ax) * dx + (py - ay) * dy) / length_squared).clamp(0.0, 1.0);
+    let cx = ax + t * dx;
+    let cy = ay + t * dy;
+    (px - cx).hypot(py - cy) as i64
+}
+
+fn segments_intersect(
+    a: etcharion_model::Point,
+    b: etcharion_model::Point,
+    c: etcharion_model::Point,
+    d: etcharion_model::Point,
+) -> bool {
+    let orient =
+        |p: etcharion_model::Point, q: etcharion_model::Point, r: etcharion_model::Point| -> i128 {
+            let value = (i128::from(q.x.get()) - i128::from(p.x.get()))
+                * (i128::from(r.y.get()) - i128::from(p.y.get()))
+                - (i128::from(q.y.get()) - i128::from(p.y.get()))
+                    * (i128::from(r.x.get()) - i128::from(p.x.get()));
+            value.signum()
+        };
+    orient(a, b, c) * orient(a, b, d) < 0 && orient(c, d, a) * orient(c, d, b) < 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -530,6 +802,65 @@ mod tests {
                 .any(|finding| finding.rule == "copper.to_edge"),
             "{:?}",
             report.findings
+        );
+    }
+
+    #[test]
+    fn two_close_traces_are_reported() {
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, 0.0), point(5.0, 0.0)],
+            &[],
+        );
+        // Centrelines 0.25 mm apart, strokes 0.2 mm: 0.05 mm of copper gap.
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, 0.25), point(5.0, 0.25)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+
+        let report = run(&board, &profile());
+        let finding = report
+            .findings
+            .iter()
+            .find(|finding| finding.rule == "copper.spacing")
+            .expect("spacing finding");
+        assert_eq!(finding.measured_nm, 50_000);
+    }
+
+    #[test]
+    fn well_spaced_traces_are_not_reported() {
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, 0.0), point(5.0, 0.0)],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, 2.0), point(5.0, 2.0)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+
+        let report = run(&board, &profile());
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "copper.spacing")
         );
     }
 
