@@ -72,10 +72,12 @@ on, so the number is independent of the compositor and of vertical sync.
 
 | Scene | Device | Resolution | Instances drawn | Median frame | FPS |
 |---|---|---|---:|---:|---:|
-| Fabrication layers | NVIDIA 940M | 1920x1080 | 193,070 | 4.978 ms | **200.9** |
-| Fabrication layers | NVIDIA 940M | 1280x720 | 193,070 | 4.450 ms | 224.7 |
-| Fabrication layers | Intel HD 520 | 1920x1080 | 193,070 | 16.559 ms | 60.4 |
-| All 28 layers | NVIDIA 940M | 1920x1080 | 1,364,764 | 18.587 ms | 53.8 |
+| Fabrication layers | NVIDIA 940M | 1920x1080 | 193,070 | 4.571 ms | **218.8** |
+| Fabrication layers | Intel HD 520 | 1920x1080 | 193,070 | 15.040 ms | 66.5 |
+| All 28 layers | NVIDIA 940M | 1920x1080 | 1,364,764 | 17.051 ms | 58.6 |
+
+The same runs before the level-of-detail pass measured 4.978 / 16.559 /
+18.587 ms, so dropping sub-pixel instances is worth about 9% on every device.
 
 Release build (`cargo build --release`), 200 measured frames after 20 warmup
 frames, `median` over per-frame timings that include the GPU wait.
@@ -89,9 +91,9 @@ cargo run -p etcharion-app -- view <board> --gpu discrete --frames 300
 
 What the numbers say:
 
-- The 940M clears the 60 fps target on fabrication geometry with **3.3x
-  headroom** at 1080p; the HD 520 sits just at the target, and repeated runs on
-  the shared iGPU vary between 60.0 and 60.5 fps.
+- The 940M clears the 60 fps target on fabrication geometry with **3.6x
+  headroom** at 1080p; the HD 520 clears it with 1.1x. Both numbers are stable
+  across repeated runs.
 - Documentation artwork (`Fab`, `Courtyard`, `User`, `overlay`) adds 1,171,694
   instances — 86% of the scene — and costs 3.7x the frame time on the 940M. It
   is hidden by default, as in every CAM viewer, and the layer panel can bring

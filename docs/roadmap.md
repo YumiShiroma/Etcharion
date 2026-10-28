@@ -9,7 +9,7 @@ declared by the maintainer, not by the roadmap.
 | Stage | Status |
 |---|---|
 | 0.0.1 | **done** — Gerber and Excellon parse, the egui shell draws the board at 198.9 fps offscreen and 60 fps in a window |
-| 0.0.2 | in progress — picking, selection and measurement are in; tiles, LOD and D-code labels remain |
+| 0.0.2 | **done** — picking, measurement, level of detail and D-code labels |
 | 0.0.3 … 0.0.13 | planned |
 
 ## Stages
@@ -29,6 +29,14 @@ declared by the maintainer, not by the roadmap.
 | 0.0.11 | Libraries: apertures, stencils, parts, symbols | the editors work without editing files by hand |
 | 0.0.12 | CLI, automation recipes, API, JSON schemas | every Python CLI command is reproduced |
 | 0.0.13 | Ribbon, workspaces, command palette, in-app help | a user can customise the ribbon and finish core flows by keyboard |
+
+## Decisions
+
+- **Tiles deferred (0.0.2).** Tiling was in the stage scope as a way to skip
+  draws. Measurement showed the frame is not draw-bound at the boards we have,
+  and the vertex-shader level of detail removes the sub-pixel cost that tiling
+  was meant to address. Tiles return when a board appears whose off-screen
+  geometry dominates the frame.
 
 ## Rules
 

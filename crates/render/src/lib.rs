@@ -24,7 +24,7 @@ pub use adapter::{
     select_index,
 };
 pub use bench::{BenchOptions, BenchReport, run_bench};
-pub use board_gpu::{BoardGpu, CLEAR, Camera, default_visibility};
+pub use board_gpu::{BoardGpu, CLEAR, Camera, MIN_PIXEL_SIZE, default_visibility};
 pub use error::RenderError;
 pub use pick::{Hit, PickIndex};
 pub use probe::{ProbeOptions, ProbeReport, run_probe};

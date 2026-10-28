@@ -93,6 +93,57 @@ impl PickIndex {
         self.layers
     }
 
+    /// Returns the objects intersecting a world rectangle.
+    ///
+    /// `kind` filters before the limit is applied, so asking for flashes does
+    /// not come back with a full page of region candidates. The result is
+    /// unsorted; callers that draw labels care about count, not order.
+    #[must_use]
+    pub fn query(
+        &self,
+        board: &Board,
+        min: Point,
+        max: Point,
+        visible: &[bool],
+        kind: Option<ObjectKind>,
+        limit: usize,
+    ) -> Vec<Hit> {
+        let envelope = AABB::from_corners(
+            [
+                min.x.get() as f64 / 1_000_000.0,
+                min.y.get() as f64 / 1_000_000.0,
+            ],
+            [
+                max.x.get() as f64 / 1_000_000.0,
+                max.y.get() as f64 / 1_000_000.0,
+            ],
+        );
+
+        let mut hits = Vec::new();
+        for entry in self.tree.locate_in_envelope_intersecting(envelope) {
+            if hits.len() >= limit {
+                break;
+            }
+            if !visible.get(entry.layer as usize).copied().unwrap_or(true) {
+                continue;
+            }
+            let Some(layer) = board.layers.get(entry.layer as usize) else {
+                continue;
+            };
+            let Some(object) = layer.objects.get(entry.object as usize) else {
+                continue;
+            };
+            if kind.is_some_and(|wanted| object.kind != wanted) {
+                continue;
+            }
+            hits.push(Hit {
+                layer: entry.layer as usize,
+                object: entry.object as usize,
+            });
+        }
+        hits
+    }
+
     /// Finds the topmost object under `point`.
     ///
     /// `tolerance` widens the search so a thin trace is still pickable when the

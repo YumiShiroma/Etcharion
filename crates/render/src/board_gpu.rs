@@ -67,9 +67,9 @@ impl Camera {
 struct CameraUniform {
     centre: [f32; 2],
     scale: f32,
-    _pad: f32,
+    min_px: f32,
     viewport: [f32; 2],
-    _pad2: [f32; 2],
+    _pad: [f32; 2],
 }
 
 /// The board, ready to draw into any render pass.
@@ -321,9 +321,9 @@ impl BoardGpu {
         let uniform = CameraUniform {
             centre: camera.centre,
             scale: camera.scale,
-            _pad: 0.0,
+            min_px: MIN_PIXEL_SIZE,
             viewport,
-            _pad2: [0.0; 2],
+            _pad: [0.0; 2],
         };
         queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&uniform));
     }
@@ -523,6 +523,13 @@ impl BoardGpu {
         (lit, total)
     }
 }
+
+/// Objects smaller than this many pixels are dropped in the vertex shader.
+///
+/// A feature below a pixel is a dotted mess and costs a rasterised triangle
+/// each, so it is cheaper and clearer to skip it. The threshold is deliberately
+/// under one pixel: a trace that is one pixel wide must still be visible.
+pub const MIN_PIXEL_SIZE: f32 = 0.9;
 
 /// The clear colour, shared by every pass so the offscreen check and the window
 /// agree on what "background" means.

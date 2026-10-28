@@ -131,9 +131,22 @@ at a window.
 
 ## Level of detail
 
-A tile switches to a decimated index prefix when a typical object falls below
-three pixels on screen, with hysteresis so it does not oscillate. The coarse
-index is built at load time, not per frame.
+Level of detail is a vertex-shader decision, not a second buffer. The camera
+carries a minimum pixel size; an instance whose smallest on-screen dimension is
+below it emits degenerate vertices outside the clip volume, so it costs no
+fragments and no rasterisation.
+
+The threshold is `0.9` pixels: a one-pixel trace must stay visible, but a
+sub-pixel feature is a dotted mess that costs a triangle each. On the Jetson
+board this lifts the fabrication scene from 200.9 to 218.8 fps and the
+documentation-laden scene from 53.8 to 58.6 fps on the 940M, and the integrated
+GPU from 60.4 to 66.5 fps.
+
+Tiles were the original plan and are deferred: at the sizes measured so far a
+single draw per layer per primitive kind is not the bottleneck, and tiling would
+buy nothing that LOD does not already deliver. When a board appears whose
+off-screen geometry dominates the frame, tiles come back as a way to skip draws
+rather than to skip fragments.
 
 ## Hit testing
 

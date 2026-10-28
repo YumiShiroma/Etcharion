@@ -1,9 +1,9 @@
 struct Camera {
     centre: vec2<f32>,
     scale: f32,
-    _pad: f32,
+    min_px: f32,
     viewport: vec2<f32>,
-    _pad2: vec2<f32>,
+    _pad: vec2<f32>,
 };
 
 @group(0) @binding(0) var<uniform> camera: Camera;
@@ -36,6 +36,18 @@ fn vs_main(@builtin(vertex_index) index: u32, instance: Instance) -> VertexOut {
         vec2(0.0, -1.0), vec2(1.0, 1.0), vec2(0.0, 1.0),
     );
     let corner = corners[index];
+
+    // Level of detail: a stroke narrower than the threshold is dropped instead
+    // of rasterised into a dotted line.
+    if (instance.half_width * 2.0 * camera.scale < camera.min_px) {
+        var culled: VertexOut;
+        culled.position = vec4(2.0, 2.0, 2.0, 1.0);
+        culled.local = vec2(0.0, 0.0);
+        culled.length = 0.0;
+        culled.half = 0.0;
+        culled.colour = vec4(0.0, 0.0, 0.0, 0.0);
+        return culled;
+    }
 
     // A hairline still needs a quad wide enough to hold the antialiased edge.
     let margin = 2.0 / camera.scale;

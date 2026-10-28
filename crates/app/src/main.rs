@@ -82,6 +82,8 @@ fn usage() {
     println!("  --lang <code>         interface language (en, ru)");
     println!("  --frames <n>          close after n frames and print a summary");
     println!("  --no-vsync            disable vertical sync, for measurement");
+    println!("  --labels              show D-code labels at startup");
+    println!("  --zoom <factor>       start zoomed relative to fit");
     println!();
     println!("bench options:");
     println!("  --gpu <preference>    discrete | integrated | software | index:N");
@@ -390,6 +392,8 @@ fn view(args: &[String]) -> i32 {
     let mut language = std::env::var("ETCHARION_LANG").unwrap_or_else(|_| "en".to_owned());
     let mut exit_after = None;
     let mut vsync = true;
+    let mut zoom = 1.0f32;
+    let mut labels = false;
     let mut path: Option<PathBuf> = None;
     let mut index = 0;
 
@@ -429,6 +433,18 @@ fn view(args: &[String]) -> i32 {
                 vsync = false;
                 index += 1;
             }
+            "--labels" => {
+                labels = true;
+                index += 1;
+            }
+            "--zoom" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--zoom expects a factor");
+                    return 2;
+                };
+                zoom = value;
+                index += 2;
+            }
             other if other.starts_with("--") => {
                 eprintln!("unknown option `{other}`");
                 return 2;
@@ -463,6 +479,8 @@ fn view(args: &[String]) -> i32 {
             language,
             vsync,
             exit_after,
+            zoom,
+            labels,
         },
     ) {
         Ok(()) => 0,

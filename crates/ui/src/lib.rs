@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
 use etcharion_i18n::Localizer;
-use etcharion_model::{Board, LayerKind, Nm, Point};
+use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point};
 use etcharion_render::{
     BoardGpu, Camera, GpuPreference, Hit, PickIndex, Scene, default_visibility, layer_colour,
 };
@@ -34,6 +34,10 @@ pub struct ViewOptions {
     /// Close the window after this many frames and print a summary, for
     /// measurement runs.
     pub exit_after: Option<u32>,
+    /// Multiplier applied to the fit scale, so a run can start zoomed in.
+    pub zoom: f32,
+    /// Show D-code labels at startup.
+    pub labels: bool,
 }
 
 impl Default for ViewOptions {
@@ -44,6 +48,8 @@ impl Default for ViewOptions {
             language: "en".to_owned(),
             vsync: true,
             exit_after: None,
+            zoom: 1.0,
+            labels: false,
         }
     }
 }
@@ -88,6 +94,8 @@ pub fn run(board: Board, options: ViewOptions) -> Result<(), String> {
     }
 
     let exit_after = options.exit_after;
+    let start_zoom = options.zoom;
+    let start_labels = options.labels;
 
     let native = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -103,8 +111,8 @@ pub fn run(board: Board, options: ViewOptions) -> Result<(), String> {
         "etcharion",
         native,
         Box::new(move |cc| {
-            let app =
-                Shell::new(cc, board, localizer, exit_after).map_err(|error| error.to_string())?;
+            let app = Shell::new(cc, board, localizer, exit_after, start_zoom, start_labels)
+                .map_err(|error| error.to_string())?;
             Ok(Box::new(app))
         }),
     )
@@ -129,6 +137,8 @@ struct Shell {
     selection: Option<Hit>,
     measure: Vec<[f32; 2]>,
     measure_mode: bool,
+    show_labels: bool,
+    labels_drawn: u64,
     show_about: bool,
     frames: u64,
     frame_times: Vec<Duration>,
@@ -142,6 +152,8 @@ impl Shell {
         board: Board,
         localizer: Localizer,
         options_exit_after: Option<u32>,
+        start_zoom: f32,
+        start_labels: bool,
     ) -> Result<Self, String> {
         let render_state = cc
             .wgpu_render_state
@@ -172,7 +184,10 @@ impl Shell {
         );
 
         let bounds = gpu.bounds();
-        let camera = Camera::fit(bounds, [1600.0, 900.0]);
+        let mut camera = Camera::fit(bounds, [1600.0, 900.0]);
+        if start_zoom > 0.0 {
+            camera.scale *= start_zoom;
+        }
 
         let index_started = Instant::now();
         let index = PickIndex::build(&board);
@@ -213,6 +228,8 @@ impl Shell {
             selection: None,
             measure: Vec::new(),
             measure_mode: false,
+            show_labels: start_labels,
+            labels_drawn: 0,
             show_about: false,
             frames: 0,
             frame_times: Vec::new(),
@@ -224,6 +241,76 @@ impl Shell {
     fn fit(&mut self) {
         let viewport = self.viewport;
         self.camera = Camera::fit(self.bounds, viewport);
+    }
+
+    /// Draws D-code labels for flashes in the viewport.
+    ///
+    /// Labels appear only when a millimetre is at least 25 points wide, which
+    /// is the zoom where a pad actually has room for its D-code on screen. The
+    /// index does the culling, so the cost scales with what is visible, not
+    /// with the board.
+    fn draw_labels(&mut self, ui: &egui::Ui, rect: egui::Rect, pixels_per_point: f32) {
+        let points_per_mm = self.camera.scale / pixels_per_point;
+        if points_per_mm < 25.0 {
+            return;
+        }
+
+        let half = [
+            rect.width() * pixels_per_point * 0.5 / self.camera.scale,
+            rect.height() * pixels_per_point * 0.5 / self.camera.scale,
+        ];
+        let min = Point::new(
+            Nm::new(((self.camera.centre[0] - half[0]) * 1_000_000.0) as i64),
+            Nm::new(((self.camera.centre[1] - half[1]) * 1_000_000.0) as i64),
+        );
+        let max = Point::new(
+            Nm::new(((self.camera.centre[0] + half[0]) * 1_000_000.0) as i64),
+            Nm::new(((self.camera.centre[1] + half[1]) * 1_000_000.0) as i64),
+        );
+
+        let visible = self.visible_flags();
+        let hits = self.index.query(
+            &self.board,
+            min,
+            max,
+            &visible,
+            Some(ObjectKind::Flash),
+            2000,
+        );
+
+        self.labels_drawn += hits.len() as u64;
+        let painter = ui.painter();
+        let painter = painter.clone();
+        for hit in hits {
+            let Some(layer) = self.board.layers.get(hit.layer) else {
+                continue;
+            };
+            let Some(object) = layer.objects.get(hit.object) else {
+                continue;
+            };
+            let Some(centre) = layer.object_points(object).first() else {
+                continue;
+            };
+            let world = [
+                centre.x.get() as f32 / 1_000_000.0,
+                centre.y.get() as f32 / 1_000_000.0,
+            ];
+            let screen = egui::pos2(
+                rect.min.x + (world[0] - self.camera.centre[0]) * points_per_mm,
+                rect.min.y + (self.camera.centre[1] - world[1]) * points_per_mm,
+            );
+            if !rect.contains(screen) {
+                continue;
+            }
+            let [r, g, b, _] = layer_colour(layer.kind, layer.side);
+            painter.text(
+                screen + egui::vec2(4.0, -2.0),
+                egui::Align2::LEFT_BOTTOM,
+                format!("D{}", object.aperture),
+                egui::FontId::monospace(9.0),
+                egui::Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8),
+            );
+        }
     }
 
     fn refresh_overlay(&mut self) {
@@ -313,6 +400,7 @@ impl eframe::App for Shell {
                     if ui.button(self.localizer.tr("action-fit")).clicked() {
                         self.fit();
                     }
+                    ui.checkbox(&mut self.show_labels, self.localizer.tr("action-labels"));
                 });
                 ui.menu_button(self.localizer.tr("menu-help"), |ui| {
                     if ui.button(self.localizer.tr("action-about")).clicked() {
@@ -415,6 +503,9 @@ impl eframe::App for Shell {
                     },
                 ));
 
+                if ui.input(|input| input.key_pressed(egui::Key::L)) {
+                    self.show_labels = !self.show_labels;
+                }
                 if ui.input(|input| input.key_pressed(egui::Key::M)) {
                     self.measure_mode = !self.measure_mode;
                     self.measure.clear();
@@ -424,6 +515,10 @@ impl eframe::App for Shell {
                     self.selection = None;
                     self.measure.clear();
                     self.refresh_overlay();
+                }
+
+                if self.show_labels {
+                    self.draw_labels(ui, rect, pixels_per_point);
                 }
 
                 if response.clicked()
@@ -492,7 +587,7 @@ impl eframe::App for Shell {
             1.0 / median.as_secs_f64()
         };
         println!(
-            "adapter: {}\nobjects: {}\ndrawn instances: {}\nframes: {}\nmedian frame: {:.3} ms ({:.1} fps)\nlit pixels: {}/{}",
+            "adapter: {}\nobjects: {}\ndrawn instances: {}\nframes: {}\nmedian frame: {:.3} ms ({:.1} fps)\nlit pixels: {}/{}\nD-code labels: {}",
             self.adapter,
             self.object_count,
             self.drawn_instances,
@@ -501,6 +596,7 @@ impl eframe::App for Shell {
             fps,
             self.lit_pixels.0,
             self.lit_pixels.1,
+            self.labels_drawn,
         );
     }
 }

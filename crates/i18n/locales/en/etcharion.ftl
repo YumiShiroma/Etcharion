@@ -16,6 +16,7 @@ action-quit = Quit
 action-fit = Fit to board
 action-about = About
 
+action-labels = D-code labels
 panel-layers = Layers
 
 about-title = About Etcharion

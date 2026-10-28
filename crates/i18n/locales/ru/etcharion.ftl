@@ -16,6 +16,7 @@ action-quit = Выход
 action-fit = Вписать плату
 action-about = О программе
 
+action-labels = Подписи D-кодов
 panel-layers = Слои
 
 about-title = О программе
