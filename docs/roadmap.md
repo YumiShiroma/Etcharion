@@ -67,7 +67,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.57 | **done** — command dispatch 192 lines; implementations grouped in `cli/` |
 | 0.0.58 | **done for DFM** — rules split into six modules; IPC-2581 parser next |
 | 0.0.59 | **done** — theme styles applied only on change |
-| 0.0.60 | next — split the IPC-2581 parser state machine |
+| 0.0.60 | **done** — IPC-2581 state machine split into start/empty/end handlers |
+| 0.0.61 | next — remove remaining per-frame allocations and the board clone |
 
 ## Stages
 

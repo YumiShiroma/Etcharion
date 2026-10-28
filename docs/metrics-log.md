@@ -819,6 +819,17 @@ smoke test. 188 tests.
 | Guard | `applied_theme: Option<Theme>` |
 | Tests | 188 |
 
+## 0.0.60 — IPC-2581 parser split
+
+| File | Lines |
+|---|---:|
+| `ipc2581/src/lib.rs` | 622 (was 958) |
+| `ipc2581/src/parser.rs` | 464 |
+| `parser.rs` handlers | `start` 114, `empty` 132, `end` 127 |
+
+The 339-line `parse` is now a short event loop over a `State`; the three XML
+event handlers are separate. Six IPC tests pass.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -877,3 +888,4 @@ smoke test. 188 tests.
 | 0.0.57 | 188 | 16 | 39 | 426 |
 | 0.0.58 | 188 | 16 | 39 | 426 |
 | 0.0.59 | 188 | 16 | 39 | 426 |
+| 0.0.60 | 188 | 16 | 39 | 426 |
