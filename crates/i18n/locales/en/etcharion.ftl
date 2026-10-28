@@ -32,6 +32,7 @@ action-mirror-y = Mirror Y
 action-delete = Delete
 status-history = History
 
+action-pour = Pour layer
 panel-layers = Layers
 
 about-title = About Etcharion

@@ -637,6 +637,17 @@ impl Layer {
         self.attribute_sets.get(object.attributes as usize - 1)
     }
 
+    /// Truncates the object list to `len`, dropping anything appended after it.
+    ///
+    /// Points stay in the arena, so an undone append can be redone without
+    /// copying geometry back.
+    pub fn truncate_objects(&mut self, len: usize) {
+        if len < self.objects.len() {
+            self.objects.truncate(len);
+            self.object_extents.truncate(len);
+        }
+    }
+
     /// Replaces an object's geometry in place.
     ///
     /// The new points are appended to the layer arena and the object's ranges

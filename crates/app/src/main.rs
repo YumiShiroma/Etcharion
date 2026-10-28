@@ -39,6 +39,7 @@ fn main() {
         Some("edit") => edit(&args[1..]),
         Some("export") => export(&args[1..]),
         Some("boolean") => boolean(&args[1..]),
+        Some("pour") => pour(&args[1..]),
         Some("--help" | "-h") => {
             usage();
             0
@@ -78,6 +79,7 @@ fn usage() {
     println!("  edit <path> [options]            hit an object, edit it, save a project");
     println!("  export <path> -o <dir>           write every layer as Gerber or Excellon");
     println!("  boolean <path> [options]         union a layer's rings and report the result");
+    println!("  pour <path> --layer N -o <file>  pour a layer into regions and write it");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
     println!();
@@ -297,6 +299,100 @@ fn boolean(args: &[String]) -> i32 {
             bounds.height().get() as f64 / 1e6
         );
     }
+    0
+}
+
+fn pour(args: &[String]) -> i32 {
+    let mut path: Option<PathBuf> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut layer_index: Option<usize> = None;
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "--layer" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--layer expects an index");
+                    return 2;
+                };
+                layer_index = Some(value);
+                index += 2;
+            }
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a value");
+                    return 2;
+                };
+                output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+
+    let Some(path) = path else {
+        eprintln!("pour needs a file or directory");
+        return 2;
+    };
+
+    let mut loaded = match load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let layer_index = layer_index.unwrap_or_else(|| {
+        loaded
+            .board
+            .layers
+            .iter()
+            .position(|layer| layer.kind == etcharion_model::LayerKind::Copper)
+            .unwrap_or(0)
+    });
+
+    let mut history = etcharion_ops::History::new(10);
+    let started = std::time::Instant::now();
+    let summary = match etcharion_ops::pour_layer(&mut loaded.board, &mut history, layer_index) {
+        Ok(summary) => summary,
+        Err(error) => {
+            eprintln!("pour: {error}");
+            return 1;
+        }
+    };
+    let elapsed = started.elapsed();
+
+    println!(
+        "layer {layer_index}: {} rings -> {} regions, {} holes in {:.0} ms",
+        summary.sources,
+        summary.compounds,
+        summary.holes,
+        elapsed.as_secs_f64() * 1_000.0
+    );
+
+    if let Some(output) = output {
+        let layer = &loaded.board.layers[layer_index];
+        let text = etcharion_gerber::gerber_text(
+            layer,
+            &format!("Etcharion,{}", env!("CARGO_PKG_VERSION")),
+        );
+        match std::fs::write(&output, text) {
+            Ok(()) => println!("wrote {}", output.display()),
+            Err(error) => {
+                eprintln!("pour: cannot write {}: {error}", output.display());
+                return 1;
+            }
+        }
+    }
+
     0
 }
 

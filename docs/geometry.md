@@ -70,6 +70,17 @@ and it is why a new aperture type never touches this code.
 Measured on the Jetson copper layer, release build: 6,082 rings in, 4,804
 compounds out with 812 holes, 4,399 mm² of copper, 237 ms.
 
+### Pours
+
+`ops::pour_layer` unions every region and flash on a layer and replaces the layer
+with one region per compound, holes included. It is one undo step: the old
+objects are kept on the commit and the layer is emptied, so ten pours in a row
+leave ten regions, not ten layers of dead records.
+
+The shell exposes it as **Edit > Pour layer**, on the selection's layer or the
+first visible copper layer. `etcharion pour <board> --layer N -o out.gbr` runs
+the same path headlessly.
+
 Not converted yet: traces and arcs. Turning a stroked polyline into an outline
 needs an offset, which is a separate operation. `ops::object_rings` returns
 regions and flashes only, and says so.

@@ -32,6 +32,7 @@ action-mirror-y = Отразить по Y
 action-delete = Удалить
 status-history = История
 
+action-pour = Залить слой
 panel-layers = Слои
 
 about-title = О программе

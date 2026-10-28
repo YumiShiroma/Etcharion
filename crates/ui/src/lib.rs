@@ -528,6 +528,22 @@ impl Shell {
         }
     }
 
+    /// Pours the selected layer, or the first visible copper layer.
+    fn pour(&mut self) {
+        let target = self.selection.map(|hit| hit.layer).or_else(|| {
+            self.layers
+                .iter()
+                .position(|layer| layer.kind == LayerKind::Copper && layer.visible)
+        });
+        let Some(layer) = target else {
+            return;
+        };
+        if etcharion_ops::pour_layer(&mut self.board, &mut self.history, layer).is_ok() {
+            self.selection = None;
+            self.rebuild();
+        }
+    }
+
     fn save_project(&mut self) {
         let stem = self
             .title
@@ -742,6 +758,10 @@ impl eframe::App for Shell {
                     }
                     if ui.button(self.localizer.tr("action-delete")).clicked() {
                         self.edit_selected(EditAction::Delete, 0.0);
+                    }
+                    ui.separator();
+                    if ui.button(self.localizer.tr("action-pour")).clicked() {
+                        self.pour();
                     }
                 });
                 ui.menu_button(self.localizer.tr("menu-view"), |ui| {

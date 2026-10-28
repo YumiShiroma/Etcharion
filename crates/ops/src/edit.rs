@@ -38,7 +38,7 @@ impl Snapshot {
         })
     }
 
-    fn restore(&self, layer: &mut Layer, index: usize) {
+    pub(crate) fn restore(&self, layer: &mut Layer, index: usize) {
         let holes = self.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
         layer.replace_object(
             index,
@@ -67,13 +67,32 @@ pub struct Change {
     pub after: Snapshot,
 }
 
+/// One object appended after the existing ones.
+#[derive(Clone, Debug)]
+pub struct Added {
+    /// Layer index.
+    pub layer: usize,
+    /// Object record.
+    pub object: GraphicObject,
+    /// Its points.
+    pub points: Vec<Point>,
+    /// Its holes.
+    pub holes: Vec<Vec<Point>>,
+}
+
 /// One undoable step.
 #[derive(Clone, Debug)]
 pub struct Commit {
     /// What the user asked for, shown in the interface.
     pub label: String,
-    /// Object changes.
+    /// Per-object changes.
     pub changes: Vec<Change>,
+    /// Object count per layer before a structural change.
+    pub base_len: Vec<(usize, usize)>,
+    /// Objects removed by a structural change, kept for undo.
+    pub removed: Vec<Added>,
+    /// Objects appended by a structural change.
+    pub added: Vec<Added>,
 }
 
 /// The undo and redo stacks.
@@ -124,6 +143,26 @@ impl History {
                 change.before.restore(layer, change.object);
             }
         }
+        // A structural commit rebuilds the layer from its recorded base.
+        for (layer_index, len) in commit.base_len.iter().rev() {
+            if let Some(layer) = board.layers.get_mut(*layer_index) {
+                layer.truncate_objects(*len);
+            }
+        }
+        for removed in &commit.removed {
+            if let Some(layer) = board.layers.get_mut(removed.layer) {
+                let holes = removed.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+                layer.add_object_with_polarity(
+                    removed.object.kind,
+                    removed.object.aperture,
+                    removed.object.width,
+                    &removed.points,
+                    &holes,
+                    removed.object.clear,
+                );
+            }
+        }
+
         let label = commit.label.clone();
         self.redo.push(commit);
         Some(label)
@@ -137,6 +176,25 @@ impl History {
                 change.after.restore(layer, change.object);
             }
         }
+        for (layer_index, len) in &commit.base_len {
+            if let Some(layer) = board.layers.get_mut(*layer_index) {
+                layer.truncate_objects(*len);
+            }
+        }
+        for added in &commit.added {
+            if let Some(layer) = board.layers.get_mut(added.layer) {
+                let holes = added.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+                layer.add_object_with_polarity(
+                    added.object.kind,
+                    added.object.aperture,
+                    added.object.width,
+                    &added.points,
+                    &holes,
+                    added.object.clear,
+                );
+            }
+        }
+
         let label = commit.label.clone();
         self.undo.push(commit);
         Some(label)
@@ -226,6 +284,9 @@ fn transform(
     history.push(Commit {
         label: label.to_owned(),
         changes,
+        base_len: Vec::new(),
+        removed: Vec::new(),
+        added: Vec::new(),
     });
     Ok(count)
 }
@@ -333,6 +394,9 @@ pub fn delete(
     history.push(Commit {
         label: "delete".to_owned(),
         changes,
+        base_len: Vec::new(),
+        removed: Vec::new(),
+        added: Vec::new(),
     });
     Ok(count)
 }
@@ -382,6 +446,9 @@ pub fn set_width(
     history.push(Commit {
         label: "width".to_owned(),
         changes,
+        base_len: Vec::new(),
+        removed: Vec::new(),
+        added: Vec::new(),
     });
     Ok(count)
 }
