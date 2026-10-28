@@ -50,18 +50,23 @@ uses it; zooming is free to put geometry under the panels.
 | `[` / `]` | collapse the left or right stack |
 | `L` | toggle D-code labels |
 | `M` | measurement mode |
-| `Esc` | close the palette, help or workspace window |
 | `Ctrl+P` / `Ctrl+K` | command palette |
 | `F1` | help and this key table |
 | `Esc` | close the palette, help or workspace window |
 | `R`, `Shift+R`, `X`, `Y`, `Delete`, arrows, `+`/`-` | editing |
 
-## What is still a stub
+## Snapping and the grid
 
-- The status panel follows the pointer and shows millimetres or mils; it also
-  carries the DFM state, zoom and engine figures.
-- Panels cannot be resized by dragging yet; the layout file has the fields, the
-  splitter does not exist. Collapsed sides have no edge stub to reopen them.
-- Theme and mode are not persisted; only named workspaces keep them.
+Snapping is set in the status panel with two independent checkboxes. Grid rounds
+to the step; Object snaps to a vertex within ten points; Object wins over Grid.
+The snapped point carries crosshair guides. The scene grid has a fixed 1 mm
+pitch in world coordinates, so zooming reveals more or fewer lines rather than
+changing the pitch.
+
+## What is still open
+
 - DFM and netlist extraction run on worker threads. The worker receives a
   cloned board; that snapshot cost remains until columnar storage exists.
+- The 3D view is an envelope solid; components, outline cut-outs and real
+  material colours are not drawn.
+- Layer geometry edits are not persisted in the project archive; components are.
