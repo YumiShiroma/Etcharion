@@ -37,6 +37,17 @@ action-dfm = DFM check
 
 action-stackup = Stackup preview
 
+panel-cursor = Cursor
+panel-zoom = Zoom
+panel-selection = Selection
+panel-object = Object
+panel-inspector = Inspector
+panel-nothing = Nothing selected
+panel-layer = Layer
+panel-kind = Kind
+panel-size = Size
+panel-table = Table
+
 panel-layers = Layers
 
 about-title = About Etcharion

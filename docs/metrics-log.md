@@ -275,6 +275,16 @@ Arduino Mega, four-step recipe, debug build.
 | export | 19 files |
 | whole run | **85 ms** |
 
+## 0.0.13 — shell
+
+| Metric | Result |
+|---|---:|
+| Modes | 6 + 2D/3D toggle |
+| Panels as overlay areas | 6 |
+| Layout persisted to | `$XDG_CONFIG_HOME/etcharion/layout.json` |
+| Frame rate, Arduino Mega | 60 fps (display-paced) |
+| Tests | 127 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -290,3 +300,4 @@ Arduino Mega, four-step recipe, debug build.
 | 0.0.10 | 114 | 18 | 75 | 37 |
 | 0.0.11 | 120 | 18 | 75 | 37 |
 | 0.0.12 | 124 | 18 | 76 | 37 |
+| 0.0.13 | 127 | 18 | 75 | 47 |

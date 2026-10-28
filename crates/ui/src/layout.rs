@@ -1,0 +1,247 @@
+//! Interface layout: modes, panel geometry and where it is stored.
+//!
+//! The shell is a full-window canvas with panels floating above it, so every
+//! panel is an overlay area rather than a dock that consumes space. That is a
+//! deliberate design choice: the board stays visible under the chrome, and the
+//! fit command decides what "visible" means.
+//!
+//! The layout is data. It is written to the user's configuration directory and
+//! read back on start, because a user who collapsed a panel expects it to stay
+//! collapsed.
+
+use std::path::PathBuf;
+
+use eframe::egui;
+use serde::{Deserialize, Serialize};
+
+/// Which workspace the application is in.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Mode {
+    /// Layer review, editing, pours and film compensation.
+    #[default]
+    Cam,
+    /// Arraying a board into a panel.
+    Panelize,
+    /// Design-rule and connectivity checks.
+    Analysis,
+    /// The aperture library.
+    Aperture,
+    /// Footprints and placement.
+    Component,
+    /// Paste openings derived from copper pads.
+    Stencil,
+}
+
+impl Mode {
+    /// Every mode, in ribbon order.
+    pub const ALL: [Self; 6] = [
+        Self::Cam,
+        Self::Panelize,
+        Self::Analysis,
+        Self::Aperture,
+        Self::Component,
+        Self::Stencil,
+    ];
+
+    /// Translation key for the mode name.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Cam => "mode-cam",
+            Self::Panelize => "mode-panelize",
+            Self::Analysis => "mode-analysis",
+            Self::Aperture => "mode-aperture",
+            Self::Component => "mode-component",
+            Self::Stencil => "mode-stencil",
+        }
+    }
+}
+
+/// How wide the toolbar draws.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolbarWidth {
+    /// Span the window, groups spread across it.
+    #[default]
+    Full,
+    /// Huddled at the left edge.
+    Left,
+    /// Centred, with empty margins.
+    Centered,
+    /// Minimal height, icons only.
+    Strip,
+}
+
+/// How much space the toolbar gives each tool.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Density {
+    /// Icon and label.
+    #[default]
+    Labels,
+    /// Icon only, with a tooltip.
+    Icons,
+    /// Smaller hit boxes.
+    Compact,
+}
+
+/// Geometry of one side stack.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Side {
+    /// Width in points.
+    pub width: f32,
+    /// Share of the height taken by the top panel.
+    pub split: f32,
+    /// Whether the side is collapsed.
+    pub collapsed: bool,
+}
+
+impl Default for Side {
+    fn default() -> Self {
+        Self {
+            width: 300.0,
+            split: 0.62,
+            collapsed: false,
+        }
+    }
+}
+
+impl Side {
+    /// Width actually occupied, accounting for collapse.
+    #[must_use]
+    pub fn effective_width(self) -> f32 {
+        if self.collapsed { 0.0 } else { self.width }
+    }
+}
+
+/// The whole layout.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Layout {
+    /// Toolbar placement.
+    pub toolbar_width: ToolbarWidth,
+    /// Toolbar density.
+    pub density: Density,
+    /// Height of the top bar.
+    pub topbar_h: f32,
+    /// Height of the toolbar.
+    pub toolbar_h: f32,
+    /// Left stack.
+    pub left: Side,
+    /// Right stack.
+    pub right: Side,
+    /// Height of the bottom status strip.
+    pub status_h: f32,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self {
+            toolbar_width: ToolbarWidth::Full,
+            density: Density::Labels,
+            topbar_h: 34.0,
+            toolbar_h: 38.0,
+            left: Side {
+                width: 300.0,
+                split: 0.72,
+                collapsed: false,
+            },
+            right: Side {
+                width: 330.0,
+                split: 0.58,
+                collapsed: false,
+            },
+            status_h: 24.0,
+        }
+    }
+}
+
+impl Layout {
+    /// Reads the layout, falling back to defaults for a missing or broken file.
+    #[must_use]
+    pub fn load() -> Self {
+        let Some(path) = config_path() else {
+            return Self::default();
+        };
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// Writes the layout, ignoring failures.
+    ///
+    /// A layout that cannot be saved is not worth interrupting the user for; the
+    /// defaults are always usable.
+    pub fn save(&self) {
+        let Some(path) = config_path() else {
+            return;
+        };
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(text) = serde_json::to_string_pretty(self) {
+            let _ = std::fs::write(path, text);
+        }
+    }
+
+    /// The rectangle left for the canvas by the chrome, in points.
+    #[must_use]
+    pub fn visible_rect(&self, screen: egui::Rect) -> egui::Rect {
+        let left = self.left.effective_width();
+        let right = self.right.effective_width();
+        let top = self.topbar_h + self.toolbar_h;
+        let bottom = self.status_h;
+
+        egui::Rect::from_min_max(
+            egui::pos2(screen.min.x + left, screen.min.y + top),
+            egui::pos2(
+                (screen.max.x - right).max(screen.min.x + left + 1.0),
+                (screen.max.y - bottom).max(screen.min.y + top + 1.0),
+            ),
+        )
+    }
+}
+
+fn config_path() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
+    Some(base.join("etcharion").join("layout.json"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_visible_rect_excludes_the_chrome() {
+        let layout = Layout::default();
+        let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
+        let visible = layout.visible_rect(screen);
+        assert_eq!(visible.min.x, 300.0);
+        assert_eq!(visible.min.y, layout.topbar_h + layout.toolbar_h);
+        assert_eq!(visible.max.x, 1600.0 - 330.0);
+        assert_eq!(visible.max.y, 900.0 - layout.status_h);
+    }
+
+    #[test]
+    fn a_collapsed_side_gives_its_space_back() {
+        let mut layout = Layout::default();
+        layout.left.collapsed = true;
+        let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
+        assert_eq!(layout.visible_rect(screen).min.x, 0.0);
+    }
+
+    #[test]
+    fn the_layout_round_trips_through_json() {
+        let layout = Layout {
+            toolbar_width: ToolbarWidth::Centered,
+            density: Density::Icons,
+            ..Layout::default()
+        };
+        let text = serde_json::to_string(&layout).unwrap();
+        let back: Layout = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, layout);
+    }
+}

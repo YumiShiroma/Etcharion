@@ -1334,6 +1334,8 @@ dependencies = [
  "etcharion-ops",
  "etcharion-project",
  "etcharion-render",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -37,6 +37,17 @@ action-dfm = Проверка DFM
 
 action-stackup = Разрез стека
 
+panel-cursor = Курсор
+panel-zoom = Масштаб
+panel-selection = Выбор
+panel-object = Объект
+panel-inspector = Инспектор
+panel-nothing = Ничего не выбрано
+panel-layer = Слой
+panel-kind = Тип
+panel-size = Размер
+panel-table = Таблица
+
 panel-layers = Слои
 
 about-title = О программе
