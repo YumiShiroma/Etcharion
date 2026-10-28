@@ -247,6 +247,8 @@ struct Shell {
     selected_finding: Option<usize>,
     profile: String,
     nets: Option<usize>,
+    panel_spec: etcharion_ops::PanelSpec,
+    panel_summary: Option<etcharion_ops::PanelSummary>,
     ppp: f32,
     show_tables: bool,
     dfm: Option<etcharion_dfm::Report>,
@@ -367,6 +369,8 @@ impl Shell {
             selected_finding: None,
             profile: "jlcpcb".to_owned(),
             nets: None,
+            panel_spec: etcharion_ops::PanelSpec::default(),
+            panel_summary: None,
             ppp: 1.0,
             show_tables: false,
             dfm: None,
@@ -935,6 +939,37 @@ impl Shell {
         });
         ui.separator();
 
+        if matches!(self.mode, Mode::Panelize)
+            && let Some(summary) = self.panel_summary
+        {
+            egui::Grid::new("panel-summary")
+                .num_columns(2)
+                .spacing([8.0, 2.0])
+                .show(ui, |ui| {
+                    ui.label(self.localizer.tr("panel-instances"));
+                    ui.label(format!("{}", summary.instances));
+                    ui.label(self.localizer.tr("panel-fiducial"));
+                    ui.label(format!("{}", summary.fiducials));
+                    ui.label("V-score");
+                    ui.label(format!("{}", summary.seams));
+                    ui.label(self.localizer.tr("panel-size"));
+                    ui.label(format!(
+                        "{:.2} × {:.2} mm",
+                        summary.width_nm as f64 / 1e6,
+                        summary.height_nm as f64 / 1e6
+                    ));
+                });
+            if let Some(report) = &self.dfm {
+                ui.separator();
+                ui.label(format!(
+                    "DFM: {} ({} errors)",
+                    report.findings.len(),
+                    report.count(etcharion_dfm::Severity::Error)
+                ));
+            }
+            return;
+        }
+
         if matches!(self.mode, Mode::Analysis)
             && let Some(finding) = self
                 .dfm
@@ -1094,6 +1129,84 @@ impl Shell {
                 "{}: {:.3} mm",
                 self.localizer.tr("status-measure"),
                 dx.hypot(dy)
+            ));
+        }
+    }
+
+    /// Left panel in Panelize mode: the specification and the build button.
+    fn panelize_panel(&mut self, ui: &mut egui::Ui) {
+        ui.strong(self.localizer.tr("mode-panelize"));
+        ui.separator();
+
+        egui::Grid::new("panel-spec")
+            .num_columns(2)
+            .spacing([8.0, 3.0])
+            .show(ui, |ui| {
+                ui.label(self.localizer.tr("panel-columns"));
+                ui.add(egui::DragValue::new(&mut self.panel_spec.columns).range(1..=64));
+                ui.end_row();
+
+                ui.label(self.localizer.tr("panel-rows"));
+                ui.add(egui::DragValue::new(&mut self.panel_spec.rows).range(1..=64));
+                ui.end_row();
+
+                ui.label(self.localizer.tr("panel-gap"));
+                ui.add(
+                    egui::DragValue::new(&mut self.panel_spec.gap_mm)
+                        .speed(0.1)
+                        .range(0.0..=20.0),
+                );
+                ui.end_row();
+
+                ui.label(self.localizer.tr("panel-rail"));
+                ui.add(
+                    egui::DragValue::new(&mut self.panel_spec.rail_mm)
+                        .speed(0.1)
+                        .range(0.0..=30.0),
+                );
+                ui.end_row();
+
+                ui.label(self.localizer.tr("panel-fiducial"));
+                ui.add(
+                    egui::DragValue::new(&mut self.panel_spec.fiducial_mm)
+                        .speed(0.05)
+                        .range(0.0..=5.0),
+                );
+                ui.end_row();
+            });
+
+        ui.checkbox(
+            &mut self.panel_spec.v_score,
+            self.localizer.tr("panel-vscore"),
+        );
+        ui.separator();
+
+        if ui.button(self.localizer.tr("action-build-panel")).clicked() {
+            match etcharion_ops::panelize(&self.board, &self.panel_spec) {
+                Ok((board, summary)) => {
+                    self.board = board;
+                    self.panel_summary = Some(summary);
+                    self.selection = None;
+                    self.rebuild();
+                    self.run_dfm();
+                }
+                Err(error) => self.saved = Some(format!("panel: {error}")),
+            }
+        }
+
+        if let Some(summary) = self.panel_summary {
+            ui.separator();
+            ui.label(format!(
+                "{} × {} = {} · {:.2} × {:.2} mm",
+                self.panel_spec.columns,
+                self.panel_spec.rows,
+                summary.instances,
+                summary.width_nm as f64 / 1e6,
+                summary.height_nm as f64 / 1e6
+            ));
+            ui.label(format!(
+                "{} fiducials · {} seams",
+                summary.fiducials, summary.seams
             ));
         }
     }
@@ -1555,10 +1668,10 @@ impl eframe::App for Shell {
                 ui.set_height(height);
                 panel_frame.show(ui, |ui| {
                     ui.set_min_height(height - 12.0);
-                    if matches!(self.mode, Mode::Analysis) {
-                        self.analysis_panel(ui);
-                    } else {
-                        self.layer_panel(ui);
+                    match self.mode {
+                        Mode::Analysis => self.analysis_panel(ui),
+                        Mode::Panelize => self.panelize_panel(ui),
+                        _ => self.layer_panel(ui),
                     }
                 });
             });

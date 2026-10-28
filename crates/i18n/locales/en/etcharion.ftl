@@ -60,6 +60,15 @@ panel-rule = Rule
 panel-measured = Measured
 panel-limit = Limit
 
+panel-columns = Columns
+panel-rows = Rows
+panel-gap = Gap
+panel-rail = Rail
+panel-fiducial = Fiducial
+panel-vscore = V-score
+action-build-panel = Build panel
+panel-instances = Instances
+
 panel-layers = Layers
 
 about-title = About Etcharion

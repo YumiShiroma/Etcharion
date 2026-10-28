@@ -60,6 +60,15 @@ panel-rule = Правило
 panel-measured = Замер
 panel-limit = Предел
 
+panel-columns = Колонки
+panel-rows = Ряды
+panel-gap = Зазор
+panel-rail = Рельс
+panel-fiducial = Фидуциал
+panel-vscore = V-скор
+action-build-panel = Собрать панель
+panel-instances = Экземпляры
+
 panel-layers = Слои
 
 about-title = О программе

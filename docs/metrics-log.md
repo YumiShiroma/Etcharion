@@ -303,6 +303,14 @@ Arduino Mega, four-step recipe, debug build.
 | Netlist extraction | on demand, reported as a count |
 | Tests | 127 |
 
+## 0.0.16 — Panelize mode
+
+| Metric | Result |
+|---|---:|
+| Spec fields | columns, rows, gap, rail, fiducial, V-score |
+| Build | 2x2 Arduino panel in one click, then DFM runs automatically |
+| Tests | 127 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

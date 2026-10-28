@@ -22,7 +22,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.12 | in progress — recipes run end to end; JSON schemas, batch mode and a documented API surface remain |
 | 0.0.13 | **done** — shell, six modes, overlay panels and a layout that survives a restart |
 | 0.0.14 | **done for the CAM surface** — grouped layers, tabbed table, edit verbs; property editing remains |
-| 0.0.15 | in progress — Analysis mode with profile selection, findings card and one-click netlist; IPC-D-356 comparison is CLI-only |
+| 0.0.15 | **done** — Analysis mode with profile selection, findings card and one-click netlist; IPC-D-356 stays on the CLI |
+| 0.0.16 | in progress — Panelize mode builds a panel from the spec and runs panel DFM; tabs, mouse bites and re-editing remain |
 
 ## Stages
 
