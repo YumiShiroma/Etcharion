@@ -79,6 +79,39 @@ enum EditAction {
     Widen(i8),
 }
 
+/// A command reachable from the palette.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum PaletteAction {
+    /// Switch the workspace mode.
+    Mode(Mode),
+    /// Fit the free area.
+    Fit,
+    /// Fit the whole window.
+    FitWindow,
+    /// Pour the active copper layer.
+    Pour,
+    /// Run design-rule checks.
+    Dfm,
+    /// Open the stackup editor.
+    Stackup,
+    /// Open the tables window.
+    Tables,
+    /// Save the project archive.
+    Save,
+    /// Toggle D-code labels.
+    Labels,
+    /// Toggle measurement mode.
+    Measure,
+    /// Cycle the palette theme.
+    Theme,
+    /// Open this help window.
+    Help,
+    /// Collapse or reopen the left stack.
+    Left,
+    /// Collapse or reopen the right stack.
+    Right,
+}
+
 /// Interface palette.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Theme {
@@ -266,6 +299,11 @@ struct Shell {
     title: String,
     sources: Vec<etcharion_project::SourceFile>,
     show_about: bool,
+    show_help: bool,
+    palette_open: bool,
+    palette_focus: bool,
+    palette_query: String,
+    palette_selection: usize,
     frames: u64,
     frame_times: Vec<Duration>,
     exit_after: Option<u32>,
@@ -397,6 +435,11 @@ impl Shell {
             history: History::new(100),
             rebuild_ms: 0.0,
             show_about: false,
+            show_help: false,
+            palette_open: false,
+            palette_focus: false,
+            palette_query: String::new(),
+            palette_selection: 0,
             frames: 0,
             frame_times: Vec::new(),
             exit_after: options.exit_after,
@@ -964,6 +1007,259 @@ impl Shell {
         };
         self.dfm = Some(etcharion_dfm::run(&self.board, &profile));
         self.show_dfm = true;
+    }
+
+    /// Every command the palette can run, with its shortcut.
+    fn palette_entries(&self) -> Vec<(String, &'static str, PaletteAction)> {
+        let mut entries = Mode::ALL
+            .iter()
+            .map(|mode| {
+                (
+                    self.localizer.tr(mode.key()),
+                    "",
+                    PaletteAction::Mode(*mode),
+                )
+            })
+            .collect::<Vec<_>>();
+        entries.extend([
+            (self.localizer.tr("action-fit"), "F", PaletteAction::Fit),
+            (
+                self.localizer.tr("action-fit-window"),
+                "Shift+F",
+                PaletteAction::FitWindow,
+            ),
+            (self.localizer.tr("action-pour"), "", PaletteAction::Pour),
+            (self.localizer.tr("action-dfm"), "", PaletteAction::Dfm),
+            (
+                self.localizer.tr("action-stackup"),
+                "",
+                PaletteAction::Stackup,
+            ),
+            (
+                self.localizer.tr("action-tables"),
+                "",
+                PaletteAction::Tables,
+            ),
+            (
+                self.localizer.tr("action-save"),
+                "Ctrl+S",
+                PaletteAction::Save,
+            ),
+            (
+                self.localizer.tr("action-labels"),
+                "L",
+                PaletteAction::Labels,
+            ),
+            (
+                self.localizer.tr("panel-measure"),
+                "M",
+                PaletteAction::Measure,
+            ),
+            (self.localizer.tr("action-theme"), "", PaletteAction::Theme),
+            (self.localizer.tr("action-help"), "F1", PaletteAction::Help),
+            (
+                self.localizer.tr("action-collapse-left"),
+                "[",
+                PaletteAction::Left,
+            ),
+            (
+                self.localizer.tr("action-collapse-right"),
+                "]",
+                PaletteAction::Right,
+            ),
+        ]);
+        entries
+    }
+
+    /// Runs one palette command.
+    fn run_palette_action(&mut self, action: PaletteAction) {
+        match action {
+            PaletteAction::Mode(mode) => self.mode = mode,
+            PaletteAction::Fit => self.fit(),
+            PaletteAction::FitWindow => self.fit_window(),
+            PaletteAction::Pour => self.pour(),
+            PaletteAction::Dfm => self.run_dfm(),
+            PaletteAction::Stackup => self.show_stackup = true,
+            PaletteAction::Tables => self.show_tables = true,
+            PaletteAction::Save => self.save_project(),
+            PaletteAction::Labels => self.show_labels = !self.show_labels,
+            PaletteAction::Measure => self.measure_mode = !self.measure_mode,
+            PaletteAction::Theme => self.theme = self.theme.next(),
+            PaletteAction::Help => self.show_help = true,
+            PaletteAction::Left => self.layout.left.collapsed = !self.layout.left.collapsed,
+            PaletteAction::Right => self.layout.right.collapsed = !self.layout.right.collapsed,
+        }
+    }
+
+    /// The command palette: type, filter, run.
+    fn command_palette(&mut self, ctx: &egui::Context) {
+        if !self.palette_open {
+            return;
+        }
+
+        let query = self.palette_query.trim().to_lowercase();
+        let entries = self
+            .palette_entries()
+            .into_iter()
+            .filter(|(label, hint, _)| {
+                query.is_empty()
+                    || label.to_lowercase().contains(&query)
+                    || hint.to_lowercase().contains(&query)
+            })
+            .collect::<Vec<_>>();
+
+        if ctx.input(|input| input.key_pressed(egui::Key::ArrowDown)) {
+            self.palette_selection =
+                (self.palette_selection + 1).min(entries.len().saturating_sub(1));
+        }
+        if ctx.input(|input| input.key_pressed(egui::Key::ArrowUp)) {
+            self.palette_selection = self.palette_selection.saturating_sub(1);
+        }
+        self.palette_selection = self.palette_selection.min(entries.len().saturating_sub(1));
+
+        let mut chosen = None;
+        let mut close = false;
+
+        egui::Area::new(egui::Id::new("palette"))
+            .order(egui::Order::Foreground)
+            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 96.0))
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style())
+                    .fill(egui::Color32::from_rgb(17, 23, 31))
+                    .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(45, 53, 65)))
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .inner_margin(egui::Margin::same(10))
+                    .show(ui, |ui| {
+                        ui.set_width(520.0);
+
+                        let response = ui.add_sized(
+                            [520.0, 26.0],
+                            egui::TextEdit::singleline(&mut self.palette_query)
+                                .hint_text(self.localizer.tr("palette-hint")),
+                        );
+                        if self.palette_focus {
+                            response.request_focus();
+                            self.palette_focus = false;
+                        }
+                        if response.changed() {
+                            self.palette_selection = 0;
+                        }
+
+                        ui.add_space(6.0);
+                        egui::ScrollArea::vertical()
+                            .max_height(300.0)
+                            .show(ui, |ui| {
+                                if entries.is_empty() {
+                                    ui.weak(self.localizer.tr("palette-empty"));
+                                    return;
+                                }
+                                for (index, (label, hint, action)) in entries.iter().enumerate() {
+                                    let selected = index == self.palette_selection;
+                                    let text = if hint.is_empty() {
+                                        egui::RichText::new(label).size(12.0)
+                                    } else {
+                                        egui::RichText::new(format!("{label}    {hint}")).size(12.0)
+                                    };
+                                    if ui
+                                        .add_sized(
+                                            [520.0, 22.0],
+                                            egui::Button::new(text)
+                                                .selected(selected)
+                                                .stroke(egui::Stroke::NONE)
+                                                .corner_radius(egui::CornerRadius::same(4)),
+                                        )
+                                        .clicked()
+                                    {
+                                        chosen = Some(*action);
+                                    }
+                                }
+                            });
+
+                        ui.add_space(4.0);
+                        ui.label(
+                            egui::RichText::new(self.localizer.tr("palette-footer"))
+                                .size(9.5)
+                                .color(egui::Color32::from_rgb(117, 130, 148)),
+                        );
+
+                        if ui.input(|input| input.key_pressed(egui::Key::Enter))
+                            && let Some((_, _, action)) = entries.get(self.palette_selection)
+                        {
+                            chosen = Some(*action);
+                        }
+                        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+                            close = true;
+                        }
+                    });
+            });
+
+        if let Some(action) = chosen {
+            close = true;
+            self.run_palette_action(action);
+        }
+        if close {
+            self.palette_open = false;
+            self.palette_query.clear();
+            self.palette_selection = 0;
+            ctx.memory_mut(|memory| memory.surrender_focus(egui::Id::NULL));
+        }
+    }
+
+    /// The help window: shortcuts and what each mode is for.
+    fn help_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.show_help;
+        egui::Window::new(self.localizer.tr("action-help"))
+            .open(&mut open)
+            .default_size([560.0, 560.0])
+            .show(ctx, |ui| {
+                ui.strong(self.localizer.tr("help-shortcuts"));
+                ui.separator();
+                egui::Grid::new("help-keys")
+                    .num_columns(2)
+                    .striped(true)
+                    .spacing([12.0, 3.0])
+                    .show(ui, |ui| {
+                        for (key, description) in [
+                            ("F", "help-fit"),
+                            ("Shift+F", "help-fit-window"),
+                            ("Ctrl+P", "help-palette"),
+                            ("F1", "help-help"),
+                            ("Ctrl+Z", "help-undo"),
+                            ("Ctrl+Shift+Z", "help-redo"),
+                            ("Delete", "help-delete"),
+                            ("R / Shift+R", "help-rotate"),
+                            ("X / Y", "help-mirror"),
+                            ("Arrows", "help-nudge"),
+                            ("+ / −", "help-widen"),
+                            ("M", "help-measure"),
+                            ("L", "help-labels"),
+                            ("[ / ]", "help-collapse"),
+                            ("Esc", "help-escape"),
+                        ] {
+                            ui.label(egui::RichText::new(key).monospace().size(10.5));
+                            ui.label(self.localizer.tr(description));
+                            ui.end_row();
+                        }
+                    });
+
+                ui.add_space(10.0);
+                ui.strong(self.localizer.tr("help-modes"));
+                ui.separator();
+                for mode in Mode::ALL {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(self.localizer.tr(mode.key())).strong());
+                        ui.weak(self.localizer.tr(match mode {
+                            Mode::Cam => "mode-cam-desc",
+                            Mode::Panelize => "mode-panelize-desc",
+                            Mode::Analysis => "mode-analysis-desc",
+                            Mode::Aperture => "mode-aperture-desc",
+                            Mode::Component => "mode-component-desc",
+                            Mode::Stencil => "mode-stencil-desc",
+                        }));
+                    });
+                }
+            });
+        self.show_help = open;
     }
 
     fn dfm_window(&mut self, ctx: &egui::Context) {
@@ -1812,7 +2108,53 @@ impl eframe::App for Shell {
         self.theme.apply(ui.ctx());
 
         let modifiers = ui.ctx().input(|input| input.modifiers);
-        if ui.ctx().input(|input| input.key_pressed(egui::Key::Z)) && modifiers.command {
+        if ui.ctx().input(|input| {
+            (input.key_pressed(egui::Key::P) || input.key_pressed(egui::Key::K))
+                && input.modifiers.command
+        }) {
+            self.palette_open = true;
+            self.palette_focus = true;
+            self.palette_query.clear();
+            self.palette_selection = 0;
+        }
+        if ui.ctx().input(|input| input.key_pressed(egui::Key::F1)) {
+            self.show_help = true;
+        }
+        if ui.ctx().input(|input| input.key_pressed(egui::Key::Escape)) {
+            self.palette_open = false;
+            self.show_help = false;
+        }
+
+        let typing = ui.ctx().egui_wants_keyboard_input();
+        if !typing
+            && ui.ctx().input(|input| {
+                input.key_pressed(egui::Key::OpenBracket)
+                    || input.key_pressed(egui::Key::CloseBracket)
+            })
+        {
+            let left = ui
+                .ctx()
+                .input(|input| input.key_pressed(egui::Key::OpenBracket));
+            if left {
+                self.layout.left.collapsed = !self.layout.left.collapsed;
+            } else {
+                self.layout.right.collapsed = !self.layout.right.collapsed;
+            }
+        }
+        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::F)) {
+            if modifiers.shift {
+                self.fit_window();
+            } else {
+                self.fit();
+            }
+        }
+        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::L)) {
+            self.show_labels = !self.show_labels;
+        }
+        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::M)) {
+            self.measure_mode = !self.measure_mode;
+        }
+        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::Z)) && modifiers.command {
             {
                 let undone = if modifiers.shift {
                     self.history.redo(&mut self.board)
@@ -1824,56 +2166,66 @@ impl eframe::App for Shell {
                 }
             }
         }
-        if ui.ctx().input(|input| input.key_pressed(egui::Key::Delete))
-            || ui
-                .ctx()
-                .input(|input| input.key_pressed(egui::Key::Backspace))
+        if !typing
+            && (ui.ctx().input(|input| input.key_pressed(egui::Key::Delete))
+                || ui
+                    .ctx()
+                    .input(|input| input.key_pressed(egui::Key::Backspace)))
         {
             self.edit_selected(EditAction::Delete, 0.0);
         }
-        if ui.ctx().input(|input| input.key_pressed(egui::Key::R)) && !modifiers.command {
+        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::R)) && !modifiers.command
+        {
             self.edit_selected(
                 EditAction::Rotate(if modifiers.shift { -90.0 } else { 90.0 }),
                 0.0,
             );
         }
-        if ui.ctx().input(|input| input.key_pressed(egui::Key::X)) && !modifiers.command {
+        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::X)) && !modifiers.command
+        {
             self.edit_selected(EditAction::MirrorX, 0.0);
         }
-        if ui.ctx().input(|input| input.key_pressed(egui::Key::Y)) && !modifiers.command {
+        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::Y)) && !modifiers.command
+        {
             self.edit_selected(EditAction::MirrorY, 0.0);
         }
         let nudge = if modifiers.shift { 1.0 } else { 0.1 };
-        if ui
-            .ctx()
-            .input(|input| input.key_pressed(egui::Key::ArrowLeft))
+        if !typing
+            && ui
+                .ctx()
+                .input(|input| input.key_pressed(egui::Key::ArrowLeft))
         {
             self.edit_selected(EditAction::Nudge(-nudge, 0.0), 0.0);
         }
-        if ui
-            .ctx()
-            .input(|input| input.key_pressed(egui::Key::ArrowRight))
+        if !typing
+            && ui
+                .ctx()
+                .input(|input| input.key_pressed(egui::Key::ArrowRight))
         {
             self.edit_selected(EditAction::Nudge(nudge, 0.0), 0.0);
         }
-        if ui
-            .ctx()
-            .input(|input| input.key_pressed(egui::Key::ArrowUp))
+        if !typing
+            && ui
+                .ctx()
+                .input(|input| input.key_pressed(egui::Key::ArrowUp))
         {
             self.edit_selected(EditAction::Nudge(0.0, nudge), 0.0);
         }
-        if ui
-            .ctx()
-            .input(|input| input.key_pressed(egui::Key::ArrowDown))
+        if !typing
+            && ui
+                .ctx()
+                .input(|input| input.key_pressed(egui::Key::ArrowDown))
         {
             self.edit_selected(EditAction::Nudge(0.0, -nudge), 0.0);
         }
-        if ui.ctx().input(|input| {
-            input.key_pressed(egui::Key::Plus) || input.key_pressed(egui::Key::Equals)
-        }) {
+        if !typing
+            && ui.ctx().input(|input| {
+                input.key_pressed(egui::Key::Plus) || input.key_pressed(egui::Key::Equals)
+            })
+        {
             self.edit_selected(EditAction::Widen(1), 0.05);
         }
-        if ui.ctx().input(|input| input.key_pressed(egui::Key::Minus)) {
+        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::Minus)) {
             self.edit_selected(EditAction::Widen(-1), 0.05);
         }
 
@@ -2200,6 +2552,12 @@ impl eframe::App for Shell {
                         ui.horizontal_centered(|ui| self.status_line(ui));
                     });
             });
+
+        self.command_palette(ui.ctx());
+
+        if self.show_help {
+            self.help_window(ui.ctx());
+        }
 
         if self.show_stackup {
             self.stackup_window(ui.ctx());

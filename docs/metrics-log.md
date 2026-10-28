@@ -351,6 +351,16 @@ Arduino Mega, four-step recipe, debug build.
 | Preview | isometric slabs rebuild on every edit in the same window |
 | Tests | 134 |
 
+## 0.0.21 — Command palette and help
+
+| Metric | Result |
+|---|---:|
+| Palette commands | 19: six modes, fit, fit window, pour, DFM, stackup, tables, save, labels, measure, theme, help, both stacks |
+| Shortcut rows in help | 15 |
+| New shortcuts | F, Shift+F, M, L, [ , ], Ctrl+P / Ctrl+K, F1, Esc |
+| Context guard | board shortcuts are suppressed while a text field has focus |
+| Tests | 134 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -370,3 +380,4 @@ Arduino Mega, four-step recipe, debug build.
 | 0.0.14–0.0.18 | 131 | 18 | 75 | 144 |
 | 0.0.19 | 134 | 18 | 75 | 152 |
 | 0.0.20 | 134 | 18 | 75 | 180 |
+| 0.0.21 | 134 | 18 | 75 | 242 |

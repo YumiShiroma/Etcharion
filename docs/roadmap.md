@@ -27,7 +27,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.17 | **done for the modes** — Aperture and Component read the library and apply items; authoring dialogs remain |
 | 0.0.18 | **done for the generator** — Stencil mode derives paste from copper and reports release metrics; recipes and home plates remain |
 | 0.0.19 | **done** — film compensation grows copper and scales the film about the origin; per-layer datum and region growth remain |
-| 0.0.20 | in progress — stackup editor; command palette, help and named workspaces follow |
+| 0.0.20 | **done** — stackup editor with live validation and preview; per-row layer links and materials |
+| 0.0.21 | in progress — command palette, help and the missing view shortcuts; named workspaces follow |
 
 ## Stages
 
