@@ -7,7 +7,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use etcharion_model::{Aperture, ApertureShape, Deg, Layer, Nm, ObjectKind, Point, Polarity};
+use etcharion_model::{
+    Aperture, ApertureShape, Deg, Layer, MacroShape, Nm, ObjectKind, Point, Polarity,
+};
 
 use crate::GerberError;
 use crate::aperture_macro::{self, MacroDef};
@@ -174,7 +176,8 @@ impl<'a> Parser<'a> {
                 let value = String::from_utf8_lossy(&body[comma + 1..])
                     .trim()
                     .to_owned();
-                if !value.is_empty() {
+                // An empty value is meaningful: `%TO.N,*%` means "no net".
+                if !key.is_empty() {
                     self.object_attributes.insert(key, value);
                 }
             }
@@ -302,7 +305,8 @@ impl<'a> Parser<'a> {
                         .map(|field| parse_f64(field).unwrap_or(0.0))
                         .collect::<Vec<_>>();
                     let shapes = aperture_macro::evaluate(definition, &params, self.scale);
-                    ApertureShape::Macro { shapes }
+                    normalize_macro(&macro_name, &params, self.scale, &shapes)
+                        .unwrap_or(ApertureShape::Macro { shapes })
                 }
                 None => {
                     self.stats.unknown_macros += 1;
@@ -740,4 +744,41 @@ fn length(fields: &[&[u8]], index: usize, scale: i64) -> Nm {
     } else {
         (scaled - 0.5) as i64
     })
+}
+
+/// Reduces a macro to a canonical shape when its pattern is known.
+///
+/// KiCad emits a rounded pad as a `RoundRect` macro whose first parameter is the
+/// corner radius and whose next two are the first corner centre. Anything that
+/// evaluates to a single outline becomes an outline. The rest stays a macro.
+fn normalize_macro(
+    name: &str,
+    params: &[f64],
+    scale: i64,
+    shapes: &[MacroShape],
+) -> Option<ApertureShape> {
+    if name.eq_ignore_ascii_case("RoundRect") && params.len() >= 3 {
+        let radius = params[0].abs() * scale as f64;
+        let corner_x = params[1].abs() * scale as f64;
+        let corner_y = params[2].abs() * scale as f64;
+        if radius > 0.0 && corner_x > 0.0 && corner_y > 0.0 {
+            let rotation = params.last().copied().unwrap_or(0.0);
+            return Some(ApertureShape::RoundedRectangle {
+                width: Nm::new(((corner_x + radius) * 2.0).round() as i64),
+                height: Nm::new(((corner_y + radius) * 2.0).round() as i64),
+                radius: Nm::new(radius.round() as i64),
+                rotation: Deg::new(rotation),
+            });
+        }
+    }
+
+    if let [MacroShape::Polygon { points }] = shapes
+        && points.len() >= 3
+    {
+        return Some(ApertureShape::Outline {
+            points: points.clone(),
+        });
+    }
+
+    None
 }

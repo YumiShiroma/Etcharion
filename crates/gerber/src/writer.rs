@@ -37,16 +37,48 @@ fn xy(value: Point) -> String {
     format!("X{}Y{}", coordinate(value.x), coordinate(value.y))
 }
 
-fn supported(shape: &ApertureShape) -> bool {
+/// True when the shape has a native `ADD` command.
+fn is_native(shape: &ApertureShape) -> bool {
     match shape {
         ApertureShape::Circle { .. } => true,
         ApertureShape::Rectangle { .. } | ApertureShape::Obround { .. } => true,
         ApertureShape::Polygon { vertices, .. } => *vertices >= 3,
-        // Aperture macros are not written back: their evaluated shapes would
-        // have to be unioned into one outline first, which needs the boolean
-        // kernel. Such apertures fall back to a circle from the object bounds.
-        ApertureShape::Macro { .. } | ApertureShape::Unsupported => false,
+        // Everything else is written as an outline macro, which is valid
+        // RS-274X and round-trips through this reader.
+        ApertureShape::RoundedRectangle { .. }
+        | ApertureShape::Outline { .. }
+        | ApertureShape::Macro { .. }
+        | ApertureShape::Unsupported => false,
     }
+}
+
+/// Renders an outline macro for a shape that has no native command.
+///
+/// One primitive per ring, so a disjoint macro keeps all of its parts. The
+/// layout matches the reference writer, including the repeated closing point.
+fn outline_macro(code: u32, rings: &[etcharion_model::Ring]) -> Option<String> {
+    let name = format!("ETCHARION_OUTLINE_{code}");
+    let mut primitives = String::new();
+    let mut used = 0usize;
+
+    for ring in rings {
+        if ring.len() < 3 {
+            continue;
+        }
+        used += 1;
+        primitives.push_str(&format!("4,1,{},", ring.len()));
+        for point in ring {
+            primitives.push_str(&format!("{},", unit(point.x)));
+            primitives.push_str(&format!("{},", unit(point.y)));
+        }
+        primitives.push_str(&format!("{},{},0*", unit(ring[0].x), unit(ring[0].y)));
+    }
+
+    if used == 0 {
+        return None;
+    }
+
+    Some(format!("%AM{name}*{primitives}%\n%ADD{code}{name}*%"))
 }
 
 /// Allocates output D-codes while preserving valid source numbers.
@@ -65,7 +97,7 @@ impl Registry {
         let mut next = 10u32;
 
         for (source, aperture) in &layer.apertures {
-            if !supported(&aperture.shape) {
+            if aperture.shape.outline().is_none() {
                 continue;
             }
             let mut code = if *source >= 10 && !definitions.contains_key(source) {
@@ -144,6 +176,9 @@ impl Registry {
 }
 
 fn aperture_definition(aperture: &Aperture) -> Option<String> {
+    if !is_native(&aperture.shape) {
+        return outline_macro(aperture.code, &aperture.shape.outline()?);
+    }
     match &aperture.shape {
         ApertureShape::Circle { diameter } => {
             Some(format!("%ADD{}C,{}*%", aperture.code, unit(*diameter)))
@@ -171,7 +206,10 @@ fn aperture_definition(aperture: &Aperture) -> Option<String> {
             vertices,
             degrees(rotation.get())
         )),
-        ApertureShape::Macro { .. } | ApertureShape::Unsupported => None,
+        ApertureShape::RoundedRectangle { .. }
+        | ApertureShape::Outline { .. }
+        | ApertureShape::Macro { .. }
+        | ApertureShape::Unsupported => None,
     }
 }
 
@@ -311,11 +349,13 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
                 operations.push_str(&write_flash(object, code, layer));
             }
             ObjectKind::Trace | ObjectKind::Arc => {
-                if object.len < 2 {
-                    continue;
-                }
+                // The code is allocated even for a degenerate trace, because the
+                // reference writer does the same and its aperture table ends up
+                // in the file either way.
                 let code = registry.circle_code(object.width);
-                operations.push_str(&write_trace(object, code, layer));
+                if object.len >= 2 {
+                    operations.push_str(&write_trace(object, code, layer));
+                }
             }
             ObjectKind::Region => {
                 if let Some(code) = region_code {
@@ -326,12 +366,11 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
         }
     }
 
-    for (code, aperture) in &registry.definitions {
+    for aperture in registry.definitions.values() {
         if let Some(definition) = aperture_definition(aperture) {
             body.push_str(&definition);
             body.push('\n');
         }
-        let _ = code;
     }
 
     body.push_str("G01*\n");

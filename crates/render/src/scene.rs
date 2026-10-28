@@ -13,7 +13,7 @@
 
 use std::ops::Range;
 
-use etcharion_model::{ApertureShape, Board, LayerKind, LayerSide, MacroShape, ObjectKind, Point};
+use etcharion_model::{ApertureShape, Board, LayerKind, LayerSide, ObjectKind, Point};
 
 /// Nanometres in one millimetre, as a float for geometry maths.
 const NM_PER_MM: f32 = 1_000_000.0;
@@ -146,34 +146,18 @@ impl Scene {
                     ObjectKind::Flash => {
                         let aperture = layer.apertures.get(&object.aperture);
                         match aperture.map(|aperture| &aperture.shape) {
-                            Some(ApertureShape::Macro { shapes }) => {
-                                push_macro(
+                            Some(shape) if is_box(shape) => {
+                                push_flash(
                                     &mut scene.shapes,
-                                    &mut scene.triangles,
                                     points[0],
-                                    shapes,
-                                    colour,
-                                    &mut bounds,
-                                );
-                            }
-                            Some(ApertureShape::Polygon {
-                                diameter,
-                                vertices,
-                                rotation,
-                            }) => {
-                                let ring = polygon_flash_points(
-                                    points[0], *diameter, *vertices, *rotation,
-                                );
-                                push_polygon_triangles(
-                                    &mut scene.triangles,
-                                    &ring,
+                                    shape,
                                     colour,
                                     &mut bounds,
                                 );
                             }
                             Some(shape) => {
-                                push_flash(
-                                    &mut scene.shapes,
+                                push_outline_flash(
+                                    &mut scene.triangles,
                                     points[0],
                                     shape,
                                     colour,
@@ -250,6 +234,42 @@ fn push_polyline(
     }
 }
 
+/// True for shapes the rounded-box shader can draw directly.
+fn is_box(shape: &ApertureShape) -> bool {
+    matches!(
+        shape,
+        ApertureShape::Circle { .. }
+            | ApertureShape::Rectangle { .. }
+            | ApertureShape::Obround { .. }
+            | ApertureShape::RoundedRectangle { .. }
+    )
+}
+
+/// Triangulates every ring of an aperture outline around a flash centre.
+fn push_outline_flash(
+    triangles: &mut Vec<RegionVertex>,
+    centre: Point,
+    shape: &ApertureShape,
+    colour: [f32; 4],
+    bounds: &mut Option<[f32; 4]>,
+) {
+    let Some(rings) = shape.outline() else {
+        return;
+    };
+    for ring in rings {
+        let absolute = ring
+            .iter()
+            .map(|point| {
+                Point::new(
+                    etcharion_model::Nm::new(centre.x.get() + point.x.get()),
+                    etcharion_model::Nm::new(centre.y.get() + point.y.get()),
+                )
+            })
+            .collect::<Vec<_>>();
+        push_polygon_triangles(triangles, &absolute, colour, bounds);
+    }
+}
+
 fn push_flash(
     out: &mut Vec<ShapeInstance>,
     centre: Point,
@@ -260,20 +280,31 @@ fn push_flash(
     let x = mm(centre.x.get());
     let y = mm(centre.y.get());
 
-    let (half, radius) = match shape {
+    let (half, radius, rotation) = match shape {
         ApertureShape::Circle { diameter } => {
             let r = mm(diameter.get()) * 0.5;
-            ([r, r], r)
+            ([r, r], r, 0.0)
         }
         ApertureShape::Rectangle { width, height } => {
-            ([mm(width.get()) * 0.5, mm(height.get()) * 0.5], 0.0)
+            ([mm(width.get()) * 0.5, mm(height.get()) * 0.5], 0.0, 0.0)
         }
         ApertureShape::Obround { width, height } => {
             let half = [mm(width.get()) * 0.5, mm(height.get()) * 0.5];
-            (half, half[0].min(half[1]))
+            (half, half[0].min(half[1]), 0.0)
         }
-        // Polygons are triangulated by the caller; macros are expanded there too.
+        ApertureShape::RoundedRectangle {
+            width,
+            height,
+            radius,
+            rotation,
+        } => (
+            [mm(width.get()) * 0.5, mm(height.get()) * 0.5],
+            mm(radius.get()),
+            rotation.to_radians() as f32,
+        ),
+        // Everything else is triangulated by the caller.
         ApertureShape::Polygon { .. }
+        | ApertureShape::Outline { .. }
         | ApertureShape::Macro { .. }
         | ApertureShape::Unsupported => return,
     };
@@ -284,98 +315,9 @@ fn push_flash(
         centre: [x, y],
         half,
         radius,
-        rotation: 0.0,
+        rotation,
         colour,
     });
-}
-
-fn push_macro(
-    out: &mut Vec<ShapeInstance>,
-    triangles: &mut Vec<RegionVertex>,
-    centre: Point,
-    shapes: &[MacroShape],
-    colour: [f32; 4],
-    bounds: &mut Option<[f32; 4]>,
-) {
-    let ox = mm(centre.x.get());
-    let oy = mm(centre.y.get());
-
-    for shape in shapes {
-        match shape {
-            MacroShape::Circle {
-                centre: offset,
-                diameter,
-            } => {
-                let r = mm(diameter.get()) * 0.5;
-                let x = ox + mm(offset.x.get());
-                let y = oy + mm(offset.y.get());
-                grow(bounds, x - r, y - r);
-                grow(bounds, x + r, y + r);
-                out.push(ShapeInstance {
-                    centre: [x, y],
-                    half: [r, r],
-                    radius: r,
-                    rotation: 0.0,
-                    colour,
-                });
-            }
-            MacroShape::Rectangle {
-                centre: offset,
-                width,
-                height,
-                rotation,
-            } => {
-                let half = [mm(width.get()) * 0.5, mm(height.get()) * 0.5];
-                let x = ox + mm(offset.x.get());
-                let y = oy + mm(offset.y.get());
-                let reach = half[0].hypot(half[1]);
-                grow(bounds, x - reach, y - reach);
-                grow(bounds, x + reach, y + reach);
-                out.push(ShapeInstance {
-                    centre: [x, y],
-                    half,
-                    radius: 0.0,
-                    rotation: rotation.to_radians() as f32,
-                    colour,
-                });
-            }
-            MacroShape::Polygon { points } => {
-                if points.len() < 3 {
-                    continue;
-                }
-                let absolute = points
-                    .iter()
-                    .map(|point| {
-                        Point::new(
-                            etcharion_model::Nm::new(centre.x.get() + point.x.get()),
-                            etcharion_model::Nm::new(centre.y.get() + point.y.get()),
-                        )
-                    })
-                    .collect::<Vec<_>>();
-                push_polygon_triangles(triangles, &absolute, colour, bounds);
-            }
-        }
-    }
-}
-
-fn polygon_flash_points(
-    centre: Point,
-    diameter: etcharion_model::Nm,
-    vertices: u32,
-    rotation: etcharion_model::Deg,
-) -> Vec<Point> {
-    let count = vertices.max(3) as usize;
-    let radius = diameter.get() as f64 / 2.0;
-    let start = rotation.get().to_radians();
-    (0..count)
-        .map(|index| {
-            let angle = start + std::f64::consts::TAU * index as f64 / count as f64;
-            Point::new(
-                etcharion_model::Nm::new(centre.x.get() + (radius * angle.cos()).round() as i64),
-                etcharion_model::Nm::new(centre.y.get() + (radius * angle.sin()).round() as i64),
-            )
-        })
-        .collect()
 }
 
 fn push_polygon_triangles(

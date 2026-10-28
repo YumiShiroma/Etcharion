@@ -38,18 +38,22 @@ through `LPC`/`LPD`, and X2 file attributes emitted verbatim before the header.
 
 Measured against the oracle on the fixtures:
 
-| Fixture | Layers | Byte-identical |
+| Fixture | Gerber files | Byte-identical |
 |---|---:|---:|
-| Arduino Mega (standard apertures) | 19 | **19 / 19** |
-| Jetson AGX Thor (aperture macros) | 36 | 20 / 36 |
+| Arduino Mega (standard apertures) | 18 | **18 / 18** |
+| Jetson AGX Thor (rounded pads) | 35 | 27 / 35 |
 
-The gap is entirely aperture macros. The reference expands a KiCad `RoundRect`
-into a rounded-rectangle outline with a specific corner sampling and writes that
-as an `AM` outline macro. This build has no rounded rectangle in its model: the
-macro is kept as its evaluated primitives, and writing it back would need a
-boolean union plus the same sampling. Until then a macro aperture falls back to
-a circle taken from the object bounds, which is honest about its limits but not
-byte-identical.
+The gap is rounded pads and two fallback apertures.
+
+KiCad writes every rounded pad as a `RoundRect` macro, which this reader now
+normalises into a rounded rectangle and writes back as an `AM` outline. The
+outline is correct but not identical: the reference samples the corner arcs with
+about one degree of overlap, and this build uses the frozen constants from
+ADR 0004. Fitting the reference means reproducing gerbonara's sampler.
+
+Two files (`User_Eco1`, `User_Eco2`) carry one extra aperture here: a flash whose
+macro did not reduce to a shape falls back to a circle from its bounds, and the
+reference had a usable outline for it.
 
 ## Testing
 

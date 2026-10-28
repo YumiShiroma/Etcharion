@@ -247,6 +247,27 @@ fn flash_hits(
             let radius = diameter.get() / 2 + tolerance;
             dx * dx + dy * dy <= radius * radius
         }
+        etcharion_model::ApertureShape::Outline { .. }
+        | etcharion_model::ApertureShape::Macro { .. } => {
+            let Some(rings) = aperture.shape.outline() else {
+                return false;
+            };
+            rings.iter().any(|ring| {
+                let absolute = ring
+                    .iter()
+                    .map(|offset| {
+                        Point::new(
+                            etcharion_model::Nm::new(centre.x.get() + offset.x.get()),
+                            etcharion_model::Nm::new(centre.y.get() + offset.y.get()),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                point_in_polygon(point, &absolute)
+                    || absolute
+                        .windows(2)
+                        .any(|pair| distance_to_segment(point, pair[0], pair[1]) <= tolerance)
+            })
+        }
         _ => dx <= half_width.get() + tolerance && dy <= half_height.get() + tolerance,
     }
 }

@@ -12,7 +12,7 @@ declared by the maintainer, not by the roadmap.
 | 0.0.2 | **done** — picking, measurement, level of detail and D-code labels |
 | 0.0.3 | in progress — project v6 interop, layer and aperture tables, themes are in; property editing remains |
 | 0.0.4 | **done** — move, rotate, mirror, delete, width, undo and redo, rebuild on edit |
-| 0.0.5 | in progress — Gerber and Excellon writers are byte-identical except for aperture macros; the boolean kernel is not started |
+| 0.0.5 | in progress — writers are byte-identical on every standard aperture; rounded pads differ by the reference's corner sampling; the boolean kernel is not started |
 | 0.0.6 … 0.0.13 | planned |
 
 ## Stages

@@ -81,12 +81,13 @@ The writers are compared byte for byte against the oracle on the same board:
 | Fixture | Gerber files identical | Excellon files identical |
 |---|---:|---:|
 | Arduino Mega | 18 / 18 | 1 / 1 |
-| Jetson AGX Thor | 19 / 35 | 1 / 1 |
+| Jetson AGX Thor | 27 / 35 | 1 / 1 |
 
-The Jetson gap is aperture macros: the reference expands a KiCad `RoundRect`
-into an `AM` outline with its own corner sampling, which this build cannot
-reproduce without a boolean union of the macro primitives. Everything else,
-including X2 file and object attributes, matches exactly.
+The Jetson gap is rounded pads: both sides write an `AM` outline, but the
+reference samples the corner arcs with about one degree of overlap and this
+build uses its own frozen constants. Everything else, including X2 file and
+object attributes and empty-valued attributes such as `%TO.N,*%`, matches
+exactly.
 
 ## What parity does not cover
 
