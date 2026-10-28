@@ -724,6 +724,17 @@ OpenAir-Max Gerber directory, release build.
 | Refit | first frame and every window resize; 100% after fullscreen |
 | Tests | 185 |
 
+## 0.0.52 — Cursor-anchored slider zoom and width discipline
+
+OpenAir-Max, release build.
+
+| Fix | Result |
+|---|---|
+| Wheel zoom | anchor is the raw pointer; the snapped cursor is a separate readout |
+| Slider zoom | anchors at the last cursor position instead of the screen centre |
+| Panels | scroll areas get `max_width` and layer names truncate; width cannot be pushed by content |
+| Tests | 185 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -774,3 +785,4 @@ OpenAir-Max Gerber directory, release build.
 | 0.0.49 | 183 | 18 | 76 | 420 |
 | 0.0.50 | 184 | 18 | 76 | 420 |
 | 0.0.51 | 185 | 18 | 76 | 420 |
+| 0.0.52 | 185 | 18 | 76 | 420 |

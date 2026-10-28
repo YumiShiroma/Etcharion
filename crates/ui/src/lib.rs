@@ -3492,7 +3492,22 @@ impl Shell {
                 )
                 .changed()
             {
-                self.camera.scale = 10.0_f32.powf(log);
+                let old_scale = self.camera.scale;
+                let new_scale = 10.0_f32.powf(log);
+                // Slider zoom uses the last cursor position as its anchor, so
+                // both wheel and slider keep the point under the pointer fixed.
+                if let Some(world) = self.cursor_mm {
+                    let viewport = self.viewport;
+                    let screen = [
+                        viewport[0] * 0.5 + (world[0] - self.camera.centre[0]) * old_scale,
+                        viewport[1] * 0.5 - (world[1] - self.camera.centre[1]) * old_scale,
+                    ];
+                    self.camera.scale = new_scale;
+                    self.camera.centre[0] = world[0] - (screen[0] - viewport[0] * 0.5) / new_scale;
+                    self.camera.centre[1] = world[1] + (screen[1] - viewport[1] * 0.5) / new_scale;
+                } else {
+                    self.camera.scale = new_scale;
+                }
             }
             let percent = if self.fit_scale > 0.0 {
                 self.camera.scale / self.fit_scale * 100.0
@@ -5258,6 +5273,7 @@ impl eframe::App for Shell {
                         egui::ScrollArea::vertical()
                             .id_salt("inspector-scroll")
                             .max_height(right_height - 16.0)
+                            .max_width(right_width - 18.0)
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
                                 self.inspector_panel(ui);
@@ -5279,6 +5295,7 @@ impl eframe::App for Shell {
                         egui::ScrollArea::vertical()
                             .id_salt("table-scroll")
                             .max_height(table_height - 16.0)
+                            .max_width(right_width - 18.0)
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
                                 self.table_panel(ui);
