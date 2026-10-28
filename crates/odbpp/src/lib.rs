@@ -2,9 +2,10 @@
 //!
 //! A job is a directory — or a ZIP of one — containing `matrix/matrix`, a
 //! per-step `layers/<name>/features` tree and a `netlists` tree. This reader
-//! takes the board layers from the matrix and the pads and lines from their
-//! features files; surfaces, arcs, components and netlists are counted and left
-//! for the next slice.
+//! takes the board layers from the matrix, the pads and lines from their
+//! features files, and placed components with their pins and nets from the
+//! `comp_+_top` and `comp_+_bot` component files. Surfaces and arcs are counted
+//! and left for the next slice.
 //!
 //! The matrix is authoritative for layer order and type; file names are whatever
 //! the exporter felt like. That is why a layer is looked up by the matrix name,
@@ -18,7 +19,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use etcharion_model::{
-    Aperture, ApertureShape, Deg, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
+    Aperture, ApertureShape, Component, ComponentPin, Deg, Layer, LayerKind, LayerSide, Nm,
+    ObjectKind, Point,
 };
 use thiserror::Error;
 
@@ -38,6 +40,10 @@ pub struct OdbStats {
     pub skipped_features: usize,
     /// Symbols that could not be turned into an aperture.
     pub unknown_symbols: usize,
+    /// Placed components.
+    pub components: usize,
+    /// Component pins, including unconnected ones.
+    pub component_pins: usize,
 }
 
 /// A loaded job.
@@ -197,7 +203,128 @@ fn read_job(root: &Path) -> Result<Parsed, OdbError> {
         }
     }
 
+    // Components and nets are optional: a job with only artwork is still a job.
+    let netlist = parse_netlist(&step_root.join("netlists/cadnet/netlist"));
+    for (directory, fallback) in [
+        ("comp_+_top", LayerSide::Top),
+        ("comp_+_bot", LayerSide::Bottom),
+    ] {
+        let path = step_root.join("layers").join(directory).join("components");
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            let mut components = parse_components(&text, fallback, &netlist);
+            stats.components += components.len();
+            stats.component_pins += components
+                .iter()
+                .map(|component| component.pins.len())
+                .sum::<usize>();
+            board.components.append(&mut components);
+        }
+    }
+    board
+        .components
+        .sort_by(|left, right| left.reference.cmp(&right.reference));
+
     Ok(Parsed { board, stats })
+}
+
+/// Reads `$<id> <name>` net definitions.
+fn parse_netlist(path: &Path) -> BTreeMap<usize, String> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return BTreeMap::new();
+    };
+    let mut nets = BTreeMap::new();
+    for line in text.lines() {
+        let Some(rest) = line.trim().strip_prefix('$') else {
+            continue;
+        };
+        if let Some((id, name)) = rest.split_once(char::is_whitespace)
+            && let Ok(id) = id.parse::<usize>()
+        {
+            nets.insert(id, name.trim().to_owned());
+        }
+    }
+    nets
+}
+
+fn mm_to_nm(value: &str) -> i64 {
+    (value.parse::<f64>().unwrap_or(0.0) * NM_PER_MM as f64).round() as i64
+}
+
+fn point(x: &str, y: &str) -> Point {
+    Point::new(Nm::new(mm_to_nm(x)), Nm::new(mm_to_nm(y)))
+}
+
+/// Parses one `components` file.
+fn parse_components(
+    text: &str,
+    fallback_side: LayerSide,
+    nets: &BTreeMap<usize, String>,
+) -> Vec<Component> {
+    let mut result = Vec::new();
+    let mut current: Option<Component> = None;
+
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("CMP ") {
+            if let Some(component) = current.take() {
+                result.push(component);
+            }
+            let fields = rest.split_whitespace().collect::<Vec<_>>();
+            if fields.len() < 7 {
+                continue;
+            }
+            let side = if fields[4] == "M" {
+                LayerSide::Bottom
+            } else if fields[4] == "N" {
+                LayerSide::Top
+            } else {
+                fallback_side
+            };
+            current = Some(Component::new(
+                fields[5],
+                "",
+                fields[6],
+                side,
+                point(fields[1], fields[2]),
+                Deg::new(fields[3].parse().unwrap_or(0.0)),
+            ));
+        } else if let Some(rest) = line.strip_prefix("PRP ") {
+            let Some(component) = current.as_mut() else {
+                continue;
+            };
+            let (key, value) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+            let value = value.trim().trim_matches('\'').to_owned();
+            if key == "Value" {
+                component.value.clone_from(&value);
+            }
+            component.properties.insert(key.to_owned(), value);
+        } else if let Some(rest) = line.strip_prefix("TOP ") {
+            let Some(component) = current.as_mut() else {
+                continue;
+            };
+            let fields = rest.split_whitespace().collect::<Vec<_>>();
+            if fields.len() < 8 {
+                continue;
+            }
+            let mut pin = ComponentPin::new(fields[7], point(fields[1], fields[2]));
+            pin.rotation = Deg::new(fields[3].parse().unwrap_or(0.0));
+            let index = fields[5].parse::<usize>().unwrap_or(0);
+            pin.net = nets.get(&index).and_then(|name| {
+                let name = name.trim();
+                if name.is_empty() || name == "$NONE$" || name.starts_with("unconnected-") {
+                    None
+                } else {
+                    Some(name.to_owned())
+                }
+            });
+            component.pins.push(pin);
+        }
+    }
+
+    if let Some(component) = current {
+        result.push(component);
+    }
+    result
 }
 
 fn parse_matrix(text: &str) -> (String, Vec<MatrixLayer>) {
@@ -713,5 +840,36 @@ L 0.0 0.0 5.0 0.0 0 P 0\n";
         assert_eq!(stats.unknown, 1);
         assert_eq!(stats.pads, 0);
         assert!(layer.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod component_tests {
+    use super::*;
+
+    #[test]
+    fn a_component_block_yields_placement_and_nets() {
+        let text = "UNITS=MM\n\
+CMP 0 10.0 -20.0 90.0 N R1 R0402 ;0=1\n\
+PRP Value '10k'\n\
+PRP LCSC_Part 'C1'\n\
+TOP 0 10.0 -21.0 90.0 N 1 0 1\n\
+TOP 1 11.0 -20.0 90.0 N 2 0 2\n";
+        let mut nets = BTreeMap::new();
+        nets.insert(0, "$NONE$".to_owned());
+        nets.insert(1, "GND".to_owned());
+        nets.insert(2, "unconnected-(R1-Pad2)".to_owned());
+
+        let components = parse_components(text, LayerSide::Top, &nets);
+        assert_eq!(components.len(), 1);
+        let component = &components[0];
+        assert_eq!(component.reference, "R1");
+        assert_eq!(component.value, "10k");
+        assert_eq!(component.side, LayerSide::Top);
+        assert_eq!(component.position.x.get(), 10_000_000);
+        assert_eq!(component.position.y.get(), -20_000_000);
+        assert_eq!(component.pins.len(), 2);
+        assert_eq!(component.pins[0].net.as_deref(), Some("GND"));
+        assert_eq!(component.pins[1].net, None);
     }
 }

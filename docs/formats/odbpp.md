@@ -8,9 +8,12 @@ Implemented in `crates/odbpp`.
   read, and removed; a `.tgz` is recognised but not unpacked yet.
 - `matrix/matrix` is authoritative for layer order, type and polarity. A layer
   directory is found by the matrix name lowercased, never by scanning.
-- `steps/<step>/layers/<name>/features`: `P` pads and `L` lines. Surfaces,
-  arcs, components and netlists are counted as skipped and left for the next
-  slice.
+- `steps/<step>/layers/<name>/features`: `P` pads and `L` lines. Surfaces and
+  arcs are counted as skipped and left for the next slice.
+- `steps/<step>/layers/comp_+_top/components` and `comp_+_bot/components`:
+  `CMP` placement, `PRP` properties and `TOP` pins. Pin net indices resolve
+  through `steps/<step>/netlists/cadnet/netlist`; `$NONE$` and
+  `unconnected-…` become `None` rather than fake net names.
 - Symbols: `r<d>`, `c<d>`, `rect<w>x<h>`, `oval<w>x<h>`, `p<d>x<n>x<angle>`.
   Anything else, such as `donut_r…`, is counted as an unknown symbol and the
   feature is dropped rather than guessed at.

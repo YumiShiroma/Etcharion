@@ -565,6 +565,7 @@ struct Shell {
     panel_spec: etcharion_ops::PanelSpec,
     panel_summary: Option<etcharion_ops::PanelSummary>,
     library_selection: Option<String>,
+    component_selection: Option<usize>,
     stencil_expansion_mm: f32,
     stencil_thickness_mm: f32,
     stencil: Option<etcharion_ops::StencilSummary>,
@@ -723,6 +724,7 @@ impl Shell {
             panel_spec: etcharion_ops::PanelSpec::default(),
             panel_summary: None,
             library_selection: None,
+            component_selection: None,
             stencil_expansion_mm: 0.05,
             stencil_thickness_mm: 0.12,
             stencil: None,
@@ -2965,6 +2967,84 @@ impl Shell {
             &format!("{:?}", self.mode).to_uppercase(),
         );
 
+        if self.mode == Mode::Component
+            && let Some(index) = self.component_selection
+            && let Some(component) = self.board.components.get(index)
+        {
+            self.inspector_hero(
+                ui,
+                &component.reference,
+                &format!("{} · {}", component.value, component.footprint),
+                &[(format!("{:?}", component.side), self.theme.text_secondary())],
+            );
+            egui::Grid::new("component-props")
+                .num_columns(2)
+                .spacing([8.0, 3.0])
+                .show(ui, |ui| {
+                    ui.label(self.localizer.tr("panel-value"));
+                    ui.label(&component.value);
+                    ui.end_row();
+                    ui.label(self.localizer.tr("panel-footprint"));
+                    ui.label(&component.footprint);
+                    ui.end_row();
+                    ui.label(self.localizer.tr("panel-side"));
+                    ui.label(format!("{:?}", component.side));
+                    ui.end_row();
+                    ui.label(self.localizer.tr("panel-position"));
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{:.3} · {:.3} mm",
+                            component.position.x.get() as f64 / 1e6,
+                            component.position.y.get() as f64 / 1e6
+                        ))
+                        .monospace(),
+                    );
+                    ui.end_row();
+                    ui.label(self.localizer.tr("panel-rotation"));
+                    ui.label(format!("{:.1}°", component.rotation.get()));
+                    ui.end_row();
+                    ui.label(self.localizer.tr("panel-pins"));
+                    ui.label(format!(
+                        "{} / {}",
+                        component.connected_pins(),
+                        component.pins.len()
+                    ));
+                    ui.end_row();
+                });
+
+            ui.separator();
+            ui.label(
+                egui::RichText::new(self.localizer.tr("panel-pins").to_uppercase())
+                    .size(9.0)
+                    .color(self.theme.text_tertiary()),
+            );
+            egui::ScrollArea::vertical()
+                .id_salt("component-pins")
+                .max_height(240.0)
+                .show(ui, |ui| {
+                    egui::Grid::new("component-pin-grid")
+                        .num_columns(2)
+                        .striped(true)
+                        .spacing([8.0, 2.0])
+                        .show(ui, |ui| {
+                            for pin in &component.pins {
+                                ui.label(egui::RichText::new(&pin.number).size(9.5).monospace());
+                                ui.label(
+                                    egui::RichText::new(pin.net.as_deref().unwrap_or("—"))
+                                        .size(9.5)
+                                        .color(if pin.net.is_some() {
+                                            self.theme.text_secondary()
+                                        } else {
+                                            self.theme.text_tertiary()
+                                        }),
+                                );
+                                ui.end_row();
+                            }
+                        });
+                });
+            return;
+        }
+
         if matches!(self.mode, Mode::Aperture | Mode::Component)
             && let Some(id) = self.library_selection.clone()
             && let Some(item) = self.board.library.get(&id)
@@ -3240,6 +3320,10 @@ impl Shell {
                     self.localizer.tr("panel-nothing"),
                     self.localizer.tr("panel-empty-stencil"),
                 ),
+                Mode::Component => (
+                    self.localizer.tr("panel-nothing"),
+                    self.localizer.tr("panel-empty-component"),
+                ),
                 _ => (
                     self.localizer.tr("panel-nothing"),
                     self.localizer.tr("panel-empty-cam"),
@@ -3268,6 +3352,9 @@ impl Shell {
                         Some(nets) => format!("{nets}"),
                         None => "—".to_owned(),
                     });
+                    ui.end_row();
+                    ui.label(self.localizer.tr("mode-component"));
+                    ui.label(format!("{}", self.board.components.len()));
                     ui.end_row();
                 });
             ui.add_space(6.0);
@@ -3730,10 +3817,43 @@ impl Shell {
         }
     }
 
-    /// Left panel in Component mode: footprints from the library.
+    /// Left panel in Component mode: placed components and library footprints.
     fn component_panel(&mut self, ui: &mut egui::Ui) {
-        ui.strong(self.localizer.tr("mode-component"));
+        self.panel_header(
+            ui,
+            "mode-component",
+            &format!("{}", self.board.components.len()),
+        );
+
+        ui.label(
+            egui::RichText::new(self.localizer.tr("panel-placed").to_uppercase())
+                .size(9.0)
+                .color(self.theme.text_tertiary()),
+        );
+        if self.board.components.is_empty() {
+            ui.weak(self.localizer.tr("panel-no-components"));
+        } else {
+            egui::ScrollArea::vertical()
+                .id_salt("placed-components")
+                .max_height(210.0)
+                .show(ui, |ui| {
+                    for (index, component) in self.board.components.iter().enumerate() {
+                        let selected = self.component_selection == Some(index);
+                        let label = format!("{}  {}", component.reference, component.value);
+                        if ui.selectable_label(selected, label).clicked() {
+                            self.component_selection = Some(index);
+                            self.library_selection = None;
+                        }
+                    }
+                });
+        }
+
         ui.separator();
+        ui.label(
+            egui::RichText::new(self.localizer.tr("panel-library").to_uppercase())
+                .size(9.0)
+                .color(self.theme.text_tertiary()),
+        );
         if ui
             .button(self.localizer.tr("action-new-footprint"))
             .clicked()
@@ -3755,6 +3875,7 @@ impl Shell {
             ];
             let id = etcharion_ops::add_footprint(&mut self.board.library, "0603", &pads);
             self.library_selection = Some(id);
+            self.component_selection = None;
         }
         ui.separator();
 
@@ -3775,6 +3896,7 @@ impl Shell {
                 let selected = self.library_selection.as_deref() == Some(id.as_str());
                 if ui.selectable_label(selected, name).clicked() {
                     self.library_selection = Some(id);
+                    self.component_selection = None;
                 }
             }
         });

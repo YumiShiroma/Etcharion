@@ -437,6 +437,20 @@ Arduino Mega, four-step recipe, debug build.
 | Snapshot | the worker gets a cloned board; the clone remains until columnar storage |
 | Tests | 142 |
 
+## 0.0.29 — Component model
+
+OpenAir-Max ODB++ job, release build.
+
+| Metric | Result |
+|---|---:|
+| Layers | 11 |
+| Objects | 14 393 |
+| Components | 204 (12 top, 192 bottom) |
+| Component pins | 655 |
+| `parts` wall time | 128 ms |
+| Component panel | lists 204 components by reference and value |
+| Tests | 144 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -464,3 +478,4 @@ Arduino Mega, four-step recipe, debug build.
 | 0.0.26 | 138 | 18 | 75 | 372 |
 | 0.0.27 | 142 | 18 | 76 | 372 |
 | 0.0.28 | 142 | 18 | 76 | 376 |
+| 0.0.29 | 144 | 18 | 76 | 394 |

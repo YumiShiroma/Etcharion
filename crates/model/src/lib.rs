@@ -13,6 +13,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod board;
+pub mod component;
 pub mod geometry;
 pub mod library;
 pub mod stackup;
@@ -22,6 +23,7 @@ pub use board::{
     Aperture, ApertureShape, Board, CIRCLE_SEGMENTS, GraphicObject, Layer, LayerKind, LayerSide,
     MacroShape, ObjectKind, ObjectSpec, Polarity, Ring,
 };
+pub use component::{Component, ComponentPin};
 pub use geometry::{BBox, GeometryError, Point};
 pub use library::{Library, LibraryItem, LibraryKind};
 pub use stackup::{Stackup, StackupIssue, StackupKind, StackupLayer, layer_elevation};

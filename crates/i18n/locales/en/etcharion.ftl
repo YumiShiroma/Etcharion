@@ -207,6 +207,17 @@ panel-position = Position
 job-running-dfm = Running DFM…
 job-running-nets = Extracting netlist…
 
+panel-placed = Placed
+panel-no-components = No components in the source
+panel-library = Library
+panel-value = Value
+panel-footprint = Footprint
+panel-side = Side
+panel-rotation = Rotation
+panel-pins = Pins
+
+panel-empty-component = Pick a placed component or a library item
+
 panel-layers = Layers
 
 about-title = About Etcharion

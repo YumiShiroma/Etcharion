@@ -49,6 +49,7 @@ fn main() {
         Some("build") => build(&args[1..]),
         Some("netlist-compare") => netlist_compare(&args[1..]),
         Some("diff") => diff(&args[1..]),
+        Some("parts") => parts(&args[1..]),
         Some("--help" | "-h") => {
             usage();
             0
@@ -99,6 +100,7 @@ fn usage() {
     println!("  build <path> --recipe <file>     run automation steps from a JSON recipe");
     println!("  netlist-compare <board> <ipc356> compare geometry nets against a test netlist");
     println!("  diff <before> <after> [--json]   compare two revisions of a board");
+    println!("  parts <path> [--json]            list placed components and their nets");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
     println!();
@@ -531,6 +533,67 @@ fn film(args: &[String]) -> i32 {
     );
     if summary.regions_not_grown > 0 {
         println!("{} regions scaled but not grown", summary.regions_not_grown);
+    }
+    0
+}
+
+fn parts(args: &[String]) -> i32 {
+    let mut path: Option<&str> = None;
+    let mut json = false;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => json = true,
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => path = Some(other),
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("parts needs a file or directory");
+        return 2;
+    };
+    let loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    if json {
+        match serde_json::to_string_pretty(&loaded.board.components) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("parts: {error}");
+                return 1;
+            }
+        }
+        return 0;
+    }
+
+    if loaded.board.components.is_empty() {
+        println!("no placed components");
+        return 0;
+    }
+    println!(
+        "{} components on the {}",
+        loaded.board.components.len(),
+        loaded.board_name
+    );
+    for component in &loaded.board.components {
+        println!(
+            "  {:<10} {:<18} {:<28} {:?}  {:.3}, {:.3} mm  {}/{} pins",
+            component.reference,
+            component.value,
+            component.footprint,
+            component.side,
+            component.position.x.get() as f64 / 1e6,
+            component.position.y.get() as f64 / 1e6,
+            component.connected_pins(),
+            component.pins.len()
+        );
     }
     0
 }
@@ -1903,13 +1966,15 @@ fn load_odb(path: &Path) -> Result<Loaded, String> {
             .unwrap_or("job")
             .to_owned(),
         summary: format!(
-            "\n{} layers, {} objects ({} pads, {} lines, {} skipped, {} unknown symbols)",
+            "\n{} layers, {} objects ({} pads, {} lines, {} skipped, {} unknown symbols)\n{} components, {} pins",
             parsed.stats.layers,
             parsed.board.object_count(),
             parsed.stats.pads,
             parsed.stats.lines,
             parsed.stats.skipped_features,
-            parsed.stats.unknown_symbols
+            parsed.stats.unknown_symbols,
+            parsed.stats.components,
+            parsed.stats.component_pins
         ),
         board: parsed.board,
         sources: Vec::new(),

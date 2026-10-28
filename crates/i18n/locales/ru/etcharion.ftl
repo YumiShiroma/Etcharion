@@ -207,6 +207,17 @@ panel-position = Позиция
 job-running-dfm = Идёт DFM…
 job-running-nets = Извлечение нет-листа…
 
+panel-placed = На плате
+panel-no-components = В источнике нет компонентов
+panel-library = Библиотека
+panel-value = Номинал
+panel-footprint = Корпус
+panel-side = Сторона
+panel-rotation = Поворот
+panel-pins = Выводы
+
+panel-empty-component = Выберите компонент на плате или в библиотеке
+
 panel-layers = Слои
 
 about-title = О программе

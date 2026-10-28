@@ -814,6 +814,8 @@ pub struct Board {
     pub stackup: crate::stackup::Stackup,
     /// Reusable items carried with the project.
     pub library: crate::library::Library,
+    /// Placed components, when the source describes them.
+    pub components: Vec<crate::component::Component>,
 }
 
 impl Board {
@@ -826,6 +828,20 @@ impl Board {
     /// Adds a layer.
     pub fn push(&mut self, layer: Layer) {
         self.layers.push(layer);
+    }
+
+    /// Number of placed components.
+    #[must_use]
+    pub fn component_count(&self) -> usize {
+        self.components.len()
+    }
+
+    /// Looks up a component by reference.
+    #[must_use]
+    pub fn component(&self, reference: &str) -> Option<&crate::component::Component> {
+        self.components
+            .iter()
+            .find(|component| component.reference == reference)
     }
 
     /// Total primitive count across layers.
