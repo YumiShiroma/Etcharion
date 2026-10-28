@@ -17,7 +17,7 @@ pub mod debris;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use etcharion_model::{Board, Layer, ObjectKind};
+use etcharion_model::{Board, Component, Layer, ObjectKind};
 use serde::{Deserialize, Serialize};
 
 /// Totals across every layer.
@@ -82,6 +82,78 @@ impl LayerDiff {
     }
 }
 
+/// One component whose fields changed.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ComponentChange {
+    /// Reference designator.
+    pub reference: String,
+    /// Names of the fields that differ.
+    pub fields: Vec<String>,
+}
+
+/// Components added, removed and changed between two revisions.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComponentDiff {
+    /// References present only in the new revision.
+    pub added: Vec<String>,
+    /// References present only in the old revision.
+    pub removed: Vec<String>,
+    /// Components present in both with changed fields, sorted by reference.
+    pub changed: Vec<ComponentChange>,
+}
+
+impl ComponentDiff {
+    /// Whether nothing changed.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.added.is_empty() && self.removed.is_empty() && self.changed.is_empty()
+    }
+}
+
+/// Connectivity counts for one revision, computed by the netlist crate.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct NetStats {
+    /// Number of nets.
+    pub nets: usize,
+    /// Objects that ended up in a net.
+    pub connected: usize,
+}
+
+/// Connectivity differences.
+///
+/// Geometric nets carry no names, so their identity across revisions is not
+/// defined. What can be compared is the component pin side: the net a pin is
+/// assigned to, and the size of the extracted connectivity.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NetDiff {
+    /// Nets before, when connectivity was extracted.
+    pub before_nets: Option<usize>,
+    /// Nets after.
+    pub after_nets: Option<usize>,
+    /// Connected objects before.
+    pub before_connected: Option<usize>,
+    /// Connected objects after.
+    pub after_connected: Option<usize>,
+    /// Pins that gained a net assignment.
+    pub pins_added: Vec<String>,
+    /// Pins that lost their net.
+    pub pins_removed: Vec<String>,
+    /// Pins whose net name changed.
+    pub pins_changed: Vec<String>,
+}
+
+impl NetDiff {
+    /// Whether nothing changed.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.before_nets == self.after_nets
+            && self.before_connected == self.after_connected
+            && self.pins_added.is_empty()
+            && self.pins_removed.is_empty()
+            && self.pins_changed.is_empty()
+    }
+}
+
 /// The whole comparison.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct BoardDiff {
@@ -89,6 +161,10 @@ pub struct BoardDiff {
     pub summary: DiffSummary,
     /// Per-layer rows, sorted by name.
     pub layers: Vec<LayerDiff>,
+    /// Components.
+    pub components: ComponentDiff,
+    /// Connectivity.
+    pub nets: NetDiff,
 }
 
 /// Full geometry of one object, used as its identity in a multiset.
@@ -207,9 +283,154 @@ fn compare_layer(before: &Layer, after: &Layer) -> LayerDiff {
     }
 }
 
-/// Compares two revisions of a board.
+/// Compares two revisions of a board without connectivity counts.
 #[must_use]
 pub fn compare(before: &Board, after: &Board) -> BoardDiff {
+    compare_with(before, after, None, None)
+}
+
+/// Compares geometry, components and connectivity.
+///
+/// Net statistics are passed in rather than extracted here: the diff crate
+/// depends on the model only, and the caller already has both boards loaded.
+#[must_use]
+pub fn compare_with(
+    before: &Board,
+    after: &Board,
+    before_stats: Option<NetStats>,
+    after_stats: Option<NetStats>,
+) -> BoardDiff {
+    let mut diff = compare_geometry(before, after);
+    diff.components = compare_components(before, after);
+    diff.nets = compare_nets(before, after, before_stats, after_stats);
+    diff
+}
+
+fn compare_components(before: &Board, after: &Board) -> ComponentDiff {
+    let left = before
+        .components
+        .iter()
+        .map(|component| (component.reference.clone(), component))
+        .collect::<BTreeMap<_, _>>();
+    let right = after
+        .components
+        .iter()
+        .map(|component| (component.reference.clone(), component))
+        .collect::<BTreeMap<_, _>>();
+
+    let mut diff = ComponentDiff::default();
+    for reference in left.keys() {
+        if !right.contains_key(reference) {
+            diff.removed.push(reference.clone());
+        }
+    }
+    for (reference, component) in &right {
+        match left.get(reference) {
+            None => diff.added.push(reference.clone()),
+            Some(old) => {
+                let fields = changed_fields(old, component);
+                if !fields.is_empty() {
+                    diff.changed.push(ComponentChange {
+                        reference: reference.clone(),
+                        fields,
+                    });
+                }
+            }
+        }
+    }
+    diff
+}
+
+fn changed_fields(before: &Component, after: &Component) -> Vec<String> {
+    let mut fields = Vec::new();
+    if before.value != after.value {
+        fields.push("value".to_owned());
+    }
+    if before.footprint != after.footprint {
+        fields.push("footprint".to_owned());
+    }
+    if before.side != after.side {
+        fields.push("side".to_owned());
+    }
+    if before.position != after.position {
+        fields.push("position".to_owned());
+    }
+    if before.rotation != after.rotation {
+        fields.push("rotation".to_owned());
+    }
+    if pin_nets(before) != pin_nets(after) {
+        fields.push("pins".to_owned());
+    }
+    fields
+}
+
+/// Pin numbers mapped to their net names.
+fn pin_nets(component: &Component) -> BTreeMap<&str, Option<&str>> {
+    component
+        .pins
+        .iter()
+        .map(|pin| (pin.number.as_str(), pin.net.as_deref()))
+        .collect()
+}
+
+fn compare_nets(
+    before: &Board,
+    after: &Board,
+    before_stats: Option<NetStats>,
+    after_stats: Option<NetStats>,
+) -> NetDiff {
+    let mut diff = NetDiff {
+        before_nets: before_stats.map(|stats| stats.nets),
+        after_nets: after_stats.map(|stats| stats.nets),
+        before_connected: before_stats.map(|stats| stats.connected),
+        after_connected: after_stats.map(|stats| stats.connected),
+        ..NetDiff::default()
+    };
+
+    let pins = |board: &Board| {
+        let mut map = BTreeMap::new();
+        for component in &board.components {
+            for pin in &component.pins {
+                map.insert(
+                    (component.reference.clone(), pin.number.clone()),
+                    pin.net.clone(),
+                );
+            }
+        }
+        map
+    };
+    let left = pins(before);
+    let right = pins(after);
+
+    for (key, old) in &left {
+        let label = format!("{}.{}", key.0, key.1);
+        match right.get(key) {
+            None => diff
+                .pins_removed
+                .push(format!("{label}: {} -> —", old.as_deref().unwrap_or("—"))),
+            Some(new) if new != old => diff.pins_changed.push(format!(
+                "{label}: {} -> {}",
+                old.as_deref().unwrap_or("—"),
+                new.as_deref().unwrap_or("—")
+            )),
+            Some(_) => {}
+        }
+    }
+    for (key, new) in &right {
+        if !left.contains_key(key) {
+            diff.pins_added.push(format!(
+                "{}.{}: — -> {}",
+                key.0,
+                key.1,
+                new.as_deref().unwrap_or("—")
+            ));
+        }
+    }
+    diff
+}
+
+/// Compares geometry only.
+fn compare_geometry(before: &Board, after: &Board) -> BoardDiff {
     let left = before
         .layers
         .iter()
@@ -281,13 +502,17 @@ pub fn compare(before: &Board, after: &Board) -> BoardDiff {
     }
 
     layers.retain(|layer| !layer.is_empty());
-    BoardDiff { summary, layers }
+    BoardDiff {
+        summary,
+        layers,
+        ..BoardDiff::default()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use etcharion_model::{Aperture, ApertureShape, LayerKind, LayerSide, Nm, Point};
+    use etcharion_model::{Aperture, ApertureShape, ComponentPin, LayerKind, LayerSide, Nm, Point};
 
     fn board(objects: usize) -> Board {
         let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
@@ -357,5 +582,102 @@ mod tests {
         let diff = compare(&board(2), &board(2));
         assert!(diff.layers.is_empty());
         assert_eq!(diff.summary, DiffSummary::default());
+    }
+
+    fn component(reference: &str, value: &str, x: i64) -> Component {
+        let mut component = Component::new(
+            reference,
+            value,
+            "0603",
+            etcharion_model::LayerSide::Top,
+            Point::new(Nm::new(x), Nm::ZERO),
+            etcharion_model::Deg::ZERO,
+        );
+        component.pins.push(ComponentPin::new("1", Point::ORIGIN));
+        component
+    }
+
+    #[test]
+    fn components_are_added_removed_and_changed() {
+        let mut before = board(1);
+        before.components.push(component("R1", "10k", 0));
+        before.components.push(component("R2", "1k", 5_000_000));
+
+        let mut after = board(1);
+        let mut moved = component("R1", "22k", 10_000_000);
+        moved.rotation = etcharion_model::Deg::new(90.0);
+        after.components.push(moved);
+        after.components.push(component("R3", "100n", 0));
+
+        let diff = compare(&before, &after);
+        assert_eq!(diff.components.added, vec!["R3".to_owned()]);
+        assert_eq!(diff.components.removed, vec!["R2".to_owned()]);
+        assert_eq!(diff.components.changed.len(), 1);
+        assert_eq!(diff.components.changed[0].reference, "R1");
+        assert_eq!(
+            diff.components.changed[0].fields,
+            vec!["value", "position", "rotation"]
+        );
+    }
+
+    #[test]
+    fn a_pin_net_change_is_reported() {
+        let mut before = board(1);
+        let mut left = component("R1", "10k", 0);
+        left.pins[0].net = Some("GND".to_owned());
+        before.components.push(left);
+
+        let mut after = board(1);
+        let mut right = component("R1", "10k", 0);
+        right.pins[0].net = Some("VCC".to_owned());
+        after.components.push(right);
+
+        let diff = compare(&before, &after);
+        assert!(
+            diff.nets
+                .pins_changed
+                .iter()
+                .any(|line| line.contains("R1.1"))
+        );
+        assert!(
+            diff.nets
+                .pins_changed
+                .iter()
+                .any(|line| line.contains("GND -> VCC"))
+        );
+        assert_eq!(diff.components.changed.len(), 1, "pins count as a field");
+        assert_eq!(diff.components.changed[0].fields, vec!["pins"]);
+    }
+
+    #[test]
+    fn connectivity_counts_are_carried_through() {
+        let before = board(1);
+        let after = board(2);
+        let diff = compare_with(
+            &before,
+            &after,
+            Some(NetStats {
+                nets: 78,
+                connected: 2937,
+            }),
+            Some(NetStats {
+                nets: 79,
+                connected: 2950,
+            }),
+        );
+        assert_eq!(diff.nets.before_nets, Some(78));
+        assert_eq!(diff.nets.after_nets, Some(79));
+        assert_eq!(diff.nets.after_connected, Some(2950));
+        assert!(!diff.nets.is_empty());
+    }
+
+    #[test]
+    fn an_unchanged_board_reports_no_component_or_net_change() {
+        let mut before = board(1);
+        before.components.push(component("R1", "10k", 0));
+        let after = before.clone();
+        let diff = compare(&before, &after);
+        assert!(diff.components.is_empty());
+        assert!(diff.nets.is_empty());
     }
 }

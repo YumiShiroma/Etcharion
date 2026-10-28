@@ -2,6 +2,7 @@
 
 mod automation;
 mod convert;
+mod diff;
 mod export;
 mod inspect;
 mod load;
@@ -12,6 +13,7 @@ mod render;
 
 pub(crate) use automation::*;
 pub(crate) use convert::*;
+pub(crate) use diff::diff;
 pub(crate) use inspect::*;
 pub(crate) use load::*;
 pub(crate) use net::*;

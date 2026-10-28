@@ -96,3 +96,48 @@ fn measure_board_clone() {
     let arc_ns = start.elapsed().as_secs_f64() * 1e9 / 100_000.0;
     println!("clone: {objects} objects, {clone_ms:.2} ms each; arc: {arc_ns:.1} ns");
 }
+
+#[test]
+fn a_project_archive_loads_like_any_other_source() {
+    // Found by the diff work: `load` ignored `.etcharion` and returned an empty
+    // board, so every command except `project read` saw nothing.
+    let mut board = etcharion_model::Board::new();
+    let mut layer = etcharion_model::Layer::new(
+        "F.Cu",
+        etcharion_model::LayerKind::Copper,
+        etcharion_model::LayerSide::Top,
+    );
+    layer.add_object(
+        etcharion_model::ObjectKind::Trace,
+        0,
+        etcharion_model::Nm::new(100_000),
+        &[
+            etcharion_model::Point::new(etcharion_model::Nm::ZERO, etcharion_model::Nm::ZERO),
+            etcharion_model::Point::new(
+                etcharion_model::Nm::new(1_000_000),
+                etcharion_model::Nm::ZERO,
+            ),
+        ],
+        &[],
+    );
+    board.push(layer);
+
+    let path = std::env::temp_dir().join(format!(
+        "etcharion-load-archive-{}.etcharion",
+        std::process::id()
+    ));
+    let sources = vec![etcharion_project::SourceFile {
+        member: "gerbers/F.Cu.gbr".to_owned(),
+        name: "F.Cu.gbr".to_owned(),
+        kind: etcharion_model::LayerKind::Copper,
+        side: etcharion_model::LayerSide::Top,
+        bytes: b"G04*".to_vec(),
+    }];
+    etcharion_project::write_board(&path, "archive", &sources, &board).unwrap();
+    let loaded = crate::cli::load(&path).unwrap();
+    assert_eq!(loaded.board_name, "archive");
+    assert_eq!(loaded.board.layers.len(), 1);
+    assert_eq!(loaded.board.object_count(), 1);
+    assert_eq!(loaded.sources.len(), 1);
+    let _ = std::fs::remove_file(&path);
+}

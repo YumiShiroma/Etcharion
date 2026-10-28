@@ -1065,6 +1065,29 @@ drills separately from artwork (the oracle always did, and "30 layers" that
 includes one drill file was misleading), and bounds include stroke and aperture
 extents, so a pad is not invisible to the reported size.
 
+## 0.0.75 — Edited geometry in the archive
+
+| Metric | Before | After |
+|---|---:|---:|
+| Edited layers saved | 0 | all |
+| Archive members, OpenAir-Max | 31 | 61 (30 sources + 30 `board/`) |
+| Round-trip of a moved pad | lost | kept |
+| Tests | 247 | 248 |
+
+Found while writing the diff: `read` reparsed the sources and ignored the model,
+so every Save dropped geometry edits. ADR 0006 adds an optional `board/` copy to
+the version 6 archive, which the oracle ignores and older readers never see.
+
+## 0.0.76 — Diff of components and connectivity
+
+| Metric | Value |
+|---|---:|
+| Component identity | reference designator |
+| Changed fields | value, footprint, side, position, rotation, pins |
+| Connectivity | net and connected-object counts, pin nets |
+| Tests | 248 → 253 |
+| `diff` command | moved to `cli/diff.rs`, 132 lines split into parse, run, report |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1138,3 +1161,5 @@ extents, so a pad is not invisible to the reported size.
 | 0.0.72 | 241 | 16 | 39 | 482 |
 | 0.0.73 | 244 | 16 | 39 | 482 |
 | 0.0.74 | 247 | 16 | 39 | 482 |
+| 0.0.75 | 248 | 16 | 39 | 482 |
+| 0.0.76 | 253 | 16 | 39 | 482 |
