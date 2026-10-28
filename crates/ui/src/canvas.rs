@@ -454,17 +454,23 @@ impl Shell {
                     return;
                 }
 
-                // A pinch on a touchpad reports both a drag and a scroll. Panning
-                // with the cumulative drag delta while zooming makes the board
-                // fly away from the cursor, so use the per-frame delta and only
-                // when there is no zoom this frame.
-                let (scroll, zoom_delta) = ui
-                    .ctx()
-                    .input(|input| (input.smooth_scroll_delta.y, input.zoom_delta()));
-                let zooming = scroll != 0.0 || (zoom_delta - 1.0).abs() > 0.0001;
-                if response.dragged() && !zooming {
-                    let delta = ui.ctx().input(|input| input.pointer.delta());
-                    self.camera.pan_points([delta.x, delta.y], pixels_per_point);
+                // A pinch on a touchpad reports a drag and a scroll beside it;
+                // panning with both makes the board fly away from the cursor.
+                // `input::resolve` owns that rule, and the mouse/touchpad split.
+                let pointer_input = ui.ctx().input(|input| {
+                    let scroll = input.smooth_scroll_delta;
+                    input::Pointer {
+                        dragging: response.dragged()
+                            || response.dragged_by(egui::PointerButton::Middle)
+                            || (input.key_down(egui::Key::Space) && input.pointer.any_down()),
+                        delta: [input.pointer.delta().x, input.pointer.delta().y],
+                        scroll: [scroll.x, scroll.y],
+                        zoom: input.zoom_delta(),
+                    }
+                });
+                let reaction = input::resolve(self.layout.input, pointer_input);
+                if reaction.pan != [0.0, 0.0] {
+                    self.camera.pan_points(reaction.pan, pixels_per_point);
                 }
 
                 if let Some(pointer) = response.hover_pos() {
@@ -475,19 +481,12 @@ impl Shell {
                         ],
                         viewport,
                     )));
-                    if zooming {
+                    if (reaction.zoom - 1.0).abs() > 0.0001 {
                         let anchor = [
                             (pointer.x - rect.min.x) * pixels_per_point,
                             (pointer.y - rect.min.y) * pixels_per_point,
                         ];
-                        // A touchpad pinch arrives as zoom_delta; a wheel as
-                        // smooth scroll. Both anchor at the same pointer.
-                        let factor = if (zoom_delta - 1.0).abs() > 0.0001 {
-                            zoom_delta
-                        } else {
-                            1.001_5_f32.powf(scroll)
-                        };
-                        self.camera.zoom_at(anchor, viewport, factor);
+                        self.camera.zoom_at(anchor, viewport, reaction.zoom);
                     }
                 }
 

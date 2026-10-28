@@ -19,6 +19,7 @@ use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point, StackupLayer};
 mod camera;
 mod canvas;
 mod chrome;
+mod input;
 mod layout;
 mod panels;
 mod recipe;
@@ -27,7 +28,7 @@ mod widgets;
 mod windows;
 mod workspace;
 
-pub use layout::{Density, Layout, Mode, ToolbarWidth};
+pub use layout::{Density, InputProfile, Layout, Mode, ToolbarWidth};
 
 use camera::{CameraController, fit_camera};
 use recipe::{RecipeBook, StencilRecipe};
@@ -1249,59 +1250,6 @@ impl Shell {
                 self.saved = Some(format!("save failed: {error}"));
             }
         }
-    }
-
-    /// Mode tools. Only buttons that do something appear here.
-    /// A thin tab at the window edge that collapses or reopens a stack.
-    fn edge_stub(&mut self, ctx: &egui::Context, screen: egui::Rect, top: f32, left: bool) {
-        let collapsed = if left {
-            self.layout.left.collapsed
-        } else {
-            self.layout.right.collapsed
-        };
-        if !collapsed {
-            return;
-        }
-        let glyph = match (left, collapsed) {
-            (true, false) | (false, true) => "<",
-            _ => ">",
-        };
-        let hint = match (left, collapsed) {
-            (true, false) => "stub-hide-left",
-            (true, true) => "stub-show-left",
-            (false, false) => "stub-hide-right",
-            _ => "stub-show-right",
-        };
-        let x = if left {
-            screen.min.x + 2.0
-        } else {
-            screen.max.x - 26.0
-        };
-        egui::Area::new(egui::Id::new(if left { "stub-left" } else { "stub-right" }))
-            .fixed_pos(egui::pos2(x, top + 10.0))
-            .order(egui::Order::Middle)
-            .show(ctx, |ui| {
-                let response = ui
-                    .add(
-                        egui::Button::new(
-                            egui::RichText::new(glyph)
-                                .size(10.0)
-                                .color(self.theme.text_tertiary()),
-                        )
-                        .fill(self.theme.panel())
-                        .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
-                        .corner_radius(egui::CornerRadius::same(4))
-                        .min_size(egui::vec2(14.0, 64.0)),
-                    )
-                    .on_hover_text(self.localizer.tr(hint));
-                if response.clicked() {
-                    if left {
-                        self.layout.left.collapsed = !self.layout.left.collapsed;
-                    } else {
-                        self.layout.right.collapsed = !self.layout.right.collapsed;
-                    }
-                }
-            });
     }
 
     /// Estimated height of the left stack for the current mode and content.

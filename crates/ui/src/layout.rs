@@ -106,6 +106,21 @@ pub enum Density {
     Compact,
 }
 
+/// Which pointer the user is holding.
+///
+/// The difference is real: a mouse wheel is a zoom, a two-finger touchpad
+/// scroll is a pan. Nothing in the event stream separates them reliably, so the
+/// user says which device they use and it is remembered.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InputProfile {
+    /// Wheel zooms, drag pans.
+    #[default]
+    Mouse,
+    /// Two-finger scroll pans, pinch zooms.
+    Touchpad,
+}
+
 /// Geometry of one side stack.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Side {
@@ -164,6 +179,9 @@ pub struct Layout {
     /// Grid and coordinate origin in millimetres.
     #[serde(default)]
     pub origin_mm: [f32; 2],
+    /// Pointer profile: mouse or touchpad.
+    #[serde(default)]
+    pub input: InputProfile,
 }
 
 impl Default for Layout {
@@ -188,6 +206,7 @@ impl Default for Layout {
             mode: Mode::Cam,
             version: LAYOUT_VERSION,
             origin_mm: [0.0, 0.0],
+            input: InputProfile::Mouse,
         }
     }
 }
@@ -290,10 +309,21 @@ mod tests {
     }
 
     #[test]
+    fn a_layout_without_a_profile_is_a_mouse_layout() {
+        // Layouts saved before the input profiles existed must keep working.
+        let layout = Layout::default();
+        let mut json = serde_json::to_value(&layout).unwrap();
+        json.as_object_mut().unwrap().remove("input");
+        let back: Layout = serde_json::from_value(json).unwrap();
+        assert_eq!(back.input, InputProfile::Mouse);
+    }
+
+    #[test]
     fn the_layout_round_trips_through_json() {
         let layout = Layout {
             toolbar_width: ToolbarWidth::Centered,
             density: Density::Icons,
+            input: InputProfile::Touchpad,
             ..Layout::default()
         };
         let text = serde_json::to_string(&layout).unwrap();

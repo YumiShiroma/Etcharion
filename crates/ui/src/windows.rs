@@ -157,6 +157,43 @@ impl Shell {
                     });
 
                 ui.add_space(10.0);
+                ui.strong(self.localizer.tr("help-pointer"));
+                ui.label(format!(
+                    "{}: {}",
+                    self.localizer.tr("input-profile"),
+                    self.localizer.tr(match self.layout.input {
+                        InputProfile::Mouse => "input-mouse",
+                        InputProfile::Touchpad => "input-touchpad",
+                    })
+                ));
+                ui.separator();
+                let rows: [(&str, &str); 4] = match self.layout.input {
+                    InputProfile::Mouse => [
+                        ("Wheel", "help-pointer-wheel"),
+                        ("Drag", "help-pointer-drag"),
+                        ("Middle drag / Space+drag", "help-pointer-pan"),
+                        ("Click", "help-pointer-click"),
+                    ],
+                    InputProfile::Touchpad => [
+                        ("Two-finger scroll", "help-pointer-scroll"),
+                        ("Pinch", "help-pointer-pinch"),
+                        ("Drag", "help-pointer-drag"),
+                        ("Tap", "help-pointer-click"),
+                    ],
+                };
+                egui::Grid::new("help-pointer-rows")
+                    .num_columns(2)
+                    .striped(true)
+                    .spacing([12.0, 3.0])
+                    .show(ui, |ui| {
+                        for (key, description) in rows {
+                            ui.label(egui::RichText::new(key).monospace().size(10.5));
+                            ui.label(self.localizer.tr(description));
+                            ui.end_row();
+                        }
+                    });
+
+                ui.add_space(10.0);
                 ui.strong(self.localizer.tr("help-modes"));
                 ui.separator();
                 for mode in Mode::ALL {

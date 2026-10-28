@@ -40,56 +40,8 @@ impl Shell {
                         self.show_workspaces = true;
                     }
                 });
-                ui.menu_button(self.localizer.tr("menu-view"), |ui| {
-                    for (width, key) in [
-                        (ToolbarWidth::Full, "toolbar-full"),
-                        (ToolbarWidth::Left, "toolbar-left"),
-                        (ToolbarWidth::Centered, "toolbar-centred"),
-                    ] {
-                        if ui
-                            .selectable_label(
-                                self.layout.toolbar_width == width,
-                                self.localizer.tr(key),
-                            )
-                            .clicked()
-                        {
-                            self.layout.toolbar_width = width;
-                        }
-                    }
-                    ui.separator();
-                    if ui
-                        .selectable_label(
-                            self.layout.density == Density::Labels,
-                            self.localizer.tr("density-labels"),
-                        )
-                        .clicked()
-                    {
-                        self.layout.density = Density::Labels;
-                    }
-                    if ui
-                        .selectable_label(
-                            self.layout.density == Density::Icons,
-                            self.localizer.tr("density-icons"),
-                        )
-                        .clicked()
-                    {
-                        self.layout.density = Density::Icons;
-                    }
-                    ui.separator();
-                    ui.checkbox(&mut self.show_labels, self.localizer.tr("action-labels"));
-                    if ui
-                        .button(self.localizer.tr("action-reset-layout"))
-                        .clicked()
-                    {
-                        let theme = self.theme;
-                        self.layout = Layout::default();
-                        self.theme = theme;
-                    }
-                    ui.separator();
-                    if ui.button(self.localizer.tr("action-workspaces")).clicked() {
-                        self.show_workspaces = true;
-                    }
-                });
+                self.view_menu(ui);
+
                 ui.menu_button(self.localizer.tr("menu-help"), |ui| {
                     if ui.button(self.localizer.tr("action-help")).clicked() {
                         self.show_help = true;
@@ -350,6 +302,128 @@ impl Shell {
                             });
                         });
                 });
+            }
+        });
+    }
+
+    /// A thin tab at the window edge that collapses or reopens a stack.
+    pub(crate) fn edge_stub(
+        &mut self,
+        ctx: &egui::Context,
+        screen: egui::Rect,
+        top: f32,
+        left: bool,
+    ) {
+        let collapsed = if left {
+            self.layout.left.collapsed
+        } else {
+            self.layout.right.collapsed
+        };
+        if !collapsed {
+            return;
+        }
+        let glyph = match (left, collapsed) {
+            (true, false) | (false, true) => "<",
+            _ => ">",
+        };
+        let hint = match (left, collapsed) {
+            (true, false) => "stub-hide-left",
+            (true, true) => "stub-show-left",
+            (false, false) => "stub-hide-right",
+            _ => "stub-show-right",
+        };
+        let x = if left {
+            screen.min.x + 2.0
+        } else {
+            screen.max.x - 26.0
+        };
+        egui::Area::new(egui::Id::new(if left { "stub-left" } else { "stub-right" }))
+            .fixed_pos(egui::pos2(x, top + 10.0))
+            .order(egui::Order::Middle)
+            .show(ctx, |ui| {
+                let response = ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(glyph)
+                                .size(10.0)
+                                .color(self.theme.text_tertiary()),
+                        )
+                        .fill(self.theme.panel())
+                        .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+                        .corner_radius(egui::CornerRadius::same(4))
+                        .min_size(egui::vec2(14.0, 64.0)),
+                    )
+                    .on_hover_text(self.localizer.tr(hint));
+                if response.clicked() {
+                    if left {
+                        self.layout.left.collapsed = !self.layout.left.collapsed;
+                    } else {
+                        self.layout.right.collapsed = !self.layout.right.collapsed;
+                    }
+                }
+            });
+    }
+
+    /// View menu: toolbar placement, density, pointer profile, labels.
+    pub(crate) fn view_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button(self.localizer.tr("menu-view"), |ui| {
+            for (width, key) in [
+                (ToolbarWidth::Full, "toolbar-full"),
+                (ToolbarWidth::Left, "toolbar-left"),
+                (ToolbarWidth::Centered, "toolbar-centred"),
+            ] {
+                if ui
+                    .selectable_label(self.layout.toolbar_width == width, self.localizer.tr(key))
+                    .clicked()
+                {
+                    self.layout.toolbar_width = width;
+                }
+            }
+            ui.separator();
+            if ui
+                .selectable_label(
+                    self.layout.density == Density::Labels,
+                    self.localizer.tr("density-labels"),
+                )
+                .clicked()
+            {
+                self.layout.density = Density::Labels;
+            }
+            if ui
+                .selectable_label(
+                    self.layout.density == Density::Icons,
+                    self.localizer.tr("density-icons"),
+                )
+                .clicked()
+            {
+                self.layout.density = Density::Icons;
+            }
+            ui.separator();
+            ui.label(self.localizer.tr("input-profile"));
+            for (profile, key) in [
+                (InputProfile::Mouse, "input-mouse"),
+                (InputProfile::Touchpad, "input-touchpad"),
+            ] {
+                if ui
+                    .selectable_label(self.layout.input == profile, self.localizer.tr(key))
+                    .clicked()
+                {
+                    self.layout.input = profile;
+                }
+            }
+            ui.separator();
+            ui.checkbox(&mut self.show_labels, self.localizer.tr("action-labels"));
+            if ui
+                .button(self.localizer.tr("action-reset-layout"))
+                .clicked()
+            {
+                let theme = self.theme;
+                self.layout = Layout::default();
+                self.theme = theme;
+            }
+            ui.separator();
+            if ui.button(self.localizer.tr("action-workspaces")).clicked() {
+                self.show_workspaces = true;
             }
         });
     }

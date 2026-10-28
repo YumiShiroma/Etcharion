@@ -929,6 +929,23 @@ Gerber or Excellon one; `write_layers` errors on two layers mapping to one file
 instead of overwriting. The DFM summary in `panel` now extracts nets, so a 1×1
 panel reports exactly the source board's numbers.
 
+## 0.0.67 — Pointer profiles
+
+| Metric | Value |
+|---|---:|
+| Gesture resolver | `ui/src/input.rs`, pure, 5 tests |
+| Profiles | mouse (wheel zoom, drag pan), touchpad (two-finger pan, pinch zoom) |
+| Persistence | `Layout::input`, defaults to mouse for old files |
+| Tests | 217 → 223 |
+| UI tests | 26 → 32 |
+| Frame, OpenAir-Max | 16.71 ms (59.8 fps) |
+
+The canvas used to pan on any drag and zoom on any scroll, which is wrong on a
+touchpad. `input::resolve` now returns a pan delta and a zoom factor for the
+active profile; a pinch suppresses the drag that arrives beside it. The profile
+is chosen in View → Profile, stored in `layout.json`, and the help window renders
+the matching table.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -993,4 +1010,5 @@ panel reports exactly the source board's numbers.
 | 0.0.63 | 205 | 16 | 39 | 426 |
 | 0.0.64 | 209 | 16 | 39 | 428 |
 | 0.0.65 | 212 | 16 | 39 | 428 |
-| 0.0.66 | 217 | 16 | 39 | 428 |
+| 0.0.66 | 217 | 16 | 39 | 448 |
+| 0.0.67 | 223 | 16 | 39 | 448 |
