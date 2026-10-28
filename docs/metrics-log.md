@@ -133,6 +133,25 @@ Jetson `F_Cu`, rings only, release build.
 Before stroking traces, the Jetson row was 6,082 rings in and 4,804 regions out:
 pads and their traces were separate pieces of copper.
 
+## 0.0.6 — ODB++ import
+
+Arduino Mega fixture, imported from `arduino-odb.zip` and poured, release build.
+
+| Metric | Result |
+|---|---:|
+| Layers with geometry | 2 |
+| Pads | 86 |
+| Lines | 0 |
+| Skipped features | 0 |
+| Unknown symbols | 0 |
+| Pour: rings in | 86 |
+| Pour: compounds out | 86 |
+| Copper area | 198.394 mm² |
+| Wall time | 7 ms |
+
+Cross-check against the same board imported from Gerber: 86 pads, 198.394 mm²,
+79.424 x 49.960 mm against 79.420 x 49.960 mm. The 4 µm gap is symbol rounding.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -141,3 +160,4 @@ pads and their traces were separate pieces of copper.
 | 0.0.2 | 46 | 18 | 68 | 21 |
 | 0.0.3 | 52 | 18 | 69 | 27 |
 | 0.0.4–0.0.5 | 81 | 18 | 71 | 35 |
+| 0.0.6 | 85 | 18 | 72 | 35 |

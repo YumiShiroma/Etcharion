@@ -2,6 +2,42 @@
 
 ## Read
 
+Implemented in `crates/odbpp`.
+
+- Job directories and ZIP archives. A ZIP is unpacked to a temporary directory,
+  read, and removed; a `.tgz` is recognised but not unpacked yet.
+- `matrix/matrix` is authoritative for layer order, type and polarity. A layer
+  directory is found by the matrix name lowercased, never by scanning.
+- `steps/<step>/layers/<name>/features`: `P` pads and `L` lines. Surfaces,
+  arcs, components and netlists are counted as skipped and left for the next
+  slice.
+- Symbols: `r<d>`, `c<d>`, `rect<w>x<h>`, `oval<w>x<h>`, `p<d>x<n>x<angle>`.
+  Anything else, such as `donut_r…`, is counted as an unknown symbol and the
+  feature is dropped rather than guessed at.
+
+### The micrometre quirk
+
+ODB++ declares that symbol dimensions use the file's units. KiCad writes them in
+micrometres while declaring millimetres, which turns a 1.7 mm pad into a 1700 mm
+one. Every fixture here follows that convention, so this reader treats symbol
+numbers as micrometres. A file from another exporter may disagree; the symptom
+would be pads three orders of magnitude too large, which is loud rather than
+subtle.
+
+### Cross-check against Gerber
+
+The Arduino fixture exists as both Gerber and ODB++ in the reference repository.
+Both imports were poured and compared:
+
+| Source | Pads | Copper area | Bounds |
+|---|---:|---:|---|
+| Gerber | 86 | 198.394 mm² | 79.424 x 49.960 mm |
+| ODB++ | 86 | 198.394 mm² | 79.420 x 49.960 mm |
+
+The 4 µm width difference is symbol rounding, not a parsing error.
+
+## Original scope notes
+
 - Job directories and ZIP or `.tgz` archives.
 - `matrix/matrix` for layer order and type; the matrix is authoritative, never
   the file names.

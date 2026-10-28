@@ -1,8 +1,524 @@
-//! Чтение и запись ODB++: matrix, features, netlists, attrlist.
+//! ODB++ reading.
 //!
-//! Инварианты и разрешённые зависимости описаны в `README.md` этого крейта и в
-//! `docs/architecture.md`. Нарушение границ ловит `cargo xtask check-arch`.
+//! A job is a directory — or a ZIP of one — containing `matrix/matrix`, a
+//! per-step `layers/<name>/features` tree and a `netlists` tree. This reader
+//! takes the board layers from the matrix and the pads and lines from their
+//! features files; surfaces, arcs, components and netlists are counted and left
+//! for the next slice.
+//!
+//! The matrix is authoritative for layer order and type; file names are whatever
+//! the exporter felt like. That is why a layer is looked up by the matrix name,
+//! lowercased, and never by scanning the directory.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use etcharion_model::{
+    Aperture, ApertureShape, Deg, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
+};
+use thiserror::Error;
+
+const NM_PER_MM: i64 = 1_000_000;
+const NM_PER_INCH: i64 = 25_400_000;
+
+/// What the reader saw, including what it skipped.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OdbStats {
+    /// Layers taken from the matrix.
+    pub layers: usize,
+    /// Pads.
+    pub pads: usize,
+    /// Lines.
+    pub lines: usize,
+    /// Surfaces, arcs and other features that are not modelled yet.
+    pub skipped_features: usize,
+    /// Symbols that could not be turned into an aperture.
+    pub unknown_symbols: usize,
+}
+
+/// A loaded job.
+#[derive(Debug)]
+pub struct Parsed {
+    /// The board.
+    pub board: etcharion_model::Board,
+    /// Counters.
+    pub stats: OdbStats,
+}
+
+/// A failure while reading a job.
+#[derive(Debug, Error)]
+pub enum OdbError {
+    /// The path could not be read.
+    #[error("cannot read {path}: {source}")]
+    Io {
+        /// Path involved.
+        path: String,
+        /// Underlying error.
+        source: std::io::Error,
+    },
+    /// The archive could not be unpacked.
+    #[error("cannot unpack the job archive: {0}")]
+    Archive(String),
+    /// No matrix was found.
+    #[error("the job has no matrix/matrix")]
+    NoMatrix,
+    /// The matrix lists a layer whose features are absent.
+    #[error("layer `{0}` has no features file")]
+    NoFeatures(String),
+}
+
+/// A layer as the matrix describes it.
+#[derive(Clone, Debug)]
+struct MatrixLayer {
+    name: String,
+    kind: LayerKind,
+    side: LayerSide,
+    polarity: etcharion_model::Polarity,
+}
+
+/// Reads a job directory or a ZIP of one.
+///
+/// # Errors
+///
+/// Returns [`OdbError`] when the job cannot be read, has no matrix, or a layer it
+/// names has no features file.
+pub fn read(path: &Path) -> Result<Parsed, OdbError> {
+    if path.is_dir() {
+        return read_job(path);
+    }
+
+    // A ZIP job is unpacked, read, and removed: the board is the only thing the
+    // caller keeps, so the temporary tree has no reason to survive.
+    let temporary = std::env::temp_dir().join(format!(
+        "etcharion-odb-{}-{}",
+        std::process::id(),
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("job")
+    ));
+    let _ = std::fs::remove_dir_all(&temporary);
+    std::fs::create_dir_all(&temporary).map_err(|source| OdbError::Io {
+        path: temporary.display().to_string(),
+        source,
+    })?;
+
+    let file = std::fs::File::open(path).map_err(|source| OdbError::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
+    let mut archive =
+        zip::ZipArchive::new(file).map_err(|error| OdbError::Archive(error.to_string()))?;
+    archive
+        .extract(&temporary)
+        .map_err(|error| OdbError::Archive(error.to_string()))?;
+
+    let result = read_job(&temporary);
+    let _ = std::fs::remove_dir_all(&temporary);
+    result
+}
+
+/// Reports whether a path looks like an ODB++ job.
+#[must_use]
+pub fn is_job(path: &Path) -> bool {
+    if path.is_dir() {
+        return find_matrix(path).is_some();
+    }
+    let lower = path.to_string_lossy().to_ascii_lowercase();
+    lower.ends_with(".zip") || lower.ends_with(".tgz")
+}
+
+fn find_matrix(root: &Path) -> Option<PathBuf> {
+    let direct = root.join("matrix").join("matrix");
+    if direct.is_file() {
+        return Some(direct);
+    }
+    // Archives often wrap the job in a single directory.
+    for entry in std::fs::read_dir(root).ok()? {
+        let entry = entry.ok()?;
+        let nested = entry.path().join("matrix").join("matrix");
+        if nested.is_file() {
+            return Some(nested);
+        }
+    }
+    None
+}
+
+fn read_job(root: &Path) -> Result<Parsed, OdbError> {
+    let matrix = find_matrix(root).ok_or(OdbError::NoMatrix)?;
+    let job_root = matrix
+        .parent()
+        .and_then(Path::parent)
+        .ok_or(OdbError::NoMatrix)?
+        .to_path_buf();
+
+    let text = std::fs::read_to_string(&matrix).map_err(|source| OdbError::Io {
+        path: matrix.display().to_string(),
+        source,
+    })?;
+
+    let (step, layers) = parse_matrix(&text);
+    let step_root = job_root.join("steps").join(step.to_lowercase());
+
+    let mut board = etcharion_model::Board::new();
+    let mut stats = OdbStats::default();
+
+    for entry in layers {
+        let features = step_root
+            .join("layers")
+            .join(entry.name.to_lowercase())
+            .join("features");
+        let text = match std::fs::read_to_string(&features) {
+            Ok(text) => text,
+            Err(_) => {
+                // A drill or documentation layer with no features is not an
+                // error; a copper layer without geometry would be.
+                if !features.exists() {
+                    continue;
+                }
+                return Err(OdbError::NoFeatures(entry.name));
+            }
+        };
+
+        let mut layer = Layer::new(&entry.name, entry.kind, entry.side);
+        layer.polarity = entry.polarity;
+        let result = parse_features(&text, &mut layer);
+        stats.pads += result.pads;
+        stats.lines += result.lines;
+        stats.skipped_features += result.skipped;
+        stats.unknown_symbols += result.unknown;
+
+        if !layer.is_empty() {
+            stats.layers += 1;
+            board.push(layer);
+        }
+    }
+
+    Ok(Parsed { board, stats })
+}
+
+fn parse_matrix(text: &str) -> (String, Vec<MatrixLayer>) {
+    let mut step = String::from("pcb");
+    let mut layers = Vec::new();
+    let mut block = String::new();
+    let mut fields: BTreeMap<String, String> = BTreeMap::new();
+
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line.ends_with('{') {
+            block = line.trim_end_matches('{').trim().to_owned();
+            fields.clear();
+            continue;
+        }
+        if line == "}" {
+            if block == "STEP"
+                && let Some(name) = fields.get("NAME")
+            {
+                step = name.clone();
+            }
+            if block == "LAYER"
+                && fields.get("CONTEXT").map(String::as_str) == Some("BOARD")
+                && let (Some(type_name), Some(name)) = (fields.get("TYPE"), fields.get("NAME"))
+            {
+                let (kind, side) = classify(type_name, name);
+                let polarity = match fields.get("POLARITY").map(String::as_str) {
+                    Some("NEGATIVE") => etcharion_model::Polarity::Negative,
+                    _ => etcharion_model::Polarity::Positive,
+                };
+                layers.push(MatrixLayer {
+                    name: name.clone(),
+                    kind,
+                    side,
+                    polarity,
+                });
+            }
+            block.clear();
+            continue;
+        }
+        if let Some((key, value)) = line.split_once('=') {
+            fields.insert(key.trim().to_owned(), value.trim().to_owned());
+        }
+    }
+
+    (step, layers)
+}
+
+fn classify(type_name: &str, name: &str) -> (LayerKind, LayerSide) {
+    let kind = match type_name {
+        "SIGNAL" | "POWER_GROUND" | "MIXED" => LayerKind::Copper,
+        "SOLDER_MASK" => LayerKind::SolderMask,
+        "SILK_SCREEN" => LayerKind::Silkscreen,
+        "SOLDER_PASTE" => LayerKind::Paste,
+        "DRILL" => LayerKind::Drill,
+        "ROUT" => LayerKind::Outline,
+        "COMPONENT" | "DOCUMENT" => LayerKind::Mechanical,
+        _ => LayerKind::Other,
+    };
+    let lower = name.to_ascii_lowercase();
+    let side = if lower.starts_with("f.") || lower.contains("top") {
+        LayerSide::Top
+    } else if lower.starts_with("b.") || lower.contains("bot") {
+        LayerSide::Bottom
+    } else if lower.contains("in") {
+        LayerSide::Inner
+    } else {
+        LayerSide::None
+    };
+    (kind, side)
+}
+
+#[derive(Default)]
+struct FeatureStats {
+    pads: usize,
+    lines: usize,
+    skipped: usize,
+    unknown: usize,
+}
+
+fn parse_features(text: &str, layer: &mut Layer) -> FeatureStats {
+    let mut stats = FeatureStats::default();
+    let mut symbols: BTreeMap<u32, Option<ApertureShape>> = BTreeMap::new();
+    let mut scale = NM_PER_MM;
+
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(units) = line.strip_prefix("UNITS=") {
+            scale = if units.starts_with("INCH") {
+                NM_PER_INCH
+            } else {
+                NM_PER_MM
+            };
+            continue;
+        }
+        if let Some(symbol) = line.strip_prefix('$') {
+            let mut parts = symbol.splitn(2, char::is_whitespace);
+            let index = parts.next().and_then(|index| index.parse::<u32>().ok());
+            let shape = parts.next().and_then(parse_symbol);
+            if let Some(index) = index {
+                symbols.insert(index, shape);
+            }
+            continue;
+        }
+        // `F` is a count, `@` is a net definition; neither is geometry.
+        if line.starts_with('F') || line.starts_with('@') {
+            continue;
+        }
+
+        let mut fields = line.split_whitespace();
+        let Some(kind) = fields.next() else {
+            continue;
+        };
+        match kind {
+            "P" => {
+                let x = fields.next().and_then(parse_mm);
+                let y = fields.next().and_then(parse_mm);
+                let aperture = fields.next().and_then(|value| value.parse::<u32>().ok());
+                let (Some(x), Some(y), Some(aperture)) = (x, y, aperture) else {
+                    stats.skipped += 1;
+                    continue;
+                };
+                let Some(Some(shape)) = symbols.get(&aperture) else {
+                    stats.unknown += 1;
+                    continue;
+                };
+                let code = 10 + aperture;
+                layer.apertures.entry(code).or_insert_with(|| Aperture {
+                    code,
+                    shape: shape.clone(),
+                });
+                let point = Point::new(
+                    Nm::new((x * scale as f64) as i64),
+                    Nm::new((y * scale as f64) as i64),
+                );
+                layer.add_object_with_polarity(
+                    ObjectKind::Flash,
+                    code,
+                    Nm::ZERO,
+                    &[point],
+                    &[],
+                    false,
+                );
+                stats.pads += 1;
+            }
+            "L" => {
+                let xs = fields.next().and_then(parse_mm);
+                let ys = fields.next().and_then(parse_mm);
+                let xe = fields.next().and_then(parse_mm);
+                let ye = fields.next().and_then(parse_mm);
+                let aperture = fields.next().and_then(|value| value.parse::<u32>().ok());
+                let (Some(xs), Some(ys), Some(xe), Some(ye), Some(aperture)) =
+                    (xs, ys, xe, ye, aperture)
+                else {
+                    stats.skipped += 1;
+                    continue;
+                };
+                let Some(Some(shape)) = symbols.get(&aperture) else {
+                    stats.unknown += 1;
+                    continue;
+                };
+                let width = match shape {
+                    ApertureShape::Circle { diameter } => *diameter,
+                    ApertureShape::Rectangle { height, .. }
+                    | ApertureShape::Obround { height, .. } => *height,
+                    _ => Nm::new(100_000),
+                };
+                let code = 10 + aperture;
+                layer.apertures.entry(code).or_insert_with(|| Aperture {
+                    code,
+                    shape: shape.clone(),
+                });
+                let points = [
+                    Point::new(
+                        Nm::new((xs * scale as f64) as i64),
+                        Nm::new((ys * scale as f64) as i64),
+                    ),
+                    Point::new(
+                        Nm::new((xe * scale as f64) as i64),
+                        Nm::new((ye * scale as f64) as i64),
+                    ),
+                ];
+                layer.add_object_with_polarity(ObjectKind::Trace, code, width, &points, &[], false);
+                stats.lines += 1;
+            }
+            _ => stats.skipped += 1,
+        }
+    }
+
+    stats
+}
+
+fn parse_mm(text: &str) -> Option<f64> {
+    text.parse().ok()
+}
+
+/// Converts a symbol dimension to nanometres.
+///
+/// ODB++ says symbol sizes use the file's units. KiCad writes them in
+/// micrometres while declaring millimetres, which turns a 1.7 mm pad into a
+/// 1700 mm one. Every symbol in the fixtures is in that convention, so this
+/// reader treats the number as micrometres and says so.
+fn symbol_nm(value: f64) -> Nm {
+    Nm::new((value * 1_000.0).round() as i64)
+}
+
+fn parse_symbol(text: &str) -> Option<ApertureShape> {
+    let text = text.trim();
+    if let Some(rest) = text.strip_prefix("rect") {
+        let (width, height) = split_pair(rest)?;
+        return Some(ApertureShape::Rectangle { width, height });
+    }
+    if let Some(rest) = text.strip_prefix("oval") {
+        let (width, height) = split_pair(rest)?;
+        return Some(ApertureShape::Obround { width, height });
+    }
+    if let Some(rest) = text.strip_prefix('r') {
+        return Some(ApertureShape::Circle {
+            diameter: symbol_nm(rest.parse().ok()?),
+        });
+    }
+    if let Some(rest) = text.strip_prefix('c') {
+        return Some(ApertureShape::Circle {
+            diameter: symbol_nm(rest.parse().ok()?),
+        });
+    }
+    if let Some(rest) = text.strip_prefix('p') {
+        // `p<diameter>x<sides>x<rotation>`
+        let mut parts = rest.split('x');
+        let diameter = parts.next()?.parse::<f64>().ok()?;
+        let sides = parts.next()?.parse::<f64>().ok()?;
+        let rotation = parts
+            .next()
+            .and_then(|value| value.parse::<f64>().ok())
+            .unwrap_or(0.0);
+        return Some(ApertureShape::Polygon {
+            diameter: symbol_nm(diameter),
+            vertices: sides as u32,
+            rotation: Deg::new(rotation),
+        });
+    }
+    None
+}
+
+fn split_pair(text: &str) -> Option<(Nm, Nm)> {
+    let (width, height) = text.split_once('x')?;
+    Some((
+        symbol_nm(width.parse().ok()?),
+        symbol_nm(height.parse().ok()?),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MATRIX: &str = "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SOLDER_MASK\n    NAME=B.MASK\n    POLARITY=NEGATIVE\n}\n";
+
+    #[test]
+    fn the_matrix_names_and_types_layers() {
+        let (step, layers) = parse_matrix(MATRIX);
+        assert_eq!(step, "PCB");
+        assert_eq!(layers.len(), 2);
+        assert_eq!(layers[0].name, "F.CU");
+        assert_eq!(layers[0].kind, LayerKind::Copper);
+        assert_eq!(layers[0].side, LayerSide::Top);
+        assert_eq!(layers[1].kind, LayerKind::SolderMask);
+        assert_eq!(layers[1].side, LayerSide::Bottom);
+        assert_eq!(layers[1].polarity, etcharion_model::Polarity::Negative);
+    }
+
+    #[test]
+    fn pads_and_lines_become_objects() {
+        let text = "UNITS=MM\n\
+$0 r100.0\n\
+$1 rect1700.0x1700.0\n\
+@0 GND\n\
+P 10.0 20.0 0 P 0 8 270.0\n\
+L 0.0 0.0 5.0 0.0 0 P 0\n";
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        let stats = parse_features(text, &mut layer);
+
+        assert_eq!(stats.pads, 1);
+        assert_eq!(stats.lines, 1);
+        assert_eq!(layer.objects.len(), 2);
+        assert_eq!(layer.apertures.len(), 1);
+        let point = layer.object_points(&layer.objects[0])[0];
+        assert_eq!(point, Point::new(Nm::new(10_000_000), Nm::new(20_000_000)));
+    }
+
+    #[test]
+    fn symbols_map_to_apertures() {
+        assert_eq!(
+            parse_symbol("r100.0"),
+            Some(ApertureShape::Circle {
+                diameter: Nm::new(100_000)
+            })
+        );
+        assert_eq!(
+            parse_symbol("rect1700.0x1700.0"),
+            Some(ApertureShape::Rectangle {
+                width: Nm::new(1_700_000),
+                height: Nm::new(1_700_000),
+            })
+        );
+        assert!(parse_symbol("donut_r3450.0x3350.0").is_none());
+    }
+
+    #[test]
+    fn unknown_symbols_are_counted_not_guessed() {
+        let text = "UNITS=MM\n$0 donut_r1.0x2.0\nP 0 0 0 P 0 8 0.0\n";
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        let stats = parse_features(text, &mut layer);
+        assert_eq!(stats.unknown, 1);
+        assert_eq!(stats.pads, 0);
+        assert!(layer.is_empty());
+    }
+}

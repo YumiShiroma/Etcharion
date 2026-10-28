@@ -1100,7 +1100,42 @@ struct Loaded {
     sources: Vec<SourceFile>,
 }
 
+fn load_odb(path: &Path) -> Result<Loaded, String> {
+    let parsed = etcharion_odbpp::read(path).map_err(|error| format!("ODB++: {error}"))?;
+    for layer in &parsed.board.layers {
+        println!(
+            "  {:<48} {:>9} objects  {:?} {:?}",
+            layer.name,
+            layer.len(),
+            layer.kind,
+            layer.side
+        );
+    }
+    Ok(Loaded {
+        board_name: path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or("job")
+            .to_owned(),
+        summary: format!(
+            "\n{} layers, {} objects ({} pads, {} lines, {} skipped, {} unknown symbols)",
+            parsed.stats.layers,
+            parsed.board.object_count(),
+            parsed.stats.pads,
+            parsed.stats.lines,
+            parsed.stats.skipped_features,
+            parsed.stats.unknown_symbols
+        ),
+        board: parsed.board,
+        sources: Vec::new(),
+    })
+}
+
 fn load(path: &Path) -> Result<Loaded, String> {
+    if etcharion_odbpp::is_job(path) {
+        return load_odb(path);
+    }
+
     let mut files = Vec::new();
     if path.is_dir() {
         let entries = std::fs::read_dir(path)

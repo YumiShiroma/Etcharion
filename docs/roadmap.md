@@ -13,7 +13,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.3 | in progress — project v6 interop, layer and aperture tables, themes are in; property editing remains |
 | 0.0.4 | **done** — move, rotate, mirror, delete, width, undo and redo, rebuild on edit |
 | 0.0.5 | in progress — writers are byte-identical on every standard aperture; the boolean kernel and pours work; rounded pads still differ by the reference's corner sampling |
-| 0.0.6 … 0.0.13 | planned |
+| 0.0.6 | in progress — ODB++ reads; IPC-2581 and both writers remain |
+| 0.0.7 … 0.0.13 | planned |
 
 ## Stages
 
