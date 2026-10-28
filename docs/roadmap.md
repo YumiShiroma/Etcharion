@@ -17,7 +17,7 @@ declared by the maintainer, not by the roadmap.
 | 0.0.7 | in progress — six rules, two profiles, JSON and Markdown reports, findings list with jump-to-position; net-aware checks remain |
 | 0.0.8 | **done for the core** — arrays, rails, fiducials, V-score; mill tabs, mouse bites, venting and panel re-editing remain |
 | 0.0.9 | **done for the model** — stackup rows, auto-build, validation and an isometric preview; a real 3D render with artwork remains |
-| 0.0.10 | in progress — geometric connectivity works on three fixtures; the Jetson board does not finish, and IPC-D-356 comparison, test points and net-aware DFM remain |
+| 0.0.10 | in progress — connectivity extraction and IPC-D-356 comparison work; test points and net-aware DFM remain |
 | 0.0.11 … 0.0.13 | planned |
 
 ## Stages

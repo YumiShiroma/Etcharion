@@ -44,6 +44,7 @@ fn main() {
         Some("panel") => panel(&args[1..]),
         Some("stackup") => stackup(&args[1..]),
         Some("netlist") => netlist(&args[1..]),
+        Some("netlist-compare") => netlist_compare(&args[1..]),
         Some("--help" | "-h") => {
             usage();
             0
@@ -89,6 +90,7 @@ fn usage() {
     println!("  panel <path> [options]           array a board into a panel and write it");
     println!("  stackup <path>                   build and validate the physical stackup");
     println!("  netlist <path>                   extract connectivity from copper geometry");
+    println!("  netlist-compare <board> <ipc356> compare geometry nets against a test netlist");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
     println!();
@@ -221,6 +223,81 @@ fn gpu_probe(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+fn netlist_compare(args: &[String]) -> i32 {
+    let mut scale_nm = 25_400i64;
+    let mut positional = Vec::new();
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "--scale" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--scale expects nanometres per unit");
+                    return 2;
+                };
+                scale_nm = value;
+                index += 2;
+            }
+            other => {
+                positional.push(other.to_owned());
+                index += 1;
+            }
+        }
+    }
+
+    let [board_path, netlist_path] = positional.as_slice() else {
+        eprintln!("netlist-compare needs a board and an IPC-D-356 file");
+        return 2;
+    };
+
+    let loaded = match load(std::path::Path::new(board_path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let text = match std::fs::read_to_string(netlist_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("netlist-compare: cannot read {netlist_path}: {error}");
+            return 1;
+        }
+    };
+
+    let started = std::time::Instant::now();
+    let netlist = etcharion_netlist::extract(&loaded.board);
+    let records = etcharion_netlist::parse_ipc356(&text, scale_nm);
+    let comparison = etcharion_netlist::compare(&loaded.board, &netlist, &records);
+    let elapsed = started.elapsed();
+
+    println!(
+        "records: {} in {} groups; extracted nets: {}",
+        records.len(),
+        comparison.groups,
+        netlist.nets.len()
+    );
+    println!(
+        "consistent groups: {} / {}; unmatched records: {}",
+        comparison.consistent, comparison.groups, comparison.unmatched
+    );
+    for name in comparison.split.iter().take(10) {
+        println!("  split net: {name}");
+    }
+    println!(
+        "{} in {:.0} ms",
+        if comparison.is_consistent() {
+            "consistent"
+        } else {
+            "differs"
+        },
+        elapsed.as_secs_f64() * 1_000.0
+    );
+
+    if comparison.is_consistent() { 0 } else { 1 }
 }
 
 fn netlist(args: &[String]) -> i32 {

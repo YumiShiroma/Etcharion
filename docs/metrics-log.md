@@ -239,9 +239,19 @@ Two runs of sample tell the story:
 The midpoint check made it both faster and more correct: a trace lying wholly
 inside a pour has no boundary contact, so the sweep alone missed the connection.
 
-The Jetson board is the open problem: 12,657 rings with large pours. The exact
-pairwise distance does not scale to pours with thousands of vertices; a segment
-index per layer is the fix.
+The segment index replaced the pairwise sweep entirely:
+
+| Change | Flagman | sample | Jetson |
+|---|---|---|---|
+| pairwise sweep (release) | 4 ms | 6,607 ms | did not finish in 600 s |
+| + segment index | 45 ms | 967 ms | 20,439 ms |
+| + separate region index | **24 ms** | **343 ms** | **8,385 ms** |
+
+The segment index alone broke containment: a trace inside a pour does not touch
+the pour's boundary, and the segment tree has no segment near it. A second index
+over region boxes restored those joins and made the whole pass 2.4x faster again.
+Final counts: Flagman 66 nets / 775 objects, sample 310 / 4,648, Jetson 1,904 /
+56,566.
 
 ## Test and build health
 

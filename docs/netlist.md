@@ -25,6 +25,31 @@ took 137 seconds; with it, the same board extracts in a fraction of that and
 finds more connections, because a trace fully inside a pour has no boundary
 contact at all and the sweep alone would have missed it.
 
+## Measured
+
+Release build, `etcharion netlist`:
+
+| Fixture | Nets | Objects connected | Wall time |
+|---|---:|---:|---:|
+| Flagman Universal | 66 | 775 | 24 ms |
+| sample-HFv3 | 310 | 4,648 | 343 ms |
+| Jetson AGX Thor | 1,904 | 56,566 | 8,385 ms |
+
+## IPC-D-356
+
+`crates/netlist/src/ipc356.rs` reads `317` test-point records, taking the net
+name, reference designator, pin and coordinates from their fixed columns, and
+scales them by the units the caller passes (0.0001 inch by default).
+
+The comparison does not try to match names. Extracted nets are numbered, so the
+check is structural: every record that claims the same net must land on the same
+extracted net, and records claiming different nets must not collapse into one.
+`etcharion netlist-compare <board> <file>` prints how many groups agreed and how
+many records landed on no copper at all.
+
+No real IPC-D-356 fixture was available, so the parser is covered by synthetic
+records whose columns match the format.
+
 ## Limits
 
 - Regions participate, which is why extraction on a board with large pours is

@@ -10,6 +10,10 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod ipc356;
+
+pub use ipc356::{Comparison, Record, compare, parse as parse_ipc356};
+
 use std::collections::BTreeMap;
 
 use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point};
@@ -55,6 +59,22 @@ struct Indexed {
 }
 
 impl RTreeObject for Indexed {
+    type Envelope = AABB<[f64; 2]>;
+
+    fn envelope(&self) -> Self::Envelope {
+        self.envelope
+    }
+}
+
+/// One segment, tagged with its object, for the contact index.
+struct Segment {
+    envelope: AABB<[f64; 2]>,
+    object: u32,
+    a: Point,
+    b: Point,
+}
+
+impl RTreeObject for Segment {
     type Envelope = AABB<[f64; 2]>;
 
     fn envelope(&self) -> Self::Envelope {
@@ -124,29 +144,87 @@ pub fn extract(board: &Board) -> Netlist {
             parent.push(entries.len() - 1);
         }
 
-        let tree = RTree::bulk_load(candidates);
-        for candidate in tree.iter() {
+        // Contact is decided on segments, through one index per layer. The
+        // pairwise sweep this replaces was O(vertices * vertices) and could not
+        // finish the Jetson board.
+        let mut segments = Vec::new();
+        for candidate in &candidates {
             let object = &layer.objects[candidate.object as usize];
-            let Some(bounds) = layer.object_bounds_geometry(object) else {
-                continue;
-            };
-            for other in tree.locate_in_envelope_intersecting(candidate.envelope) {
-                if other.object <= candidate.object {
+            for ring in rings(layer, object) {
+                for pair in ring.windows(2) {
+                    segments.push(Segment {
+                        envelope: AABB::from_corners(
+                            [
+                                pair[0].x.get().min(pair[1].x.get()) as f64 / 1e6,
+                                pair[0].y.get().min(pair[1].y.get()) as f64 / 1e6,
+                            ],
+                            [
+                                pair[0].x.get().max(pair[1].x.get()) as f64 / 1e6,
+                                pair[0].y.get().max(pair[1].y.get()) as f64 / 1e6,
+                            ],
+                        ),
+                        object: candidate.object,
+                        a: pair[0],
+                        b: pair[1],
+                    });
+                }
+            }
+        }
+        let tree = RTree::bulk_load(segments);
+
+        for segment in tree.iter() {
+            for other in tree.locate_in_envelope_intersecting(segment.envelope) {
+                if other.object == segment.object {
                     continue;
                 }
-                let neighbour = &layer.objects[other.object as usize];
-                let Some(neighbour_bounds) = layer.object_bounds_geometry(neighbour) else {
+                if segment_distance(segment.a, segment.b, other.a, other.b) == 0 {
+                    let left = base + segment.object as usize;
+                    let right = base + other.object as usize;
+                    union(&mut parent, left, right);
+                }
+            }
+        }
+
+        // A trace lying wholly inside a pour has no boundary contact at all, so
+        // containment is a separate question from contact. It needs its own
+        // index: querying the segment tree would miss a pour whose boundary is
+        // far from the object.
+        let regions = candidates
+            .iter()
+            .filter(|candidate| layer.objects[candidate.object as usize].kind == ObjectKind::Region)
+            .map(|candidate| Indexed {
+                envelope: candidate.envelope,
+                index: candidate.object as usize,
+            })
+            .collect::<Vec<_>>();
+
+        if !regions.is_empty() {
+            let region_tree = RTree::bulk_load(regions);
+            for candidate in &candidates {
+                let object = &layer.objects[candidate.object as usize];
+                if object.kind == ObjectKind::Region {
+                    continue;
+                }
+                let Some(own) = rings(layer, object).into_iter().next() else {
                     continue;
                 };
-                if !boxes_touch(bounds, neighbour_bounds) {
+                let Some(mid) = midpoint(&own) else {
                     continue;
+                };
+                for other in region_tree.locate_in_envelope_intersecting(candidate.envelope) {
+                    let neighbour = &layer.objects[other.index];
+                    let Some(outer) = rings(layer, neighbour).into_iter().next() else {
+                        continue;
+                    };
+                    if point_in_polygon(mid, &outer) {
+                        union(
+                            &mut parent,
+                            base + candidate.object as usize,
+                            base + other.index,
+                        );
+                        break;
+                    }
                 }
-                if !touches(layer, object, neighbour) {
-                    continue;
-                }
-                let left = base + candidate.object as usize;
-                let right = base + other.object as usize;
-                union(&mut parent, left, right);
             }
         }
     }
@@ -265,45 +343,6 @@ fn union(parent: &mut [usize], left: usize, right: usize) {
     }
 }
 
-fn boxes_touch(left: etcharion_model::BBox, right: etcharion_model::BBox) -> bool {
-    left.min().x <= right.max().x
-        && right.min().x <= left.max().x
-        && left.min().y <= right.max().y
-        && right.min().y <= left.max().y
-}
-
-/// True when two objects share copper.
-fn touches(
-    layer: &etcharion_model::Layer,
-    left: &etcharion_model::GraphicObject,
-    right: &etcharion_model::GraphicObject,
-) -> bool {
-    let left_rings = rings(layer, left);
-    let right_rings = rings(layer, right);
-
-    for outer in &left_rings {
-        for inner in &right_rings {
-            // A trace ending inside a pour is the common case, and one
-            // point-in-polygon answers it in O(n) instead of the O(n*m)
-            // segment sweep. Without this the sample board took 137 s.
-            if let Some(mid) = midpoint(inner)
-                && point_in_polygon(mid, outer)
-            {
-                return true;
-            }
-            if let Some(mid) = midpoint(outer)
-                && point_in_polygon(mid, inner)
-            {
-                return true;
-            }
-            if ring_distance(outer, inner) == 0 {
-                return true;
-            }
-        }
-    }
-    false
-}
-
 fn midpoint(ring: &[Point]) -> Option<Point> {
     if ring.is_empty() {
         return None;
@@ -364,21 +403,6 @@ fn rings(
         return Vec::new();
     }
     vec![points.to_vec()]
-}
-
-/// Smallest distance between two rings, zero when they touch or cross.
-fn ring_distance(left: &[Point], right: &[Point]) -> i64 {
-    let mut best = i64::MAX;
-    for pair in left.windows(2) {
-        for other in right.windows(2) {
-            let distance = segment_distance(pair[0], pair[1], other[0], other[1]);
-            best = best.min(distance);
-            if best == 0 {
-                return 0;
-            }
-        }
-    }
-    best
 }
 
 fn segment_distance(a: Point, b: Point, c: Point, d: Point) -> i64 {
