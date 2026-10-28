@@ -131,7 +131,7 @@ const RULES: &[(&str, &[&str])] = &[
 ];
 
 /// External crates the canonical model is allowed to pull in.
-const MODEL_EXTERNALS: &[&str] = &["serde", "thiserror"];
+const MODEL_EXTERNALS: &[&str] = &["serde", "serde_json", "thiserror"];
 
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);

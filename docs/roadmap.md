@@ -18,7 +18,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.8 | **done for the core** — arrays, rails, fiducials, V-score; mill tabs, mouse bites, venting and panel re-editing remain |
 | 0.0.9 | **done for the model** — stackup rows, auto-build, validation and an isometric preview; a real 3D render with artwork remains |
 | 0.0.10 | in progress — connectivity extraction and IPC-D-356 comparison work; test points and net-aware DFM remain |
-| 0.0.11 … 0.0.13 | planned |
+| 0.0.11 | in progress — library model and operations work; the editors and the Library Manager window remain |
+| 0.0.12 … 0.0.13 | planned |
 
 ## Stages
 

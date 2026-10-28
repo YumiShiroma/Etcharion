@@ -11,6 +11,7 @@
 | [metrics-log.md](metrics-log.md) | Append-only history of every measured number, for before-and-after |
 | [dfm.md](dfm.md) | Rule engine, streams and reports |
 | [netlist.md](netlist.md) | Connectivity extraction from copper geometry |
+| [libraries.md](libraries.md) | Reusable apertures, footprints, stencils and symbols |
 | [panelization.md](panelization.md) | Panel specification and fabrication features |
 | [formats/](formats/) | What must round-trip for each input format |
 | [adr/](adr/) | Irreversible decisions and their consequences |

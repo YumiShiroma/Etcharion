@@ -29,7 +29,7 @@ model <- geom <- {gerber, excellon, odbpp, ipc2581} <- ops <- dfm/netlist/diff <
 model <- columnar <- render <- ui <- app
 ```
 
-`model` не зависит ни от чего, кроме `std`, `serde` и `thiserror`. `ui` не
+`model` не зависит ни от чего, кроме `std`, `serde`, `serde_json` и `thiserror`. `ui` не
 знает про парсеры. Проверяется не глазами, а `cargo xtask check-arch`: обход
 `cargo metadata` и падение на запрещённом ребре.
 
@@ -60,7 +60,9 @@ model <- columnar <- render <- ui <- app
 
 Ограничения на внешние зависимости:
 
-- `model` — только `serde` и `thiserror`.
+- `model` — только `serde`, `serde_json` и `thiserror`. `serde_json` разрешён
+  как модель данных `serde`: элементы библиотеки хранят полезную нагрузку в
+  JSON, иначе чужие элементы не пережили бы сохранение.
 - `egui`/`eframe` — только в `ui`.
 - `wgpu`/`winit` — только в `render`.
 - `clap` — только в `cli`.

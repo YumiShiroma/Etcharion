@@ -253,6 +253,16 @@ over region boxes restored those joins and made the whole pass 2.4x faster again
 Final counts: Flagman 66 nets / 775 objects, sample 310 / 4,648, Jetson 1,904 /
 56,566.
 
+## 0.0.11 — libraries
+
+Arduino Mega, `etcharion library --collect`.
+
+| Metric | Result |
+|---|---:|
+| Aperture items collected | 18 |
+| Layers contributing | 12 |
+| Library items after collect | 18 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -265,4 +275,5 @@ Final counts: Flagman 66 nets / 775 objects, sample 310 / 4,648, Jetson 1,904 /
 | 0.0.7 | 98 | 18 | 74 | 36 |
 | 0.0.8 | 103 | 18 | 74 | 36 |
 | 0.0.9 | 108 | 18 | 74 | 37 |
-| 0.0.10 | 111 | 18 | 75 | 37 |
+| 0.0.10 | 114 | 18 | 75 | 37 |
+| 0.0.11 | 120 | 18 | 75 | 37 |

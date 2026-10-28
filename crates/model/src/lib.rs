@@ -14,6 +14,7 @@
 
 pub mod board;
 pub mod geometry;
+pub mod library;
 pub mod stackup;
 pub mod units;
 
@@ -22,5 +23,6 @@ pub use board::{
     MacroShape, ObjectKind, ObjectSpec, Polarity, Ring,
 };
 pub use geometry::{BBox, GeometryError, Point};
+pub use library::{Library, LibraryItem, LibraryKind};
 pub use stackup::{Stackup, StackupIssue, StackupKind, StackupLayer, layer_elevation};
 pub use units::{Deg, Mm, NM_PER_INCH, NM_PER_MM, NM_PER_UM, Nm};

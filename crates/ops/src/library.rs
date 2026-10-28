@@ -1,0 +1,321 @@
+//! Library operations: collect apertures, apply them, place footprints.
+//!
+//! The library stores payloads as JSON, so these functions are the only place
+//! that knows what an aperture or a footprint payload means. Everything else
+//! carries the items without interpreting them.
+
+use etcharion_model::{
+    Aperture, ApertureShape, Board, Deg, Layer, Library, LibraryItem, LibraryKind, Nm, ObjectKind,
+    Point,
+};
+use serde_json::{Value, json};
+use thiserror::Error;
+
+/// A failure while working with a library.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum LibraryError {
+    /// The item is not in the library.
+    #[error("no library item `{0}`")]
+    Missing(String),
+    /// The item is the wrong kind.
+    #[error("item `{0}` is not the expected kind")]
+    Kind(String),
+    /// The payload could not be read.
+    #[error("item `{0}` has an unreadable payload")]
+    Payload(String),
+    /// The layer does not exist.
+    #[error("no layer {0}")]
+    NoLayer(usize),
+}
+
+/// Stores every aperture used by a board, returned as the new item count.
+pub fn collect_apertures(board: &mut Board) -> usize {
+    let mut added = 0;
+    for layer in &board.layers {
+        for (code, aperture) in &layer.apertures {
+            let name = format!("{} D{code}", layer.name);
+            let id = format!("aperture/{}/{}", layer.name, code);
+            let payload = json!({
+                "shape": shape_name(&aperture.shape),
+                "parameters": shape_parameters(&aperture.shape),
+            });
+            board
+                .library
+                .insert(LibraryItem::new(id, LibraryKind::Aperture, name, payload));
+            added += 1;
+        }
+    }
+    added
+}
+
+/// Applies a library aperture to a layer, returning its new D-code.
+///
+/// # Errors
+///
+/// Returns [`LibraryError`] when the item is missing, of another kind, or its
+/// payload is unreadable.
+pub fn apply_aperture(
+    board: &mut Board,
+    layer_index: usize,
+    item_id: &str,
+) -> Result<u32, LibraryError> {
+    let item = board
+        .library
+        .get(item_id)
+        .ok_or_else(|| LibraryError::Missing(item_id.to_owned()))?;
+    if item.kind != LibraryKind::Aperture {
+        return Err(LibraryError::Kind(item_id.to_owned()));
+    }
+    let shape = shape_from_payload(&item.payload)
+        .ok_or_else(|| LibraryError::Payload(item_id.to_owned()))?;
+
+    let layer = board
+        .layers
+        .get_mut(layer_index)
+        .ok_or(LibraryError::NoLayer(layer_index))?;
+    let code = layer.apertures.keys().next_back().copied().unwrap_or(9) + 1;
+    layer.apertures.insert(code, Aperture { code, shape });
+    Ok(code)
+}
+
+/// One pad of a footprint, relative to its origin.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct FootprintPad {
+    /// Horizontal offset from the footprint origin, nanometres.
+    pub x_nm: i64,
+    /// Vertical offset, nanometres.
+    pub y_nm: i64,
+    /// Pad diameter, nanometres.
+    pub diameter_nm: i64,
+}
+
+/// Stores a footprint and returns its item id.
+pub fn add_footprint(library: &mut Library, name: &str, pads: &[FootprintPad]) -> String {
+    let id = format!("part/{}", name.to_ascii_lowercase().replace(' ', "-"));
+    let payload = json!({
+        "pads": pads
+            .iter()
+            .map(|pad| json!({"x": pad.x_nm, "y": pad.y_nm, "d": pad.diameter_nm}))
+            .collect::<Vec<_>>(),
+    });
+    library.insert(LibraryItem::new(
+        id.clone(),
+        LibraryKind::Part,
+        name,
+        payload,
+    ));
+    id
+}
+
+/// Places a footprint on a layer as flashes, returning how many were added.
+///
+/// # Errors
+///
+/// Returns [`LibraryError`] when the item is missing, of another kind, or its
+/// payload is unreadable.
+pub fn place_footprint(
+    board: &mut Board,
+    layer_index: usize,
+    item_id: &str,
+    at: Point,
+) -> Result<usize, LibraryError> {
+    let item = board
+        .library
+        .get(item_id)
+        .ok_or_else(|| LibraryError::Missing(item_id.to_owned()))?;
+    if item.kind != LibraryKind::Part {
+        return Err(LibraryError::Kind(item_id.to_owned()));
+    }
+    let pads = item
+        .payload
+        .get("pads")
+        .and_then(Value::as_array)
+        .ok_or_else(|| LibraryError::Payload(item_id.to_owned()))?
+        .iter()
+        .filter_map(|pad| {
+            Some((
+                pad.get("x")?.as_i64()?,
+                pad.get("y")?.as_i64()?,
+                pad.get("d")?.as_i64()?,
+            ))
+        })
+        .collect::<Vec<_>>();
+
+    let layer: &mut Layer = board
+        .layers
+        .get_mut(layer_index)
+        .ok_or(LibraryError::NoLayer(layer_index))?;
+
+    let mut placed = 0;
+    for (x, y, diameter) in pads {
+        let code = layer
+            .apertures
+            .values()
+            .find(|aperture| matches!(aperture.shape, ApertureShape::Circle { diameter: d } if d.get() == diameter))
+            .map(|aperture| aperture.code)
+            .unwrap_or_else(|| {
+                let code = layer.apertures.keys().next_back().copied().unwrap_or(9) + 1;
+                layer.apertures.insert(
+                    code,
+                    Aperture {
+                        code,
+                        shape: ApertureShape::Circle {
+                            diameter: Nm::new(diameter),
+                        },
+                    },
+                );
+                code
+            });
+        let position = Point::new(Nm::new(at.x.get() + x), Nm::new(at.y.get() + y));
+        layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[position], &[], false);
+        placed += 1;
+    }
+
+    Ok(placed)
+}
+
+fn shape_name(shape: &ApertureShape) -> &'static str {
+    match shape {
+        ApertureShape::Circle { .. } => "circle",
+        ApertureShape::Rectangle { .. } => "rectangle",
+        ApertureShape::RoundedRectangle { .. } => "rounded_rectangle",
+        ApertureShape::Obround { .. } => "obround",
+        ApertureShape::Polygon { .. } => "polygon",
+        ApertureShape::Outline { .. } => "outline",
+        ApertureShape::Macro { .. } => "macro",
+        ApertureShape::Unsupported => "unsupported",
+    }
+}
+
+fn shape_parameters(shape: &ApertureShape) -> Vec<i64> {
+    match shape {
+        ApertureShape::Circle { diameter } => vec![diameter.get()],
+        ApertureShape::Rectangle { width, height } | ApertureShape::Obround { width, height } => {
+            vec![width.get(), height.get()]
+        }
+        ApertureShape::RoundedRectangle {
+            width,
+            height,
+            radius,
+            ..
+        } => vec![width.get(), height.get(), radius.get()],
+        ApertureShape::Polygon {
+            diameter,
+            vertices,
+            rotation,
+        } => vec![diameter.get(), i64::from(*vertices), rotation.get() as i64],
+        ApertureShape::Outline { points } => points
+            .iter()
+            .flat_map(|point| [point.x.get(), point.y.get()])
+            .collect(),
+        ApertureShape::Macro { .. } | ApertureShape::Unsupported => Vec::new(),
+    }
+}
+
+fn shape_from_payload(payload: &Value) -> Option<ApertureShape> {
+    let shape = payload.get("shape")?.as_str()?;
+    let parameters = payload
+        .get("parameters")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_i64)
+        .collect::<Vec<_>>();
+
+    match shape {
+        "circle" => Some(ApertureShape::Circle {
+            diameter: Nm::new(*parameters.first()?),
+        }),
+        "rectangle" => Some(ApertureShape::Rectangle {
+            width: Nm::new(*parameters.first()?),
+            height: Nm::new(*parameters.get(1)?),
+        }),
+        "obround" => Some(ApertureShape::Obround {
+            width: Nm::new(*parameters.first()?),
+            height: Nm::new(*parameters.get(1)?),
+        }),
+        "rounded_rectangle" => Some(ApertureShape::RoundedRectangle {
+            width: Nm::new(*parameters.first()?),
+            height: Nm::new(*parameters.get(1)?),
+            radius: Nm::new(*parameters.get(2)?),
+            rotation: Deg::ZERO,
+        }),
+        "polygon" => Some(ApertureShape::Polygon {
+            diameter: Nm::new(*parameters.first()?),
+            vertices: *parameters.get(1)? as u32,
+            rotation: Deg::new(*parameters.get(2).unwrap_or(&0) as f64),
+        }),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{LayerKind, LayerSide};
+
+    fn board() -> Board {
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        board
+    }
+
+    #[test]
+    fn apertures_are_collected_and_applied() {
+        let mut board = board();
+        assert_eq!(collect_apertures(&mut board), 1);
+
+        let item = board.library.items[0].id.clone();
+        let code = apply_aperture(&mut board, 0, &item).unwrap();
+        assert_eq!(board.layers[0].apertures.len(), 2);
+        assert!(board.layers[0].apertures.contains_key(&code));
+    }
+
+    #[test]
+    fn a_missing_item_is_an_error() {
+        let mut board = board();
+        assert!(matches!(
+            apply_aperture(&mut board, 0, "nope"),
+            Err(LibraryError::Missing(_))
+        ));
+    }
+
+    #[test]
+    fn a_footprint_places_its_pads() {
+        let mut board = board();
+        let pads = [
+            FootprintPad {
+                x_nm: -500_000,
+                y_nm: 0,
+                diameter_nm: 600_000,
+            },
+            FootprintPad {
+                x_nm: 500_000,
+                y_nm: 0,
+                diameter_nm: 600_000,
+            },
+        ];
+        let id = add_footprint(&mut board.library, "0603", &pads);
+        let placed = place_footprint(
+            &mut board,
+            0,
+            &id,
+            Point::new(Nm::new(2_000_000), Nm::new(3_000_000)),
+        )
+        .unwrap();
+
+        assert_eq!(placed, 2);
+        assert_eq!(board.layers[0].objects.len(), 2);
+        let first = board.layers[0].object_points(&board.layers[0].objects[0])[0];
+        assert_eq!(first, Point::new(Nm::new(1_500_000), Nm::new(3_000_000)));
+    }
+}

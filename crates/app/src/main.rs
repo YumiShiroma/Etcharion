@@ -44,6 +44,7 @@ fn main() {
         Some("panel") => panel(&args[1..]),
         Some("stackup") => stackup(&args[1..]),
         Some("netlist") => netlist(&args[1..]),
+        Some("library") => library(&args[1..]),
         Some("netlist-compare") => netlist_compare(&args[1..]),
         Some("--help" | "-h") => {
             usage();
@@ -90,6 +91,7 @@ fn usage() {
     println!("  panel <path> [options]           array a board into a panel and write it");
     println!("  stackup <path>                   build and validate the physical stackup");
     println!("  netlist <path>                   extract connectivity from copper geometry");
+    println!("  library <path> [--collect]       list or fill the project library");
     println!("  netlist-compare <board> <ipc356> compare geometry nets against a test netlist");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
@@ -223,6 +225,48 @@ fn gpu_probe(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+fn library(args: &[String]) -> i32 {
+    let collect = args.iter().any(|argument| argument == "--collect");
+
+    let Some(path) = args.iter().find(|argument| !argument.starts_with("--")) else {
+        eprintln!("library needs a file or directory");
+        return 2;
+    };
+
+    let mut loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    if collect {
+        let added = etcharion_ops::collect_apertures(&mut loaded.board);
+        println!("collected {added} aperture items");
+    }
+
+    let library = &loaded.board.library;
+    println!(
+        "library: {} items ({} apertures, {} parts, {} stencils, {} symbols)",
+        library.len(),
+        library
+            .by_kind(etcharion_model::LibraryKind::Aperture)
+            .len(),
+        library.by_kind(etcharion_model::LibraryKind::Part).len(),
+        library.by_kind(etcharion_model::LibraryKind::Stencil).len(),
+        library.by_kind(etcharion_model::LibraryKind::Symbol).len()
+    );
+    for item in library.items.iter().take(12) {
+        println!("  {:<10?} {}", item.kind, item.name);
+    }
+    if library.len() > 12 {
+        println!("  ... and {} more", library.len() - 12);
+    }
+
+    0
 }
 
 fn netlist_compare(args: &[String]) -> i32 {

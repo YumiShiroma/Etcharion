@@ -812,6 +812,8 @@ pub struct Board {
     pub layers: Vec<Layer>,
     /// Physical stackup, top to bottom.
     pub stackup: crate::stackup::Stackup,
+    /// Reusable items carried with the project.
+    pub library: crate::library::Library,
 }
 
 impl Board {

@@ -1238,6 +1238,7 @@ name = "etcharion-model"
 version = "0.0.1"
 dependencies = [
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -1274,6 +1275,7 @@ dependencies = [
  "etcharion-model",
  "etcharion-odbpp",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
