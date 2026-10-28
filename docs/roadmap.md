@@ -63,7 +63,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.53 | **done** — pinch zoom anchored at the pointer, settable board origin |
 | 0.0.54 | **done** — 16 crates and 39 edges; empty `columnar`/`cli` retired, unused edges removed |
 | 0.0.55 | **done** — camera controller extracted; pan, slider zoom and fit are unit-tested |
-| 0.0.56 | next — split the UI shell into panel modules |
+| 0.0.56 | **done** — shell split into camera, canvas, chrome, panels, windows |
+| 0.0.57 | next — split the app CLI into argument parsing and commands |
 
 ## Stages
 

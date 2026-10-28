@@ -768,6 +768,20 @@ Both are retired (ADR 0005); `cargo machete` now runs in CI.
 | Tests total | 188 |
 | UI file | 5 509 lines (was 5 497; the controller lives in its own file) |
 
+## 0.0.56 — UI modules
+
+| File | Lines |
+|---|---:|
+| `ui/src/lib.rs` | 1 976 (was 5 509) |
+| `ui/src/panels.rs` | 1 497 |
+| `ui/src/windows.rs` | 854 |
+| `ui/src/chrome.rs` | 642 |
+| `ui/src/canvas.rs` | 548 |
+| `ui/src/camera.rs` | 150 |
+
+`Shell::ui` is 442 lines instead of 544; panel bodies, windows, chrome and
+canvas now live apart. Behaviour unchanged: 188 tests, 58.7 fps on OpenAir-Max.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -822,3 +836,4 @@ Both are retired (ADR 0005); `cargo machete` now runs in CI.
 | 0.0.53 | 185 | 18 | 76 | 426 |
 | 0.0.54 | 185 | 16 | 39 | 426 |
 | 0.0.55 | 188 | 16 | 39 | 426 |
+| 0.0.56 | 188 | 16 | 39 | 426 |
