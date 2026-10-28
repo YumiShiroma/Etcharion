@@ -1,0 +1,143 @@
+# Metrics log
+
+Append-only record of every number this port has produced, so the final build
+can be compared against the starting point instead of against memory.
+
+## How to use it
+
+- One entry per measurement, newest at the bottom of its stage.
+- Every entry states the command, the build profile and the fixture. A number
+  without those is deleted, not quoted.
+- `docs/benchmarks.md` stays the curated summary; this file is the raw history,
+  including the runs that were later improved.
+- When a stage closes, copy its headline rows into **Baseline** below. That table
+  is what "before and after" compares against.
+
+## Environment
+
+| Field | Value |
+|---|---|
+| CPU | Intel Core i5-6200U, 2 cores / 4 threads |
+| Memory | 11 GiB |
+| Integrated GPU | Intel HD Graphics 520 (SKL GT2), Mesa 26.2.4 |
+| Discrete GPU | NVIDIA GeForce 940M, driver 580.178.04 |
+| Vulkan | 1.4.363, both devices visible to one loader |
+| Session | Wayland, niri (Smithay compositor) |
+| Display | 1920x1080 |
+| Rust | 1.99.1, edition 2024 |
+| Date of first entry | 2026-10-28 |
+
+## Baseline (start of the port)
+
+Taken from the Python implementation and from the first Rust measurements, so
+every later row has something to beat.
+
+| What | Python | Rust, first measurement |
+|---|---|---|
+| Open the 958k-object board | ~24 s GUI, 14.4 s headless load | parse + model + scene, see 0.0.1 |
+| Render, fabrication layers, 1080p | 28–33 fps on the 940M (QSG path) | **200.9 fps** offscreen |
+| Render, all layers, 1080p | not measured | 53.8 fps |
+| Pick an object | not measured | 0.004 ms after a 463 ms index build |
+| Gerber output | reference | 19/19 byte-identical, Arduino Mega |
+| Pour a copper layer | Shapely, seconds | 431 ms, Jetson `F_Cu` |
+
+## 0.0.1 — GPU selection and presentation
+
+`etcharion gpu-probe`, 1280x720, 300 frames, clear only.
+
+| Device | Median frame | FPS |
+|---|---:|---:|
+| NVIDIA 940M | 3.213 ms | 311 |
+| Intel HD 520 | 0.520 ms | 1924 |
+
+A clear-only frame is presentation-bound; the discrete path pays for a cross-GPU
+copy. This is why the GPU choice was revisited with a real board.
+
+| Check | Result |
+|---|---|
+| Adapters enumerated (Vulkan) | 2 |
+| Out-of-range index rejected | `adapter index 9 is out of range; 2 adapters were found` |
+
+## 0.0.1 — board rendering
+
+Jetson AGX Thor baseboard, 27 Gerber layers, release build, offscreen, 200 frames,
+20 warmup, GPU waited each frame.
+
+| Scene | Device | Instances | Before LOD | After LOD |
+|---|---|---:|---:|---:|
+| Fabrication layers | 940M | 193,070 | 200.9 fps | **218.8 fps** |
+| Fabrication layers | HD 520 | 193,070 | 60.4 fps | **66.5 fps** |
+| All 28 layers | 940M | 1,364,764 | 53.8 fps | **58.6 fps** |
+
+Windowed shell, 1600x900: 60.0 fps on both devices — the compositor paces the
+window to the refresh rate, so the shell proves the budget but not the headroom.
+
+Parsed: 958,957 objects, 0 unknown aperture macros, 0 unsupported commands,
+0 failed region triangulations. Blank-frame check: 107,501 of 262,144 pixels lit.
+
+## 0.0.2 — picking
+
+| Metric | Result |
+|---|---:|
+| Index build, 958,957 objects | 463 ms |
+| Pick latency | 0.004 ms |
+| Hits at a known pad, 50 repeats | 50/50 |
+
+Before cached object extents: 4,844 ms to build the same index.
+
+## 0.0.2 — D-code labels
+
+60-frame run at 12x fit: 2,196 labels drawn. At fit: 0 labels, which is the
+intended threshold behaviour (25 points per millimetre).
+
+## 0.0.3 — project format
+
+| Direction | Check | Result |
+|---|---|---|
+| Rust → Python | `etcharion-cli debris <archive> --json` | 19 layers analysed, no complaints |
+| Python → Rust | `etcharion project read <archive>` | 19 members, kinds and sides preserved |
+
+## 0.0.5 — writer parity
+
+Byte comparison against the oracle on the same board.
+
+| Fixture | Gerber identical | Excellon identical |
+|---|---:|---:|
+| Arduino Mega | **18 / 18** | 1 / 1 |
+| Jetson AGX Thor | 27 / 35 | 1 / 1 |
+
+The Jetson gap is rounded pads: both sides write an `AM` outline, but the
+reference samples corner arcs with about one degree of overlap.
+
+## 0.0.5 — boolean kernel
+
+Jetson `F_Cu`, rings only, release build.
+
+| Metric | Result |
+|---|---:|
+| Rings in | 6,082 |
+| Compounds out | 4,804 (812 holes) |
+| Copper area | 4,399.295 mm² |
+| Wall time | 237 ms |
+
+## 0.0.5 — pour, including stroked traces
+
+`etcharion pour`, release build.
+
+| Fixture | Rings in | Regions out | Holes | Wall time |
+|---|---:|---:|---:|---:|
+| Flagman Universal, copper | 140 | 140 | 0 | 5 ms |
+| sample-HFv3, copper | 1,484 | 48 | 1,360 | 84 ms |
+| Jetson AGX Thor, `F_Cu` | 12,657 | 3,170 | 786 | 431 ms |
+
+Before stroking traces, the Jetson row was 6,082 rings in and 4,804 regions out:
+pads and their traces were separate pieces of copper.
+
+## Test and build health
+
+| Stage | Tests | Crates | Internal edges | Locale keys |
+|---|---:|---:|---:|---:|
+| 0.0.1 | 41 | 18 | 68 | 18 |
+| 0.0.2 | 46 | 18 | 68 | 21 |
+| 0.0.3 | 52 | 18 | 69 | 27 |
+| 0.0.4–0.0.5 | 81 | 18 | 71 | 35 |

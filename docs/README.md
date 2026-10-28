@@ -7,7 +7,8 @@
 | [render.md](render.md) | How the board is drawn, how the GPU is chosen, what the frame budget is |
 | [roadmap.md](roadmap.md) | What each `0.0.x` stage delivers and how it is accepted |
 | [parity.md](parity.md) | How the Python oracle and the parity corpus work |
-| [benchmarks.md](benchmarks.md) | Dated measurements with their environment |
+| [benchmarks.md](benchmarks.md) | Curated measurements with their environment |
+| [metrics-log.md](metrics-log.md) | Append-only history of every measured number, for before-and-after |
 | [dfm.md](dfm.md) | Rule engine, streams and reports |
 | [panelization.md](panelization.md) | Panel specification and fabrication features |
 | [formats/](formats/) | What must round-trip for each input format |
