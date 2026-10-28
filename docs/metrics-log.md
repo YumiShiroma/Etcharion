@@ -488,6 +488,15 @@ OpenAir-Max ODB++ job, 11 layers, 204 components.
 | Snapping | grid 0.5 mm and object vertices within 10 pt, toggled in the status panel |
 | Tests | 149 |
 
+## 0.0.33 — Drill aspect ratio
+
+| Metric | Result |
+|---|---:|
+| Rule | board thickness / drill diameter against `aspect_max` |
+| Limits | JLCPCB 10:1, Rezonit 8:1, 1.6 mm nominal when the stackup is empty |
+| OpenAir-Max | 0 additional findings; 182 total, 1.9 s |
+| Tests | 151 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -519,3 +528,4 @@ OpenAir-Max ODB++ job, 11 layers, 204 components.
 | 0.0.30 | 145 | 18 | 76 | 394 |
 | 0.0.31 | 149 | 18 | 76 | 394 |
 | 0.0.32 | 149 | 18 | 76 | 404 |
+| 0.0.33 | 151 | 18 | 76 | 404 |

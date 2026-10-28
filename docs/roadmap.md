@@ -40,7 +40,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.30 | **done for reading** — IPC-2581 components with pins and nets; component writing, BOM and assembly checks remain |
 | 0.0.31 | **done** — net-aware clearance and annular ring; mask, silkscreen, via and waivers remain |
 | 0.0.32 | **done** — larger type, wider gutters, content-sized stacks, contextual toolbar, snapping |
-| 0.0.33 | next — DFM mask, silkscreen and via rules |
+| 0.0.33 | **done for aspect** — drill aspect ratio; mask and silkscreen rules remain |
+| 0.0.34 | next — DFM mask and silkscreen rules |
 
 ## Stages
 

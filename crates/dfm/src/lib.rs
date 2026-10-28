@@ -68,6 +68,9 @@ pub struct Profile {
     /// Minimum annular ring, the copper web around a drilled hole.
     #[serde(default)]
     pub annular_nm: i64,
+    /// Largest board thickness divided by drill diameter.
+    #[serde(default)]
+    pub aspect_max: f32,
 }
 
 impl Profile {
@@ -198,6 +201,7 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
     check_board_size(board, profile, &mut findings);
     check_trace_width(board, profile, &mut findings);
     check_drills(board, profile, &mut findings);
+    check_aspect(board, profile, &mut findings);
     check_annular(board, profile, &mut findings);
     check_copper_to_edge(board, profile, &mut findings);
     check_spacing(board, profile, nets, &mut findings);
@@ -360,6 +364,52 @@ fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
                 limit_nm: limit,
                 position_nm: [point.x.get(), point.y.get()],
                 message: message.to_owned(),
+            });
+        }
+    }
+}
+
+/// Board thickness divided by drill diameter.
+///
+/// A deep, narrow hole cannot be plated reliably. The rule reports the drill
+/// against the smallest diameter the profile's aspect limit allows, so the
+/// finding points at a hole the user can change rather than at a ratio.
+fn check_aspect(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    if profile.aspect_max <= 0.0 {
+        return;
+    }
+    let thickness = match board.stackup.total_thickness().get() {
+        0 => 1_600_000,
+        value => value,
+    };
+    let minimum = (thickness as f64 / f64::from(profile.aspect_max)).round() as i64;
+
+    for layer in &board.layers {
+        if layer.kind != LayerKind::Drill {
+            continue;
+        }
+        for object in &layer.objects {
+            let Some(aperture) = layer.apertures.get(&object.aperture) else {
+                continue;
+            };
+            let diameter = match aperture.shape {
+                etcharion_model::ApertureShape::Circle { diameter } => diameter.get(),
+                _ => continue,
+            };
+            if diameter >= minimum {
+                continue;
+            }
+            let Some(point) = layer.object_points(object).first() else {
+                continue;
+            };
+            findings.push(Finding {
+                rule: "drill.aspect_ratio".to_owned(),
+                severity: Severity::Error,
+                layer: layer.name.clone(),
+                measured_nm: diameter,
+                limit_nm: minimum,
+                position_nm: [point.x.get(), point.y.get()],
+                message: "drill is too deep for its diameter".to_owned(),
             });
         }
     }
@@ -1008,6 +1058,42 @@ mod tests {
         board.push(copper);
         board.push(drill);
         board
+    }
+
+    #[test]
+    fn a_deep_narrow_drill_is_reported() {
+        let mut board = pad_and_drill(150_000);
+        board
+            .stackup
+            .layers
+            .push(etcharion_model::StackupLayer::dielectric(
+                "core", 1_600_000, "FR-4",
+            ));
+        let report = run(&board, &profile());
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "drill.aspect_ratio")
+        );
+    }
+
+    #[test]
+    fn a_shallow_drill_is_not_reported() {
+        let mut board = pad_and_drill(400_000);
+        board
+            .stackup
+            .layers
+            .push(etcharion_model::StackupLayer::dielectric(
+                "core", 1_600_000, "FR-4",
+            ));
+        let report = run(&board, &profile());
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "drill.aspect_ratio")
+        );
     }
 
     #[test]
