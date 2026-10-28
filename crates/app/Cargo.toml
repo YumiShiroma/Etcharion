@@ -21,6 +21,7 @@ etcharion-ops = { workspace = true }
 etcharion-geom = { workspace = true }
 etcharion-odbpp = { workspace = true }
 etcharion-ipc2581 = { workspace = true }
+etcharion-dfm = { workspace = true }
 
 [lints]
 workspace = true

@@ -22,6 +22,34 @@ immutable findings: rule, severity, layer, measured value, limit, position
         +--> CLI exit code for CI
 ```
 
+## Implemented rules
+
+| Rule | What it measures | Severity |
+|---|---|---|
+| `board.size` | board bounds against the profile's min and max | error |
+| `copper.trace_width` | stroke width of every copper trace and arc | error |
+| `drill.diameter` | every drill and slot diameter | error |
+| `copper.to_edge` | bounding-box inset from the outline | error |
+| `drill.microvia` | a hole in the laser range on a multilayer board | info |
+
+`copper.to_edge` uses bounding boxes, which is conservative: a rotated object
+whose box touches the edge is reported even if its copper does not. Ring-to-ring
+clearance arrives with the clearance rule, which needs pairs.
+
+`drill.microvia` exists because a 0.1 mm hole on an HDI board is a laser via, not
+a broken mechanical drill. The reference validates microvias against the surface
+finish; this build only knows the diameter, so it reports information instead of
+an error.
+
+### Profiles
+
+`jlcpcb` and `rezonit` are JSON files compiled into the binary. A profile carries
+one trace-width limit, one copper-to-edge limit, a drill range, a multilayer
+drill range that applies from four copper layers, a microvia range and board
+size bounds. Layer-count and copper-weight variants of every limit are not
+modelled yet; the reference profile splits them by layer count and copper
+weight.
+
 ## Rules
 
 Findings are immutable records. A waiver marks a finding as accepted without

@@ -40,6 +40,7 @@ fn main() {
         Some("export") => export(&args[1..]),
         Some("boolean") => boolean(&args[1..]),
         Some("pour") => pour(&args[1..]),
+        Some("dfm") => dfm(&args[1..]),
         Some("--help" | "-h") => {
             usage();
             0
@@ -81,6 +82,7 @@ fn usage() {
     println!("    --format gerber|odb|ipc2581     choose the output format");
     println!("  boolean <path> [options]         union a layer's rings and report the result");
     println!("  pour <path> --layer N -o <file>  pour a layer into regions and write it");
+    println!("  dfm <path> [options]             run design-for-manufacturing checks");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
     println!();
@@ -103,6 +105,11 @@ fn usage() {
     println!("  --frames <n>          measured frames (default 200)");
     println!("  --size <w>x<h>        render target size (default 1920x1080)");
     println!("  --all-layers          draw documentation layers as well");
+    println!();
+    println!("dfm options:");
+    println!("  --profile <id>        jlcpcb | rezonit (default jlcpcb)");
+    println!("  --json / --markdown   report format (default markdown)");
+    println!("  -o <file>             write the report to a file");
     println!();
     println!("boolean options:");
     println!("  --layer <n>           layer index (default: first copper layer)");
@@ -199,6 +206,119 @@ fn gpu_probe(args: &[String]) -> i32 {
             eprintln!("gpu-probe: {error}");
             1
         }
+    }
+}
+
+fn dfm(args: &[String]) -> i32 {
+    let mut path: Option<PathBuf> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut profile_id = String::from("jlcpcb");
+    let mut json = false;
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "--profile" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--profile needs a value");
+                    return 2;
+                };
+                profile_id = value.clone();
+                index += 2;
+            }
+            "--json" => {
+                json = true;
+                index += 1;
+            }
+            "--markdown" => {
+                json = false;
+                index += 1;
+            }
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a value");
+                    return 2;
+                };
+                output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+
+    let Some(path) = path else {
+        eprintln!("dfm needs a file or directory");
+        return 2;
+    };
+
+    let profile = match etcharion_dfm::Profile::built_in(&profile_id) {
+        Ok(profile) => profile,
+        Err(error) => {
+            eprintln!("dfm: {error}");
+            return 2;
+        }
+    };
+
+    let loaded = match load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let started = std::time::Instant::now();
+    let report = etcharion_dfm::run(&loaded.board, &profile);
+    let elapsed = started.elapsed();
+
+    let text = if json {
+        match report.to_json() {
+            Ok(text) => text,
+            Err(error) => {
+                eprintln!("dfm: {error}");
+                return 1;
+            }
+        }
+    } else {
+        report.to_markdown()
+    };
+
+    match output {
+        Some(output) => {
+            if let Err(error) = std::fs::write(&output, &text) {
+                eprintln!("dfm: cannot write {}: {error}", output.display());
+                return 1;
+            }
+            println!(
+                "{}: {} findings in {:.0} ms -> {}",
+                profile_id,
+                report.findings.len(),
+                elapsed.as_secs_f64() * 1_000.0,
+                output.display()
+            );
+        }
+        None => {
+            println!("{text}");
+            eprintln!(
+                "{}: {} findings in {:.0} ms",
+                profile_id,
+                report.findings.len(),
+                elapsed.as_secs_f64() * 1_000.0
+            );
+        }
+    }
+
+    if report.count(etcharion_dfm::Severity::Error) > 0 {
+        1
+    } else {
+        0
     }
 }
 

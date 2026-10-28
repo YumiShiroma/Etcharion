@@ -14,7 +14,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.4 | **done** — move, rotate, mirror, delete, width, undo and redo, rebuild on edit |
 | 0.0.5 | in progress — writers are byte-identical on every standard aperture; the boolean kernel and pours work; rounded pads still differ by the reference's corner sampling |
 | 0.0.6 | **done for geometry** — ODB++ and IPC-2581 read and write; nets and stackup are not modelled yet, so those sections are counted and reported rather than stored |
-| 0.0.7 … 0.0.13 | planned |
+| 0.0.7 | in progress — five rules, two profiles, JSON and Markdown reports; clearance, net-aware checks and the Error Explorer remain |
+| 0.0.8 … 0.0.13 | planned |
 
 ## Stages
 

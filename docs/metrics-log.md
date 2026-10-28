@@ -165,6 +165,22 @@ Arduino Mega, exported from the Gerber import and read back, release build.
 Layers, sides, apertures, pads and traces survive; nets and stackup are counted
 and reported because the model has no field for them yet.
 
+## 0.0.7 — DFM
+
+`etcharion dfm`, default JLCPCB profile, release build.
+
+| Fixture | Findings | Breakdown | Wall time |
+|---|---:|---|---:|
+| Arduino Mega | 0 | — | < 10 ms |
+| Flagman Universal | 0 | — | < 10 ms |
+| sample-HFv3 | 0 | — | < 10 ms |
+| Jetson AGX Thor | 3,258 | all `drill.microvia` (info) | ~1 s |
+
+The Jetson result is the interesting one: before the microvia rule the same
+board produced 3,258 **errors** for its 0.1 mm laser vias judged against a
+mechanical-drill minimum. Classifying them as information turned a wall of red
+into what it is.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -174,3 +190,4 @@ and reported because the model has no field for them yet.
 | 0.0.3 | 52 | 18 | 69 | 27 |
 | 0.0.4–0.0.5 | 81 | 18 | 71 | 35 |
 | 0.0.6 | 90 | 18 | 73 | 35 |
+| 0.0.7 | 96 | 18 | 74 | 35 |
