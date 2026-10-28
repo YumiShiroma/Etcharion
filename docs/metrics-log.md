@@ -393,6 +393,18 @@ Arduino Mega, four-step recipe, debug build.
 | Frame time | 16.674 ms median (60 fps) on the Arduino Mega fixture, 940M |
 | Tests | 138 |
 
+## 0.0.25 — Persistence and visual depth
+
+| Metric | Result |
+|---|---:|
+| Persisted | theme, mode, geometry, collapses in `layout.json` version 1; written on change, not only on exit |
+| Migration | an older layout file is replaced once, so V5 geometry takes effect |
+| Edge stubs | appear only when a stack is collapsed; reopen it with one click |
+| Inspector cards | library item, panel summary, finding with a measured/limit bar, stencil release, selection with position |
+| Table | column headers, state badges, layer dots, a footer with the current row count |
+| Light theme | loaded from the layout and applied; verified on the Arduino fixture |
+| Tests | 138 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -416,3 +428,4 @@ Arduino Mega, four-step recipe, debug build.
 | 0.0.22 | 136 | 18 | 75 | 256 |
 | 0.0.23 | 138 | 18 | 75 | 286 |
 | 0.0.24 | 138 | 18 | 75 | 354 |
+| 0.0.25 | 138 | 18 | 75 | 372 |

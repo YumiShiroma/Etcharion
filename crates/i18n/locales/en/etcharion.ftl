@@ -194,6 +194,16 @@ panel-empty-stencil = Generate paste to see release metrics
 
 panel-filter = Filter job data…
 
+stub-show-left = Show job data
+stub-hide-left = Hide job data
+stub-show-right = Show inspector
+stub-hide-right = Hide inspector
+panel-pads = Pads
+panel-min-area = Min area ratio
+panel-below-area = Below area
+panel-below-aspect = Below aspect
+panel-position = Position
+
 panel-layers = Layers
 
 about-title = About Etcharion

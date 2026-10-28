@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 pub(crate) const CHROME_MARGIN: f32 = 10.0;
 /// Space between the top bar, the toolbar and the stage panels.
 pub(crate) const CHROME_GAP: f32 = 6.0;
+/// Layout file revision; older files are replaced, not migrated.
+const LAYOUT_VERSION: u32 = 1;
 
 /// Which workspace the application is in.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -148,8 +150,17 @@ pub struct Layout {
     pub left: Side,
     /// Right stack.
     pub right: Side,
-    /// Height of the bottom status strip.
+    /// Height of the bottom margin.
     pub status_h: f32,
+    /// Saved palette: `dark`, `midnight` or `light`.
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    /// Saved workspace mode.
+    #[serde(default)]
+    pub mode: Mode,
+    /// File revision.
+    #[serde(default)]
+    pub version: u32,
 }
 
 impl Default for Layout {
@@ -170,6 +181,9 @@ impl Default for Layout {
                 collapsed: false,
             },
             status_h: CHROME_MARGIN,
+            theme: default_theme(),
+            mode: Mode::Cam,
+            version: LAYOUT_VERSION,
         }
     }
 }
@@ -181,10 +195,14 @@ impl Layout {
         let Some(path) = config_path() else {
             return Self::default();
         };
-        std::fs::read_to_string(path)
+        let mut layout = std::fs::read_to_string(path)
             .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+            .and_then(|text| serde_json::from_str::<Self>(&text).ok())
+            .unwrap_or_default();
+        if layout.version < LAYOUT_VERSION {
+            layout = Self::default();
+        }
+        layout
     }
 
     /// Writes the layout, ignoring failures.
@@ -227,6 +245,10 @@ impl Layout {
             ),
         )
     }
+}
+
+pub(crate) fn default_theme() -> String {
+    "dark".to_owned()
 }
 
 pub(crate) fn config_path() -> Option<PathBuf> {

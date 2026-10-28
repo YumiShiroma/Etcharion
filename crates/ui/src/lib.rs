@@ -413,6 +413,26 @@ impl Theme {
         }
     }
 
+    /// Stable name used in the layout file.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Dark => "dark",
+            Self::Midnight => "midnight",
+            Self::Light => "light",
+        }
+    }
+
+    /// Reads a palette name, falling back to the default.
+    #[must_use]
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "midnight" => Self::Midnight,
+            "light" => Self::Light,
+            _ => Self::Dark,
+        }
+    }
+
     /// Next palette in the cycle.
     #[must_use]
     pub fn next(self) -> Self {
@@ -548,6 +568,7 @@ struct Shell {
     fit_scale: f32,
     units_mil: bool,
     layer_filter: String,
+    persisted: Layout,
     workspace_name: String,
     workspaces: WorkspaceBook,
     recipes: RecipeBook,
@@ -637,6 +658,7 @@ impl Shell {
             .collect::<Vec<_>>();
 
         let objects = board.object_count();
+        let layout = Layout::load();
 
         render_state.renderer.write().callback_resources.insert(gpu);
         let render_state: egui_wgpu::RenderState = (*render_state).clone();
@@ -661,9 +683,9 @@ impl Shell {
             measure_mode: false,
             show_labels: options.labels,
             labels_drawn: 0,
-            theme: Theme::Dark,
-            layout: Layout::load(),
-            mode: Mode::default(),
+            theme: Theme::from_name(&layout.theme),
+            mode: layout.mode,
+            layout: layout.clone(),
             view3d: false,
             fit_target: egui::Rect::NOTHING,
             fit_screen: egui::Rect::NOTHING,
@@ -703,6 +725,7 @@ impl Shell {
             fit_scale: camera.scale,
             units_mil: false,
             layer_filter: String::new(),
+            persisted: layout.clone(),
             workspace_name: String::new(),
             workspaces: WorkspaceBook::load(),
             recipes: RecipeBook::load(),
@@ -2035,6 +2058,58 @@ impl Shell {
     }
 
     /// Mode tools. Only buttons that do something appear here.
+    /// A thin tab at the window edge that collapses or reopens a stack.
+    fn edge_stub(&mut self, ctx: &egui::Context, screen: egui::Rect, top: f32, left: bool) {
+        let collapsed = if left {
+            self.layout.left.collapsed
+        } else {
+            self.layout.right.collapsed
+        };
+        if !collapsed {
+            return;
+        }
+        let glyph = match (left, collapsed) {
+            (true, false) | (false, true) => "<",
+            _ => ">",
+        };
+        let hint = match (left, collapsed) {
+            (true, false) => "stub-hide-left",
+            (true, true) => "stub-show-left",
+            (false, false) => "stub-hide-right",
+            _ => "stub-show-right",
+        };
+        let x = if left {
+            screen.min.x + 2.0
+        } else {
+            screen.max.x - 26.0
+        };
+        egui::Area::new(egui::Id::new(if left { "stub-left" } else { "stub-right" }))
+            .fixed_pos(egui::pos2(x, top + 10.0))
+            .order(egui::Order::Middle)
+            .show(ctx, |ui| {
+                let response = ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(glyph)
+                                .size(10.0)
+                                .color(self.theme.text_tertiary()),
+                        )
+                        .fill(self.theme.panel())
+                        .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+                        .corner_radius(egui::CornerRadius::same(4))
+                        .min_size(egui::vec2(14.0, 64.0)),
+                    )
+                    .on_hover_text(self.localizer.tr(hint));
+                if response.clicked() {
+                    if left {
+                        self.layout.left.collapsed = !self.layout.left.collapsed;
+                    } else {
+                        self.layout.right.collapsed = !self.layout.right.collapsed;
+                    }
+                }
+            });
+    }
+
     /// The opaque console frame every panel uses.
     fn panel_frame(&self) -> egui::Frame {
         egui::Frame::NONE
@@ -2769,6 +2844,35 @@ impl Shell {
                 &format!("{:?} · {}", item.kind, item.id),
                 &[],
             );
+            let pads = item
+                .payload
+                .get("pads")
+                .and_then(serde_json::Value::as_array)
+                .map_or(0, Vec::len);
+            let shape = item
+                .payload
+                .get("shape")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("—")
+                .to_owned();
+            egui::Grid::new("library-props")
+                .num_columns(2)
+                .spacing([8.0, 3.0])
+                .show(ui, |ui| {
+                    ui.label(self.localizer.tr("panel-kind"));
+                    ui.label(format!("{:?}", item.kind));
+                    ui.end_row();
+                    if pads > 0 {
+                        ui.label(self.localizer.tr("panel-pads"));
+                        ui.label(format!("{pads}"));
+                        ui.end_row();
+                    } else {
+                        ui.label(self.localizer.tr("aperture-shape"));
+                        ui.label(shape);
+                        ui.end_row();
+                    }
+                });
+            ui.add_space(4.0);
             if ui.button(self.localizer.tr("action-apply")).clicked() {
                 match self.target_layer() {
                     Some(layer) if self.mode == Mode::Aperture => {
@@ -2789,6 +2893,57 @@ impl Shell {
                     }
                     None => {}
                 }
+            }
+            return;
+        }
+
+        if self.mode == Mode::Stencil {
+            if let Some(summary) = &self.stencil {
+                let ratio = summary.min_area_ratio;
+                let colour = if ratio < etcharion_ops::MIN_AREA_RATIO {
+                    self.theme.warn()
+                } else {
+                    self.theme.ok()
+                };
+                self.inspector_hero(
+                    ui,
+                    &format!("{} {}", summary.pads, self.localizer.tr("panel-pads")),
+                    &format!(
+                        "{} {} · {:.2}",
+                        summary.layers,
+                        self.localizer.tr("panel-layers").to_lowercase(),
+                        ratio
+                    ),
+                    &[(
+                        if summary.below_area > 0 || summary.below_aspect > 0 {
+                            format!("{} below", summary.below_area + summary.below_aspect)
+                        } else {
+                            "OK".to_owned()
+                        },
+                        colour,
+                    )],
+                );
+                egui::Grid::new("stencil-summary")
+                    .num_columns(2)
+                    .spacing([8.0, 3.0])
+                    .show(ui, |ui| {
+                        ui.label(self.localizer.tr("panel-min-area"));
+                        ui.label(format!("{:.2}", summary.min_area_ratio));
+                        ui.end_row();
+                        ui.label(self.localizer.tr("panel-below-area"));
+                        ui.label(format!("{}", summary.below_area));
+                        ui.end_row();
+                        ui.label(self.localizer.tr("panel-below-aspect"));
+                        ui.label(format!("{}", summary.below_aspect));
+                        ui.end_row();
+                    });
+            } else {
+                self.inspector_hero(
+                    ui,
+                    &self.localizer.tr("panel-nothing"),
+                    &self.localizer.tr("panel-empty-stencil"),
+                    &[],
+                );
             }
             return;
         }
@@ -2888,6 +3043,19 @@ impl Shell {
                 });
             ui.separator();
             ui.label(&finding.message);
+            ui.add_space(4.0);
+            let limit = finding.limit_nm.max(1) as f32;
+            let measured = finding.measured_nm as f32;
+            ui.add(
+                egui::ProgressBar::new((measured / limit).clamp(0.0, 2.0))
+                    .text(format!(
+                        "{:.3} / {:.3} mm",
+                        finding.measured_nm as f64 / 1e6,
+                        finding.limit_nm as f64 / 1e6
+                    ))
+                    .fill(colour)
+                    .desired_width(ui.available_width()),
+            );
             return;
         }
 
@@ -2918,6 +3086,17 @@ impl Shell {
                             bounds.width().get() as f64 / 1e6,
                             bounds.height().get() as f64 / 1e6
                         ));
+                        ui.end_row();
+                        let centre = bounds.centre();
+                        ui.label(self.localizer.tr("panel-position"));
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "{:.3} · {:.3} mm",
+                                centre.x.get() as f64 / 1e6,
+                                centre.y.get() as f64 / 1e6
+                            ))
+                            .monospace(),
+                        );
                     }
                 });
         } else {
@@ -3202,9 +3381,38 @@ impl Shell {
                 ui.separator();
                 for layer in &self.layers {
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(&layer.name).size(10.0));
+                        let [r, g, b, _] =
+                            layer_colour(layer.kind, etcharion_model::LayerSide::None);
+                        let (rect, _) =
+                            ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
+                        ui.painter().circle_filled(
+                            rect.center(),
+                            2.5,
+                            egui::Color32::from_rgb(
+                                (r * 255.0) as u8,
+                                (g * 255.0) as u8,
+                                (b * 255.0) as u8,
+                            )
+                            .gamma_multiply(if layer.visible {
+                                1.0
+                            } else {
+                                0.4
+                            }),
+                        );
+                        ui.label(egui::RichText::new(&layer.name).size(10.0).color(
+                            if layer.visible {
+                                self.theme.text_secondary()
+                            } else {
+                                self.theme.text_tertiary()
+                            },
+                        ));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.weak(format!("{}", layer.objects))
+                            ui.label(
+                                egui::RichText::new(format!("{}", layer.objects))
+                                    .size(9.5)
+                                    .monospace()
+                                    .color(self.theme.text_tertiary()),
+                            )
                         });
                     });
                 }
@@ -3215,6 +3423,37 @@ impl Shell {
             self.selected_finding = Some(index);
             self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
         }
+
+        ui.separator();
+        let note = match self.table_tab {
+            1 => {
+                let total: usize = self.layers.iter().map(|layer| layer.apertures.len()).sum();
+                format!(
+                    "{total} {}",
+                    self.localizer.tr("tab-apertures").to_lowercase()
+                )
+            }
+            2 => match &self.dfm {
+                Some(report) => format!(
+                    "{} {} · {} {}",
+                    report.findings.len(),
+                    self.localizer.tr("tab-findings").to_lowercase(),
+                    report.count(etcharion_dfm::Severity::Warning),
+                    "warn"
+                ),
+                None => "—".to_owned(),
+            },
+            _ => format!(
+                "{} {}",
+                self.layers.len(),
+                self.localizer.tr("panel-layers").to_lowercase()
+            ),
+        };
+        ui.label(
+            egui::RichText::new(note)
+                .size(9.0)
+                .color(self.theme.text_tertiary()),
+        );
     }
 
     /// Left panel in Aperture mode: the project library, filtered to apertures.
@@ -3979,6 +4218,9 @@ impl eframe::App for Shell {
                 });
         }
 
+        self.edge_stub(&ctx, screen, stage.min.y, true);
+        self.edge_stub(&ctx, screen, stage.min.y, false);
+
         self.command_palette(ui.ctx());
 
         if self.show_help {
@@ -4024,6 +4266,13 @@ impl eframe::App for Shell {
                     ));
                 });
             self.show_about = open;
+        }
+
+        self.layout.theme = self.theme.name().to_owned();
+        self.layout.mode = self.mode;
+        if self.layout != self.persisted {
+            self.layout.save();
+            self.persisted = self.layout.clone();
         }
 
         if let Some(limit) = self.exit_after

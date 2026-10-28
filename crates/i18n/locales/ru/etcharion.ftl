@@ -194,6 +194,16 @@ panel-empty-stencil = Сгенерируйте пасту, чтобы увиде
 
 panel-filter = Фильтр слоёв…
 
+stub-show-left = Показать данные заказа
+stub-hide-left = Скрыть данные заказа
+stub-show-right = Показать инспектор
+stub-hide-right = Скрыть инспектор
+panel-pads = Пады
+panel-min-area = Мин. area ratio
+panel-below-area = Ниже площади
+panel-below-aspect = Ниже аспекта
+panel-position = Позиция
+
 panel-layers = Слои
 
 about-title = О программе
