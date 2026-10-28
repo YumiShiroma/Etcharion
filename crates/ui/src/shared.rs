@@ -27,6 +27,11 @@ impl SharedBoard {
     pub(crate) fn snapshot(&self) -> Arc<Board> {
         Arc::clone(&self.0)
     }
+
+    /// A private copy, for commands that keep the previous board for undo.
+    pub(crate) fn to_board(&self) -> Board {
+        (*self.0).clone()
+    }
 }
 
 impl Deref for SharedBoard {

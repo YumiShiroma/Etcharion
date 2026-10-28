@@ -78,7 +78,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.68 | **done** — round trip investigated: arcs flatten once, the second pass is a fixed point |
 | 0.0.69 | **done** — workers share an `Arc<Board>`; translations measured and left alone; palette module |
 | 0.0.70 | **done** — tabs, mouse bites, vents, rotation and bad-board marks |
-| 0.0.71 | next — undo coverage for film, pour, panel, paste and library edits |
+| 0.0.71 | **done** — layer, library and panel commits; film, paste and library actions are undoable |
+| 0.0.72 | next — layer and object property editing |
 
 ## Stages
 

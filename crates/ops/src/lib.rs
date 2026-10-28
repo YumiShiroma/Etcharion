@@ -15,7 +15,10 @@ pub mod pour;
 pub mod shapes;
 pub mod stencil;
 
-pub use edit::{Commit, EditError, History, delete, mirror, rotate, set_width, translate};
+pub use edit::{
+    Added, Change, Commit, EditError, History, LayerEdit, Snapshot, delete, mirror, rotate,
+    set_width, translate,
+};
 pub use film::{FilmError, FilmSummary, compensate};
 pub use library::{
     FootprintPad, LibraryError, add_aperture, add_footprint, apply_aperture, collect_apertures,

@@ -421,7 +421,7 @@ impl Shell {
                     } else {
                         self.aperture_name.trim().to_owned()
                     };
-                    let id = etcharion_ops::add_aperture(&mut self.board.library, &name, &shape);
+                    let id = self.add_aperture_item(&name, &shape);
                     self.library_selection = Some(id);
                     self.mode = Mode::Aperture;
                     close = true;
@@ -505,7 +505,7 @@ impl Shell {
                     } else {
                         self.footprint_name.trim().to_owned()
                     };
-                    let id = etcharion_ops::add_footprint(&mut self.board.library, &name, &pads);
+                    let id = self.add_footprint_item(&name, &pads);
                     self.library_selection = Some(id);
                     self.mode = Mode::Component;
                     close = true;

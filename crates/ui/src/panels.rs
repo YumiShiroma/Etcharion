@@ -111,16 +111,7 @@ impl Shell {
         ui.separator();
 
         if ui.button(self.localizer.tr("action-build-panel")).clicked() {
-            match etcharion_ops::panelize(&self.board, &self.panel_spec) {
-                Ok((board, summary)) => {
-                    self.board = crate::shared::SharedBoard::new(board);
-                    self.panel_summary = Some(summary);
-                    self.selection = None;
-                    self.rebuild();
-                    self.run_dfm();
-                }
-                Err(error) => self.saved = Some(format!("panel: {error}")),
-            }
+            self.build_panel();
         }
 
         if let Some(summary) = self.panel_summary {
@@ -145,8 +136,7 @@ impl Shell {
         ui.strong(self.localizer.tr("mode-aperture"));
         ui.separator();
         if ui.button(self.localizer.tr("action-collect")).clicked() {
-            let added = etcharion_ops::collect_apertures(&mut self.board);
-            self.saved = Some(format!("+{added}"));
+            self.collect_library();
         }
         if ui
             .button(self.localizer.tr("action-new-aperture"))
@@ -235,7 +225,7 @@ impl Shell {
                     diameter_nm: 600_000,
                 },
             ];
-            let id = etcharion_ops::add_footprint(&mut self.board.library, "0603", &pads);
+            let id = self.add_footprint_item("0603", &pads);
             self.library_selection = Some(id);
             self.component_selection = None;
         }
@@ -343,15 +333,7 @@ impl Shell {
             .button(self.localizer.tr("action-generate-paste"))
             .clicked()
         {
-            let expansion = (f64::from(self.stencil_expansion_mm) * 1e6) as i64;
-            let thickness = (f64::from(self.stencil_thickness_mm) * 1e6) as i64;
-            match etcharion_ops::generate_paste(&mut self.board, expansion, thickness) {
-                Ok(summary) => {
-                    self.stencil = Some(summary);
-                    self.rebuild();
-                }
-                Err(error) => self.saved = Some(format!("stencil: {error}")),
-            }
+            self.build_paste();
         }
 
         if let Some(summary) = &self.stencil {
@@ -600,25 +582,7 @@ impl Shell {
                 });
             ui.add_space(4.0);
             if ui.button(self.localizer.tr("action-apply")).clicked() {
-                match self.target_layer() {
-                    Some(layer) if self.mode == Mode::Aperture => {
-                        if etcharion_ops::apply_aperture(&mut self.board, layer, &id).is_ok() {
-                            self.rebuild();
-                        }
-                    }
-                    Some(layer) => {
-                        let centre = self
-                            .board
-                            .bounds()
-                            .map_or(Point::ORIGIN, |bounds| bounds.centre());
-                        if etcharion_ops::place_footprint(&mut self.board, layer, &id, centre)
-                            .is_ok()
-                        {
-                            self.rebuild();
-                        }
-                    }
-                    None => {}
-                }
+                self.apply_library_item();
             }
             return;
         }
@@ -912,13 +876,7 @@ impl Shell {
                     if ui.button(self.localizer.tr("action-apply-film")).clicked() {
                         let offset = (f64::from(self.film_offset_mm) * 1e6) as i64;
                         let scale = f64::from(self.film_scale);
-                        match etcharion_ops::compensate(&mut self.board, offset, scale) {
-                            Ok(summary) => {
-                                self.film = Some(summary);
-                                self.rebuild();
-                            }
-                            Err(error) => self.saved = Some(format!("film: {error}")),
-                        }
+                        self.film_compensate(offset, scale);
                     }
 
                     if let Some(summary) = &self.film {

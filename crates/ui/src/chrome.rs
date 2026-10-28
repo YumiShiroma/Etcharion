@@ -1,6 +1,7 @@
 //! Top bar, toolbar and the actions they invoke.
 
 use super::*;
+use etcharion_model::Layer;
 
 impl Shell {
     /// Menus, project identity, process state and the mode chips.
@@ -499,30 +500,10 @@ impl Shell {
                 }
             }
             Tool::BuildPanel => self.build_panel(),
-            Tool::Collect => {
-                let added = etcharion_ops::collect_apertures(&mut self.board);
-                self.saved = Some(format!("+{added}"));
-            }
+            Tool::Collect => self.collect_library(),
             Tool::NewAperture => self.show_aperture_editor = true,
             Tool::NewFootprint => self.show_footprint_editor = true,
-            Tool::AddSample => {
-                let pads = [
-                    etcharion_ops::FootprintPad {
-                        x_nm: -500_000,
-                        y_nm: 0,
-                        diameter_nm: 600_000,
-                    },
-                    etcharion_ops::FootprintPad {
-                        x_nm: 500_000,
-                        y_nm: 0,
-                        diameter_nm: 600_000,
-                    },
-                ];
-                let library = &mut self.board.library;
-                let id = etcharion_ops::add_footprint(library, "0603", &pads);
-                self.library_selection = Some(id);
-                self.component_selection = None;
-            }
+            Tool::AddSample => self.add_sample_footprint(),
             Tool::Apply => self.apply_library_item(),
             Tool::GeneratePaste => self.build_paste(),
             Tool::SaveRecipe => self.save_stencil_recipe(),
@@ -565,28 +546,149 @@ impl Shell {
         let Some(id) = self.library_selection.clone() else {
             return;
         };
-        match self.target_layer() {
-            Some(layer) if self.mode == Mode::Aperture => {
-                if etcharion_ops::apply_aperture(&mut self.board, layer, &id).is_ok() {
-                    self.rebuild();
-                }
-            }
-            Some(layer) => {
-                let centre = self
-                    .board
-                    .bounds()
-                    .map_or(Point::ORIGIN, |bounds| bounds.centre());
-                if etcharion_ops::place_footprint(&mut self.board, layer, &id, centre).is_ok() {
-                    self.rebuild();
-                }
-            }
-            None => {}
+        let Some(layer) = self.target_layer() else {
+            return;
+        };
+        let before = self.snapshot_layer(layer);
+        let changed = if self.mode == Mode::Aperture {
+            etcharion_ops::apply_aperture(&mut self.board, layer, &id).is_ok()
+        } else {
+            let centre = self
+                .board
+                .bounds()
+                .map_or(Point::ORIGIN, |bounds| bounds.centre());
+            etcharion_ops::place_footprint(&mut self.board, layer, &id, centre).is_ok()
+        };
+        if changed {
+            self.record_layer("place", before);
+            self.rebuild();
         }
     }
 
+    /// Fills the library from the apertures already on the board.
+    pub(crate) fn collect_library(&mut self) {
+        let before = self.board.library.clone();
+        let added = etcharion_ops::collect_apertures(&mut self.board);
+        self.record_library("collect apertures", before);
+        self.saved = Some(format!("+{added}"));
+    }
+
+    /// Adds the sample 0603 footprint to the library.
+    pub(crate) fn add_sample_footprint(&mut self) {
+        let pads = [
+            etcharion_ops::FootprintPad {
+                x_nm: -500_000,
+                y_nm: 0,
+                diameter_nm: 600_000,
+            },
+            etcharion_ops::FootprintPad {
+                x_nm: 500_000,
+                y_nm: 0,
+                diameter_nm: 600_000,
+            },
+        ];
+        let id = self.add_footprint_item("0603", &pads);
+        self.library_selection = Some(id);
+        self.component_selection = None;
+    }
+
+    /// Stores an aperture in the library and returns its id.
+    pub(crate) fn add_aperture_item(
+        &mut self,
+        name: &str,
+        shape: &etcharion_model::ApertureShape,
+    ) -> String {
+        let before = self.board.library.clone();
+        let id = etcharion_ops::add_aperture(&mut self.board.library, name, shape);
+        self.record_library("new aperture", before);
+        id
+    }
+
+    /// Stores a footprint in the library and returns its id.
+    pub(crate) fn add_footprint_item(
+        &mut self,
+        name: &str,
+        pads: &[etcharion_ops::FootprintPad],
+    ) -> String {
+        let before = self.board.library.clone();
+        let id = etcharion_ops::add_footprint(&mut self.board.library, name, pads);
+        self.record_library("new footprint", before);
+        id
+    }
+
+    /// Compensates copper for etch and film shrink, keeping the layers for undo.
+    pub(crate) fn film_compensate(&mut self, offset_nm: i64, scale: f64) {
+        let touches: Vec<(usize, Option<Layer>)> = self
+            .board
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(_, layer)| layer.kind == LayerKind::Copper)
+            .map(|(index, layer)| (index, Some(layer.clone())))
+            .collect();
+        match etcharion_ops::compensate(&mut self.board, offset_nm, scale) {
+            Ok(summary) => {
+                self.record_layers("film", touches);
+                self.film = Some(summary);
+                self.rebuild();
+            }
+            Err(error) => self.saved = Some(format!("film: {error}")),
+        }
+    }
+
+    /// Layers appended by a command, recorded so undo removes them again.
+    fn record_new_layers(&mut self, label: &str, before_len: usize) {
+        let edits = (before_len..self.board.layers.len())
+            .map(|index| etcharion_ops::LayerEdit {
+                index,
+                before: None,
+                after: self.board.layers.get(index).cloned(),
+            })
+            .collect::<Vec<_>>();
+        if !edits.is_empty() {
+            self.history
+                .push(etcharion_ops::Commit::layers(label, edits));
+        }
+    }
+
+    fn snapshot_layer(&self, index: usize) -> (usize, Option<Layer>) {
+        (index, self.board.layers.get(index).cloned())
+    }
+
+    fn record_layer(&mut self, label: &str, before: (usize, Option<Layer>)) {
+        self.record_layers(label, vec![before]);
+    }
+
+    fn record_layers(&mut self, label: &str, before: Vec<(usize, Option<Layer>)>) {
+        let edits = before
+            .into_iter()
+            .map(|(index, old)| etcharion_ops::LayerEdit {
+                index,
+                before: old,
+                after: self.board.layers.get(index).cloned(),
+            })
+            .collect::<Vec<_>>();
+        self.history
+            .push(etcharion_ops::Commit::layers(label, edits));
+    }
+
+    fn record_library(&mut self, label: &str, before: etcharion_model::Library) {
+        self.history.push(etcharion_ops::Commit::library(
+            label,
+            before,
+            self.board.library.clone(),
+        ));
+    }
+
     pub(crate) fn build_panel(&mut self) {
+        let before = self.board.to_board();
         match etcharion_ops::panelize(&self.board, &self.panel_spec) {
             Ok((board, summary)) => {
+                self.history.push(etcharion_ops::Commit::panel(
+                    "panel",
+                    before,
+                    self.panel_spec.clone(),
+                ));
                 self.board = crate::shared::SharedBoard::new(board);
                 self.panel_summary = Some(summary);
                 self.selection = None;
@@ -601,8 +703,10 @@ impl Shell {
     pub(crate) fn build_paste(&mut self) {
         let expansion = (f64::from(self.stencil_expansion_mm) * 1e6) as i64;
         let thickness = (f64::from(self.stencil_thickness_mm) * 1e6) as i64;
+        let before_len = self.board.layers.len();
         match etcharion_ops::generate_paste(&mut self.board, expansion, thickness) {
             Ok(summary) => {
+                self.record_new_layers("paste", before_len);
                 self.stencil = Some(summary);
                 self.rebuild();
             }

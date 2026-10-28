@@ -1004,6 +1004,20 @@ The `panel` command moved to `cli/panel.rs` with its argument parsing split from
 the report, which took `convert.rs` from 1 130 to 977 lines and removed three
 baseline entries.
 
+## 0.0.71 — Undo coverage
+
+| Metric | Value |
+|---|---:|
+| Commit kinds | object patches, layers, library, panel |
+| Commands now undoable | film, paste, panel, collect, new aperture, new footprint, apply item |
+| Tests | 231 → 236 |
+| `panels.rs` | 1 497 → 1 455 lines (duplicated actions replaced by shell methods) |
+
+Undo for a panel stores the source board and the spec and rebuilds on redo, so
+a panel is never held twice. Layer commits store only the layers a command
+touched. The interface now calls one shell method per action, which removed
+four copies of the same `panelize`/`paste`/`library` block from the panels.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1073,3 +1087,4 @@ baseline entries.
 | 0.0.68 | 224 | 16 | 39 | 448 |
 | 0.0.69 | 226 | 16 | 39 | 448 |
 | 0.0.70 | 231 | 16 | 39 | 448 |
+| 0.0.71 | 236 | 16 | 39 | 448 |

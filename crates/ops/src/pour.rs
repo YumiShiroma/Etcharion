@@ -100,6 +100,7 @@ pub fn pour_layer(
         base_len: vec![(layer_index, 0)],
         removed,
         added,
+        ..Commit::default()
     });
 
     Ok(PourSummary {
