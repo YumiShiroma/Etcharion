@@ -1,0 +1,15 @@
+{
+  "bbox_mm": [
+    -0.25,
+    -0.25,
+    1.25,
+    1.25
+  ],
+  "drill_count": 0,
+  "layer_count": 1,
+  "layer_objects": [
+    2
+  ],
+  "object_count": 2,
+  "title": "input"
+}

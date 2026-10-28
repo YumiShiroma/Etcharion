@@ -2,7 +2,7 @@
 
 use super::*;
 use etcharion_excellon::parse as parse_drill;
-use etcharion_model::Board;
+use etcharion_model::{Board, Layer};
 use std::path::PathBuf;
 
 pub(crate) fn info(args: &[String]) -> i32 {
@@ -39,7 +39,22 @@ pub(crate) fn info(args: &[String]) -> i32 {
         .filter(|layer| layer.kind == etcharion_model::LayerKind::Drill)
         .map(|layer| layer.objects.len())
         .sum();
-    let bbox = loaded.board.bounds();
+    // Drills are reported separately, as the reference implementation does:
+    // `layer_count` and `object_count` describe the artwork.
+    let artwork_layers = loaded
+        .board
+        .layers
+        .iter()
+        .filter(|layer| layer.kind != etcharion_model::LayerKind::Drill)
+        .count();
+    let artwork_objects: usize = loaded
+        .board
+        .layers
+        .iter()
+        .filter(|layer| layer.kind != etcharion_model::LayerKind::Drill)
+        .map(|layer| layer.objects.len())
+        .sum();
+    let bbox = geometry_bounds(&loaded.board);
     let bbox_mm = bbox.map(|bbox| {
         [
             bbox.min().x.get() as f64 / 1e6,
@@ -55,39 +70,14 @@ pub(crate) fn info(args: &[String]) -> i32 {
     };
 
     if json {
-        let layers = loaded
-            .board
-            .layers
-            .iter()
-            .map(|layer| {
-                let bounds = layer.bounds().map(|bbox| {
-                    [
-                        bbox.min().x.get() as f64 / 1e6,
-                        bbox.min().y.get() as f64 / 1e6,
-                        bbox.max().x.get() as f64 / 1e6,
-                        bbox.max().y.get() as f64 / 1e6,
-                    ]
-                });
-                serde_json::json!({
-                    "name": layer.name,
-                    "kind": format!("{:?}", layer.kind).to_lowercase(),
-                    "side": format!("{:?}", layer.side).to_lowercase(),
-                    "objects": layer.objects.len(),
-                    "bbox_mm": bounds,
-                })
-            })
-            .collect::<Vec<_>>();
-        let value = serde_json::json!({
-            "title": loaded.board_name,
-            "layer_count": loaded.board.layers.len(),
-            "object_count": loaded.board.object_count(),
-            "drill_count": drill_count,
-            "component_count": loaded.board.component_count(),
-            "net_count": net_count,
-            "bbox_mm": bbox_mm,
-            "stackup_thickness_mm": loaded.board.stackup.total_thickness().get() as f64 / 1e6,
-            "layers": layers,
-        });
+        let value = info_json(
+            &loaded.board,
+            &loaded.board_name,
+            artwork_layers,
+            artwork_objects,
+            drill_count,
+            net_count,
+        );
         match serde_json::to_string_pretty(&value) {
             Ok(text) => println!("{text}"),
             Err(error) => {
@@ -99,8 +89,8 @@ pub(crate) fn info(args: &[String]) -> i32 {
     }
 
     println!("{}", loaded.board_name);
-    println!("  layers: {}", loaded.board.layers.len());
-    println!("  objects: {}", loaded.board.object_count());
+    println!("  layers: {artwork_layers}");
+    println!("  objects: {artwork_objects}");
     println!("  drills: {drill_count}");
     println!("  components: {}", loaded.board.component_count());
     if let Some(nets) = net_count {
@@ -330,6 +320,75 @@ pub(crate) fn positions(args: &[String]) -> i32 {
     }
     println!("{} positions", components.len());
     0
+}
+
+/// The machine-readable `info` document.
+fn info_json(
+    board: &Board,
+    board_name: &str,
+    artwork_layers: usize,
+    artwork_objects: usize,
+    drill_count: usize,
+    net_count: Option<usize>,
+) -> serde_json::Value {
+    let bbox_mm = geometry_bounds(board).map(|bbox| {
+        [
+            bbox.min().x.get() as f64 / 1e6,
+            bbox.min().y.get() as f64 / 1e6,
+            bbox.max().x.get() as f64 / 1e6,
+            bbox.max().y.get() as f64 / 1e6,
+        ]
+    });
+    let layers = board
+        .layers
+        .iter()
+        .map(|layer| {
+            let bounds = layer_geometry_bounds(layer).map(|bbox| {
+                [
+                    bbox.min().x.get() as f64 / 1e6,
+                    bbox.min().y.get() as f64 / 1e6,
+                    bbox.max().x.get() as f64 / 1e6,
+                    bbox.max().y.get() as f64 / 1e6,
+                ]
+            });
+            serde_json::json!({
+                "name": layer.name,
+                "kind": format!("{:?}", layer.kind).to_lowercase(),
+                "side": format!("{:?}", layer.side).to_lowercase(),
+                "objects": layer.objects.len(),
+                "bbox_mm": bounds,
+            })
+        })
+        .collect::<Vec<_>>();
+    serde_json::json!({
+        "title": board_name,
+        "layer_count": artwork_layers,
+        "object_count": artwork_objects,
+        "drill_count": drill_count,
+        "component_count": board.component_count(),
+        "net_count": net_count,
+        "bbox_mm": bbox_mm,
+        "stackup_thickness_mm": board.stackup.total_thickness().get() as f64 / 1e6,
+        "layers": layers,
+    })
+}
+
+/// Bounds of one layer including stroke widths and aperture extents.
+fn layer_geometry_bounds(layer: &Layer) -> Option<etcharion_model::BBox> {
+    layer
+        .objects
+        .iter()
+        .filter_map(|object| layer.object_bounds_geometry(object))
+        .reduce(|left, right| left.union(&right))
+}
+
+/// Bounds of the whole board including apertures, matching the reference report.
+fn geometry_bounds(board: &Board) -> Option<etcharion_model::BBox> {
+    board
+        .layers
+        .iter()
+        .filter_map(layer_geometry_bounds)
+        .reduce(|left, right| left.union(&right))
 }
 
 /// The bill of materials as CSV, sorted by reference.

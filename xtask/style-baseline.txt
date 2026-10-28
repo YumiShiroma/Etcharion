@@ -32,4 +32,3 @@ crates/ui/src/windows.rs	fn	aperture_editor	129
 crates/ui/src/windows.rs	fn	stackup_window	276
 crates/ui/src/windows.rs	depth	stackup_window	8
 crates/ui/src/windows.rs	depth	tables_window	8
-xtask/src/main.rs	fn	parity	127

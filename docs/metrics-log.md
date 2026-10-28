@@ -1050,6 +1050,21 @@ Export naming gained a fallback: when two layers would get the same tidy name
 instead of refusing, and only a real collision is an error. The release tests
 found this: their synthetic board has exactly that shape.
 
+## 0.0.74 — Report parity
+
+| Metric | Value |
+|---|---:|
+| Reports compared | `info` for `simple` and `x2` |
+| Facts | 6: title, layer/object/drill counts, bounds, per-layer objects |
+| Tolerance | 0.001 mm on bounds |
+| Tests | 244 → 247 |
+| Parity | 2 fixtures, 3 files byte-identical, 2 reports matching |
+
+Aligning the report exposed two conventions worth keeping: `info` now counts
+drills separately from artwork (the oracle always did, and "30 layers" that
+includes one drill file was misleading), and bounds include stroke and aperture
+extents, so a pad is not invisible to the reported size.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1122,3 +1137,4 @@ found this: their synthetic board has exactly that shape.
 | 0.0.71 | 236 | 16 | 39 | 448 |
 | 0.0.72 | 241 | 16 | 39 | 482 |
 | 0.0.73 | 244 | 16 | 39 | 482 |
+| 0.0.74 | 247 | 16 | 39 | 482 |

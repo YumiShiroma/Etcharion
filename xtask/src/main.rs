@@ -234,80 +234,9 @@ fn parity(regen: bool) -> Result<(), String> {
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or("fixture");
-        let input = fixture.join("input");
-        let expected = fixture.join("export");
-        if !input.is_dir() || !expected.is_dir() {
-            println!("{name}: skipped, needs input/ and export/");
-            continue;
-        }
-
-        let actual = scratch.join(name);
-        let _ = std::fs::remove_dir_all(&actual);
-        std::fs::create_dir_all(&actual).map_err(|error| error.to_string())?;
-
-        let status = Command::new(&app)
-            .arg("export")
-            .arg(&input)
-            .arg("-o")
-            .arg(&actual)
-            .status()
-            .map_err(|error| format!("parity: cannot run the app: {error}"))?;
-        if !status.success() {
-            println!("{name}: export failed");
-            failures += 1;
-            continue;
-        }
-
-        let mut compared = 0;
-        let mut bad = 0;
-        let mut expected_files = std::fs::read_dir(&expected)
-            .map_err(|error| error.to_string())?
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|path| path.is_file())
-            .collect::<Vec<_>>();
-        expected_files.sort();
-
-        for file in expected_files {
-            let Some(file_name) = file.file_name() else {
-                continue;
-            };
-            let candidate = actual.join(file_name);
-            compared += 1;
-            match (std::fs::read(&file), std::fs::read(&candidate)) {
-                (Ok(left), Ok(right)) if left == right => {}
-                (Ok(left), Ok(right)) => {
-                    bad += 1;
-                    let at = left
-                        .iter()
-                        .zip(right.iter())
-                        .position(|(a, b)| a != b)
-                        .unwrap_or_else(|| left.len().min(right.len()));
-                    println!(
-                        "{name}: {} differs at byte {at} ({} vs {} bytes)",
-                        file_name.to_string_lossy(),
-                        left.len(),
-                        right.len()
-                    );
-                }
-                (Ok(_), Err(_)) => {
-                    bad += 1;
-                    println!("{name}: {} is missing", file_name.to_string_lossy());
-                }
-                (Err(error), _) => {
-                    bad += 1;
-                    println!("{name}: cannot read expected {}: {error}", file.display());
-                }
-            }
-        }
-
+        let (compared, bad) = compare_fixture(&app, fixture, name, &scratch)?;
         files += compared;
-        if bad == 0 {
-            println!("{name}: {compared}/{compared} files byte-identical");
-        } else {
-            failures += bad;
-        }
-        let _ = std::fs::remove_dir_all(&actual);
+        failures += bad;
     }
 
     let _ = std::fs::remove_dir_all(&scratch);
@@ -322,7 +251,237 @@ fn parity(regen: bool) -> Result<(), String> {
     }
 }
 
+/// Exports one fixture and compares it with the corpus.
+///
+/// Returns `(files compared, failures)`. Report failures count too, but do not
+/// stop the export comparison.
+fn compare_fixture(
+    app: &Path,
+    fixture: &Path,
+    name: &str,
+    scratch: &Path,
+) -> Result<(usize, usize), String> {
+    let input = fixture.join("input");
+    let expected = fixture.join("export");
+    if !input.is_dir() || !expected.is_dir() {
+        println!("{name}: skipped, needs input/ and export/");
+        return Ok((0, 0));
+    }
+
+    let report_failures = compare_info_report(app, &input, fixture, name)?;
+    let actual = scratch.join(name);
+    let _ = std::fs::remove_dir_all(&actual);
+    std::fs::create_dir_all(&actual).map_err(|error| error.to_string())?;
+
+    let status = Command::new(app)
+        .arg("export")
+        .arg(&input)
+        .arg("-o")
+        .arg(&actual)
+        .status()
+        .map_err(|error| format!("parity: cannot run the app: {error}"))?;
+    if !status.success() {
+        println!("{name}: export failed");
+        let _ = std::fs::remove_dir_all(&actual);
+        return Ok((0, report_failures + 1));
+    }
+
+    let mut compared = 0;
+    let mut bad = 0;
+    let mut expected_files = std::fs::read_dir(&expected)
+        .map_err(|error| error.to_string())?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+        .collect::<Vec<_>>();
+    expected_files.sort();
+
+    for file in expected_files {
+        let Some(file_name) = file.file_name() else {
+            continue;
+        };
+        let candidate = actual.join(file_name);
+        compared += 1;
+        match (std::fs::read(&file), std::fs::read(&candidate)) {
+            (Ok(left), Ok(right)) if left == right => {}
+            (Ok(left), Ok(right)) => {
+                bad += 1;
+                let at = left
+                    .iter()
+                    .zip(right.iter())
+                    .position(|(a, b)| a != b)
+                    .unwrap_or_else(|| left.len().min(right.len()));
+                println!(
+                    "{name}: {} differs at byte {at} ({} vs {} bytes)",
+                    file_name.to_string_lossy(),
+                    left.len(),
+                    right.len()
+                );
+            }
+            (Ok(_), Err(_)) => {
+                bad += 1;
+                println!("{name}: {} is missing", file_name.to_string_lossy());
+            }
+            (Err(error), _) => {
+                bad += 1;
+                println!("{name}: cannot read expected {}: {error}", file.display());
+            }
+        }
+    }
+
+    if bad == 0 {
+        println!("{name}: {compared}/{compared} files byte-identical");
+    }
+    let _ = std::fs::remove_dir_all(&actual);
+    Ok((compared, bad + report_failures))
+}
+
 /// Rewrites `export/` for every fixture using the Python oracle.
+/// Runs `info --json` on both sides and returns the number of differences.
+///
+/// Returns zero when the fixture has no report slice.
+fn compare_info_report(
+    app: &Path,
+    input: &Path,
+    fixture: &Path,
+    name: &str,
+) -> Result<usize, String> {
+    let expected_path = fixture.join("report/info.json");
+    if !expected_path.is_file() {
+        return Ok(0);
+    }
+    let expected: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(&expected_path).map_err(|error| error.to_string())?,
+    )
+    .map_err(|error| format!("parity: {}: {error}", expected_path.display()))?;
+
+    let output = Command::new(app)
+        .arg("info")
+        .arg(input)
+        .arg("--json")
+        .output()
+        .map_err(|error| format!("parity: cannot run info: {error}"))?;
+    if !output.status.success() {
+        println!("{name}: info report failed");
+        return Ok(1);
+    }
+    let actual: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|error| format!("parity: {name}: info is not JSON: {error}"))?;
+    // The committed file is already a projection.
+    let differences = compare_facts(&expected, &project_info(&actual));
+    if differences.is_empty() {
+        println!("{name}: info report matches");
+        Ok(0)
+    } else {
+        for difference in &differences {
+            println!("{name}: info report: {difference}");
+        }
+        Ok(differences.len())
+    }
+}
+
+/// The facts compared between the two implementations.
+///
+/// The two JSON documents are shaped differently on purpose — this port has its
+/// own report schema — so the comparison is a projection: counts, bounds and the
+/// per-layer object counts. Field names, source paths and layer naming are not
+/// compared.
+fn project_info(value: &serde_json::Value) -> serde_json::Value {
+    let mut layer_objects = value["layers"]
+        .as_array()
+        .map(|layers| {
+            layers
+                .iter()
+                .filter(|layer| layer["kind"].as_str() != Some("drill"))
+                .map(|layer| layer["objects"].as_u64().unwrap_or(0))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    layer_objects.sort_unstable();
+    let bbox = value["bbox_mm"]
+        .as_array()
+        .map(|values| {
+            values
+                .iter()
+                .map(|value| {
+                    let number = value.as_f64().unwrap_or(f64::NAN);
+                    (number * 1_000.0).round() / 1_000.0
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    serde_json::json!({
+        "title": value["title"],
+        "layer_count": value["layer_count"],
+        "object_count": value["object_count"],
+        "drill_count": value["drill_count"],
+        "bbox_mm": bbox,
+        "layer_objects": layer_objects,
+    })
+}
+
+/// Compares two JSON values, allowing a thousandth of a millimetre on numbers.
+fn compare_facts(expected: &serde_json::Value, actual: &serde_json::Value) -> Vec<String> {
+    let mut differences = Vec::new();
+    compare_at("", expected, actual, &mut differences);
+    differences
+}
+
+fn join_path(path: &str, key: &str) -> String {
+    if path.is_empty() {
+        key.to_owned()
+    } else {
+        format!("{path}.{key}")
+    }
+}
+
+fn compare_at(
+    path: &str,
+    expected: &serde_json::Value,
+    actual: &serde_json::Value,
+    differences: &mut Vec<String>,
+) {
+    match (expected, actual) {
+        (serde_json::Value::Number(left), serde_json::Value::Number(right)) => {
+            let left = left.as_f64().unwrap_or(f64::NAN);
+            let right = right.as_f64().unwrap_or(f64::NAN);
+            if (left - right).abs() > 0.001 {
+                differences.push(format!("{path}: expected {left}, got {right}"));
+            }
+        }
+        (serde_json::Value::Array(left), serde_json::Value::Array(right)) => {
+            if left.len() != right.len() {
+                differences.push(format!(
+                    "{path}: expected {} items, got {}",
+                    left.len(),
+                    right.len()
+                ));
+                return;
+            }
+            for (index, (left, right)) in left.iter().zip(right).enumerate() {
+                compare_at(&format!("{path}[{index}]"), left, right, differences);
+            }
+        }
+        (serde_json::Value::Object(left), serde_json::Value::Object(right)) => {
+            for (key, value) in left {
+                match right.get(key) {
+                    Some(other) => {
+                        compare_at(&join_path(path, key), value, other, differences);
+                    }
+                    None => differences.push(format!("{}: missing", join_path(path, key))),
+                }
+            }
+            for key in right.keys() {
+                if !left.contains_key(key) {
+                    differences.push(format!("{}: unexpected", join_path(path, key)));
+                }
+            }
+        }
+        (left, right) if left == right => {}
+        (left, right) => differences.push(format!("{path}: expected {left}, got {right}")),
+    }
+}
+
 fn regenerate(root: &Path, fixtures: &[PathBuf]) -> Result<(), String> {
     let oracle = std::env::var("ETCHARION_ORACLE")
         .map(PathBuf::from)
@@ -364,6 +523,27 @@ fn regenerate(root: &Path, fixtures: &[PathBuf]) -> Result<(), String> {
         if !status.success() {
             return Err(format!("parity: the oracle failed on {}", input.display()));
         }
+        let input = fixture.join("input");
+        let report = fixture.join("report");
+        std::fs::create_dir_all(&report).map_err(|error| error.to_string())?;
+        let output = Command::new(&python)
+            .current_dir(&oracle)
+            .args(["-m", "etcharion.cli.main", "info"])
+            .arg(&input)
+            .arg("--json")
+            .output()
+            .map_err(|error| format!("parity: cannot run the oracle: {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "parity: the oracle info failed on {}",
+                input.display()
+            ));
+        }
+        let value: serde_json::Value = serde_json::from_slice(&output.stdout)
+            .map_err(|error| format!("parity: oracle info is not JSON: {error}"))?;
+        let text = serde_json::to_string_pretty(&project_info(&value))
+            .map_err(|error| error.to_string())?;
+        std::fs::write(report.join("info.json"), text + "\n").map_err(|error| error.to_string())?;
         println!("{}: regenerated", fixture.display());
     }
     Ok(())
@@ -571,4 +751,51 @@ fn collect_keys(dir: &Path, keys: &mut BTreeSet<String>) -> Result<(), String> {
         return Err(format!("i18n-check: no keys found in {}", dir.display()));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_projection_keeps_counts_and_drops_identity() {
+        let oracle = json!({
+            "title": "input",
+            "layer_count": 1,
+            "object_count": 7,
+            "drill_count": 3,
+            "bbox_mm": [-0.5, -0.5, 38.0, 20.4],
+            "layers": [
+                {"kind": "copper", "objects": 7, "name": "simple", "source": "/abs/path"},
+                {"kind": "drill", "objects": 3}
+            ]
+        });
+        let projection = project_info(&oracle);
+        assert_eq!(projection["layer_objects"], json!([7]));
+        assert_eq!(projection["bbox_mm"], json!([-0.5, -0.5, 38.0, 20.4]));
+        assert!(
+            projection.get("layers").is_none(),
+            "paths and names are dropped"
+        );
+    }
+
+    #[test]
+    fn a_thousandth_of_a_millimetre_is_tolerated() {
+        let expected = json!({"bbox_mm": [-0.5, 20.4]});
+        let close = json!({"bbox_mm": [-0.5004, 20.4005]});
+        let off = json!({"bbox_mm": [-0.6, 20.4]});
+        assert!(compare_facts(&expected, &close).is_empty());
+        assert_eq!(compare_facts(&expected, &off).len(), 1);
+    }
+
+    #[test]
+    fn a_missing_or_extra_key_is_reported() {
+        let expected = json!({"layer_count": 1});
+        let actual = json!({"object_count": 7});
+        let differences = compare_facts(&expected, &actual);
+        assert_eq!(differences.len(), 2);
+        assert!(differences.iter().any(|line| line.contains("missing")));
+        assert!(differences.iter().any(|line| line.contains("unexpected")));
+    }
 }

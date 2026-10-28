@@ -81,7 +81,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.71 | **done** — layer, library and panel commits; film, paste and library actions are undoable |
 | 0.0.72 | **done** — layer name/purpose/side and object aperture/polarity editors, all undoable |
 | 0.0.73 | **done** — `release` writes artwork, reports, BOM, positions and a hashed manifest |
-| 0.0.74 | next — report parity corpus |
+| 0.0.74 | **done** — `info` report parity on both fixtures; drills and bounds aligned |
+| 0.0.75 | next — diff: nets and components |
 
 ## Stages
 
