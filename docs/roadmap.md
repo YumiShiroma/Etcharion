@@ -49,7 +49,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.39 | **done** — components round-trip through ODB++ and IPC-2581; `bom` output |
 | 0.0.40 | **done** — assembly sanity checks and pick-and-place CSV |
 | 0.0.41 | **done** — DFM waivers with layer and position matching |
-| 0.0.42 | next — region clearance for pours |
+| 0.0.42 | **done** — pour boundary clearance, holes included; pour-to-pour remains |
+| 0.0.43 | next — CLI remnants: `native`, `parse`, `schema` and export aliases |
 
 ## Stages
 

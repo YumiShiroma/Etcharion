@@ -44,12 +44,16 @@ immutable findings: rule, severity, layer, measured value, limit, position
 `copper.to_edge` uses bounding boxes, which is conservative: a rotated object
 whose box touches the edge is reported even if its copper does not.
 
-`copper.spacing` does the opposite: an R-tree narrows the search by boxes, then
-the exact distance runs between outlines. A flash is expanded through its
-aperture outline first, because comparing two centres would overstate the gap by
-the pad size — the opposite of what the rule is for. Regions are skipped: a pour
-spans the layer, so its box overlaps everything and every pair would pay for a
-ring-to-ring distance. Pour clearances are already baked into the pour geometry.
+`copper.spacing` narrows pads and traces with an R-tree, then runs the exact
+distance between outlines. A flash is expanded through its aperture outline
+first, because comparing two centres would overstate the gap by the pad size —
+the opposite of what the rule is for.
+
+Pours are separate. A pour's box covers the layer, so a box query cannot narrow
+anything; the rule indexes the pour's boundary segments instead, including hole
+rings. A trace inside a pour hole is therefore measured against the hole, which
+is exactly where a clearance violation lives. Pour-to-pour spacing is not checked
+yet: adjacent pours of different nets need their own pass.
 
 Assembly checks need no profile: a duplicate reference, an empty value or a part
 placed outside the outline is wrong for every fabricator.

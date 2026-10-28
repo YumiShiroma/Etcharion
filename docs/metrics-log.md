@@ -596,6 +596,23 @@ OpenAir-Max ODB++ job, release build.
 | Matching | rule, optional layer, optional position within 0.01 mm |
 | Tests | 173 |
 
+## 0.0.42 — Pour clearance
+
+OpenAir-Max Gerber directory (with pours), release build, net-aware DFM.
+
+| Rule | Findings |
+|---|---:|
+| `mask.expansion` | 676 |
+| `copper.spacing` | 83 |
+| `silkscreen.width` | 66 |
+| `annular.ring` | 44 |
+| `silkscreen.over_pad` | 36 |
+| Total | 905 |
+| Wall time | 2.34 s |
+
+The ODB++ job skips surfaces, so its totals stay at 983; the Gerber source models
+pours and exercises the boundary-segment pass.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -636,3 +653,4 @@ OpenAir-Max ODB++ job, release build.
 | 0.0.39 | 167 | 18 | 76 | 414 |
 | 0.0.40 | 171 | 18 | 76 | 414 |
 | 0.0.41 | 173 | 18 | 76 | 414 |
+| 0.0.42 | 176 | 18 | 76 | 414 |

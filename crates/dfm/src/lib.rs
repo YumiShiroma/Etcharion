@@ -301,6 +301,7 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
     check_assembly(board, &mut findings);
     check_copper_to_edge(board, profile, &mut findings);
     check_spacing(board, profile, nets, &mut findings);
+    check_region_spacing(board, profile, nets, &mut findings);
 
     findings.sort_by(|left, right| {
         (
@@ -1028,12 +1029,164 @@ impl rstar::RTreeObject for Candidate {
     }
 }
 
+/// One boundary segment of a pour, outer ring or hole.
+struct PourSegment {
+    envelope: rstar::AABB<[f64; 2]>,
+    a: Point,
+    b: Point,
+    object: u32,
+}
+
+impl rstar::RTreeObject for PourSegment {
+    type Envelope = rstar::AABB<[f64; 2]>;
+
+    fn envelope(&self) -> Self::Envelope {
+        self.envelope
+    }
+}
+
+fn ring_segments(ring: &[Point]) -> Vec<(Point, Point)> {
+    if ring.len() < 2 {
+        return Vec::new();
+    }
+    let mut result = Vec::with_capacity(ring.len());
+    for index in 0..ring.len() {
+        result.push((ring[index], ring[(index + 1) % ring.len()]));
+    }
+    result
+}
+
+/// Clearance between a pour boundary and pads or traces.
+///
+/// Only the boundary is indexed, including holes: a trace inside a pour hole is
+/// near the hole ring, which is exactly where the rule should look. Pour-to-pour
+/// spacing is not checked yet.
+fn check_region_spacing(
+    board: &Board,
+    profile: &Profile,
+    nets: Option<&NetMap>,
+    findings: &mut Vec<Finding>,
+) {
+    use rstar::RTree;
+
+    let limit_nm = profile.spacing_nm;
+    if limit_nm <= 0 {
+        return;
+    }
+    let limit = limit_nm as f64 / 1e6;
+
+    for (layer_index, layer) in board.layers.iter().enumerate() {
+        if layer.kind != LayerKind::Copper {
+            continue;
+        }
+
+        let mut segments = Vec::new();
+        for (object_index, object) in layer.objects.iter().enumerate() {
+            if object.kind != ObjectKind::Region {
+                continue;
+            }
+            let mut rings = vec![layer.object_points(object).to_vec()];
+            rings.extend(layer.object_holes(object).map(<[Point]>::to_vec));
+            for ring in &rings {
+                for (a, b) in ring_segments(ring) {
+                    segments.push(PourSegment {
+                        envelope: rstar::AABB::from_corners(
+                            [
+                                a.x.get().min(b.x.get()) as f64 / 1e6,
+                                a.y.get().min(b.y.get()) as f64 / 1e6,
+                            ],
+                            [
+                                a.x.get().max(b.x.get()) as f64 / 1e6,
+                                a.y.get().max(b.y.get()) as f64 / 1e6,
+                            ],
+                        ),
+                        a,
+                        b,
+                        object: object_index as u32,
+                    });
+                }
+            }
+        }
+        if segments.is_empty() {
+            continue;
+        }
+        let tree = RTree::bulk_load(segments);
+
+        for (index, object) in layer.objects.iter().enumerate() {
+            if !matches!(
+                object.kind,
+                ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Flash
+            ) {
+                continue;
+            }
+            let ring = object_ring(layer, object);
+            if ring.is_empty() {
+                continue;
+            }
+            let Some(bounds) = layer.object_bounds_geometry(object) else {
+                continue;
+            };
+            let query = rstar::AABB::from_corners(
+                [
+                    bounds.min().x.get() as f64 / 1e6 - limit,
+                    bounds.min().y.get() as f64 / 1e6 - limit,
+                ],
+                [
+                    bounds.max().x.get() as f64 / 1e6 + limit,
+                    bounds.max().y.get() as f64 / 1e6 + limit,
+                ],
+            );
+            let reach = object.width.get() / 2;
+
+            for segment in tree.locate_in_envelope_intersecting(query) {
+                if segment.object as usize == index {
+                    continue;
+                }
+                if let Some(nets) = nets {
+                    let left = nets.get(&(layer_index, index));
+                    let right = nets.get(&(layer_index, segment.object as usize));
+                    if let (Some(left), Some(right)) = (left, right)
+                        && left == right
+                    {
+                        continue;
+                    }
+                }
+                let mut best = i64::MAX;
+                for (c, d) in ring_segments(&ring) {
+                    best = best.min(segment_distance(c, d, segment.a, segment.b));
+                }
+                if best == i64::MAX {
+                    continue;
+                }
+                let gap = (best - reach).max(0);
+                if gap >= limit_nm {
+                    continue;
+                }
+                let position = layer
+                    .object_points(object)
+                    .first()
+                    .copied()
+                    .unwrap_or(Point::ORIGIN);
+                findings.push(Finding {
+                    rule: "copper.spacing".to_owned(),
+                    severity: Severity::Error,
+                    layer: layer.name.clone(),
+                    measured_nm: gap,
+                    limit_nm,
+                    position_nm: [position.x.get(), position.y.get()],
+                    message: "copper is closer to a pour than the profile allows".to_owned(),
+                });
+                break;
+            }
+        }
+    }
+}
+
 /// Reports copper closer than the profile spacing allows.
 ///
-/// Regions are skipped: a pour spans the layer, so its box overlaps everything
-/// and every pair would pay for a ring-to-ring distance. Spacing between pads
-/// and traces is where the rule earns its keep; pour clearances are already
-/// baked into the pour geometry.
+/// Pads and traces are compared pairwise. Pours are handled separately: their
+/// bounding boxes cover the layer, so a box query cannot narrow anything; the
+/// next pass queries their boundary segments instead.
 fn check_spacing(
     board: &Board,
     profile: &Profile,
@@ -1762,6 +1915,73 @@ mod tests {
                 .findings
                 .iter()
                 .any(|finding| finding.rule == "annular.ring")
+        );
+    }
+
+    fn pour_and_trace(trace_x: f64, same_net: bool) -> (Board, NetMap) {
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Region,
+            0,
+            Nm::ZERO,
+            &[
+                point(0.0, 0.0),
+                point(10.0, 0.0),
+                point(10.0, 10.0),
+                point(0.0, 10.0),
+            ],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[point(trace_x, 5.0), point(trace_x + 2.0, 5.0)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let mut nets = NetMap::new();
+        if same_net {
+            nets.insert((0, 0), 7);
+            nets.insert((0, 1), 7);
+        }
+        (board, nets)
+    }
+
+    #[test]
+    fn a_trace_close_to_a_pour_is_reported() {
+        let (board, nets) = pour_and_trace(10.1, false);
+        let report = run_with_nets(&board, &profile(), Some(&nets));
+        let finding = report
+            .findings
+            .iter()
+            .find(|finding| finding.rule == "copper.spacing")
+            .expect("pour spacing finding");
+        assert_eq!(finding.measured_nm, 50_000);
+    }
+
+    #[test]
+    fn a_same_net_trace_in_a_pour_is_not_reported() {
+        let (board, nets) = pour_and_trace(10.1, true);
+        let report = run_with_nets(&board, &profile(), Some(&nets));
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "copper.spacing")
+        );
+    }
+
+    #[test]
+    fn a_trace_away_from_a_pour_is_not_reported() {
+        let (board, nets) = pour_and_trace(12.0, false);
+        let report = run_with_nets(&board, &profile(), Some(&nets));
+        assert!(
+            !report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "copper.spacing")
         );
     }
 
