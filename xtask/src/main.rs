@@ -139,6 +139,12 @@ fn check_all() -> Result<(), String> {
     } else {
         println!("check: cargo-machete is not installed, skipped");
     }
+    if run_cargo(&["deny", "--version"]).is_ok() {
+        println!("check: licenses and advisories");
+        run_cargo(&["deny", "check"])?;
+    } else {
+        println!("check: cargo-deny is not installed, skipped");
+    }
     println!("check: all gates passed");
     Ok(())
 }

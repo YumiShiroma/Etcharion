@@ -42,6 +42,9 @@ jobs:
       - uses: taiki-e/install-action@cargo-machete
       - name: Unused dependencies
         run: cargo machete
+      - uses: taiki-e/install-action@cargo-deny
+      - name: Licenses, advisories, bans
+        run: cargo deny check
 
   test:
     runs-on: ubuntu-latest

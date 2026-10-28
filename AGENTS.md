@@ -300,10 +300,15 @@ docs/
 
 **MSRV** зафиксирован в `rust-toolchain.toml` и поднимается осознанно.
 
-**Зависимости:** минимум. `cargo-machete` (неиспользуемые) и
-`cargo tree --duplicates` (все egui-крейты одной версии) работают в CI.
-`deny.toml` подготовлен, но `cargo deny check` ещё не подключён: пока он в
-backlog, лицензии и advisory-база проверяются вручную на новом крейте.
+**Зависимости:** минимум. `cargo-machete` (неиспользуемые),
+`cargo tree --duplicates` (все egui-крейты одной версии) и `cargo deny check`
+(лицензии, advisory-база, wildcard-версии) работают в CI и в `cargo xtask
+check`.
+
+Advisory можно подавить только записью в `deny.toml` с причиной и
+недоступностью апгрейда; четыре таких записи — unmaintained-транзитивы winit и
+accesskit. Новая advisory без разбора роняет сборку, а не добавляется в
+`ignore` по привычке.
 
 ## Интерфейс
 

@@ -877,13 +877,21 @@ The baseline is the current debt, not a target: 5 files over 1 000 lines
 |---|---:|
 | Literal UI strings found | 2 |
 | Translation keys | 426 → 428 |
-| Gates | `check-style`, `i18n-check` (keys + literals), hooks |
+| Gates | `check-style`, `i18n-check` (keys + literals), `cargo deny`, hooks |
 | Tests | 205 → 209 (literal scanner) |
 
 The audit found two violations of a rule that existed as prose only:
 `ui.label("V-score")` and `ui.label("D-code")`. `i18n-check` now scans the
 render calls for literal words, and the pre-commit hook runs the whole gate set
 so the next one fails on the commit instead of in a review.
+
+`cargo deny` had never run: `deny.toml` did not parse (trailing commas after
+`deny = []` and `skip = []`). With that fixed, two licences were genuinely
+missing from the allow list (`Ubuntu-font-1.0` from `epaint_default_fonts`,
+`bzip2-1.0.6` from `zip`), the internal path dependencies were treated as
+wildcards, and four unmaintained advisories came from `winit` and `accesskit`
+with no upgrade path in egui 0.36. All are now explicit, and the check is green:
+`advisories ok, bans ok, licenses ok, sources ok`.
 
 ## Test and build health
 

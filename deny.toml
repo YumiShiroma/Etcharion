@@ -17,19 +17,34 @@ allow = [
   "CC0-1.0",
   "OFL-1.1",
   "BSL-1.0",
+  # Font shipped inside epaint_default_fonts; permissive, GPL-compatible.
+  "Ubuntu-font-1.0",
+  # libbz2-rs-sys, pulled in by zip for ODB++ archives.
+  "bzip2-1.0.6",
 ]
 confidence-threshold = 0.9
 
 [bans]
 multiple-versions = "warn"
+# Every internal crate is path-only and `publish = false`, so a path
+# dependency is not a wildcard version from crates.io.
+allow-wildcard-paths = true
 wildcards = "deny"
-deny = [],
-skip = [],
+deny = []
+skip = []
 skip-tree = []
 
 [advisories]
 version = 2
 yanked = "warn"
+# Unmaintained transitives from winit and accesskit. There is no upgrade that
+# removes them; they are recorded here so a *new* advisory still fails.
+ignore = [
+  { id = "RUSTSEC-2026-0192", reason = "ttf-parser via ab_glyph <- sctk-adwaita <- winit; no safe upgrade" },
+  { id = "RUSTSEC-2026-0370", reason = "zvariant via accesskit_unix; merged into zbus 6, no upgrade in egui 0.36" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names via accesskit_unix; merged into zbus 6, no upgrade in egui 0.36" },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive via accesskit_unix; merged into zbus 6, no upgrade in egui 0.36" },
+]
 
 [sources]
 unknown-registry = "deny"
