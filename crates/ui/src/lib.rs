@@ -15,8 +15,10 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
 use etcharion_i18n::Localizer;
-use etcharion_model::{Board, LayerKind};
-use etcharion_render::{BoardGpu, Camera, GpuPreference, Scene, default_visibility, layer_colour};
+use etcharion_model::{Board, LayerKind, Nm, Point};
+use etcharion_render::{
+    BoardGpu, Camera, GpuPreference, Hit, PickIndex, Scene, default_visibility, layer_colour,
+};
 
 /// Options for the shell.
 #[derive(Clone, Debug)]
@@ -121,6 +123,12 @@ struct Shell {
     lit_pixels: (u32, u32),
     bounds: [f32; 4],
     viewport: [f32; 2],
+    board: Board,
+    index: PickIndex,
+    render_state: egui_wgpu::RenderState,
+    selection: Option<Hit>,
+    measure: Vec<[f32; 2]>,
+    measure_mode: bool,
     show_about: bool,
     frames: u64,
     frame_times: Vec<Duration>,
@@ -166,6 +174,11 @@ impl Shell {
         let bounds = gpu.bounds();
         let camera = Camera::fit(bounds, [1600.0, 900.0]);
 
+        let index_started = Instant::now();
+        let index = PickIndex::build(&board);
+        let index_ms = index_started.elapsed().as_secs_f64() * 1_000.0;
+        println!("pick index: {} objects in {index_ms:.0} ms", index.len());
+
         let layers = board
             .layers
             .iter()
@@ -180,6 +193,7 @@ impl Shell {
         let objects = board.object_count();
 
         render_state.renderer.write().callback_resources.insert(gpu);
+        let render_state: egui_wgpu::RenderState = (*render_state).clone();
 
         Ok(Self {
             localizer,
@@ -193,6 +207,12 @@ impl Shell {
             lit_pixels,
             bounds,
             viewport: [1600.0, 900.0],
+            board,
+            index,
+            render_state,
+            selection: None,
+            measure: Vec::new(),
+            measure_mode: false,
             show_about: false,
             frames: 0,
             frame_times: Vec::new(),
@@ -204,6 +224,38 @@ impl Shell {
     fn fit(&mut self) {
         let viewport = self.viewport;
         self.camera = Camera::fit(self.bounds, viewport);
+    }
+
+    fn refresh_overlay(&mut self) {
+        let mut lines: Vec<([f32; 2], [f32; 2])> = Vec::new();
+
+        if let Some(hit) = self.selection
+            && let Some(layer) = self.board.layers.get(hit.layer)
+            && let Some(object) = layer.objects.get(hit.object)
+            && let Some(bounds) = layer.object_bounds_geometry(object)
+        {
+            let min = [
+                bounds.min().x.get() as f32 / 1_000_000.0,
+                bounds.min().y.get() as f32 / 1_000_000.0,
+            ];
+            let max = [
+                bounds.max().x.get() as f32 / 1_000_000.0,
+                bounds.max().y.get() as f32 / 1_000_000.0,
+            ];
+            lines.push(([min[0], min[1]], [max[0], min[1]]));
+            lines.push(([max[0], min[1]], [max[0], max[1]]));
+            lines.push(([max[0], max[1]], [min[0], max[1]]));
+            lines.push(([min[0], max[1]], [min[0], min[1]]));
+        }
+
+        if self.measure.len() == 2 {
+            lines.push((self.measure[0], self.measure[1]));
+        }
+
+        let mut renderer = self.render_state.renderer.write();
+        if let Some(gpu) = renderer.callback_resources.get_mut::<BoardGpu>() {
+            gpu.set_overlay(&self.render_state.device, &self.render_state.queue, &lines);
+        }
     }
 
     fn visible_flags(&self) -> Vec<bool> {
@@ -291,6 +343,31 @@ impl eframe::App for Shell {
                     self.objects,
                     self.drawn_instances
                 ));
+
+                if let Some(hit) = self.selection
+                    && let Some(layer) = self.board.layers.get(hit.layer)
+                    && let Some(object) = layer.objects.get(hit.object)
+                {
+                    ui.separator();
+                    ui.label(format!(
+                        "{}: {} · D{} · {:?}",
+                        self.localizer.tr("status-selection"),
+                        layer.name,
+                        object.aperture,
+                        object.kind
+                    ));
+                }
+
+                if self.measure.len() == 2 {
+                    let dx = self.measure[1][0] - self.measure[0][0];
+                    let dy = self.measure[1][1] - self.measure[0][1];
+                    ui.separator();
+                    ui.label(format!(
+                        "{}: {:.3} mm",
+                        self.localizer.tr("status-measure"),
+                        dx.hypot(dy)
+                    ));
+                }
             });
         });
 
@@ -337,6 +414,43 @@ impl eframe::App for Shell {
                         visible: self.visible_flags(),
                     },
                 ));
+
+                if ui.input(|input| input.key_pressed(egui::Key::M)) {
+                    self.measure_mode = !self.measure_mode;
+                    self.measure.clear();
+                    self.refresh_overlay();
+                }
+                if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+                    self.selection = None;
+                    self.measure.clear();
+                    self.refresh_overlay();
+                }
+
+                if response.clicked()
+                    && let Some(pointer) = response.interact_pointer_pos()
+                {
+                    let anchor = [
+                        (pointer.x - rect.min.x) * pixels_per_point,
+                        (pointer.y - rect.min.y) * pixels_per_point,
+                    ];
+                    let world = self.camera.screen_to_world(anchor, viewport);
+                    if self.measure_mode {
+                        if self.measure.len() >= 2 {
+                            self.measure.clear();
+                        }
+                        self.measure.push(world);
+                    } else {
+                        let point = Point::new(
+                            Nm::new((world[0] * 1_000_000.0) as i64),
+                            Nm::new((world[1] * 1_000_000.0) as i64),
+                        );
+                        let tolerance = ((4.0 / self.camera.scale) * 1_000_000.0) as i64;
+                        self.selection =
+                            self.index
+                                .pick(&self.board, point, tolerance, &self.visible_flags());
+                    }
+                    self.refresh_overlay();
+                }
             });
 
         if self.show_about {

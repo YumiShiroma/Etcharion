@@ -21,4 +21,6 @@ panel-layers = Layers
 about-title = About Etcharion
 about-verify = Lit pixels:
 status-gpu = GPU
+status-selection = Selection
+status-measure = Measure
 status-objects = Objects

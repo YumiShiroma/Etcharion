@@ -137,9 +137,23 @@ index is built at load time, not per frame.
 
 ## Hit testing
 
-Picking never reads the GPU. A CPU R-tree over object bounding boxes is built
-from the columnar arrays, and an exact test runs on the materialised object only
-after the box test passes.
+Picking never reads the GPU. A bulk-loaded R-tree over object bounding boxes
+narrows a click to a few candidates, then an exact test runs on those only:
+
+| Kind | Test |
+|---|---|
+| Trace, arc | point-to-segment distance against half the stroke width |
+| Region | point in polygon, plus edge distance for a near miss |
+| Flash | aperture shape: radius for circles and polygons, box for rectangles |
+
+Among the candidates that pass, the smallest bounding box wins, which is what a
+user expects when clicking a pad on top of a pour. Hidden layers are skipped, and
+the search radius is the click tolerance converted from pixels at the current
+zoom.
+
+Bounds are recorded when the object is added, not recomputed per query. Without
+that cache the index build recomputes every polyline extent and takes nearly five
+seconds on the Jetson board; with it the cost is the R-tree itself.
 
 ## Budget
 

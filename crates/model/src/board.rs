@@ -193,6 +193,58 @@ pub struct GraphicObject {
     pub hole_count: u32,
     /// True when the object was drawn with clear polarity.
     pub clear: bool,
+    /// Index into the layer's cached extents.
+    pub bounds_index: u32,
+}
+
+/// A cached axis-aligned extent.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Extent {
+    /// Minimum x.
+    pub min_x: i64,
+    /// Minimum y.
+    pub min_y: i64,
+    /// Maximum x.
+    pub max_x: i64,
+    /// Maximum y.
+    pub max_y: i64,
+}
+
+impl Extent {
+    fn of(points: &[Point], grow: i64) -> Self {
+        let mut iter = points.iter();
+        let Some(first) = iter.next() else {
+            return Self::default();
+        };
+        let mut extent = Self {
+            min_x: first.x.get(),
+            min_y: first.y.get(),
+            max_x: first.x.get(),
+            max_y: first.y.get(),
+        };
+        for point in iter {
+            extent.min_x = extent.min_x.min(point.x.get());
+            extent.min_y = extent.min_y.min(point.y.get());
+            extent.max_x = extent.max_x.max(point.x.get());
+            extent.max_y = extent.max_y.max(point.y.get());
+        }
+        extent.min_x -= grow;
+        extent.min_y -= grow;
+        extent.max_x += grow;
+        extent.max_y += grow;
+        extent
+    }
+
+    fn to_bbox(self) -> Option<BBox> {
+        if self.min_x > self.max_x {
+            return None;
+        }
+        BBox::new(
+            Point::new(Nm::new(self.min_x), Nm::new(self.min_y)),
+            Point::new(Nm::new(self.max_x), Nm::new(self.max_y)),
+        )
+        .ok()
+    }
 }
 
 /// A range of hole points in the layer buffer.
@@ -220,6 +272,10 @@ pub struct Layer {
     points: Vec<Point>,
     holes: Vec<Point>,
     hole_ranges: Vec<HoleRange>,
+    /// Bounds per object, grown by half the stroke width, computed once when
+    /// the object is added. Recomputed bounds would cost a full point pass per
+    /// query, which is exactly what a million-object board cannot afford.
+    object_extents: Vec<Extent>,
 }
 
 impl Layer {
@@ -280,7 +336,14 @@ impl Layer {
             hole_start,
             hole_count: holes.len() as u32,
             clear,
+            bounds_index: self.object_extents.len() as u32,
         };
+        if object.len == 0 {
+            self.object_extents.push(Extent::default());
+        } else {
+            self.object_extents
+                .push(Extent::of(points, width.get() / 2));
+        }
         self.objects.push(object);
         object
     }
@@ -312,12 +375,82 @@ impl Layer {
     }
 
     /// Returns the bounds of one object, grown by half its stroke width.
+    ///
+    /// This is a lookup, not a computation: the extent was recorded when the
+    /// object was added.
     #[must_use]
     pub fn object_bounds(&self, object: &GraphicObject) -> Option<BBox> {
-        bounds_of(self.object_points(object)).map(|bbox| {
-            let half = Nm::new(object.width.get() / 2);
-            bbox.grown(half).unwrap_or(bbox)
-        })
+        if object.len == 0 {
+            return None;
+        }
+        self.object_extents
+            .get(object.bounds_index as usize)
+            .copied()
+            .and_then(Extent::to_bbox)
+    }
+
+    /// Returns the bounds of an object including its aperture.
+    ///
+    /// [`Self::object_bounds`] only knows the stroke width, so a flash would
+    /// collapse to its centre point. Picking and culling need the aperture
+    /// extent, which is what this method adds.
+    #[must_use]
+    pub fn object_bounds_geometry(&self, object: &GraphicObject) -> Option<BBox> {
+        if object.kind != ObjectKind::Flash {
+            return self.object_bounds(object);
+        }
+
+        let centre = *self.object_points(object).first()?;
+        let (half_width, half_height) = self.flash_extent(object.aperture);
+        let min = Point::new(centre.x - half_width, centre.y - half_height);
+        let max = Point::new(centre.x + half_width, centre.y + half_height);
+        BBox::new(min, max).ok()
+    }
+
+    /// Half extent of the aperture behind a D-code.
+    #[must_use]
+    pub fn flash_extent(&self, code: u32) -> (Nm, Nm) {
+        let Some(aperture) = self.apertures.get(&code) else {
+            return (Nm::ZERO, Nm::ZERO);
+        };
+        match &aperture.shape {
+            ApertureShape::Circle { diameter } | ApertureShape::Polygon { diameter, .. } => {
+                let half = Nm::new(diameter.get() / 2);
+                (half, half)
+            }
+            ApertureShape::Rectangle { width, height }
+            | ApertureShape::Obround { width, height } => {
+                (Nm::new(width.get() / 2), Nm::new(height.get() / 2))
+            }
+            ApertureShape::Macro { shapes } => {
+                let mut extent = (Nm::ZERO, Nm::ZERO);
+                for shape in shapes {
+                    let (x, y) = match shape {
+                        MacroShape::Circle { centre, diameter } => {
+                            let half = Nm::new(diameter.get() / 2);
+                            (centre.x.abs() + half, centre.y.abs() + half)
+                        }
+                        MacroShape::Rectangle {
+                            centre,
+                            width,
+                            height,
+                            ..
+                        } => (
+                            centre.x.abs() + Nm::new(width.get() / 2),
+                            centre.y.abs() + Nm::new(height.get() / 2),
+                        ),
+                        MacroShape::Polygon { points } => {
+                            points.iter().fold((Nm::ZERO, Nm::ZERO), |(x, y), point| {
+                                (x.max(point.x.abs()), y.max(point.y.abs()))
+                            })
+                        }
+                    };
+                    extent = (extent.0.max(x), extent.1.max(y));
+                }
+                extent
+            }
+            ApertureShape::Unsupported => (Nm::ZERO, Nm::ZERO),
+        }
     }
 
     /// Returns the bounds of the whole layer.

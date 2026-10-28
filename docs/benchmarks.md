@@ -100,6 +100,27 @@ What the numbers say:
   against 140.5 on the 940M) because presenting through the compositor costs
   more than the frame itself. That is why throughput is measured offscreen.
 
+## 0.0.2 — picking
+
+Jetson board, 958,957 objects, release build.
+
+| Metric | Target | Result |
+|---|---:|---:|
+| Pick index build | — | **463 ms** |
+| Pick latency | < 5 ms | **0.004 ms** |
+| Hits at a known pad, 50 repeats | — | 50/50 |
+
+The index is a bulk-loaded R-tree over cached object extents. Bounds are
+recorded when an object is added; recomputing them per query pushed the same
+build to 4.8 s in a debug build and would have been worse in release.
+
+The latency figure excludes the click-to-hit conversion, which is arithmetic on
+two coordinates.
+
+```bash
+cargo run --release -p etcharion-app -- pick <board> --x 100 --y -100
+```
+
 ## 0.0.2 — model and load
 
 | Metric | Target | Result | Date |

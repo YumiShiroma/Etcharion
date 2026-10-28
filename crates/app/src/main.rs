@@ -33,6 +33,7 @@ fn main() {
         Some("gpu-probe") => gpu_probe(&args[1..]),
         Some("view") => view(&args[1..]),
         Some("bench") => bench(&args[1..]),
+        Some("pick") => pick(&args[1..]),
         Some("--help" | "-h") => {
             usage();
             0
@@ -68,6 +69,7 @@ fn usage() {
     println!("  gpu-probe [options]   enumerate adapters and present frames");
     println!("  view <path> [options] open a Gerber file or directory");
     println!("  bench <path> [options] render offscreen and report throughput");
+    println!("  pick <path> [options]  build the pick index and hit one point");
     println!();
     println!("gpu-probe options:");
     println!("  --gpu <preference>    discrete | integrated | software | index:N");
@@ -86,6 +88,10 @@ fn usage() {
     println!("  --frames <n>          measured frames (default 200)");
     println!("  --size <w>x<h>        render target size (default 1920x1080)");
     println!("  --all-layers          draw documentation layers as well");
+    println!();
+    println!("pick options:");
+    println!("  --x <mm> --y <mm>     point to hit (default: board centre)");
+    println!("  --tolerance <mm>      search radius (default 0.05)");
 }
 
 fn gpu_probe(args: &[String]) -> i32 {
@@ -166,6 +172,129 @@ fn gpu_probe(args: &[String]) -> i32 {
         }
         Err(error) => {
             eprintln!("gpu-probe: {error}");
+            1
+        }
+    }
+}
+
+fn pick(args: &[String]) -> i32 {
+    let mut x: Option<f64> = None;
+    let mut y: Option<f64> = None;
+    let mut tolerance_mm = 0.05f64;
+    let mut path: Option<PathBuf> = None;
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "--x" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--x expects millimetres");
+                    return 2;
+                };
+                x = Some(value);
+                index += 2;
+            }
+            "--y" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--y expects millimetres");
+                    return 2;
+                };
+                y = Some(value);
+                index += 2;
+            }
+            "--tolerance" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--tolerance expects millimetres");
+                    return 2;
+                };
+                tolerance_mm = value;
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+
+    let Some(path) = path else {
+        eprintln!("pick needs a file or directory");
+        return 2;
+    };
+
+    let loaded = match load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let started = std::time::Instant::now();
+    let index = etcharion_render::PickIndex::build(&loaded.board);
+    let elapsed = started.elapsed();
+
+    let bounds = loaded
+        .board
+        .bounds()
+        .unwrap_or_else(|| etcharion_model::BBox::from_point(etcharion_model::Point::ORIGIN));
+    let centre = [bounds.centre().x.get(), bounds.centre().y.get()];
+    let px = x.map_or(centre[0], |value| (value * 1_000_000.0) as i64);
+    let py = y.map_or(centre[1], |value| (value * 1_000_000.0) as i64);
+    let point =
+        etcharion_model::Point::new(etcharion_model::Nm::new(px), etcharion_model::Nm::new(py));
+    let visible = vec![true; loaded.board.layers.len()];
+    let tolerance = (tolerance_mm * 1_000_000.0) as i64;
+
+    println!(
+        "index: {} objects in {:.0} ms",
+        index.len(),
+        elapsed.as_secs_f64() * 1_000.0
+    );
+    println!(
+        "point: {:.3}, {:.3} mm (tolerance {:.3} mm)",
+        px as f64 / 1_000_000.0,
+        py as f64 / 1_000_000.0,
+        tolerance_mm
+    );
+
+    let iterations = 50u32;
+    let started = std::time::Instant::now();
+    let mut hits = 0u32;
+    for _ in 0..iterations {
+        if index
+            .pick(&loaded.board, point, tolerance, &visible)
+            .is_some()
+        {
+            hits += 1;
+        }
+    }
+    let per_pick = started.elapsed().as_secs_f64() * 1_000.0 / f64::from(iterations);
+    println!("pick: {hits}/{iterations} hits, {per_pick:.3} ms each");
+
+    match index.pick(&loaded.board, point, tolerance, &visible) {
+        Some(hit) => {
+            let layer = &loaded.board.layers[hit.layer];
+            let object = &layer.objects[hit.object];
+            let bounds = layer.object_bounds_geometry(object);
+            println!(
+                "hit: layer {} ({:?}), object {} ({:?}), D{}, {:.3} x {:.3} mm",
+                layer.name,
+                layer.kind,
+                hit.object,
+                object.kind,
+                object.aperture,
+                bounds.map_or(0.0, |b| b.width().get() as f64 / 1_000_000.0),
+                bounds.map_or(0.0, |b| b.height().get() as f64 / 1_000_000.0),
+            );
+            0
+        }
+        None => {
+            println!("hit: nothing");
             1
         }
     }

@@ -21,4 +21,6 @@ panel-layers = Слои
 about-title = О программе
 about-verify = Закрашено пикселей:
 status-gpu = GPU
+status-selection = Выбор
+status-measure = Измерение
 status-objects = Объектов

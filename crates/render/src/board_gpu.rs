@@ -82,6 +82,8 @@ pub struct BoardGpu {
     segment_buffer: Option<wgpu::Buffer>,
     shape_buffer: Option<wgpu::Buffer>,
     triangle_buffer: Option<wgpu::Buffer>,
+    overlay_buffer: Option<wgpu::Buffer>,
+    overlay_count: u32,
     layers: Vec<LayerRange>,
     format: wgpu::TextureFormat,
     bounds: [f32; 4],
@@ -261,6 +263,8 @@ impl BoardGpu {
             segment_buffer,
             shape_buffer,
             triangle_buffer,
+            overlay_buffer: None,
+            overlay_count: 0,
             layers: scene.layers.clone(),
             format,
             bounds: scene.bounds,
@@ -324,6 +328,46 @@ impl BoardGpu {
         queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&uniform));
     }
 
+    /// Replaces the overlay geometry: selection boxes and measurement lines.
+    ///
+    /// The buffer is rebuilt on change rather than per frame, so a frame with a
+    /// selection costs one extra draw call and no upload.
+    pub fn set_overlay(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        lines: &[([f32; 2], [f32; 2])],
+    ) {
+        if lines.is_empty() {
+            self.overlay_buffer = None;
+            self.overlay_count = 0;
+            return;
+        }
+
+        let instances = lines
+            .iter()
+            .map(|(a, b)| SegmentInstance {
+                a: *a,
+                b: *b,
+                half_width: 0.04,
+                _pad: 0.0,
+                colour: [1.0, 0.82, 0.18, 1.0],
+            })
+            .collect::<Vec<_>>();
+
+        let bytes = bytemuck::cast_slice(&instances);
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("overlay"),
+            size: bytes.len() as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        queue.write_buffer(&buffer, 0, bytes);
+
+        self.overlay_buffer = Some(buffer);
+        self.overlay_count = instances.len() as u32;
+    }
+
     /// Records the board draw calls.
     ///
     /// `visible` is indexed by layer position; a missing entry is treated as
@@ -356,6 +400,14 @@ impl BoardGpu {
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..6, layer.shapes.clone());
             }
+        }
+
+        if let Some(buffer) = self.overlay_buffer.as_ref()
+            && self.overlay_count > 0
+        {
+            pass.set_pipeline(&self.segments);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..6, 0..self.overlay_count);
         }
     }
 
