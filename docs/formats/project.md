@@ -6,11 +6,14 @@ exactly as the reference loader does.
 
 ## Decision for 0.0.x
 
-**Read v6, write v6.**
+**Read v6, write v6, with an optional geometry copy (ADR 0006).**
 
 - v6 is the version the Python oracle produces and consumes.
 - Compatibility is proven by the oracle opening a Rust-written archive, not by
   our own tests agreeing with themselves.
+- Edited layers are stored under `board/` and listed in `board.layers`. This is
+  additive: the oracle ignores the extra members and still reads the sources,
+  and an archive without them is read exactly as before.
 - v7 is only considered at 0.1.0, and only if a field genuinely cannot be
   expressed in v6.
 
@@ -22,20 +25,25 @@ Changing the format requires an ADR.
 project.json
 gerbers/<original file name>.gbr|.gtl|.gbl|...
 drills/<original file name>.drl
+board/<index>-<layer name>.gbr|.drl     # edited geometry, optional
 ```
 
-The members are the **original source bytes**, copied verbatim. The Python build
-regenerates them from its canonical model; this one does not, because the Gerber
-and Excellon writers arrive at 0.0.5. The consequence is deliberate and worth
-stating:
+The source members are the **original source bytes**, copied verbatim. The
+`board/` members are the layers regenerated from the current model, so an edit
+survives a save. `read` uses `board/` when it is present and the sources
+otherwise; the sources are still there because the oracle needs them.
+
+The consequence of keeping both is deliberate and worth stating:
 
 - a Rust-written archive opens in the oracle and produces the same board,
   because the oracle re-parses the members;
 - a Python-written archive stores regenerated members, so reading it in Rust
-  yields object counts that come from the Python writer, not from the originals.
+  yields object counts that come from the Python writer, not from the originals;
+- an archive written here reopens with the edited geometry, but that geometry
+  went through our writer, so arcs are polylines and aperture codes are
+  reassigned.
 
-Both are valid v6. The difference disappears at 0.0.5, when this build starts
-regenerating too.
+Both are valid v6.
 
 The manifest carries the fields the reference reader needs: `format`, `version`,
 `title`, `view`, one `layers` entry per artwork file with `path`, `name`, `kind`,

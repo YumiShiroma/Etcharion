@@ -80,7 +80,62 @@ pub(crate) fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
     })
 }
 
+/// Reads a `.etcharion` archive through the project loader.
+fn load_project(path: &Path) -> Result<Loaded, String> {
+    let project = etcharion_project::read(path).map_err(|error| format!("project: {error}"))?;
+    let summary = format!(
+        "\n{} layers, {} objects, {} components",
+        project.board.layers.len(),
+        project.board.object_count(),
+        project.board.components.len()
+    );
+    Ok(Loaded {
+        board: project.board,
+        board_name: project.title,
+        summary,
+        sources: project.sources,
+    })
+}
+
+/// Collects the Gerber and Excellon files of a source path.
+fn inputs(path: &Path) -> Result<Vec<PathBuf>, String> {
+    if !path.is_dir() {
+        return Ok(vec![path.to_path_buf()]);
+    }
+    if let Ok(entries) = std::fs::read_dir(path) {
+        for entry in entries.flatten() {
+            if entry.path().is_file() && etcharion_ipc2581::is_ipc2581(&entry.path()) {
+                return Err(format!(
+                    "{} is an IPC-2581 document; pass it as a file",
+                    entry.path().display()
+                ));
+            }
+        }
+    }
+    let entries = std::fs::read_dir(path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let mut files = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("cannot read directory: {error}"))?;
+        let file = entry.path();
+        if file.is_file()
+            && let Some(name) = file.file_name().and_then(|name| name.to_str())
+            && (is_gerber(name) || is_excellon(name))
+        {
+            files.push(file);
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
 pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
+    if path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("etcharion"))
+    {
+        return load_project(path);
+    }
     if etcharion_odbpp::is_job(path) {
         return load_odb(path);
     }
@@ -88,35 +143,7 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
         return load_ipc2581(path);
     }
 
-    let mut files = Vec::new();
-    if path.is_dir() {
-        if let Ok(entries) = std::fs::read_dir(path) {
-            for entry in entries.flatten() {
-                if entry.path().is_file() && etcharion_ipc2581::is_ipc2581(&entry.path()) {
-                    return load_ipc2581(&entry.path());
-                }
-            }
-        }
-        let entries = std::fs::read_dir(path)
-            .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-        for entry in entries {
-            let entry = entry.map_err(|error| format!("cannot read directory: {error}"))?;
-            let file = entry.path();
-            if file.is_file()
-                && let Some(name) = file.file_name().and_then(|name| name.to_str())
-                && (is_gerber(name) || is_excellon(name))
-            {
-                files.push(file);
-            }
-        }
-        files.sort();
-    } else {
-        files.push(path.to_path_buf());
-    }
-
-    if files.is_empty() {
-        return Err(format!("no Gerber files in {}", path.display()));
-    }
+    let files = inputs(path)?;
 
     let mut board = Board::new();
     let mut sources = Vec::new();

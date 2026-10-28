@@ -110,8 +110,30 @@ fn write_project(
     board: Option<&Board>,
 ) -> Result<(), ProjectError> {
     let mut manifest = manifest_value(title, sources);
+    let mut board_members = Vec::new();
     if let Some(board) = board {
-        manifest["board"]["components"] = components_value(board);
+        manifest["board"] = json!({
+            "components": components_value(board),
+            "layers": [],
+        });
+        let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
+        let mut board_manifest = Vec::new();
+        for (index, layer) in board.layers.iter().enumerate() {
+            let (extension, text) = if layer.kind == LayerKind::Drill {
+                ("drl", etcharion_excellon::excellon_text(layer))
+            } else {
+                ("gbr", etcharion_gerber::gerber_text(layer, &software))
+            };
+            let member = format!("board/{index:03}-{}.{}", sanitize(&layer.name), extension);
+            board_manifest.push(json!({
+                "path": member,
+                "name": layer.name,
+                "kind": kind_name(layer.kind),
+                "side": side_name(layer.side),
+            }));
+            board_members.push((member, text.into_bytes()));
+        }
+        manifest["board"]["layers"] = Value::Array(board_manifest);
     }
 
     let file = std::fs::File::create(path).map_err(|source| ProjectError::Io {
@@ -130,6 +152,13 @@ fn write_project(
         .map_err(|error| ProjectError::Archive(error.to_string()))?;
     zip.write_all(b"\n")
         .map_err(|error| ProjectError::Archive(error.to_string()))?;
+
+    for (member, bytes) in &board_members {
+        zip.start_file(member.as_str(), options)
+            .map_err(|error| ProjectError::Archive(error.to_string()))?;
+        zip.write_all(bytes)
+            .map_err(|error| ProjectError::Archive(error.to_string()))?;
+    }
 
     for source in sources {
         zip.start_file(source.member.as_str(), options)
@@ -244,13 +273,29 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
         ));
     }
 
-    let mut board = crate::parse_sources(&sources);
+    let mut board = match read_board_layers(&mut archive, &manifest)? {
+        Some(board) => board,
+        None => crate::parse_sources(&sources),
+    };
     apply_components(&mut board, &manifest);
     Ok(Project {
         title,
         board,
         sources,
     })
+}
+
+/// Keeps an archive member name to letters, digits, dots, dashes and underscores.
+fn sanitize(name: &str) -> String {
+    name.chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_') {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect()
 }
 
 /// Parses archived sources into a board, skipping files that fail to read.
@@ -296,6 +341,63 @@ fn components_value(board: &Board) -> Value {
             })
             .collect(),
     )
+}
+
+/// Reads the optional `board/` copy of the edited layers.
+fn read_board_layers<R: Read + Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    manifest: &Value,
+) -> Result<Option<Board>, ProjectError> {
+    let Some(entries) = manifest
+        .get("board")
+        .and_then(|board| board.get("layers"))
+        .and_then(Value::as_array)
+    else {
+        return Ok(None);
+    };
+    let mut board = Board::new();
+    for entry in entries {
+        let Some(member) = entry.get("path").and_then(Value::as_str) else {
+            continue;
+        };
+        let name = entry
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or(member)
+            .to_owned();
+        let kind = entry
+            .get("kind")
+            .and_then(Value::as_str)
+            .map(kind_from_str)
+            .unwrap_or(LayerKind::Other);
+        let side = entry
+            .get("side")
+            .and_then(Value::as_str)
+            .map(side_from_str)
+            .unwrap_or(LayerSide::None);
+        let mut bytes = Vec::new();
+        let mut file = archive
+            .by_name(member)
+            .map_err(|_| ProjectError::MissingMember(member.to_owned()))?;
+        file.read_to_end(&mut bytes)
+            .map_err(|error| ProjectError::Archive(error.to_string()))?;
+        let parsed = if kind == LayerKind::Drill {
+            etcharion_excellon::parse(&name, &bytes)
+                .map(|parsed| parsed.layer)
+                .ok()
+        } else {
+            etcharion_gerber::parse(&name, &bytes)
+                .map(|parsed| parsed.layer)
+                .ok()
+        };
+        if let Some(mut layer) = parsed {
+            layer.name = name;
+            layer.kind = kind;
+            layer.side = side;
+            board.push(layer);
+        }
+    }
+    Ok(Some(board))
 }
 
 fn apply_components(board: &mut Board, manifest: &Value) {
@@ -647,5 +749,37 @@ M02*
             Point::new(Nm::new(10 * NM_PER_MM), Nm::new(10 * NM_PER_MM))
         );
         let _ = Layer::new("unused", LayerKind::Other, LayerSide::None);
+    }
+
+    #[test]
+    fn an_edited_board_survives_the_archive() {
+        let sources = sample();
+        let mut board = parse_sources(&sources);
+        let layer = &mut board.layers[0];
+        layer.name = "renamed-top".to_owned();
+        let object = layer.objects[0];
+        let moved = Point::new(Nm::new(20_000_000), Nm::new(10_000_000));
+        layer.replace_object(
+            0,
+            etcharion_model::ObjectSpec {
+                kind: object.kind,
+                aperture: object.aperture,
+                width: object.width,
+                clear: object.clear,
+            },
+            &[moved],
+            &[],
+        );
+
+        let dir = std::env::temp_dir().join("etcharion-project-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("edited.etcharion");
+        write_board(&path, "edited", &sources, &board).unwrap();
+        let project = read(&path).unwrap();
+
+        assert_eq!(project.board.layers[0].name, "renamed-top");
+        let point = project.board.layers[0].object_points(&project.board.layers[0].objects[0])[0];
+        assert_eq!(point.x, Nm::new(20_000_000), "the move was saved");
+        std::fs::remove_file(&path).ok();
     }
 }
