@@ -44,7 +44,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.34 | **done** — tool modes before actions, explicit snap toggles and a fixed inspector width |
 | 0.0.35 | **done** — mask expansion, silkscreen width and silkscreen over pads |
 | 0.0.36 | **done for four** — `info`, `debris`, `accept` and `batch`; `testpoints` and `export-3d` remain |
-| 0.0.37 | next — `testpoints` and `export-3d` |
+| 0.0.37 | **done for test points** — probe candidates with nets and CSV; `export-3d` remains |
+| 0.0.38 | next — `export-3d` |
 
 ## Stages
 

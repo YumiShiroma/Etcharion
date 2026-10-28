@@ -539,6 +539,18 @@ OpenAir-Max ODB++ job, release build.
 | `batch` | 1 of 2 synthetic boards passed; x2 fails board size as expected |
 | Tests | 160 |
 
+## 0.0.37 — Test points and version
+
+OpenAir-Max ODB++ job, release build.
+
+| Metric | Result |
+|---|---:|
+| Probe candidates | 111 at 1.00 mm or larger |
+| Deduplication | one candidate per position, top layer wins |
+| Nets | assigned from extracted connectivity; 110 of 111 carry a net |
+| CSV | `x_mm,y_mm,diameter_mm,layer,net` |
+| Tests | 162 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -574,3 +586,4 @@ OpenAir-Max ODB++ job, release build.
 | 0.0.34 | 151 | 18 | 76 | 414 |
 | 0.0.35 | 156 | 18 | 76 | 414 |
 | 0.0.36 | 160 | 18 | 76 | 414 |
+| 0.0.37 | 162 | 18 | 76 | 414 |

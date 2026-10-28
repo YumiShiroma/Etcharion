@@ -54,6 +54,11 @@ fn main() {
         Some("debris") => debris(&args[1..]),
         Some("accept") => accept(&args[1..]),
         Some("batch") => batch(&args[1..]),
+        Some("testpoints") => testpoints(&args[1..]),
+        Some("version") => {
+            println!("etcharion {}", env!("CARGO_PKG_VERSION"));
+            0
+        }
         Some("--help" | "-h") => {
             usage();
             0
@@ -110,6 +115,8 @@ fn usage() {
     println!("  debris <path> [--json]           report zero-length, duplicate and stray objects");
     println!("  accept <path> [--profile <id>]   release gate over DFM findings");
     println!("  batch <root> --recipe <file>     run one recipe on every board directory");
+    println!("  testpoints <path> [--min mm] [--csv file] [--json]  list probe candidates");
+    println!("  version                          print the build version");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
     println!();
@@ -542,6 +549,130 @@ fn film(args: &[String]) -> i32 {
     );
     if summary.regions_not_grown > 0 {
         println!("{} regions scaled but not grown", summary.regions_not_grown);
+    }
+    0
+}
+
+fn testpoints(args: &[String]) -> i32 {
+    let mut path: Option<&str> = None;
+    let mut minimum_mm = etcharion_netlist::testpoints::DEFAULT_MINIMUM_MM;
+    let mut csv: Option<PathBuf> = None;
+    let mut json = false;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--min" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--min expects millimetres");
+                    return 2;
+                };
+                minimum_mm = value;
+                index += 2;
+            }
+            "--csv" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--csv needs a path");
+                    return 2;
+                };
+                csv = Some(PathBuf::from(value));
+                index += 2;
+            }
+            "--json" => {
+                json = true;
+                index += 1;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(other);
+                index += 1;
+            }
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("testpoints needs a file or directory");
+        return 2;
+    };
+    let loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let mut points =
+        etcharion_netlist::testpoints::select(&loaded.board, (minimum_mm * 1e6) as i64);
+    let netlist = etcharion_netlist::extract(&loaded.board);
+    let nets = netlist.net_map();
+    for point in &mut points {
+        point.net = nets.get(&(point.layer_index, point.object)).copied();
+    }
+
+    if let Some(path) = csv {
+        let mut text = String::from("x_mm,y_mm,diameter_mm,layer,net\n");
+        for point in &points {
+            text.push_str(&format!(
+                "{:.4},{:.4},{:.4},{},{}\n",
+                point.position[0] as f64 / 1e6,
+                point.position[1] as f64 / 1e6,
+                point.diameter_nm as f64 / 1e6,
+                point.layer,
+                point.net.map_or_else(String::new, |net| net.to_string())
+            ));
+        }
+        if let Err(error) = std::fs::write(&path, text) {
+            eprintln!("testpoints: cannot write {}: {error}", path.display());
+            return 1;
+        }
+        println!("wrote {} points to {}", points.len(), path.display());
+        return 0;
+    }
+
+    if json {
+        let values = points
+            .iter()
+            .map(|point| {
+                serde_json::json!({
+                    "x_mm": point.position[0] as f64 / 1e6,
+                    "y_mm": point.position[1] as f64 / 1e6,
+                    "diameter_mm": point.diameter_nm as f64 / 1e6,
+                    "layer": point.layer,
+                    "net": point.net,
+                })
+            })
+            .collect::<Vec<_>>();
+        match serde_json::to_string_pretty(&values) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("testpoints: {error}");
+                return 1;
+            }
+        }
+        return 0;
+    }
+
+    println!(
+        "{} probe candidates at {:.2} mm or larger",
+        points.len(),
+        minimum_mm
+    );
+    for point in points.iter().take(20) {
+        println!(
+            "  {:.3}, {:.3} mm  {:.3} mm  {:<16} net {}",
+            point.position[0] as f64 / 1e6,
+            point.position[1] as f64 / 1e6,
+            point.diameter_nm as f64 / 1e6,
+            point.layer,
+            point
+                .net
+                .map_or_else(|| "—".to_owned(), |net| net.to_string())
+        );
+    }
+    if points.len() > 20 {
+        println!("  ... {} more", points.len() - 20);
     }
     0
 }

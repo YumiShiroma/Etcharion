@@ -11,6 +11,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod ipc356;
+pub mod testpoints;
 
 pub use ipc356::{Comparison, Record, compare, parse as parse_ipc356};
 
