@@ -20,7 +20,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.10 | in progress — connectivity extraction and IPC-D-356 comparison work; test points and net-aware DFM remain |
 | 0.0.11 | in progress — library model and operations work; the editors and the Library Manager window remain |
 | 0.0.12 | in progress — recipes run end to end; JSON schemas, batch mode and a documented API surface remain |
-| 0.0.13 | in progress — shell, six modes, overlay panels and a saved layout work; modes beyond CAM still open the shared panels |
+| 0.0.13 | **done** — shell, six modes, overlay panels and a layout that survives a restart |
+| 0.0.14 | in progress — grouped layers, tabbed table and CAM edit tools; per-object property editing and the aperture/drill editors remain |
 
 ## Stages
 
