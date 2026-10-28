@@ -121,6 +121,27 @@ enum ShapeChoice {
     Rounded,
 }
 
+/// The tool selected before acting on the canvas.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum ToolMode {
+    /// Click to select an object.
+    Select,
+    /// Drag to pan.
+    Pan,
+    /// Click two points to measure.
+    Measure,
+}
+
+impl ToolMode {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Select => "tool-select",
+            Self::Pan => "tool-pan",
+            Self::Measure => "tool-measure",
+        }
+    }
+}
+
 /// A contextual toolbar action.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum Tool {
@@ -615,7 +636,7 @@ struct Shell {
     render_state: egui_wgpu::RenderState,
     selection: Option<Hit>,
     measure: Vec<[f32; 2]>,
-    measure_mode: bool,
+    tool_mode: ToolMode,
     show_labels: bool,
     labels_drawn: u64,
     theme: Theme,
@@ -777,7 +798,7 @@ impl Shell {
             render_state,
             selection: None,
             measure: Vec::new(),
-            measure_mode: false,
+            tool_mode: ToolMode::Select,
             show_labels: options.labels,
             labels_drawn: 0,
             theme: Theme::from_name(&layout.theme),
@@ -823,7 +844,7 @@ impl Shell {
             fit_scale: camera.scale,
             units_mil: false,
             snap_grid: true,
-            snap_object: true,
+            snap_object: false,
             snap_step_mm: 0.5,
             layer_filter: String::new(),
             persisted: layout.clone(),
@@ -851,6 +872,54 @@ impl Shell {
     }
 
     /// Fits the board into the area the chrome leaves free.
+    /// Draws a small cross where the snapped cursor will land.
+    fn paint_snap_marker(&self, painter: &egui::Painter, rect: egui::Rect) {
+        let Some(world) = self.cursor_mm else {
+            return;
+        };
+        let scale = self.camera.scale / self.ppp.max(0.01);
+        if scale <= 0.0 {
+            return;
+        }
+        let position = egui::pos2(
+            rect.center().x + (world[0] - self.camera.centre[0]) * scale,
+            rect.center().y - (world[1] - self.camera.centre[1]) * scale,
+        );
+        if !rect.contains(position) {
+            return;
+        }
+        let stroke = egui::Stroke::new(1.0, self.theme.accent_line());
+        painter.circle_stroke(position, 4.0, stroke);
+        painter.line_segment(
+            [
+                position + egui::vec2(-8.0, 0.0),
+                position + egui::vec2(-4.0, 0.0),
+            ],
+            stroke,
+        );
+        painter.line_segment(
+            [
+                position + egui::vec2(4.0, 0.0),
+                position + egui::vec2(8.0, 0.0),
+            ],
+            stroke,
+        );
+        painter.line_segment(
+            [
+                position + egui::vec2(0.0, -8.0),
+                position + egui::vec2(0.0, -4.0),
+            ],
+            stroke,
+        );
+        painter.line_segment(
+            [
+                position + egui::vec2(0.0, 4.0),
+                position + egui::vec2(0.0, 8.0),
+            ],
+            stroke,
+        );
+    }
+
     /// Applies object and grid snapping to a world position.
     ///
     /// Object snapping wins: a vertex within ten points is a stronger signal
@@ -1698,7 +1767,13 @@ impl Shell {
             PaletteAction::Tables => self.show_tables = true,
             PaletteAction::Save => self.save_project(),
             PaletteAction::Labels => self.show_labels = !self.show_labels,
-            PaletteAction::Measure => self.measure_mode = !self.measure_mode,
+            PaletteAction::Measure => {
+                self.tool_mode = if self.tool_mode == ToolMode::Measure {
+                    ToolMode::Select
+                } else {
+                    ToolMode::Measure
+                };
+            }
             PaletteAction::Theme => self.theme = self.theme.next(),
             PaletteAction::Help => self.show_help = true,
             PaletteAction::Left => self.layout.left.collapsed = !self.layout.left.collapsed,
@@ -1836,6 +1911,8 @@ impl Shell {
                     .spacing([12.0, 3.0])
                     .show(ui, |ui| {
                         for (key, description) in [
+                            ("V", "help-select"),
+                            ("H", "help-pan"),
                             ("F", "help-fit"),
                             ("Shift+F", "help-fit-window"),
                             ("Ctrl+P", "help-palette"),
@@ -2764,6 +2841,38 @@ impl Shell {
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         let wide = ui.available_width() > 1180.0;
         ui.horizontal_centered(|ui| {
+            for tool in [ToolMode::Select, ToolMode::Pan, ToolMode::Measure] {
+                let active = self.tool_mode == tool;
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(self.localizer.tr(tool.key()))
+                                .size(11.0)
+                                .color(if active {
+                                    self.theme.accent_strong()
+                                } else {
+                                    self.theme.text_secondary()
+                                }),
+                        )
+                        .fill(if active {
+                            self.theme.accent_soft()
+                        } else {
+                            egui::Color32::TRANSPARENT
+                        })
+                        .stroke(if active {
+                            egui::Stroke::new(1.0, self.theme.accent_line())
+                        } else {
+                            egui::Stroke::NONE
+                        })
+                        .corner_radius(4)
+                        .min_size(egui::vec2(0.0, 28.0)),
+                    )
+                    .clicked()
+                {
+                    self.tool_mode = tool;
+                }
+            }
+            ui.separator();
             if self.mode == Mode::Cam {
                 let stages = [
                     ("stage-import", Mode::Cam),
@@ -3328,16 +3437,22 @@ impl Shell {
                         .circle_filled(rect.center(), 2.5, self.theme.accent());
                     ui.add_space(4.0);
                     ui.vertical(|ui| {
-                        ui.label(
-                            egui::RichText::new(title)
-                                .size(16.0)
-                                .strong()
-                                .color(self.theme.text()),
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(title)
+                                    .size(16.0)
+                                    .strong()
+                                    .color(self.theme.text()),
+                            )
+                            .truncate(),
                         );
-                        ui.label(
-                            egui::RichText::new(subtitle)
-                                .size(11.0)
-                                .color(self.theme.text_tertiary()),
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(subtitle)
+                                    .size(11.0)
+                                    .color(self.theme.text_tertiary()),
+                            )
+                            .truncate(),
                         );
                         if !badges.is_empty() {
                             ui.horizontal(|ui| {
@@ -3387,10 +3502,10 @@ impl Shell {
                 .spacing([8.0, 3.0])
                 .show(ui, |ui| {
                     ui.label(self.localizer.tr("panel-value"));
-                    ui.label(&component.value);
+                    ui.add(egui::Label::new(&component.value).truncate());
                     ui.end_row();
                     ui.label(self.localizer.tr("panel-footprint"));
-                    ui.label(&component.footprint);
+                    ui.add(egui::Label::new(&component.footprint).truncate());
                     ui.end_row();
                     ui.label(self.localizer.tr("panel-side"));
                     ui.label(format!("{:?}", component.side));
@@ -4605,7 +4720,17 @@ impl eframe::App for Shell {
             self.show_labels = !self.show_labels;
         }
         if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::M)) {
-            self.measure_mode = !self.measure_mode;
+            self.tool_mode = if self.tool_mode == ToolMode::Measure {
+                ToolMode::Select
+            } else {
+                ToolMode::Measure
+            };
+        }
+        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::V)) {
+            self.tool_mode = ToolMode::Select;
+        }
+        if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::H)) {
+            self.tool_mode = ToolMode::Pan;
         }
         if !typing && ui.ctx().input(|input| input.key_pressed(egui::Key::Z)) && modifiers.command {
             {
@@ -4744,6 +4869,10 @@ impl eframe::App for Shell {
                     },
                 ));
 
+                if self.snap_grid || self.snap_object {
+                    self.paint_snap_marker(&ui.painter_at(rect), rect);
+                }
+
                 if self.show_labels {
                     self.draw_labels(ui, rect, pixels_per_point);
                 }
@@ -4756,20 +4885,27 @@ impl eframe::App for Shell {
                         (pointer.y - rect.min.y) * pixels_per_point,
                     ];
                     let world = self.snap_world(self.camera.screen_to_world(anchor, viewport));
-                    if self.measure_mode {
-                        if self.measure.len() >= 2 {
-                            self.measure.clear();
+                    match self.tool_mode {
+                        ToolMode::Measure => {
+                            if self.measure.len() >= 2 {
+                                self.measure.clear();
+                            }
+                            self.measure.push(world);
                         }
-                        self.measure.push(world);
-                    } else {
-                        let point = Point::new(
-                            Nm::new((world[0] * 1_000_000.0) as i64),
-                            Nm::new((world[1] * 1_000_000.0) as i64),
-                        );
-                        let tolerance = ((4.0 / self.camera.scale) * 1_000_000.0) as i64;
-                        self.selection =
-                            self.index
-                                .pick(&self.board, point, tolerance, &self.visible_flags());
+                        ToolMode::Select => {
+                            let point = Point::new(
+                                Nm::new((world[0] * 1_000_000.0) as i64),
+                                Nm::new((world[1] * 1_000_000.0) as i64),
+                            );
+                            let tolerance = ((4.0 / self.camera.scale) * 1_000_000.0) as i64;
+                            self.selection = self.index.pick(
+                                &self.board,
+                                point,
+                                tolerance,
+                                &self.visible_flags(),
+                            );
+                        }
+                        ToolMode::Pan => {}
                     }
                     self.refresh_overlay();
                 }
@@ -4874,8 +5010,10 @@ impl eframe::App for Shell {
                 .order(egui::Order::Middle)
                 .show(&ctx, |ui| {
                     ui.set_width(right_width);
+                    ui.set_max_width(right_width);
                     ui.set_height(right_height);
                     panel_frame.show(ui, |ui| {
+                        ui.set_width(right_width - 18.0);
                         ui.set_min_height(right_height - 16.0);
                         self.inspector_panel(ui);
                     });
@@ -4888,8 +5026,10 @@ impl eframe::App for Shell {
                 .order(egui::Order::Middle)
                 .show(&ctx, |ui| {
                     ui.set_width(right_width);
+                    ui.set_max_width(right_width);
                     ui.set_height(table_height);
                     panel_frame.show(ui, |ui| {
+                        ui.set_width(right_width - 18.0);
                         ui.set_min_height(table_height - 16.0);
                         self.table_panel(ui);
                     });

@@ -14,9 +14,9 @@ CAM keeps the Import → DFM → Etch → Panel → Output ribbon. Every other m
 only its own actions: build a panel, run DFM and extract nets, collect and author
 apertures, author and place footprints, or generate paste and save a recipe.
 
-The toolbar only shows buttons that do something. A mode whose tools are not
-built yet shows the shared actions and nothing else, which is honest about the
-state of the port.
+Tools come before actions: Select, Pan and Measure are armed in the toolbar, then
+the click on the canvas does what the tool says. The contextual actions follow
+the tool group, and CAM keeps its preparation ribbon after it.
 
 ## Layout
 
@@ -36,6 +36,8 @@ uses it; zooming is free to put geometry under the panels.
 
 | Key | Action |
 |---|---|
+| `V` | Select tool |
+| `H` | Pan tool |
 | `F` | fit into the free area between the panels |
 | `Shift+F` | fit the whole window, under the chrome |
 | `[` / `]` | collapse the left or right stack |

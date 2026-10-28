@@ -226,6 +226,12 @@ panel-grid = Grid
 
 panel-snap-object-short = Object
 
+tool-select = Select
+tool-pan = Pan
+tool-measure = Measure
+help-select = Select tool
+help-pan = Pan tool
+
 panel-layers = Layers
 
 about-title = About Etcharion

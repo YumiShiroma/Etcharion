@@ -497,6 +497,19 @@ OpenAir-Max ODB++ job, 11 layers, 204 components.
 | OpenAir-Max | 0 additional findings; 182 total, 1.9 s |
 | Tests | 151 |
 
+## 0.0.34 — Tool modes, snap controls and width discipline
+
+OpenAir-Max ODB++ job, component selected.
+
+| Metric | Result |
+|---|---:|
+| Inspector width | fixed 336 px; content is truncated, never widens the panel |
+| Tools before action | Select / Pan / Measure armed first; V, H, M shortcuts |
+| Snapping | independent Grid and Object checkboxes; step disabled with Grid off |
+| Snap feedback | accent cross at the snapped cursor position |
+| Defaults | Grid on at 0.5 mm, Object off |
+| Tests | 151 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -529,3 +542,4 @@ OpenAir-Max ODB++ job, 11 layers, 204 components.
 | 0.0.31 | 149 | 18 | 76 | 394 |
 | 0.0.32 | 149 | 18 | 76 | 404 |
 | 0.0.33 | 151 | 18 | 76 | 404 |
+| 0.0.34 | 151 | 18 | 76 | 414 |

@@ -226,6 +226,12 @@ panel-grid = Сетка
 
 panel-snap-object-short = Объект
 
+tool-select = Выбор
+tool-pan = Панорама
+tool-measure = Замер
+help-select = Инструмент выбора
+help-pan = Инструмент панорамы
+
 panel-layers = Слои
 
 about-title = О программе
