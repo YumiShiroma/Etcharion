@@ -696,6 +696,7 @@ struct Shell {
     needs_fit: bool,
     last_screen: Option<egui::Rect>,
     origin_mm: [f32; 2],
+    applied_theme: Option<Theme>,
     persisted: Layout,
     job: Option<JobKind>,
     job_started: Option<Instant>,
@@ -867,6 +868,7 @@ impl Shell {
             needs_fit: true,
             last_screen: None,
             origin_mm: layout.origin_mm,
+            applied_theme: None,
             persisted: layout.clone(),
             job: None,
             job_started: None,
@@ -1474,7 +1476,10 @@ impl eframe::App for Shell {
         }
         self.last_frame = Some(now);
 
-        self.theme.apply(ui.ctx());
+        if self.applied_theme != Some(self.theme) {
+            self.theme.apply(ui.ctx());
+            self.applied_theme = Some(self.theme);
+        }
         self.poll_jobs(ui.ctx());
 
         let modifiers = ui.ctx().input(|input| input.modifiers);

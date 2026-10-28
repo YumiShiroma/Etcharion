@@ -811,6 +811,14 @@ smoke test. 188 tests.
 
 33 DFM tests still pass; the graph is unchanged.
 
+## 0.0.59 — Apply theme styles only when the theme changes
+
+| Metric | Result |
+|---|---|
+| Removed | `set_visuals` and `all_styles_mut` on every frame |
+| Guard | `applied_theme: Option<Theme>` |
+| Tests | 188 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -868,3 +876,4 @@ smoke test. 188 tests.
 | 0.0.56 | 188 | 16 | 39 | 426 |
 | 0.0.57 | 188 | 16 | 39 | 426 |
 | 0.0.58 | 188 | 16 | 39 | 426 |
+| 0.0.59 | 188 | 16 | 39 | 426 |
