@@ -13,6 +13,8 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod debris;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use etcharion_model::{Board, Layer, ObjectKind};
@@ -91,7 +93,7 @@ pub struct BoardDiff {
 
 /// Full geometry of one object, used as its identity in a multiset.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct ObjectKey {
+pub(crate) struct ObjectKey {
     kind: u8,
     aperture: u32,
     width: i64,
@@ -101,7 +103,7 @@ struct ObjectKey {
 }
 
 impl ObjectKey {
-    fn of(layer: &Layer, object: &etcharion_model::GraphicObject) -> Self {
+    pub(crate) fn of(layer: &Layer, object: &etcharion_model::GraphicObject) -> Self {
         Self {
             kind: match object.kind {
                 ObjectKind::Trace => 0,

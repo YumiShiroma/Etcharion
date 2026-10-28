@@ -43,7 +43,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.33 | **done for aspect** — drill aspect ratio; mask and silkscreen rules remain |
 | 0.0.34 | **done** — tool modes before actions, explicit snap toggles and a fixed inspector width |
 | 0.0.35 | **done** — mask expansion, silkscreen width and silkscreen over pads |
-| 0.0.36 | next — CLI parity: `info`, `accept`, `testpoints`, `debris`, `export-3d`, `batch` |
+| 0.0.36 | **done for four** — `info`, `debris`, `accept` and `batch`; `testpoints` and `export-3d` remain |
+| 0.0.37 | next — `testpoints` and `export-3d` |
 
 ## Stages
 

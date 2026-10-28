@@ -50,6 +50,10 @@ fn main() {
         Some("netlist-compare") => netlist_compare(&args[1..]),
         Some("diff") => diff(&args[1..]),
         Some("parts") => parts(&args[1..]),
+        Some("info") => info(&args[1..]),
+        Some("debris") => debris(&args[1..]),
+        Some("accept") => accept(&args[1..]),
+        Some("batch") => batch(&args[1..]),
         Some("--help" | "-h") => {
             usage();
             0
@@ -102,6 +106,10 @@ fn usage() {
     println!("  netlist-compare <board> <ipc356> compare geometry nets against a test netlist");
     println!("  diff <before> <after> [--json]   compare two revisions of a board");
     println!("  parts <path> [--json]            list placed components and their nets");
+    println!("  info <path> [--json] [--nets]    summarize layers, objects and bounds");
+    println!("  debris <path> [--json]           report zero-length, duplicate and stray objects");
+    println!("  accept <path> [--profile <id>]   release gate over DFM findings");
+    println!("  batch <root> --recipe <file>     run one recipe on every board directory");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
     println!();
@@ -536,6 +544,383 @@ fn film(args: &[String]) -> i32 {
         println!("{} regions scaled but not grown", summary.regions_not_grown);
     }
     0
+}
+
+fn info(args: &[String]) -> i32 {
+    let mut path: Option<&str> = None;
+    let mut json = false;
+    let mut nets = false;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => json = true,
+            "--nets" => nets = true,
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => path = Some(other),
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("info needs a file or directory");
+        return 2;
+    };
+    let loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let drill_count: usize = loaded
+        .board
+        .layers
+        .iter()
+        .filter(|layer| layer.kind == etcharion_model::LayerKind::Drill)
+        .map(|layer| layer.objects.len())
+        .sum();
+    let bbox = loaded.board.bounds();
+    let bbox_mm = bbox.map(|bbox| {
+        [
+            bbox.min().x.get() as f64 / 1e6,
+            bbox.min().y.get() as f64 / 1e6,
+            bbox.max().x.get() as f64 / 1e6,
+            bbox.max().y.get() as f64 / 1e6,
+        ]
+    });
+    let net_count = if nets {
+        Some(etcharion_netlist::extract(&loaded.board).nets.len())
+    } else {
+        None
+    };
+
+    if json {
+        let layers = loaded
+            .board
+            .layers
+            .iter()
+            .map(|layer| {
+                let bounds = layer.bounds().map(|bbox| {
+                    [
+                        bbox.min().x.get() as f64 / 1e6,
+                        bbox.min().y.get() as f64 / 1e6,
+                        bbox.max().x.get() as f64 / 1e6,
+                        bbox.max().y.get() as f64 / 1e6,
+                    ]
+                });
+                serde_json::json!({
+                    "name": layer.name,
+                    "kind": format!("{:?}", layer.kind).to_lowercase(),
+                    "side": format!("{:?}", layer.side).to_lowercase(),
+                    "objects": layer.objects.len(),
+                    "bbox_mm": bounds,
+                })
+            })
+            .collect::<Vec<_>>();
+        let value = serde_json::json!({
+            "title": loaded.board_name,
+            "layer_count": loaded.board.layers.len(),
+            "object_count": loaded.board.object_count(),
+            "drill_count": drill_count,
+            "component_count": loaded.board.component_count(),
+            "net_count": net_count,
+            "bbox_mm": bbox_mm,
+            "stackup_thickness_mm": loaded.board.stackup.total_thickness().get() as f64 / 1e6,
+            "layers": layers,
+        });
+        match serde_json::to_string_pretty(&value) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("info: {error}");
+                return 1;
+            }
+        }
+        return 0;
+    }
+
+    println!("{}", loaded.board_name);
+    println!("  layers: {}", loaded.board.layers.len());
+    println!("  objects: {}", loaded.board.object_count());
+    println!("  drills: {drill_count}");
+    println!("  components: {}", loaded.board.component_count());
+    if let Some(nets) = net_count {
+        println!("  nets: {nets}");
+    }
+    if let Some([min_x, min_y, max_x, max_y]) = bbox_mm {
+        println!("  bounds: {:.3} x {:.3} mm", max_x - min_x, max_y - min_y);
+    }
+    println!(
+        "  stackup: {:.3} mm",
+        loaded.board.stackup.total_thickness().get() as f64 / 1e6
+    );
+    for layer in &loaded.board.layers {
+        println!(
+            "  {:<32} {:>8}  {:?} {:?}",
+            layer.name,
+            layer.objects.len(),
+            layer.kind,
+            layer.side
+        );
+    }
+    0
+}
+
+fn debris(args: &[String]) -> i32 {
+    let mut path: Option<&str> = None;
+    let mut json = false;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => json = true,
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => path = Some(other),
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("debris needs a file or directory");
+        return 2;
+    };
+    let loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    let report = etcharion_diff::debris::scan(&loaded.board);
+
+    if json {
+        match serde_json::to_string_pretty(&report) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("debris: {error}");
+                return 1;
+            }
+        }
+        return 0;
+    }
+
+    println!(
+        "debris: {} zero-length, {} duplicate groups, {} missing apertures",
+        report.zero_length.len(),
+        report.duplicates.len(),
+        report.missing_aperture.len()
+    );
+    for item in report.zero_length.iter().take(20) {
+        println!(
+            "  zero-length  {:<24} {}  {:.3}, {:.3} mm",
+            item.layer,
+            item.kind,
+            item.position[0] as f64 / 1e6,
+            item.position[1] as f64 / 1e6
+        );
+    }
+    for group in report.duplicates.iter().take(20) {
+        println!(
+            "  duplicate    {:<24} {} x{}  {:.3}, {:.3} mm",
+            group.layer,
+            group.kind,
+            group.count,
+            group.position[0] as f64 / 1e6,
+            group.position[1] as f64 / 1e6
+        );
+    }
+    for item in report.missing_aperture.iter().take(20) {
+        println!(
+            "  no aperture  {:<24} {}  {:.3}, {:.3} mm",
+            item.layer,
+            item.kind,
+            item.position[0] as f64 / 1e6,
+            item.position[1] as f64 / 1e6
+        );
+    }
+    if report.total() > 60 {
+        println!("  ... {} more", report.total() - 60);
+    }
+    0
+}
+
+fn accept(args: &[String]) -> i32 {
+    let mut path: Option<&str> = None;
+    let mut profile_id = String::from("jlcpcb");
+    let mut fail_on = String::from("error");
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--profile" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--profile needs a value");
+                    return 2;
+                };
+                profile_id = value.clone();
+                index += 2;
+            }
+            "--fail-on" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--fail-on needs a value");
+                    return 2;
+                };
+                fail_on = value.clone();
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(other);
+                index += 1;
+            }
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("accept needs a file or directory");
+        return 2;
+    };
+    let profile = match etcharion_dfm::Profile::built_in(&profile_id) {
+        Ok(profile) => profile,
+        Err(error) => {
+            eprintln!("accept: {error}");
+            return 2;
+        }
+    };
+    let loaded = match load(std::path::Path::new(path)) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    let has_outline = loaded
+        .board
+        .layers
+        .iter()
+        .any(|layer| layer.kind == etcharion_model::LayerKind::Outline);
+    let started = std::time::Instant::now();
+    let nets = etcharion_netlist::extract(&loaded.board).net_map();
+    let report = etcharion_dfm::run_with_nets(&loaded.board, &profile, Some(&nets));
+    let errors = report.count(etcharion_dfm::Severity::Error);
+    let warnings = report.count(etcharion_dfm::Severity::Warning);
+    let hold = !has_outline
+        || match fail_on.as_str() {
+            "never" => false,
+            "warning" => warnings + errors > 0,
+            _ => errors > 0,
+        };
+
+    println!(
+        "accept: {} / {} in {:.0} ms",
+        loaded.board_name,
+        profile.id,
+        started.elapsed().as_secs_f64() * 1_000.0
+    );
+    println!(
+        "  outline: {}",
+        if has_outline { "present" } else { "missing" }
+    );
+    println!("  findings: {errors} errors, {warnings} warnings");
+    println!("  gate: {}", if hold { "HOLD" } else { "RELEASE" });
+    if hold { 1 } else { 0 }
+}
+
+fn batch(args: &[String]) -> i32 {
+    let mut root: Option<&str> = None;
+    let mut recipe: Option<PathBuf> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--recipe" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--recipe needs a value");
+                    return 2;
+                };
+                recipe = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                root = Some(other);
+                index += 1;
+            }
+        }
+    }
+    let (Some(root), Some(recipe_path)) = (root, recipe) else {
+        eprintln!("batch needs a root directory and --recipe <file>");
+        return 2;
+    };
+    let recipe = match etcharion_project::read_recipe(&recipe_path) {
+        Ok(recipe) => recipe,
+        Err(error) => {
+            eprintln!("batch: {error}");
+            return 1;
+        }
+    };
+    let mut boards = Vec::new();
+    match std::fs::read_dir(root) {
+        Ok(entries) => {
+            for entry in entries.flatten() {
+                if entry.path().is_dir() {
+                    boards.push(entry.path());
+                }
+            }
+        }
+        Err(error) => {
+            eprintln!("batch: cannot read {root}: {error}");
+            return 1;
+        }
+    }
+    boards.sort();
+    if boards.is_empty() {
+        eprintln!("batch: no board directories under {root}");
+        return 1;
+    }
+
+    let mut failed = 0;
+    for board_path in &boards {
+        let name = board_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("board");
+        let mut loaded = match load(board_path) {
+            Ok(loaded) => loaded,
+            Err(message) => {
+                println!("{name}: failed ({message})");
+                failed += 1;
+                continue;
+            }
+        };
+        match etcharion_project::run_recipe(&mut loaded.board, &recipe, false) {
+            Ok(report) => {
+                println!(
+                    "{name}: {} ({} steps)",
+                    if report.passed { "passed" } else { "failed" },
+                    report.steps.len()
+                );
+                if !report.passed {
+                    for step in report.steps.iter().filter(|step| !step.ok) {
+                        println!("  {}: {}", step.op, step.detail);
+                    }
+                    failed += 1;
+                }
+            }
+            Err(error) => {
+                println!("{name}: failed ({error})");
+                failed += 1;
+            }
+        }
+    }
+    println!(
+        "batch: {}/{} boards passed",
+        boards.len() - failed,
+        boards.len()
+    );
+    if failed > 0 { 1 } else { 0 }
 }
 
 fn parts(args: &[String]) -> i32 {
@@ -1622,7 +2007,7 @@ fn project_read(args: &[String]) -> i32 {
                 project.board.object_count()
             );
             for layer in &project.board.layers {
-                println!(
+                eprintln!(
                     "  {:<48} {:>9} objects  {:?} {:?}",
                     layer.name,
                     layer.len(),
@@ -1962,7 +2347,7 @@ struct Loaded {
 fn load_odb(path: &Path) -> Result<Loaded, String> {
     let parsed = etcharion_odbpp::read(path).map_err(|error| format!("ODB++: {error}"))?;
     for layer in &parsed.board.layers {
-        println!(
+        eprintln!(
             "  {:<48} {:>9} objects  {:?} {:?}",
             layer.name,
             layer.len(),
@@ -1995,7 +2380,7 @@ fn load_odb(path: &Path) -> Result<Loaded, String> {
 fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
     let parsed = etcharion_ipc2581::read(path).map_err(|error| format!("IPC-2581: {error}"))?;
     for layer in &parsed.board.layers {
-        println!(
+        eprintln!(
             "  {:<48} {:>9} objects  {:?} {:?}",
             layer.name,
             layer.len(),
@@ -2073,7 +2458,7 @@ fn load(path: &Path) -> Result<Loaded, String> {
         if is_excellon(name) {
             match parse_drill(name, &bytes) {
                 Ok(parsed) => {
-                    println!(
+                    eprintln!(
                         "  {:<48} {:>9} objects  {:>4} tools  {} hits, {} slots",
                         parsed.layer.name,
                         parsed.layer.len(),
@@ -2099,7 +2484,7 @@ fn load(path: &Path) -> Result<Loaded, String> {
             Ok(parsed) => {
                 unknown_macros += parsed.stats.unknown_macros;
                 unsupported += parsed.stats.unsupported_commands;
-                println!(
+                eprintln!(
                     "  {:<48} {:>9} objects  {:>4} apertures{}",
                     parsed.layer.name,
                     parsed.layer.len(),

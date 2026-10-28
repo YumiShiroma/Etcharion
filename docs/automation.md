@@ -41,9 +41,19 @@ ok   export   19 files
 passed in 85 ms
 ```
 
+## Batch
+
+```bash
+etcharion batch <root> --recipe <file>
+```
+
+Every immediate subdirectory of `<root>` is loaded as a board and the recipe runs
+against it. Failures print the failing step and its detail; the exit code is
+non-zero when any board fails. Jobs run one after another for now.
+
 ## Not built yet
 
 - JSON Schemas for the report envelopes, so a consumer can validate without this
   code. The reference implementation ships `etcharion-cli schema <kind>`.
-- Batch mode over a directory with parallel jobs.
+- Parallel batch jobs.
 - A documented Rust API surface beyond the CLI; today the crates are the API.

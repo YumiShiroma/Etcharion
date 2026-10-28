@@ -527,6 +527,18 @@ OpenAir-Max ODB++ job, release build.
 The 678 mask findings are consistent with the source's zero solder-mask expansion:
 every opening is reported against the 0.05 mm profile minimum.
 
+## 0.0.36 — Inspection and release CLI
+
+OpenAir-Max ODB++ job, release build.
+
+| Command | Result |
+|---|---|
+| `info --json` | 11 layers, 14 393 objects, 445 drills, 204 components, bounds 96.56…194.91 × −124.05…−51.02 mm |
+| `debris` | 18 zero-length traces, 0 duplicate groups, 0 missing apertures |
+| `accept` | HOLD: outline absent, 182 errors and 801 warnings, 1.9 s |
+| `batch` | 1 of 2 synthetic boards passed; x2 fails board size as expected |
+| Tests | 160 |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -561,3 +573,4 @@ every opening is reported against the 0.05 mm profile minimum.
 | 0.0.33 | 151 | 18 | 76 | 404 |
 | 0.0.34 | 151 | 18 | 76 | 414 |
 | 0.0.35 | 156 | 18 | 76 | 414 |
+| 0.0.36 | 160 | 18 | 76 | 414 |
