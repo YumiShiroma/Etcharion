@@ -23,6 +23,7 @@ etcharion-diff = { workspace = true }
 zip = "9.1.3"
 serde_json.workspace = true
 thiserror = "2.0.21"
+serde = { workspace = true, features = ["derive"] }
 
 [lints]
 workspace = true

@@ -13,6 +13,10 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod job;
+
+pub use job::{JobError, JobReport, Recipe, Step, StepResult, read_recipe, run as run_recipe};
+
 use std::io::{Read, Seek, Write};
 use std::path::Path;
 

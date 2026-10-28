@@ -263,6 +263,18 @@ Arduino Mega, `etcharion library --collect`.
 | Layers contributing | 12 |
 | Library items after collect | 18 |
 
+## 0.0.12 — automation
+
+Arduino Mega, four-step recipe, debug build.
+
+| Step | Result |
+|---|---|
+| netlist | 86 nets |
+| dfm | 0 findings |
+| pour | 86 regions |
+| export | 19 files |
+| whole run | **85 ms** |
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -277,3 +289,4 @@ Arduino Mega, `etcharion library --collect`.
 | 0.0.9 | 108 | 18 | 74 | 37 |
 | 0.0.10 | 114 | 18 | 75 | 37 |
 | 0.0.11 | 120 | 18 | 75 | 37 |
+| 0.0.12 | 124 | 18 | 76 | 37 |

@@ -19,7 +19,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.9 | **done for the model** — stackup rows, auto-build, validation and an isometric preview; a real 3D render with artwork remains |
 | 0.0.10 | in progress — connectivity extraction and IPC-D-356 comparison work; test points and net-aware DFM remain |
 | 0.0.11 | in progress — library model and operations work; the editors and the Library Manager window remain |
-| 0.0.12 … 0.0.13 | planned |
+| 0.0.12 | in progress — recipes run end to end; JSON schemas, batch mode and a documented API surface remain |
+| 0.0.13 | planned |
 
 ## Stages
 
@@ -57,6 +58,10 @@ declared by the maintainer, not by the roadmap.
   own profiles;
 - stackup and mask-depth rules;
 - clearance currently skips regions by design, because a pour spans the layer.
+
+**0.0.11 (libraries) — unfinished:** the editors (aperture, stencil, part,
+symbol) and the Library Manager window; stencil and symbol payload kinds exist in
+the enum but nothing authors them.
 
 **0.0.9 (stackup) — unfinished:** a real 3D render with copper artwork on each
 face, impedance rules driven by the dielectric rows, and material import from

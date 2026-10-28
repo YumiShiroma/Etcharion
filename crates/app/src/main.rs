@@ -45,6 +45,7 @@ fn main() {
         Some("stackup") => stackup(&args[1..]),
         Some("netlist") => netlist(&args[1..]),
         Some("library") => library(&args[1..]),
+        Some("build") => build(&args[1..]),
         Some("netlist-compare") => netlist_compare(&args[1..]),
         Some("--help" | "-h") => {
             usage();
@@ -92,6 +93,7 @@ fn usage() {
     println!("  stackup <path>                   build and validate the physical stackup");
     println!("  netlist <path>                   extract connectivity from copper geometry");
     println!("  library <path> [--collect]       list or fill the project library");
+    println!("  build <path> --recipe <file>     run automation steps from a JSON recipe");
     println!("  netlist-compare <board> <ipc356> compare geometry nets against a test netlist");
     println!("  project write <path> -o <file>   save a .etcharion archive");
     println!("  project read <file>              open a .etcharion archive");
@@ -225,6 +227,84 @@ fn gpu_probe(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+fn build(args: &[String]) -> i32 {
+    let mut path: Option<PathBuf> = None;
+    let mut recipe: Option<PathBuf> = None;
+    let mut dry_run = false;
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "--recipe" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--recipe needs a value");
+                    return 2;
+                };
+                recipe = Some(PathBuf::from(value));
+                index += 2;
+            }
+            "--dry-run" => {
+                dry_run = true;
+                index += 1;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+
+    let (Some(path), Some(recipe_path)) = (path, recipe) else {
+        eprintln!("build needs a board and --recipe <file>");
+        return 2;
+    };
+
+    let recipe = match etcharion_project::read_recipe(&recipe_path) {
+        Ok(recipe) => recipe,
+        Err(error) => {
+            eprintln!("build: {error}");
+            return 1;
+        }
+    };
+
+    let mut loaded = match load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+
+    let started = std::time::Instant::now();
+    let report = match etcharion_project::run_recipe(&mut loaded.board, &recipe, dry_run) {
+        Ok(report) => report,
+        Err(error) => {
+            eprintln!("build: {error}");
+            return 1;
+        }
+    };
+
+    for step in &report.steps {
+        println!(
+            "  {} {:<8} {}",
+            if step.ok { "ok  " } else { "fail" },
+            step.op,
+            step.detail
+        );
+    }
+    println!(
+        "{} in {:.0} ms",
+        if report.passed { "passed" } else { "failed" },
+        started.elapsed().as_secs_f64() * 1_000.0
+    );
+
+    if report.passed { 0 } else { 1 }
 }
 
 fn library(args: &[String]) -> i32 {

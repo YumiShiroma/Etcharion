@@ -1152,6 +1152,9 @@ dependencies = [
  "etcharion-netlist",
  "etcharion-ops",
  "etcharion-project",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1294,6 +1297,7 @@ dependencies = [
  "etcharion-netlist",
  "etcharion-odbpp",
  "etcharion-ops",
+ "serde",
  "serde_json",
  "thiserror 2.0.21",
  "zip",
