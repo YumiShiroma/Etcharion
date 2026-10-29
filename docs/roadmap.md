@@ -2,7 +2,9 @@
 
 Stages are numbered `0.0.1`, `0.0.2`, … One stage is in progress at a time and
 its version is bumped only when every acceptance line is met. `0.1.0` is
-declared by the maintainer, not by the roadmap.
+declared by the maintainer, not by the roadmap: a closed backlog or a green gate
+does not start it, and no tag, version bump or `publish = false` removal happens
+before that explicit command.
 
 ## Status
 
