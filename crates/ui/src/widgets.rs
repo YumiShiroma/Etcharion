@@ -458,6 +458,74 @@ mod tests {
         assert!(dropped.iter().all(|tool| !is_primary(*tool)));
     }
 
+    #[cfg(feature = "snapshots")]
+    #[test]
+    fn the_dark_mode_chips_snapshot_matches() {
+        let localizer = localizer();
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(200.0, 240.0))
+            .with_theme(egui::Theme::Dark)
+            .wgpu()
+            .build_ui_state(
+                |ui, mode: &mut Mode| {
+                    if let Some(picked) = mode_chips(ui, Theme::Dark, &localizer, *mode) {
+                        *mode = picked;
+                    }
+                },
+                Mode::Cam,
+            );
+        harness.run();
+        harness.fit_contents();
+        harness.snapshot("mode_chips_dark");
+    }
+
+    #[cfg(feature = "snapshots")]
+    #[test]
+    fn the_dark_stage_buttons_snapshot_matches() {
+        let localizer = localizer();
+        let states = [
+            "24".to_owned(),
+            "3".to_owned(),
+            "OK".to_owned(),
+            "0".to_owned(),
+            "2".to_owned(),
+        ];
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(240.0, 200.0))
+            .with_theme(egui::Theme::Dark)
+            .wgpu()
+            .build_ui(move |ui| {
+                stage_buttons(ui, Theme::Dark, &localizer, 1, &states);
+            });
+        harness.run();
+        harness.fit_contents();
+        harness.snapshot("stage_buttons_dark");
+    }
+
+    #[cfg(feature = "snapshots")]
+    #[test]
+    fn the_dark_finding_row_snapshot_matches() {
+        let finding = etcharion_dfm::Finding {
+            rule: "copper.spacing".to_owned(),
+            severity: etcharion_dfm::Severity::Error,
+            layer: "F.Cu".to_owned(),
+            count: 12,
+            measured_nm: 90_000,
+            limit_nm: 100_000,
+            position_nm: [1_000_000, 2_000_000],
+            message: "copper is closer than the profile allows".to_owned(),
+        };
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(430.0, 32.0))
+            .with_theme(egui::Theme::Dark)
+            .wgpu()
+            .build_ui(move |ui| {
+                finding_row(ui, &finding, false, &Theme::Dark);
+            });
+        harness.run();
+        harness.snapshot("finding_row_dark");
+    }
+
     #[test]
     fn the_library_filter_matches_names_and_tags() {
         let mut item = etcharion_model::LibraryItem::new(

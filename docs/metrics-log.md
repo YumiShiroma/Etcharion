@@ -1338,11 +1338,30 @@ three release runs). Both are inside the budgets in `docs/benchmarks.md`.
 361 833 bytes, Excellon 33 blocks / 360 833 bytes. The tests pin 200 blocks and
 1 MB — about twice the measurement, so a clone per object fails the build.
 
-### Not done
+### Snapshots
 
-Screenshot regression is still manual. `egui_kittest`'s `snapshot` feature would
-put a Vulkan device in the test binary; the decision and the `lavapipe` CI job
-are a separate step.
+Three widget snapshots, 1–6 KB each, committed as baselines:
+
+| Snapshot | What it pins |
+|---|---|
+| `mode_chips_dark` | six mode chips, the selected one, dark palette |
+| `stage_buttons_dark` | five stages with state counters, the active one |
+| `finding_row_dark` | severity chip, rule, count, measured and limit values |
+
+They live behind the opt-in `snapshots` feature (`egui_kittest/snapshot` and
+`egui_kittest/wgpu`), so the default `cargo test --workspace` still needs no
+GPU. A separate CI job installs `mesa-vulkan-drivers` (lavapipe) and runs
+`cargo test -p etcharion-ui --features snapshots snapshot`.
+
+The baselines were generated on the development machine (NVIDIA 940M, because
+egui_kittest falls back to a discrete adapter when no CPU device is present).
+The comparison threshold is the crate default (0.6 weighted YIQ, zero failed
+pixels), chosen by egui_kittest to hold across wgpu backends; the first CI run
+is the check that lavapipe agrees. If it does not, the fix is to regenerate the
+baselines on lavapipe, not to raise the tolerance.
+
+`UPDATE_SNAPSHOTS=1` updates failing images, `UPDATE_SNAPSHOTS=force` all of them; `.new.png`,
+`.diff.png` and `.old.png` are ignored.
 
 ## Test and build health
 
@@ -1424,4 +1443,4 @@ are a separate step.
 | 0.0.79 | 276 | 16 | 39 | 500 |
 | (geometry) | 282 | 16 | 39 | 500 |
 | 0.0.80 | 298 | 16 | 39 | 500 |
-| 0.0.81 | 306 | 16 | 39 | 500 |
+| 0.0.81 | 309 | 16 | 39 | 500 |

@@ -21,3 +21,8 @@ fixtures-private/
 *.log
 /perf.data*
 /samply-*
+
+# Snapshot failures leave a new image and a difference map next to the baseline.
+**/tests/snapshots/**/*.new.png
+**/tests/snapshots/**/*.diff.png
+**/tests/snapshots/**/*.old.png

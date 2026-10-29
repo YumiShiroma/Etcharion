@@ -24,5 +24,10 @@ crossbeam-channel.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Snapshot tests render through wgpu. They are opt-in: the default test run
+# stays CPU-only, and CI gives this feature a Vulkan device (lavapipe).
+snapshots = ["egui_kittest/snapshot", "egui_kittest/wgpu"]
+
 [dev-dependencies]
 egui_kittest = "0.36"

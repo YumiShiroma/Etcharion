@@ -114,6 +114,19 @@ jobs:
       - name: Compare the legacy corpus
         run: cargo xtask legacy
 
+  ui-snapshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+      - uses: Swatinem/rust-cache@v2
+      - name: Install a software Vulkan device
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+      - name: Widget snapshots
+        run: cargo test -p etcharion-ui --features snapshots snapshot
+
   fuzz:
     runs-on: ubuntu-latest
     steps:
