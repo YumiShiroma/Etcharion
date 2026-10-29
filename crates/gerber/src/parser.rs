@@ -583,7 +583,12 @@ fn parse_coord(
     let digits = if negative { &raw[1..] } else { raw };
     let mut value: i128 = 0;
     for &digit in digits {
-        value = value * 10 + i128::from(digit - b'0');
+        if !digit.is_ascii_digit() {
+            return None;
+        }
+        value = value
+            .checked_mul(10)?
+            .checked_add(i128::from(digit - b'0'))?;
     }
     if negative {
         value = -value;
@@ -591,10 +596,10 @@ fn parse_coord(
     if trailing {
         let width = (integer_digits + decimal_digits) as usize;
         let missing = width.saturating_sub(digits.len());
-        value *= 10i128.pow(missing as u32);
+        value = value.checked_mul(10i128.checked_pow(missing as u32)?)?;
     }
-    let denominator = 10i128.pow(decimal_digits);
-    let numerator = value * i128::from(scale);
+    let denominator = 10i128.checked_pow(decimal_digits)?;
+    let numerator = value.checked_mul(i128::from(scale))?;
     let rounded = if numerator >= 0 {
         (numerator + denominator / 2) / denominator
     } else {
@@ -702,20 +707,22 @@ fn read_number_slice<'a>(bytes: &'a [u8], index: &mut usize) -> &'a [u8] {
 }
 
 fn read_format_digits(bytes: &[u8], mut index: usize) -> (u32, u32, usize) {
+    // A format field is exactly two digits: integer places and decimal places,
+    // each 0..=9. Reading the whole run as a decimal count turned `Y46500000`
+    // into ten-to-the-six-million and panicked on overflow. Extra digits are
+    // ignored; the end of the field is the first two digits.
     let start = index;
-    while index < bytes.len() && bytes[index].is_ascii_digit() {
+    let mut digits = 0;
+    while index < bytes.len() && bytes[index].is_ascii_digit() && digits < 2 {
         index += 1;
+        digits += 1;
     }
-    let digits = &bytes[start..index];
-    if digits.is_empty() {
+    if digits == 0 {
         return (4, 6, index);
     }
-    let integer = u32::from(digits[0] - b'0');
-    let decimal = if digits.len() > 1 {
-        std::str::from_utf8(&digits[1..])
-            .ok()
-            .and_then(|text| text.parse().ok())
-            .unwrap_or(6)
+    let integer = u32::from(bytes[start] - b'0');
+    let decimal = if digits > 1 {
+        u32::from(bytes[start + 1] - b'0')
     } else {
         0
     };

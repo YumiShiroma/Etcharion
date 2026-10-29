@@ -297,18 +297,32 @@ fn split_slot(line: &str) -> Option<(&str, &str)> {
 }
 
 fn parse_xy(text: &str, scale: i64, decimals: u32) -> Option<Point> {
-    let x_start = text.find('X')?;
-    let y_start = text.find('Y')?;
-    let x_raw = &text[x_start + 1..y_start];
-    let y_raw = &text[y_start + 1..]
-        .split(['G', 'M', 'T'])
-        .next()
-        .unwrap_or("");
+    // X and Y are read where they appear, not as the range between them: a
+    // file that writes `Y..X..` made `&text[x..y]` a backwards slice and
+    // panicked. The field ends at the first byte that cannot belong to a
+    // number, which also handles `X1.0Y2.0G85`.
+    let x_at = text.find('X')?;
+    let y_at = text.find('Y')?;
+    let x_raw = coordinate_field(&text[x_at + 1..]);
+    let y_raw = coordinate_field(&text[y_at + 1..]);
 
     Some(Point::new(
         coordinate(x_raw, scale, decimals)?,
         coordinate(y_raw, scale, decimals)?,
     ))
+}
+
+/// The number at the start of `text`, or an empty slice.
+fn coordinate_field(text: &str) -> &str {
+    let end = text
+        .find(|character: char| {
+            !(character.is_ascii_digit()
+                || character == '.'
+                || character == '-'
+                || character == '+')
+        })
+        .unwrap_or(text.len());
+    &text[..end]
 }
 
 fn coordinate(raw: &str, scale: i64, decimals: u32) -> Option<Nm> {
@@ -370,6 +384,20 @@ T2\n\
 X20.0Y20.0\n\
 X21.0Y20.0G85X23.0Y20.0\n\
 M30\n";
+
+    #[test]
+    fn coordinates_may_be_written_y_first() {
+        // Found by `cargo fuzz run excellon`: the old reader sliced from X to
+        // Y, which panics when Y comes first.
+        let text = "M48\nMETRIC,TZ\nT1C1.000\n%\nT1\nY1.0X2.0\nM30\n";
+        let parsed = parse("y-first.drl", text.as_bytes()).expect("parsed");
+        assert_eq!(parsed.stats.hits, 1);
+        let points = parsed.layer.object_points(&parsed.layer.objects[0]);
+        assert_eq!(
+            points[0],
+            Point::new(Nm::new(2_000_000), Nm::new(1_000_000))
+        );
+    }
 
     #[test]
     fn hits_and_slots_are_parsed() {

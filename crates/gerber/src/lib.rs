@@ -259,6 +259,30 @@ mod tests {
     }
 
     #[test]
+    fn a_format_with_absurd_decimal_digits_is_skipped_not_a_panic() {
+        // Found by `cargo fuzz run gerber`: `Y46500000` was read as a decimal
+        // count of 6,500,000, so `10i128.pow` panicked with "attempt to
+        // exponentiate with overflow". A format field is two digits.
+        let text = b"G04 rion conformance fixture*\n\
+%TF.FileFunction,Soldermask,Top*%\n\
+%FSLAX85Y46500000*%\n\
+D10*\n\
+X100000Y0010000000D03*\n\
+M02*\n";
+        let parsed = parse("fuzz.gbr", text).expect("parsed");
+        assert_eq!(parsed.layer.objects.len(), 1, "the flash survives");
+    }
+
+    #[test]
+    fn a_coordinate_too_long_for_i128_is_skipped() {
+        let digits = "9".repeat(2000);
+        let text = format!("%FSLAX46Y46*%\nD10*\nX{digits}Y0D03*\nM02*\n");
+        let parsed = parse("long.gbr", text.as_bytes()).expect("parsed");
+        // The coordinate is dropped and the flash keeps the modal position.
+        assert!(parsed.layer.objects.len() <= 1);
+    }
+
+    #[test]
     fn gerber_extensions_are_recognised() {
         assert!(is_gerber("a.gtl"));
         assert!(is_gerber("a.GM1"));
