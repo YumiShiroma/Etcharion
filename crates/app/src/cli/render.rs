@@ -171,6 +171,14 @@ pub(crate) fn view(args: &[String]) -> i32 {
 
     println!("{}", loaded.summary);
 
+    let open: etcharion_ui::OpenHook = std::sync::Arc::new(|path: &std::path::Path| {
+        let loaded = crate::cli::load(path)?;
+        Ok(etcharion_ui::OpenedBoard {
+            board: loaded.board,
+            name: loaded.board_name,
+            sources: loaded.sources,
+        })
+    });
     match etcharion_ui::run(
         loaded.board,
         etcharion_ui::ViewOptions {
@@ -182,7 +190,9 @@ pub(crate) fn view(args: &[String]) -> i32 {
             zoom,
             labels,
             sources: loaded.sources,
+            path: Some(path.clone()),
         },
+        open,
     ) {
         Ok(()) => 0,
         Err(message) => {

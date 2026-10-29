@@ -19,6 +19,7 @@ use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point, StackupLayer};
 mod camera;
 mod canvas;
 mod chrome;
+mod files;
 mod input;
 mod layout;
 mod palette;
@@ -34,8 +35,9 @@ mod workspace;
 pub use layout::{Density, InputProfile, Layout, Mode, ToolbarWidth};
 
 use camera::{CameraController, fit_camera};
+use files::Files;
 use recipe::{RecipeBook, StencilRecipe};
-use shortcuts::{Shortcut, shortcuts};
+use shortcuts::shortcuts;
 use workspace::WorkspaceBook;
 
 use etcharion_ops::History;
@@ -63,6 +65,8 @@ pub struct ViewOptions {
     pub labels: bool,
     /// Sources that came with the board, for saving a project.
     pub sources: Vec<etcharion_project::SourceFile>,
+    /// Where the board came from, if the command line named it.
+    pub path: Option<std::path::PathBuf>,
 }
 
 impl Default for ViewOptions {
@@ -76,6 +80,7 @@ impl Default for ViewOptions {
             zoom: 1.0,
             labels: false,
             sources: Vec::new(),
+            path: None,
         }
     }
 }
@@ -219,41 +224,6 @@ impl Tool {
             Self::ExtractNets => "action-extract-netlist",
         }
     }
-}
-
-/// A command reachable from the palette.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-enum PaletteAction {
-    /// Switch the workspace mode.
-    Mode(Mode),
-    /// Fit the free area.
-    Fit,
-    /// Fit the whole window.
-    FitWindow,
-    /// Pour the active copper layer.
-    Pour,
-    /// Run design-rule checks.
-    Dfm,
-    /// Open the stackup editor.
-    Stackup,
-    /// Open the tables window.
-    Tables,
-    /// Save the project archive.
-    Save,
-    /// Toggle D-code labels.
-    Labels,
-    /// Toggle measurement mode.
-    Measure,
-    /// Cycle the palette theme.
-    Theme,
-    /// Open this help window.
-    Help,
-    /// Collapse or reopen the left stack.
-    Left,
-    /// Collapse or reopen the right stack.
-    Right,
-    /// Open the workspace manager.
-    Workspaces,
 }
 
 /// Interface palette.
@@ -584,7 +554,7 @@ struct LayerRow {
 ///
 /// Returns a message when the wgpu render state is unavailable, the localisation
 /// bundle cannot be loaded, or the window cannot be created.
-pub fn run(board: Board, options: ViewOptions) -> Result<(), String> {
+pub fn run(board: Board, options: ViewOptions, open: OpenHook) -> Result<(), String> {
     let localizer = Localizer::new(&options.language).map_err(|error| error.to_string())?;
 
     let mut wgpu_options = egui_wgpu::WgpuConfiguration::default();
@@ -624,16 +594,52 @@ pub fn run(board: Board, options: ViewOptions) -> Result<(), String> {
         "etcharion",
         native,
         Box::new(move |cc| {
-            let app =
-                Shell::new(cc, board, localizer, &options).map_err(|error| error.to_string())?;
+            let app = Shell::new(cc, board, localizer, &options, open)
+                .map_err(|error| error.to_string())?;
             Ok(Box::new(app))
         }),
     )
     .map_err(|error| error.to_string())
 }
 
+/// A board opened through the application loader.
+pub struct OpenedBoard {
+    /// Parsed board.
+    pub board: Board,
+    /// Display name, usually the file or directory name.
+    pub name: String,
+    /// Sources that came with it, for saving a project.
+    pub sources: Vec<etcharion_project::SourceFile>,
+}
+
+/// Opens a path from the interface, supplied by the application.
+///
+/// The parsers live in `etcharion-app`; the interface must not know Gerber from
+/// ODB++, so the loader arrives as a function.
+pub type OpenHook = Arc<dyn Fn(&std::path::Path) -> Result<OpenedBoard, String> + Send + Sync>;
+
+/// True when a path names a project archive rather than a source directory.
+fn is_archive(path: &std::path::Path) -> bool {
+    path.extension().and_then(|value| value.to_str()) == Some("etcharion")
+}
+
+/// Which file dialog the shell is showing.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum FileDialog {
+    /// Nothing is open.
+    #[default]
+    None,
+    /// Choose a board or project to open.
+    Open,
+    /// Choose where to write the project.
+    Save,
+}
+
 struct Shell {
     localizer: Localizer,
+    open: OpenHook,
+    active_layer: Option<usize>,
+    files: Files,
     layers: Vec<LayerRow>,
     camera: CameraController,
     fps: f32,
@@ -735,6 +741,7 @@ impl Shell {
         board: Board,
         localizer: Localizer,
         options: &ViewOptions,
+        open: OpenHook,
     ) -> Result<Self, String> {
         let render_state = cc
             .wgpu_render_state
@@ -775,35 +782,19 @@ impl Shell {
         let index_ms = index_started.elapsed().as_secs_f64() * 1_000.0;
         println!("pick index: {} objects in {index_ms:.0} ms", index.len());
 
-        let layers = board
-            .layers
-            .iter()
-            .zip(visible.iter())
-            .map(|(layer, visible)| {
-                let mut counts: std::collections::BTreeMap<u32, usize> =
-                    std::collections::BTreeMap::new();
-                for object in &layer.objects {
-                    *counts.entry(object.aperture).or_default() += 1;
-                }
-                LayerRow {
-                    name: layer.name.clone(),
-                    kind: layer.kind,
-                    side: layer.side,
-                    visible: *visible,
-                    objects: layer.len(),
-                    apertures: counts.into_iter().collect(),
-                }
-            })
-            .collect::<Vec<_>>();
+        let layers = widgets::layer_rows(&board, &visible);
 
         let objects = board.object_count();
-        let layout = Layout::load();
+        let layout = Layout::load_for(options.path.as_deref());
 
         render_state.renderer.write().callback_resources.insert(gpu);
         let render_state: egui_wgpu::RenderState = (*render_state).clone();
 
         Ok(Self {
             localizer,
+            open,
+            active_layer: None,
+            files: Files::new(options.path.as_deref()),
             layers,
             camera: CameraController::new(camera),
             fps: 0.0,
@@ -1127,27 +1118,6 @@ impl Shell {
         self.job_started = None;
     }
 
-    fn save_project(&mut self) {
-        let stem = self
-            .title
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-            .collect::<String>();
-        let path = std::path::PathBuf::from(format!("{stem}.etcharion"));
-        match etcharion_project::write_board(&path, &self.title, &self.sources, &self.board) {
-            Ok(()) => {
-                self.saved = Some(format!(
-                    "{}: {}",
-                    self.localizer.tr("status-saved"),
-                    path.display()
-                ));
-            }
-            Err(error) => {
-                self.saved = Some(format!("save failed: {error}"));
-            }
-        }
-    }
-
     /// Estimated height of the left stack for the current mode and content.
     fn left_height(&self, stage_height: f32, gap: f32, status_height: f32) -> f32 {
         let filtered = |layer: &LayerRow| {
@@ -1293,6 +1263,11 @@ impl Shell {
 
     /// First visible copper layer, or the first copper layer at all.
     fn target_layer(&self) -> Option<usize> {
+        if let Some(index) = self.active_layer
+            && index < self.board.layers.len()
+        {
+            return Some(index);
+        }
         self.layers
             .iter()
             .position(|layer| layer.kind == LayerKind::Copper && layer.visible)
@@ -1328,6 +1303,15 @@ impl eframe::App for Shell {
             self.applied_theme = Some(self.theme);
         }
         self.poll_jobs(ui.ctx());
+        if let Some(path) = ui.ctx().input(|input| {
+            input
+                .raw
+                .dropped_files
+                .first()
+                .map(|file| file.path().to_path_buf())
+        }) {
+            self.open_board(path);
+        }
 
         let modifiers = ui.ctx().input(|input| input.modifiers);
         let typing = ui.ctx().egui_wants_keyboard_input();
@@ -1335,90 +1319,7 @@ impl eframe::App for Shell {
             .ctx()
             .input(|input| shortcuts(|key| input.key_pressed(key), input.modifiers, typing));
 
-        if keys.has(Shortcut::Palette) {
-            self.palette_open = true;
-            self.palette_focus = true;
-            self.palette_query.clear();
-            self.palette_selection = 0;
-        }
-        if keys.has(Shortcut::Help) {
-            self.show_help = true;
-        }
-        if keys.has(Shortcut::CloseWindows) {
-            self.palette_open = false;
-            self.show_help = false;
-            self.show_workspaces = false;
-            self.show_aperture_editor = false;
-            self.show_footprint_editor = false;
-        }
-        if keys.has(Shortcut::LeftStack) {
-            self.layout.left.collapsed = !self.layout.left.collapsed;
-        }
-        if keys.has(Shortcut::RightStack) {
-            self.layout.right.collapsed = !self.layout.right.collapsed;
-        }
-        if keys.has(Shortcut::Fit) {
-            self.fit();
-        }
-        if keys.has(Shortcut::FitWindow) {
-            self.fit_window();
-        }
-        if keys.has(Shortcut::Labels) {
-            self.show_labels = !self.show_labels;
-        }
-        if keys.has(Shortcut::Measure) {
-            self.tool_mode = if self.tool_mode == ToolMode::Measure {
-                ToolMode::Select
-            } else {
-                ToolMode::Measure
-            };
-        }
-        if keys.has(Shortcut::SelectTool) {
-            self.tool_mode = ToolMode::Select;
-        }
-        if keys.has(Shortcut::PanTool) {
-            self.tool_mode = ToolMode::Pan;
-        }
-        if keys.has(Shortcut::Undo) && self.history.undo(&mut self.board).is_some() {
-            self.rebuild();
-        }
-        if keys.has(Shortcut::Redo) && self.history.redo(&mut self.board).is_some() {
-            self.rebuild();
-        }
-        if keys.has(Shortcut::Delete) {
-            self.edit_selected(EditAction::Delete, 0.0);
-        }
-        if keys.has(Shortcut::RotateClockwise) {
-            self.edit_selected(EditAction::Rotate(90.0), 0.0);
-        }
-        if keys.has(Shortcut::RotateAnticlockwise) {
-            self.edit_selected(EditAction::Rotate(-90.0), 0.0);
-        }
-        if keys.has(Shortcut::MirrorX) {
-            self.edit_selected(EditAction::MirrorX, 0.0);
-        }
-        if keys.has(Shortcut::MirrorY) {
-            self.edit_selected(EditAction::MirrorY, 0.0);
-        }
-        let nudge = if modifiers.shift { 1.0 } else { 0.1 };
-        if keys.has(Shortcut::NudgeLeft) {
-            self.edit_selected(EditAction::Nudge(-nudge, 0.0), 0.0);
-        }
-        if keys.has(Shortcut::NudgeRight) {
-            self.edit_selected(EditAction::Nudge(nudge, 0.0), 0.0);
-        }
-        if keys.has(Shortcut::NudgeUp) {
-            self.edit_selected(EditAction::Nudge(0.0, nudge), 0.0);
-        }
-        if keys.has(Shortcut::NudgeDown) {
-            self.edit_selected(EditAction::Nudge(0.0, -nudge), 0.0);
-        }
-        if keys.has(Shortcut::Widen) {
-            self.edit_selected(EditAction::Widen(1), 0.05);
-        }
-        if keys.has(Shortcut::Narrow) {
-            self.edit_selected(EditAction::Widen(-1), 0.05);
-        }
+        self.apply_shortcuts(keys, modifiers);
 
         let ctx = ui.ctx().clone();
         let screen = ctx.content_rect();
@@ -1644,6 +1545,7 @@ impl eframe::App for Shell {
         self.edge_stub(&ctx, screen, stage.min.y, false);
 
         self.command_palette(ui.ctx());
+        self.file_window(ui.ctx());
 
         if self.show_help {
             self.help_window(ui.ctx());

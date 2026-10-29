@@ -85,7 +85,8 @@ declared by the maintainer, not by the roadmap.
 | 0.0.75 | **done** — the project archive stores edited layers (ADR 0006) |
 | 0.0.76 | **done** — diff compares components, pin nets and connectivity counts |
 | 0.0.77 | **done** — library package, import/export, stencil and symbol authoring, search |
-| 0.0.78 | next — shell tails: active layer, dialogs, recent files |
+| 0.0.78 | **done** — shell tails: active layer, open/save dialogs, recent files, drag and drop |
+| 0.0.79 | next — DFM outcomes against the oracle |
 
 ## Stages
 

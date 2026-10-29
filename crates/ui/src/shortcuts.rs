@@ -6,6 +6,7 @@
 //! "is this key down" and the modifiers, so the bindings are checked without a
 //! window, a GPU or a shell.
 
+use super::*;
 use eframe::egui;
 
 /// One binding.
@@ -18,6 +19,10 @@ pub(crate) enum Shortcut {
     Palette,
     /// Open the help window.
     Help,
+    /// Save the project to its current path.
+    Save,
+    /// Open the file dialog.
+    OpenFile,
     /// Close every floating window.
     CloseWindows,
     /// Collapse or reopen the left stack.
@@ -113,6 +118,12 @@ pub(crate) fn shortcuts(
     if pressed(Key::Escape) {
         keys.insert(Shortcut::CloseWindows);
     }
+    if pressed(Key::S) && command {
+        keys.insert(Shortcut::Save);
+    }
+    if pressed(Key::O) && command {
+        keys.insert(Shortcut::OpenFile);
+    }
     if typing {
         return keys;
     }
@@ -191,6 +202,102 @@ pub(crate) fn shortcuts(
     keys
 }
 
+impl Shell {
+    /// Applies the bindings resolved for this frame.
+    pub(crate) fn apply_shortcuts(&mut self, keys: Shortcuts, modifiers: egui::Modifiers) {
+        if keys.has(Shortcut::Palette) {
+            self.palette_open = true;
+            self.palette_focus = true;
+            self.palette_query.clear();
+            self.palette_selection = 0;
+        }
+        if keys.has(Shortcut::Help) {
+            self.show_help = true;
+        }
+        if keys.has(Shortcut::Save) {
+            self.save_project();
+        }
+        if keys.has(Shortcut::OpenFile) {
+            self.start_dialog(FileDialog::Open);
+        }
+        if keys.has(Shortcut::CloseWindows) {
+            self.palette_open = false;
+            self.show_help = false;
+            self.show_workspaces = false;
+            self.show_aperture_editor = false;
+            self.show_footprint_editor = false;
+        }
+        if keys.has(Shortcut::LeftStack) {
+            self.layout.left.collapsed = !self.layout.left.collapsed;
+        }
+        if keys.has(Shortcut::RightStack) {
+            self.layout.right.collapsed = !self.layout.right.collapsed;
+        }
+        if keys.has(Shortcut::Fit) {
+            self.fit();
+        }
+        if keys.has(Shortcut::FitWindow) {
+            self.fit_window();
+        }
+        if keys.has(Shortcut::Labels) {
+            self.show_labels = !self.show_labels;
+        }
+        if keys.has(Shortcut::Measure) {
+            self.tool_mode = if self.tool_mode == ToolMode::Measure {
+                ToolMode::Select
+            } else {
+                ToolMode::Measure
+            };
+        }
+        if keys.has(Shortcut::SelectTool) {
+            self.tool_mode = ToolMode::Select;
+        }
+        if keys.has(Shortcut::PanTool) {
+            self.tool_mode = ToolMode::Pan;
+        }
+        if keys.has(Shortcut::Undo) && self.history.undo(&mut self.board).is_some() {
+            self.rebuild();
+        }
+        if keys.has(Shortcut::Redo) && self.history.redo(&mut self.board).is_some() {
+            self.rebuild();
+        }
+        if keys.has(Shortcut::Delete) {
+            self.edit_selected(EditAction::Delete, 0.0);
+        }
+        if keys.has(Shortcut::RotateClockwise) {
+            self.edit_selected(EditAction::Rotate(90.0), 0.0);
+        }
+        if keys.has(Shortcut::RotateAnticlockwise) {
+            self.edit_selected(EditAction::Rotate(-90.0), 0.0);
+        }
+        if keys.has(Shortcut::MirrorX) {
+            self.edit_selected(EditAction::MirrorX, 0.0);
+        }
+        if keys.has(Shortcut::MirrorY) {
+            self.edit_selected(EditAction::MirrorY, 0.0);
+        }
+        let nudge = if modifiers.shift { 1.0 } else { 0.1 };
+        if keys.has(Shortcut::NudgeLeft) {
+            self.edit_selected(EditAction::Nudge(-nudge, 0.0), 0.0);
+        }
+        if keys.has(Shortcut::NudgeRight) {
+            self.edit_selected(EditAction::Nudge(nudge, 0.0), 0.0);
+        }
+        if keys.has(Shortcut::NudgeUp) {
+            self.edit_selected(EditAction::Nudge(0.0, nudge), 0.0);
+        }
+        if keys.has(Shortcut::NudgeDown) {
+            self.edit_selected(EditAction::Nudge(0.0, -nudge), 0.0);
+        }
+        if keys.has(Shortcut::Widen) {
+            self.edit_selected(EditAction::Widen(1), 0.05);
+        }
+        if keys.has(Shortcut::Narrow) {
+            self.edit_selected(EditAction::Widen(-1), 0.05);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -264,6 +371,14 @@ mod tests {
         assert!(with(&[Key::Z], command() | shift()).has(Shortcut::Redo));
         assert!(with(&[Key::R], Modifiers::default()).has(Shortcut::RotateClockwise));
         assert!(with(&[Key::R], shift()).has(Shortcut::RotateAnticlockwise));
+    }
+
+    #[test]
+    fn the_file_bindings_need_the_command_key() {
+        assert!(with(&[Key::S], command()).has(Shortcut::Save));
+        assert!(with(&[Key::O], command()).has(Shortcut::OpenFile));
+        assert!(!with(&[Key::S], Modifiers::default()).has(Shortcut::Save));
+        assert!(!with(&[Key::O], Modifiers::default()).has(Shortcut::OpenFile));
     }
 
     #[test]

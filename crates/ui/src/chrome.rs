@@ -9,15 +9,7 @@ impl Shell {
         let rect = ui.max_rect();
         ui.horizontal_centered(|ui| {
             egui::MenuBar::new().ui(ui, |ui| {
-                ui.menu_button(self.localizer.tr("menu-file"), |ui| {
-                    if ui.button(self.localizer.tr("action-save")).clicked() {
-                        self.save_project();
-                    }
-                    ui.separator();
-                    if ui.button(self.localizer.tr("action-quit")).clicked() {
-                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
-                });
+                self.file_menu(ui);
                 ui.menu_button(self.localizer.tr("menu-edit"), |ui| {
                     if ui.button(self.localizer.tr("action-undo")).clicked()
                         && self.history.undo(&mut self.board).is_some()
@@ -366,6 +358,38 @@ impl Shell {
     }
 
     /// View menu: toolbar placement, density, pointer profile, labels.
+    /// File menu: open, recent files, save and quit.
+    pub(crate) fn file_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button(self.localizer.tr("menu-file"), |ui| {
+            if ui.button(self.localizer.tr("action-open")).clicked() {
+                self.start_dialog(FileDialog::Open);
+            }
+            let recent = self.layout.recent.clone();
+            ui.menu_button(self.localizer.tr("open-recent"), |ui| {
+                if recent.is_empty() {
+                    ui.weak(self.localizer.tr("open-empty"));
+                }
+                for entry in &recent {
+                    if ui.button(entry).clicked() {
+                        self.open_board(std::path::PathBuf::from(entry));
+                        ui.close();
+                    }
+                }
+            });
+            ui.separator();
+            if ui.button(self.localizer.tr("action-save")).clicked() {
+                self.save_project();
+            }
+            if ui.button(self.localizer.tr("action-save-as")).clicked() {
+                self.start_dialog(FileDialog::Save);
+            }
+            ui.separator();
+            if ui.button(self.localizer.tr("action-quit")).clicked() {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        });
+    }
+
     pub(crate) fn view_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(self.localizer.tr("menu-view"), |ui| {
             for (width, key) in [

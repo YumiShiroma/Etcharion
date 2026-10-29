@@ -53,6 +53,8 @@ the final window.
 | `L` | toggle D-code labels |
 | `M` | measurement mode |
 | `Ctrl+P` / `Ctrl+K` | command palette |
+| `Ctrl+O` | open dialog |
+| `Ctrl+S` | save the project to its current path |
 | `F1` | help and this key table |
 | `Esc` | close the palette, help or workspace window |
 | `R`, `Shift+R`, `X`, `Y`, `Delete`, arrows, `+`/`-` | editing |
@@ -74,6 +76,37 @@ The snapped point carries crosshair guides. The scene grid has a fixed 1 mm
 pitch in world coordinates, so zooming reveals more or fewer lines rather than
 changing the pitch.
 
+## Files
+
+`Ctrl+O` and File → Open… raise one dialog: a path field and the recent list.
+The interface has no native file picker, so the path is typed or picked from the
+recent list; a directory, a `.etcharion` archive, an ODB++ or an IPC-2581 file
+all land in the same field, because the parsers live in `etcharion-app` and the
+interface only receives an `OpenHook` — a function that turns a path into a
+board, a name and its sources.
+
+A dropped file opens the same way: the first dropped path of the frame goes
+through `open_board`, which rebuilds the scene, the pick index and the layer
+rows, resets the camera to fit and drops the history. Opening a board is not an
+undoable edit; `Ctrl+Z` after opening does nothing rather than restoring the
+previous board.
+
+`Ctrl+S` writes the project to the archive it came from; a board that came from
+Gerber files saves under a name derived from the title until File → Save as…
+names another. The save path is not a separate setting: an opened archive becomes
+the save target, and saving moves it to the new file.
+
+The recent list holds ten paths, newest first, without duplicates, and lives in
+`layout.json` beside the panel geometry, so it survives a restart. The board the
+command line opened is recorded too.
+
+## Active layer
+
+Clicking a layer name in the Layers panel makes it the target for new objects;
+the row is drawn selected. Until something is clicked the target is the first
+visible copper layer, falling back to the first copper layer. Visibility is a
+separate control — the colour dot — so hiding a layer does not move the target.
+
 ## What is still open
 
 - DFM and netlist extraction run on worker threads. The worker receives a
@@ -81,3 +114,7 @@ changing the pitch.
 - The 3D view is an envelope solid; components, outline cut-outs and real
   material colours are not drawn.
 - Layer geometry edits are not persisted in the project archive; components are.
+- The open dialog is a path field, not a directory browser: choosing a Gerber
+  folder means typing its path or dropping it on the window.
+- Export (Gerber, Excellon, ODB++, IPC-2581, release) is CLI-only; the interface
+  has no export dialog yet.

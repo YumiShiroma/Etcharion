@@ -388,30 +388,14 @@ impl Shell {
                         .color(egui::Color32::from_gray(140)),
                 );
                 for index in indices {
-                    let layer = &mut self.layers[index];
-                    ui.horizontal(|ui| {
-                        let [r, g, b, _] =
-                            layer_colour(layer.kind, etcharion_model::LayerSide::None);
-                        let colour = egui::Color32::from_rgb(
-                            (r * 255.0) as u8,
-                            (g * 255.0) as u8,
-                            (b * 255.0) as u8,
-                        );
-                        if crate::properties::visibility_toggle(ui, colour, layer.visible) {
-                            layer.visible = !layer.visible;
-                        }
-                        let text = if layer.visible {
-                            egui::RichText::new(&layer.name).size(12.0)
-                        } else {
-                            egui::RichText::new(&layer.name)
-                                .size(12.0)
-                                .color(egui::Color32::from_gray(120))
-                        };
-                        ui.label(text);
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.weak(egui::RichText::new(format!("{}", layer.objects)).size(10.5))
-                        });
-                    });
+                    let active = self.active_layer == Some(index);
+                    let action = widgets::layer_row(ui, &self.layers[index], active);
+                    if action.toggle {
+                        self.layers[index].visible = !self.layers[index].visible;
+                    }
+                    if action.select {
+                        self.active_layer = Some(index);
+                    }
                 }
             }
         });

@@ -1102,6 +1102,26 @@ Found on the way: the project archive did not store the library at all, so an
 import followed by a save would have lost it. It now lives in the manifest next
 to the components.
 
+## 0.0.78 — Shell tails
+
+| Metric | Value |
+|---|---:|
+| Frame, OpenAir-Max (directory) | 16.69 ms median, 91 frames |
+| Frame, OpenAir-Max (archive) | 16.62 ms median, 61 frames |
+| Recent list | 10 paths, newest first, unique |
+| Keyboard | `Ctrl+O` opens, `Ctrl+S` saves |
+| `lib.rs` | 1766 → 1686 lines, palette actions moved out |
+| `windows.rs` | 1 000 → 900, the file dialog moved to `files.rs` |
+| Tests | 260 → 262 |
+
+The dialog takes the path as text: there is no native picker, so the state is a
+string, a dialog kind and the archive the board came from. Opening a board goes
+through one hook, `OpenHook`, which the application fills with its loader — the
+interface still does not know Gerber from ODB++.
+
+One bug on the way: the palette listed `Ctrl+S` for Save while nothing bound it.
+The binding exists now, and `Ctrl+O` sits next to it in the same table.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1178,3 +1198,4 @@ to the components.
 | 0.0.75 | 248 | 16 | 39 | 482 |
 | 0.0.76 | 253 | 16 | 39 | 482 |
 | 0.0.77 | 260 | 16 | 39 | 482 |
+| 0.0.78 | 262 | 16 | 39 | 500 |

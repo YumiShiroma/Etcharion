@@ -137,6 +137,8 @@ impl Shell {
                             ("F", "help-fit"),
                             ("Shift+F", "help-fit-window"),
                             ("Ctrl+P", "help-palette"),
+                            ("Ctrl+O", "help-open"),
+                            ("Ctrl+S", "help-save"),
                             ("F1", "help-help"),
                             ("Ctrl+Z", "help-undo"),
                             ("Ctrl+Shift+Z", "help-redo"),

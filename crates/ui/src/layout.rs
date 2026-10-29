@@ -182,6 +182,9 @@ pub struct Layout {
     /// Pointer profile: mouse or touchpad.
     #[serde(default)]
     pub input: InputProfile,
+    /// Recently opened paths, newest first.
+    #[serde(default)]
+    pub recent: Vec<String>,
 }
 
 impl Default for Layout {
@@ -207,11 +210,34 @@ impl Default for Layout {
             version: LAYOUT_VERSION,
             origin_mm: [0.0, 0.0],
             input: InputProfile::Mouse,
+            recent: Vec::new(),
         }
     }
 }
 
+/// Adds a path to the recent list, newest first, without duplicates.
+///
+/// The list is capped at ten entries: a longer menu is a file browser, which is
+/// what the open dialog is for.
+pub(crate) fn remember(recent: &mut Vec<String>, path: &str) {
+    recent.retain(|entry| entry != path);
+    recent.insert(0, path.to_owned());
+    recent.truncate(10);
+}
+
 impl Layout {
+    /// Loads the saved layout with `origin` recorded as the newest path.
+    ///
+    /// The board the command line opened belongs in the same list as the ones
+    /// opened from the interface: it is a file the user was just looking at.
+    pub(crate) fn load_for(origin: Option<&std::path::Path>) -> Self {
+        let mut layout = Self::load();
+        if let Some(path) = origin {
+            remember(&mut layout.recent, &path.display().to_string());
+        }
+        layout
+    }
+
     /// Reads the layout, falling back to defaults for a missing or broken file.
     #[must_use]
     pub fn load() -> Self {
@@ -316,6 +342,20 @@ mod tests {
         json.as_object_mut().unwrap().remove("input");
         let back: Layout = serde_json::from_value(json).unwrap();
         assert_eq!(back.input, InputProfile::Mouse);
+    }
+
+    #[test]
+    fn recent_paths_are_unique_newest_first_and_capped() {
+        let mut recent = Vec::new();
+        remember(&mut recent, "/a");
+        remember(&mut recent, "/b");
+        remember(&mut recent, "/a");
+        assert_eq!(recent, vec!["/a".to_owned(), "/b".to_owned()]);
+        for index in 0..20 {
+            remember(&mut recent, &format!("/{index}"));
+        }
+        assert_eq!(recent.len(), 10);
+        assert_eq!(recent[0], "/19");
     }
 
     #[test]

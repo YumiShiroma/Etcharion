@@ -2,6 +2,43 @@
 
 use super::*;
 
+/// A command reachable from the palette.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PaletteAction {
+    /// Switch the workspace mode.
+    Mode(Mode),
+    /// Fit the free area.
+    Fit,
+    /// Fit the whole window.
+    FitWindow,
+    /// Pour the active copper layer.
+    Pour,
+    /// Run design-rule checks.
+    Dfm,
+    /// Open the stackup editor.
+    Stackup,
+    /// Open the tables window.
+    Tables,
+    /// Open the file dialog.
+    OpenFile,
+    /// Save the project archive.
+    Save,
+    /// Toggle D-code labels.
+    Labels,
+    /// Toggle measurement mode.
+    Measure,
+    /// Cycle the palette theme.
+    Theme,
+    /// Open this help window.
+    Help,
+    /// Collapse or reopen the left stack.
+    Left,
+    /// Collapse or reopen the right stack.
+    Right,
+    /// Open the workspace manager.
+    Workspaces,
+}
+
 impl Shell {
     /// Every command the palette can run, with its shortcut.
     pub(crate) fn palette_entries(&self) -> Vec<(String, &'static str, PaletteAction)> {
@@ -33,6 +70,11 @@ impl Shell {
                 self.localizer.tr("action-tables"),
                 "",
                 PaletteAction::Tables,
+            ),
+            (
+                self.localizer.tr("action-open"),
+                "Ctrl+O",
+                PaletteAction::OpenFile,
             ),
             (
                 self.localizer.tr("action-save"),
@@ -80,6 +122,7 @@ impl Shell {
             PaletteAction::Dfm => self.run_dfm(),
             PaletteAction::Stackup => self.show_stackup = true,
             PaletteAction::Tables => self.show_tables = true,
+            PaletteAction::OpenFile => self.start_dialog(FileDialog::Open),
             PaletteAction::Save => self.save_project(),
             PaletteAction::Labels => self.show_labels = !self.show_labels,
             PaletteAction::Measure => {

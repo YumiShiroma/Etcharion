@@ -27,6 +27,65 @@ pub(crate) fn is_primary(tool: Tool) -> bool {
     )
 }
 
+/// Builds one row per board layer, with visibility taken from `visible`.
+pub(crate) fn layer_rows(board: &Board, visible: &[bool]) -> Vec<LayerRow> {
+    board
+        .layers
+        .iter()
+        .zip(visible.iter())
+        .map(|(layer, visible)| {
+            let mut counts: std::collections::BTreeMap<u32, usize> =
+                std::collections::BTreeMap::new();
+            for object in &layer.objects {
+                *counts.entry(object.aperture).or_default() += 1;
+            }
+            LayerRow {
+                name: layer.name.clone(),
+                kind: layer.kind,
+                side: layer.side,
+                visible: *visible,
+                objects: layer.len(),
+                apertures: counts.into_iter().collect(),
+            }
+        })
+        .collect()
+}
+
+/// What a click on a layer row asked for.
+pub(crate) struct LayerRowAction {
+    /// The visibility dot was clicked.
+    pub(crate) toggle: bool,
+    /// The name was clicked.
+    pub(crate) select: bool,
+}
+
+/// Draws one layer row: colour dot, name and object count.
+pub(crate) fn layer_row(ui: &mut egui::Ui, row: &LayerRow, active: bool) -> LayerRowAction {
+    let [r, g, b, _] = layer_colour(row.kind, etcharion_model::LayerSide::None);
+    let colour = egui::Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8);
+    let mut action = LayerRowAction {
+        toggle: false,
+        select: false,
+    };
+    ui.horizontal(|ui| {
+        action.toggle = crate::properties::visibility_toggle(ui, colour, row.visible);
+        let text = if row.visible {
+            egui::RichText::new(&row.name).size(12.0)
+        } else {
+            egui::RichText::new(&row.name)
+                .size(12.0)
+                .color(egui::Color32::from_gray(120))
+        };
+        if ui.selectable_label(active, text).clicked() {
+            action.select = true;
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.weak(egui::RichText::new(format!("{}", row.objects)).size(10.5))
+        });
+    });
+    action
+}
+
 /// Case-insensitive match of a library item against a needle.
 ///
 /// An empty needle matches everything; the name and every tag are searched.
