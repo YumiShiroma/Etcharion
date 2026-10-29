@@ -50,8 +50,9 @@ impl Shell {
                     {
                         self.rebuild();
                     }
+                    ui.separator();
+                    self.origins_menu(ui);
                 });
-                self.origins_menu(ui);
                 ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
                     if ui.button(self.localizer.tr("action-dfm")).clicked() {
                         self.run_dfm();
