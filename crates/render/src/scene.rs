@@ -80,6 +80,8 @@ impl RegionVertex {
 pub struct LayerRange {
     /// Semantic kind, so the viewer can filter documentation layers.
     pub kind: LayerKind,
+    /// Board side, so copper can be drawn bottom to top.
+    pub side: LayerSide,
     /// Segment instance range.
     pub segments: Range<u32>,
     /// Shape instance range.
@@ -118,6 +120,7 @@ impl Scene {
             let colour = layer_colour(layer.kind, layer.side);
             let mut range = LayerRange {
                 kind: layer.kind,
+                side: layer.side,
                 segments: scene.segments.len() as u32..0,
                 shapes: scene.shapes.len() as u32..0,
                 triangles: scene.triangles.len() as u32..0,

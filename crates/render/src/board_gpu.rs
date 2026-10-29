@@ -5,7 +5,7 @@
 //! callback go through the same draw call, so the picture in the window and the
 //! picture in the test are produced by the same code.
 
-use etcharion_model::LayerKind;
+use etcharion_model::{LayerKind, LayerSide};
 use wgpu::RenderPipeline;
 
 use crate::scene::{LayerRange, RegionVertex, Scene, SegmentInstance, ShapeInstance};
@@ -379,7 +379,10 @@ impl BoardGpu {
         // load: fab and courtyard lines belong under the copper, not on top of
         // every pad, and the outline belongs over everything.
         let mut order = (0..self.layers.len()).collect::<Vec<_>>();
-        order.sort_by_key(|index| draw_priority(self.layers[*index].kind));
+        order.sort_by_key(|index| {
+            let layer = &self.layers[*index];
+            draw_priority(layer.kind, layer.side)
+        });
 
         for index in order {
             let layer = &self.layers[index];
@@ -558,8 +561,17 @@ pub fn default_visibility(layers: &[LayerRange]) -> Vec<bool> {
 }
 
 /// Back-to-front order for a mixed Gerber set.
-fn draw_priority(kind: LayerKind) -> u8 {
-    match kind {
+///
+/// Copper is split by side: the bottom layer is under the inner ones, and the
+/// top layer is over them. Drawing all copper at one priority let an inner pour
+/// cover the top copper, which turned the whole board olive.
+fn draw_priority(kind: LayerKind, side: LayerSide) -> (u8, u8) {
+    let copper = match side {
+        LayerSide::Bottom => 0,
+        LayerSide::Inner | LayerSide::None => 1,
+        LayerSide::Top => 2,
+    };
+    let kind = match kind {
         LayerKind::Mechanical | LayerKind::Other => 0,
         LayerKind::SolderMask => 1,
         LayerKind::Paste => 2,
@@ -567,7 +579,8 @@ fn draw_priority(kind: LayerKind) -> u8 {
         LayerKind::Silkscreen => 4,
         LayerKind::Drill => 5,
         LayerKind::Outline => 6,
-    }
+    };
+    (kind, if kind == 3 { copper } else { 0 })
 }
 
 fn build_pipeline(
@@ -639,9 +652,15 @@ mod tests {
 
     #[test]
     fn documentation_is_below_copper_and_silk_is_above() {
-        assert!(draw_priority(LayerKind::Mechanical) < draw_priority(LayerKind::Copper));
-        assert!(draw_priority(LayerKind::Copper) < draw_priority(LayerKind::Silkscreen));
-        assert!(draw_priority(LayerKind::Drill) < draw_priority(LayerKind::Outline));
+        let bottom = draw_priority(LayerKind::Copper, LayerSide::Bottom);
+        let top = draw_priority(LayerKind::Copper, LayerSide::Top);
+        assert!(draw_priority(LayerKind::Mechanical, LayerSide::None) < bottom);
+        assert!(bottom < top);
+        assert!(top < draw_priority(LayerKind::Silkscreen, LayerSide::None));
+        assert!(
+            draw_priority(LayerKind::Drill, LayerSide::None)
+                < draw_priority(LayerKind::Outline, LayerSide::None)
+        );
     }
 
     #[test]
