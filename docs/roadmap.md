@@ -93,6 +93,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.80 | **done** — conformance: cited requirements, boundary rule cases (all fabricator limits covered), Ucamco corpus, KiCad DRC, matrix and CI; oracle demoted to legacy |
 | 0.0.81 | **done** — fuzzing found and fixed two parser panics; criterion benches, dhat budgets, property tests, weekly bench CI job; three opt-in widget snapshots with a lavapipe CI job |
 | 0.0.82 | **done** — 3D preview: copper artwork on the visible face, stackup thickness with a visual stretch, shaded solid and a snapshot |
+| 0.0.83 | **done** — Gerber display: every layer visible by default, draw order by kind, filled substrate, copper-first pick |
 
 ## Stages
 

@@ -13,6 +13,10 @@ Six workspaces, each with its own toolbar: `CAM`, `Panelize`, `Analysis`,
 In Component mode a placed component's pins are selectable and the selected pin's
 net can be edited or cleared from the inspector.
 
+The canvas fills the board outline with the substrate colour, so the grid is
+behind the board rather than through it. Layers composite by kind, not by file
+order: documentation, mask, paste, copper, silkscreen, drill, outline.
+
 3D draws the board outline hull as an orbitable solid: drag to rotate, scroll to
 zoom. The thickness comes from the stackup; a thin board is stretched visually
 until it reads as a solid, and the factor is printed next to the thickness.

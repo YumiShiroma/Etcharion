@@ -140,3 +140,15 @@ impl Shell {
         }
     }
 }
+
+impl Theme {
+    /// Board interior, filled under the artwork.
+    #[must_use]
+    pub(crate) fn substrate(self) -> egui::Color32 {
+        match self {
+            Self::Dark => egui::Color32::from_rgb(0x0c, 0x16, 0x13),
+            Self::Midnight => egui::Color32::from_rgb(0x0b, 0x15, 0x14),
+            Self::Light => egui::Color32::from_rgb(0xcf, 0xd9, 0xd2),
+        }
+    }
+}

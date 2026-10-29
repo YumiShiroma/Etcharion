@@ -9,7 +9,7 @@
 //! more than a second, which is why the shell builds it on the same thread that
 //! already parses the files and reports the cost in the status bar.
 
-use etcharion_model::{Board, ObjectKind, Point};
+use etcharion_model::{Board, LayerKind, ObjectKind, Point};
 use rstar::{AABB, RTree, RTreeObject};
 
 /// One tagged bounding box.
@@ -166,7 +166,7 @@ impl PickIndex {
 
         let envelope = AABB::from_corners([x - pad, y - pad], [x + pad, y + pad]);
 
-        let mut best: Option<(u8, f64, Hit)> = None;
+        let mut best: Option<(u8, u8, f64, Hit)> = None;
         for entry in self.tree.locate_in_envelope_intersecting(envelope) {
             if !visible.get(entry.layer as usize).copied().unwrap_or(true) {
                 continue;
@@ -180,19 +180,35 @@ impl PickIndex {
             if !hits(layer, object, point, tolerance) {
                 continue;
             }
-            // A pad on top of a trace is the more useful hit even when the trace
-            // has the smaller bounding box.
-            let rank = match object.kind {
+            // Copper wins over the mask opening drawn on top of it: clicking a
+            // pad must select the pad, not the solder-mask flash that exposes
+            // it. A pad on top of a trace is the more useful hit even when the
+            // trace has the smaller bounding box.
+            let layer_rank = match layer.kind {
+                LayerKind::Copper => 0,
+                LayerKind::Drill => 1,
+                LayerKind::Outline => 2,
+                LayerKind::Silkscreen => 3,
+                LayerKind::SolderMask => 4,
+                LayerKind::Paste => 5,
+                LayerKind::Mechanical | LayerKind::Other => 6,
+            };
+            let object_rank = match object.kind {
                 ObjectKind::Flash => 0,
                 ObjectKind::Region => 1,
                 ObjectKind::Trace | ObjectKind::Arc => 2,
             };
-            let better = best.as_ref().is_none_or(|(old_rank, area, _)| {
-                rank < *old_rank || (rank == *old_rank && entry.area < *area)
-            });
+            let better = best
+                .as_ref()
+                .is_none_or(|(old_layer, old_object, area, _)| {
+                    (layer_rank, object_rank) < (*old_layer, *old_object)
+                        || ((layer_rank, object_rank) == (*old_layer, *old_object)
+                            && entry.area < *area)
+                });
             if better {
                 best = Some((
-                    rank,
+                    layer_rank,
+                    object_rank,
                     entry.area,
                     Hit {
                         layer: entry.layer as usize,
@@ -202,7 +218,7 @@ impl PickIndex {
             }
         }
 
-        best.map(|(_, _, hit)| hit)
+        best.map(|(_, _, _, hit)| hit)
     }
 
     /// Nearest object vertex within `tolerance`, for cursor snapping.
@@ -590,6 +606,55 @@ mod tests {
             ObjectKind::Flash
         );
         assert_eq!(vertex, point(1_000_000, 1_000_000));
+    }
+
+    #[test]
+    fn copper_wins_over_the_mask_opening_above_it() {
+        let mut mask = Layer::new("F.Mask", LayerKind::SolderMask, LayerSide::Top);
+        mask.apertures.insert(
+            2,
+            etcharion_model::Aperture {
+                code: 2,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(2_200_000),
+                },
+            },
+        );
+        mask.add_object(
+            ObjectKind::Flash,
+            2,
+            Nm::ZERO,
+            &[point(5_000_000, 5_000_000)],
+            &[],
+        );
+        let mut copper = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        copper.apertures.insert(
+            1,
+            etcharion_model::Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(2_000_000),
+                },
+            },
+        );
+        copper.add_object(
+            ObjectKind::Flash,
+            1,
+            Nm::ZERO,
+            &[point(5_000_000, 5_000_000)],
+            &[],
+        );
+        let mut board = Board::new();
+        // Mask first, as a Gerber directory sorts it: the old tie-break let the
+        // iteration order decide.
+        board.push(mask);
+        board.push(copper);
+
+        let index = PickIndex::build(&board);
+        let hit = index
+            .pick(&board, point(5_000_000, 5_000_000), 100_000, &[true, true])
+            .expect("hit");
+        assert_eq!(board.layers[hit.layer].kind, LayerKind::Copper);
     }
 
     #[test]

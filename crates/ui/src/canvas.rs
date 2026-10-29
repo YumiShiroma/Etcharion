@@ -156,12 +156,45 @@ impl Shell {
         }
     }
 
+    /// Fills the board interior so the grid does not show through it.
+    ///
+    /// One `Mesh`, not one shape per triangle: a complex outline can triangulate
+    /// into thousands of pieces, and each `Shape` would be its own draw.
+    pub(crate) fn paint_substrate(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        triangles: &[[[f32; 2]; 3]],
+    ) {
+        let scale = self.camera.scale / self.ppp.max(0.01);
+        if scale <= 0.0 || triangles.is_empty() {
+            return;
+        }
+        let [cx, cy] = self.camera.centre;
+        let colour = self.theme.substrate();
+        let mut mesh = egui::Mesh::default();
+        for triangle in triangles {
+            let base = mesh.vertices.len() as u32;
+            for point in triangle {
+                mesh.colored_vertex(
+                    egui::pos2(
+                        rect.center().x + (point[0] - cx) * scale,
+                        rect.center().y - (point[1] - cy) * scale,
+                    ),
+                    colour,
+                );
+            }
+            mesh.add_triangle(base, base + 1, base + 2);
+        }
+        painter.add(egui::Shape::mesh(mesh));
+    }
+
     /// Paints the scene grid under the board, in world millimetres.
     ///
     /// The spacing follows the zoom in a 1–2–5 ladder so lines stay 40–100
     /// points apart. Every fifth line is brighter, which is what makes the grid
     /// readable without a ruler.
-    pub(crate) fn paint_grid(&self, painter: &egui::Painter, rect: egui::Rect) {
+    pub(crate) fn paint_grid(&mut self, painter: &egui::Painter, rect: egui::Rect) {
         let scale = self.camera.scale / self.ppp.max(0.01);
         if scale <= 0.0 {
             return;
@@ -227,6 +260,11 @@ impl Shell {
                 egui::Stroke::new(0.8, axis),
             );
         }
+
+        // The grid is behind the board, not through it: the substrate covers
+        // the lines inside the outline.
+        let substrate = self.board.substrate();
+        self.paint_substrate(painter, rect, &substrate);
     }
 
     pub(crate) fn fit(&mut self) {

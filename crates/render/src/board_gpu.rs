@@ -375,7 +375,14 @@ impl BoardGpu {
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, visible: &[bool]) {
         pass.set_bind_group(0, &self.bind_group, &[]);
 
-        for (index, layer) in self.layers.iter().enumerate() {
+        // Draw by what the layer is, not by the order the files happened to
+        // load: fab and courtyard lines belong under the copper, not on top of
+        // every pad, and the outline belongs over everything.
+        let mut order = (0..self.layers.len()).collect::<Vec<_>>();
+        order.sort_by_key(|index| draw_priority(self.layers[*index].kind));
+
+        for index in order {
+            let layer = &self.layers[index];
             if !visible.get(index).copied().unwrap_or(true) {
                 continue;
             }
@@ -540,14 +547,27 @@ pub const CLEAR: wgpu::Color = wgpu::Color {
     a: 1.0,
 };
 
-/// Builds the visibility vector for a default view: everything except
-/// documentation artwork.
+/// Builds the visibility vector for a default view.
+///
+/// A Gerber viewer shows what the files contain. Hiding documentation layers by
+/// default made files with objects in them look empty: the counts were in the
+/// table, nothing was on the canvas, and the dim dot was the only clue.
 #[must_use]
 pub fn default_visibility(layers: &[LayerRange]) -> Vec<bool> {
-    layers
-        .iter()
-        .map(|layer| !matches!(layer.kind, LayerKind::Mechanical | LayerKind::Other))
-        .collect()
+    vec![true; layers.len()]
+}
+
+/// Back-to-front order for a mixed Gerber set.
+fn draw_priority(kind: LayerKind) -> u8 {
+    match kind {
+        LayerKind::Mechanical | LayerKind::Other => 0,
+        LayerKind::SolderMask => 1,
+        LayerKind::Paste => 2,
+        LayerKind::Copper => 3,
+        LayerKind::Silkscreen => 4,
+        LayerKind::Drill => 5,
+        LayerKind::Outline => 6,
+    }
 }
 
 fn build_pipeline(
@@ -616,6 +636,32 @@ fn upload(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn documentation_is_below_copper_and_silk_is_above() {
+        assert!(draw_priority(LayerKind::Mechanical) < draw_priority(LayerKind::Copper));
+        assert!(draw_priority(LayerKind::Copper) < draw_priority(LayerKind::Silkscreen));
+        assert!(draw_priority(LayerKind::Drill) < draw_priority(LayerKind::Outline));
+    }
+
+    #[test]
+    fn every_layer_is_visible_by_default() {
+        let layers = [
+            LayerRange {
+                kind: LayerKind::Mechanical,
+                ..LayerRange::default()
+            },
+            LayerRange {
+                kind: LayerKind::Other,
+                ..LayerRange::default()
+            },
+            LayerRange {
+                kind: LayerKind::Copper,
+                ..LayerRange::default()
+            },
+        ];
+        assert_eq!(default_visibility(&layers), vec![true, true, true]);
+    }
 
     #[test]
     fn zoom_keeps_the_world_point_under_the_cursor() {

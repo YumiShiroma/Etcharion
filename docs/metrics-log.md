@@ -1393,6 +1393,26 @@ Two unit tests (outer copper only, thickness stretch) and two snapshots, one per
 side. Default `cargo test --workspace` runs 309; the five snapshots take it to
 314 under `--features snapshots`.
 
+## 0.0.83 — Gerber display
+
+Opening `rpi-uhat` made four gaps visible at once: layers with objects looked
+empty, the grid showed through the board, clicking a pad selected the mask
+opening, and fab/courtyard lines painted over every pad.
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `User_Drawings` 389 objects missing, dim dots the only clue | `default_visibility` hid `Mechanical` and `Other` | every layer is visible by default |
+| grid through the board | no substrate fill | outline triangulated once per board and filled under the artwork, one `Mesh` per frame |
+| pad click selected `F_Mask` | pick ranked object kind only, so mask and copper tied and iteration order decided | layer rank first: copper, drill, outline, silk, mask, paste, documentation |
+| white fab rings on pads | layers drawn in file order, so `F_Fab` landed on `F_Cu` | draw order by kind: documentation, mask, paste, copper, silk, drill, outline |
+
+Both caches — substrate and 3D copper — hang off `SharedBoard` and are dropped
+by the copy-on-write that starts an undo snapshot.
+
+Tests: five (default visibility, draw order, copper over mask, outline
+triangulation, substrate cache invalidation). Default `cargo test --workspace`
+runs 314; the snapshots take it to 319.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1475,6 +1495,7 @@ side. Default `cargo test --workspace` runs 309; the five snapshots take it to
 | 0.0.80 | 298 | 16 | 39 | 500 |
 | 0.0.81 | 307 | 16 | 39 | 500 |
 | 0.0.82 | 309 | 16 | 39 | 502 |
+| 0.0.83 | 314 | 16 | 39 | 502 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

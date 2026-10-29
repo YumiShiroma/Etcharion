@@ -427,9 +427,61 @@ pub fn layer_colour(kind: LayerKind, side: LayerSide) -> [f32; 4] {
     }
 }
 
+/// Triangulates one ring in millimetres, for the CPU-drawn substrate.
+///
+/// The 2D view fills the board interior so the grid does not show through it.
+/// The same earcut used for regions is used here, so a concave outline or a
+/// notch produces the right fan.
+#[must_use]
+pub fn triangulate(ring: &[Point]) -> Vec<[[f32; 2]; 3]> {
+    if ring.len() < 3 {
+        return Vec::new();
+    }
+    let mut flat = Vec::with_capacity(ring.len() * 2);
+    for point in ring {
+        flat.push(point.x.get() as f64 / f64::from(NM_PER_MM));
+        flat.push(point.y.get() as f64 / f64::from(NM_PER_MM));
+    }
+    let Ok(indices) = earcutr::earcut(&flat, &[], 2) else {
+        return Vec::new();
+    };
+    let mut triangles = Vec::with_capacity(indices.len() / 3);
+    for [a, b, c] in indices.as_chunks::<3>().0 {
+        let point = |index: &usize| {
+            let offset = index * 2;
+            [flat[offset] as f32, flat[offset + 1] as f32]
+        };
+        triangles.push([point(a), point(b), point(c)]);
+    }
+    triangles
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_square_outline_triangulates_into_two_triangles() {
+        let ring = [
+            Point::new(etcharion_model::Nm::new(0), etcharion_model::Nm::new(0)),
+            Point::new(
+                etcharion_model::Nm::new(10_000_000),
+                etcharion_model::Nm::new(0),
+            ),
+            Point::new(
+                etcharion_model::Nm::new(10_000_000),
+                etcharion_model::Nm::new(10_000_000),
+            ),
+            Point::new(
+                etcharion_model::Nm::new(0),
+                etcharion_model::Nm::new(10_000_000),
+            ),
+        ];
+        let triangles = triangulate(&ring);
+        assert_eq!(triangles.len(), 2);
+        assert!(triangles.iter().flatten().all(|point| point[0] <= 10.0));
+    }
+
     use etcharion_model::{Aperture, ApertureShape, Layer, Nm, ObjectKind, Point};
 
     fn point(x: i64, y: i64) -> Point {
