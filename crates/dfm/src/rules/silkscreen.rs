@@ -41,128 +41,90 @@ pub(crate) fn check_silkscreen_width(
 
 /// Silkscreen must not touch exposed copper.
 ///
-/// Mask openings are indexed by box and queried with the silkscreen box, then
-/// the exact outline distance decides. A silkscreen object is reported once,
-/// at its first point.
+/// The reference is a **pad** — a copper flash — not a mask opening: ink over a
+/// trace is ordinary artwork, ink over a pad is a defect. The gap is measured
+/// edge to edge between the ink and the pad, with the ink's own stroke width
+/// taken into account, and the rule reports one row per layer with the count of
+/// offending objects and the closest gap.
 pub(crate) fn check_silkscreen_over_pad(
     board: &Board,
     profile: &Profile,
     findings: &mut Vec<Finding>,
 ) {
-    use rstar::{RTree, RTreeObject};
-
-    struct Opening {
-        envelope: rstar::AABB<[f64; 2]>,
-        ring: Vec<Point>,
-    }
-    impl RTreeObject for Opening {
-        type Envelope = rstar::AABB<[f64; 2]>;
-        fn envelope(&self) -> Self::Envelope {
-            self.envelope
-        }
-    }
-
-    let mut openings: BTreeMap<u8, Vec<Opening>> = BTreeMap::new();
-    for layer in &board.layers {
-        if layer.kind != LayerKind::SolderMask {
-            continue;
-        }
-        for object in &layer.objects {
-            let ring = object_ring(layer, object);
-            if ring.len() < 2 {
-                continue;
-            }
-            let Some(bounds) = bounds_of(&ring) else {
-                continue;
-            };
-            openings
-                .entry(side_key(layer.side))
-                .or_default()
-                .push(Opening {
-                    envelope: rstar::AABB::from_corners(
-                        [
-                            bounds.min().x.get() as f64 / 1e6,
-                            bounds.min().y.get() as f64 / 1e6,
-                        ],
-                        [
-                            bounds.max().x.get() as f64 / 1e6,
-                            bounds.max().y.get() as f64 / 1e6,
-                        ],
-                    ),
-                    ring,
-                });
-        }
-    }
-    if openings.is_empty() {
-        return;
-    }
-    let trees = openings
-        .into_iter()
-        .map(|(side, list)| (side, RTree::bulk_load(list)))
-        .collect::<BTreeMap<_, _>>();
+    use crate::shape::{index_layer, nearest};
+    use rstar::RTree;
 
     let clearance = profile.silkscreen_clearance_nm;
+    if clearance <= 0 {
+        return;
+    }
+    let margin = clearance as f64 / 1e6;
+
     for layer in &board.layers {
         if layer.kind != LayerKind::Silkscreen {
             continue;
         }
-        let Some(tree) = trees.get(&side_key(layer.side)) else {
+        // A silkscreen layer with no side covers both faces; compare it with the
+        // pads it could actually be printed over.
+        let sides: &[etcharion_model::LayerSide] = if layer.side == etcharion_model::LayerSide::None
+        {
+            &[
+                etcharion_model::LayerSide::Top,
+                etcharion_model::LayerSide::Bottom,
+            ]
+        } else {
+            std::slice::from_ref(&layer.side)
+        };
+        let mut pads = Vec::new();
+        for copper in &board.layers {
+            if copper.kind != LayerKind::Copper || !sides.contains(&copper.side) {
+                continue;
+            }
+            pads.extend(index_layer(copper, margin, &[ObjectKind::Flash]));
+        }
+        if pads.is_empty() {
+            continue;
+        }
+        let tree = RTree::bulk_load(pads);
+
+        let mut touching = 0_usize;
+        let mut closest: Option<(i64, [i64; 2])> = None;
+        for object in &layer.objects {
+            let Some((gap, _)) = nearest(&tree, layer, object, clearance) else {
+                continue;
+            };
+            if gap > clearance {
+                continue;
+            }
+            if gap == 0 {
+                touching += 1;
+            }
+            if closest.is_none_or(|(current, _)| gap < current) {
+                let position = layer
+                    .object_points(object)
+                    .first()
+                    .copied()
+                    .unwrap_or(etcharion_model::Point::ORIGIN);
+                closest = Some((gap, [position.x.get(), position.y.get()]));
+            }
+        }
+        let Some((gap, position)) = closest else {
             continue;
         };
-        for object in &layer.objects {
-            let ring = object_ring(layer, object);
-            if ring.len() < 2 {
-                continue;
-            }
-            let Some(bounds) = bounds_of(&ring) else {
-                continue;
-            };
-            let delta = clearance as f64 / 1e6;
-            let query = rstar::AABB::from_corners(
-                [
-                    bounds.min().x.get() as f64 / 1e6 - delta,
-                    bounds.min().y.get() as f64 / 1e6 - delta,
-                ],
-                [
-                    bounds.max().x.get() as f64 / 1e6 + delta,
-                    bounds.max().y.get() as f64 / 1e6 + delta,
-                ],
-            );
-            // The reported measurement is the closest gap found, not the
-            // limit: "touching" and "0.14 mm away" are different problems.
-            let mut closest: Option<i64> = None;
-            for opening in tree.locate_in_envelope_intersecting(query) {
-                let gap = if ring_inside(&ring, &opening.ring) {
-                    Some(0)
-                } else {
-                    ring_distance_between(&ring, &opening.ring)
-                };
-                let Some(gap) = gap else {
-                    continue;
-                };
-                if gap >= clearance {
-                    continue;
-                }
-                if closest.is_none_or(|current| gap < current) {
-                    closest = Some(gap);
-                }
-            }
-            let Some(gap) = closest else {
-                continue;
-            };
-            let Some(point) = ring.first() else {
-                continue;
-            };
-            findings.push(Finding {
-                rule: "silkscreen.pad_clearance".to_owned(),
-                severity: Severity::Warning,
-                count: 1,
-                layer: layer.name.clone(),
-                measured_nm: gap,
-                limit_nm: clearance,
-                position_nm: [point.x.get(), point.y.get()],
-                message: "silkscreen touches a mask opening".to_owned(),
-            });
-        }
+        findings.push(Finding {
+            rule: "silkscreen.pad_clearance".to_owned(),
+            severity: Severity::Warning,
+            // The count is the number of objects that actually touch a pad,
+            // which is what a reviewer acts on; the closest gap in the
+            // measurement below says how bad the rest are.
+            count: touching.max(1),
+            layer: layer.name.clone(),
+            measured_nm: gap,
+            limit_nm: clearance,
+            position_nm: position,
+            message: format!(
+                "silkscreen is closer to a pad than the profile allows ({touching} touching)"
+            ),
+        });
     }
 }

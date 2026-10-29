@@ -1179,6 +1179,34 @@ matches copper to openings by true polygon area and distance, this port by boxes
 `silkscreen.pad_clearance` under-counts for the same reason, and
 `interlayer.copper_clearance` is not written yet.
 
+## 0.0.79 — DFM outcomes, part 3: exact geometry
+
+| Metric | Before | After |
+|---|---:|---:|
+| `mask.trace_clearance` objects | 99 | 58 (oracle 45) |
+| `silkscreen.pad_clearance` B / F | 49 / 17 | 399 / 39 (oracle 405 / 39) |
+| `copper.spacing` pairs | 17 | 14 (oracle 11) |
+| `mask.expansion`, `paste.stencil_wall`, `drill.*`, `silkscreen.min_width` | | unchanged, still exact |
+| DFM on OpenAir-Max | 3.9 s | 5.9 s |
+| Tests | 268 | 282 |
+
+The bounding-box distance is a *lower* bound on the true distance, so a box rule
+can only invent violations. That is what the counts showed: a diagonal trace has
+a box the size of its bounding square, and every opening inside that square was
+reported. `shape.rs` now measures edge to edge with the stroke width included,
+and the box is only the R-tree key.
+
+Two bugs fell out on the way: a pad was treated as "inside" a bent trace because
+the trace's points were taken as a closed polygon, and the broad-phase window
+did not allow for stroke width, so a trace exactly at the limit was skipped.
+Both have tests. The first run of the exact model took 64 s because every
+comparison rebuilt and re-sorted the other shape's boxes; caching them per object
+and pruning by box brought it to 5.9 s.
+
+Still apart: `copper.spacing` (11 pairs against 14, worst gap 0.0005 against
+0.0059) — the remaining difference is connectivity, not geometry: this port's
+net extraction merges more copper into one net, so more pairs are skipped.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1257,3 +1285,4 @@ matches copper to openings by true polygon area and distance, this port by boxes
 | 0.0.77 | 260 | 16 | 39 | 482 |
 | 0.0.78 | 266 | 16 | 39 | 500 |
 | 0.0.79 | 276 | 16 | 39 | 500 |
+| (geometry) | 282 | 16 | 39 | 500 |

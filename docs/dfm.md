@@ -55,6 +55,31 @@ distance between outlines. A flash is expanded through its aperture outline
 first, because comparing two centres would overstate the gap by the pad size —
 the opposite of what the rule is for.
 
+### Geometry: edges, not boxes
+
+A clearance is the shortest gap between two pieces of copper. Two shortcuts are
+tempting and both are wrong: the distance between centres ignores the pad size,
+and the distance between bounding boxes is *shorter* than the truth for anything
+that is not an axis-aligned rectangle — a trace at 45°, an oval pad, a rotated
+part. Because a box is never larger than the shape it encloses, a box rule can
+only invent violations, never hide one: it is conservative in the wrong
+direction, and on OpenAir-Max it reported three times as many mask-to-copper
+pairs as the exact model.
+
+`crates/dfm/src/shape.rs` builds the shape the reference engine builds: a trace
+is its centreline stroked with a round pen of half its width (a Minkowski sum), a
+flash is its aperture outline, a region is its ring with its holes. The distance
+is the smallest segment-to-segment distance between the rings, less the two pen
+radii, and zero when one shape lies inside the other. Only a closed shape can
+contain anything: the points of a bent trace form a polygon if they are taken as
+one, and a pad would otherwise test "inside" a trace it merely passes near.
+
+Boxes still appear, as the R-tree key. They decide who is worth measuring, never
+the answer. Two properties make that safe and fast: a box distance is a lower
+bound on the true distance, so `box >= limit` may skip a pair; and the segments
+of each ring are boxed and sorted once per object, so a pour with thousands of
+segments costs a binary search rather than a full sweep.
+
 Pours are separate. A pour's box covers the layer, so a box query cannot narrow
 anything; the rule indexes the pour's boundary segments instead, including hole
 rings. A trace inside a pour hole is therefore measured against the hole, which
@@ -67,6 +92,11 @@ cost more than it saves.
 
 Assembly checks need no profile: a duplicate reference, an empty value or a part
 placed outside the outline is wrong for every fabricator.
+
+`silkscreen.pad_clearance` compares ink with **pads**, not with mask openings:
+ink over a trace is ordinary artwork, ink over a pad is a defect. The gap is
+measured from the ink's edge, with its stroke width taken into account, and the
+row counts the objects that actually touch a pad.
 
 `mask.expansion` is two-sided, as the profile is: an opening below the minimum
 leaves resist on the pad, one above the maximum bleeds solder. The opening is

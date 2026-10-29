@@ -129,7 +129,7 @@ pub(crate) fn check_spacing(
                 if box_gap >= limit_nm {
                     continue;
                 }
-                let Some(gap) = ring_distance(layer, object, neighbour) else {
+                let Some(gap) = shape_distance((layer, object), (layer, neighbour)) else {
                     continue;
                 };
                 // Touching objects are a connection, not a clearance problem;

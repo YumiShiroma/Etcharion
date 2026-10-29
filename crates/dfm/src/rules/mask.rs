@@ -20,7 +20,7 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
         if layer.kind != LayerKind::SolderMask {
             continue;
         }
-        let copper = side_copper(board, layer.side);
+        let copper = side_copper(board, layer.side, 0.0);
         if copper.is_empty() {
             continue;
         }
@@ -32,10 +32,13 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
             let Some(opening) = layer.object_bounds_geometry(object) else {
                 continue;
             };
-            let Some(pad) = best_match(&tree, opening) else {
+            let Some(pad) = best_match(&tree, layer, object) else {
                 continue;
             };
-            let expansion = opening_expansion_nm(opening, pad.bounds);
+            let Some(pad_bounds) = bounds_of_item(pad) else {
+                continue;
+            };
+            let expansion = opening_expansion_nm(opening, pad_bounds);
             let (severity, problem, limit) = if minimum > 0 && expansion < minimum {
                 (Severity::Warning, "smaller", minimum)
             } else if maximum > 0 && expansion > maximum {
@@ -60,55 +63,32 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
     }
 }
 
-/// One copper object's box, kept matchable in an R-tree.
-struct Coverage {
-    envelope: rstar::AABB<[f64; 2]>,
-    bounds: etcharion_model::BBox,
-    centre: [f64; 2],
-    object: usize,
-}
-
-impl rstar::RTreeObject for Coverage {
-    type Envelope = rstar::AABB<[f64; 2]>;
-
-    fn envelope(&self) -> Self::Envelope {
-        self.envelope
-    }
-}
-
-/// Every copper object on the given side, by bounding box.
-fn side_copper(board: &Board, side: LayerSide) -> Vec<Coverage> {
+/// Every copper object on the given side, indexed by box.
+///
+/// The margin is the query radius: the tree only decides who is close enough to
+/// measure, the measurement itself is [`crate::shape::shape_distance`].
+fn side_copper(board: &Board, side: LayerSide, margin_mm: f64) -> Vec<ShapeItem<'_>> {
     let mut copper = Vec::new();
     for layer in &board.layers {
         if layer.kind != LayerKind::Copper || layer.side != side {
             continue;
         }
-        for (object_index, object) in layer.objects.iter().enumerate() {
-            let Some(bounds) = layer.object_bounds_geometry(object) else {
-                continue;
-            };
-            copper.push(Coverage {
-                envelope: envelope_of(bounds, 0.0),
-                bounds,
-                centre: centre_of(bounds),
-                object: object_index,
-            });
-        }
+        copper.extend(index_layer(
+            layer,
+            margin_mm,
+            &[
+                ObjectKind::Trace,
+                ObjectKind::Arc,
+                ObjectKind::Region,
+                ObjectKind::Flash,
+            ],
+        ));
     }
     copper
 }
 
-fn envelope_of(bounds: etcharion_model::BBox, margin_mm: f64) -> rstar::AABB<[f64; 2]> {
-    rstar::AABB::from_corners(
-        [
-            bounds.min().x.get() as f64 / 1e6 - margin_mm,
-            bounds.min().y.get() as f64 / 1e6 - margin_mm,
-        ],
-        [
-            bounds.max().x.get() as f64 / 1e6 + margin_mm,
-            bounds.max().y.get() as f64 / 1e6 + margin_mm,
-        ],
-    )
+fn bounds_of_item(item: &ShapeItem<'_>) -> Option<etcharion_model::BBox> {
+    item.layer.object_bounds_geometry(item.object)
 }
 
 fn centre_of(bounds: etcharion_model::BBox) -> [f64; 2] {
@@ -124,20 +104,41 @@ fn area_mm2(bounds: etcharion_model::BBox) -> f64 {
         / 1e6
 }
 
-/// The copper object that best fits an opening: closest in size, then closest
-/// in place. Only boxes that intersect the opening are considered, so a shifted
-/// opening is compared with the pad it actually uncovers.
-fn best_match(tree: &rstar::RTree<Coverage>, opening: etcharion_model::BBox) -> Option<&Coverage> {
+/// The copper object an opening actually covers.
+///
+/// Ranking is cheap — box area against the opening's area, then centre distance —
+/// and the exact shape test confirms only the best few candidates. Doing the
+/// exact test on every box hit would put a polygon-versus-polygon distance (and
+/// a pour has thousands of points) in the inner loop for nothing.
+fn best_match<'tree>(
+    tree: &'tree rstar::RTree<ShapeItem<'tree>>,
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+) -> Option<&'tree ShapeItem<'tree>> {
+    let opening = layer.object_bounds_geometry(object)?;
     let area = area_mm2(opening);
     let centre = centre_of(opening);
-    tree.locate_in_envelope_intersecting(envelope_of(opening, 0.0))
-        .min_by(|left, right| {
-            let left_distance = (area_mm2(left.bounds) - area).abs();
-            let right_distance = (area_mm2(right.bounds) - area).abs();
-            left_distance.total_cmp(&right_distance).then_with(|| {
-                distance_sq(left.centre, centre).total_cmp(&distance_sq(right.centre, centre))
-            })
+    let mut ranked = tree
+        .locate_in_envelope_intersecting(crate::shape::envelope_of(opening, 0.0))
+        .filter_map(|item| {
+            let bounds = bounds_of_item(item)?;
+            Some((
+                (area_mm2(bounds) - area).abs(),
+                distance_sq(centre_of(bounds), centre),
+                item,
+            ))
         })
+        .collect::<Vec<_>>();
+    ranked.sort_by(|left, right| {
+        left.0
+            .total_cmp(&right.0)
+            .then_with(|| left.1.total_cmp(&right.1))
+    });
+    ranked
+        .into_iter()
+        .take(8)
+        .find(|(_, _, item)| shape_distance((layer, object), (item.layer, item.object)) == Some(0))
+        .map(|(_, _, item)| item)
 }
 
 fn distance_sq(left: [f64; 2], right: [f64; 2]) -> f64 {
@@ -264,10 +265,12 @@ pub(crate) fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Ve
 
 /// Copper that sits close to a solder-mask opening without being exposed by it.
 ///
-/// The copper an opening uncovers touches it, so the gap is zero and the pair is
-/// skipped: a pad inside its own opening is the point of the opening. What this
-/// rule looks for is a *neighbour* — a trace or pad that stops just short of the
-/// opening, where a small registration error would expose it and bridge.
+/// The copper an opening uncovers is expected to touch it, so that object is
+/// identified first and left out: a pad inside its own opening is the point of
+/// the opening. What the rule looks for is a *neighbour* — a trace or pad that
+/// stops just short of the opening, where a small registration error would
+/// expose it and bridge. The gap is measured from edge to edge, not from box to
+/// box: a box is shorter than a diagonal trace and would invent violations.
 pub(crate) fn check_mask_trace_clearance(
     board: &Board,
     profile: &Profile,
@@ -279,20 +282,21 @@ pub(crate) fn check_mask_trace_clearance(
     if limit_nm <= 0 {
         return;
     }
-    let limit = limit_nm as f64 / 1e6;
+    let margin = limit_nm as f64 / 1e6;
 
     for layer in &board.layers {
         if layer.kind != LayerKind::SolderMask {
             continue;
         }
-        let copper = side_copper(board, layer.side);
+        let copper = side_copper(board, layer.side, margin);
         if copper.is_empty() {
             continue;
         }
         let tree = RTree::bulk_load(copper);
         // One finding per layer counts copper *features*, not pairs: a single
         // trace beside ten openings is one problem to fix.
-        let mut neighbours: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
+        let mut neighbours: std::collections::BTreeSet<(String, usize)> =
+            std::collections::BTreeSet::new();
         let mut closest: Option<(i64, [i64; 2])> = None;
         for object in &layer.objects {
             let opening = object_ring(layer, object);
@@ -302,25 +306,35 @@ pub(crate) fn check_mask_trace_clearance(
             let Some(bounds) = bounds_of(&opening) else {
                 continue;
             };
-            let query = rstar::AABB::from_corners(
-                [
-                    bounds.min().x.get() as f64 / 1e6 - limit,
-                    bounds.min().y.get() as f64 / 1e6 - limit,
-                ],
-                [
-                    bounds.max().x.get() as f64 / 1e6 + limit,
-                    bounds.max().y.get() as f64 / 1e6 + limit,
-                ],
-            );
+            let exposed = best_match(&tree, layer, object);
+            let query = crate::shape::envelope_of(bounds, margin);
             for neighbour in tree.locate_in_envelope_intersecting(query) {
-                let Some(gap) = ring_gap_to_box(&opening, neighbour.bounds) else {
+                let Some(neighbour_bounds) = bounds_of_item(neighbour) else {
                     continue;
                 };
-                // Zero is the exposed pad itself; beyond the limit is fine.
+                if box_distance(bounds, neighbour_bounds) >= limit_nm {
+                    continue;
+                }
+                if exposed.is_some_and(|item| {
+                    std::ptr::eq(item.layer, neighbour.layer)
+                        && std::ptr::eq(item.object, neighbour.object)
+                }) {
+                    continue;
+                }
+                let opening_ring = object_ring(layer, object);
+                let Some(gap) = crate::shape::rings_distance_to_item(
+                    &opening_ring,
+                    object,
+                    neighbour,
+                    limit_nm,
+                ) else {
+                    continue;
+                };
+                // Touching is the exposed pad or a deliberate connection.
                 if gap <= 0 || gap >= limit_nm {
                     continue;
                 }
-                neighbours.insert(neighbour.object);
+                neighbours.insert((neighbour.layer.name.clone(), neighbour.index));
                 let position = [
                     (bounds.min().x.get() + bounds.max().x.get()) / 2,
                     (bounds.min().y.get() + bounds.max().y.get()) / 2,
@@ -343,19 +357,4 @@ pub(crate) fn check_mask_trace_clearance(
             });
         }
     }
-}
-
-/// Distance from a ring to the nearest edge of a box, never negative.
-fn ring_gap_to_box(ring: &[etcharion_model::Point], bounds: etcharion_model::BBox) -> Option<i64> {
-    let mut best = i64::MAX;
-    for (a, b) in ring_segments(ring) {
-        let dx = (a.x.get().min(b.x.get()) - bounds.max().x.get())
-            .max(bounds.min().x.get() - a.x.get().max(b.x.get()))
-            .max(0);
-        let dy = (a.y.get().min(b.y.get()) - bounds.max().y.get())
-            .max(bounds.min().y.get() - a.y.get().max(b.y.get()))
-            .max(0);
-        best = best.min(dx.max(dy));
-    }
-    (best != i64::MAX).then_some(best)
 }
