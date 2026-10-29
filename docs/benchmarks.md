@@ -6,7 +6,7 @@ that context is deleted, not quoted.
 ## Rules
 
 - Measure a release build (`cargo bench` or `--profile profiling`), never a debug
-  build.
+  build. `cargo xtask bench` runs the criterion set; `--quick` only compiles it.
 - Report the **median**, and the sample count. A single run is an anecdote.
 - A performance claim in a commit message must point at a section in this file.
 - A regression beyond the recorded budget fails CI; a regression inside the
@@ -17,8 +17,10 @@ that context is deleted, not quoted.
 | Check | Budget | Measured by | Current |
 |---|---:|---|---:|
 | Frame, 1280×720, OpenAir-Max | 16.7 ms median | `view --frames 300` | 16.8 ms (debug) |
-| Load, 30 Gerber layers, 35 144 objects | 2 s | `view` startup log | not recorded |
-| DFM, OpenAir-Max, 30 layers | 1 s | `dfm` | not recorded |
+| Load, 29 Gerber files, OpenAir-Max | 2 s | `info` (release) | 56 ms (2026-10-29) |
+| DFM, OpenAir-Max, 29 files, net-aware | 1 s | `dfm` (release) | 639 ms (2026-10-29) |
+| Parse, 20 000 flashes | 10 ms | `gerber/parse/20k-flashes` | 4.92 ms (2026-10-29) |
+| DFM, synthetic 4 000 pads | 200 ms | `dfm/run/4k-pads` | 84.3 ms (2026-10-29) |
 
 A budget is a number with a date, not a feeling. Raising one is a commit with a
 written reason; a regression inside the budget is a note in
@@ -32,12 +34,53 @@ being copied into the table.
 
 | Field | Value |
 |---|---|
-| CPU | *(fill in)* |
+| CPU | Intel Core i5-6200U, 4 threads, 2.30–2.80 GHz |
 | Integrated GPU | Intel HD Graphics 520 (SKL GT2), Mesa 26.2.4 |
 | Discrete GPU | NVIDIA GeForce 940M, driver 580.178.04 |
 | Vulkan | 1.4.363 |
 | Session | Wayland, niri (Smithay compositor) |
 | Display | 1920x1080 |
+| Kernel | 7.3.0-3-cachyos |
+
+## 0.0.81 — parser and DFM budgets
+
+Machine as above, Rust 1.99.1, `cargo bench`, criterion medians over 10 samples
+with a 3 s measurement window, 2026-10-29. Figures are release builds; the
+synthetic inputs are generated in the bench, so no customer board is committed.
+
+Command:
+
+```bash
+ETCHARION_FIXTURES=…/openair-max cargo bench \
+  -p etcharion-gerber --bench parse \
+  -p etcharion-excellon --bench parse \
+  -p etcharion-dfm --bench run -- --warm-up-time 1 --measurement-time 3 --sample-size 10
+cargo xtask bench
+```
+
+| Benchmark | Median | Throughput |
+|---|---:|---:|
+| `gerber/parse/20k-flashes` | 4.92 ms | 109.6 MiB/s |
+| `gerber/write/20k-flashes` | 7.42 ms | 72.6 MiB/s |
+| `gerber-corpus/parse/29 files` (OpenAir-Max) | 41.1 ms | 67.4 MiB/s |
+| `excellon/parse/20k-hits` | 5.02 ms | 58.3 MiB/s |
+| `excellon/write/20k-hits` | 14.96 ms | 19.6 MiB/s |
+| `dfm/run/4k-pads` | 84.3 ms | — |
+
+The whole application on OpenAir-Max, median of three runs: `info` (load and
+summarise) **56 ms**, `dfm --json` (load, nets and every rule) **639 ms**. Both
+are inside the budgets above, measured with `target/release/etcharion-app`.
+
+Allocation, `dhat` in testing mode, 2 000 objects:
+
+| Parser | Blocks | Bytes |
+|---|---:|---:|
+| Gerber, 2 000 flashes | 43 | 361 833 |
+| Excellon, 2 000 hits | 33 | 360 833 |
+
+The tests pin 200 blocks and 1 MB, roughly twice the measured cost, so a clone
+per object or a boxed node fails the build instead of hiding inside a loose
+budget.
 
 ## 0.0.1 — GPU selection spike
 

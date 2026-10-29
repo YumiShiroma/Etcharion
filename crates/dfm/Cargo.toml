@@ -17,3 +17,10 @@ rstar = "0.13.0"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+criterion = "0.8.2"
+
+[[bench]]
+name = "run"
+harness = false

@@ -236,6 +236,7 @@ pub fn bounds(compounds: &[Compound]) -> Option<BBox> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     fn ring(points: &[(i64, i64)]) -> Ring {
         points
@@ -246,6 +247,53 @@ mod tests {
 
     fn square(x: i64, y: i64, size: i64) -> Ring {
         ring(&[(x, y), (x + size, y), (x + size, y + size), (x, y + size)])
+    }
+
+    proptest! {
+        #![proptest_config(proptest::test_runner::Config::with_cases(32))]
+
+        #[test]
+        fn every_boolean_is_deterministic_and_respects_area(
+            ax in -1_000_000i64..1_000_000,
+            ay in -1_000_000i64..1_000_000,
+            a_size in 1i64..1_000_000,
+            bx in -1_000_000i64..1_000_000,
+            by in -1_000_000i64..1_000_000,
+            b_size in 1i64..1_000_000,
+        ) {
+            let a = square(ax, ay, a_size);
+            let b = square(bx, by, b_size);
+            let a_area = area(&a);
+            let b_area = area(&b);
+            for op in [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract] {
+                let first = boolean(
+                    std::slice::from_ref(&a),
+                    std::slice::from_ref(&b),
+                    op,
+                )
+                .expect("geometry");
+                let second = boolean(
+                    std::slice::from_ref(&a),
+                    std::slice::from_ref(&b),
+                    op,
+                )
+                .expect("geometry");
+                prop_assert_eq!(&first, &second, "same input, different result: {:?}", op);
+
+                let total: i128 = first
+                    .iter()
+                    .map(|compound| {
+                        area(&compound.outer)
+                            - compound.holes.iter().map(|hole| area(hole)).sum::<i128>()
+                    })
+                    .sum();
+                match op {
+                    BooleanOp::Union => prop_assert!(total >= a_area.max(b_area)),
+                    BooleanOp::Intersect => prop_assert!(total <= a_area.min(b_area)),
+                    BooleanOp::Subtract => prop_assert!(total <= a_area),
+                }
+            }
+        }
     }
 
     #[test]

@@ -90,6 +90,7 @@ before that explicit command.
 | 0.0.78 | **done** — shell tails: active layer, open/save dialogs, recent files, drag and drop |
 | 0.0.79 | **done for the corpus** — DFM outcomes: limits, classification, rule names, exact geometry |
 | 0.0.80 | **done** — conformance: cited requirements, boundary rule cases (all fabricator limits covered), Ucamco corpus, KiCad DRC, matrix and CI; oracle demoted to legacy |
+| 0.0.81 | **done except snapshots** — fuzzing found and fixed two parser panics; criterion benches, dhat budgets, property tests, weekly bench CI job |
 
 ## Stages
 

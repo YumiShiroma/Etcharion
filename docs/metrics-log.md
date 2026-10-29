@@ -1304,6 +1304,46 @@ After the fixes, 40 000 runs per target complete without a new finding. The
 committed seeds are four small files from `conformance/cases/`; new corpus
 entries go under `target/`, so a run leaves the tree clean.
 
+### Property tests
+
+Three generated checks, 112 cases in total at the default settings:
+
+| Crate | Property |
+|---|---|
+| `gerber` | 48 random layers: write → parse keeps the object kinds, and a second write is byte-identical |
+| `excellon` | 32 random drill files: hits, slots and used tools survive write → parse |
+| `geom` | 32 random pairs of squares: each boolean is deterministic and its area obeys union/intersect/subtract bounds |
+
+The Excellon property found one wrong expectation immediately (a tool declared
+in the layer but never used is not counted by the parser, which reports used
+tools); the test now derives the expected count from the objects.
+
+### Performance and allocation
+
+Criterion medians, release build, 3 s measurement, 10 samples:
+
+| Benchmark | Median |
+|---|---:|
+| `gerber/parse/20k-flashes` | 4.92 ms |
+| `gerber/write/20k-flashes` | 7.42 ms |
+| `gerber-corpus/parse/29 files` | 41.1 ms |
+| `excellon/parse/20k-hits` | 5.02 ms |
+| `excellon/write/20k-hits` | 14.96 ms |
+| `dfm/run/4k-pads` | 84.3 ms |
+
+The whole application on OpenAir-Max: `info` 56 ms, `dfm` 639 ms (median of
+three release runs). Both are inside the budgets in `docs/benchmarks.md`.
+
+`dhat` in testing mode, 2 000 objects: Gerber parse allocates 43 blocks /
+361 833 bytes, Excellon 33 blocks / 360 833 bytes. The tests pin 200 blocks and
+1 MB — about twice the measurement, so a clone per object fails the build.
+
+### Not done
+
+Screenshot regression is still manual. `egui_kittest`'s `snapshot` feature would
+put a Vulkan device in the test binary; the decision and the `lavapipe` CI job
+are a separate step.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1384,3 +1424,4 @@ entries go under `target/`, so a run leaves the tree clean.
 | 0.0.79 | 276 | 16 | 39 | 500 |
 | (geometry) | 282 | 16 | 39 | 500 |
 | 0.0.80 | 298 | 16 | 39 | 500 |
+| 0.0.81 | 306 | 16 | 39 | 500 |

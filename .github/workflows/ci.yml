@@ -125,9 +125,19 @@ jobs:
       - name: Excellon must not panic
         run: cargo +nightly fuzz run excellon target/fuzz-corpus/excellon fuzz/seeds/excellon -- -runs=50000
 
-  # bench:
-  #   runs-on: [self-hosted, linux, gpu]
-  #   if: github.event_name == 'schedule'
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - run: cargo xtask bench
+  bench:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+      - uses: Swatinem/rust-cache@v2
+      - name: Measure
+        run: cargo bench --workspace --bench parse --bench run -- --warm-up-time 1 --measurement-time 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: criterion
+          path: target/criterion
+          retention-days: 30

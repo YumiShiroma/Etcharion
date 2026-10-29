@@ -384,6 +384,7 @@ mod tests {
     use super::*;
     use crate::parse;
     use etcharion_model::{LayerKind, LayerSide};
+    use proptest::prelude::*;
 
     fn layer_with(objects: impl FnOnce(&mut Layer)) -> Layer {
         let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
@@ -507,6 +508,78 @@ mod tests {
             parsed.layer.len(),
             "the second pass must be a fixed point"
         );
+    }
+
+    proptest! {
+        #![proptest_config(proptest::test_runner::Config::with_cases(48))]
+
+        #[test]
+        fn a_written_layer_round_trips_and_reaches_a_fixed_point(
+            diameter in 50_000i64..2_000_000,
+            width in 20_000i64..500_000,
+            objects in proptest::collection::vec(
+                (0u8..3, -5_000_000i64..5_000_000, -5_000_000i64..5_000_000),
+                0..20,
+            ),
+        ) {
+            let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+            layer.apertures.insert(
+                10,
+                Aperture {
+                    code: 10,
+                    shape: ApertureShape::Circle {
+                        diameter: Nm::new(diameter),
+                    },
+                },
+            );
+            for (kind, x, y) in objects {
+                let origin = Point::new(Nm::new(x), Nm::new(y));
+                match kind {
+                    0 => {
+                        layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[origin], &[]);
+                    }
+                    1 => {
+                        let end = Point::new(Nm::new(x + 1_000_000), Nm::new(y));
+                        layer.add_object(
+                            ObjectKind::Trace,
+                            10,
+                            Nm::new(width),
+                            &[origin, end],
+                            &[],
+                        );
+                    }
+                    _ => {
+                        let corner = Point::new(Nm::new(x + 1_000_000), Nm::new(y + 1_000_000));
+                        layer.add_object(
+                            ObjectKind::Region,
+                            0,
+                            Nm::ZERO,
+                            &[origin, corner, Point::new(Nm::new(x), Nm::new(y + 1_000_000))],
+                            &[],
+                        );
+                    }
+                }
+            }
+
+            let text = gerber_text(&layer, "Etcharion,property");
+            let parsed = parse("property.gbr", text.as_bytes()).expect("writer output parses");
+            prop_assert_eq!(parsed.layer.len(), layer.len());
+            let before = layer
+                .objects
+                .iter()
+                .map(|object| object.kind)
+                .collect::<Vec<_>>();
+            let after = parsed
+                .layer
+                .objects
+                .iter()
+                .map(|object| object.kind)
+                .collect::<Vec<_>>();
+            prop_assert_eq!(before, after);
+
+            let again = gerber_text(&parsed.layer, "Etcharion,property");
+            prop_assert_eq!(again, text);
+        }
     }
 
     #[test]

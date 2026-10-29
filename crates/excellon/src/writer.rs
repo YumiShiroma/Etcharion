@@ -87,6 +87,7 @@ pub fn excellon_text(layer: &Layer) -> String {
 mod tests {
     use super::*;
     use etcharion_model::{Aperture, LayerKind, LayerSide, Nm, Point};
+    use proptest::prelude::*;
 
     fn drill_layer() -> Layer {
         let mut layer = Layer::new("drill", LayerKind::Drill, LayerSide::None);
@@ -133,6 +134,57 @@ mod tests {
             &[],
         );
         layer
+    }
+
+    proptest! {
+        #![proptest_config(proptest::test_runner::Config::with_cases(32))]
+
+        #[test]
+        fn a_written_drill_file_round_trips(
+            hits in proptest::collection::vec(
+                (0u8..2, -20_000i64..20_000, -20_000i64..20_000),
+                1..30,
+            ),
+            slot in (-20_000i64..20_000, -20_000i64..20_000, -20_000i64..20_000, -20_000i64..20_000),
+        ) {
+            let mut layer = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+            for (code, diameter) in [(1u32, 800_000i64), (2, 1_600_000)] {
+                layer.apertures.insert(
+                    code,
+                    Aperture {
+                        code,
+                        shape: ApertureShape::Circle {
+                            diameter: Nm::new(diameter),
+                        },
+                    },
+                );
+            }
+            for (tool, x, y) in &hits {
+                let point = Point::new(Nm::new(x * 1_000), Nm::new(y * 1_000));
+                layer.add_object(
+                    ObjectKind::Flash,
+                    u32::from(*tool) + 1,
+                    Nm::ZERO,
+                    &[point],
+                    &[],
+                );
+            }
+            let start = Point::new(Nm::new(slot.0 * 1_000), Nm::new(slot.1 * 1_000));
+            let end = Point::new(Nm::new(slot.2 * 1_000), Nm::new(slot.3 * 1_000));
+            layer.add_object(ObjectKind::Trace, 2, Nm::new(1_600_000), &[start, end], &[]);
+
+            let mut used = std::collections::BTreeSet::new();
+            for (tool, _, _) in &hits {
+                used.insert(u32::from(*tool) + 1);
+            }
+            used.insert(2);
+
+            let text = excellon_text(&layer);
+            let parsed = crate::parse("drill.drl", text.as_bytes()).expect("writer output parses");
+            prop_assert_eq!(parsed.stats.tools, used.len());
+            prop_assert_eq!(parsed.stats.hits, hits.len());
+            prop_assert_eq!(parsed.stats.slots, 1);
+        }
     }
 
     #[test]

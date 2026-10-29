@@ -117,7 +117,11 @@ fn main() -> ExitCode {
             Some(other) => Err(format!("conformance: unknown flag `{other}`")),
         },
         "legacy" => legacy(flag.as_deref() == Some("--regen")),
-        "bench" => Err("xtask: `bench` is not wired up yet".to_owned()),
+        "bench" => match flag.as_deref() {
+            Some("--quick") => run_cargo(&["bench", "--workspace", "--no-run"]),
+            Some(other) => Err(format!("bench: unknown flag `{other}`")),
+            None => run_cargo(&["bench", "--workspace"]),
+        },
         "help" | "--help" | "-h" => {
             print_help();
             return ExitCode::SUCCESS;
