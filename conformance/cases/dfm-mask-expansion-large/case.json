@@ -1,0 +1,22 @@
+{
+  "id": "dfm-mask-expansion-large",
+  "title": "An opening 0.25 mm per side beyond the pad is above the 0.20 mm maximum",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-mask-expansion-large/input"
+  },
+  "expect": {
+    "rule": "mask.expansion",
+    "present": true,
+    "measured_nm": 250000,
+    "limit_nm": 200000,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.mask-expansion-max"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber written by hand for the boundary of one cited limit"
+  }
+}

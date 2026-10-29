@@ -1,0 +1,20 @@
+{
+  "id": "dfm-trace-width-clean",
+  "title": "An 0.12 mm trace is above the same minimum",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-trace-width-clean/input"
+  },
+  "expect": {
+    "rule": "copper.trace_width",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.trace-width.1-2.1oz"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber written by hand for the boundary of one cited limit"
+  }
+}

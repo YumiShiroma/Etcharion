@@ -20,8 +20,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-trace-width-narrow",
+        "dfm-trace-width-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.trace-width.1-2.1oz",
       "limit": {
@@ -140,8 +143,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-annular-ring-narrow",
+        "dfm-annular-ring-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.annular-ring.pth.1-2.1oz",
       "limit": {
@@ -308,8 +314,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-mask-expansion-large",
+        "dfm-mask-expansion-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.mask-expansion-max",
       "limit": {

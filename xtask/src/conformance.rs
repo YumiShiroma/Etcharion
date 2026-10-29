@@ -46,6 +46,8 @@ pub(crate) struct Case {
     pub(crate) kicad: Option<(String, bool)>,
     /// Our rule the case expects to see, or not see.
     pub(crate) etcharion: Option<(String, bool)>,
+    /// `rule` expectation: id, whether it must appear, measured and limit.
+    pub(crate) rule: Option<(String, bool, Option<i64>, Option<i64>)>,
     /// Requirements this case exercises.
     pub(crate) requires: Vec<String>,
 }
@@ -206,6 +208,7 @@ pub(crate) fn run_cases(only: Option<&str>) -> Result<(), String> {
         };
         let differences = match case.expect.as_str() {
             "parse" => compare_parse(case, &actual),
+            "rule" => compare_rule(case, &actual),
             _ => compare_facts(&root, case, &actual),
         };
         let gap = case
@@ -375,6 +378,38 @@ fn compare_parse(case: &Case, actual: &Value) -> Vec<String> {
     differences
 }
 
+/// Checks that a rule fires, or stays quiet, with the numbers the profile has.
+fn compare_rule(case: &Case, actual: &Value) -> Vec<String> {
+    let Some((rule, present, measured, limit)) = &case.rule else {
+        return vec!["rule case without a rule".to_owned()];
+    };
+    let findings = actual["findings"].as_array().cloned().unwrap_or_default();
+    let found = findings
+        .iter()
+        .find(|finding| finding["rule"].as_str() == Some(rule.as_str()));
+    match (found, present) {
+        (Some(finding), true) => {
+            let mut differences = Vec::new();
+            if let Some(wanted) = measured {
+                let got = finding["measured_nm"].as_i64().unwrap_or(-1);
+                if got != *wanted {
+                    differences.push(format!("{rule} measured {got}, expected {wanted}"));
+                }
+            }
+            if let Some(wanted) = limit {
+                let got = finding["limit_nm"].as_i64().unwrap_or(-1);
+                if got != *wanted {
+                    differences.push(format!("{rule} limit {got}, expected {wanted}"));
+                }
+            }
+            differences
+        }
+        (Some(_), false) => vec![format!("{rule} fires, expected silence")],
+        (None, true) => vec![format!("{rule} is silent, expected a finding")],
+        (None, false) => Vec::new(),
+    }
+}
+
 /// Compares a projected report with the committed expectation.
 fn compare_facts(root: &Path, case: &Case, actual: &Value) -> Vec<String> {
     let Some(file) = &case.expected_file else {
@@ -465,7 +500,7 @@ fn case_of(value: &Value, name: &str, problems: &mut Vec<String>) -> Option<Case
     if !matches!(operation.as_str(), "info" | "dfm" | "kicad-drc") {
         problems.push(format!("conformance: `{name}` has operation `{operation}`"));
     }
-    if !matches!(expect.as_str(), "facts" | "parse" | "verdict") {
+    if !matches!(expect.as_str(), "facts" | "parse" | "verdict" | "rule") {
         problems.push(format!("conformance: `{name}` has expectation `{expect}`"));
     }
     if expect == "facts" && string(&["expect", "file"]).is_none() {
@@ -499,6 +534,17 @@ fn case_of(value: &Value, name: &str, problems: &mut Vec<String>) -> Option<Case
             "conformance: `{name}` needs expect.kicad and expect.etcharion"
         ));
     }
+    let rule = value["expect"]["rule"].as_str().map(|rule| {
+        (
+            rule.to_owned(),
+            value["expect"]["present"].as_bool().unwrap_or(true),
+            value["expect"]["measured_nm"].as_i64(),
+            value["expect"]["limit_nm"].as_i64(),
+        )
+    });
+    if expect == "rule" && rule.is_none() {
+        problems.push(format!("conformance: `{name}` has no rule id"));
+    }
     let input = string(&["operation", "input"]).unwrap_or_default();
     let requires = value["requires"]
         .as_array()
@@ -522,6 +568,7 @@ fn case_of(value: &Value, name: &str, problems: &mut Vec<String>) -> Option<Case
         board,
         kicad,
         etcharion,
+        rule,
         requires,
     })
 }
@@ -744,6 +791,37 @@ mod tests {
     }
 
     #[test]
+    fn a_rule_expectation_checks_presence_and_numbers() {
+        let mut case = Case {
+            id: "c".to_owned(),
+            operation: "dfm".to_owned(),
+            input: String::new(),
+            expect: "rule".to_owned(),
+            expected_file: None,
+            objects: None,
+            unsupported: None,
+            unknown_macros: None,
+            known_gap: None,
+            board: None,
+            kicad: None,
+            etcharion: None,
+            rule: Some((
+                "copper.trace_width".to_owned(),
+                true,
+                Some(80_000),
+                Some(100_000),
+            )),
+            requires: Vec::new(),
+        };
+        let report = serde_json::json!({"findings": [
+            {"rule": "copper.trace_width", "measured_nm": 80000, "limit_nm": 100000}
+        ]});
+        assert!(compare_rule(&case, &report).is_empty());
+        case.rule = Some(("copper.trace_width".to_owned(), false, None, None));
+        assert_eq!(compare_rule(&case, &report).len(), 1);
+    }
+
+    #[test]
     fn a_parse_comparison_reports_each_mismatch() {
         let case = Case {
             id: "c".to_owned(),
@@ -758,6 +836,7 @@ mod tests {
             board: None,
             kicad: None,
             etcharion: None,
+            rule: None,
             requires: Vec::new(),
         };
         let actual = serde_json::json!({

@@ -1,0 +1,22 @@
+{
+  "id": "dfm-annular-ring-narrow",
+  "title": "A 0.5 mm pad over a 0.3 mm hole leaves a 0.10 mm ring, below 0.18 mm",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-annular-ring-narrow/input"
+  },
+  "expect": {
+    "rule": "drill.annular_ring",
+    "present": true,
+    "measured_nm": 100000,
+    "limit_nm": 180000,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.annular-ring.pth.1-2.1oz"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber written by hand for the boundary of one cited limit"
+  }
+}

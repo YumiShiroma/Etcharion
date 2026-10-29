@@ -45,6 +45,29 @@ the hash, unpacks it, and deletes the archive. Nothing is committed, and
 The fetch needs `curl`, `unzip` and `sha256sum`, all present on a normal Linux
 machine and in the CI image.
 
+## Rule cases
+
+A `rule` case pins one DFM rule at the boundary of a cited limit:
+
+```json
+{
+  "operation": { "kind": "dfm", "input": "conformance/cases/<id>/input" },
+  "expect": {
+    "kind": "rule",
+    "rule": "copper.trace_width",
+    "present": true,
+    "measured_nm": 80000,
+    "limit_nm": 100000
+  }
+}
+```
+
+The fixture is a hand-written Gerber set built for that boundary: one trace of
+0.08 mm against a 0.10 mm minimum, one of 0.12 mm as its twin. Both the presence
+and the measured number are checked, so a rule that fires for the wrong reason
+still fails. Every pair is a violation and its clean twin — a rule that cannot go
+quiet is not a rule.
+
 ## External engines
 
 A `kicad-drc` case checks this port against KiCad's DRC on the same board:

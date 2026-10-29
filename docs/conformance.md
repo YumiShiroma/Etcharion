@@ -9,9 +9,9 @@ A requirement is a cited limit, a case is an executable check.
 |---|---:|
 | Requirements | 30 |
 | Public / fabricator / own | 6 / 17 / 7 |
-| Covered by a case | 2 |
+| Covered by a case | 5 |
 | Checked against the source | 9 |
-| Cases | 12 |
+| Cases | 18 |
 | Cases with a known gap | 2 |
 
 ### Reading the table
@@ -26,19 +26,19 @@ A requirement is a cited limit, a case is an executable check.
 
 | Requirement | Class | Source | Checked | Cases | Status |
 |---|---|---|---:|---:|---|
-| `jlcpcb.trace-width.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.trace-width.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.trace-width.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.spacing.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.spacing.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.copper-to-edge` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
-| `jlcpcb.annular-ring.pth.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.annular-ring.pth.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.annular-ring.pth.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.drill-min.1-2` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.drill-min.multilayer` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.drill-max` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.via-aspect-ratio` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.mask-expansion-min` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
-| `jlcpcb.mask-expansion-max` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.mask-expansion-max` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.mask-bridge` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.silkscreen-min-width` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.silkscreen-pad-clearance` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
@@ -61,6 +61,12 @@ A requirement is a cited limit, a case is an executable check.
 
 | Case | Operation | Expectation | Requirements | Notes |
 |---|---|---|---|---|
+| `dfm-annular-ring-clean` | dfm | facts `—` | `jlcpcb.annular-ring.pth.1-2.1oz` | — |
+| `dfm-annular-ring-narrow` | dfm | facts `—` | `jlcpcb.annular-ring.pth.1-2.1oz` | — |
+| `dfm-mask-expansion-clean` | dfm | facts `—` | `jlcpcb.mask-expansion-max` | — |
+| `dfm-mask-expansion-large` | dfm | facts `—` | `jlcpcb.mask-expansion-max` | — |
+| `dfm-trace-width-clean` | dfm | facts `—` | `jlcpcb.trace-width.1-2.1oz` | — |
+| `dfm-trace-width-narrow` | dfm | facts `—` | `jlcpcb.trace-width.1-2.1oz` | — |
 | `kicad-clearance-clean` | kicad-drc | two engines agree | — | — |
 | `kicad-clearance-violation` | kicad-drc | two engines agree | — | — |
 | `legacy-simple-dfm` | dfm | facts `tests/legacy/simple/report/dfm.json` | — | — |

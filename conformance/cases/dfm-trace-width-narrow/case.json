@@ -1,0 +1,22 @@
+{
+  "id": "dfm-trace-width-narrow",
+  "title": "An 0.08 mm trace on a two-layer board is below the 0.10 mm profile minimum",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-trace-width-narrow/input"
+  },
+  "expect": {
+    "rule": "copper.trace_width",
+    "present": true,
+    "measured_nm": 80000,
+    "limit_nm": 100000,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.trace-width.1-2.1oz"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber written by hand for the boundary of one cited limit"
+  }
+}
