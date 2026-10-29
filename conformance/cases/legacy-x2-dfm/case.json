@@ -1,0 +1,17 @@
+{
+  "id": "legacy-x2-dfm",
+  "title": "dfm projection of the x2 fixture",
+  "operation": {
+    "kind": "dfm",
+    "input": "tests/parity/x2/input"
+  },
+  "expect": {
+    "kind": "facts",
+    "file": "tests/parity/x2/report/dfm.json"
+  },
+  "requires": [],
+  "provenance": {
+    "origin": "legacy python corpus",
+    "note": "regression only"
+  }
+}

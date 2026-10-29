@@ -7,6 +7,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod conformance;
 mod dupes;
 mod hooks;
 mod literals;
@@ -88,7 +89,8 @@ const MODEL_EXTERNALS: &[&str] = &["serde", "serde_json", "thiserror"];
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let task = args.next().unwrap_or_else(|| "help".to_owned());
-    let flag = args.next();
+    let rest = args.collect::<Vec<_>>();
+    let flag = rest.first().cloned();
 
     let result = match task.as_str() {
         "check-arch" => check_arch(),
@@ -102,6 +104,11 @@ fn main() -> ExitCode {
         "install-hooks" => hooks::install_hooks(),
         "i18n-check" => i18n_check(),
         "standards" => standards::check_standards(),
+        "conformance" => match flag.as_deref() {
+            Some("--check") | None => conformance::check_cases(),
+            Some("--local") => conformance::run_cases(rest.get(1).map(String::as_str)),
+            Some(other) => Err(format!("conformance: unknown flag `{other}`")),
+        },
         "parity" => parity(flag.as_deref() == Some("--regen")),
         "bench" => Err("xtask: `bench` is not wired up yet".to_owned()),
         "help" | "--help" | "-h" => {
@@ -130,6 +137,8 @@ fn check_all() -> Result<(), String> {
     style::check_style(false)?;
     println!("check: standards");
     standards::check_standards()?;
+    println!("check: conformance cases");
+    conformance::check_cases()?;
     println!("check: interface versions");
     dupes::check_dupes()?;
     println!("check: translation keys");
@@ -189,6 +198,8 @@ fn print_help() {
     println!("  install-hooks install the pre-commit and DCO message hooks");
     println!("  i18n-check    verify every locale has the same message keys");
     println!("  standards     validate standards/ and the profile citations");
+    println!("  conformance --check            validate conformance/ without a binary");
+    println!("  conformance --local [--case id] run the cases against the built app");
     println!("  parity        compare the parity corpus against the Rust writers");
     println!("  parity --regen  regenerate the corpus with the Python oracle");
     println!("  bench         run the performance budgets");

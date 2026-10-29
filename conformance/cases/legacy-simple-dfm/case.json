@@ -1,0 +1,17 @@
+{
+  "id": "legacy-simple-dfm",
+  "title": "dfm projection of the simple fixture",
+  "operation": {
+    "kind": "dfm",
+    "input": "tests/parity/simple/input"
+  },
+  "expect": {
+    "kind": "facts",
+    "file": "tests/parity/simple/report/dfm.json"
+  },
+  "requires": [],
+  "provenance": {
+    "origin": "legacy python corpus",
+    "note": "regression only"
+  }
+}

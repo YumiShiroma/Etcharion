@@ -1,6 +1,11 @@
-# Parity corpus
+# Parity corpus (legacy)
 
-The Rust port is accepted against the Python implementation, not against
+> **Status: legacy regression.** Since ADR 0007 this corpus is no longer the
+> source of truth. It keeps the byte-exact Gerber and Excellon output honest and
+> covers the two report projections it already had. The normative checks live in
+> `standards/` and `conformance/`; see `conformance/README.md`.
+
+The Rust port was accepted against the Python implementation, not against
 expectations. That implementation lives in `/home/ann/Projects/openCAM`
 and is **read only**: this project never commits, tags or branches there.
 

@@ -259,7 +259,7 @@ fn compare_dfm_report(
 /// here — `board.size` is one. Comparing a number against "not recorded" would
 /// fail on a difference no shop acts on, so the fact is dropped on both sides
 /// and the rule is compared on its rows and severity.
-fn drop_unmeasured(expected: &serde_json::Value, actual: &mut serde_json::Value) {
+pub(crate) fn drop_unmeasured(expected: &serde_json::Value, actual: &mut serde_json::Value) {
     let Some(rows) = expected["rules"].as_array() else {
         return;
     };
@@ -286,7 +286,7 @@ fn drop_unmeasured(expected: &serde_json::Value, actual: &mut serde_json::Value)
 /// `worst_mm` is the smallest measurement — the narrowest gap, the thinnest
 /// stroke — rounded to a thousandth of a millimetre, or null when the rule
 /// measures nothing. `limit_mm` is the limit that measurement broke.
-fn project_dfm(value: &serde_json::Value) -> serde_json::Value {
+pub(crate) fn project_dfm(value: &serde_json::Value) -> serde_json::Value {
     let empty = Vec::new();
     let rows = value
         .get("violations")
@@ -348,7 +348,7 @@ fn project_dfm(value: &serde_json::Value) -> serde_json::Value {
 /// own report schema — so the comparison is a projection: counts, bounds and the
 /// per-layer object counts. Field names, source paths and layer naming are not
 /// compared.
-fn project_info(value: &serde_json::Value) -> serde_json::Value {
+pub(crate) fn project_info(value: &serde_json::Value) -> serde_json::Value {
     let mut layer_objects = value["layers"]
         .as_array()
         .map(|layers| {
@@ -383,7 +383,10 @@ fn project_info(value: &serde_json::Value) -> serde_json::Value {
 }
 
 /// Compares two JSON values, allowing a thousandth of a millimetre on numbers.
-fn compare_facts(expected: &serde_json::Value, actual: &serde_json::Value) -> Vec<String> {
+pub(crate) fn compare_facts(
+    expected: &serde_json::Value,
+    actual: &serde_json::Value,
+) -> Vec<String> {
     let mut differences = Vec::new();
     compare_at("", expected, actual, &mut differences);
     differences

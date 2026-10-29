@@ -1229,6 +1229,19 @@ The decision and its constraints are in ADR 0007: the project cannot buy
 IPC-2221B and must not reproduce it, so a requirement stores an identifier, a
 limit and a link, never a clause.
 
+### Cases
+
+| Metric | Value |
+|---|---:|
+| Cases | 4 (`legacy-simple-info/dfm`, `legacy-x2-info/dfm`) |
+| Requirements linked to a case | 0 |
+| `cargo xtask conformance --local` | 4 of 4 match |
+
+The four cases are the legacy corpus re-expressed as conformance cases: they
+prove the runner works and give the format cases of the next step something to
+replace. They are marked `provenance.origin = "legacy python corpus"`, so a
+reader can see they are a regression, not a standard.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -87,7 +87,7 @@ declared by the maintainer, not by the roadmap.
 | 0.0.77 | **done** — library package, import/export, stencil and symbol authoring, search |
 | 0.0.78 | **done** — shell tails: active layer, open/save dialogs, recent files, drag and drop |
 | 0.0.79 | **done for the corpus** — DFM outcomes: limits, classification, rule names, exact geometry |
-| 0.0.80 | in progress — conformance system replacing the Python oracle (ADR 0007) |
+| 0.0.80 | in progress — conformance: requirements data and case runner done, external corpus and KiCad next |
 
 ## Stages
 

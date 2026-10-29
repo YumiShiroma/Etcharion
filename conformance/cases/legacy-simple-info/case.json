@@ -1,0 +1,17 @@
+{
+  "id": "legacy-simple-info",
+  "title": "info projection of the simple fixture",
+  "operation": {
+    "kind": "info",
+    "input": "tests/parity/simple/input"
+  },
+  "expect": {
+    "kind": "facts",
+    "file": "tests/parity/simple/report/info.json"
+  },
+  "requires": [],
+  "provenance": {
+    "origin": "legacy python corpus",
+    "note": "regression only: not a standard, kept until a format case replaces it"
+  }
+}
