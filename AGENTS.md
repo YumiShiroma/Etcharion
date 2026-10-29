@@ -15,6 +15,7 @@ cargo test --workspace
 cargo xtask check-arch     # граф зависимостей
 cargo xtask check-style    # размер функций, файлов, вложенность
 cargo xtask i18n-check     # наборы ключей в локалях
+cargo xtask check-links    # относительные ссылки в документации
 cargo xtask standards      # требования с цитатами и их связь с профилями
 cargo xtask conformance --check   # кейсы и юридическая чистота дерева
 cargo xtask conformance --local   # кейсы против собранного приложения
@@ -308,6 +309,8 @@ docs/
 - `#![warn(missing_docs)]` на `model` и `geom`; `//!` в каждом модуле объясняет
   назначение и инварианты.
 - `docs/roadmap.md` обновляется в том же коммите, что и поведение.
+- Относительные ссылки в `docs/` и корневых `.md` проверяются `cargo xtask
+  check-links`; битая ссылка — ошибка сборки, а не повод починить потом.
 - Каждый замер дописывается в `docs/metrics-log.md`: команда, профиль сборки,
   фикстура, результат. Сводные таблицы — в `docs/benchmarks.md`.
 - `CHANGELOG.md` генерируется `git-cliff` из коммитов, по этапам.
