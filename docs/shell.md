@@ -115,12 +115,13 @@ separate control — the colour dot — so hiding a layer does not move the targ
 
 ## What is still open
 
-- DFM and netlist extraction run on worker threads. The worker receives a
-  cloned board; that snapshot cost remains until snapshots are cheap.
-- The 3D view is an envelope solid; components, outline cut-outs and real
-  material colours are not drawn.
-- Layer geometry edits are not persisted in the project archive; components are.
-- The open dialog is a path field, not a directory browser: choosing a Gerber
-  folder means typing its path or dropping it on the window.
+- The 3D view is an envelope solid; copper artwork, components and real
+  material colours are not drawn (backlog #17).
 - Export (Gerber, Excellon, ODB++, IPC-2581, release) is CLI-only; the interface
   has no export dialog yet.
+- Stencil and symbol authoring have operations but no dialogs, and there is no
+  Library Manager window (backlog #12).
+
+Worker threads share an `Arc<Board>`; a rebuild snapshots it once. Edited layer
+geometry is stored in the project archive (ADR 0006), and opening a board uses
+the file dialog, not a typed path.
