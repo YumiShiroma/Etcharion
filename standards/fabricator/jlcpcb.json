@@ -47,8 +47,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-multilayer-width-narrow",
+        "dfm-multilayer-width-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.trace-width.multilayer.1oz",
       "limit": {
@@ -98,8 +101,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-multilayer-spacing-tight",
+        "dfm-multilayer-spacing-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.spacing.multilayer.1oz",
       "limit": {
@@ -173,8 +179,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-multilayer-ring-narrow",
+        "dfm-multilayer-ring-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.annular-ring.pth.multilayer.1oz",
       "limit": {
@@ -224,8 +233,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-multilayer-drill-small",
+        "dfm-multilayer-drill-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.drill-min.multilayer",
       "limit": {

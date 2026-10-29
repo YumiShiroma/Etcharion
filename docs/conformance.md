@@ -9,9 +9,9 @@ A requirement is a cited limit, a case is an executable check.
 |---|---:|
 | Requirements | 30 |
 | Public / fabricator / own | 6 / 17 / 7 |
-| Covered by a case | 12 |
+| Covered by a case | 16 |
 | Checked against the source | 9 |
-| Cases | 32 |
+| Cases | 40 |
 | Cases with a known gap | 2 |
 
 ### Reading the table
@@ -27,14 +27,14 @@ A requirement is a cited limit, a case is an executable check.
 | Requirement | Class | Source | Checked | Cases | Status |
 |---|---|---|---:|---:|---|
 | `jlcpcb.trace-width.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
-| `jlcpcb.trace-width.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.trace-width.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.spacing.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
-| `jlcpcb.spacing.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.spacing.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.copper-to-edge` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.annular-ring.pth.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
-| `jlcpcb.annular-ring.pth.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.annular-ring.pth.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.drill-min.1-2` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
-| `jlcpcb.drill-min.multilayer` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.drill-min.multilayer` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.drill-max` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.via-aspect-ratio` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.mask-expansion-min` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
@@ -77,6 +77,14 @@ A requirement is a cited limit, a case is an executable check.
 | `dfm-mask-expansion-large` | dfm | facts `—` | `jlcpcb.mask-expansion-max` | — |
 | `dfm-mask-opening-equal-pad` | dfm | facts `—` | `jlcpcb.mask-expansion-min` | — |
 | `dfm-mask-opening-under-pad` | dfm | facts `—` | `jlcpcb.mask-expansion-min` | — |
+| `dfm-multilayer-drill-clean` | dfm | facts `—` | `jlcpcb.drill-min.multilayer` | — |
+| `dfm-multilayer-drill-small` | dfm | facts `—` | `jlcpcb.drill-min.multilayer` | — |
+| `dfm-multilayer-ring-clean` | dfm | facts `—` | `jlcpcb.annular-ring.pth.multilayer.1oz` | — |
+| `dfm-multilayer-ring-narrow` | dfm | facts `—` | `jlcpcb.annular-ring.pth.multilayer.1oz` | — |
+| `dfm-multilayer-spacing-clean` | dfm | facts `—` | `jlcpcb.spacing.multilayer.1oz` | — |
+| `dfm-multilayer-spacing-tight` | dfm | facts `—` | `jlcpcb.spacing.multilayer.1oz` | — |
+| `dfm-multilayer-width-clean` | dfm | facts `—` | `jlcpcb.trace-width.multilayer.1oz` | — |
+| `dfm-multilayer-width-narrow` | dfm | facts `—` | `jlcpcb.trace-width.multilayer.1oz` | — |
 | `dfm-silkscreen-width-clean` | dfm | facts `—` | `jlcpcb.silkscreen-min-width` | — |
 | `dfm-silkscreen-width-thin` | dfm | facts `—` | `jlcpcb.silkscreen-min-width` | — |
 | `dfm-trace-width-clean` | dfm | facts `—` | `jlcpcb.trace-width.1-2.1oz` | — |

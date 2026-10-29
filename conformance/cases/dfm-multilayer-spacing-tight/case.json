@@ -1,0 +1,22 @@
+{
+  "id": "dfm-multilayer-spacing-tight",
+  "title": "On four copper layers the minimum spacing is 0.09 mm: 0.08 fails",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-multilayer-spacing-tight/input"
+  },
+  "expect": {
+    "rule": "copper.spacing",
+    "present": true,
+    "measured_nm": 80000,
+    "limit_nm": 90000,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.spacing.multilayer.1oz"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "four copper layers, so the multilayer column of the profile applies"
+  }
+}

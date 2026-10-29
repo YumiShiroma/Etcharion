@@ -1,0 +1,20 @@
+{
+  "id": "dfm-multilayer-ring-clean",
+  "title": "A 0.5 mm pad over a 0.2 mm hole leaves exactly 0.15 mm",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-multilayer-ring-clean/input"
+  },
+  "expect": {
+    "rule": "drill.annular_ring",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.annular-ring.pth.multilayer.1oz"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "four copper layers, so the multilayer column of the profile applies"
+  }
+}

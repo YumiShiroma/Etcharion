@@ -1,0 +1,20 @@
+{
+  "id": "dfm-multilayer-width-clean",
+  "title": "0.10 mm is above the multilayer minimum",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-multilayer-width-clean/input"
+  },
+  "expect": {
+    "rule": "copper.trace_width",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.trace-width.multilayer.1oz"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "four copper layers, so the multilayer column of the profile applies"
+  }
+}

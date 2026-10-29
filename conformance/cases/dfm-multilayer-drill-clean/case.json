@@ -1,0 +1,20 @@
+{
+  "id": "dfm-multilayer-drill-clean",
+  "title": "0.20 mm is above the multilayer minimum",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-multilayer-drill-clean/input"
+  },
+  "expect": {
+    "rule": "drill.diameter",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.drill-min.multilayer"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "four copper layers, so the multilayer column of the profile applies"
+  }
+}

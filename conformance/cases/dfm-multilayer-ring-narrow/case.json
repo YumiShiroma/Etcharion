@@ -1,0 +1,22 @@
+{
+  "id": "dfm-multilayer-ring-narrow",
+  "title": "On four copper layers the annular ring minimum is 0.15 mm: 0.125 fails",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-multilayer-ring-narrow/input"
+  },
+  "expect": {
+    "rule": "drill.annular_ring",
+    "present": true,
+    "measured_nm": 125000,
+    "limit_nm": 150000,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.annular-ring.pth.multilayer.1oz"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "four copper layers, so the multilayer column of the profile applies"
+  }
+}
