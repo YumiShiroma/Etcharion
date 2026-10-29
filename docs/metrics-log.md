@@ -1112,7 +1112,7 @@ to the components.
 | Keyboard | `Ctrl+O` opens, `Ctrl+S` saves |
 | `lib.rs` | 1766 → 1686 lines, palette actions moved out |
 | `windows.rs` | 1 000 → 900, the file dialog moved to `files.rs` |
-| Tests | 260 → 262 |
+| Tests | 260 → 266 |
 
 The dialog takes the path as text: there is no native picker, so the state is a
 string, a dialog kind and the archive the board came from. Opening a board goes
@@ -1121,6 +1121,16 @@ interface still does not know Gerber from ODB++.
 
 One bug on the way: the palette listed `Ctrl+S` for Save while nothing bound it.
 The binding exists now, and `Ctrl+O` sits next to it in the same table.
+
+Correction after review: a save target is only a `.etcharion` file. A Gerber
+directory, an ODB++ or IPC-2581 file, or a source archive is an input and never
+becomes the save target; `Ctrl+S` on such a board opens Save as… rather than
+writing a file next to the sources. The dialog forces the extension, so a typed
+`out.zip` is written as `out.etcharion`. A first save is proposed beside the
+source it was read from: a Gerber directory `openair-max` or an archive
+`openair-max.tgz` both propose `openair-max.etcharion`. Four tests pin the
+rules — extension case-insensitivity and the proposal included — and the count
+went 262 → 266.
 
 ## Test and build health
 
@@ -1198,4 +1208,4 @@ The binding exists now, and `Ctrl+O` sits next to it in the same table.
 | 0.0.75 | 248 | 16 | 39 | 482 |
 | 0.0.76 | 253 | 16 | 39 | 482 |
 | 0.0.77 | 260 | 16 | 39 | 482 |
-| 0.0.78 | 262 | 16 | 39 | 500 |
+| 0.0.78 | 266 | 16 | 39 | 500 |

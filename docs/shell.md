@@ -91,10 +91,16 @@ rows, resets the camera to fit and drops the history. Opening a board is not an
 undoable edit; `Ctrl+Z` after opening does nothing rather than restoring the
 previous board.
 
-`Ctrl+S` writes the project to the archive it came from; a board that came from
-Gerber files saves under a name derived from the title until File → Save as…
-names another. The save path is not a separate setting: an opened archive becomes
-the save target, and saving moves it to the new file.
+Saving has one rule: a project is always a `.etcharion` file. Only a board that
+was opened from a project file has a save target, and `Ctrl+S` overwrites it. A
+board built from a Gerber directory, an ODB++ or IPC-2581 file has no file of its
+own — `Ctrl+S` opens Save as… instead of inventing a name in the working
+directory, and the dialog proposes one beside the source — `gerbers/` suggests
+`gerbers.etcharion` next to the directory, not inside it. The dialog forces the
+extension: `out` and `out.zip` both become `out.etcharion`, because a project
+wearing a source format's extension is a trap for the next tool that reads it.
+Inputs stay read-only: no save ever writes over the Gerber files or the archive
+it was opened from.
 
 The recent list holds ten paths, newest first, without duplicates, and lives in
 `layout.json` beside the panel geometry, so it survives a restart. The board the

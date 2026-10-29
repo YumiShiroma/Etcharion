@@ -6,6 +6,55 @@
 
 use super::*;
 
+/// The only extension a project is written to.
+const PROJECT_EXTENSION: &str = "etcharion";
+
+/// True when a path names a project file rather than a source.
+///
+/// A Gerber directory, an ODB++ archive and an IPC-2581 file are inputs: they
+/// are read and never written back, so they cannot become the save target.
+fn is_project_file(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case(PROJECT_EXTENSION))
+}
+
+/// The path a project is written to, whatever was typed.
+///
+/// A project is always a `.etcharion` file. A typed `out.zip` becomes
+/// `out.etcharion` rather than a project wearing a stranger's extension.
+fn project_path(path: &std::path::Path) -> std::path::PathBuf {
+    let mut path = path.to_path_buf();
+    if !is_project_file(&path) {
+        path.set_extension(PROJECT_EXTENSION);
+    }
+    path
+}
+
+/// The file name a first save would use, taken from the board part of the
+/// window title.
+fn save_name(title: &str) -> String {
+    let name = title
+        .rsplit_once('—')
+        .map_or(title, |(_, board)| board)
+        .trim();
+    let stem = name
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>();
+    let stem = stem.trim_matches('-');
+    if stem.is_empty() {
+        return format!("board.{PROJECT_EXTENSION}");
+    }
+    format!("{stem}.{PROJECT_EXTENSION}")
+}
+
 /// The file dialog and where the project is saved.
 #[derive(Debug, Default)]
 pub(crate) struct Files {
@@ -13,39 +62,50 @@ pub(crate) struct Files {
     dialog: FileDialog,
     /// The path typed into that dialog.
     path: String,
-    /// The archive this board is saved to, once it has one.
+    /// The project file this board was opened from, once it has one.
     save_path: Option<std::path::PathBuf>,
+    /// What the board was read from: a directory, a file or an archive.
+    origin: Option<std::path::PathBuf>,
 }
 
 impl Files {
     /// Dialog state for a board that came from `origin`, if the command line
     /// named one.
     pub(crate) fn new(origin: Option<&std::path::Path>) -> Self {
+        let origin = origin.map(std::path::Path::to_path_buf);
         Self {
             save_path: origin
-                .filter(|path| is_archive(path))
+                .as_deref()
+                .filter(|path| is_project_file(path))
                 .map(std::path::Path::to_path_buf),
+            origin,
             ..Self::default()
         }
+    }
+
+    /// Where a first save would go: beside what the board was read from.
+    ///
+    /// A directory of Gerbers becomes `gerbers.etcharion` next to it, an
+    /// ODB++ archive `board.tgz` becomes `board.etcharion`. Nothing here is
+    /// the input itself: the extension always changes.
+    fn proposal(&self) -> Option<std::path::PathBuf> {
+        self.origin.as_deref().map(project_path)
     }
 }
 
 impl Shell {
     /// File name a first save would use, derived from the title.
     pub(crate) fn default_save_name(&self) -> String {
-        let stem = self
-            .title
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-            .collect::<String>();
-        format!("{stem}.etcharion")
+        save_name(&self.title)
     }
 
-    /// Where `Save` writes: the file this board came from, or a new name.
+    /// Where `Save` writes: the project this board came from, if it came from
+    /// one, and otherwise the name a first save would propose.
     pub(crate) fn current_save_path(&self) -> std::path::PathBuf {
         self.files
             .save_path
             .clone()
+            .or_else(|| self.files.proposal())
             .unwrap_or_else(|| std::path::PathBuf::from(self.default_save_name()))
     }
 
@@ -58,15 +118,21 @@ impl Shell {
         self.files.dialog = dialog;
     }
 
+    /// Saves the project.
+    ///
+    /// Only a board that came from a project file is overwritten in place; a
+    /// board built from Gerber, ODB++ or IPC-2581 has no file of its own, so
+    /// `Save` asks where to put one instead of inventing a name in the working
+    /// directory.
     pub(crate) fn save_project(&mut self) {
-        let path = self.current_save_path();
-        self.save_to(path);
+        match self.files.save_path.clone() {
+            Some(path) => self.save_to(path),
+            None => self.start_dialog(FileDialog::Save),
+        }
     }
 
-    pub(crate) fn save_to(&mut self, mut path: std::path::PathBuf) {
-        if path.extension().is_none() {
-            path.set_extension("etcharion");
-        }
+    pub(crate) fn save_to(&mut self, path: std::path::PathBuf) {
+        let path = project_path(&path);
         match etcharion_project::write_board(&path, &self.title, &self.sources, &self.board) {
             Ok(()) => {
                 self.saved = Some(format!(
@@ -123,7 +189,8 @@ impl Shell {
         self.rebuild_layers();
         self.needs_fit = true;
         crate::layout::remember(&mut self.layout.recent, &path.display().to_string());
-        self.files.save_path = is_archive(&path).then(|| path.clone());
+        self.files.origin = Some(path.clone());
+        self.files.save_path = is_project_file(&path).then(|| path.clone());
         self.saved = Some(format!("opened {}", path.display()));
     }
 
@@ -196,5 +263,86 @@ impl Shell {
             }
         }
         chosen
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_project_file_is_a_save_target() {
+        use std::path::Path;
+        assert!(
+            Files::new(Some(Path::new("board.etcharion")))
+                .save_path
+                .is_some()
+        );
+        assert!(
+            Files::new(Some(Path::new("board.ETCHARION")))
+                .save_path
+                .is_some()
+        );
+        for source in [
+            "gerbers",
+            "gerbers/board.gbl",
+            "board.zip",
+            "odb.tgz",
+            "board.xml",
+        ] {
+            assert!(
+                Files::new(Some(Path::new(source))).save_path.is_none(),
+                "{source} is an input, not a project"
+            );
+        }
+        assert!(Files::new(None).save_path.is_none());
+    }
+
+    #[test]
+    fn a_first_save_is_proposed_beside_the_source() {
+        use std::path::{Path, PathBuf};
+        let gerbers = Files::new(Some(Path::new("/boards/openair-max")));
+        assert_eq!(
+            gerbers.proposal(),
+            Some(PathBuf::from("/boards/openair-max.etcharion"))
+        );
+        let archive = Files::new(Some(Path::new("/boards/openair-max.tgz")));
+        assert_eq!(
+            archive.proposal(),
+            Some(PathBuf::from("/boards/openair-max.etcharion"))
+        );
+        assert_eq!(Files::new(None).proposal(), None);
+    }
+
+    #[test]
+    fn saving_always_writes_a_project_file() {
+        use std::path::{Path, PathBuf};
+        assert_eq!(
+            project_path(Path::new("out")),
+            PathBuf::from("out.etcharion")
+        );
+        assert_eq!(
+            project_path(Path::new("out.zip")),
+            PathBuf::from("out.etcharion")
+        );
+        assert_eq!(
+            project_path(Path::new("out.etcharion")),
+            PathBuf::from("out.etcharion")
+        );
+        assert_eq!(
+            project_path(Path::new("/tmp/a.b/out")),
+            PathBuf::from("/tmp/a.b/out.etcharion")
+        );
+    }
+
+    #[test]
+    fn a_save_name_comes_from_the_board_part_of_the_title() {
+        assert_eq!(
+            save_name("Etcharion — openair-max"),
+            "openair-max.etcharion"
+        );
+        assert_eq!(save_name("Etcharion — Board 1/2"), "Board-1-2.etcharion");
+        assert_eq!(save_name("Etcharion — "), "board.etcharion");
+        assert_eq!(save_name(""), "board.etcharion");
     }
 }

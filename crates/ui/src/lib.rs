@@ -618,11 +618,6 @@ pub struct OpenedBoard {
 /// ODB++, so the loader arrives as a function.
 pub type OpenHook = Arc<dyn Fn(&std::path::Path) -> Result<OpenedBoard, String> + Send + Sync>;
 
-/// True when a path names a project archive rather than a source directory.
-fn is_archive(path: &std::path::Path) -> bool {
-    path.extension().and_then(|value| value.to_str()) == Some("etcharion")
-}
-
 /// Which file dialog the shell is showing.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum FileDialog {
