@@ -1,0 +1,27 @@
+{
+  "id": "gerber-tf-classification",
+  "title": "A generic file name takes its layer function from the X2 attribute",
+  "operation": {
+    "kind": "info",
+    "input": "conformance/cases/gerber-tf-classification/input"
+  },
+  "expect": {
+    "kind": "parse",
+    "objects": 1,
+    "unsupported_commands": 0,
+    "unknown_macros": 0,
+    "layers": [
+      "soldermask"
+    ],
+    "sides": [
+      "top"
+    ]
+  },
+  "requires": [
+    "gerber.file-attributes"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "the file name says nothing; the TF attribute says mask, top"
+  }
+}

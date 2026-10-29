@@ -38,6 +38,10 @@ pub(crate) struct Case {
     pub(crate) unsupported: Option<u64>,
     /// Expected unknown-macro count for `parse`.
     pub(crate) unknown_macros: Option<u64>,
+    /// Expected layer kinds for `parse`, in file order.
+    pub(crate) layers: Vec<String>,
+    /// Expected layer sides for `parse`, in file order.
+    pub(crate) sides: Vec<String>,
     /// Why the case is known to be incomplete, if it is.
     pub(crate) known_gap: Option<String>,
     /// Board file for a `kicad-drc` case.
@@ -375,6 +379,27 @@ fn compare_parse(case: &Case, actual: &Value) -> Vec<String> {
     expect("object_count", case.objects);
     expect("unsupported_commands", case.unsupported);
     expect("unknown_macros", case.unknown_macros);
+    let layers = actual["layers"].as_array().cloned().unwrap_or_default();
+    if !case.layers.is_empty() {
+        let found = layers
+            .iter()
+            .filter_map(|layer| layer["kind"].as_str())
+            .collect::<Vec<_>>();
+        let wanted = case.layers.iter().map(String::as_str).collect::<Vec<_>>();
+        if found != wanted {
+            differences.push(format!("layers: expected {wanted:?}, got {found:?}"));
+        }
+    }
+    if !case.sides.is_empty() {
+        let found = layers
+            .iter()
+            .filter_map(|layer| layer["side"].as_str())
+            .collect::<Vec<_>>();
+        let wanted = case.sides.iter().map(String::as_str).collect::<Vec<_>>();
+        if found != wanted {
+            differences.push(format!("sides: expected {wanted:?}, got {found:?}"));
+        }
+    }
     differences
 }
 
@@ -475,6 +500,19 @@ fn load_cases(root: &Path) -> Result<Vec<Case>, String> {
     Ok(cases)
 }
 
+/// A JSON array of strings, empty when the field is absent.
+fn strings(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Builds one case, recording every problem with it.
 fn case_of(value: &Value, name: &str, problems: &mut Vec<String>) -> Option<Case> {
     let id = value["id"].as_str().unwrap_or_default().to_owned();
@@ -564,6 +602,8 @@ fn case_of(value: &Value, name: &str, problems: &mut Vec<String>) -> Option<Case
         objects: value["expect"]["objects"].as_u64(),
         unsupported: value["expect"]["unsupported_commands"].as_u64(),
         unknown_macros: value["expect"]["unknown_macros"].as_u64(),
+        layers: strings(&value["expect"]["layers"]),
+        sides: strings(&value["expect"]["sides"]),
         known_gap: value["known_gap"].as_str().map(str::to_owned),
         board,
         kicad,
@@ -801,6 +841,8 @@ mod tests {
             objects: None,
             unsupported: None,
             unknown_macros: None,
+            layers: Vec::new(),
+            sides: Vec::new(),
             known_gap: None,
             board: None,
             kicad: None,
@@ -832,6 +874,8 @@ mod tests {
             objects: Some(8),
             unsupported: Some(0),
             unknown_macros: Some(0),
+            layers: Vec::new(),
+            sides: Vec::new(),
             known_gap: None,
             board: None,
             kicad: None,

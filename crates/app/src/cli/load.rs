@@ -107,6 +107,21 @@ fn load_project(path: &Path) -> Result<Loaded, String> {
     })
 }
 
+/// Lets an X2 `.FileFunction` attribute decide what a layer is.
+///
+/// The attribute is authoritative: a file named `board.gbr` with
+/// `%TF.FileFunction,Soldermask,Top*%` is a mask layer, and the name-based
+/// classification cannot know that.
+fn apply_file_function(layer: &mut etcharion_model::Layer) {
+    let Some(value) = layer.attributes.get(".FileFunction").cloned() else {
+        return;
+    };
+    if let Some((kind, side)) = etcharion_gerber::classify_file_function(&value) {
+        layer.kind = kind;
+        layer.side = side;
+    }
+}
+
 /// Collects the Gerber and Excellon files of a source path.
 fn inputs(path: &Path) -> Result<Vec<PathBuf>, String> {
     if !path.is_dir() {
@@ -194,7 +209,8 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
         }
 
         match parse(name, &bytes) {
-            Ok(parsed) => {
+            Ok(mut parsed) => {
+                apply_file_function(&mut parsed.layer);
                 unknown_macros += parsed.stats.unknown_macros;
                 unsupported += parsed.stats.unsupported_commands;
                 eprintln!(

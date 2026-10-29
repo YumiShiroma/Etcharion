@@ -9,9 +9,9 @@ A requirement is a cited limit, a case is an executable check.
 |---|---:|
 | Requirements | 30 |
 | Public / fabricator / own | 6 / 17 / 7 |
-| Covered by a case | 19 |
+| Covered by a case | 20 |
 | Checked against the source | 9 |
-| Cases | 46 |
+| Cases | 47 |
 | Cases with a known gap | 2 |
 
 ### Reading the table
@@ -50,7 +50,7 @@ A requirement is a cited limit, a case is an executable check.
 | `etcharion.rezonit.spacing` | ⚠ own | this project 0.0.79 | no | 0 | open |
 | `etcharion.rezonit.annular-ring` | ⚠ own | this project 0.0.79 | no | 0 | open |
 | `etcharion.rezonit.hole-spacing` | ⚠ own | this project 0.0.79 | no | 0 | open |
-| `gerber.file-attributes` | public | Gerber Layer Format Specification 2026.05 §5.6 | yes | 0 | open |
+| `gerber.file-attributes` | public | Gerber Layer Format Specification 2026.05 §5.6 | yes | 1 | covered |
 | `gerber.object-attributes` | public | Gerber Layer Format Specification 2026.05 §5.7 | yes | 0 | open |
 | `gerber.aperture-macro` | public | Gerber Layer Format Specification 2026.05 §4.10 | yes | 2 | covered |
 | `gerber.region-polarity` | public | Gerber Layer Format Specification 2026.05 §4.10.3 | yes | 2 | covered |
@@ -95,6 +95,7 @@ A requirement is a cited limit, a case is an executable check.
 | `dfm-trace-width-narrow` | dfm | facts `—` | `jlcpcb.trace-width.1-2.1oz` | — |
 | `dfm-via-aspect-clean` | dfm | facts `—` | `jlcpcb.via-aspect-ratio` | — |
 | `dfm-via-aspect-deep` | dfm | facts `—` | `jlcpcb.via-aspect-ratio` | — |
+| `gerber-tf-classification` | info | parse | `gerber.file-attributes` | — |
 | `kicad-clearance-clean` | kicad-drc | two engines agree | — | — |
 | `kicad-clearance-violation` | kicad-drc | two engines agree | — | — |
 | `legacy-simple-dfm` | dfm | facts `tests/legacy/simple/report/dfm.json` | — | — |

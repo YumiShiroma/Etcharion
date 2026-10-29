@@ -21,8 +21,10 @@
         "clause": "5.6",
         "kind": "public"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "gerber-tf-classification"
+      ],
       "source_checked": false,
       "id": "gerber.file-attributes",
       "limit": {
