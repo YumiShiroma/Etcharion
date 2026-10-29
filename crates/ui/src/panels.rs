@@ -699,47 +699,14 @@ impl Shell {
             return;
         }
 
-        if let Some(hit) = self.selection
-            && let Some(layer) = self.board.layers.get(hit.layer)
-            && let Some(object) = layer.objects.get(hit.object)
-        {
-            self.inspector_hero(
-                ui,
-                &layer.name,
-                &format!("{:?} · D{}", object.kind, object.aperture),
-                &[(format!("{:?}", layer.kind), self.theme.text_secondary())],
-            );
-            egui::Grid::new("inspector-grid")
-                .num_columns(2)
-                .spacing([8.0, 2.0])
-                .show(ui, |ui| {
-                    ui.label(self.localizer.tr("panel-layer"));
-                    ui.label(&layer.name);
-                    ui.label(self.localizer.tr("panel-dcode"));
-                    ui.label(format!("{}", object.aperture));
-                    ui.label(self.localizer.tr("panel-kind"));
-                    ui.label(format!("{:?}", object.kind));
-                    if let Some(bounds) = layer.object_bounds_geometry(object) {
-                        ui.label(self.localizer.tr("panel-size"));
-                        ui.label(format!(
-                            "{:.3} × {:.3} mm",
-                            bounds.width().get() as f64 / 1e6,
-                            bounds.height().get() as f64 / 1e6
-                        ));
-                        ui.end_row();
-                        let centre = bounds.centre();
-                        ui.label(self.localizer.tr("panel-position"));
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "{:.3} · {:.3} mm",
-                                centre.x.get() as f64 / 1e6,
-                                centre.y.get() as f64 / 1e6
-                            ))
-                            .monospace(),
-                        );
-                    }
-                });
-            self.object_properties(ui);
+        let selected = self.selection.is_some_and(|hit| {
+            self.board
+                .layers
+                .get(hit.layer)
+                .is_some_and(|layer| layer.objects.get(hit.object).is_some())
+        });
+        if selected {
+            self.selected_object_panel(ui);
         } else {
             let (title, hint) = match self.mode {
                 Mode::Analysis => (
