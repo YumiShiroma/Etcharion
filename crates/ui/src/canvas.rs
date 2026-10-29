@@ -162,6 +162,21 @@ impl Shell {
         }
     }
 
+    /// Grid step in millimetres: the smallest 1-2-5 value that draws at least
+    /// about 24 points.
+    fn grid_step(scale: f32) -> f32 {
+        if scale <= 0.0 {
+            return 1.0;
+        }
+        let raw = 24.0 / scale;
+        let base = 10f32.powf(raw.log10().floor());
+        [1.0, 2.0, 5.0]
+            .into_iter()
+            .map(|multiple| base * multiple)
+            .find(|step| step * scale >= 24.0)
+            .unwrap_or(base * 10.0)
+    }
+
     /// Paints the scene grid under the board, in world millimetres.
     ///
     /// The spacing follows the zoom in a 1–2–5 ladder so lines stay 40–100
@@ -172,10 +187,11 @@ impl Shell {
         if scale <= 0.0 {
             return;
         }
-        // The grid is world geometry, not a screen-space aid: one fixed 1 mm
-        // step. Zooming reveals more or fewer lines instead of changing the
-        // pitch, which is what makes a grid trustworthy.
-        let spacing = 1.0_f32;
+        // A fixed 1 mm step turns into sub-pixel moiré when zoomed out: the
+        // lines crawl during a pan and read as the grid sliding against the
+        // board. The step follows a 1-2-5 ladder so a cell stays readable; the
+        // lines are still anchored at the grid origin, not at the screen.
+        let spacing = Self::grid_step(scale);
 
         let half_w = rect.width() * 0.5 / scale;
         let half_h = rect.height() * 0.5 / scale;
@@ -206,7 +222,7 @@ impl Shell {
         let strong = egui::Color32::from_rgba_unmultiplied(126, 186, 188, 64);
         for index in first_x..=last_x {
             let x = origin_x + index as f32 * spacing;
-            let colour = if index % 10 == 0 { strong } else { weak };
+            let colour = if index % 5 == 0 { strong } else { weak };
             painter.line_segment(
                 [to_screen(x, min_y), to_screen(x, max_y)],
                 egui::Stroke::new(0.5, colour),
@@ -214,7 +230,7 @@ impl Shell {
         }
         for index in first_y..=last_y {
             let y = origin_y + index as f32 * spacing;
-            let colour = if index % 10 == 0 { strong } else { weak };
+            let colour = if index % 5 == 0 { strong } else { weak };
             painter.line_segment(
                 [to_screen(min_x, y), to_screen(max_x, y)],
                 egui::Stroke::new(0.5, colour),
@@ -571,12 +587,10 @@ impl Shell {
                     rect.height() * pixels_per_point,
                 ];
                 self.viewport = viewport;
-
                 if self.view3d {
                     self.paint_3d(ui, rect, &response);
                     return;
                 }
-
                 // A pinch on a touchpad reports a drag and a scroll beside it;
                 // panning with both makes the board fly away from the cursor.
                 // `input::resolve` owns that rule, and the mouse/touchpad split.
