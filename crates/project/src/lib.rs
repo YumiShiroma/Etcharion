@@ -134,6 +134,8 @@ fn write_project(
             board_members.push((member, text.into_bytes()));
         }
         manifest["board"]["layers"] = Value::Array(board_manifest);
+        manifest["library"] = serde_json::to_value(&board.library.items)
+            .map_err(|error| ProjectError::Manifest(error.to_string()))?;
     }
 
     let file = std::fs::File::create(path).map_err(|source| ProjectError::Io {
@@ -278,6 +280,14 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
         None => crate::parse_sources(&sources),
     };
     apply_components(&mut board, &manifest);
+    if let Some(entries) = manifest.get("library").and_then(Value::as_array) {
+        for entry in entries {
+            if let Ok(item) = serde_json::from_value::<etcharion_model::LibraryItem>(entry.clone())
+            {
+                board.library.insert(item);
+            }
+        }
+    }
     Ok(Project {
         title,
         board,
@@ -780,6 +790,30 @@ M02*
         assert_eq!(project.board.layers[0].name, "renamed-top");
         let point = project.board.layers[0].object_points(&project.board.layers[0].objects[0])[0];
         assert_eq!(point.x, Nm::new(20_000_000), "the move was saved");
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn a_library_survives_the_archive() {
+        let sources = sample();
+        let mut board = parse_sources(&sources);
+        board.library.insert(etcharion_model::LibraryItem::new(
+            "aperture/test/1",
+            etcharion_model::LibraryKind::Aperture,
+            "Round 0.3",
+            serde_json::json!({"shape": "circle"}),
+        ));
+
+        let dir = std::env::temp_dir().join("etcharion-project-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("library.etcharion");
+        write_board(&path, "library", &sources, &board).unwrap();
+        let project = read(&path).unwrap();
+        assert_eq!(project.board.library.len(), 1);
+        assert_eq!(
+            project.board.library.get("aperture/test/1").unwrap().name,
+            "Round 0.3"
+        );
         std::fs::remove_file(&path).ok();
     }
 }

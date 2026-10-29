@@ -27,6 +27,55 @@ pub(crate) fn is_primary(tool: Tool) -> bool {
     )
 }
 
+/// Case-insensitive match of a library item against a needle.
+///
+/// An empty needle matches everything; the name and every tag are searched.
+#[must_use]
+pub(crate) fn item_matches(item: &etcharion_model::LibraryItem, needle: &str) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    let needle = needle.to_ascii_lowercase();
+    item.name.to_ascii_lowercase().contains(&needle)
+        || item
+            .tags
+            .iter()
+            .any(|tag| tag.to_ascii_lowercase().contains(&needle))
+}
+
+/// Draws a scrollable library list and reports the clicked item.
+pub(crate) fn library_list(
+    ui: &mut egui::Ui,
+    items: &[(String, String)],
+    selected: Option<&str>,
+) -> Option<String> {
+    let mut picked = None;
+    egui::ScrollArea::vertical().show(ui, |ui| {
+        for (id, name) in items {
+            let is_selected = selected == Some(id.as_str());
+            if ui.selectable_label(is_selected, name).clicked() {
+                picked = Some(id.clone());
+            }
+        }
+    });
+    picked
+}
+
+/// Draws the library search field and returns the current needle.
+pub(crate) fn library_search(ui: &mut egui::Ui, localizer: &Localizer) -> String {
+    let id = egui::Id::new("library-search");
+    let mut query = ui
+        .data(|data| data.get_temp::<String>(id))
+        .unwrap_or_default();
+    ui.add(
+        egui::TextEdit::singleline(&mut query)
+            .hint_text(localizer.tr("panel-filter"))
+            .desired_width(ui.available_width()),
+    );
+    ui.data_mut(|data| data.insert_temp(id, query.clone()));
+    query
+}
+
 /// Draws the mode chips and reports the clicked mode.
 pub(crate) fn mode_chips(
     ui: &mut egui::Ui,
@@ -288,5 +337,20 @@ mod tests {
         ];
         assert!(kept.iter().all(|tool| is_primary(*tool)));
         assert!(dropped.iter().all(|tool| !is_primary(*tool)));
+    }
+
+    #[test]
+    fn the_library_filter_matches_names_and_tags() {
+        let mut item = etcharion_model::LibraryItem::new(
+            "a",
+            etcharion_model::LibraryKind::Aperture,
+            "Round 0.3",
+            serde_json::json!({}),
+        );
+        item.tags.push("SM".to_owned());
+        assert!(item_matches(&item, ""));
+        assert!(item_matches(&item, "round"));
+        assert!(item_matches(&item, "sm"));
+        assert!(!item_matches(&item, "bga"));
     }
 }

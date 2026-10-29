@@ -8,6 +8,8 @@ use etcharion_model::{
     Aperture, ApertureShape, Board, Deg, Layer, Library, LibraryItem, LibraryKind, Nm, ObjectKind,
     Point,
 };
+
+use crate::edit::{Commit, History};
 use serde_json::{Value, json};
 use thiserror::Error;
 
@@ -26,6 +28,78 @@ pub enum LibraryError {
     /// The layer does not exist.
     #[error("no layer {0}")]
     NoLayer(usize),
+}
+
+/// Stores a stencil recipe and returns its item id.
+#[must_use]
+pub fn add_stencil(
+    library: &mut Library,
+    name: &str,
+    thickness_nm: i64,
+    expansion_nm: i64,
+) -> String {
+    let id = format!("stencil/{}", slug(name));
+    let payload = json!({
+        "thickness_nm": thickness_nm,
+        "expansion_nm": expansion_nm,
+    });
+    library.insert(LibraryItem::new(
+        id.clone(),
+        LibraryKind::Stencil,
+        name,
+        payload,
+    ));
+    id
+}
+
+/// Stores a documentation symbol and returns its item id.
+#[must_use]
+pub fn add_symbol(library: &mut Library, name: &str, pins: &[(String, String)]) -> String {
+    let id = format!("symbol/{}", slug(name));
+    let payload = json!({
+        "pins": pins
+            .iter()
+            .map(|(number, pin_name)| json!({"number": number, "name": pin_name}))
+            .collect::<Vec<_>>(),
+    });
+    library.insert(LibraryItem::new(
+        id.clone(),
+        LibraryKind::Symbol,
+        name,
+        payload,
+    ));
+    id
+}
+
+/// Imports a package into the board library, with one undo step.
+///
+/// Items replace existing ones by id, which is the same rule as `insert`.
+pub fn import_library(board: &mut Board, history: &mut History, items: Vec<LibraryItem>) -> usize {
+    let before = board.library.clone();
+    for item in &items {
+        board.library.insert(item.clone());
+    }
+    if !items.is_empty() {
+        history.push(Commit::library(
+            "import library",
+            before,
+            board.library.clone(),
+        ));
+    }
+    items.len()
+}
+
+fn slug(name: &str) -> String {
+    name.to_ascii_lowercase()
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character
+            } else {
+                '-'
+            }
+        })
+        .collect()
 }
 
 /// Stores every aperture used by a board, returned as the new item count.
@@ -355,5 +429,44 @@ mod tests {
         board.library = library;
         let code = apply_aperture(&mut board, 0, &id).unwrap();
         assert_eq!(board.layers[0].apertures[&code].shape, shape);
+    }
+
+    #[test]
+    fn a_stencil_and_a_symbol_can_be_authored() {
+        let mut library = Library::default();
+        let stencil = add_stencil(&mut library, "Fine pitch 0.12", 120_000, 50_000);
+        let symbol = add_symbol(
+            &mut library,
+            "Op-amp",
+            &[
+                ("1".to_owned(), "OUT".to_owned()),
+                ("2".to_owned(), "IN-".to_owned()),
+            ],
+        );
+        assert_eq!(library.by_kind(LibraryKind::Stencil).len(), 1);
+        assert_eq!(library.by_kind(LibraryKind::Symbol).len(), 1);
+        let stencil_item = library.get(&stencil).unwrap();
+        assert_eq!(stencil_item.payload["thickness_nm"], 120_000);
+        assert_eq!(
+            library.get(&symbol).unwrap().payload["pins"][1]["name"],
+            "IN-"
+        );
+    }
+
+    #[test]
+    fn importing_a_library_is_one_undo_step() {
+        let mut board = board();
+        let mut history = History::new(10);
+        let items = vec![
+            LibraryItem::new("aperture/a", LibraryKind::Aperture, "A", json!({})),
+            LibraryItem::new("part/b", LibraryKind::Part, "B", json!({})),
+        ];
+        assert_eq!(import_library(&mut board, &mut history, items), 2);
+        assert_eq!(board.library.len(), 2);
+        assert_eq!(history.depth(), 1);
+        history.undo(&mut board);
+        assert_eq!(board.library.len(), 0);
+        history.redo(&mut board);
+        assert_eq!(board.library.len(), 2);
     }
 }

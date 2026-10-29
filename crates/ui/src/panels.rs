@@ -146,11 +146,14 @@ impl Shell {
         }
         ui.separator();
 
+        let needle = widgets::library_search(ui, &self.localizer);
+        ui.separator();
         let items = self
             .board
             .library
             .by_kind(etcharion_model::LibraryKind::Aperture)
-            .iter()
+            .into_iter()
+            .filter(|item| widgets::item_matches(item, &needle))
             .map(|item| (item.id.clone(), item.name.clone()))
             .collect::<Vec<_>>();
 
@@ -158,14 +161,9 @@ impl Shell {
             ui.weak(self.localizer.tr("panel-empty-library"));
             return;
         }
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            for (id, name) in items {
-                let selected = self.library_selection.as_deref() == Some(id.as_str());
-                if ui.selectable_label(selected, name).clicked() {
-                    self.library_selection = Some(id);
-                }
-            }
-        });
+        if let Some(id) = widgets::library_list(ui, &items, self.library_selection.as_deref()) {
+            self.library_selection = Some(id);
+        }
     }
 
     /// Left panel in Component mode: placed components and library footprints.
@@ -231,11 +229,14 @@ impl Shell {
         }
         ui.separator();
 
+        let needle = widgets::library_search(ui, &self.localizer);
+        ui.separator();
         let items = self
             .board
             .library
             .by_kind(etcharion_model::LibraryKind::Part)
-            .iter()
+            .into_iter()
+            .filter(|item| widgets::item_matches(item, &needle))
             .map(|item| (item.id.clone(), item.name.clone()))
             .collect::<Vec<_>>();
 
@@ -243,15 +244,10 @@ impl Shell {
             ui.weak(self.localizer.tr("panel-empty-library"));
             return;
         }
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            for (id, name) in items {
-                let selected = self.library_selection.as_deref() == Some(id.as_str());
-                if ui.selectable_label(selected, name).clicked() {
-                    self.library_selection = Some(id);
-                    self.component_selection = None;
-                }
-            }
-        });
+        if let Some(id) = widgets::library_list(ui, &items, self.library_selection.as_deref()) {
+            self.library_selection = Some(id);
+            self.component_selection = None;
+        }
     }
 
     /// Left panel in Stencil mode: expansion, thickness and the build button.

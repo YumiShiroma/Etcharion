@@ -22,8 +22,8 @@ pub use edit::{
 };
 pub use film::{FilmError, FilmSummary, compensate};
 pub use library::{
-    FootprintPad, LibraryError, add_aperture, add_footprint, apply_aperture, collect_apertures,
-    place_footprint,
+    FootprintPad, LibraryError, add_aperture, add_footprint, add_stencil, add_symbol,
+    apply_aperture, collect_apertures, import_library, place_footprint,
 };
 pub use panel::{PanelError, PanelSpec, PanelSummary, panelize};
 pub use pour::{PourError, PourSummary, pour_layer};

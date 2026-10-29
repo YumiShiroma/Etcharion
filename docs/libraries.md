@@ -24,15 +24,42 @@ tags.
 | `add_footprint` | stores a footprint made of circular pads |
 | `place_footprint` | puts a footprint's pads on a layer as flashes |
 
+| `add_stencil` | stores a stencil recipe: thickness and expansion |
+| `add_symbol` | stores a documentation symbol with numbered pins |
+| `import_library` | merges a package into the board library as one undo step |
+
 `etcharion library <board> --collect` runs the collector: the Arduino Mega yields
-18 aperture items across its layers.
+18 aperture items across its layers; OpenAir-Max yields 333.
+
+## Package file
+
+```text
+etcharion library export <board> [--collect] -o lib.json
+etcharion library import <board> lib.json -o out.etcharion
+```
+
+The file is JSON with a marker and a version:
+
+```json
+{ "format": "etcharion-library", "version": 1, "items": [ … ] }
+```
+
+Reading rejects a foreign format, a version this build does not know, and a file
+that lists the same id twice — an ambiguous vendor file is an error, not a
+silent replacement. Import merges by id (replace) and is a single undo step.
+The library is stored in the project archive, so an imported library survives a
+save.
+
+The interface has a search field in the aperture and component panels; it
+matches names and tags.
 
 ## What is not built yet
 
-The editors. Apertures can be collected and applied, footprints exist as pads,
-but there is no dialog to author a stencil recipe, a symbol or a part with pins,
-and no Library Manager window. Those are interface work on top of a model that
-already round-trips.
+The editors beyond apertures and footprints: stencil recipes and symbols can be
+authored through the operations, but there is no dialog for them yet, and a part
+is still a list of pads rather than a footprint with pins, pads and a symbol
+reference. A full Library Manager window is still the next step; the search
+field, import/export and persistence are in place.
 
 ## Testing
 

@@ -8,6 +8,29 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use thiserror::Error;
+
+/// Marker written at the top of an exported library file.
+pub const LIBRARY_FORMAT: &str = "etcharion-library";
+/// Version of the exported library file.
+pub const LIBRARY_VERSION: u32 = 1;
+
+/// Failures while reading or writing a library file.
+#[derive(Debug, Error)]
+pub enum LibraryError {
+    /// The file is not valid JSON.
+    #[error("library is not valid JSON: {0}")]
+    Json(String),
+    /// The file belongs to another application.
+    #[error("not an Etcharion library: {0}")]
+    Format(String),
+    /// The file was written by a newer build.
+    #[error("library version {0} is not supported; this build reads version 1")]
+    Version(u32),
+    /// Two items share an id.
+    #[error("duplicate library id `{0}`")]
+    DuplicateId(String),
+}
 
 /// What an item holds.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,6 +133,62 @@ impl Library {
             .collect()
     }
 
+    /// Serialises the library as a portable file.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LibraryError::Json`] when an item's payload cannot be encoded.
+    pub fn to_package(&self) -> Result<String, LibraryError> {
+        let document = serde_json::json!({
+            "format": LIBRARY_FORMAT,
+            "version": LIBRARY_VERSION,
+            "items": self.items,
+        });
+        serde_json::to_string_pretty(&document)
+            .map_err(|error| LibraryError::Json(error.to_string()))
+    }
+
+    /// Reads a library file.
+    ///
+    /// Duplicate ids inside the file are an error rather than a silent
+    /// replacement: a vendor file that lists one id twice is ambiguous.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LibraryError`] for malformed JSON, a foreign format, an
+    /// unsupported version or a duplicate id.
+    pub fn from_package(text: &str) -> Result<Self, LibraryError> {
+        let document: Value =
+            serde_json::from_str(text).map_err(|error| LibraryError::Json(error.to_string()))?;
+        match document.get("format").and_then(Value::as_str) {
+            Some(LIBRARY_FORMAT) => {}
+            other => {
+                return Err(LibraryError::Format(
+                    other.unwrap_or("no format field").to_owned(),
+                ));
+            }
+        }
+        let version = document.get("version").and_then(Value::as_u64).unwrap_or(0) as u32;
+        if version != LIBRARY_VERSION {
+            return Err(LibraryError::Version(version));
+        }
+        let items = document
+            .get("items")
+            .and_then(Value::as_array)
+            .ok_or_else(|| LibraryError::Json("the items array is missing".to_owned()))?;
+        let mut library = Self::default();
+        let mut seen = std::collections::BTreeSet::new();
+        for entry in items {
+            let item: LibraryItem = serde_json::from_value(entry.clone())
+                .map_err(|error| LibraryError::Json(error.to_string()))?;
+            if !seen.insert(item.id.clone()) {
+                return Err(LibraryError::DuplicateId(item.id));
+            }
+            library.items.push(item);
+        }
+        Ok(library)
+    }
+
     /// Number of items.
     #[must_use]
     pub fn len(&self) -> usize {
@@ -179,5 +258,51 @@ mod tests {
         assert_eq!(library.search("round").len(), 1);
         assert_eq!(library.search("smd").len(), 1);
         assert!(library.search("bga").is_empty());
+    }
+
+    #[test]
+    fn a_library_round_trips_through_the_package_format() {
+        let mut library = Library::default();
+        let mut item = LibraryItem::new(
+            "aperture/test/1",
+            LibraryKind::Aperture,
+            "Round 0.3",
+            json!({"shape": "circle", "diameter_nm": 300000}),
+        );
+        item.tags.push("smd".to_owned());
+        library.insert(item);
+
+        let text = library.to_package().unwrap();
+        let back = Library::from_package(&text).unwrap();
+        assert_eq!(back, library);
+        assert!(text.contains("\"format\": \"etcharion-library\""));
+    }
+
+    #[test]
+    fn a_foreign_or_future_library_is_rejected() {
+        assert!(matches!(
+            Library::from_package(r#"{"format":"other","version":1,"items":[]}"#),
+            Err(LibraryError::Format(_))
+        ));
+        assert!(matches!(
+            Library::from_package(r#"{"format":"etcharion-library","version":2,"items":[]}"#),
+            Err(LibraryError::Version(2))
+        ));
+    }
+
+    #[test]
+    fn a_duplicate_id_in_the_file_is_rejected() {
+        let text = r#"{
+            "format": "etcharion-library",
+            "version": 1,
+            "items": [
+                {"id":"a","kind":"aperture","name":"one","version":1,"tags":[],"payload":{}},
+                {"id":"a","kind":"aperture","name":"two","version":1,"tags":[],"payload":{}}
+            ]
+        }"#;
+        assert!(matches!(
+            Library::from_package(text),
+            Err(LibraryError::DuplicateId(id)) if id == "a"
+        ));
     }
 }

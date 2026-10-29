@@ -1088,6 +1088,20 @@ the version 6 archive, which the oracle ignores and older readers never see.
 | Tests | 248 → 253 |
 | `diff` command | moved to `cli/diff.rs`, 132 lines split into parse, run, report |
 
+## 0.0.77 — Library package
+
+| Metric | Value |
+|---|---:|
+| Package format | `etcharion-library`, version 1 |
+| OpenAir-Max export | 333 aperture items |
+| Import | merge by id, one undo step, stored in the archive |
+| Validation | foreign format, unknown version, duplicate id |
+| Tests | 253 → 260 |
+
+Found on the way: the project archive did not store the library at all, so an
+import followed by a save would have lost it. It now lives in the manifest next
+to the components.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1163,3 +1177,4 @@ the version 6 archive, which the oracle ignores and older readers never see.
 | 0.0.74 | 247 | 16 | 39 | 482 |
 | 0.0.75 | 248 | 16 | 39 | 482 |
 | 0.0.76 | 253 | 16 | 39 | 482 |
+| 0.0.77 | 260 | 16 | 39 | 482 |

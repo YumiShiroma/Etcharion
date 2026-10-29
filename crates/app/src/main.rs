@@ -121,6 +121,8 @@ fn usage() {
     println!("  film <path> [options]            compensate copper for etching and film shrinkage");
     println!("  netlist <path>                   extract connectivity from copper geometry");
     println!("  library <path> [--collect]       list or fill the project library");
+    println!("  library export <path> [--collect] -o <file.json>   write a library package");
+    println!("  library import <path> <file.json> -o <out.etcharion>  merge and save");
     println!("  build <path> --recipe <file>     run automation steps from a JSON recipe");
     println!("  netlist-compare <board> <ipc356> compare geometry nets against a test netlist");
     println!("  diff <before> <after> [--json]   compare two revisions of a board");
