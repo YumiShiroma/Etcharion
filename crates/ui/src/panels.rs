@@ -1231,13 +1231,7 @@ impl Shell {
                 )
                 .changed()
             {
-                let new_scale = 10.0_f32.powf(log);
-                if let Some(world) = self.cursor_mm {
-                    self.camera
-                        .zoom_to_scale_about(world, self.viewport, new_scale);
-                } else {
-                    self.camera.scale = new_scale;
-                }
+                self.set_zoom(10.0_f32.powf(log));
             }
             let percent = if self.fit_scale > 0.0 {
                 self.camera.scale / self.fit_scale * 100.0

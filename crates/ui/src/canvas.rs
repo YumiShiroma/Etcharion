@@ -441,6 +441,20 @@ impl Shell {
         self.refresh_overlay();
     }
 
+    /// Applies a scale from the slider, anchored where the user chose.
+    pub(crate) fn set_zoom(&mut self, new_scale: f32) {
+        let space = self.board.origins.space();
+        let world = match self.layout.zoom_anchor {
+            crate::layout::ZoomAnchor::Cursor => self.cursor_mm.unwrap_or(self.camera.centre),
+            crate::layout::ZoomAnchor::Centre => self.camera.centre,
+            crate::layout::ZoomAnchor::Origin => {
+                [space.x.get() as f32 / 1e6, space.y.get() as f32 / 1e6]
+            }
+        };
+        self.camera
+            .zoom_to_scale_about(world, self.viewport, new_scale);
+    }
+
     /// Screen position a zoom keeps fixed.
     fn zoom_anchor(
         &self,
