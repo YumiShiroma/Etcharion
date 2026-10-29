@@ -441,6 +441,32 @@ impl Shell {
         self.refresh_overlay();
     }
 
+    /// Screen position a zoom keeps fixed.
+    fn zoom_anchor(
+        &self,
+        pointer: egui::Pos2,
+        rect: egui::Rect,
+        pixels_per_point: f32,
+        viewport: [f32; 2],
+    ) -> [f32; 2] {
+        match self.layout.zoom_anchor {
+            crate::layout::ZoomAnchor::Cursor => [
+                (pointer.x - rect.min.x) * pixels_per_point,
+                (pointer.y - rect.min.y) * pixels_per_point,
+            ],
+            crate::layout::ZoomAnchor::Centre => [viewport[0] * 0.5, viewport[1] * 0.5],
+            crate::layout::ZoomAnchor::Origin => {
+                let space = self.board.origins.space();
+                [
+                    viewport[0] * 0.5
+                        + (space.x.get() as f32 / 1e6 - self.camera.centre[0]) * self.camera.scale,
+                    viewport[1] * 0.5
+                        - (space.y.get() as f32 / 1e6 - self.camera.centre[1]) * self.camera.scale,
+                ]
+            }
+        }
+    }
+
     /// Draws and applies the rubber-band selection for the Select tool.
     fn select_drag(
         &mut self,
@@ -626,10 +652,7 @@ impl Shell {
                         viewport,
                     )));
                     if (reaction.zoom - 1.0).abs() > 0.0001 {
-                        let anchor = [
-                            (pointer.x - rect.min.x) * pixels_per_point,
-                            (pointer.y - rect.min.y) * pixels_per_point,
-                        ];
+                        let anchor = self.zoom_anchor(pointer, rect, pixels_per_point, viewport);
                         self.camera.zoom_at(anchor, viewport, reaction.zoom);
                     }
                 }

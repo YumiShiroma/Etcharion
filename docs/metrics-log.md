@@ -1481,6 +1481,26 @@ is the only persistent store.
 Tests: `grid_follows_space_until_it_is_set` and `origins_survive_the_archive`.
 Default 316, 321 with snapshots.
 
+## 0.0.86 — Zoom anchor
+
+Zoom always anchored at the cursor, which is conventional but makes the origin
+travel across the screen whenever the cursor is somewhere else. The anchor is a
+setting now:
+
+| Anchor | Behaviour |
+|---|---|
+| Space origin (default) | the origin stays under the same screen point while the board scales around it |
+| Cursor | the world point under the pointer stays under it |
+| View centre | the canvas centre stays put |
+
+The setting lives in View → Zoom anchor and is stored in the layout. Origin is
+the default because the origin drifting away from the board was the reported
+problem; the other two are one click away.
+
+No new test: the three anchors are the same `zoom_at` call with a different
+point, and the camera maths is already covered by `CameraController` tests.
+Default tests 316.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1566,6 +1586,7 @@ Default 316, 321 with snapshots.
 | 0.0.83 | 312 | 16 | 39 | 502 |
 | 0.0.84 | 314 | 16 | 39 | 508 |
 | 0.0.85 | 316 | 16 | 39 | 528 |
+| 0.0.86 | 316 | 16 | 39 | 536 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

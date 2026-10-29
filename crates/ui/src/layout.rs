@@ -106,6 +106,19 @@ pub enum Density {
     Compact,
 }
 
+/// What a zoom keeps under the cursor.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ZoomAnchor {
+    /// The pointer.
+    Cursor,
+    /// The centre of the canvas.
+    Centre,
+    /// The space origin, so it stays put on screen.
+    #[default]
+    Origin,
+}
+
 /// Which pointer the user is holding.
 ///
 /// The difference is real: a mouse wheel is a zoom, a two-finger touchpad
@@ -182,6 +195,9 @@ pub struct Layout {
     /// Pointer profile: mouse or touchpad.
     #[serde(default)]
     pub input: InputProfile,
+    /// What a zoom keeps fixed.
+    #[serde(default)]
+    pub zoom_anchor: ZoomAnchor,
     /// Recently opened paths, newest first.
     #[serde(default)]
     pub recent: Vec<String>,
@@ -210,6 +226,7 @@ impl Default for Layout {
             version: LAYOUT_VERSION,
             origin_mm: [0.0, 0.0],
             input: InputProfile::Mouse,
+            zoom_anchor: ZoomAnchor::Origin,
             recent: Vec::new(),
         }
     }

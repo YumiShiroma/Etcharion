@@ -455,6 +455,20 @@ impl Shell {
                 self.layout.density = Density::Icons;
             }
             ui.separator();
+            ui.label(self.localizer.tr("zoom-anchor"));
+            for (anchor, key) in [
+                (crate::layout::ZoomAnchor::Cursor, "zoom-anchor-cursor"),
+                (crate::layout::ZoomAnchor::Centre, "zoom-anchor-centre"),
+                (crate::layout::ZoomAnchor::Origin, "zoom-anchor-origin"),
+            ] {
+                if ui
+                    .selectable_label(self.layout.zoom_anchor == anchor, self.localizer.tr(key))
+                    .clicked()
+                {
+                    self.layout.zoom_anchor = anchor;
+                }
+            }
+            ui.separator();
             ui.label(self.localizer.tr("input-profile"));
             for (profile, key) in [
                 (InputProfile::Mouse, "input-mouse"),
