@@ -4,6 +4,9 @@ on:
   push:
     branches: [master]
   pull_request:
+  schedule:
+    # Weekly benchmarks and the KiCad comparison; the commit jobs run on push.
+    - cron: "0 4 * * 1"
 
 env:
   CARGO_TERM_COLOR: always
