@@ -104,7 +104,12 @@ impl Shell {
             }
         }
         if self.snap_grid && self.snap_step_mm > 0.0 {
-            return snap_to_grid(world, self.origin_mm, self.snap_step_mm);
+            let grid = self.board.origins.grid();
+            return snap_to_grid(
+                world,
+                [grid.x.get() as f32 / 1e6, grid.y.get() as f32 / 1e6],
+                self.snap_step_mm,
+            );
         }
         world
     }
@@ -187,7 +192,8 @@ impl Shell {
             )
         };
 
-        let [origin_x, origin_y] = self.origin_mm;
+        let grid = self.board.origins.grid();
+        let [origin_x, origin_y] = [grid.x.get() as f32 / 1e6, grid.y.get() as f32 / 1e6];
         let first_x = ((min_x - origin_x) / spacing).floor() as i64;
         let last_x = ((max_x - origin_x) / spacing).ceil() as i64;
         let first_y = ((min_y - origin_y) / spacing).floor() as i64;
@@ -451,6 +457,104 @@ impl Shell {
         }
     }
 
+    /// Draws the four origin markers over the board.
+    fn paint_origins(&self, painter: &egui::Painter, rect: egui::Rect) {
+        let scale = self.camera.scale / self.ppp.max(0.01);
+        if scale <= 0.0 {
+            return;
+        }
+        let origins = &self.board.origins;
+        let markers = [
+            (
+                OriginKind::Space,
+                origins.space(),
+                self.theme.accent(),
+                "origin-space",
+            ),
+            (
+                OriginKind::Grid,
+                origins.grid(),
+                self.theme.text_secondary(),
+                "origin-grid",
+            ),
+            (
+                OriginKind::FilmBox,
+                origins.film_box(),
+                self.theme.warn(),
+                "origin-film-box",
+            ),
+            (
+                OriginKind::PanelArray,
+                origins.panel_array(),
+                self.theme.ok(),
+                "origin-panel-array",
+            ),
+        ];
+        for (kind, point, colour, key) in markers {
+            if kind != OriginKind::Space && !origins.is_set(kind) {
+                continue;
+            }
+            let position = egui::pos2(
+                rect.center().x + (point.x.get() as f32 / 1e6 - self.camera.centre[0]) * scale,
+                rect.center().y - (point.y.get() as f32 / 1e6 - self.camera.centre[1]) * scale,
+            );
+            if !rect.contains(position) {
+                continue;
+            }
+            match kind {
+                OriginKind::Space => {
+                    painter.circle_stroke(position, 6.0, egui::Stroke::new(1.2, colour));
+                    painter.line_segment(
+                        [
+                            position + egui::vec2(-10.0, 0.0),
+                            position + egui::vec2(10.0, 0.0),
+                        ],
+                        egui::Stroke::new(1.2, colour),
+                    );
+                    painter.line_segment(
+                        [
+                            position + egui::vec2(0.0, -10.0),
+                            position + egui::vec2(0.0, 10.0),
+                        ],
+                        egui::Stroke::new(1.2, colour),
+                    );
+                }
+                OriginKind::Grid => {
+                    let diamond = vec![
+                        position + egui::vec2(0.0, -6.0),
+                        position + egui::vec2(6.0, 0.0),
+                        position + egui::vec2(0.0, 6.0),
+                        position + egui::vec2(-6.0, 0.0),
+                    ];
+                    painter.add(egui::Shape::closed_line(
+                        diamond,
+                        egui::Stroke::new(1.2, colour),
+                    ));
+                }
+                OriginKind::FilmBox | OriginKind::PanelArray => {
+                    let size = if kind == OriginKind::FilmBox {
+                        6.0
+                    } else {
+                        4.0
+                    };
+                    painter.rect_stroke(
+                        egui::Rect::from_center_size(position, egui::vec2(size * 2.0, size * 2.0)),
+                        egui::CornerRadius::ZERO,
+                        egui::Stroke::new(1.2, colour),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+            }
+            painter.text(
+                position + egui::vec2(9.0, -9.0),
+                egui::Align2::LEFT_BOTTOM,
+                self.localizer.tr(key),
+                egui::FontId::proportional(9.0),
+                colour,
+            );
+        }
+    }
+
     pub(crate) fn visible_flags(&self) -> Vec<bool> {
         self.layers.iter().map(|layer| layer.visible).collect()
     }
@@ -532,6 +636,10 @@ impl Shell {
                 if self.show_labels {
                     self.draw_labels(ui, rect, pixels_per_point);
                 }
+                self.paint_origins(&ui.painter_at(rect), rect);
+                if self.origins_ui.show {
+                    self.datum_window(ui.ctx());
+                }
 
                 // Right button is the single pick; a left click does the same
                 // when no rubber band was drawn.
@@ -542,6 +650,17 @@ impl Shell {
                         (pointer.y - rect.min.y) * pixels_per_point,
                     ];
                     let world = self.snap_world(self.camera.screen_to_world(anchor, viewport));
+                    if let Some(kind) = self.origins_ui.pending.take() {
+                        self.board.origins.set(
+                            kind,
+                            Some(Point::new(
+                                Nm::new((world[0] * 1_000_000.0) as i64),
+                                Nm::new((world[1] * 1_000_000.0) as i64),
+                            )),
+                        );
+                        self.refresh_overlay();
+                        return;
+                    }
                     match self.tool_mode {
                         ToolMode::Measure => {
                             if self.measure.len() >= 2 {

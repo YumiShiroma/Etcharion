@@ -16,6 +16,7 @@ pub mod board;
 pub mod component;
 pub mod geometry;
 pub mod library;
+pub mod origins;
 pub mod stackup;
 pub mod units;
 
@@ -26,5 +27,6 @@ pub use board::{
 pub use component::{Component, ComponentPin};
 pub use geometry::{BBox, GeometryError, Point};
 pub use library::{Library, LibraryItem, LibraryKind};
+pub use origins::{OriginKind, Origins};
 pub use stackup::{Stackup, StackupIssue, StackupKind, StackupLayer, layer_elevation};
 pub use units::{Deg, Mm, NM_PER_INCH, NM_PER_MM, NM_PER_UM, Nm};

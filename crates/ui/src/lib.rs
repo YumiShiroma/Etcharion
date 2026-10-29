@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
 use etcharion_i18n::Localizer;
-use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point, StackupLayer};
+use etcharion_model::{Board, LayerKind, Nm, ObjectKind, OriginKind, Point, StackupLayer};
 mod camera;
 mod canvas;
 mod chrome;
@@ -23,6 +23,7 @@ mod files;
 mod input;
 mod layout;
 mod object_info;
+mod origins_ui;
 mod palette;
 mod panels;
 mod properties;
@@ -201,7 +202,6 @@ enum Tool {
     /// Extract connectivity.
     ExtractNets,
 }
-
 impl Tool {
     fn key(self) -> &'static str {
         match self {
@@ -226,7 +226,6 @@ impl Tool {
         }
     }
 }
-
 /// Interface palette.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Theme {
@@ -247,7 +246,6 @@ struct LayerRow {
     objects: usize,
     apertures: Vec<(u32, usize)>,
 }
-
 /// Opens the shell on a board and blocks until the window closes.
 ///
 /// # Errors
@@ -407,7 +405,8 @@ struct Shell {
     orbit_zoom: f32,
     needs_fit: bool,
     last_screen: Option<egui::Rect>,
-    origin_mm: [f32; 2],
+    /// Armed origin and datum dialog.
+    origins_ui: origins_ui::OriginsUi,
     applied_theme: Option<Theme>,
     persisted: Layout,
     job: Option<JobKind>,
@@ -442,6 +441,7 @@ impl Shell {
         options: &ViewOptions,
         open: OpenHook,
     ) -> Result<Self, String> {
+        let mut board = board;
         let render_state = cc
             .wgpu_render_state
             .as_ref()
@@ -467,13 +467,11 @@ impl Shell {
                 adapter_info.driver_info.clone()
             }
         );
-
         let bounds = gpu.bounds();
         let mut camera = Camera::fit(bounds, [1600.0, 900.0]);
         if options.zoom > 0.0 {
             camera.scale *= options.zoom;
         }
-
         let index_started = Instant::now();
         let index = PickIndex::build(&board);
         let index_ms = index_started.elapsed().as_secs_f64() * 1_000.0;
@@ -483,6 +481,7 @@ impl Shell {
 
         let objects = board.object_count();
         let layout = Layout::load_for(options.path.as_deref());
+        origins_ui::OriginsUi::adopt_layout(&mut board, &layout);
 
         render_state.renderer.write().callback_resources.insert(gpu);
         let render_state: egui_wgpu::RenderState = (*render_state).clone();
@@ -564,7 +563,7 @@ impl Shell {
             orbit_zoom: 1.0,
             needs_fit: true,
             last_screen: None,
-            origin_mm: layout.origin_mm,
+            origins_ui: origins_ui::OriginsUi::default(),
             applied_theme: None,
             persisted: layout.clone(),
             job: None,
@@ -1293,7 +1292,6 @@ impl eframe::App for Shell {
 
         self.layout.theme = self.theme.name().to_owned();
         self.layout.mode = self.mode;
-        self.layout.origin_mm = self.origin_mm;
         if self.layout != self.persisted {
             self.layout.save();
             self.persisted = self.layout.clone();

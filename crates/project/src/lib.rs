@@ -115,6 +115,7 @@ fn write_project(
         manifest["board"] = json!({
             "components": components_value(board),
             "layers": [],
+            "origins": origins_value(board),
         });
         let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
         let mut board_manifest = Vec::new();
@@ -280,6 +281,7 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
         None => crate::parse_sources(&sources),
     };
     apply_components(&mut board, &manifest);
+    apply_origins(&mut board, &manifest);
     if let Some(entries) = manifest.get("library").and_then(Value::as_array) {
         for entry in entries {
             if let Ok(item) = serde_json::from_value::<etcharion_model::LibraryItem>(entry.clone())
@@ -324,6 +326,53 @@ pub fn parse_sources(sources: &[SourceFile]) -> Board {
         }
     }
     board
+}
+
+fn origins_value(board: &Board) -> Value {
+    let pair = |point: etcharion_model::Point| json!([point.x.get(), point.y.get()]);
+    let origins = board.origins;
+    let space = origins.space();
+    let optional = |point: etcharion_model::Point, follows: etcharion_model::Point| {
+        if point == follows {
+            Value::Null
+        } else {
+            pair(point)
+        }
+    };
+    json!({
+        "space": pair(space),
+        "grid": optional(origins.grid(), space),
+        "film_box": optional(origins.film_box(), space),
+        "panel_array": optional(origins.panel_array(), space),
+    })
+}
+
+/// Reads the optional origins block; an older archive has none.
+fn apply_origins(board: &mut Board, manifest: &Value) {
+    let Some(origins) = manifest.get("board").and_then(|board| board.get("origins")) else {
+        return;
+    };
+    let read = |key: &str| -> Option<etcharion_model::Point> {
+        let pair = origins.get(key)?.as_array()?;
+        Some(etcharion_model::Point::new(
+            etcharion_model::Nm::new(pair.first()?.as_i64()?),
+            etcharion_model::Nm::new(pair.get(1)?.as_i64()?),
+        ))
+    };
+    if let Some(space) = read("space") {
+        board
+            .origins
+            .set(etcharion_model::OriginKind::Space, Some(space));
+    }
+    board
+        .origins
+        .set(etcharion_model::OriginKind::Grid, read("grid"));
+    board
+        .origins
+        .set(etcharion_model::OriginKind::FilmBox, read("film_box"));
+    board
+        .origins
+        .set(etcharion_model::OriginKind::PanelArray, read("panel_array"));
 }
 
 fn components_value(board: &Board) -> Value {
@@ -790,6 +839,35 @@ M02*
         assert_eq!(project.board.layers[0].name, "renamed-top");
         let point = project.board.layers[0].object_points(&project.board.layers[0].objects[0])[0];
         assert_eq!(point.x, Nm::new(20_000_000), "the move was saved");
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn origins_survive_the_archive() {
+        use etcharion_model::OriginKind;
+
+        let sources = sample();
+        let mut board = parse_sources(&sources);
+        board.origins.set(
+            OriginKind::Space,
+            Some(Point::new(Nm::new(5_000_000), Nm::new(-2_000_000))),
+        );
+        board.origins.set(
+            OriginKind::Grid,
+            Some(Point::new(Nm::new(1_000_000), Nm::new(2_000_000))),
+        );
+        board.origins.set(OriginKind::FilmBox, None);
+
+        let dir = std::env::temp_dir().join("etcharion-project-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("origins.etcharion");
+        write_board(&path, "origins", &sources, &board).unwrap();
+        let project = read(&path).unwrap();
+
+        assert_eq!(project.board.origins.space(), board.origins.space());
+        assert_eq!(project.board.origins.grid(), board.origins.grid());
+        assert_eq!(project.board.origins.film_box(), board.origins.film_box());
+        assert!(project.board.origins.is_set(OriginKind::Grid));
         std::fs::remove_file(&path).ok();
     }
 

@@ -1442,6 +1442,39 @@ the old touchpad pan/pinch pair. Default tests are 314.
 Not done: the multiple selection is visual and does not yet drive edits; origins
 are the next tool and are not part of this stage.
 
+## 0.0.85 — Origins
+
+The source files settled the question. The CAM350 export
+`st500-commnew_panel2x2` has no `%TF`, no origin attribute and no job sidecar;
+its coordinates are symmetric around zero (`[-273.406, -345.389]` …
+`[273.405, 345.389]`), so the space origin is the coordinate zero in the panel
+centre. The Altium export `sample-HFv3` behaves the same way: its origin is
+`(0, 0)` and the board sits at `79.85…175.85` by `36.95…113.05`, far from it.
+KiCad is no different: the board origin lives in `.kicad_pcb`, not in Gerber.
+
+The app had one `origin_mm` used as both grid and coordinate reference, and it
+was never drawn.
+
+| Piece | Result |
+|---|---|
+| Model | `Origins { space, grid, film_box, panel_array }`; grid, film box and array follow space until set |
+| Snap | grid snapping counts from `grid()`, status coordinates subtract `space()` |
+| Markers | space crosshair, grid diamond, film box and panel array squares with labels |
+| Toolbar | `Origins` menu: Space, Grid, Film box, Panel array, Datum, Reset |
+| Datum | window takes the cursor point and target X/Y, then moves space |
+| Archive | `board.origins` in `manifest.json`; older archives default to zero |
+
+A geometry edit is not rebuilt for an origin change: nothing in the GPU buffers
+depends on it. The markers are drawn over the board, so they stay visible.
+
+Formats: Gerber has no field to read. Our export will store the origins as X2
+user attributes when that path is implemented; ODB++ and IPC-2581 need a sample
+from the source system before the field names are chosen. Until then the archive
+is the only persistent store.
+
+Tests: `grid_follows_space_until_it_is_set` and `origins_survive_the_archive`.
+Default 316, 321 with snapshots.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1526,6 +1559,7 @@ are the next tool and are not part of this stage.
 | 0.0.82 | 309 | 16 | 39 | 502 |
 | 0.0.83 | 312 | 16 | 39 | 502 |
 | 0.0.84 | 314 | 16 | 39 | 508 |
+| 0.0.85 | 316 | 16 | 39 | 528 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

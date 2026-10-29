@@ -532,6 +532,50 @@ impl Shell {
         }
     }
 
+    /// Datum: give one point explicit coordinates and move the space origin.
+    pub(crate) fn datum_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.origins_ui.show;
+        egui::Window::new(self.localizer.tr("origin-datum"))
+            .open(&mut open)
+            .resizable(false)
+            .show(ctx, |ui| {
+                if ui.button(self.localizer.tr("datum-pick")).clicked() {
+                    self.origins_ui.pick = self.cursor_mm;
+                }
+                if let Some(pick) = self.origins_ui.pick {
+                    ui.monospace(format!("{:.3} · {:.3} mm", pick[0], pick[1]));
+                }
+                ui.label(self.localizer.tr("datum-hint"));
+                egui::Grid::new("datum-grid")
+                    .num_columns(2)
+                    .spacing([8.0, 3.0])
+                    .show(ui, |ui| {
+                        ui.label("X");
+                        ui.add(egui::DragValue::new(&mut self.origins_ui.x_mm).speed(0.01));
+                        ui.end_row();
+                        ui.label("Y");
+                        ui.add(egui::DragValue::new(&mut self.origins_ui.y_mm).speed(0.01));
+                        ui.end_row();
+                    });
+                if ui.button(self.localizer.tr("datum-apply")).clicked()
+                    && let Some(pick) = self.origins_ui.pick
+                {
+                    self.board.origins.set(
+                        OriginKind::Space,
+                        Some(Point::new(
+                            Nm::new(((pick[0] - self.origins_ui.x_mm) * 1_000_000.0) as i64),
+                            Nm::new(((pick[1] - self.origins_ui.y_mm) * 1_000_000.0) as i64),
+                        )),
+                    );
+                    self.refresh_overlay();
+                    self.origins_ui.show = false;
+                }
+            });
+        if open {
+            self.origins_ui.show = true;
+        }
+    }
+
     pub(crate) fn stackup_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_stackup;
         egui::Window::new(self.localizer.tr("action-stackup"))

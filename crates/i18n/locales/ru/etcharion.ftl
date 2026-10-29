@@ -7,6 +7,16 @@ status-no-board = Плата не открыта
 
 menu-file = Файл
 menu-edit = Правка
+menu-origins = Начала координат
+origin-space = Начало пространства
+origin-grid = Начало сетки
+origin-film-box = Начало рамки
+origin-panel-array = Начало массива
+origin-datum = Опорная точка…
+origin-reset = Сбросить начала
+datum-hint = Выбранная точка получит эти координаты.
+datum-pick = Взять курсор
+datum-apply = Применить
 menu-view = Вид
 menu-tools = Инструменты
 menu-help = Справка

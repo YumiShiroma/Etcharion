@@ -95,6 +95,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.82 | **done** — 3D preview: copper artwork on the visible face, stackup thickness with a visual stretch, shaded solid and a snapshot |
 | 0.0.83 | **done** — Gerber display: every layer visible by default, draw order by kind, copper-first pick, no geometry LOD |
 | 0.0.84 | **done** — pointer control: wheel pan, Shift/ctrl modifiers, right-click pick, box selection, always-on crosshair |
+| 0.0.85 | **done** — origins: space, grid, film box, panel array, datum; markers, snapping and archive persistence |
 
 ## Stages
 

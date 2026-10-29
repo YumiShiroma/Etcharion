@@ -1099,9 +1099,9 @@ impl Shell {
     pub(crate) fn status_panel(&mut self, ui: &mut egui::Ui) {
         let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
         let unit = if self.units_mil { "mil" } else { "mm" };
-        let cursor_relative = self
-            .cursor_mm
-            .map(|[x, y]| [x - self.origin_mm[0], y - self.origin_mm[1]]);
+        let space = self.board.origins.space();
+        let space = [space.x.get() as f32 / 1e6, space.y.get() as f32 / 1e6];
+        let cursor_relative = self.cursor_mm.map(|[x, y]| [x - space[0], y - space[1]]);
 
         match cursor_relative {
             Some([x, y]) => {
@@ -1269,26 +1269,23 @@ impl Shell {
                     .color(self.theme.text_tertiary()),
             );
             ui.label(
-                egui::RichText::new(format!(
-                    "{:.3}, {:.3}",
-                    self.origin_mm[0], self.origin_mm[1]
-                ))
-                .size(9.5)
-                .monospace()
-                .color(self.theme.text_secondary()),
+                egui::RichText::new(format!("{:.3}, {:.3}", space[0], space[1]))
+                    .size(9.5)
+                    .monospace()
+                    .color(self.theme.text_secondary()),
             );
             if ui
                 .small_button(self.localizer.tr("action-set-origin"))
                 .clicked()
-                && let Some(cursor) = self.cursor_mm
             {
-                self.origin_mm = cursor;
+                self.origins_ui.pending = Some(OriginKind::Space);
             }
             if ui
                 .small_button(self.localizer.tr("action-reset-origin"))
                 .clicked()
             {
-                self.origin_mm = [0.0, 0.0];
+                self.board.origins.reset();
+                self.rebuild();
             }
         });
 

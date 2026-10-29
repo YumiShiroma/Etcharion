@@ -7,6 +7,16 @@ status-no-board = No board open
 
 menu-file = File
 menu-edit = Edit
+menu-origins = Origins
+origin-space = Space origin
+origin-grid = Grid origin
+origin-film-box = Film box origin
+origin-panel-array = Panel array origin
+origin-datum = Datum origin…
+origin-reset = Reset origins
+datum-hint = The picked point receives these coordinates.
+datum-pick = Use cursor
+datum-apply = Apply
 menu-view = View
 menu-tools = Tools
 menu-help = Help

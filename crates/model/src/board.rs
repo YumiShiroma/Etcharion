@@ -823,6 +823,9 @@ pub struct Board {
     pub library: crate::library::Library,
     /// Placed components, when the source describes them.
     pub components: Vec<crate::component::Component>,
+    /// Coordinate origins. Parsers start at zero, which is the coordinate
+    /// system the exporter used.
+    pub origins: crate::origins::Origins,
 }
 
 impl Board {

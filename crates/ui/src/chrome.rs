@@ -4,6 +4,35 @@ use super::*;
 use etcharion_model::Layer;
 
 impl Shell {
+    /// The Origins menu: arm one origin, or open the datum dialog.
+    fn origins_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button(self.localizer.tr("menu-origins"), |ui| {
+            if ui.button(self.localizer.tr("origin-space")).clicked() {
+                self.origins_ui.pending = Some(OriginKind::Space);
+            }
+            if ui.button(self.localizer.tr("origin-grid")).clicked() {
+                self.origins_ui.pending = Some(OriginKind::Grid);
+            }
+            if ui.button(self.localizer.tr("origin-film-box")).clicked() {
+                self.origins_ui.pending = Some(OriginKind::FilmBox);
+            }
+            if ui.button(self.localizer.tr("origin-panel-array")).clicked() {
+                self.origins_ui.pending = Some(OriginKind::PanelArray);
+            }
+            ui.separator();
+            if ui.button(self.localizer.tr("origin-datum")).clicked() {
+                self.origins_ui.pick = self.cursor_mm;
+                self.origins_ui.x_mm = 0.0;
+                self.origins_ui.y_mm = 0.0;
+                self.origins_ui.show = true;
+            }
+            if ui.button(self.localizer.tr("origin-reset")).clicked() {
+                self.board.origins.reset();
+                self.refresh_overlay();
+            }
+        });
+    }
+
     /// Menus, project identity, process state and the mode chips.
     pub(crate) fn top_bar(&mut self, ui: &mut egui::Ui) {
         let rect = ui.max_rect();
@@ -22,6 +51,7 @@ impl Shell {
                         self.rebuild();
                     }
                 });
+                self.origins_menu(ui);
                 ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
                     if ui.button(self.localizer.tr("action-dfm")).clicked() {
                         self.run_dfm();
