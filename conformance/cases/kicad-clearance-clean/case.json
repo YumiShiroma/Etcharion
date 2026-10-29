@@ -1,0 +1,24 @@
+{
+  "id": "kicad-clearance-clean",
+  "title": "The same board with a 0.40 mm gap: neither engine reports a clearance violation",
+  "operation": {
+    "kind": "kicad-drc",
+    "board": "conformance/cases/kicad-clearance-clean/board.kicad_pcb"
+  },
+  "expect": {
+    "kind": "verdict",
+    "kicad": {
+      "type": "clearance",
+      "present": false
+    },
+    "etcharion": {
+      "rule": "copper.spacing",
+      "present": false
+    }
+  },
+  "requires": [],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "KiCad 10 DRC is the independent engine; the Gerbers are exported from the same board"
+  }
+}

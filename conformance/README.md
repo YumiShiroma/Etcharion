@@ -45,6 +45,31 @@ the hash, unpacks it, and deletes the archive. Nothing is committed, and
 The fetch needs `curl`, `unzip` and `sha256sum`, all present on a normal Linux
 machine and in the CI image.
 
+## External engines
+
+A `kicad-drc` case checks this port against KiCad's DRC on the same board:
+
+```json
+{
+  "operation": { "kind": "kicad-drc", "board": "conformance/cases/<id>/board.kicad_pcb" },
+  "expect": {
+    "kind": "verdict",
+    "kicad": { "type": "clearance", "present": true },
+    "etcharion": { "rule": "copper.spacing", "present": true }
+  }
+}
+```
+
+KiCad reads `.kicad_pcb`, this port reads Gerber, so the case is built as "one
+board, two views": KiCad runs DRC on the board and exports the fabrication set
+from it, and this port checks that set. Both engines then describe the same
+copper. Every such case has a twin with the same geometry and no violation: a
+check that cannot go quiet is not a check.
+
+The boards are authored here, not copied from a KiCad template, so no third-party
+licence enters the repository. KiCad is used as an external process and is not
+distributed. `--external` needs `kicad-cli` 8 or newer; the other modes do not.
+
 ## Known gaps
 
 A case may carry `"known_gap": "reason"`. It still runs and must still match its
@@ -62,6 +87,7 @@ cannot silently grow either.
 | `cargo xtask conformance --local` | runs every case against `target/debug/etcharion-app` |
 | `cargo xtask conformance --local --case <id>` | runs one case |
 | `cargo xtask conformance --fetch [--force]` | downloads the declared artifacts by hash |
+| `cargo xtask conformance --external [--case id]` | runs KiCad DRC and this port on the same board |
 
 `--check` runs inside `cargo xtask check`. `--local` needs a built application,
 so it stays out of the fast path and runs in CI after the build.

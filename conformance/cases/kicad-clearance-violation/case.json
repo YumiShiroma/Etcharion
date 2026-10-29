@@ -1,0 +1,24 @@
+{
+  "id": "kicad-clearance-violation",
+  "title": "A track 0.05 mm from a pad: KiCad reports a clearance violation and so does this port",
+  "operation": {
+    "kind": "kicad-drc",
+    "board": "conformance/cases/kicad-clearance-violation/board.kicad_pcb"
+  },
+  "expect": {
+    "kind": "verdict",
+    "kicad": {
+      "type": "clearance",
+      "present": true
+    },
+    "etcharion": {
+      "rule": "copper.spacing",
+      "present": true
+    }
+  },
+  "requires": [],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "KiCad 10 DRC is the independent engine; the Gerbers are exported from the same board"
+  }
+}

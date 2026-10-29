@@ -40,6 +40,12 @@ struct Case {
     unknown_macros: Option<u64>,
     /// Why the case is known to be incomplete, if it is.
     known_gap: Option<String>,
+    /// Board file for a `kicad-drc` case.
+    board: Option<String>,
+    /// KiCad violation type the case expects to see, or not see.
+    kicad: Option<(String, bool)>,
+    /// Our rule the case expects to see, or not see.
+    etcharion: Option<(String, bool)>,
     /// Requirements this case exercises.
     requires: Vec<String>,
 }
@@ -57,10 +63,11 @@ pub(crate) fn check_cases() -> Result<(), String> {
         if !ids.insert(case.id.clone()) {
             problems.push(format!("conformance: duplicate case `{}`", case.id));
         }
-        if !input_ok(&root, &case.input, &external) {
+        let source = case.board.as_deref().unwrap_or(case.input.as_str());
+        if !input_ok(&root, source, &external) {
             problems.push(format!(
-                "conformance: `{}` input {} is neither a file nor a declared artifact",
-                case.id, case.input
+                "conformance: `{}` source {source} is neither a file nor a declared artifact",
+                case.id
             ));
         }
         if case.expect == "facts"
@@ -217,6 +224,132 @@ pub(crate) fn run_cases(only: Option<&str>) -> Result<(), String> {
     }
 }
 
+/// Runs the external cases: KiCad's DRC and this port's DFM on the same board.
+///
+/// KiCad reads `.kicad_pcb`, this port reads Gerber, so the case is built as
+/// "one board, two views": KiCad runs DRC on the board and exports the
+/// fabrication set from it, and this port checks that set. Both engines then
+/// describe the same copper.
+pub(crate) fn run_external(only: Option<&str>) -> Result<(), String> {
+    let root = workspace_root();
+    let app = root.join("target/debug/etcharion-app");
+    if !app.is_file() {
+        return Err("conformance: build the app first: cargo build -p etcharion-app".to_owned());
+    }
+    if Command::new("kicad-cli").arg("version").output().is_err() {
+        return Err(
+            "conformance: kicad-cli is not installed; the external cases need KiCad 8 or newer"
+                .to_owned(),
+        );
+    }
+    let cases = load_cases(&root)?;
+    let selected = cases
+        .iter()
+        .filter(|case| case.operation == "kicad-drc")
+        .filter(|case| only.is_none_or(|id| case.id == id))
+        .collect::<Vec<_>>();
+    if selected.is_empty() {
+        return Err("conformance: no external case to run".to_owned());
+    }
+
+    let mut failures = 0;
+    for case in &selected {
+        let board = root.join(case.board.as_deref().unwrap_or_default());
+        let run = root.join("target/conformance/run").join(&case.id);
+        let _ = std::fs::remove_dir_all(&run);
+        std::fs::create_dir_all(&run).map_err(|error| error.to_string())?;
+
+        let drc = Command::new("kicad-cli")
+            .args(["pcb", "drc", "--format", "json", "-o"])
+            .arg(run.join("drc.json"))
+            .arg(&board)
+            .output()
+            .map_err(|error| format!("conformance: kicad-cli: {error}"))?;
+        if !drc.status.success() {
+            println!("{}: kicad-cli failed", case.id);
+            failures += 1;
+            continue;
+        }
+        let report: Value = std::fs::read_to_string(run.join("drc.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or(Value::Null);
+        let violations = report["violations"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|violation| violation["type"].as_str().map(str::to_owned))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+
+        let fabrication = run.join("fab");
+        std::fs::create_dir_all(&fabrication).map_err(|error| error.to_string())?;
+        for export in [vec!["gerbers"], vec!["drill"]] {
+            let status = Command::new("kicad-cli")
+                .args(["pcb", "export"])
+                .args(&export)
+                .arg("-o")
+                .arg(&fabrication)
+                .arg(&board)
+                .output()
+                .map_err(|error| format!("conformance: kicad-cli: {error}"))?;
+            if !status.status.success() {
+                println!("{}: kicad-cli export {} failed", case.id, export[0]);
+                failures += 1;
+            }
+        }
+        let dfm = Command::new(&app)
+            .arg("dfm")
+            .arg(&fabrication)
+            .arg("--json")
+            .output()
+            .map_err(|error| format!("conformance: cannot run the app: {error}"))?;
+        let report: Value = serde_json::from_slice(&dfm.stdout).unwrap_or(Value::Null);
+        let rules = report["findings"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|finding| finding["rule"].as_str().map(str::to_owned))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+
+        let mut differences = Vec::new();
+        if let Some((kind, present)) = &case.kicad {
+            let found = violations.iter().any(|violation| violation == kind);
+            if found != *present {
+                differences.push(format!(
+                    "KiCad reported `{kind}`: {found}, expected {present}"
+                ));
+            }
+        }
+        if let Some((rule, present)) = &case.etcharion {
+            let found = rules.iter().any(|found| found == rule);
+            if found != *present {
+                differences.push(format!(
+                    "this port reported `{rule}`: {found}, expected {present}"
+                ));
+            }
+        }
+        if differences.is_empty() {
+            println!("{}: both engines agree", case.id);
+        } else {
+            failures += 1;
+            for difference in &differences {
+                println!("{}: {difference}", case.id);
+            }
+        }
+    }
+
+    if failures > 0 {
+        Err(format!("conformance: {failures} external case(s) differ"))
+    } else {
+        println!("conformance: {} external case(s) agree", selected.len());
+        Ok(())
+    }
+}
+
 /// Compares the reporter's own JSON with the expectations of a `parse` case.
 fn compare_parse(case: &Case, actual: &Value) -> Vec<String> {
     let mut differences = Vec::new();
@@ -314,25 +447,52 @@ fn case_of(value: &Value, name: &str, problems: &mut Vec<String>) -> Option<Case
             .as_str()
             .map(str::to_owned)
     };
-    let (Some(operation), Some(input), Some(expect)) = (
-        string(&["operation", "kind"]),
-        string(&["operation", "input"]),
-        string(&["expect", "kind"]),
-    ) else {
+    let (Some(operation), Some(expect)) =
+        (string(&["operation", "kind"]), string(&["expect", "kind"]))
+    else {
         problems.push(format!(
-            "conformance: `{name}` needs operation.kind, operation.input and expect.kind"
+            "conformance: `{name}` needs operation.kind and expect.kind"
         ));
         return None;
     };
-    if !matches!(operation.as_str(), "info" | "dfm") {
+    if !matches!(operation.as_str(), "info" | "dfm" | "kicad-drc") {
         problems.push(format!("conformance: `{name}` has operation `{operation}`"));
     }
-    if !matches!(expect.as_str(), "facts" | "parse") {
+    if !matches!(expect.as_str(), "facts" | "parse" | "verdict") {
         problems.push(format!("conformance: `{name}` has expectation `{expect}`"));
     }
     if expect == "facts" && string(&["expect", "file"]).is_none() {
         problems.push(format!("conformance: `{name}` has no expected file"));
     }
+    let board = string(&["operation", "board"]);
+    if operation == "kicad-drc" && board.is_none() {
+        problems.push(format!("conformance: `{name}` has no board"));
+    }
+    let side = |key: &str, name: &str| {
+        let node = &value["expect"][key];
+        node.as_object().map(|_| {
+            let reported = node["present"].as_bool().unwrap_or(true);
+            (name.to_owned(), reported)
+        })
+    };
+    let kicad = side(
+        "kicad",
+        value["expect"]["kicad"]["type"]
+            .as_str()
+            .unwrap_or_default(),
+    );
+    let etcharion = side(
+        "etcharion",
+        value["expect"]["etcharion"]["rule"]
+            .as_str()
+            .unwrap_or_default(),
+    );
+    if expect == "verdict" && (kicad.is_none() || etcharion.is_none()) {
+        problems.push(format!(
+            "conformance: `{name}` needs expect.kicad and expect.etcharion"
+        ));
+    }
+    let input = string(&["operation", "input"]).unwrap_or_default();
     let requires = value["requires"]
         .as_array()
         .map(|list| {
@@ -352,6 +512,9 @@ fn case_of(value: &Value, name: &str, problems: &mut Vec<String>) -> Option<Case
         unsupported: value["expect"]["unsupported_commands"].as_u64(),
         unknown_macros: value["expect"]["unknown_macros"].as_u64(),
         known_gap: value["known_gap"].as_str().map(str::to_owned),
+        board,
+        kicad,
+        etcharion,
         requires,
     })
 }
@@ -555,6 +718,25 @@ mod tests {
     }
 
     #[test]
+    fn a_verdict_case_reads_both_sides() {
+        let value = serde_json::json!({
+            "id": "kicad-clearance-clean",
+            "operation": {"kind": "kicad-drc", "board": "conformance/cases/kicad-clearance-clean/board.kicad_pcb"},
+            "expect": {
+                "kind": "verdict",
+                "kicad": {"type": "clearance", "present": false},
+                "etcharion": {"rule": "copper.spacing", "present": false}
+            }
+        });
+        let mut problems = Vec::new();
+        let case = case_of(&value, "kicad-clearance-clean", &mut problems).expect("case");
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(case.kicad, Some(("clearance".to_owned(), false)));
+        assert_eq!(case.etcharion, Some(("copper.spacing".to_owned(), false)));
+        assert!(case.board.is_some());
+    }
+
+    #[test]
     fn a_parse_comparison_reports_each_mismatch() {
         let case = Case {
             id: "c".to_owned(),
@@ -566,6 +748,9 @@ mod tests {
             unsupported: Some(0),
             unknown_macros: Some(0),
             known_gap: None,
+            board: None,
+            kicad: None,
+            etcharion: None,
             requires: Vec::new(),
         };
         let actual = serde_json::json!({
