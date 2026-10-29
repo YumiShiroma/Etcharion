@@ -1402,16 +1402,16 @@ opening, and fab/courtyard lines painted over every pad.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `User_Drawings` 389 objects missing, dim dots the only clue | `default_visibility` hid `Mechanical` and `Other` | every layer is visible by default |
-| grid through the board | no substrate fill | outline triangulated once per board and filled under the artwork, one `Mesh` per frame |
+| grid through the board | first tried a substrate fill; the dark fill read as a black rectangle over the grid | reverted: the grid stays visible, the board is not painted over |
 | pad click selected `F_Mask` | pick ranked object kind only, so mask and copper tied and iteration order decided | layer rank first: copper, drill, outline, silk, mask, paste, documentation |
 | white fab rings on pads | layers drawn in file order, so `F_Fab` landed on `F_Cu` | draw order by kind: documentation, mask, paste, copper, silk, drill, outline |
+| traces and small flashes disappeared when zooming out | shader LOD dropped strokes narrower than 0.9 px and flashes smaller than it | LOD removed: geometry always draws; only D-code labels are zoom-gated |
 
-Both caches — substrate and 3D copper — hang off `SharedBoard` and are dropped
-by the copy-on-write that starts an undo snapshot.
+The 3D copper cache hangs off `SharedBoard` and is dropped by the copy-on-write
+that starts an undo snapshot.
 
-Tests: five (default visibility, draw order, copper over mask, outline
-triangulation, substrate cache invalidation). Default `cargo test --workspace`
-runs 314; the snapshots take it to 319.
+Tests: three (default visibility, draw order, copper over mask). Default
+`cargo test --workspace` runs 312; the snapshots take it to 317.
 
 ## Test and build health
 
@@ -1495,7 +1495,7 @@ runs 314; the snapshots take it to 319.
 | 0.0.80 | 298 | 16 | 39 | 500 |
 | 0.0.81 | 307 | 16 | 39 | 500 |
 | 0.0.82 | 309 | 16 | 39 | 502 |
-| 0.0.83 | 314 | 16 | 39 | 502 |
+| 0.0.83 | 312 | 16 | 39 | 502 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -37,18 +37,6 @@ fn vs_main(@builtin(vertex_index) index: u32, instance: Instance) -> VertexOut {
     );
     let corner = corners[index];
 
-    // Level of detail: a stroke narrower than the threshold is dropped instead
-    // of rasterised into a dotted line.
-    if (instance.half_width * 2.0 * camera.scale < camera.min_px) {
-        var culled: VertexOut;
-        culled.position = vec4(2.0, 2.0, 2.0, 1.0);
-        culled.local = vec2(0.0, 0.0);
-        culled.length = 0.0;
-        culled.half = 0.0;
-        culled.colour = vec4(0.0, 0.0, 0.0, 0.0);
-        return culled;
-    }
-
     // A hairline still needs a quad wide enough to hold the antialiased edge.
     let margin = 2.0 / camera.scale;
     let half = instance.half_width + margin;

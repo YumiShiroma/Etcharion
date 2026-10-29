@@ -539,7 +539,9 @@ impl BoardGpu {
 /// A feature below a pixel is a dotted mess and costs a rasterised triangle
 /// each, so it is cheaper and clearer to skip it. The threshold is deliberately
 /// under one pixel: a trace that is one pixel wide must still be visible.
-pub const MIN_PIXEL_SIZE: f32 = 0.9;
+/// Kept in the camera uniform for layout compatibility; geometry is no longer
+/// culled by size. Only the D-code labels are zoom-gated, in the UI.
+pub const MIN_PIXEL_SIZE: f32 = 0.0;
 
 /// The clear colour, shared by every pass so the offscreen check and the window
 /// agree on what "background" means.

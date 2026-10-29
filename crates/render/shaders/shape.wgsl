@@ -38,18 +38,6 @@ fn vs_main(@builtin(vertex_index) index: u32, instance: Instance) -> VertexOut {
     );
     let corner = corners[index];
 
-    // Level of detail: a flash smaller than the threshold is dropped.
-    let smallest = min(instance.half.x, instance.half.y) * 2.0;
-    if (smallest * camera.scale < camera.min_px) {
-        var culled: VertexOut;
-        culled.position = vec4(2.0, 2.0, 2.0, 1.0);
-        culled.local = vec2(0.0, 0.0);
-        culled.half = vec2(0.0, 0.0);
-        culled.radius = 0.0;
-        culled.colour = vec4(0.0, 0.0, 0.0, 0.0);
-        return culled;
-    }
-
     let margin = 2.0 / camera.scale;
     let extent = instance.half + vec2(margin, margin);
     let local = corner * extent;

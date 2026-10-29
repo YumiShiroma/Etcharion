@@ -70,10 +70,7 @@ pub fn envelope_mesh(board: &Board) -> Mesh {
     extrude(&bounds_ring(board), mm(thickness))
 }
 
-/// The outer outline of the board, from `Edge_Cuts` when it is a closed shape
-/// and from the board bounds otherwise. Shared with the 2D substrate fill.
-#[must_use]
-pub fn outline_ring(board: &Board) -> Option<Vec<Point>> {
+fn outline_ring(board: &Board) -> Option<Vec<Point>> {
     let mut rings = Vec::new();
     for layer in &board.layers {
         if layer.kind != LayerKind::Outline {
