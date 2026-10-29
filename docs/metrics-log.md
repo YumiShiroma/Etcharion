@@ -1363,6 +1363,36 @@ baselines on lavapipe, not to raise the tolerance.
 `UPDATE_SNAPSHOTS=1` updates failing images, `UPDATE_SNAPSHOTS=force` all of them; `.new.png`,
 `.diff.png` and `.old.png` are ignored.
 
+## 0.0.82 — 3D preview
+
+The preview was an untextured envelope: a box shaded by triangle index, so the
+"top" colour did not follow the face. It now draws the board the way a CAM
+review expects.
+
+| Change | Detail |
+|---|---|
+| Silhouette | `board_mesh` (hulled Edge_Cuts) instead of the bounding box |
+| Copper | top and bottom copper from a `Scene`, cached next to the board and dropped by `DerefMut` on the first edit |
+| Colour | `layer_colour`: top red, bottom blue, matching 2D |
+| Shading | face normal and a fixed light; top, bottom and sides get different greens |
+| Thickness | stackup total, stretched by `clamp(min(w,h)·0.05 / t, 1, 8)` and labelled |
+| Snapshots | `scene3d_dark.png` (top copper, flash and trace) and `scene3d_bottom_dark.png` (bottom region), 25–26 KB each |
+
+The cache is the reason this is usable on a real board: rebuilding the scene
+every frame would cost more than the 2D view it replaces. It is invalidated by
+the same copy-on-write that starts an undo snapshot, so a stale preview cannot
+outlive an edit.
+
+Still a CPU painter, not a wgpu pass, and still outer copper only. Inner layers
+would be hidden inside the solid; components, mask and silkscreen are not drawn.
+The OBJ/STL export remains geometry-only.
+
+### Tests
+
+Two unit tests (outer copper only, thickness stretch) and two snapshots, one per
+side. Default `cargo test --workspace` runs 309; the five snapshots take it to
+314 under `--features snapshots`.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1444,6 +1474,7 @@ baselines on lavapipe, not to raise the tolerance.
 | (geometry) | 282 | 16 | 39 | 500 |
 | 0.0.80 | 298 | 16 | 39 | 500 |
 | 0.0.81 | 307 | 16 | 39 | 500 |
+| 0.0.82 | 309 | 16 | 39 | 502 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

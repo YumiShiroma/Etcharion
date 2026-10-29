@@ -269,6 +269,7 @@ tool-measure = Measure
 help-select = Select tool
 help-pan = Pan tool
 
+panel-3d-thickness = Thickness
 panel-3d-hint = Drag to orbit · scroll to zoom
 
 panel-pin-net = Pin net

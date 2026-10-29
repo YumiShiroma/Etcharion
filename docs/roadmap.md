@@ -19,7 +19,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.6 | **done for geometry** — ODB++ and IPC-2581 read and write; nets and stackup are not modelled yet, so those sections are counted and reported rather than stored |
 | 0.0.7 | **done** — net-aware rules, two profiles, JSON and Markdown reports; parity with the reference is recorded under 0.0.79 |
 | 0.0.8 | **done for the core** — arrays, rails, fiducials, V-score; mill tabs, mouse bites, venting and panel re-editing remain |
-| 0.0.9 | **done for the model** — stackup rows, auto-build, validation and an isometric preview; a real 3D render with artwork remains |
+| 0.0.9 | **done** — stackup rows, auto-build, validation and an isometric preview; artwork arrived in 0.0.82 |
 | 0.0.10 | **done** — connectivity extraction, IPC-D-356 comparison, test points and net-aware DFM |
 | 0.0.11 | **done for the model** — library model, package, import/export, search and authoring operations; dialogs and a Manager window remain (#12) |
 | 0.0.12 | **done for the CLI** — recipes, batch mode, JSON schemas for every report; a documented Rust API surface is still open |
@@ -92,6 +92,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.79 | **done for the corpus** — DFM outcomes: limits, classification, rule names, exact geometry |
 | 0.0.80 | **done** — conformance: cited requirements, boundary rule cases (all fabricator limits covered), Ucamco corpus, KiCad DRC, matrix and CI; oracle demoted to legacy |
 | 0.0.81 | **done** — fuzzing found and fixed two parser panics; criterion benches, dhat budgets, property tests, weekly bench CI job; three opt-in widget snapshots with a lavapipe CI job |
+| 0.0.82 | **done** — 3D preview: copper artwork on the visible face, stackup thickness with a visual stretch, shaded solid and a snapshot |
 
 ## Stages
 
@@ -123,11 +124,11 @@ When the command comes, the version and the annotated tag change together.
 
 ## Open work
 
-The consolidated list is [backlog.md](backlog.md). What remains after 0.0.81:
-#12 (stencil and symbol dialogs, a part editor), #16 (documentation truth),
-#17 (3D artwork), and the parked items in #18. The per-stage notes that used to
-live here were removed because they described work that had since been done;
-a list that says "unfinished" about finished work is worse than no list.
+The consolidated list is [backlog.md](backlog.md). What remains after 0.0.82:
+#12 (stencil and symbol dialogs, a part editor) and the parked items in #18.
+The per-stage notes that used to live here were removed because they described
+work that had since been done; a list that says "unfinished" about finished work
+is worse than no list.
 
 ## Rules
 

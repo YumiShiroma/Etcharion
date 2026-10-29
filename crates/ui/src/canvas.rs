@@ -130,13 +130,22 @@ impl Shell {
             }
         }
 
-        let mut mesh = etcharion_project::export3d::envelope_mesh(&self.board);
-        // A 1.6 mm board on a 100 mm panel is a line at preview scale; exaggerate
-        // the thickness so the solid reads as a solid. The export keeps real z.
-        for vertex in &mut mesh.vertices {
-            vertex[2] *= 6.0;
-        }
-        if mesh.vertices.is_empty() {
+        let artwork = self.board.artwork();
+        let orbit = scene3d::Orbit {
+            yaw: self.orbit_yaw,
+            pitch: self.orbit_pitch,
+            zoom: self.orbit_zoom,
+        };
+        let painted = scene3d::paint(
+            &painter,
+            rect,
+            &self.board,
+            &artwork,
+            orbit,
+            &self.theme,
+            &self.localizer,
+        );
+        if !painted {
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
@@ -144,100 +153,7 @@ impl Shell {
                 egui::FontId::proportional(13.0),
                 self.theme.text_tertiary(),
             );
-            return;
         }
-
-        let centre = mesh.vertices.iter().fold([0.0_f32; 3], |mut acc, vertex| {
-            acc[0] += vertex[0] as f32;
-            acc[1] += vertex[1] as f32;
-            acc[2] += vertex[2] as f32;
-            acc
-        });
-        let count = mesh.vertices.len() as f32;
-        let centre = [centre[0] / count, centre[1] / count, centre[2] / count];
-
-        let (sin_yaw, cos_yaw) = self.orbit_yaw.sin_cos();
-        let (sin_pitch, cos_pitch) = self.orbit_pitch.sin_cos();
-        let project = |vertex: [f64; 3]| -> ([f32; 2], f32) {
-            let x = vertex[0] as f32 - centre[0];
-            let y = vertex[1] as f32 - centre[1];
-            let z = vertex[2] as f32 - centre[2];
-            let x1 = x * cos_yaw - y * sin_yaw;
-            let y1 = x * sin_yaw + y * cos_yaw;
-            let y2 = y1 * cos_pitch - z * sin_pitch;
-            let depth = y1 * sin_pitch + z * cos_pitch;
-            ([x1, y2], depth)
-        };
-
-        let projected = mesh
-            .vertices
-            .iter()
-            .map(|vertex| project(*vertex))
-            .collect::<Vec<_>>();
-        let mut min = [f32::INFINITY; 2];
-        let mut max = [f32::NEG_INFINITY; 2];
-        for (point, _) in &projected {
-            min[0] = min[0].min(point[0]);
-            min[1] = min[1].min(point[1]);
-            max[0] = max[0].max(point[0]);
-            max[1] = max[1].max(point[1]);
-        }
-        let width = (max[0] - min[0]).max(0.001);
-        let height = (max[1] - min[1]).max(0.001);
-        let scale =
-            (rect.width() * 0.82 / width).min(rect.height() * 0.82 / height) * self.orbit_zoom;
-        let centre_screen = rect.center();
-
-        let to_screen = |point: [f32; 2]| -> egui::Pos2 {
-            egui::pos2(
-                centre_screen.x + (point[0] - (min[0] + max[0]) * 0.5) * scale,
-                centre_screen.y - (point[1] - (min[1] + max[1]) * 0.5) * scale,
-            )
-        };
-
-        let mut faces = mesh
-            .triangles
-            .iter()
-            .map(|triangle| {
-                let depth = (projected[triangle[0]].1
-                    + projected[triangle[1]].1
-                    + projected[triangle[2]].1)
-                    / 3.0;
-                (depth, triangle)
-            })
-            .collect::<Vec<_>>();
-        faces.sort_by(|left, right| left.0.total_cmp(&right.0));
-
-        let top = egui::Color32::from_rgb(58, 132, 104);
-        let side = egui::Color32::from_rgb(38, 86, 70);
-        let bottom = egui::Color32::from_rgb(27, 58, 50);
-        for (index, (_, triangle)) in faces.iter().enumerate() {
-            let points = [
-                to_screen(projected[triangle[0]].0),
-                to_screen(projected[triangle[1]].0),
-                to_screen(projected[triangle[2]].0),
-            ];
-            let colour = if index < 2 {
-                top
-            } else if index >= faces.len().saturating_sub(2) {
-                bottom
-            } else {
-                side
-            };
-            painter.add(egui::Shape::convex_polygon(
-                points.to_vec(),
-                colour,
-                egui::Stroke::new(0.5, egui::Color32::from_black_alpha(90)),
-            ));
-        }
-
-        painter.text(
-            rect.left_top() + egui::vec2(12.0, 10.0),
-            egui::Align2::LEFT_TOP,
-            self.localizer.tr("panel-3d-hint"),
-            egui::FontId::proportional(10.5),
-            self.theme.text_tertiary(),
-        );
     }
 
     /// Paints the scene grid under the board, in world millimetres.

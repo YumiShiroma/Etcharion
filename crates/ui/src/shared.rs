@@ -12,15 +12,31 @@
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
+use crate::scene3d::Artwork;
+
 use etcharion_model::Board;
 
 /// A board behind an `Arc`, copy-on-write on mutation.
-pub(crate) struct SharedBoard(Arc<Board>);
+pub(crate) struct SharedBoard(Arc<Board>, Option<Arc<Artwork>>);
 
 impl SharedBoard {
     /// Wraps a board that no worker has seen yet.
     pub(crate) fn new(board: Board) -> Self {
-        Self(Arc::new(board))
+        Self(Arc::new(board), None)
+    }
+
+    /// Outer copper for the 3D preview, built once per board.
+    ///
+    /// The cache hangs off the board rather than the shell so `DerefMut` can
+    /// drop it on the first edit: a stale preview is not a possibility.
+    pub(crate) fn artwork(&mut self) -> Arc<Artwork> {
+        if let Some(artwork) = &self.1 {
+            return Arc::clone(artwork);
+        }
+        let scene = etcharion_render::Scene::build(&self.0);
+        let artwork = Arc::new(Artwork::from_scene(&scene, &self.0));
+        self.1 = Some(Arc::clone(&artwork));
+        artwork
     }
 
     /// A snapshot to send to a worker.
@@ -44,6 +60,7 @@ impl Deref for SharedBoard {
 
 impl DerefMut for SharedBoard {
     fn deref_mut(&mut self) -> &mut Board {
+        self.1 = None;
         Arc::make_mut(&mut self.0)
     }
 }

@@ -26,12 +26,12 @@ mod palette;
 mod panels;
 mod properties;
 mod recipe;
+mod scene3d;
 mod shared;
 mod shortcuts;
 mod widgets;
 mod windows;
 mod workspace;
-
 pub use layout::{Density, InputProfile, Layout, Mode, ToolbarWidth};
 
 use camera::{CameraController, fit_camera};

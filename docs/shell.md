@@ -13,9 +13,13 @@ Six workspaces, each with its own toolbar: `CAM`, `Panelize`, `Analysis`,
 In Component mode a placed component's pins are selectable and the selected pin's
 net can be edited or cleared from the inspector.
 
-3D draws the board envelope as an orbitable solid: drag to rotate, scroll to
-zoom. The preview uses the bounding envelope so a dense Edge_Cuts ring does not
-collapse into slivers; the OBJ/STL export uses the hulled outline.
+3D draws the board outline hull as an orbitable solid: drag to rotate, scroll to
+zoom. The thickness comes from the stackup; a thin board is stretched visually
+until it reads as a solid, and the factor is printed next to the thickness.
+Outer copper is drawn on the face turned towards the camera — top in red, bottom
+in blue, taken from a cached scene and rebuilt only after an edit. Inner copper,
+components and mask/silkscreen are not drawn. The OBJ/STL export is still a
+geometry-only solid.
 
 CAM keeps the Import → DFM → Etch → Panel → Output ribbon. Every other mode gets
 only its own actions: build a panel, run DFM and extract nets, collect and author
@@ -115,8 +119,8 @@ separate control — the colour dot — so hiding a layer does not move the targ
 
 ## What is still open
 
-- The 3D view is an envelope solid; copper artwork, components and real
-  material colours are not drawn (backlog #17).
+- The 3D view draws outer copper only; inner layers, components and real
+  material colours are not drawn, and the OBJ/STL export stays geometry-only.
 - Export (Gerber, Excellon, ODB++, IPC-2581, release) is CLI-only; the interface
   has no export dialog yet.
 - Stencil and symbol authoring have operations but no dialogs, and there is no
