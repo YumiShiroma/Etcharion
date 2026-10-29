@@ -21,8 +21,10 @@
         "clause": "Tool table",
         "kind": "public"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "xnc-tool-table"
+      ],
       "source_checked": false,
       "id": "xnc.tool-table",
       "limit": {
@@ -42,8 +44,10 @@
         "clause": "Routing",
         "kind": "public"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "xnc-routed-slot"
+      ],
       "source_checked": false,
       "id": "xnc.rout-slots",
       "limit": {

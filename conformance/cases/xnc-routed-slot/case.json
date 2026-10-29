@@ -1,0 +1,21 @@
+{
+  "id": "xnc-routed-slot",
+  "title": "A routed slot is one object, not a hit at each end",
+  "operation": {
+    "kind": "info",
+    "input": "conformance/cases/xnc-routed-slot/input"
+  },
+  "expect": {
+    "kind": "parse",
+    "drills": 1,
+    "drill_tools": 1,
+    "drill_slots": 1
+  },
+  "requires": [
+    "xnc.rout-slots"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "XNC file written by hand to exercise one construct of the specification"
+  }
+}

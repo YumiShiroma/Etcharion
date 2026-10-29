@@ -79,12 +79,16 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
     }
 
     let text = String::from_utf8_lossy(bytes);
-    let mut scale = NM_PER_MM;
-    let mut decimals = 3u32;
-    let mut declared = false;
+    let mut header = Header {
+        scale: NM_PER_MM,
+        decimals: 3,
+        declared: false,
+    };
 
     let mut tools: BTreeMap<u32, Nm> = BTreeMap::new();
     let mut current_tool = 0u32;
+    let mut routing = false;
+    let mut route_from: Option<Point> = None;
     let mut layer = Layer::new(name, LayerKind::Drill, LayerSide::None);
     let mut stats = DrillStats::default();
     let mut in_header = true;
@@ -97,27 +101,8 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
         }
 
         if in_header {
-            if line == "%" || line.starts_with("M95") {
+            if header_line(line, &mut tools, &mut header) {
                 in_header = false;
-                continue;
-            }
-            if line.starts_with("METRIC") || line.starts_with("M71") {
-                scale = NM_PER_MM;
-                decimals = 3;
-                declared = true;
-                continue;
-            }
-            if line.starts_with("INCH") || line.starts_with("M72") {
-                scale = NM_PER_INCH;
-                decimals = 4;
-                declared = true;
-                continue;
-            }
-            if let Some(rest) = line.strip_prefix('T')
-                && let Some((code, body)) = split_tool(rest)
-            {
-                tools.insert(code, body);
-                continue;
             }
             continue;
         }
@@ -126,15 +111,7 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
             if line.starts_with("M30") || line.starts_with("M00") {
                 break;
             }
-            if line.starts_with("M71") {
-                scale = NM_PER_MM;
-                decimals = 3;
-                declared = true;
-            } else if line.starts_with("M72") {
-                scale = NM_PER_INCH;
-                decimals = 4;
-                declared = true;
-            }
+            unit_change(line, &mut header);
             continue;
         }
 
@@ -146,64 +123,155 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
             continue;
         }
 
-        let Some((first, second)) = split_slot(line) else {
-            // A plain coordinate line.
-            let Some(point) = parse_xy(line, scale, decimals) else {
+        // Routed slots: `G00` positions the tool, `M15` lowers it, `G01` drags
+        // it, `M16` lifts it. Ignoring the routing state turns one slot into a
+        // hit at each end, which is what this parser did before.
+        if line.starts_with("M15") {
+            // The tool is already at the start of the slot: `G00` moved it there
+            // before the tool went down, so the position is kept.
+            routing = true;
+            continue;
+        }
+        if line.starts_with("M16") {
+            routing = false;
+            route_from = None;
+            continue;
+        }
+        if line.starts_with("G00") {
+            // A rapid move: it changes where the tool is, not what it cuts.
+            route_from = parse_xy(line, header.scale, header.decimals);
+            continue;
+        }
+        if routing && line.starts_with("G01") {
+            let Some(point) = parse_xy(line, header.scale, header.decimals) else {
                 continue;
             };
-            if !declared {
+            if current_tool == 0 || tool_diameter == Nm::ZERO {
+                continue;
+            }
+            let start = route_from.unwrap_or(point);
+            push_slot(
+                &mut layer,
+                current_tool,
+                tool_diameter,
+                start,
+                point,
+                &mut stats,
+            );
+            route_from = Some(point);
+            continue;
+        }
+
+        let Some((first, second)) = split_slot(line) else {
+            // A plain coordinate line.
+            let Some(point) = parse_xy(line, header.scale, header.decimals) else {
+                continue;
+            };
+            if !header.declared {
                 return Err(ExcellonError::NoUnits(name.to_owned()));
             }
             if current_tool == 0 || tool_diameter == Nm::ZERO {
                 continue;
             }
-            layer.apertures.entry(current_tool).or_insert(Aperture {
-                code: current_tool,
-                shape: ApertureShape::Circle {
-                    diameter: tool_diameter,
-                },
-            });
-            layer.add_object_with_polarity(
-                ObjectKind::Flash,
-                current_tool,
-                Nm::ZERO,
-                &[point],
-                &[],
-                false,
-            );
-            stats.hits += 1;
+            push_hit(&mut layer, current_tool, tool_diameter, point, &mut stats);
+            route_from = Some(point);
             continue;
         };
 
         // `X..Y..G85X..Y..` is a slot from the first point to the second.
-        let Some(start) = parse_xy(first, scale, decimals) else {
+        let Some(start) = parse_xy(first, header.scale, header.decimals) else {
             continue;
         };
-        let Some(end) = parse_xy(second, scale, decimals) else {
+        let Some(end) = parse_xy(second, header.scale, header.decimals) else {
             continue;
         };
         if current_tool == 0 || tool_diameter == Nm::ZERO {
             continue;
         }
-        layer.apertures.entry(current_tool).or_insert(Aperture {
-            code: current_tool,
-            shape: ApertureShape::Circle {
-                diameter: tool_diameter,
-            },
-        });
-        layer.add_object_with_polarity(
-            ObjectKind::Trace,
+        push_slot(
+            &mut layer,
             current_tool,
             tool_diameter,
-            &[start, end],
-            &[],
-            false,
+            start,
+            end,
+            &mut stats,
         );
-        stats.slots += 1;
     }
 
     stats.tools = layer.apertures.len();
     Ok(Parsed { layer, stats })
+}
+
+/// Unit declaration and zero-suppression state read from the header.
+struct Header {
+    scale: i64,
+    decimals: u32,
+    declared: bool,
+}
+
+/// Reads one header line; returns true when the header ended.
+fn header_line(line: &str, tools: &mut BTreeMap<u32, Nm>, header: &mut Header) -> bool {
+    if line == "%" || line.starts_with("M95") {
+        return true;
+    }
+    if line.starts_with("METRIC") || line.starts_with("M71") {
+        header.scale = NM_PER_MM;
+        header.decimals = 3;
+        header.declared = true;
+        return false;
+    }
+    if line.starts_with("INCH") || line.starts_with("M72") {
+        header.scale = NM_PER_INCH;
+        header.decimals = 4;
+        header.declared = true;
+        return false;
+    }
+    if let Some(rest) = line.strip_prefix('T')
+        && let Some((code, body)) = split_tool(rest)
+    {
+        tools.insert(code, body);
+    }
+    false
+}
+
+/// Applies an in-body unit change (`M71` metric, `M72` inch).
+fn unit_change(line: &str, header: &mut Header) {
+    if line.starts_with("M71") {
+        header.scale = NM_PER_MM;
+        header.decimals = 3;
+        header.declared = true;
+    } else if line.starts_with("M72") {
+        header.scale = NM_PER_INCH;
+        header.decimals = 4;
+        header.declared = true;
+    }
+}
+
+/// Registers the tool's aperture and adds one hit.
+fn push_hit(layer: &mut Layer, tool: u32, diameter: Nm, point: Point, stats: &mut DrillStats) {
+    layer.apertures.entry(tool).or_insert(Aperture {
+        code: tool,
+        shape: ApertureShape::Circle { diameter },
+    });
+    layer.add_object_with_polarity(ObjectKind::Flash, tool, Nm::ZERO, &[point], &[], false);
+    stats.hits += 1;
+}
+
+/// Registers the tool's aperture and adds one slot.
+fn push_slot(
+    layer: &mut Layer,
+    tool: u32,
+    diameter: Nm,
+    start: Point,
+    end: Point,
+    stats: &mut DrillStats,
+) {
+    layer.apertures.entry(tool).or_insert(Aperture {
+        code: tool,
+        shape: ApertureShape::Circle { diameter },
+    });
+    layer.add_object_with_polarity(ObjectKind::Trace, tool, diameter, &[start, end], &[], false);
+    stats.slots += 1;
 }
 
 /// Splits `1C0.300` into a tool code and its diameter.
@@ -321,6 +389,22 @@ M30\n";
             ApertureShape::Circle { diameter } => assert_eq!(diameter.get(), 800_000),
             ref other => panic!("expected a circle, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_routed_slot_is_one_object_not_two_hits() {
+        // G00 positions, M15 lowers, G01 drags, M16 lifts: one capsule.
+        let text = "M48\nMETRIC,TZ\nT1C1.000\n%\nT1\nG00X10.0Y10.0\nM15\nG01X15.0Y10.0\nM16\nM30\n";
+        let parsed = parse("slot", text.as_bytes()).expect("parsed");
+        assert_eq!(parsed.stats.slots, 1);
+        assert_eq!(parsed.stats.hits, 0);
+        assert_eq!(parsed.layer.objects.len(), 1);
+        let object = &parsed.layer.objects[0];
+        assert_eq!(object.kind, ObjectKind::Trace);
+        assert_eq!(object.width.get(), 1_000_000);
+        let points = parsed.layer.object_points(object);
+        assert_eq!(points.len(), 2);
+        assert_eq!(points[1].x.get() - points[0].x.get(), 5_000_000);
     }
 
     #[test]

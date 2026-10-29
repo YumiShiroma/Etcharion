@@ -42,6 +42,12 @@ pub(crate) struct Case {
     pub(crate) layers: Vec<String>,
     /// Expected layer sides for `parse`, in file order.
     pub(crate) sides: Vec<String>,
+    /// Expected drill count for `parse`.
+    pub(crate) drills: Option<u64>,
+    /// Expected number of distinct drill tools for `parse`.
+    pub(crate) drill_tools: Option<u64>,
+    /// Expected number of routed slots for `parse`.
+    pub(crate) drill_slots: Option<u64>,
     /// Why the case is known to be incomplete, if it is.
     pub(crate) known_gap: Option<String>,
     /// Board file for a `kicad-drc` case.
@@ -379,6 +385,9 @@ fn compare_parse(case: &Case, actual: &Value) -> Vec<String> {
     expect("object_count", case.objects);
     expect("unsupported_commands", case.unsupported);
     expect("unknown_macros", case.unknown_macros);
+    expect("drill_count", case.drills);
+    expect("drill_tools", case.drill_tools);
+    expect("drill_slots", case.drill_slots);
     let layers = actual["layers"].as_array().cloned().unwrap_or_default();
     if !case.layers.is_empty() {
         let found = layers
@@ -604,6 +613,9 @@ fn case_of(value: &Value, name: &str, problems: &mut Vec<String>) -> Option<Case
         unknown_macros: value["expect"]["unknown_macros"].as_u64(),
         layers: strings(&value["expect"]["layers"]),
         sides: strings(&value["expect"]["sides"]),
+        drills: value["expect"]["drills"].as_u64(),
+        drill_tools: value["expect"]["drill_tools"].as_u64(),
+        drill_slots: value["expect"]["drill_slots"].as_u64(),
         known_gap: value["known_gap"].as_str().map(str::to_owned),
         board,
         kicad,
@@ -843,6 +855,9 @@ mod tests {
             unknown_macros: None,
             layers: Vec::new(),
             sides: Vec::new(),
+            drills: None,
+            drill_tools: None,
+            drill_slots: None,
             known_gap: None,
             board: None,
             kicad: None,
@@ -876,6 +891,9 @@ mod tests {
             unknown_macros: Some(0),
             layers: Vec::new(),
             sides: Vec::new(),
+            drills: None,
+            drill_tools: None,
+            drill_slots: None,
             known_gap: None,
             board: None,
             kicad: None,

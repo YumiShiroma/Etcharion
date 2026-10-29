@@ -5,6 +5,27 @@ use etcharion_excellon::parse as parse_drill;
 use etcharion_model::{Board, Layer};
 use std::path::PathBuf;
 
+/// Drill bookkeeping a conformance case can assert: how many tools are used and
+/// how many objects are routed slots rather than single hits.
+fn drill_metrics(board: &Board) -> (usize, usize) {
+    use etcharion_model::{LayerKind, ObjectKind};
+    let mut tools = std::collections::BTreeSet::new();
+    let mut slots = 0;
+    for layer in board
+        .layers
+        .iter()
+        .filter(|layer| layer.kind == LayerKind::Drill)
+    {
+        for object in &layer.objects {
+            tools.insert(object.aperture);
+            if object.kind != ObjectKind::Flash {
+                slots += 1;
+            }
+        }
+    }
+    (tools.len(), slots)
+}
+
 pub(crate) fn info(args: &[String]) -> i32 {
     let mut path: Option<&str> = None;
     let mut json = false;
@@ -63,6 +84,8 @@ pub(crate) fn info(args: &[String]) -> i32 {
             bbox.max().y.get() as f64 / 1e6,
         ]
     });
+    let (drill_tools, slots) = drill_metrics(&loaded.board);
+
     let net_count = if nets {
         Some(etcharion_netlist::extract(&loaded.board).nets.len())
     } else {
@@ -81,6 +104,8 @@ pub(crate) fn info(args: &[String]) -> i32 {
         let mut value = value;
         value["unknown_macros"] = serde_json::json!(loaded.unknown_macros);
         value["unsupported_commands"] = serde_json::json!(loaded.unsupported);
+        value["drill_tools"] = serde_json::json!(drill_tools);
+        value["drill_slots"] = serde_json::json!(slots);
         match serde_json::to_string_pretty(&value) {
             Ok(text) => println!("{text}"),
             Err(error) => {

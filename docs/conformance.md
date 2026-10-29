@@ -9,9 +9,9 @@ A requirement is a cited limit, a case is an executable check.
 |---|---:|
 | Requirements | 30 |
 | Public / fabricator / own | 6 / 17 / 7 |
-| Covered by a case | 20 |
+| Covered by a case | 22 |
 | Checked against the source | 9 |
-| Cases | 47 |
+| Cases | 49 |
 | Cases with a known gap | 2 |
 
 ### Reading the table
@@ -54,8 +54,8 @@ A requirement is a cited limit, a case is an executable check.
 | `gerber.object-attributes` | public | Gerber Layer Format Specification 2026.05 §5.7 | yes | 0 | open |
 | `gerber.aperture-macro` | public | Gerber Layer Format Specification 2026.05 §4.10 | yes | 2 | covered |
 | `gerber.region-polarity` | public | Gerber Layer Format Specification 2026.05 §4.10.3 | yes | 2 | covered |
-| `xnc.tool-table` | public | XNC Format Specification 2021.11 §Tool table | yes | 0 | open |
-| `xnc.rout-slots` | public | XNC Format Specification 2021.11 §Routing | yes | 0 | open |
+| `xnc.tool-table` | public | XNC Format Specification 2021.11 §Tool table | yes | 1 | covered |
+| `xnc.rout-slots` | public | XNC Format Specification 2021.11 §Routing | yes | 1 | covered |
 
 ## Cases
 
@@ -108,3 +108,5 @@ A requirement is a cited limit, a case is an executable check.
 | `ucamco-sample-macro` | info | parse | `gerber.aperture-macro` | layer transform (LM/LR/LS) is ignored: geometry of this file is not trusted yet |
 | `ucamco-smd-prim-21` | info | parse | `gerber.aperture-macro` | — |
 | `ucamco-two-square-boxes` | info | parse | `gerber.region-polarity` | — |
+| `xnc-routed-slot` | info | parse | `xnc.rout-slots` | — |
+| `xnc-tool-table` | info | parse | `xnc.tool-table` | — |

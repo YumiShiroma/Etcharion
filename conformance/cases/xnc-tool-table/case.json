@@ -1,0 +1,21 @@
+{
+  "id": "xnc-tool-table",
+  "title": "Two declared tools are both read and used",
+  "operation": {
+    "kind": "info",
+    "input": "conformance/cases/xnc-tool-table/input"
+  },
+  "expect": {
+    "kind": "parse",
+    "drills": 2,
+    "drill_tools": 2,
+    "drill_slots": 0
+  },
+  "requires": [
+    "xnc.tool-table"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "XNC file written by hand to exercise one construct of the specification"
+  }
+}

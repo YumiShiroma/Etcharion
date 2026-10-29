@@ -7,7 +7,7 @@ crates/app/src/cli/net.rs	fn	dfm	142
 crates/app/src/cli/render.rs	fn	edit	229
 crates/app/src/cli/render.rs	fn	pick	122
 crates/dfm/src/rules/copper.rs	fn	check_region_spacing	172
-crates/excellon/src/lib.rs	fn	parse	132
+crates/excellon/src/lib.rs	fn	parse	128
 crates/ipc2581/src/lib.rs	fn	to_string	152
 crates/ipc2581/src/parser.rs	fn	empty	127
 crates/ipc2581/src/parser.rs	fn	end	126
