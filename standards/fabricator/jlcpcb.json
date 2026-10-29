@@ -1,0 +1,439 @@
+{
+  "document": {
+    "title": "JLCPCB standard rigid PCB capability",
+    "source": {
+      "name": "JLCPCB PCB capabilities",
+      "revision": "fetched 2026-10-22, capability sheet 2026.10",
+      "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+      "checked": false,
+      "kind": "fabricator"
+    }
+  },
+  "requirements": [
+    {
+      "title": "Minimum trace width, 1-2 layers, 1 oz",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Traces",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.trace-width.1-2.1oz",
+      "limit": {
+        "value": 0.1,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "trace_width_nm"
+      }
+    },
+    {
+      "title": "Minimum trace width, multilayer, 1 oz",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Traces",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.trace-width.multilayer.1oz",
+      "limit": {
+        "value": 0.09,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "trace_width_multilayer_nm"
+      }
+    },
+    {
+      "title": "Minimum trace spacing, 1-2 layers, 1 oz",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Traces",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.spacing.1-2.1oz",
+      "limit": {
+        "value": 0.1,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "spacing_nm"
+      }
+    },
+    {
+      "title": "Minimum trace spacing, multilayer, 1 oz",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Traces",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.spacing.multilayer.1oz",
+      "limit": {
+        "value": 0.09,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "spacing_multilayer_nm"
+      }
+    },
+    {
+      "title": "Minimum copper distance to the board edge",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Outline",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.copper-to-edge",
+      "limit": {
+        "value": 0.2,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "copper_to_edge_nm"
+      }
+    },
+    {
+      "title": "Minimum annular ring, PTH, 1-2 layers, 1 oz",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Drilling",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.annular-ring.pth.1-2.1oz",
+      "limit": {
+        "value": 0.18,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "annular_nm"
+      }
+    },
+    {
+      "title": "Minimum annular ring, PTH, multilayer, 1 oz",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Drilling",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.annular-ring.pth.multilayer.1oz",
+      "limit": {
+        "value": 0.15,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "annular_multilayer_nm"
+      }
+    },
+    {
+      "title": "Smallest drill, 1-2 layers",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Drilling",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.drill-min.1-2",
+      "limit": {
+        "value": 0.3,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "drill_min_nm"
+      }
+    },
+    {
+      "title": "Smallest drill, multilayer",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Drilling",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.drill-min.multilayer",
+      "limit": {
+        "value": 0.15,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "drill_min_nm_multilayer"
+      }
+    },
+    {
+      "title": "Largest drill",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Drilling",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.drill-max",
+      "limit": {
+        "value": 6.3,
+        "unit": "mm",
+        "kind": "maximum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "drill_max_nm"
+      }
+    },
+    {
+      "title": "Maximum via aspect ratio, through, standard rigid",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Drilling",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.via-aspect-ratio",
+      "limit": {
+        "value": 8.0,
+        "unit": "ratio",
+        "kind": "maximum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "aspect_max"
+      }
+    },
+    {
+      "title": "Smallest solder-mask expansion beyond the pad",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Soldermask",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.mask-expansion-min",
+      "limit": {
+        "value": 0.0,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "mask_expansion_min_nm"
+      }
+    },
+    {
+      "title": "Largest solder-mask expansion beyond the pad",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Soldermask",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.mask-expansion-max",
+      "limit": {
+        "value": 0.2,
+        "unit": "mm",
+        "kind": "maximum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "mask_expansion_max_nm"
+      }
+    },
+    {
+      "title": "Minimum web between two solder-mask openings",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Soldermask",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.mask-bridge",
+      "limit": {
+        "value": 0.1,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "mask_web_nm"
+      }
+    },
+    {
+      "title": "Minimum silkscreen stroke width",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Legend",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.silkscreen-min-width",
+      "limit": {
+        "value": 0.15,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "silkscreen_width_nm"
+      }
+    },
+    {
+      "title": "Minimum silkscreen clearance to an exposed pad",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Legend",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.silkscreen-pad-clearance",
+      "limit": {
+        "value": 0.15,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "silkscreen_clearance_nm"
+      }
+    },
+    {
+      "title": "Minimum web between two plated holes",
+      "kind": "fabricator",
+      "source": {
+        "name": "JLCPCB PCB capabilities",
+        "revision": "2026.10",
+        "url": "https://jlcpcb.com/capabilities/pcb-capabilities",
+        "checked": false,
+        "clause": "Drilling",
+        "kind": "fabricator"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "jlcpcb.hole-to-hole.pad",
+      "limit": {
+        "value": 0.45,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "hole_spacing_nm"
+      }
+    }
+  ]
+}

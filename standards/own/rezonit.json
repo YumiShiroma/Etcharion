@@ -1,0 +1,110 @@
+{
+  "document": {
+    "title": "Rezonit typical multilayer, assembled in this project",
+    "source": {
+      "kind": "own",
+      "name": "this project",
+      "revision": "0.0.79",
+      "url": "https://github.com/etcharion/etcharion",
+      "checked": false
+    }
+  },
+  "requirements": [
+    {
+      "title": "Trace width this project assumes for Rezonit",
+      "kind": "own",
+      "source": {
+        "name": "this project",
+        "revision": "0.0.79",
+        "url": "https://github.com/etcharion/etcharion",
+        "checked": false,
+        "kind": "own"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "etcharion.rezonit.trace-width",
+      "limit": {
+        "value": 0.15,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "rezonit",
+        "field": "trace_width_nm"
+      }
+    },
+    {
+      "title": "Trace spacing this project assumes for Rezonit",
+      "kind": "own",
+      "source": {
+        "name": "this project",
+        "revision": "0.0.79",
+        "url": "https://github.com/etcharion/etcharion",
+        "checked": false,
+        "kind": "own"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "etcharion.rezonit.spacing",
+      "limit": {
+        "value": 0.15,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "rezonit",
+        "field": "spacing_nm"
+      }
+    },
+    {
+      "title": "Annular ring this project assumes for Rezonit",
+      "kind": "own",
+      "source": {
+        "name": "this project",
+        "revision": "0.0.79",
+        "url": "https://github.com/etcharion/etcharion",
+        "checked": false,
+        "kind": "own"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "etcharion.rezonit.annular-ring",
+      "limit": {
+        "value": 0.15,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "rezonit",
+        "field": "annular_nm"
+      }
+    },
+    {
+      "title": "Hole spacing this project assumes for Rezonit",
+      "kind": "own",
+      "source": {
+        "name": "this project",
+        "revision": "0.0.79",
+        "url": "https://github.com/etcharion/etcharion",
+        "checked": false,
+        "kind": "own"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "etcharion.rezonit.hole-spacing",
+      "limit": {
+        "value": 0.45,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "rezonit",
+        "field": "hole_spacing_nm"
+      }
+    }
+  ]
+}

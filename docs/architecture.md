@@ -84,6 +84,15 @@ types upward. Auto detection recognises an ODB++ `matrix/matrix` first, then an
 IPC-2581 root element, and otherwise falls back to Gerber/Excellon suffix rules.
 A mismatch between a forced type and the detected type is an error, not a guess.
 
+## Standards and conformance
+
+`standards/` holds fabrication requirements as data (identifier, limit, unit,
+source), and `conformance/` holds the cases that exercise them. Neither is
+compiled into the product: the DFM profiles carry a `requirements` map that
+`cargo xtask standards` checks against the directory, so a profile number
+cannot drift from its citation. The reasoning is in ADR 0007; the coverage
+matrix is generated from the same data.
+
 ## Where state lives
 
 There is no global mutable state. The document is owned by the application,

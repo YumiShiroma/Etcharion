@@ -1,0 +1,98 @@
+{
+  "document": {
+    "title": "Gerber Layer Format Specification",
+    "source": {
+      "kind": "public",
+      "name": "Gerber Layer Format Specification",
+      "revision": "2026.05",
+      "url": "https://www.ucamco.com/files/downloads/file_en/554/gerber-layer-format-specification-revision-2026-05_en.pdf",
+      "checked": true
+    }
+  },
+  "requirements": [
+    {
+      "title": "A layer carries its function as a TF file attribute",
+      "kind": "public",
+      "source": {
+        "name": "Gerber Layer Format Specification",
+        "revision": "2026.05",
+        "url": "https://www.ucamco.com/files/downloads/file_en/554/gerber-layer-format-specification-revision-2026-05_en.pdf",
+        "checked": true,
+        "clause": "5.6",
+        "kind": "public"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "gerber.file-attributes",
+      "limit": {
+        "value": 1,
+        "unit": "count",
+        "kind": "exact"
+      }
+    },
+    {
+      "title": "Pads and vias carry TO attributes when the exporter knows them",
+      "kind": "public",
+      "source": {
+        "name": "Gerber Layer Format Specification",
+        "revision": "2026.05",
+        "url": "https://www.ucamco.com/files/downloads/file_en/554/gerber-layer-format-specification-revision-2026-05_en.pdf",
+        "checked": true,
+        "clause": "5.7",
+        "kind": "public"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "gerber.object-attributes",
+      "limit": {
+        "value": 1,
+        "unit": "count",
+        "kind": "exact"
+      }
+    },
+    {
+      "title": "Aperture macros evaluate to primitives with modifiers",
+      "kind": "public",
+      "source": {
+        "name": "Gerber Layer Format Specification",
+        "revision": "2026.05",
+        "url": "https://www.ucamco.com/files/downloads/file_en/554/gerber-layer-format-specification-revision-2026-05_en.pdf",
+        "checked": true,
+        "clause": "4.10",
+        "kind": "public"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "gerber.aperture-macro",
+      "limit": {
+        "value": 1,
+        "unit": "count",
+        "kind": "exact"
+      }
+    },
+    {
+      "title": "A region with holes keeps the dark and clear polarity of its contours",
+      "kind": "public",
+      "source": {
+        "name": "Gerber Layer Format Specification",
+        "revision": "2026.05",
+        "url": "https://www.ucamco.com/files/downloads/file_en/554/gerber-layer-format-specification-revision-2026-05_en.pdf",
+        "checked": true,
+        "clause": "4.10.3",
+        "kind": "public"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "gerber.region-polarity",
+      "limit": {
+        "value": 1,
+        "unit": "count",
+        "kind": "exact"
+      }
+    }
+  ]
+}

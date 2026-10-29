@@ -1,0 +1,82 @@
+{
+  "document": {
+    "title": "Rules this project added without a public source",
+    "source": {
+      "kind": "own",
+      "name": "this project",
+      "revision": "0.0.79",
+      "url": "https://github.com/etcharion/etcharion",
+      "checked": true
+    }
+  },
+  "requirements": [
+    {
+      "title": "Copper short of a mask opening it does not expose",
+      "kind": "own",
+      "source": {
+        "name": "this project",
+        "revision": "0.0.79",
+        "url": "https://github.com/etcharion/etcharion",
+        "checked": true,
+        "kind": "own"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "etcharion.mask-opening-to-trace",
+      "limit": {
+        "value": 0.09,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "mask_trace_clearance_nm"
+      }
+    },
+    {
+      "title": "Paste opening area divided by perimeter",
+      "kind": "own",
+      "source": {
+        "name": "this project",
+        "revision": "0.0.79",
+        "url": "https://github.com/etcharion/etcharion",
+        "checked": true,
+        "kind": "own"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "etcharion.paste-stencil-wall",
+      "limit": {
+        "value": 0.06,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "jlcpcb",
+        "field": "paste_wall_nm"
+      }
+    },
+    {
+      "title": "Clearance between a pour boundary and copper",
+      "kind": "own",
+      "source": {
+        "name": "this project",
+        "revision": "0.0.79",
+        "url": "https://github.com/etcharion/etcharion",
+        "checked": true,
+        "kind": "own"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "etcharion.pour-spacing",
+      "limit": {
+        "value": 0.09,
+        "unit": "mm",
+        "kind": "minimum"
+      }
+    }
+  ]
+}

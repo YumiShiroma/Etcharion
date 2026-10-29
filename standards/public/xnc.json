@@ -1,0 +1,56 @@
+{
+  "document": {
+    "title": "XNC Format Specification",
+    "source": {
+      "kind": "public",
+      "name": "XNC Format Specification",
+      "revision": "2021.11",
+      "url": "https://www.ucamco.com/files/downloads/file_en/452/xnc-format-specification-revision-2021-11_en.pdf",
+      "checked": true
+    }
+  },
+  "requirements": [
+    {
+      "title": "Every tool is declared before it is used",
+      "kind": "public",
+      "source": {
+        "name": "XNC Format Specification",
+        "revision": "2021.11",
+        "url": "https://www.ucamco.com/files/downloads/file_en/452/xnc-format-specification-revision-2021-11_en.pdf",
+        "checked": true,
+        "clause": "Tool table",
+        "kind": "public"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "xnc.tool-table",
+      "limit": {
+        "value": 1,
+        "unit": "count",
+        "kind": "exact"
+      }
+    },
+    {
+      "title": "Slots are routed as G00/G01 moves with the tool down",
+      "kind": "public",
+      "source": {
+        "name": "XNC Format Specification",
+        "revision": "2021.11",
+        "url": "https://www.ucamco.com/files/downloads/file_en/452/xnc-format-specification-revision-2021-11_en.pdf",
+        "checked": true,
+        "clause": "Routing",
+        "kind": "public"
+      },
+      "status": "open",
+      "verified_by": [],
+      "source_checked": false,
+      "id": "xnc.rout-slots",
+      "limit": {
+        "value": 1,
+        "unit": "count",
+        "kind": "exact"
+      }
+    }
+  ]
+}

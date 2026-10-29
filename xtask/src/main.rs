@@ -10,6 +10,7 @@
 mod dupes;
 mod hooks;
 mod literals;
+mod standards;
 mod style;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -100,6 +101,7 @@ fn main() -> ExitCode {
         "check" => check_all(),
         "install-hooks" => hooks::install_hooks(),
         "i18n-check" => i18n_check(),
+        "standards" => standards::check_standards(),
         "parity" => parity(flag.as_deref() == Some("--regen")),
         "bench" => Err("xtask: `bench` is not wired up yet".to_owned()),
         "help" | "--help" | "-h" => {
@@ -126,6 +128,8 @@ fn check_all() -> Result<(), String> {
     check_arch()?;
     println!("check: code shape");
     style::check_style(false)?;
+    println!("check: standards");
+    standards::check_standards()?;
     println!("check: interface versions");
     dupes::check_dupes()?;
     println!("check: translation keys");
@@ -184,6 +188,7 @@ fn print_help() {
     println!("  check-style --report  print the longest functions");
     println!("  install-hooks install the pre-commit and DCO message hooks");
     println!("  i18n-check    verify every locale has the same message keys");
+    println!("  standards     validate standards/ and the profile citations");
     println!("  parity        compare the parity corpus against the Rust writers");
     println!("  parity --regen  regenerate the corpus with the Python oracle");
     println!("  bench         run the performance budgets");

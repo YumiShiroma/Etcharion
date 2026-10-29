@@ -1,0 +1,48 @@
+{
+  "$comment": "Shape of a document in standards/. Enforced by `cargo xtask standards --check`; this file is documentation, not a validator input.",
+  "document": {
+    "title": "human name of the document this batch comes from",
+    "source": {
+      "kind": "public | fabricator | own",
+      "name": "Gerber Layer Format Specification",
+      "revision": "2026.05",
+      "url": "https://…",
+      "checked": "true when a person compared the value with the source"
+    },
+    "requirements": [
+      {
+        "id": "gerber.x2-file-attributes",
+        "title": "A job carries file attributes as TF comments",
+        "kind": "public",
+        "source": {
+          "name": "Gerber Layer Format Specification",
+          "revision": "2026.05",
+          "clause": "5.6",
+          "url": "https://…",
+          "checked": true
+        },
+        "limit": {
+          "value": 1,
+          "unit": "count | mm | ratio | layers",
+          "kind": "minimum | maximum | exact | range"
+        },
+        "profile": {
+          "id": "jlcpcb",
+          "field": "trace_width_nm"
+        },
+        "status": "open | covered",
+        "verified_by": ["case-id"]
+      }
+    ]
+  },
+  "rules": [
+    "id is unique across standards/ and matches ^[a-z0-9][a-z0-9.-]+$",
+    "kind is public, fabricator or own; source.kind must equal it",
+    "source.url starts with https:// and source.checked is a boolean",
+    "limit.unit is one of count, mm, ratio, layers; limit.kind is one of minimum, maximum, exact, range",
+    "a requirement with profile must match crates/dfm/profiles/<id>.json field <field>",
+    "status covered needs at least one verified_by case that exists in conformance/cases/",
+    "status open may have none, and is reported in the coverage matrix",
+    "no standard text is stored: fields are id, title, limit and source metadata only"
+  ]
+}

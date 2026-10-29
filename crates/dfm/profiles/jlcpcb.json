@@ -29,5 +29,26 @@
   "mask_web_nm": 100000,
   "hole_spacing_nm": 450000,
   "mask_trace_clearance_nm": 90000,
-  "paste_wall_nm": 60000
+  "paste_wall_nm": 60000,
+  "requirements": {
+    "trace_width_nm": "jlcpcb.trace-width.1-2.1oz",
+    "trace_width_multilayer_nm": "jlcpcb.trace-width.multilayer.1oz",
+    "spacing_nm": "jlcpcb.spacing.1-2.1oz",
+    "spacing_multilayer_nm": "jlcpcb.spacing.multilayer.1oz",
+    "copper_to_edge_nm": "jlcpcb.copper-to-edge",
+    "annular_nm": "jlcpcb.annular-ring.pth.1-2.1oz",
+    "annular_multilayer_nm": "jlcpcb.annular-ring.pth.multilayer.1oz",
+    "drill_min_nm": "jlcpcb.drill-min.1-2",
+    "drill_min_nm_multilayer": "jlcpcb.drill-min.multilayer",
+    "drill_max_nm": "jlcpcb.drill-max",
+    "aspect_max": "jlcpcb.via-aspect-ratio",
+    "mask_expansion_min_nm": "jlcpcb.mask-expansion-min",
+    "mask_expansion_max_nm": "jlcpcb.mask-expansion-max",
+    "mask_web_nm": "jlcpcb.mask-bridge",
+    "silkscreen_width_nm": "jlcpcb.silkscreen-min-width",
+    "silkscreen_clearance_nm": "jlcpcb.silkscreen-pad-clearance",
+    "hole_spacing_nm": "jlcpcb.hole-to-hole.pad",
+    "mask_trace_clearance_nm": "etcharion.mask-opening-to-trace",
+    "paste_wall_nm": "etcharion.paste-stencil-wall"
+  }
 }

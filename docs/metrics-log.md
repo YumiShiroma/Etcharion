@@ -1207,6 +1207,28 @@ Still apart: `copper.spacing` (11 pairs against 14, worst gap 0.0005 against
 0.0059) — the remaining difference is connectivity, not geometry: this port's
 net extraction merges more copper into one net, so more pairs are skipped.
 
+## 0.0.80 — Conformance system, part 1: requirements as data
+
+| Metric | Value |
+|---|---:|
+| Requirements | 30 (public 6, fabricator 17, own 7) |
+| Checked against the source by a person | 9 |
+| Covered by a conformance case | 0 |
+| Profile fields with a citation | 23 of 23 numeric fields on JLCPCB, 4 on Rezonit |
+| New gate | `cargo xtask standards` (in `cargo xtask check`) |
+
+What the gate proves and what it does not. It proves that every limit a profile
+uses names a requirement, that the requirement's value equals the profile's
+number, and that no identifier is duplicated. It does not prove the number is
+right: `source.checked` is `false` for every JLCPCB limit, because those values
+came from a reference profile's YAML rather than from the capability sheet. The
+matrix reports the difference between "cited" and "checked", so a reader can
+see that 21 of 30 requirements are open or unchecked.
+
+The decision and its constraints are in ADR 0007: the project cannot buy
+IPC-2221B and must not reproduce it, so a requirement stores an identifier, a
+limit and a link, never a clause.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1286,3 +1308,4 @@ net extraction merges more copper into one net, so more pairs are skipped.
 | 0.0.78 | 266 | 16 | 39 | 500 |
 | 0.0.79 | 276 | 16 | 39 | 500 |
 | (geometry) | 282 | 16 | 39 | 500 |
+| 0.0.80 | 285 | 16 | 39 | 500 |
