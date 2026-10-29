@@ -87,7 +87,7 @@ declared by the maintainer, not by the roadmap.
 | 0.0.77 | **done** — library package, import/export, stencil and symbol authoring, search |
 | 0.0.78 | **done** — shell tails: active layer, open/save dialogs, recent files, drag and drop |
 | 0.0.79 | **done for the corpus** — DFM outcomes: limits, classification, rule names, exact geometry |
-| 0.0.80 | in progress — conformance: requirements, cases, Ucamco corpus, KiCad DRC cross-check; matrix and CI next |
+| 0.0.80 | in progress — conformance: requirements, cases, Ucamco, KiCad DRC, matrix; CI jobs next |
 
 ## Stages
 

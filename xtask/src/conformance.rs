@@ -21,33 +21,38 @@ use crate::workspace_root;
 const EXTERNAL_ROOT: &str = "target/conformance";
 
 /// One case, as read from `conformance/cases/<id>/case.json`.
-struct Case {
+pub(crate) struct Case {
     /// Directory name and `id` must agree.
-    id: String,
+    pub(crate) id: String,
     /// `info` or `dfm`.
-    operation: String,
+    pub(crate) operation: String,
     /// Input path, relative to the repository root.
-    input: String,
+    pub(crate) input: String,
     /// What the run must produce: `facts` or `parse`.
-    expect: String,
+    pub(crate) expect: String,
     /// Expected projection for `facts`.
-    expected_file: Option<String>,
+    pub(crate) expected_file: Option<String>,
     /// Expected object count for `parse`.
-    objects: Option<u64>,
+    pub(crate) objects: Option<u64>,
     /// Expected unsupported-command count for `parse`.
-    unsupported: Option<u64>,
+    pub(crate) unsupported: Option<u64>,
     /// Expected unknown-macro count for `parse`.
-    unknown_macros: Option<u64>,
+    pub(crate) unknown_macros: Option<u64>,
     /// Why the case is known to be incomplete, if it is.
-    known_gap: Option<String>,
+    pub(crate) known_gap: Option<String>,
     /// Board file for a `kicad-drc` case.
-    board: Option<String>,
+    pub(crate) board: Option<String>,
     /// KiCad violation type the case expects to see, or not see.
-    kicad: Option<(String, bool)>,
+    pub(crate) kicad: Option<(String, bool)>,
     /// Our rule the case expects to see, or not see.
-    etcharion: Option<(String, bool)>,
+    pub(crate) etcharion: Option<(String, bool)>,
     /// Requirements this case exercises.
-    requires: Vec<String>,
+    pub(crate) requires: Vec<String>,
+}
+
+/// Every case, without validating the tree.
+pub(crate) fn cases() -> Result<Vec<Case>, String> {
+    load_cases(&workspace_root())
 }
 
 /// Validates every case and the tree's licences. No binary needed.

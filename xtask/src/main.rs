@@ -11,6 +11,7 @@ mod conformance;
 mod dupes;
 mod hooks;
 mod literals;
+mod matrix;
 mod standards;
 mod style;
 
@@ -108,6 +109,7 @@ fn main() -> ExitCode {
             Some("--check") | None => conformance::check_cases(),
             Some("--local") => conformance::run_cases(case_flag(&rest)),
             Some("--external") => conformance::run_external(case_flag(&rest)),
+            Some("--matrix") => matrix::matrix(!rest.iter().any(|arg| arg == "--check")),
             Some("--fetch") => conformance::fetch(rest.iter().any(|arg| arg == "--force")),
             Some(other) => Err(format!("conformance: unknown flag `{other}`")),
         },
@@ -147,6 +149,8 @@ fn check_all() -> Result<(), String> {
     standards::check_standards()?;
     println!("check: conformance cases");
     conformance::check_cases()?;
+    println!("check: conformance matrix");
+    matrix::matrix(false)?;
     println!("check: interface versions");
     dupes::check_dupes()?;
     println!("check: translation keys");
@@ -209,6 +213,7 @@ fn print_help() {
     println!("  conformance --check            validate conformance/ without a binary");
     println!("  conformance --local [--case id] run the cases against the built app");
     println!("  conformance --external [--case id] run KiCad DRC against the same board");
+    println!("  conformance --matrix [--check] write or verify docs/conformance.md");
     println!("  conformance --fetch            download the declared artifacts by hash");
     println!("  parity        compare the parity corpus against the Rust writers");
     println!("  parity --regen  regenerate the corpus with the Python oracle");

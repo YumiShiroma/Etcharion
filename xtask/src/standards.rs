@@ -40,6 +40,17 @@ pub(crate) struct Requirement {
     pub limit_kind: String,
     /// Limit value; nanometres for millimetres by the time it is compared.
     pub value: f64,
+    /// Name of the document the requirement comes from.
+    pub source_name: String,
+    /// Revision of that document.
+    pub source_revision: String,
+    /// Clause inside it, when the source has one.
+    pub clause: Option<String>,
+}
+
+/// Every requirement, without running the profile checks.
+pub(crate) fn requirements() -> Result<Vec<Requirement>, String> {
+    load_requirements(&workspace_root())
 }
 
 /// Checks every document under `standards/` and the profile links.
@@ -236,6 +247,9 @@ fn requirement_of(entry: &Value, name: &str) -> Result<Requirement, String> {
             .unwrap_or_default()
             .to_owned(),
         value: entry["limit"]["value"].as_f64().unwrap_or(f64::NAN),
+        source_name: source["name"].as_str().unwrap_or_default().to_owned(),
+        source_revision: source["revision"].as_str().unwrap_or_default().to_owned(),
+        clause: source["clause"].as_str().map(str::to_owned),
     })
 }
 
@@ -455,6 +469,9 @@ mod tests {
             unit: "mm".to_owned(),
             limit_kind: "minimum".to_owned(),
             value: 0.09,
+            source_name: String::new(),
+            source_revision: String::new(),
+            clause: None,
         };
         let profile = serde_json::json!({"spacing_nm": 90000});
         assert!(compare_limit(&profile, &requirement, "spacing_nm").is_empty());
