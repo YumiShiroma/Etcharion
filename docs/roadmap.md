@@ -1,10 +1,11 @@
 # Roadmap
 
-Stages are numbered `0.0.1`, `0.0.2`, … One stage is in progress at a time and
-its version is bumped only when every acceptance line is met. `0.1.0` is
-declared by the maintainer, not by the roadmap: a closed backlog or a green gate
-does not start it, and no tag, version bump or `publish = false` removal happens
-before that explicit command.
+Stages are numbered `0.0.1`, `0.0.2`, … and are labels in this document and in
+`docs/metrics-log.md`, not `Cargo.toml` versions: the workspace stays on
+`0.0.1` while the stages accumulate. `0.1.0` is declared by the maintainer, not
+by the roadmap: a closed backlog or a green gate does not start it, and no tag,
+version bump or `publish = false` removal happens before that explicit command.
+When the command comes, the version and the annotated tag change together.
 
 ## Status
 
