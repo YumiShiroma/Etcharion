@@ -1,0 +1,20 @@
+{
+  "id": "dfm-drill-max-clean",
+  "title": "A 5.0 mm drill is below the same maximum",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-drill-max-clean/input"
+  },
+  "expect": {
+    "rule": "drill.diameter",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.drill-max"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of one cited limit"
+  }
+}

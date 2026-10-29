@@ -197,8 +197,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-drill-min-small",
+        "dfm-drill-min-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.drill-min.1-2",
       "limit": {
@@ -245,8 +248,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-drill-max-large",
+        "dfm-drill-max-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.drill-max",
       "limit": {
@@ -293,8 +299,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-mask-opening-under-pad",
+        "dfm-mask-opening-equal-pad"
+      ],
       "source_checked": false,
       "id": "jlcpcb.mask-expansion-min",
       "limit": {
@@ -344,8 +353,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-mask-bridge-narrow",
+        "dfm-mask-bridge-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.mask-bridge",
       "limit": {

@@ -1,0 +1,20 @@
+{
+  "id": "dfm-mask-bridge-clean",
+  "title": "The same openings 1.20 mm apart leave 0.20 mm",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-mask-bridge-clean/input"
+  },
+  "expect": {
+    "rule": "mask.bridging",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.mask-bridge"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of one cited limit"
+  }
+}

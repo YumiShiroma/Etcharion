@@ -1,0 +1,22 @@
+{
+  "id": "dfm-mask-bridge-narrow",
+  "title": "Two 1 mm openings 1.05 mm apart leave a 0.05 mm web, below 0.10",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-mask-bridge-narrow/input"
+  },
+  "expect": {
+    "rule": "mask.bridging",
+    "present": true,
+    "measured_nm": 50000,
+    "limit_nm": 100000,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.mask-bridge"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of one cited limit"
+  }
+}

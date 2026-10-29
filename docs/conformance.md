@@ -9,9 +9,9 @@ A requirement is a cited limit, a case is an executable check.
 |---|---:|
 | Requirements | 30 |
 | Public / fabricator / own | 6 / 17 / 7 |
-| Covered by a case | 8 |
+| Covered by a case | 12 |
 | Checked against the source | 9 |
-| Cases | 24 |
+| Cases | 32 |
 | Cases with a known gap | 2 |
 
 ### Reading the table
@@ -33,13 +33,13 @@ A requirement is a cited limit, a case is an executable check.
 | `jlcpcb.copper-to-edge` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.annular-ring.pth.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.annular-ring.pth.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
-| `jlcpcb.drill-min.1-2` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.drill-min.1-2` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.drill-min.multilayer` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
-| `jlcpcb.drill-max` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.drill-max` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.via-aspect-ratio` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
-| `jlcpcb.mask-expansion-min` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.mask-expansion-min` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.mask-expansion-max` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
-| `jlcpcb.mask-bridge` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.mask-bridge` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.silkscreen-min-width` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.silkscreen-pad-clearance` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.hole-to-hole.pad` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
@@ -65,10 +65,18 @@ A requirement is a cited limit, a case is an executable check.
 | `dfm-annular-ring-narrow` | dfm | facts `—` | `jlcpcb.annular-ring.pth.1-2.1oz` | — |
 | `dfm-copper-spacing-clean` | dfm | facts `—` | `jlcpcb.spacing.1-2.1oz` | — |
 | `dfm-copper-spacing-tight` | dfm | facts `—` | `jlcpcb.spacing.1-2.1oz` | — |
+| `dfm-drill-max-clean` | dfm | facts `—` | `jlcpcb.drill-max` | — |
+| `dfm-drill-max-large` | dfm | facts `—` | `jlcpcb.drill-max` | — |
+| `dfm-drill-min-clean` | dfm | facts `—` | `jlcpcb.drill-min.1-2` | — |
+| `dfm-drill-min-small` | dfm | facts `—` | `jlcpcb.drill-min.1-2` | — |
 | `dfm-hole-spacing-clean` | dfm | facts `—` | `jlcpcb.hole-to-hole.pad` | — |
 | `dfm-hole-spacing-tight` | dfm | facts `—` | `jlcpcb.hole-to-hole.pad` | — |
+| `dfm-mask-bridge-clean` | dfm | facts `—` | `jlcpcb.mask-bridge` | — |
+| `dfm-mask-bridge-narrow` | dfm | facts `—` | `jlcpcb.mask-bridge` | — |
 | `dfm-mask-expansion-clean` | dfm | facts `—` | `jlcpcb.mask-expansion-max` | — |
 | `dfm-mask-expansion-large` | dfm | facts `—` | `jlcpcb.mask-expansion-max` | — |
+| `dfm-mask-opening-equal-pad` | dfm | facts `—` | `jlcpcb.mask-expansion-min` | — |
+| `dfm-mask-opening-under-pad` | dfm | facts `—` | `jlcpcb.mask-expansion-min` | — |
 | `dfm-silkscreen-width-clean` | dfm | facts `—` | `jlcpcb.silkscreen-min-width` | — |
 | `dfm-silkscreen-width-thin` | dfm | facts `—` | `jlcpcb.silkscreen-min-width` | — |
 | `dfm-trace-width-clean` | dfm | facts `—` | `jlcpcb.trace-width.1-2.1oz` | — |

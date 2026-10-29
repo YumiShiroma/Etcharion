@@ -1,0 +1,22 @@
+{
+  "id": "dfm-drill-min-small",
+  "title": "A 0.10 mm drill is below the 0.30 mm minimum",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-drill-min-small/input"
+  },
+  "expect": {
+    "rule": "drill.diameter",
+    "present": true,
+    "measured_nm": 100000,
+    "limit_nm": 300000,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.drill-min.1-2"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of one cited limit"
+  }
+}

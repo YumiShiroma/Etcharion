@@ -1,0 +1,20 @@
+{
+  "id": "dfm-mask-opening-equal-pad",
+  "title": "A 1.0 mm opening over a 1.0 mm pad is exactly zero",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-mask-opening-equal-pad/input"
+  },
+  "expect": {
+    "rule": "mask.expansion",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.mask-expansion-min"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of one cited limit"
+  }
+}

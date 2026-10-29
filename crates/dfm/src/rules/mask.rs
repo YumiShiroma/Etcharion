@@ -12,7 +12,10 @@ use crate::*;
 pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
     let minimum = profile.mask_expansion_min_nm;
     let maximum = profile.mask_expansion_max_nm;
-    if minimum <= 0 && maximum <= 0 {
+    // A minimum of zero is a real limit: it forbids an opening smaller than the
+    // pad. Only a negative minimum, which no capability sheet quotes, is read as
+    // "no lower bound".
+    if minimum < 0 && maximum <= 0 {
         return;
     }
 
@@ -39,7 +42,7 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
                 continue;
             };
             let expansion = opening_expansion_nm(opening, pad_bounds);
-            let (severity, problem, limit) = if minimum > 0 && expansion < minimum {
+            let (severity, problem, limit) = if expansion < minimum {
                 (Severity::Warning, "smaller", minimum)
             } else if maximum > 0 && expansion > maximum {
                 (Severity::Warning, "larger", maximum)

@@ -1,0 +1,22 @@
+{
+  "id": "dfm-drill-max-large",
+  "title": "A 7.0 mm drill is above the 6.3 mm maximum",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-drill-max-large/input"
+  },
+  "expect": {
+    "rule": "drill.diameter",
+    "present": true,
+    "measured_nm": 7000000,
+    "limit_nm": 6300000,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.drill-max"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of one cited limit"
+  }
+}
