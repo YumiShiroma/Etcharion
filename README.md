@@ -13,9 +13,15 @@ read-only reference and test oracle; see [`docs/legacy-parity.md`](docs/legacy-p
 
 ## Status
 
-0.0.1 — skeleton. The workspace, the canonical model, the localisation layer and
-the architecture guard exist. The GPU viewer, the parsers and the UI land in
-the following stages; see [`docs/roadmap.md`](docs/roadmap.md).
+Stages 0.0.1–0.0.81 are complete: the viewer, the canonical model, Gerber and
+Excellon writers, ODB++ and IPC-2581, editing with undo, DFM against cited
+fabricator requirements, panelization, stackup, connectivity, libraries,
+recipes, the release package, conformance cases and the test machinery.
+
+The stage history and what each one accepted is in
+[`docs/roadmap.md`](docs/roadmap.md); what remains is in
+[`docs/backlog.md`](docs/backlog.md). `0.1.0` is not declared: it waits for an
+explicit decision from the maintainer.
 
 ## Requirements
 
@@ -52,10 +58,11 @@ crates/
   project/   .etcharion archive and format migrations
   render/    wgpu renderer: batches, tiles, LOD, glyph atlas
   ui/        egui interface
-  cli/       command line
   i18n/      Fluent resources and the `tr!` surface
-  app/       binary
-xtask/       repository tasks: check, check-arch, check-style, i18n-check, parity
+  app/       binary and command-line dispatch
+fuzz/        cargo-fuzz targets, outside the workspace
+xtask/       repository tasks: check, check-arch, check-style, i18n-check,
+             standards, conformance, legacy, bench
 ```
 
 ## Documentation
@@ -63,8 +70,9 @@ xtask/       repository tasks: check, check-arch, check-style, i18n-check, parit
 - [Architecture and crate boundaries](docs/architecture.md)
 - [Geometry, units and determinism](docs/geometry.md)
 - [Renderer and GPU selection](docs/render.md)
-- [Roadmap](docs/roadmap.md)
-- [Parity corpus](docs/legacy-parity.md)
+- [Roadmap](docs/roadmap.md) and [remaining work](docs/backlog.md)
+- [Conformance matrix](docs/conformance.md)
+- [Legacy parity corpus](docs/legacy-parity.md)
 - [Benchmarks](docs/benchmarks.md)
 - [Decisions](docs/adr/)
 
