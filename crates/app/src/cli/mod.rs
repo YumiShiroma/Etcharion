@@ -11,6 +11,7 @@ mod net;
 mod panel;
 mod release;
 mod render;
+mod schema;
 
 pub(crate) use automation::*;
 pub(crate) use convert::*;
@@ -22,6 +23,7 @@ pub(crate) use net::*;
 pub(crate) use panel::panel;
 pub(crate) use release::release;
 pub(crate) use render::*;
+pub(crate) use schema::schema;
 
 #[cfg(test)]
 mod tests;

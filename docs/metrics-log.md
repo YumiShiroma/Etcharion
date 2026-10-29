@@ -1271,18 +1271,18 @@ waived:
 | Problem | Fix |
 |---|---|
 | `schema info`/`schema dfm` did not list keys the reports emit (`drill_tools`, `count`, `bbox_mm`, …) | the schemas now carry every emitted key; `schema job` was removed because `build` has no `--json` |
+| only three of the nine JSON reports had a schema | every report with `--json` has one now: `dfm`, `info`, `diff`, `debris`, `parts`, `testpoints`, `check-nets`, `boolean` and `stencil`; a unit test rejects a `required` key with no property |
 | `verified_by` was only checked one way, so a case could be named as proof without naming the requirement back | `conformance --check` now checks the link from both ends, with a unit test for a silent case and a dangling case |
 | `conformance --local` skipped a case whose input was missing and still exited 0 | a missing input is now a failure; `--allow-missing` is an explicit local opt-in |
 | the expected report was parsed only at run time | `--check` parses it, so a typo fails before the binary runs |
 | `conformance` walked `standards/` itself, a second parser of the same directory | it uses `standards::requirements()` |
+| a `profile` link without `id`/`field` was silently read as "no link", and an open requirement could name a case | `standards` rejects both, with a test for each |
 
 The remaining review notes are design, not defects, and stay open: `Case` is a
 struct with fourteen optional fields instead of one variant per operation;
 `conformance` borrows `project_info`/`project_dfm` from `legacy`, which is a
-naming smell; `mask.rs::best_match` ranks candidates by bounding-box area and
-keeps the first eight, so a crowded opening can miss the pad it belongs to; and
-`schema` covers `dfm`, `info` and `diff` but none of the other JSON reports, so
-the "new key goes into the schema" rule holds only inside those three.
+naming smell; and `mask.rs::best_match` ranks candidates by bounding-box area
+and keeps the first eight, so a crowded opening can miss the pad it belongs to.
 
 ## Test and build health
 
@@ -1363,4 +1363,4 @@ the "new key goes into the schema" rule holds only inside those three.
 | 0.0.78 | 266 | 16 | 39 | 500 |
 | 0.0.79 | 276 | 16 | 39 | 500 |
 | (geometry) | 282 | 16 | 39 | 500 |
-| 0.0.80 | 294 | 16 | 39 | 500 |
+| 0.0.80 | 298 | 16 | 39 | 500 |

@@ -138,7 +138,7 @@ fn usage() {
     println!("  export-fab|export-odb|export-ipc2581 <path> -o <dir>  export aliases");
     println!("  parse <path>                     report parsed primitives per file");
     println!("  native <path>                    scan raw commands and hashes");
-    println!("  schema [dfm|info|diff]           print a JSON schema");
+    println!("  schema [kind]                    print a JSON schema (default dfm; see README)");
     println!("  stencil <path> [--expansion mm] [--thickness mm]  generate paste and report");
     println!("  check-nets <path> [--json] [--strict]  connectivity health");
     println!("  subtract <subject> <cutter> [--json]   boolean subtract between boards");

@@ -221,16 +221,31 @@ fn requirement_of(entry: &Value, name: &str) -> Result<Requirement, String> {
             "standards: {name}: `{id}` is covered but lists no case"
         ));
     }
+    if status == "open" && !cases.is_empty() {
+        problems.push(format!(
+            "standards: {name}: `{id}` is open but names a case"
+        ));
+    }
+    // A `profile` key that exists but lacks `id` or `field` used to be skipped
+    // silently: `and_then` turned it into "no link", and the profile it meant
+    // to cite was never compared. Present means well-formed.
+    let profile = match entry.get("profile") {
+        None => None,
+        Some(profile) => match (profile["id"].as_str(), profile["field"].as_str()) {
+            (Some(id), Some(field)) if !id.is_empty() && !field.is_empty() => {
+                Some((id.to_owned(), field.to_owned()))
+            }
+            _ => {
+                problems.push(format!(
+                    "standards: {name}: `{id}` has a profile link without id or field"
+                ));
+                None
+            }
+        },
+    };
     if !problems.is_empty() {
         return Err(problems.join("; "));
     }
-
-    let profile = entry.get("profile").and_then(|profile| {
-        Some((
-            profile["id"].as_str()?.to_owned(),
-            profile["field"].as_str()?.to_owned(),
-        ))
-    });
     Ok(Requirement {
         id,
         kind,
@@ -455,6 +470,48 @@ mod tests {
             "url": "http://example.org", "checked": true
         });
         assert!(!is_source(&bad));
+    }
+
+    fn entry(extra: serde_json::Value) -> serde_json::Value {
+        let mut value = serde_json::json!({
+            "id": "jlc.x", "title": "x", "kind": "fabricator", "status": "open",
+            "source": {
+                "kind": "fabricator", "name": "capability", "revision": "1",
+                "url": "https://example.org", "checked": false
+            },
+            "limit": {"unit": "mm", "kind": "minimum", "value": 0.1}
+        });
+        for (key, field) in extra.as_object().expect("object") {
+            value[key] = field.clone();
+        }
+        value
+    }
+
+    #[test]
+    fn a_profile_link_must_name_an_id_and_a_field() {
+        let bad = entry(serde_json::json!({"profile": {"id": "jlcpcb"}}));
+        let error = match requirement_of(&bad, "file") {
+            Err(error) => error,
+            Ok(_) => panic!("bad link was accepted"),
+        };
+        assert!(error.contains("profile link"));
+
+        let good = entry(serde_json::json!({"profile": {"id": "jlcpcb", "field": "spacing_nm"}}));
+        let requirement = requirement_of(&good, "file").expect("good link");
+        assert_eq!(
+            requirement.profile,
+            Some(("jlcpcb".to_owned(), "spacing_nm".to_owned()))
+        );
+    }
+
+    #[test]
+    fn an_open_requirement_cannot_name_a_case() {
+        let bad = entry(serde_json::json!({"verified_by": ["a-case"]}));
+        let error = match requirement_of(&bad, "file") {
+            Err(error) => error,
+            Ok(_) => panic!("open requirement with a case was accepted"),
+        };
+        assert!(error.contains("open but names a case"));
     }
 
     #[test]
