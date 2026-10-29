@@ -620,6 +620,11 @@ impl Shell {
                     }
                 }
 
+                // The grid shares the canvas rect with the board callback. Drawing
+                // it against the full window made zoom anchor at a different
+                // centre, so the grid and the origin drifted against the board.
+                self.paint_grid(&ui.painter_at(rect), rect);
+
                 ui.painter().add(egui_wgpu::Callback::new_paint_callback(
                     rect,
                     BoardPaint {

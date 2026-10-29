@@ -1041,7 +1041,6 @@ impl eframe::App for Shell {
         {
             let painter = ctx.layer_painter(egui::LayerId::background());
             painter.rect_filled(screen, 0.0, self.theme.background());
-            self.paint_grid(&painter, screen);
         }
 
         self.canvas(ui, pixels_per_point);

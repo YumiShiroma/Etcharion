@@ -1467,6 +1467,12 @@ was never drawn.
 A geometry edit is not rebuilt for an origin change: nothing in the GPU buffers
 depends on it. The markers are drawn over the board, so they stay visible.
 
+One registration bug sat underneath: the grid was painted against the whole
+window rect while the board callback used the canvas rect, so their centres
+differed. Panning kept the offset; zooming anchored at different points and the
+grid visibly slid against the board and the origin. The grid is now painted
+inside the canvas, against the same rect as the board.
+
 Formats: Gerber has no field to read. Our export will store the origins as X2
 user attributes when that path is implemented; ODB++ and IPC-2581 need a sample
 from the source system before the field names are chosen. Until then the archive
