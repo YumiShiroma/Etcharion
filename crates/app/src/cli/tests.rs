@@ -42,7 +42,7 @@ fn annular(board: &Board) -> usize {
     etcharion_dfm::run(board, &profile)
         .findings
         .iter()
-        .filter(|finding| finding.rule == "annular.ring")
+        .filter(|finding| finding.rule == "drill.annular_ring")
         .count()
 }
 

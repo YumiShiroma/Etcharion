@@ -29,19 +29,19 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `board.size` | board bounds against the profile's min and max | error |
 | `copper.trace_width` | stroke width of every copper trace and arc | error |
 | `drill.diameter` | every drill and slot diameter | error |
-| `copper.to_edge` | bounding-box inset from the outline | error |
+| `copper.copper_to_edge` | bounding-box inset from the outline | error |
 | `copper.spacing` | distance between neighbouring copper objects, skipping same-net pairs when connectivity is supplied | error |
-| `annular.ring` | copper web between a drill and its pad, matched by position | error |
-| `drill.aspect_ratio` | board thickness divided by drill diameter | error |
-| `mask.expansion` | mask opening beyond the copper pad it exposes | warning |
-| `silkscreen.width` | silkscreen stroke width | warning |
-| `silkscreen.over_pad` | silkscreen touching or inside a mask opening | warning |
-| `mask.web` | web between two solder-mask openings | warning |
-| `drill.spacing` | copper web between two drilled holes | error |
+| `drill.annular_ring` | copper web between a drill and its pad, matched by position | error |
+| `via.aspect_ratio` | board thickness divided by drill diameter | error |
+| `mask.expansion` | mask opening smaller or larger than the copper pad it exposes | warning |
+| `silkscreen.min_width` | silkscreen stroke width | warning |
+| `silkscreen.pad_clearance` | silkscreen touching or inside a mask opening | warning |
+| `mask.bridging` | web between two solder-mask openings | warning |
+| `drill.hole_to_hole` | copper web between two drilled holes | error |
 | `assembly.reference` | duplicate reference designators | error |
 | `assembly.missing` | component with no value or footprint | warning |
-| `assembly.outside` | component origin outside the board outline | warning |
-| `drill.microvia` | a hole in the laser range on a multilayer board | info |
+| `assembly.component_outside` | component origin outside the board outline | warning |
+| `via.microvia_drill` | a hole in the laser range on a multilayer board | info |
 
 `copper.to_edge` uses bounding boxes, which is conservative: a rotated object
 whose box touches the edge is reported even if its copper does not.
@@ -57,15 +57,21 @@ rings. A trace inside a pour hole is therefore measured against the hole, which
 is exactly where a clearance violation lives. Pour-to-pour spacing is not checked
 yet: adjacent pours of different nets need their own pass.
 
-`mask.web` and `drill.spacing` are pairwise rules over openings and holes. The
+`mask.bridging` and `drill.hole_to_hole` are pairwise rules over openings and holes. The
 hole rule is a plain sweep: drill counts are small enough that an R-tree would
 cost more than it saves.
 
 Assembly checks need no profile: a duplicate reference, an empty value or a part
 placed outside the outline is wrong for every fabricator.
 
-`mask.expansion` matches openings to pads by side and centre. An opening with no
-copper beneath it is intentional and skipped. `silkscreen.over_pad` indexes mask
+`mask.expansion` is two-sided, as the profile is: an opening below the minimum
+leaves resist on the pad, one above the maximum bleeds solder. The opening is
+matched to the copper that best fits it — closest in area, then in place — so a
+pad wins over a pour that merely covers it, and a shifted opening is still
+compared with the pad it uncovers rather than reported as unmatched. Expansion is
+measured per side from the two bounding boxes, ignoring an axis where the copper
+is more than twice the opening: that is a trace running through, not a pad. An
+opening with no copper beneath it is intentional and skipped. `silkscreen.over_pad` indexes mask
 openings by box, then uses outline distance or containment, so a stroke inside an
 opening is caught even when it never touches the outline.
 
@@ -94,7 +100,7 @@ list, or an object with a `waivers` key:
 
 ```json
 [
-  { "rule": "silkscreen.width", "layer": "B.SILKSCREEN", "reason": "accepted by the fab" },
+  { "rule": "silkscreen.min_width", "layer": "B.SILKSCREEN", "reason": "accepted by the fab" },
   { "rule": "copper.spacing", "layer": "F.CU", "position_mm": [12.5, 8.0], "reason": "known" }
 ]
 ```
@@ -108,11 +114,18 @@ release gate ignore waived findings.
 ## Profiles
 
 `jlcpcb` and `rezonit` are JSON files compiled into the binary. A profile carries
-one trace-width limit, one copper-to-edge limit, an annular-ring limit, an aspect
-limit, mask expansion, mask web, silkscreen width and clearance, hole spacing, a drill range, a multilayer drill range that applies from four copper
-layers, a microvia range and board size bounds. Layer-count and copper-weight variants of every limit are not
-modelled yet; the reference profile splits them by layer count and copper
-weight.
+the trace width, copper spacing, annular ring, drill range, mask expansion
+(minimum and maximum), mask web, silkscreen width and pad clearance, hole spacing,
+aspect limit, microvia range, copper-to-edge limit and board size bounds.
+
+Limits a fabricator quotes per layer count are stored twice — `trace_width_nm`
+and `trace_width_multilayer_nm`, and the same for spacing, annular ring and the
+smallest drill. `Profile::resolve` picks one from the board: more than two copper
+layers means multilayer. The choice is made from geometry, not from a flag, so a
+board cannot be checked against limits that do not apply to it.
+
+Copper-weight variants and per-finish microvia rules are still not modelled; the
+reference profile splits those too.
 
 ## Rules
 
@@ -134,7 +147,7 @@ list, or an object with a `waivers` key:
 
 ```json
 [
-  { "rule": "silkscreen.width", "layer": "B.SILKSCREEN", "reason": "accepted by the fab" },
+  { "rule": "silkscreen.min_width", "layer": "B.SILKSCREEN", "reason": "accepted by the fab" },
   { "rule": "copper.spacing", "layer": "F.CU", "position_mm": [12.5, 8.0], "reason": "known" }
 ]
 ```

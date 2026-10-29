@@ -1132,6 +1132,26 @@ source it was read from: a Gerber directory `openair-max` or an archive
 rules — extension case-insensitivity and the proposal included — and the count
 went 262 → 266.
 
+## 0.0.79 — DFM outcomes, part 1: limits and classification
+
+| Metric | Before | After |
+|---|---:|---:|
+| Copper layers on OpenAir-Max | 2 (`.g1`/`.g2` were `other`) | 4 |
+| `mask.expansion` findings | 676 | 1 (0.527 mm > 0.200) |
+| worst `drill.hole_to_hole` gap | report not comparable | 0.2025 mm against 0.45 |
+| Profile limits | one number each | layer-count variants resolved from the board |
+| Tests | 266 | 268 |
+
+The oracle reported exactly one mask expansion finding for OpenAir-Max, 0.527 mm
+against a 0.200 mm maximum. This port reported 676: the profile stored the
+recommended 0.05 mm expansion as a *minimum*, so every opening that matched its
+pad was flagged. The rule is two-sided now, as the reference profile is.
+
+Two other differences fell out of the same comparison. KiCad's `.g1`/`.g2` inner
+copper was classified `other`, which made a four-layer board look like a
+two-layer one and applied the wrong limits; and the profile carried one flat
+limit per rule where the fabricator quotes two.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1209,3 +1229,4 @@ went 262 → 266.
 | 0.0.76 | 253 | 16 | 39 | 482 |
 | 0.0.77 | 260 | 16 | 39 | 482 |
 | 0.0.78 | 266 | 16 | 39 | 500 |
+| 0.0.79 | 268 | 16 | 39 | 500 |

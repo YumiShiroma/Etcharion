@@ -367,7 +367,7 @@ pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &
                 continue;
             }
             findings.push(Finding {
-                rule: "copper.to_edge".to_owned(),
+                rule: "copper.copper_to_edge".to_owned(),
                 severity: Severity::Error,
                 layer: layer.name.clone(),
                 measured_nm: distance,

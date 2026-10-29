@@ -2,13 +2,15 @@
   "id": "rezonit",
   "name": "Rezonit serial multilayer, typical assembly",
   "trace_width_nm": 150000,
+  "trace_width_multilayer_nm": 150000,
   "spacing_nm": 150000,
+  "spacing_multilayer_nm": 150000,
   "copper_to_edge_nm": 300000,
-  "drill_min_nm_multilayer": 200000,
   "drill_min_nm": 300000,
+  "drill_min_nm_multilayer": 200000,
+  "drill_max_nm": 6000000,
   "microvia_min_nm": 100000,
   "microvia_max_nm": 150000,
-  "drill_max_nm": 6000000,
   "board_min_nm": [
     10000000,
     10000000
@@ -18,10 +20,12 @@
     500000000
   ],
   "annular_nm": 150000,
+  "annular_multilayer_nm": 150000,
   "aspect_max": 8.0,
-  "mask_expansion_nm": 50000,
+  "mask_expansion_min_nm": 0,
+  "mask_expansion_max_nm": 200000,
   "silkscreen_width_nm": 150000,
-  "silkscreen_clearance_nm": 0,
+  "silkscreen_clearance_nm": 150000,
   "mask_web_nm": 100000,
-  "hole_spacing_nm": 250000
+  "hole_spacing_nm": 450000
 }

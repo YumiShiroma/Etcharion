@@ -32,7 +32,7 @@ pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<
             {
                 if let Some(point) = layer.object_points(object).first() {
                     findings.push(Finding {
-                        rule: "drill.microvia".to_owned(),
+                        rule: "via.microvia_drill".to_owned(),
                         severity: Severity::Info,
                         layer: layer.name.clone(),
                         measured_nm: diameter,
@@ -109,7 +109,7 @@ pub(crate) fn check_aspect(board: &Board, profile: &Profile, findings: &mut Vec<
                 continue;
             };
             findings.push(Finding {
-                rule: "drill.aspect_ratio".to_owned(),
+                rule: "via.aspect_ratio".to_owned(),
                 severity: Severity::Error,
                 layer: layer.name.clone(),
                 measured_nm: diameter,
@@ -183,7 +183,7 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
                     continue;
                 }
                 findings.push(Finding {
-                    rule: "annular.ring".to_owned(),
+                    rule: "drill.annular_ring".to_owned(),
                     severity: Severity::Error,
                     layer: copper.name.clone(),
                     measured_nm: annular.max(0),
@@ -231,7 +231,7 @@ pub(crate) fn check_hole_spacing(board: &Board, profile: &Profile, findings: &mu
                     continue;
                 }
                 findings.push(Finding {
-                    rule: "drill.spacing".to_owned(),
+                    rule: "drill.hole_to_hole".to_owned(),
                     severity: Severity::Error,
                     layer: layer.name.clone(),
                     measured_nm: gap.max(0),

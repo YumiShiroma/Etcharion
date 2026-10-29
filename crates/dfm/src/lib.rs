@@ -19,12 +19,11 @@ use etcharion_model::{Board, LayerKind, LayerSide, Nm, ObjectKind, Point};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+mod profile;
 mod rules;
 
+pub use profile::Profile;
 use rules::*;
-
-const JLCPCB: &str = include_str!("../profiles/jlcpcb.json");
-const REZONIT: &str = include_str!("../profiles/rezonit.json");
 
 /// How bad a finding is.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -36,82 +35,6 @@ pub enum Severity {
     Warning,
     /// Outside the profile's capability.
     Error,
-}
-
-/// One fabrication limit set.
-#[derive(Clone, Debug, Deserialize)]
-pub struct Profile {
-    /// Identifier, used on the command line.
-    pub id: String,
-    /// Human name.
-    pub name: String,
-    /// Minimum trace width.
-    pub trace_width_nm: i64,
-    /// Minimum copper distance to the board edge.
-    pub copper_to_edge_nm: i64,
-    /// Minimum copper-to-copper spacing.
-    #[serde(default)]
-    pub spacing_nm: i64,
-    /// Smallest drill on a one- or two-layer board.
-    pub drill_min_nm: i64,
-    /// Smallest drill on a multilayer board, where the process is finer.
-    #[serde(default)]
-    pub drill_min_nm_multilayer: Option<i64>,
-    /// Largest drill the process can make.
-    pub drill_max_nm: i64,
-    /// Smallest laser-drilled microvia.
-    #[serde(default)]
-    pub microvia_min_nm: Option<i64>,
-    /// Largest laser-drilled microvia.
-    #[serde(default)]
-    pub microvia_max_nm: Option<i64>,
-    /// Smallest board, as width and height.
-    pub board_min_nm: [i64; 2],
-    /// Largest board, as width and height.
-    pub board_max_nm: [i64; 2],
-    /// Minimum annular ring, the copper web around a drilled hole.
-    #[serde(default)]
-    pub annular_nm: i64,
-    /// Largest board thickness divided by drill diameter.
-    #[serde(default)]
-    pub aspect_max: f32,
-    /// Minimum mask opening beyond the copper pad.
-    #[serde(default)]
-    pub mask_expansion_nm: i64,
-    /// Minimum silkscreen stroke width.
-    #[serde(default)]
-    pub silkscreen_width_nm: i64,
-    /// Clearance between silkscreen and a mask opening.
-    #[serde(default)]
-    pub silkscreen_clearance_nm: i64,
-    /// Minimum web between two solder-mask openings.
-    #[serde(default)]
-    pub mask_web_nm: i64,
-    /// Minimum copper web between two drilled holes.
-    #[serde(default)]
-    pub hole_spacing_nm: i64,
-}
-
-impl Profile {
-    /// Loads a built-in profile by identifier.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DfmError::UnknownProfile`] for anything but the built-ins.
-    pub fn built_in(id: &str) -> Result<Self, DfmError> {
-        let text = match id.to_ascii_lowercase().as_str() {
-            "jlcpcb" => JLCPCB,
-            "rezonit" => REZONIT,
-            other => return Err(DfmError::UnknownProfile(other.to_owned())),
-        };
-        serde_json::from_str(text).map_err(|error| DfmError::Profile(error.to_string()))
-    }
-
-    /// Lists the built-in profiles.
-    #[must_use]
-    pub fn available() -> &'static [&'static str] {
-        &["jlcpcb", "rezonit"]
-    }
 }
 
 /// One rule violation.
@@ -299,6 +222,7 @@ pub fn run(board: &Board, profile: &Profile) -> Report {
 /// Runs every implemented rule, optionally skipping same-net clearance pairs.
 #[must_use]
 pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) -> Report {
+    let profile = &profile.resolve(board);
     let mut findings = Vec::new();
     check_board_size(board, profile, &mut findings);
     check_trace_width(board, profile, &mut findings);
@@ -739,7 +663,7 @@ mod tests {
             report
                 .findings
                 .iter()
-                .any(|finding| finding.rule == "copper.to_edge"),
+                .any(|finding| finding.rule == "copper.copper_to_edge"),
             "{:?}",
             report.findings
         );
@@ -859,18 +783,23 @@ mod tests {
     }
 
     #[test]
-    fn a_tight_mask_opening_is_reported() {
-        let report = run(&mask_and_copper(1_020_000), &profile());
+    fn a_mask_opening_far_larger_than_the_pad_is_reported() {
+        // 1.5 mm opening over a 1.0 mm pad is 0.25 mm per side against a
+        // 0.20 mm maximum.
+        let report = run(&mask_and_copper(1_500_000), &profile());
         let finding = report
             .findings
             .iter()
             .find(|finding| finding.rule == "mask.expansion")
             .expect("mask finding");
-        assert_eq!(finding.measured_nm, 10_000);
+        assert_eq!(finding.measured_nm, 250_000);
+        assert_eq!(finding.limit_nm, 200_000);
+        assert!(finding.message.contains("larger"));
     }
 
     #[test]
-    fn a_generous_mask_opening_is_not_reported() {
+    fn a_mask_opening_inside_the_range_is_not_reported() {
+        // 1.2 mm over a 1.0 mm pad is 0.10 mm per side: legal, so silent.
         let report = run(&mask_and_copper(1_200_000), &profile());
         assert!(
             !report
@@ -878,6 +807,21 @@ mod tests {
                 .iter()
                 .any(|finding| finding.rule == "mask.expansion")
         );
+    }
+
+    #[test]
+    fn a_mask_opening_below_a_profile_minimum_is_reported() {
+        let mut tight = profile();
+        tight.mask_expansion_min_nm = 50_000;
+        let report = run(&mask_and_copper(1_020_000), &tight);
+        let finding = report
+            .findings
+            .iter()
+            .find(|finding| finding.rule == "mask.expansion")
+            .expect("mask finding");
+        assert_eq!(finding.measured_nm, 10_000);
+        assert_eq!(finding.limit_nm, 50_000);
+        assert!(finding.message.contains("smaller"));
     }
 
     #[test]
@@ -897,7 +841,7 @@ mod tests {
             report
                 .findings
                 .iter()
-                .any(|finding| finding.rule == "silkscreen.width")
+                .any(|finding| finding.rule == "silkscreen.min_width")
         );
     }
 
@@ -918,7 +862,7 @@ mod tests {
             report
                 .findings
                 .iter()
-                .any(|finding| finding.rule == "silkscreen.over_pad"),
+                .any(|finding| finding.rule == "silkscreen.pad_clearance"),
             "{:?}",
             report.findings
         );
@@ -941,7 +885,7 @@ mod tests {
             !report
                 .findings
                 .iter()
-                .any(|finding| finding.rule == "silkscreen.over_pad")
+                .any(|finding| finding.rule == "silkscreen.pad_clearance")
         );
     }
 
@@ -1000,7 +944,7 @@ mod tests {
             report
                 .findings
                 .iter()
-                .any(|finding| finding.rule == "assembly.outside")
+                .any(|finding| finding.rule == "assembly.component_outside")
         );
     }
 
@@ -1042,7 +986,7 @@ mod tests {
             report
                 .findings
                 .iter()
-                .any(|finding| finding.rule == "drill.aspect_ratio")
+                .any(|finding| finding.rule == "via.aspect_ratio")
         );
     }
 
@@ -1060,7 +1004,7 @@ mod tests {
             !report
                 .findings
                 .iter()
-                .any(|finding| finding.rule == "drill.aspect_ratio")
+                .any(|finding| finding.rule == "via.aspect_ratio")
         );
     }
 
@@ -1085,7 +1029,7 @@ mod tests {
             report
                 .findings
                 .iter()
-                .any(|finding| finding.rule == "mask.web")
+                .any(|finding| finding.rule == "mask.bridging")
         );
     }
 
@@ -1110,7 +1054,7 @@ mod tests {
             report
                 .findings
                 .iter()
-                .any(|finding| finding.rule == "drill.spacing")
+                .any(|finding| finding.rule == "drill.hole_to_hole")
         );
     }
 
@@ -1120,10 +1064,10 @@ mod tests {
         let finding = report
             .findings
             .iter()
-            .find(|finding| finding.rule == "annular.ring")
+            .find(|finding| finding.rule == "drill.annular_ring")
             .expect("annular finding");
         assert_eq!(finding.measured_nm, 100_000);
-        assert_eq!(finding.limit_nm, 130_000);
+        assert_eq!(finding.limit_nm, 180_000);
     }
 
     #[test]
@@ -1133,7 +1077,7 @@ mod tests {
             !report
                 .findings
                 .iter()
-                .any(|finding| finding.rule == "annular.ring")
+                .any(|finding| finding.rule == "drill.annular_ring")
         );
     }
 

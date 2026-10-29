@@ -29,6 +29,19 @@ pub enum GerberError {
     Empty(String),
 }
 
+/// The inner copper layer number of a `.g1`..`.g32` file name.
+///
+/// KiCad and Altium both name inner copper this way; the number is the layer
+/// index, not a side.
+fn inner_copper_index(name: &str) -> Option<u32> {
+    let extension = name.rsplit_once('.').map(|(_, extension)| extension)?;
+    let digits = extension.strip_prefix('g')?;
+    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
 /// Classifies a file name into a layer kind and side.
 #[must_use]
 pub fn classify(name: &str) -> (LayerKind, LayerSide) {
@@ -56,6 +69,7 @@ pub fn classify(name: &str) -> (LayerKind, LayerSide) {
             || lower.contains("copper")
             || lower.ends_with(".gtl")
             || lower.ends_with(".gbl")
+            || inner_copper_index(&lower).is_some()
         {
             LayerKind::Copper
         } else if lower.contains("fab")
@@ -69,6 +83,13 @@ pub fn classify(name: &str) -> (LayerKind, LayerSide) {
         } else {
             LayerKind::Other
         };
+
+    // An inner copper layer has no top or bottom, whatever the name says.
+    let side = if kind == LayerKind::Copper && inner_copper_index(&lower).is_some() {
+        LayerSide::Inner
+    } else {
+        side
+    };
 
     (kind, side)
 }
@@ -150,6 +171,23 @@ mod tests {
         assert_eq!(
             classify("board-F_Fab.gbr"),
             (LayerKind::Mechanical, LayerSide::Top)
+        );
+    }
+
+    #[test]
+    fn inner_copper_layers_are_classified() {
+        assert_eq!(classify("board.g1"), (LayerKind::Copper, LayerSide::Inner));
+        assert_eq!(
+            classify("One-Air-Max-GND.g2"),
+            (LayerKind::Copper, LayerSide::Inner)
+        );
+        assert_eq!(classify("board.g12"), (LayerKind::Copper, LayerSide::Inner));
+        // A generic Gerber is not guessed at, and a mechanical layer is not
+        // inner copper.
+        assert_eq!(classify("board.gbr"), (LayerKind::Other, LayerSide::None));
+        assert_eq!(
+            classify("board-Edge_Cuts.gm1"),
+            (LayerKind::Outline, LayerSide::None)
         );
     }
 

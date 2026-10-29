@@ -60,7 +60,7 @@ pub(crate) fn check_assembly(board: &Board, findings: &mut Vec<Finding>) {
                 .max(component.position.y.get() - bounds.max().y.get())
                 .max(0);
             findings.push(Finding {
-                rule: "assembly.outside".to_owned(),
+                rule: "assembly.component_outside".to_owned(),
                 severity: Severity::Warning,
                 layer: format!("{:?}", component.side),
                 measured_nm: dx.max(dy),

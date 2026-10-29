@@ -26,7 +26,7 @@ pub(crate) fn check_silkscreen_width(
                 continue;
             };
             findings.push(Finding {
-                rule: "silkscreen.width".to_owned(),
+                rule: "silkscreen.min_width".to_owned(),
                 severity: Severity::Warning,
                 layer: layer.name.clone(),
                 measured_nm: object.width.get(),
@@ -143,7 +143,7 @@ pub(crate) fn check_silkscreen_over_pad(
                 continue;
             };
             findings.push(Finding {
-                rule: "silkscreen.over_pad".to_owned(),
+                rule: "silkscreen.pad_clearance".to_owned(),
                 severity: Severity::Warning,
                 layer: layer.name.clone(),
                 measured_nm: clearance,
