@@ -42,6 +42,10 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `assembly.missing` | component with no value or footprint | warning |
 | `assembly.component_outside` | component origin outside the board outline | warning |
 | `via.microvia_drill` | a hole in the laser range on a multilayer board | info |
+| `mask.trace_clearance` | copper close to a mask opening it does not expose | warning |
+| `paste.stencil_wall` | paste opening area divided by its perimeter | warning |
+| `outline.missing` | no outline layer at all | warning |
+| `copper.pour_spacing` | clearance between a pour's boundary and copper (this port only) | error |
 
 `copper.to_edge` uses bounding boxes, which is conservative: a rotated object
 whose box touches the edge is reported even if its copper does not.
@@ -111,6 +115,18 @@ findings at the same position are both waived only when both match independently
 `dfm --waivers <file>` and `accept --waivers <file>` apply them; counts and the
 release gate ignore waived findings.
 
+## Severity policy
+
+| Severity | Meaning | Release gate |
+|---|---|---|
+| error | outside the profile's capability: the board cannot be built by this process | blocks |
+| warning | inside the process, outside the preferred range: buildable, but a shop will ask | blocks by default, waivable |
+| info | a fact about the board, not a verdict: an inner-layer projection, a laser-range hole | never blocks |
+
+`--fail-on` chooses the threshold (`never`, `info`, `warning`, `error`), and the
+release package defaults to warnings. A waiver records a decision without
+changing the measurement, so a waived board re-runs to the same numbers.
+
 ## Profiles
 
 `jlcpcb` and `rezonit` are JSON files compiled into the binary. A profile carries
@@ -132,6 +148,11 @@ reference profile splits those too.
 Findings are immutable records. A waiver marks a finding as accepted without
 changing its measurement, so re-running a waived board produces the same numbers
 with a different verdict.
+
+A clearance rule reports once per layer with a count and the worst measurement,
+because a board with four hundred near-miss pads has one problem rather than
+four hundred rows; a rule that points at one object keeps one row per object.
+`Finding::count` carries the number, and the Error Explorer shows it as `×N`.
 
 Rule families: copper width and spacing, copper to edge, annular ring, drill and
 slot size, hole spacing, mask expansion and bridging, paste expansion and area
@@ -157,6 +178,18 @@ matched within 0.01 mm. The report records the waived finding by index, so two
 findings at the same position are both waived only when both match independently.
 `dfm --waivers <file>` and `accept --waivers <file>` apply them; counts and the
 release gate ignore waived findings.
+
+## Severity policy
+
+| Severity | Meaning | Release gate |
+|---|---|---|
+| error | outside the profile's capability: the board cannot be built by this process | blocks |
+| warning | inside the process, outside the preferred range: buildable, but a shop will ask | blocks by default, waivable |
+| info | a fact about the board, not a verdict: an inner-layer projection, a laser-range hole | never blocks |
+
+`--fail-on` chooses the threshold (`never`, `info`, `warning`, `error`), and the
+release package defaults to warnings. A waiver records a decision without
+changing the measurement, so a waived board re-runs to the same numbers.
 
 ## Profiles
 

@@ -25,6 +25,7 @@ pub(crate) fn check_assembly(board: &Board, findings: &mut Vec<Finding>) {
         findings.push(Finding {
             rule: "assembly.reference".to_owned(),
             severity: Severity::Error,
+            count: 1,
             layer: String::new(),
             measured_nm: count as i64,
             limit_nm: 1,
@@ -40,6 +41,7 @@ pub(crate) fn check_assembly(board: &Board, findings: &mut Vec<Finding>) {
             findings.push(Finding {
                 rule: "assembly.missing".to_owned(),
                 severity: Severity::Warning,
+                count: 1,
                 layer: format!("{:?}", component.side),
                 measured_nm: 0,
                 limit_nm: 1,
@@ -62,6 +64,7 @@ pub(crate) fn check_assembly(board: &Board, findings: &mut Vec<Finding>) {
             findings.push(Finding {
                 rule: "assembly.component_outside".to_owned(),
                 severity: Severity::Warning,
+                count: 1,
                 layer: format!("{:?}", component.side),
                 measured_nm: dx.max(dy),
                 limit_nm: 0,

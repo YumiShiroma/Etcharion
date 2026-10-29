@@ -1,0 +1,11 @@
+{
+  "rules": [
+    {
+      "limit_mm": null,
+      "rows": 1,
+      "rule": "outline.missing",
+      "severity": "warning",
+      "worst_mm": null
+    }
+  ]
+}

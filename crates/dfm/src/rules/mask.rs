@@ -46,6 +46,7 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
             findings.push(Finding {
                 rule: "mask.expansion".to_owned(),
                 severity,
+                count: 1,
                 layer: layer.name.clone(),
                 measured_nm: expansion,
                 limit_nm: limit,
@@ -64,6 +65,7 @@ struct Coverage {
     envelope: rstar::AABB<[f64; 2]>,
     bounds: etcharion_model::BBox,
     centre: [f64; 2],
+    object: usize,
 }
 
 impl rstar::RTreeObject for Coverage {
@@ -81,7 +83,7 @@ fn side_copper(board: &Board, side: LayerSide) -> Vec<Coverage> {
         if layer.kind != LayerKind::Copper || layer.side != side {
             continue;
         }
-        for object in &layer.objects {
+        for (object_index, object) in layer.objects.iter().enumerate() {
             let Some(bounds) = layer.object_bounds_geometry(object) else {
                 continue;
             };
@@ -89,6 +91,7 @@ fn side_copper(board: &Board, side: LayerSide) -> Vec<Coverage> {
                 envelope: envelope_of(bounds, 0.0),
                 bounds,
                 centre: centre_of(bounds),
+                object: object_index,
             });
         }
     }
@@ -235,7 +238,8 @@ pub(crate) fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Ve
                 let Some(gap) = ring_distance(layer, object, neighbour) else {
                     continue;
                 };
-                if gap >= limit_nm {
+                // Two openings that touch are one opening, not a web.
+                if gap <= 0 || gap >= limit_nm {
                     continue;
                 }
                 let position = layer
@@ -246,6 +250,7 @@ pub(crate) fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Ve
                 findings.push(Finding {
                     rule: "mask.bridging".to_owned(),
                     severity: Severity::Warning,
+                    count: 1,
                     layer: layer.name.clone(),
                     measured_nm: gap,
                     limit_nm,
@@ -255,4 +260,102 @@ pub(crate) fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Ve
             }
         }
     }
+}
+
+/// Copper that sits close to a solder-mask opening without being exposed by it.
+///
+/// The copper an opening uncovers touches it, so the gap is zero and the pair is
+/// skipped: a pad inside its own opening is the point of the opening. What this
+/// rule looks for is a *neighbour* — a trace or pad that stops just short of the
+/// opening, where a small registration error would expose it and bridge.
+pub(crate) fn check_mask_trace_clearance(
+    board: &Board,
+    profile: &Profile,
+    findings: &mut Vec<Finding>,
+) {
+    use rstar::RTree;
+
+    let limit_nm = profile.mask_trace_clearance_nm;
+    if limit_nm <= 0 {
+        return;
+    }
+    let limit = limit_nm as f64 / 1e6;
+
+    for layer in &board.layers {
+        if layer.kind != LayerKind::SolderMask {
+            continue;
+        }
+        let copper = side_copper(board, layer.side);
+        if copper.is_empty() {
+            continue;
+        }
+        let tree = RTree::bulk_load(copper);
+        // One finding per layer counts copper *features*, not pairs: a single
+        // trace beside ten openings is one problem to fix.
+        let mut neighbours: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
+        let mut closest: Option<(i64, [i64; 2])> = None;
+        for object in &layer.objects {
+            let opening = object_ring(layer, object);
+            if opening.len() < 3 {
+                continue;
+            }
+            let Some(bounds) = bounds_of(&opening) else {
+                continue;
+            };
+            let query = rstar::AABB::from_corners(
+                [
+                    bounds.min().x.get() as f64 / 1e6 - limit,
+                    bounds.min().y.get() as f64 / 1e6 - limit,
+                ],
+                [
+                    bounds.max().x.get() as f64 / 1e6 + limit,
+                    bounds.max().y.get() as f64 / 1e6 + limit,
+                ],
+            );
+            for neighbour in tree.locate_in_envelope_intersecting(query) {
+                let Some(gap) = ring_gap_to_box(&opening, neighbour.bounds) else {
+                    continue;
+                };
+                // Zero is the exposed pad itself; beyond the limit is fine.
+                if gap <= 0 || gap >= limit_nm {
+                    continue;
+                }
+                neighbours.insert(neighbour.object);
+                let position = [
+                    (bounds.min().x.get() + bounds.max().x.get()) / 2,
+                    (bounds.min().y.get() + bounds.max().y.get()) / 2,
+                ];
+                if closest.is_none_or(|(current, _)| gap < current) {
+                    closest = Some((gap, position));
+                }
+            }
+        }
+        if let Some((gap, position)) = closest {
+            findings.push(Finding {
+                rule: "mask.trace_clearance".to_owned(),
+                severity: Severity::Warning,
+                count: neighbours.len(),
+                layer: layer.name.clone(),
+                measured_nm: gap,
+                limit_nm,
+                position_nm: position,
+                message: "copper is close to a solder-mask opening".to_owned(),
+            });
+        }
+    }
+}
+
+/// Distance from a ring to the nearest edge of a box, never negative.
+fn ring_gap_to_box(ring: &[etcharion_model::Point], bounds: etcharion_model::BBox) -> Option<i64> {
+    let mut best = i64::MAX;
+    for (a, b) in ring_segments(ring) {
+        let dx = (a.x.get().min(b.x.get()) - bounds.max().x.get())
+            .max(bounds.min().x.get() - a.x.get().max(b.x.get()))
+            .max(0);
+        let dy = (a.y.get().min(b.y.get()) - bounds.max().y.get())
+            .max(bounds.min().y.get() - a.y.get().max(b.y.get()))
+            .max(0);
+        best = best.min(dx.max(dy));
+    }
+    (best != i64::MAX).then_some(best)
 }

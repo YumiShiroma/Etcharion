@@ -1,0 +1,619 @@
+//! The parity corpus: exports, `info` and `dfm` against the Python oracle.
+//!
+//! The corpus is committed, so this runs on machines without Python. Only
+//! `--regen` touches the oracle, and never inside its repository.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::workspace_root;
+
+/// Compares every fixture's exported files with the committed oracle output.
+///
+/// The corpus is flat by design: one directory per fixture with `input/` and
+/// `export/`. Byte identity is the contract for Gerber and Excellon, so the
+/// comparison is a byte comparison with the first difference reported.
+pub(crate) fn parity(regen: bool) -> Result<(), String> {
+    let root = workspace_root();
+    let corpus = root.join("tests/parity");
+    if !corpus.is_dir() {
+        return Err(format!(
+            "parity: no corpus at {}; create tests/parity/<name>/input",
+            corpus.display()
+        ));
+    }
+
+    let mut fixtures = Vec::new();
+    for entry in std::fs::read_dir(&corpus).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        if entry.path().is_dir() {
+            fixtures.push(entry.path());
+        }
+    }
+    fixtures.sort();
+    if fixtures.is_empty() {
+        return Err("parity: the corpus is empty".to_owned());
+    }
+
+    if regen {
+        return regenerate(&root, &fixtures);
+    }
+
+    let app = root.join("target/debug/etcharion-app");
+    if !app.exists() {
+        return Err("parity: build the app first: cargo build -p etcharion-app".to_owned());
+    }
+
+    let scratch = std::env::temp_dir().join("etcharion-parity");
+    let mut files = 0;
+    let mut failures = 0;
+
+    for fixture in &fixtures {
+        let name = fixture
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("fixture");
+        let (compared, bad) = compare_fixture(&app, fixture, name, &scratch)?;
+        files += compared;
+        failures += bad;
+    }
+
+    let _ = std::fs::remove_dir_all(&scratch);
+    if failures > 0 {
+        Err(format!("parity: {failures} file(s) differ"))
+    } else {
+        println!(
+            "parity: {} fixtures, {files} files byte-identical",
+            fixtures.len()
+        );
+        Ok(())
+    }
+}
+
+/// Exports one fixture and compares it with the corpus.
+///
+/// Returns `(files compared, failures)`. Report failures count too, but do not
+/// stop the export comparison.
+fn compare_fixture(
+    app: &Path,
+    fixture: &Path,
+    name: &str,
+    scratch: &Path,
+) -> Result<(usize, usize), String> {
+    let input = fixture.join("input");
+    let expected = fixture.join("export");
+    if !input.is_dir() || !expected.is_dir() {
+        println!("{name}: skipped, needs input/ and export/");
+        return Ok((0, 0));
+    }
+
+    let report_failures = compare_info_report(app, &input, fixture, name)?
+        + compare_dfm_report(app, &input, fixture, name)?;
+    let actual = scratch.join(name);
+    let _ = std::fs::remove_dir_all(&actual);
+    std::fs::create_dir_all(&actual).map_err(|error| error.to_string())?;
+
+    let status = Command::new(app)
+        .arg("export")
+        .arg(&input)
+        .arg("-o")
+        .arg(&actual)
+        .status()
+        .map_err(|error| format!("parity: cannot run the app: {error}"))?;
+    if !status.success() {
+        println!("{name}: export failed");
+        let _ = std::fs::remove_dir_all(&actual);
+        return Ok((0, report_failures + 1));
+    }
+
+    let mut compared = 0;
+    let mut bad = 0;
+    let mut expected_files = std::fs::read_dir(&expected)
+        .map_err(|error| error.to_string())?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+        .collect::<Vec<_>>();
+    expected_files.sort();
+
+    for file in expected_files {
+        let Some(file_name) = file.file_name() else {
+            continue;
+        };
+        let candidate = actual.join(file_name);
+        compared += 1;
+        match (std::fs::read(&file), std::fs::read(&candidate)) {
+            (Ok(left), Ok(right)) if left == right => {}
+            (Ok(left), Ok(right)) => {
+                bad += 1;
+                let at = left
+                    .iter()
+                    .zip(right.iter())
+                    .position(|(a, b)| a != b)
+                    .unwrap_or_else(|| left.len().min(right.len()));
+                println!(
+                    "{name}: {} differs at byte {at} ({} vs {} bytes)",
+                    file_name.to_string_lossy(),
+                    left.len(),
+                    right.len()
+                );
+            }
+            (Ok(_), Err(_)) => {
+                bad += 1;
+                println!("{name}: {} is missing", file_name.to_string_lossy());
+            }
+            (Err(error), _) => {
+                bad += 1;
+                println!("{name}: cannot read expected {}: {error}", file.display());
+            }
+        }
+    }
+
+    if bad == 0 {
+        println!("{name}: {compared}/{compared} files byte-identical");
+    }
+    let _ = std::fs::remove_dir_all(&actual);
+    Ok((compared, bad + report_failures))
+}
+
+/// Rewrites `export/` for every fixture using the Python oracle.
+/// Runs `info --json` on both sides and returns the number of differences.
+///
+/// Returns zero when the fixture has no report slice.
+fn compare_info_report(
+    app: &Path,
+    input: &Path,
+    fixture: &Path,
+    name: &str,
+) -> Result<usize, String> {
+    let expected_path = fixture.join("report/info.json");
+    if !expected_path.is_file() {
+        return Ok(0);
+    }
+    let expected: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(&expected_path).map_err(|error| error.to_string())?,
+    )
+    .map_err(|error| format!("parity: {}: {error}", expected_path.display()))?;
+
+    let output = Command::new(app)
+        .arg("info")
+        .arg(input)
+        .arg("--json")
+        .output()
+        .map_err(|error| format!("parity: cannot run info: {error}"))?;
+    if !output.status.success() {
+        println!("{name}: info report failed");
+        return Ok(1);
+    }
+    let actual: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|error| format!("parity: {name}: info is not JSON: {error}"))?;
+    // The committed file is already a projection.
+    let differences = compare_facts(&expected, &project_info(&actual));
+    if differences.is_empty() {
+        println!("{name}: info report matches");
+        Ok(0)
+    } else {
+        for difference in &differences {
+            println!("{name}: info report: {difference}");
+        }
+        Ok(differences.len())
+    }
+}
+
+/// Runs `dfm --json` on both sides and returns the number of differences.
+///
+/// Like `info`, the two reports are shaped differently on purpose: this port
+/// keeps one row per object where it has to point at the object, the reference
+/// engine groups per layer. The projection is per rule — how many rows, the
+/// worst measurement and the limit it broke — because that is the outcome a
+/// shop acts on. Layer names and messages are this port's own and are not
+/// compared.
+fn compare_dfm_report(
+    app: &Path,
+    input: &Path,
+    fixture: &Path,
+    name: &str,
+) -> Result<usize, String> {
+    let expected_path = fixture.join("report/dfm.json");
+    if !expected_path.is_file() {
+        return Ok(0);
+    }
+    let expected: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(&expected_path).map_err(|error| error.to_string())?,
+    )
+    .map_err(|error| format!("parity: {}: {error}", expected_path.display()))?;
+
+    let output = Command::new(app)
+        .arg("dfm")
+        .arg(input)
+        .arg("--json")
+        .output()
+        .map_err(|error| format!("parity: cannot run dfm: {error}"))?;
+    // `dfm` exits 1 when it finds an error, which is a finding, not a failure:
+    // the report on stdout is what is being compared.
+    let actual: serde_json::Value = match serde_json::from_slice(&output.stdout) {
+        Ok(value) => value,
+        Err(error) => {
+            println!("{name}: dfm report failed: {error}");
+            return Ok(1);
+        }
+    };
+    let mut actual = project_dfm(&actual);
+    drop_unmeasured(&expected, &mut actual);
+    let differences = compare_facts(&expected, &actual);
+    if differences.is_empty() {
+        println!("{name}: dfm report matches");
+        Ok(0)
+    } else {
+        for difference in &differences {
+            println!("{name}: dfm report: {difference}");
+        }
+        Ok(differences.len())
+    }
+}
+
+/// Clears a measurement the reference engine did not record.
+///
+/// The oracle leaves `value_mm` null for a few rules that do measure something
+/// here — `board.size` is one. Comparing a number against "not recorded" would
+/// fail on a difference no shop acts on, so the fact is dropped on both sides
+/// and the rule is compared on its rows and severity.
+fn drop_unmeasured(expected: &serde_json::Value, actual: &mut serde_json::Value) {
+    let Some(rows) = expected["rules"].as_array() else {
+        return;
+    };
+    let unmeasured = rows
+        .iter()
+        .filter(|row| row["worst_mm"].is_null())
+        .filter_map(|row| row["rule"].as_str().map(str::to_owned))
+        .collect::<Vec<_>>();
+    let Some(actual_rows) = actual["rules"].as_array_mut() else {
+        return;
+    };
+    for row in actual_rows {
+        let Some(rule) = row["rule"].as_str() else {
+            continue;
+        };
+        if unmeasured.iter().any(|name| name == rule) {
+            row["worst_mm"] = serde_json::Value::Null;
+        }
+    }
+}
+
+/// One rule's outcome, across every layer and every row.
+///
+/// `worst_mm` is the smallest measurement — the narrowest gap, the thinnest
+/// stroke — rounded to a thousandth of a millimetre, or null when the rule
+/// measures nothing. `limit_mm` is the limit that measurement broke.
+fn project_dfm(value: &serde_json::Value) -> serde_json::Value {
+    let empty = Vec::new();
+    let rows = value
+        .get("violations")
+        .or_else(|| value.get("findings"))
+        .and_then(serde_json::Value::as_array)
+        .unwrap_or(&empty);
+    let mut rules: BTreeMap<String, (String, i64, Option<f64>, Option<f64>)> = BTreeMap::new();
+    for row in rows {
+        let rule = row["rule"].as_str().unwrap_or_default().to_owned();
+        let severity = row["severity"].as_str().unwrap_or_default().to_owned();
+        // The reference engine reports millimetres, this port nanometres.
+        // The reference report names the fields in millimetres, this port in
+        // nanometres. A null is a missing measurement, not a missing field, so
+        // the presence of the key decides which pair to read.
+        let (value_mm, limit_mm) = if row.get("value_mm").is_some() {
+            (row["value_mm"].as_f64(), row["limit_mm"].as_f64())
+        } else {
+            (
+                row.get("measured_nm")
+                    .and_then(serde_json::Value::as_f64)
+                    .map(|value| value / 1e6),
+                row.get("limit_nm")
+                    .and_then(serde_json::Value::as_f64)
+                    .map(|value| value / 1e6),
+            )
+        };
+        // This port writes zero for "nothing measured" where the reference
+        // writes null; the projection keeps the reference's spelling.
+        let (value_mm, limit_mm) = match (value_mm, limit_mm) {
+            (Some(value), Some(limit)) if value == 0.0 && limit == 0.0 => (None, None),
+            other => other,
+        };
+        let entry = rules.entry(rule).or_insert((severity, 0, None, limit_mm));
+        entry.1 += 1;
+        if let Some(value) = value_mm {
+            entry.2 = Some(entry.2.map_or(value, |current: f64| current.min(value)));
+        }
+    }
+    let rules = rules
+        .into_iter()
+        .map(|(rule, (severity, rows, worst, limit))| {
+            let round =
+                |value: Option<f64>| value.map(|number| (number * 1_000.0).round() / 1_000.0);
+            serde_json::json!({
+                "rule": rule,
+                "severity": severity,
+                "rows": rows,
+                "worst_mm": round(worst),
+                "limit_mm": round(limit),
+            })
+        })
+        .collect::<Vec<_>>();
+    serde_json::json!({ "rules": rules })
+}
+
+/// The facts compared between the two implementations.
+///
+/// The two JSON documents are shaped differently on purpose — this port has its
+/// own report schema — so the comparison is a projection: counts, bounds and the
+/// per-layer object counts. Field names, source paths and layer naming are not
+/// compared.
+fn project_info(value: &serde_json::Value) -> serde_json::Value {
+    let mut layer_objects = value["layers"]
+        .as_array()
+        .map(|layers| {
+            layers
+                .iter()
+                .filter(|layer| layer["kind"].as_str() != Some("drill"))
+                .map(|layer| layer["objects"].as_u64().unwrap_or(0))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    layer_objects.sort_unstable();
+    let bbox = value["bbox_mm"]
+        .as_array()
+        .map(|values| {
+            values
+                .iter()
+                .map(|value| {
+                    let number = value.as_f64().unwrap_or(f64::NAN);
+                    (number * 1_000.0).round() / 1_000.0
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    serde_json::json!({
+        "title": value["title"],
+        "layer_count": value["layer_count"],
+        "object_count": value["object_count"],
+        "drill_count": value["drill_count"],
+        "bbox_mm": bbox,
+        "layer_objects": layer_objects,
+    })
+}
+
+/// Compares two JSON values, allowing a thousandth of a millimetre on numbers.
+fn compare_facts(expected: &serde_json::Value, actual: &serde_json::Value) -> Vec<String> {
+    let mut differences = Vec::new();
+    compare_at("", expected, actual, &mut differences);
+    differences
+}
+
+fn join_path(path: &str, key: &str) -> String {
+    if path.is_empty() {
+        key.to_owned()
+    } else {
+        format!("{path}.{key}")
+    }
+}
+
+fn compare_at(
+    path: &str,
+    expected: &serde_json::Value,
+    actual: &serde_json::Value,
+    differences: &mut Vec<String>,
+) {
+    match (expected, actual) {
+        (serde_json::Value::Number(left), serde_json::Value::Number(right)) => {
+            let left = left.as_f64().unwrap_or(f64::NAN);
+            let right = right.as_f64().unwrap_or(f64::NAN);
+            if (left - right).abs() > 0.001 {
+                differences.push(format!("{path}: expected {left}, got {right}"));
+            }
+        }
+        (serde_json::Value::Array(left), serde_json::Value::Array(right)) => {
+            if left.len() != right.len() {
+                differences.push(format!(
+                    "{path}: expected {} items, got {}",
+                    left.len(),
+                    right.len()
+                ));
+                return;
+            }
+            for (index, (left, right)) in left.iter().zip(right).enumerate() {
+                compare_at(&format!("{path}[{index}]"), left, right, differences);
+            }
+        }
+        (serde_json::Value::Object(left), serde_json::Value::Object(right)) => {
+            for (key, value) in left {
+                match right.get(key) {
+                    Some(other) => {
+                        compare_at(&join_path(path, key), value, other, differences);
+                    }
+                    None => differences.push(format!("{}: missing", join_path(path, key))),
+                }
+            }
+            for key in right.keys() {
+                if !left.contains_key(key) {
+                    differences.push(format!("{}: unexpected", join_path(path, key)));
+                }
+            }
+        }
+        (left, right) if left == right => {}
+        (left, right) => differences.push(format!("{path}: expected {left}, got {right}")),
+    }
+}
+
+fn regenerate(root: &Path, fixtures: &[PathBuf]) -> Result<(), String> {
+    let oracle = std::env::var("ETCHARION_ORACLE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            root.parent().map_or_else(
+                || PathBuf::from("../openCAM"),
+                |parent| parent.join("openCAM"),
+            )
+        });
+    if !oracle.is_dir() {
+        return Err(format!(
+            "parity: oracle not found at {}; set ETCHARION_ORACLE",
+            oracle.display()
+        ));
+    }
+    let venv = oracle.join(".venv/bin/python");
+    let python = if venv.exists() {
+        venv
+    } else {
+        PathBuf::from("python3")
+    };
+
+    for fixture in fixtures {
+        let input = fixture.join("input");
+        let export = fixture.join("export");
+        if !input.is_dir() {
+            continue;
+        }
+        let _ = std::fs::remove_dir_all(&export);
+        std::fs::create_dir_all(&export).map_err(|error| error.to_string())?;
+        let status = Command::new(&python)
+            .current_dir(&oracle)
+            .args(["-m", "etcharion.cli.main", "export-fab"])
+            .arg(&input)
+            .arg("-o")
+            .arg(&export)
+            .status()
+            .map_err(|error| format!("parity: cannot run the oracle: {error}"))?;
+        if !status.success() {
+            return Err(format!("parity: the oracle failed on {}", input.display()));
+        }
+        let input = fixture.join("input");
+        let report = fixture.join("report");
+        std::fs::create_dir_all(&report).map_err(|error| error.to_string())?;
+        let output = Command::new(&python)
+            .current_dir(&oracle)
+            .args(["-m", "etcharion.cli.main", "info"])
+            .arg(&input)
+            .arg("--json")
+            .output()
+            .map_err(|error| format!("parity: cannot run the oracle: {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "parity: the oracle info failed on {}",
+                input.display()
+            ));
+        }
+        let value: serde_json::Value = serde_json::from_slice(&output.stdout)
+            .map_err(|error| format!("parity: oracle info is not JSON: {error}"))?;
+        let text = serde_json::to_string_pretty(&project_info(&value))
+            .map_err(|error| error.to_string())?;
+        std::fs::write(report.join("info.json"), text + "\n").map_err(|error| error.to_string())?;
+
+        let output = Command::new(&python)
+            .current_dir(&oracle)
+            .args(["-m", "etcharion.cli.main", "dfm"])
+            .arg(&input)
+            .arg("--json")
+            .output()
+            .map_err(|error| format!("parity: cannot run the oracle: {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "parity: the oracle dfm failed on {}",
+                input.display()
+            ));
+        }
+        let value: serde_json::Value = serde_json::from_slice(&output.stdout)
+            .map_err(|error| format!("parity: oracle dfm is not JSON: {error}"))?;
+        let text = serde_json::to_string_pretty(&project_dfm(&value))
+            .map_err(|error| error.to_string())?;
+        std::fs::write(report.join("dfm.json"), text + "\n").map_err(|error| error.to_string())?;
+        println!("{}: regenerated", fixture.display());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_dfm_projection_reduces_layers_to_rules() {
+        let oracle = json!({
+            "violations": [
+                {"rule": "silkscreen.min_width", "severity": "warning", "value_mm": 0.08, "limit_mm": 0.15},
+                {"rule": "silkscreen.min_width", "severity": "warning", "value_mm": 0.12, "limit_mm": 0.15},
+                {"rule": "board.size", "severity": "error", "value_mm": null, "limit_mm": 5.0}
+            ]
+        });
+        let projection = project_dfm(&oracle);
+        let rules = projection["rules"].as_array().unwrap();
+        assert_eq!(rules.len(), 2, "one row per rule");
+        assert_eq!(rules[0]["rule"], "board.size");
+        assert_eq!(rules[0]["rows"], 1);
+        assert!(rules[0]["worst_mm"].is_null());
+        assert_eq!(rules[1]["rule"], "silkscreen.min_width");
+        assert_eq!(rules[1]["rows"], 2);
+        assert_eq!(rules[1]["worst_mm"], json!(0.08), "the worst of the rules");
+    }
+
+    #[test]
+    fn a_dfm_projection_reads_nanometres_from_this_port() {
+        let ours = json!({
+            "findings": [
+                {"rule": "drill.hole_to_hole", "severity": "error", "count": 12,
+                 "measured_nm": 202493, "limit_nm": 450000}
+            ]
+        });
+        let projection = project_dfm(&ours);
+        assert_eq!(projection["rules"][0]["worst_mm"], json!(0.202));
+        assert_eq!(projection["rules"][0]["limit_mm"], json!(0.45));
+    }
+
+    #[test]
+    fn a_measurement_the_reference_left_out_is_not_compared() {
+        let expected = json!({"rules": [{"rule": "board.size", "worst_mm": null}]});
+        let mut actual = json!({"rules": [{"rule": "board.size", "worst_mm": 1.0}]});
+        drop_unmeasured(&expected, &mut actual);
+        assert!(actual["rules"][0]["worst_mm"].is_null());
+    }
+
+    #[test]
+    fn the_projection_keeps_counts_and_drops_identity() {
+        let oracle = json!({
+            "title": "input",
+            "layer_count": 1,
+            "object_count": 7,
+            "drill_count": 3,
+            "bbox_mm": [-0.5, -0.5, 38.0, 20.4],
+            "layers": [
+                {"kind": "copper", "objects": 7, "name": "simple", "source": "/abs/path"},
+                {"kind": "drill", "objects": 3}
+            ]
+        });
+        let projection = project_info(&oracle);
+        assert_eq!(projection["layer_objects"], json!([7]));
+        assert_eq!(projection["bbox_mm"], json!([-0.5, -0.5, 38.0, 20.4]));
+        assert!(
+            projection.get("layers").is_none(),
+            "paths and names are dropped"
+        );
+    }
+
+    #[test]
+    fn a_thousandth_of_a_millimetre_is_tolerated() {
+        let expected = json!({"bbox_mm": [-0.5, 20.4]});
+        let close = json!({"bbox_mm": [-0.5004, 20.4005]});
+        let off = json!({"bbox_mm": [-0.6, 20.4]});
+        assert!(compare_facts(&expected, &close).is_empty());
+        assert_eq!(compare_facts(&expected, &off).len(), 1);
+    }
+
+    #[test]
+    fn a_missing_or_extra_key_is_reported() {
+        let expected = json!({"layer_count": 1});
+        let actual = json!({"object_count": 7});
+        let differences = compare_facts(&expected, &actual);
+        assert_eq!(differences.len(), 2);
+        assert!(differences.iter().any(|line| line.contains("missing")));
+        assert!(differences.iter().any(|line| line.contains("unexpected")));
+    }
+}

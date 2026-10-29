@@ -20,6 +20,7 @@ pub(crate) fn check_trace_width(board: &Board, profile: &Profile, findings: &mut
             findings.push(Finding {
                 rule: "copper.trace_width".to_owned(),
                 severity: Severity::Error,
+                count: 1,
                 layer: layer.name.clone(),
                 measured_nm: object.width.get(),
                 limit_nm: profile.trace_width_nm,
@@ -131,7 +132,9 @@ pub(crate) fn check_spacing(
                 let Some(gap) = ring_distance(layer, object, neighbour) else {
                     continue;
                 };
-                if gap >= limit_nm {
+                // Touching objects are a connection, not a clearance problem;
+                // the rule reports gaps, not zero-distance overlaps.
+                if gap <= 0 || gap >= limit_nm {
                     continue;
                 }
                 let position = layer
@@ -142,6 +145,7 @@ pub(crate) fn check_spacing(
                 findings.push(Finding {
                     rule: "copper.spacing".to_owned(),
                     severity: Severity::Error,
+                    count: 1,
                     layer: layer.name.clone(),
                     measured_nm: gap,
                     limit_nm,
@@ -265,8 +269,9 @@ pub(crate) fn check_region_spacing(
                     .copied()
                     .unwrap_or(Point::ORIGIN);
                 findings.push(Finding {
-                    rule: "copper.spacing".to_owned(),
+                    rule: "copper.pour_spacing".to_owned(),
                     severity: Severity::Error,
+                    count: 1,
                     layer: layer.name.clone(),
                     measured_nm: gap,
                     limit_nm,
@@ -313,8 +318,9 @@ pub(crate) fn check_region_spacing(
                 }
                 reported.insert(pair);
                 findings.push(Finding {
-                    rule: "copper.spacing".to_owned(),
+                    rule: "copper.pour_spacing".to_owned(),
                     severity: Severity::Error,
+                    count: 1,
                     layer: layer.name.clone(),
                     measured_nm: gap,
                     limit_nm,
@@ -369,6 +375,7 @@ pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &
             findings.push(Finding {
                 rule: "copper.copper_to_edge".to_owned(),
                 severity: Severity::Error,
+                count: 1,
                 layer: layer.name.clone(),
                 measured_nm: distance,
                 limit_nm: profile.copper_to_edge_nm,

@@ -1152,6 +1152,33 @@ copper was classified `other`, which made a four-layer board look like a
 two-layer one and applied the wrong limits; and the profile carried one flat
 limit per rule where the fabricator quotes two.
 
+## 0.0.79 — DFM outcomes, part 2: rules and the corpus
+
+Compared against the oracle on OpenAir-Max, after the limit fixes:
+
+| Rule | Oracle | This port |
+|---|---|---|
+| `drill.annular_ring` | 22 rows, 17 at 0.100 mm and 5 at 0.000 | 22 rows, same split |
+| `drill.hole_to_hole` | 12 pairs, 0.202 mm | 12 pairs, 0.202 mm |
+| `mask.expansion` | 1 row, 0.527 mm against 0.200 | 1 row, 0.527 mm against 0.200 |
+| `paste.stencil_wall` | 4 openings, 0.002309 mm | 4 openings, 0.002309 mm |
+| `silkscreen.min_width` | 66 strokes, 0.080 mm | 66 strokes, 0.080 mm |
+| `mask.bridging` | 4 pairs, 0.0154 mm | 5 pairs, 0.0154 mm |
+| `mask.trace_clearance` | 45 features, 0.0005 mm | 99 features, 0.0005 mm |
+| `silkscreen.pad_clearance` | 405 + 39 objects, 0.000 mm | 49 + 17 objects, 0.000 mm |
+| `copper.spacing` | 11 pairs, 0.0005 mm | 17 pairs, 0.0059 mm |
+| `interlayer.copper_clearance` | 602 + 63 + 33 pairs (info) | not implemented |
+| summary | 24 errors, 7 warnings, 3 infos | 24 errors, 8 warnings, 0 infos |
+
+The corpus gained a `report/dfm.json` per fixture and `cargo xtask parity` now
+compares it: `simple` and `x2` match, including `outline.missing`, which this
+port did not have.
+
+Open: the three-way differences left are geometric — the reference engine
+matches copper to openings by true polygon area and distance, this port by boxes;
+`silkscreen.pad_clearance` under-counts for the same reason, and
+`interlayer.copper_clearance` is not written yet.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1229,4 +1256,4 @@ limit per rule where the fabricator quotes two.
 | 0.0.76 | 253 | 16 | 39 | 482 |
 | 0.0.77 | 260 | 16 | 39 | 482 |
 | 0.0.78 | 266 | 16 | 39 | 500 |
-| 0.0.79 | 268 | 16 | 39 | 500 |
+| 0.0.79 | 276 | 16 | 39 | 500 |

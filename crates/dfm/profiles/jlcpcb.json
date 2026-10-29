@@ -27,5 +27,7 @@
   "silkscreen_width_nm": 150000,
   "silkscreen_clearance_nm": 150000,
   "mask_web_nm": 100000,
-  "hole_spacing_nm": 450000
+  "hole_spacing_nm": 450000,
+  "mask_trace_clearance_nm": 90000,
+  "paste_wall_nm": 60000
 }

@@ -86,6 +86,66 @@ pub(crate) fn layer_row(ui: &mut egui::Ui, row: &LayerRow, active: bool) -> Laye
     action
 }
 
+/// Draws one DFM finding row: severity chip, rule, count and measurements.
+///
+/// Returns whether the row was clicked. The row is a pure function of the
+/// finding and the theme, so the Error Explorer's numbers can be checked without
+/// a GPU.
+pub(crate) fn finding_row(
+    ui: &mut egui::Ui,
+    finding: &etcharion_dfm::Finding,
+    selected: bool,
+    theme: &Theme,
+) -> bool {
+    let colour = match finding.severity {
+        etcharion_dfm::Severity::Error => theme.danger(),
+        etcharion_dfm::Severity::Warning => theme.warn(),
+        etcharion_dfm::Severity::Info => theme.text_secondary(),
+    };
+    let mut clicked = false;
+    ui.horizontal(|ui| {
+        let label = egui::RichText::new(format!("{:?}", finding.severity))
+            .size(8.5)
+            .color(if selected {
+                theme.accent_strong()
+            } else {
+                colour
+            });
+        clicked = ui
+            .add(
+                egui::Button::new(label)
+                    .fill(colour.gamma_multiply(0.14))
+                    .stroke(egui::Stroke::NONE)
+                    .corner_radius(egui::CornerRadius::same(3))
+                    .min_size(egui::vec2(0.0, 16.0)),
+            )
+            .clicked();
+        ui.label(egui::RichText::new(&finding.rule).size(10.0));
+        if finding.count > 1 {
+            ui.label(
+                egui::RichText::new(format!("×{}", finding.count))
+                    .size(9.5)
+                    .color(theme.text_tertiary()),
+            );
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(
+                egui::RichText::new(format!("{:.3}", finding.limit_nm as f64 / 1e6))
+                    .size(9.5)
+                    .monospace()
+                    .color(theme.text_secondary()),
+            );
+            ui.label(
+                egui::RichText::new(format!("{:.3}", finding.measured_nm as f64 / 1e6))
+                    .size(9.5)
+                    .monospace()
+                    .color(colour),
+            );
+        });
+    });
+    clicked
+}
+
 /// Case-insensitive match of a library item against a needle.
 ///
 /// An empty needle matches everything; the name and every tag are searched.

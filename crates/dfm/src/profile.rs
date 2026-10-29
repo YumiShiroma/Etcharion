@@ -74,6 +74,12 @@ pub struct Profile {
     /// Minimum web between two solder-mask openings.
     #[serde(default)]
     pub mask_web_nm: i64,
+    /// Minimum distance from a solder-mask opening to copper it does not expose.
+    #[serde(default)]
+    pub mask_trace_clearance_nm: i64,
+    /// Minimum stencil wall of a paste opening, area divided by perimeter.
+    #[serde(default)]
+    pub paste_wall_nm: i64,
     /// Minimum copper web between two drilled holes.
     #[serde(default)]
     pub hole_spacing_nm: i64,

@@ -46,6 +46,14 @@ pub struct Finding {
     pub severity: Severity,
     /// Layer the finding belongs to, empty for board-level rules.
     pub layer: String,
+    /// How many violations this finding stands for.
+    ///
+    /// A clearance rule reports one finding per layer with the worst gap and a
+    /// count, because a board with four hundred near-miss pads has one problem,
+    /// not four hundred rows. Rules that point at one object each keep a count
+    /// of one.
+    #[serde(default = "one")]
+    pub count: usize,
     /// Measured value in nanometres.
     pub measured_nm: i64,
     /// Limit it broke, in nanometres.
@@ -182,13 +190,14 @@ impl Report {
             text.push_str("\nNo findings.\n");
             return text;
         }
-        text.push_str("\n| Rule | Severity | Layer | Measured | Limit | Position |\n|---|---|---|---:|---:|---|\n");
+        text.push_str("\n| Rule | Severity | Layer | Count | Measured | Limit | Position |\n|---|---|---|---:|---:|---:|---|\n");
         for finding in &self.findings {
             text.push_str(&format!(
-                "| {} | {:?} | {} | {} mm | {} mm | {:.3}, {:.3} |\n",
+                "| {} | {:?} | {} | {} | {} mm | {} mm | {:.3}, {:.3} |\n",
                 finding.rule,
                 finding.severity,
                 finding.layer,
+                finding.count,
                 mm(finding.measured_nm),
                 mm(finding.limit_nm),
                 finding.position_nm[0] as f64 / 1e6,
@@ -225,6 +234,7 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
     let profile = &profile.resolve(board);
     let mut findings = Vec::new();
     check_board_size(board, profile, &mut findings);
+    check_outline(board, &mut findings);
     check_trace_width(board, profile, &mut findings);
     check_drills(board, profile, &mut findings);
     check_aspect(board, profile, &mut findings);
@@ -233,11 +243,15 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
     check_silkscreen_width(board, profile, &mut findings);
     check_silkscreen_over_pad(board, profile, &mut findings);
     check_mask_web(board, profile, &mut findings);
+    check_mask_trace_clearance(board, profile, &mut findings);
+    check_paste_wall(board, profile, &mut findings);
     check_hole_spacing(board, profile, &mut findings);
     check_assembly(board, &mut findings);
     check_copper_to_edge(board, profile, &mut findings);
     check_spacing(board, profile, nets, &mut findings);
     check_region_spacing(board, profile, nets, &mut findings);
+
+    let mut findings = aggregate(findings);
 
     findings.sort_by(|left, right| {
         (
@@ -259,6 +273,54 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
         findings,
         waived: Vec::new(),
     }
+}
+
+/// Rules that report once per layer with a count of the violations.
+///
+/// These are the clearance rules: their findings point at a pair or an object,
+/// but the answer a shop needs is "how many, and how bad is the worst".
+const AGGREGATED_RULES: [&str; 7] = [
+    "copper.spacing",
+    "drill.hole_to_hole",
+    "mask.bridging",
+    "silkscreen.min_width",
+    "silkscreen.pad_clearance",
+    "mask.trace_clearance",
+    "paste.stencil_wall",
+];
+
+/// Collapses the findings of a clearance rule into one per layer.
+///
+/// The kept measurement is the worst one — the smallest gap, the thinnest
+/// stroke — and its position comes with it, so the row still points at the
+/// place to look. Ordering inside a group does not matter: a smaller
+/// measurement always wins.
+fn aggregate(findings: Vec<Finding>) -> Vec<Finding> {
+    let mut result: Vec<Finding> = Vec::with_capacity(findings.len());
+    let mut at: BTreeMap<(String, String), usize> = BTreeMap::new();
+    for finding in findings {
+        if !AGGREGATED_RULES.contains(&finding.rule.as_str()) {
+            result.push(finding);
+            continue;
+        }
+        let key = (finding.rule.clone(), finding.layer.clone());
+        let Some(&position) = at.get(&key) else {
+            at.insert(key, result.len());
+            result.push(finding);
+            continue;
+        };
+        let kept = &mut result[position];
+        kept.count += finding.count;
+        if finding.measured_nm < kept.measured_nm {
+            kept.measured_nm = finding.measured_nm;
+            kept.limit_nm = finding.limit_nm;
+            kept.position_nm = finding.position_nm;
+        }
+        if finding.severity > kept.severity {
+            kept.severity = finding.severity;
+        }
+    }
+    result
 }
 
 fn copper_layers(board: &Board) -> usize {
@@ -1020,13 +1082,41 @@ mod tests {
                 },
             },
         );
+        // 1.0 mm openings 1.05 mm apart leave a 0.05 mm web.
+        layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+        layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(2.05, 1.0)], &[]);
+        let mut board = Board::new();
+        board.push(layer);
+        let report = run(&board, &profile());
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.rule == "mask.bridging")
+        );
+    }
+
+    #[test]
+    fn overlapping_mask_openings_are_one_opening() {
+        // Two openings 0.9 mm apart with a 1.0 mm diameter overlap: there is no
+        // web to print, and the reference engine calls the pair one opening.
+        let mut layer = Layer::new("F.Mask", LayerKind::SolderMask, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
         layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.0, 1.0)], &[]);
         layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.9, 1.0)], &[]);
         let mut board = Board::new();
         board.push(layer);
         let report = run(&board, &profile());
         assert!(
-            report
+            !report
                 .findings
                 .iter()
                 .any(|finding| finding.rule == "mask.bridging")
@@ -1119,7 +1209,7 @@ mod tests {
         let finding = report
             .findings
             .iter()
-            .find(|finding| finding.rule == "copper.spacing")
+            .find(|finding| finding.rule == "copper.pour_spacing")
             .expect("pour spacing finding");
         assert_eq!(finding.measured_nm, 50_000);
     }
@@ -1174,7 +1264,7 @@ mod tests {
         let finding = report
             .findings
             .iter()
-            .find(|finding| finding.rule == "copper.spacing")
+            .find(|finding| finding.rule == "copper.pour_spacing")
             .expect("pour spacing finding");
         assert_eq!(finding.measured_nm, 50_000);
         assert!(finding.message.contains("pours"));
@@ -1191,7 +1281,7 @@ mod tests {
             !report
                 .findings
                 .iter()
-                .any(|finding| finding.rule == "copper.spacing")
+                .any(|finding| finding.rule == "copper.pour_spacing")
         );
     }
 
@@ -1202,7 +1292,7 @@ mod tests {
             !report
                 .findings
                 .iter()
-                .any(|finding| finding.rule == "copper.spacing")
+                .any(|finding| finding.rule == "copper.pour_spacing")
         );
     }
 
@@ -1214,7 +1304,7 @@ mod tests {
             !report
                 .findings
                 .iter()
-                .any(|finding| finding.rule == "copper.spacing")
+                .any(|finding| finding.rule == "copper.pour_spacing")
         );
     }
 
@@ -1306,6 +1396,7 @@ mod tests {
             findings: vec![Finding {
                 rule: "copper.spacing".to_owned(),
                 severity: Severity::Error,
+                count: 1,
                 layer: "F.CU".to_owned(),
                 measured_nm: 50_000,
                 limit_nm: 100_000,
@@ -1333,6 +1424,7 @@ mod tests {
             findings: vec![Finding {
                 rule: "copper.spacing".to_owned(),
                 severity: Severity::Error,
+                count: 1,
                 layer: "F.CU".to_owned(),
                 measured_nm: 50_000,
                 limit_nm: 100_000,

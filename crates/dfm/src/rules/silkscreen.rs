@@ -28,6 +28,7 @@ pub(crate) fn check_silkscreen_width(
             findings.push(Finding {
                 rule: "silkscreen.min_width".to_owned(),
                 severity: Severity::Warning,
+                count: 1,
                 layer: layer.name.clone(),
                 measured_nm: object.width.get(),
                 limit_nm: profile.silkscreen_width_nm,
@@ -127,26 +128,37 @@ pub(crate) fn check_silkscreen_over_pad(
                     bounds.max().y.get() as f64 / 1e6 + delta,
                 ],
             );
-            let mut hit = false;
+            // The reported measurement is the closest gap found, not the
+            // limit: "touching" and "0.14 mm away" are different problems.
+            let mut closest: Option<i64> = None;
             for opening in tree.locate_in_envelope_intersecting(query) {
-                if ring_distance_between(&ring, &opening.ring).is_some_and(|gap| gap <= clearance)
-                    || ring_inside(&ring, &opening.ring)
-                {
-                    hit = true;
-                    break;
+                let gap = if ring_inside(&ring, &opening.ring) {
+                    Some(0)
+                } else {
+                    ring_distance_between(&ring, &opening.ring)
+                };
+                let Some(gap) = gap else {
+                    continue;
+                };
+                if gap >= clearance {
+                    continue;
+                }
+                if closest.is_none_or(|current| gap < current) {
+                    closest = Some(gap);
                 }
             }
-            if !hit {
+            let Some(gap) = closest else {
                 continue;
-            }
+            };
             let Some(point) = ring.first() else {
                 continue;
             };
             findings.push(Finding {
                 rule: "silkscreen.pad_clearance".to_owned(),
                 severity: Severity::Warning,
+                count: 1,
                 layer: layer.name.clone(),
-                measured_nm: clearance,
+                measured_nm: gap,
                 limit_nm: clearance,
                 position_nm: [point.x.get(), point.y.get()],
                 message: "silkscreen touches a mask opening".to_owned(),

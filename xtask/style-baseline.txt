@@ -6,8 +6,9 @@ crates/app/src/cli/inspect.rs	depth	schema	9
 crates/app/src/cli/net.rs	fn	dfm	142
 crates/app/src/cli/render.rs	fn	edit	229
 crates/app/src/cli/render.rs	fn	pick	122
-crates/dfm/src/lib.rs	file	crates/dfm/src/lib.rs	1353
-crates/dfm/src/rules/copper.rs	fn	check_region_spacing	170
+crates/dfm/src/lib.rs	file	crates/dfm/src/lib.rs	1445
+crates/dfm/src/rules/copper.rs	fn	check_region_spacing	172
+crates/dfm/src/rules/silkscreen.rs	fn	check_silkscreen_over_pad	122
 crates/excellon/src/lib.rs	fn	parse	132
 crates/ipc2581/src/lib.rs	fn	to_string	152
 crates/ipc2581/src/parser.rs	fn	empty	127
@@ -23,10 +24,9 @@ crates/ui/src/lib.rs	fn	ui	327
 crates/ui/src/lib.rs	file	crates/ui/src/lib.rs	1681
 crates/ui/src/panels.rs	fn	inspector_panel	446
 crates/ui/src/panels.rs	fn	status_panel	229
-crates/ui/src/panels.rs	fn	table_panel	246
-crates/ui/src/panels.rs	file	crates/ui/src/panels.rs	1406
+crates/ui/src/panels.rs	fn	table_panel	201
+crates/ui/src/panels.rs	file	crates/ui/src/panels.rs	1361
 crates/ui/src/panels.rs	depth	inspector_hero	8
-crates/ui/src/panels.rs	depth	table_panel	8
 crates/ui/src/windows.rs	fn	aperture_editor	129
 crates/ui/src/windows.rs	fn	stackup_window	276
 crates/ui/src/windows.rs	depth	stackup_window	8

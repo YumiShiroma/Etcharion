@@ -34,6 +34,7 @@ pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<
                     findings.push(Finding {
                         rule: "via.microvia_drill".to_owned(),
                         severity: Severity::Info,
+                        count: 1,
                         layer: layer.name.clone(),
                         measured_nm: diameter,
                         limit_nm: low,
@@ -65,6 +66,7 @@ pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<
             findings.push(Finding {
                 rule: "drill.diameter".to_owned(),
                 severity,
+                count: 1,
                 layer: layer.name.clone(),
                 measured_nm: diameter,
                 limit_nm: limit,
@@ -111,6 +113,7 @@ pub(crate) fn check_aspect(board: &Board, profile: &Profile, findings: &mut Vec<
             findings.push(Finding {
                 rule: "via.aspect_ratio".to_owned(),
                 severity: Severity::Error,
+                count: 1,
                 layer: layer.name.clone(),
                 measured_nm: diameter,
                 limit_nm: minimum,
@@ -167,6 +170,11 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
             let Some(candidates) = pads.get(&(point.x.get(), point.y.get())) else {
                 continue;
             };
+            // One hole, one finding: the ring is a property of the hole, and
+            // the pad under it is matched on whichever layer carries copper.
+            // Taking the narrowest ring across the layers reports the hole at
+            // its worst, which is what a fabricator has to drill.
+            let mut worst: Option<(i64, &str)> = None;
             for (layer_index, object_index) in candidates {
                 let copper = &board.layers[*layer_index];
                 let Some(pad) = copper.objects.get(*object_index) else {
@@ -178,20 +186,27 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
                 let Some(pad_radius) = pad_radius(&aperture.shape) else {
                     continue;
                 };
-                let annular = pad_radius - drill_radius;
-                if annular >= profile.annular_nm {
-                    continue;
+                let annular = (pad_radius - drill_radius).max(0);
+                if worst.is_none_or(|(current, _)| annular < current) {
+                    worst = Some((annular, copper.name.as_str()));
                 }
-                findings.push(Finding {
-                    rule: "drill.annular_ring".to_owned(),
-                    severity: Severity::Error,
-                    layer: copper.name.clone(),
-                    measured_nm: annular.max(0),
-                    limit_nm: profile.annular_nm,
-                    position_nm: [point.x.get(), point.y.get()],
-                    message: "annular ring is narrower than the profile allows".to_owned(),
-                });
             }
+            let Some((annular, copper_name)) = worst else {
+                continue;
+            };
+            if annular >= profile.annular_nm {
+                continue;
+            }
+            findings.push(Finding {
+                rule: "drill.annular_ring".to_owned(),
+                severity: Severity::Error,
+                count: 1,
+                layer: copper_name.to_owned(),
+                measured_nm: annular,
+                limit_nm: profile.annular_nm,
+                position_nm: [point.x.get(), point.y.get()],
+                message: "annular ring is narrower than the profile allows".to_owned(),
+            });
         }
     }
 }
@@ -233,6 +248,7 @@ pub(crate) fn check_hole_spacing(board: &Board, profile: &Profile, findings: &mu
                 findings.push(Finding {
                     rule: "drill.hole_to_hole".to_owned(),
                     severity: Severity::Error,
+                    count: 1,
                     layer: layer.name.clone(),
                     measured_nm: gap.max(0),
                     limit_nm,

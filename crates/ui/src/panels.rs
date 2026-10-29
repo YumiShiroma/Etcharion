@@ -1018,59 +1018,14 @@ impl Shell {
                     });
                     ui.separator();
                     for (index, finding) in report.findings.iter().enumerate() {
-                        let colour = match finding.severity {
-                            etcharion_dfm::Severity::Error => self.theme.danger(),
-                            etcharion_dfm::Severity::Warning => self.theme.warn(),
-                            etcharion_dfm::Severity::Info => self.theme.text_secondary(),
-                        };
-                        ui.horizontal(|ui| {
-                            let selected = self.selected_finding == Some(index);
-                            let label = if selected {
-                                egui::RichText::new(format!("{:?}", finding.severity))
-                                    .size(8.5)
-                                    .color(self.theme.accent_strong())
-                            } else {
-                                egui::RichText::new(format!("{:?}", finding.severity))
-                                    .size(8.5)
-                                    .color(colour)
-                            };
-                            if ui
-                                .add(
-                                    egui::Button::new(label)
-                                        .fill(colour.gamma_multiply(0.14))
-                                        .stroke(egui::Stroke::NONE)
-                                        .corner_radius(egui::CornerRadius::same(3))
-                                        .min_size(egui::vec2(0.0, 16.0)),
-                                )
-                                .clicked()
-                            {
-                                jump = Some((index, finding.position_nm));
-                            }
-                            ui.label(egui::RichText::new(&finding.rule).size(10.0));
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    ui.label(
-                                        egui::RichText::new(format!(
-                                            "{:.3}",
-                                            finding.limit_nm as f64 / 1e6
-                                        ))
-                                        .size(9.5)
-                                        .monospace()
-                                        .color(self.theme.text_secondary()),
-                                    );
-                                    ui.label(
-                                        egui::RichText::new(format!(
-                                            "{:.3}",
-                                            finding.measured_nm as f64 / 1e6
-                                        ))
-                                        .size(9.5)
-                                        .monospace()
-                                        .color(colour),
-                                    );
-                                },
-                            );
-                        });
+                        if widgets::finding_row(
+                            ui,
+                            finding,
+                            self.selected_finding == Some(index),
+                            &self.theme,
+                        ) {
+                            jump = Some((index, finding.position_nm));
+                        }
                     }
                 }
                 Some(_) => {

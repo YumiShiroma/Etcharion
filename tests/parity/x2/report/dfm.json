@@ -1,0 +1,18 @@
+{
+  "rules": [
+    {
+      "limit_mm": 5.0,
+      "rows": 1,
+      "rule": "board.size",
+      "severity": "error",
+      "worst_mm": null
+    },
+    {
+      "limit_mm": null,
+      "rows": 1,
+      "rule": "outline.missing",
+      "severity": "warning",
+      "worst_mm": null
+    }
+  ]
+}
