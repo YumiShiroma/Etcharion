@@ -10,6 +10,7 @@
 mod conformance;
 mod dupes;
 mod hooks;
+mod links;
 mod literals;
 mod matrix;
 mod standards;
@@ -96,6 +97,7 @@ fn main() -> ExitCode {
     let result = match task.as_str() {
         "check-arch" => check_arch(),
         "check-dupes" => dupes::check_dupes(),
+        "check-links" => links::check_links(),
         "check-style" => match flag.as_deref() {
             Some("--update") => style::check_style(true),
             Some("--report") => style::report_style(),
@@ -158,6 +160,8 @@ fn check_all() -> Result<(), String> {
     conformance::check_cases()?;
     println!("check: conformance matrix");
     matrix::matrix(false)?;
+    println!("check: documentation links");
+    links::check_links()?;
     println!("check: interface versions");
     dupes::check_dupes()?;
     println!("check: translation keys");
@@ -211,6 +215,7 @@ fn print_help() {
     println!("  check         run every gate below plus fmt, clippy and tests");
     println!("  check-arch    verify the crate graph against AGENTS.md");
     println!("  check-dupes   keep the egui family at one version each");
+    println!("  check-links   verify every relative link in the documentation");
     println!("  check-style   enforce function, file and nesting limits");
     println!("  check-style --update  rewrite the ratchet baseline");
     println!("  check-style --report  print the longest functions");
