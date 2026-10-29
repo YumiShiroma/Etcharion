@@ -181,6 +181,7 @@ impl Shell {
         self.title = format!("Etcharion — {}", opened.name);
         self.history = History::new(100);
         self.selection = None;
+        self.multi_selection.clear();
         self.selected_pin = None;
         self.component_selection = None;
         self.library_selection = None;

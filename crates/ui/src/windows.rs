@@ -169,18 +169,22 @@ impl Shell {
                     })
                 ));
                 ui.separator();
-                let rows: [(&str, &str); 4] = match self.layout.input {
+                let rows: [(&str, &str); 6] = match self.layout.input {
                     InputProfile::Mouse => [
                         ("Wheel", "help-pointer-wheel"),
-                        ("Drag", "help-pointer-drag"),
+                        ("Shift + wheel", "help-pointer-wheel-shift"),
+                        ("Ctrl + wheel", "help-pointer-wheel-ctrl"),
+                        ("Right click", "help-pointer-click"),
+                        ("Left drag", "help-pointer-box"),
                         ("Middle drag / Space+drag", "help-pointer-pan"),
-                        ("Click", "help-pointer-click"),
                     ],
                     InputProfile::Touchpad => [
                         ("Two-finger scroll", "help-pointer-scroll"),
                         ("Pinch", "help-pointer-pinch"),
-                        ("Drag", "help-pointer-drag"),
-                        ("Tap", "help-pointer-click"),
+                        ("Right click", "help-pointer-click"),
+                        ("Shift + two-finger scroll", "help-pointer-wheel-shift"),
+                        ("Left drag", "help-pointer-box"),
+                        ("Space + drag", "help-pointer-pan"),
                     ],
                 };
                 egui::Grid::new("help-pointer-rows")

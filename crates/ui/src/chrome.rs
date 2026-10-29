@@ -716,6 +716,7 @@ impl Shell {
                 self.board = crate::shared::SharedBoard::new(board);
                 self.panel_summary = Some(summary);
                 self.selection = None;
+                self.multi_selection.clear();
                 self.component_selection = None;
                 self.rebuild();
                 self.run_dfm();

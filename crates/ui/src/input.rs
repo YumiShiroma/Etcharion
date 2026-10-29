@@ -25,6 +25,10 @@ pub(crate) struct Pointer {
     pub scroll: [f32; 2],
     /// Pinch factor, `1.0` when there is no pinch.
     pub zoom: f32,
+    /// Shift is held.
+    pub shift: bool,
+    /// Control is held.
+    pub ctrl: bool,
 }
 
 impl Default for Pointer {
@@ -34,6 +38,8 @@ impl Default for Pointer {
             delta: [0.0, 0.0],
             scroll: [0.0, 0.0],
             zoom: 1.0,
+            shift: false,
+            ctrl: false,
         }
     }
 }
@@ -70,10 +76,22 @@ pub(crate) fn resolve(profile: InputProfile, pointer: Pointer) -> Reaction {
 
     match profile {
         InputProfile::Mouse => {
+            // The wheel pans by default; Shift swaps the axis, Control zooms.
+            // Scrolling down moves the view down, so the content goes up.
             if pointer.scroll[1].abs() > SCROLL_EPSILON {
+                if pointer.ctrl {
+                    return Reaction {
+                        pan: [0.0, 0.0],
+                        zoom: WHEEL_STEP.powf(pointer.scroll[1]),
+                    };
+                }
                 return Reaction {
-                    pan: [0.0, 0.0],
-                    zoom: WHEEL_STEP.powf(pointer.scroll[1]),
+                    pan: if pointer.shift {
+                        [pointer.scroll[1], 0.0]
+                    } else {
+                        [0.0, pointer.scroll[1]]
+                    },
+                    zoom: 1.0,
                 };
             }
             if pointer.dragging {
@@ -84,8 +102,8 @@ pub(crate) fn resolve(profile: InputProfile, pointer: Pointer) -> Reaction {
             }
         }
         InputProfile::Touchpad => {
-            // Two-finger scroll pans; the content follows the fingers, the same
-            // direction as a drag.
+            // FreeCAD's touchpad style: two fingers pan, pinch zooms. The
+            // content follows the fingers, the same direction as a drag.
             if pointer.scroll[0].abs() > SCROLL_EPSILON || pointer.scroll[1].abs() > SCROLL_EPSILON
             {
                 return Reaction {
@@ -118,18 +136,61 @@ mod tests {
     }
 
     #[test]
-    fn a_mouse_wheel_zooms_at_the_cursor_and_does_not_pan() {
+    fn a_mouse_wheel_pans_vertically() {
+        let up = resolve(
+            InputProfile::Mouse,
+            Pointer {
+                scroll: [0.0, 40.0],
+                ..Pointer::default()
+            },
+        );
+        assert_eq!(up.pan, [0.0, 40.0]);
+        assert_eq!(up.zoom, 1.0);
+        let down = resolve(
+            InputProfile::Mouse,
+            Pointer {
+                scroll: [0.0, -40.0],
+                ..Pointer::default()
+            },
+        );
+        assert_eq!(down.pan, [0.0, -40.0], "wheel down moves the view down");
+    }
+
+    #[test]
+    fn shift_swaps_the_wheel_axis() {
+        let right = resolve(
+            InputProfile::Mouse,
+            Pointer {
+                scroll: [0.0, -40.0],
+                shift: true,
+                ..Pointer::default()
+            },
+        );
+        assert_eq!(right.pan, [-40.0, 0.0], "shift + wheel down goes right");
+        assert_eq!(right.zoom, 1.0);
+    }
+
+    #[test]
+    fn control_zooms_with_the_wheel() {
         let reaction = resolve(
             InputProfile::Mouse,
             Pointer {
                 scroll: [0.0, 120.0],
-                dragging: true,
-                delta: [4.0, 4.0],
+                ctrl: true,
                 ..Pointer::default()
             },
         );
-        assert!(reaction.zoom > 1.0, "wheel up zooms in");
-        assert_eq!(reaction.pan, [0.0, 0.0], "no pan while zooming");
+        assert!(reaction.zoom > 1.0, "ctrl + wheel up zooms in");
+        assert_eq!(reaction.pan, [0.0, 0.0]);
+        let out = resolve(
+            InputProfile::Mouse,
+            Pointer {
+                scroll: [0.0, -120.0],
+                ctrl: true,
+                ..Pointer::default()
+            },
+        );
+        assert!(out.zoom < 1.0, "ctrl + wheel down zooms out");
     }
 
     #[test]

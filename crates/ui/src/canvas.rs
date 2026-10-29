@@ -37,32 +37,33 @@ impl Shell {
             ],
             guide,
         );
-        painter.circle_stroke(position, 4.0, stroke);
+        painter.circle_stroke(position, 7.0, stroke);
+        painter.circle_filled(position, 1.5, stroke.color);
         painter.line_segment(
             [
+                position + egui::vec2(-14.0, 0.0),
                 position + egui::vec2(-8.0, 0.0),
-                position + egui::vec2(-4.0, 0.0),
             ],
             stroke,
         );
         painter.line_segment(
             [
-                position + egui::vec2(4.0, 0.0),
                 position + egui::vec2(8.0, 0.0),
+                position + egui::vec2(14.0, 0.0),
             ],
             stroke,
         );
         painter.line_segment(
             [
+                position + egui::vec2(0.0, -14.0),
                 position + egui::vec2(0.0, -8.0),
-                position + egui::vec2(0.0, -4.0),
             ],
             stroke,
         );
         painter.line_segment(
             [
-                position + egui::vec2(0.0, 4.0),
                 position + egui::vec2(0.0, 8.0),
+                position + egui::vec2(0.0, 14.0),
             ],
             stroke,
         );
@@ -319,11 +320,22 @@ impl Shell {
     pub(crate) fn refresh_overlay(&mut self) {
         let mut lines: Vec<([f32; 2], [f32; 2])> = Vec::new();
 
+        let mut hits = self.multi_selection.clone();
         if let Some(hit) = self.selection
-            && let Some(layer) = self.board.layers.get(hit.layer)
-            && let Some(object) = layer.objects.get(hit.object)
-            && let Some(bounds) = layer.object_bounds_geometry(object)
+            && !hits.contains(&hit)
         {
+            hits.push(hit);
+        }
+        for hit in hits {
+            let Some(layer) = self.board.layers.get(hit.layer) else {
+                continue;
+            };
+            let Some(object) = layer.objects.get(hit.object) else {
+                continue;
+            };
+            let Some(bounds) = layer.object_bounds_geometry(object) else {
+                continue;
+            };
             let min = [
                 bounds.min().x.get() as f32 / 1_000_000.0,
                 bounds.min().y.get() as f32 / 1_000_000.0,
@@ -345,6 +357,97 @@ impl Shell {
         let mut renderer = self.render_state.renderer.write();
         if let Some(gpu) = renderer.callback_resources.get_mut::<BoardGpu>() {
             gpu.set_overlay(&self.render_state.device, &self.render_state.queue, &lines);
+        }
+    }
+
+    /// Selects the object under a snapped world point and drops a rubber-band
+    /// selection. The picker ranks copper over mask, so a pad wins over its
+    /// opening.
+    fn pick_at(&mut self, world: [f32; 2]) {
+        let point = Point::new(
+            Nm::new((world[0] * 1_000_000.0) as i64),
+            Nm::new((world[1] * 1_000_000.0) as i64),
+        );
+        let tolerance = ((4.0 / self.camera.scale) * 1_000_000.0) as i64;
+        self.selection = self
+            .index
+            .pick(&self.board, point, tolerance, &self.visible_flags());
+        self.multi_selection.clear();
+        self.refresh_overlay();
+    }
+
+    /// Selects every visible object whose bounds intersect the rubber band.
+    fn select_area(&mut self, from: egui::Pos2, to: egui::Pos2, rect: egui::Rect, ppp: f32) {
+        let viewport = [rect.width() * ppp, rect.height() * ppp];
+        let corner = |point: egui::Pos2| {
+            self.camera.screen_to_world(
+                [(point.x - rect.min.x) * ppp, (point.y - rect.min.y) * ppp],
+                viewport,
+            )
+        };
+        let a = corner(from);
+        let b = corner(to);
+        let min_x = (a[0].min(b[0]) * 1_000_000.0) as i64;
+        let max_x = (a[0].max(b[0]) * 1_000_000.0) as i64;
+        let min_y = (a[1].min(b[1]) * 1_000_000.0) as i64;
+        let max_y = (a[1].max(b[1]) * 1_000_000.0) as i64;
+
+        let visible = self.visible_flags();
+        let mut hits = Vec::new();
+        for (index, layer) in self.board.layers.iter().enumerate() {
+            if !visible.get(index).copied().unwrap_or(true) {
+                continue;
+            }
+            for (object_index, object) in layer.objects.iter().enumerate() {
+                let Some(bounds) = layer.object_bounds_geometry(object) else {
+                    continue;
+                };
+                if bounds.max().x.get() >= min_x
+                    && bounds.min().x.get() <= max_x
+                    && bounds.max().y.get() >= min_y
+                    && bounds.min().y.get() <= max_y
+                {
+                    hits.push(Hit {
+                        layer: index,
+                        object: object_index,
+                    });
+                }
+            }
+        }
+        self.selection = hits.first().copied();
+        self.multi_selection = hits;
+        self.refresh_overlay();
+    }
+
+    /// Draws and applies the rubber-band selection for the Select tool.
+    fn select_drag(
+        &mut self,
+        ui: &mut egui::Ui,
+        response: &egui::Response,
+        rect: egui::Rect,
+        pixels_per_point: f32,
+    ) {
+        if self.tool_mode == ToolMode::Select {
+            if response.drag_started_by(egui::PointerButton::Primary) {
+                self.drag_select = response.interact_pointer_pos();
+            }
+            if let (Some(start), Some(now)) = (self.drag_select, response.interact_pointer_pos()) {
+                ui.painter_at(rect).rect_stroke(
+                    egui::Rect::from_two_pos(start, now),
+                    egui::CornerRadius::ZERO,
+                    egui::Stroke::new(1.0, self.theme.accent()),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            if response.drag_stopped_by(egui::PointerButton::Primary)
+                && let Some(start) = self.drag_select.take()
+            {
+                let end = response
+                    .interact_pointer_pos()
+                    .or_else(|| ui.ctx().pointer_latest_pos())
+                    .unwrap_or(start);
+                self.select_area(start, end, rect, pixels_per_point);
+            }
         }
     }
 
@@ -373,15 +476,22 @@ impl Shell {
                 // A pinch on a touchpad reports a drag and a scroll beside it;
                 // panning with both makes the board fly away from the cursor.
                 // `input::resolve` owns that rule, and the mouse/touchpad split.
+                let modifiers = ui.ctx().input(|input| input.modifiers);
                 let pointer_input = ui.ctx().input(|input| {
                     let scroll = input.smooth_scroll_delta;
+                    // A left drag belongs to the rubber band in Select; only the
+                    // Pan tool pans with it. Middle drag and Space always pan.
+                    let panning = response.dragged_by(egui::PointerButton::Middle)
+                        || (input.key_down(egui::Key::Space) && input.pointer.any_down())
+                        || (response.dragged_by(egui::PointerButton::Primary)
+                            && self.tool_mode == ToolMode::Pan);
                     input::Pointer {
-                        dragging: response.dragged()
-                            || response.dragged_by(egui::PointerButton::Middle)
-                            || (input.key_down(egui::Key::Space) && input.pointer.any_down()),
+                        dragging: panning,
                         delta: [input.pointer.delta().x, input.pointer.delta().y],
                         scroll: [scroll.x, scroll.y],
                         zoom: input.zoom_delta(),
+                        shift: modifiers.shift,
+                        ctrl: modifiers.command,
                     }
                 });
                 let reaction = input::resolve(self.layout.input, pointer_input);
@@ -415,17 +525,18 @@ impl Shell {
                     },
                 ));
 
-                if self.snap_grid || self.snap_object {
-                    self.paint_snap_marker(&ui.painter_at(rect), rect);
-                }
+                self.paint_snap_marker(&ui.painter_at(rect), rect);
+
+                self.select_drag(ui, &response, rect, pixels_per_point);
 
                 if self.show_labels {
                     self.draw_labels(ui, rect, pixels_per_point);
                 }
 
-                if response.clicked()
-                    && let Some(pointer) = response.interact_pointer_pos()
-                {
+                // Right button is the single pick; a left click does the same
+                // when no rubber band was drawn.
+                let clicked = response.secondary_clicked() || response.clicked();
+                if clicked && let Some(pointer) = response.interact_pointer_pos() {
                     let anchor = [
                         (pointer.x - rect.min.x) * pixels_per_point,
                         (pointer.y - rect.min.y) * pixels_per_point,
@@ -439,21 +550,10 @@ impl Shell {
                             self.measure.push(world);
                         }
                         ToolMode::Select => {
-                            let point = Point::new(
-                                Nm::new((world[0] * 1_000_000.0) as i64),
-                                Nm::new((world[1] * 1_000_000.0) as i64),
-                            );
-                            let tolerance = ((4.0 / self.camera.scale) * 1_000_000.0) as i64;
-                            self.selection = self.index.pick(
-                                &self.board,
-                                point,
-                                tolerance,
-                                &self.visible_flags(),
-                            );
+                            self.pick_at(world);
                         }
                         ToolMode::Pan => {}
                     }
-                    self.refresh_overlay();
                 }
             });
     }

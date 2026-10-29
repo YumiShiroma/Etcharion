@@ -1413,6 +1413,35 @@ that starts an undo snapshot.
 Tests: three (default visibility, draw order, copper over mask). Default
 `cargo test --workspace` runs 312; the snapshots take it to 317.
 
+## 0.0.84 — Pointer control
+
+The mouse profile zoomed on the wheel and panned on any drag; the Select tool had
+no rubber band, the right button did nothing, and the snap marker appeared only
+while snapping was on.
+
+| Input | Action |
+|---|---|
+| Wheel | pan vertically (down scrolls the view down) |
+| Shift + wheel | pan horizontally |
+| Ctrl + wheel | zoom at the cursor |
+| Two-finger scroll | pan (Touchpad profile, FreeCAD style) |
+| Pinch | zoom |
+| Right click | select one object |
+| Left drag | box-select every visible object whose bounds intersect the box |
+| Middle drag / Space + drag | pan |
+
+The crosshair is drawn at the cursor at all times, not only with snapping on,
+and it is larger: radius 7, arms to 14 points, a centre dot. It sits on the
+snapped world point when object or grid snapping is active and on the raw cursor
+otherwise. A box selection keeps the first hit as the primary selection — the
+inspector and the property editors use it — and draws every hit's outline.
+
+Four input tests: wheel pan and its direction, Shift axis swap, Ctrl zoom, and
+the old touchpad pan/pinch pair. Default tests are 314.
+
+Not done: the multiple selection is visual and does not yet drive edits; origins
+are the next tool and are not part of this stage.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1496,6 +1525,7 @@ Tests: three (default visibility, draw order, copper over mask). Default
 | 0.0.81 | 307 | 16 | 39 | 500 |
 | 0.0.82 | 309 | 16 | 39 | 502 |
 | 0.0.83 | 312 | 16 | 39 | 502 |
+| 0.0.84 | 314 | 16 | 39 | 508 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
