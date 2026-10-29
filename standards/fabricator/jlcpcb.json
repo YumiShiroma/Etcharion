@@ -128,8 +128,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-copper-to-edge-close",
+        "dfm-copper-to-edge-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.copper-to-edge",
       "limit": {
@@ -287,8 +290,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-via-aspect-deep",
+        "dfm-via-aspect-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.via-aspect-ratio",
       "limit": {
@@ -419,8 +425,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-silkscreen-pad-touch",
+        "dfm-silkscreen-pad-clear"
+      ],
       "source_checked": false,
       "id": "jlcpcb.silkscreen-pad-clearance",
       "limit": {

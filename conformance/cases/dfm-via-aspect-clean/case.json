@@ -1,0 +1,20 @@
+{
+  "id": "dfm-via-aspect-clean",
+  "title": "A 0.3 mm hole through the same stack is 2.5:1",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-via-aspect-clean/input"
+  },
+  "expect": {
+    "rule": "via.aspect_ratio",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.via-aspect-ratio"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber, Excellon and outline written by hand for the boundary of one cited limit"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "dfm-copper-to-edge-clean",
+  "title": "Copper 0.25 mm from the edge is above it",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-copper-to-edge-clean/input"
+  },
+  "expect": {
+    "rule": "copper.copper_to_edge",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.copper-to-edge"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber, Excellon and outline written by hand for the boundary of one cited limit"
+  }
+}

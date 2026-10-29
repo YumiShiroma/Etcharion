@@ -9,9 +9,9 @@ A requirement is a cited limit, a case is an executable check.
 |---|---:|
 | Requirements | 30 |
 | Public / fabricator / own | 6 / 17 / 7 |
-| Covered by a case | 16 |
+| Covered by a case | 19 |
 | Checked against the source | 9 |
-| Cases | 40 |
+| Cases | 46 |
 | Cases with a known gap | 2 |
 
 ### Reading the table
@@ -30,18 +30,18 @@ A requirement is a cited limit, a case is an executable check.
 | `jlcpcb.trace-width.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.spacing.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.spacing.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
-| `jlcpcb.copper-to-edge` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.copper-to-edge` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.annular-ring.pth.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.annular-ring.pth.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.drill-min.1-2` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.drill-min.multilayer` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.drill-max` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
-| `jlcpcb.via-aspect-ratio` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.via-aspect-ratio` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.mask-expansion-min` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.mask-expansion-max` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.mask-bridge` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.silkscreen-min-width` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
-| `jlcpcb.silkscreen-pad-clearance` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.silkscreen-pad-clearance` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.hole-to-hole.pad` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `etcharion.mask-opening-to-trace` | ⚠ own | this project 0.0.79 | yes | 0 | open |
 | `etcharion.paste-stencil-wall` | ⚠ own | this project 0.0.79 | yes | 0 | open |
@@ -65,6 +65,8 @@ A requirement is a cited limit, a case is an executable check.
 | `dfm-annular-ring-narrow` | dfm | facts `—` | `jlcpcb.annular-ring.pth.1-2.1oz` | — |
 | `dfm-copper-spacing-clean` | dfm | facts `—` | `jlcpcb.spacing.1-2.1oz` | — |
 | `dfm-copper-spacing-tight` | dfm | facts `—` | `jlcpcb.spacing.1-2.1oz` | — |
+| `dfm-copper-to-edge-clean` | dfm | facts `—` | `jlcpcb.copper-to-edge` | — |
+| `dfm-copper-to-edge-close` | dfm | facts `—` | `jlcpcb.copper-to-edge` | — |
 | `dfm-drill-max-clean` | dfm | facts `—` | `jlcpcb.drill-max` | — |
 | `dfm-drill-max-large` | dfm | facts `—` | `jlcpcb.drill-max` | — |
 | `dfm-drill-min-clean` | dfm | facts `—` | `jlcpcb.drill-min.1-2` | — |
@@ -85,10 +87,14 @@ A requirement is a cited limit, a case is an executable check.
 | `dfm-multilayer-spacing-tight` | dfm | facts `—` | `jlcpcb.spacing.multilayer.1oz` | — |
 | `dfm-multilayer-width-clean` | dfm | facts `—` | `jlcpcb.trace-width.multilayer.1oz` | — |
 | `dfm-multilayer-width-narrow` | dfm | facts `—` | `jlcpcb.trace-width.multilayer.1oz` | — |
+| `dfm-silkscreen-pad-clear` | dfm | facts `—` | `jlcpcb.silkscreen-pad-clearance` | — |
+| `dfm-silkscreen-pad-touch` | dfm | facts `—` | `jlcpcb.silkscreen-pad-clearance` | — |
 | `dfm-silkscreen-width-clean` | dfm | facts `—` | `jlcpcb.silkscreen-min-width` | — |
 | `dfm-silkscreen-width-thin` | dfm | facts `—` | `jlcpcb.silkscreen-min-width` | — |
 | `dfm-trace-width-clean` | dfm | facts `—` | `jlcpcb.trace-width.1-2.1oz` | — |
 | `dfm-trace-width-narrow` | dfm | facts `—` | `jlcpcb.trace-width.1-2.1oz` | — |
+| `dfm-via-aspect-clean` | dfm | facts `—` | `jlcpcb.via-aspect-ratio` | — |
+| `dfm-via-aspect-deep` | dfm | facts `—` | `jlcpcb.via-aspect-ratio` | — |
 | `kicad-clearance-clean` | kicad-drc | two engines agree | — | — |
 | `kicad-clearance-violation` | kicad-drc | two engines agree | — | — |
 | `legacy-simple-dfm` | dfm | facts `tests/legacy/simple/report/dfm.json` | — | — |

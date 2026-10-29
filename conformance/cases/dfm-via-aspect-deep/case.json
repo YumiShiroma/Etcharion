@@ -1,0 +1,22 @@
+{
+  "id": "dfm-via-aspect-deep",
+  "title": "A 0.05 mm hole through a 0.74 mm stack is 14.8:1 against the 8:1 maximum",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-via-aspect-deep/input"
+  },
+  "expect": {
+    "rule": "via.aspect_ratio",
+    "present": true,
+    "measured_nm": 50000,
+    "limit_nm": 92500,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.via-aspect-ratio"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber, Excellon and outline written by hand for the boundary of one cited limit"
+  }
+}
