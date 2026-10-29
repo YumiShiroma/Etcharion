@@ -18,9 +18,9 @@ mod style;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-mod parity;
+mod legacy;
 
-pub(crate) use parity::parity;
+pub(crate) use legacy::legacy;
 use std::process::{Command, ExitCode};
 
 /// The allowed dependency edges. A crate may depend on a subset of its row;
@@ -113,7 +113,7 @@ fn main() -> ExitCode {
             Some("--fetch") => conformance::fetch(rest.iter().any(|arg| arg == "--force")),
             Some(other) => Err(format!("conformance: unknown flag `{other}`")),
         },
-        "parity" => parity(flag.as_deref() == Some("--regen")),
+        "legacy" => legacy(flag.as_deref() == Some("--regen")),
         "bench" => Err("xtask: `bench` is not wired up yet".to_owned()),
         "help" | "--help" | "-h" => {
             print_help();
@@ -215,8 +215,8 @@ fn print_help() {
     println!("  conformance --external [--case id] run KiCad DRC against the same board");
     println!("  conformance --matrix [--check] write or verify docs/conformance.md");
     println!("  conformance --fetch            download the declared artifacts by hash");
-    println!("  parity        compare the parity corpus against the Rust writers");
-    println!("  parity --regen  regenerate the corpus with the Python oracle");
+    println!("  legacy        compare the legacy corpus against the Rust writers");
+    println!("  legacy --regen  regenerate the corpus with the Python draft");
     println!("  bench         run the performance budgets");
 }
 

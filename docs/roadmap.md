@@ -33,7 +33,7 @@ declared by the maintainer, not by the roadmap.
 | 0.0.23 | **done** — stencil recipes and the aperture and footprint authoring dialogs |
 | 0.0.24 | **done** — V5 console chrome, stage ribbon, scene grid and inspector hero |
 | 0.0.25 | **done** — persisted theme and mode, edge stubs, per-mode inspector cards and table detail |
-| 0.0.26 | **done for writers** — committed corpus, `xtask parity` byte comparison and a CI job; info and DFM JSON follow |
+| 0.0.26 | **done for writers** — committed corpus, `xtask legacy` byte comparison and a CI job; info and DFM JSON follow |
 | 0.0.27 | **done for geometry** — revision diff, text and JSON reporting, `etcharion diff`; nets and components remain |
 | 0.0.28 | **done** — DFM and netlist run on workers with progress; the board snapshot is still a clone |
 | 0.0.29 | **done for ODB++** — component model, ODB++ import with pins and nets, `parts`, Component mode; IPC-2581 and assembly checks remain |
@@ -87,7 +87,7 @@ declared by the maintainer, not by the roadmap.
 | 0.0.77 | **done** — library package, import/export, stencil and symbol authoring, search |
 | 0.0.78 | **done** — shell tails: active layer, open/save dialogs, recent files, drag and drop |
 | 0.0.79 | **done for the corpus** — DFM outcomes: limits, classification, rule names, exact geometry |
-| 0.0.80 | in progress — conformance: requirements, cases, Ucamco, KiCad DRC, matrix; CI jobs next |
+| 0.0.80 | **done** — conformance: cited requirements, cases, Ucamco corpus, KiCad DRC, matrix and CI; oracle demoted to legacy |
 
 ## Stages
 

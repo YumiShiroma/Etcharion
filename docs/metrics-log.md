@@ -411,7 +411,7 @@ Arduino Mega, four-step recipe, debug build.
 |---|---:|
 | Fixtures | 2: `simple` (Gerber + Excellon), `x2` (attributes) |
 | Files compared | 3, all byte-identical |
-| Task | `cargo xtask parity`; `--regen` rewrites the corpus with the oracle |
+| Task | `cargo xtask legacy`; `--regen` rewrites the corpus with the oracle |
 | CI | parity job enabled on push and pull request |
 | Parser fix | `.ger` is accepted as a Gerber extension, matching the oracle |
 | Tests | 138 |
@@ -1170,7 +1170,7 @@ Compared against the oracle on OpenAir-Max, after the limit fixes:
 | `interlayer.copper_clearance` | 602 + 63 + 33 pairs (info) | not implemented |
 | summary | 24 errors, 7 warnings, 3 infos | 24 errors, 8 warnings, 0 infos |
 
-The corpus gained a `report/dfm.json` per fixture and `cargo xtask parity` now
+The corpus gained a `report/dfm.json` per fixture and `cargo xtask legacy` now
 compares it: `simple` and `x2` match, including `outline.missing`, which this
 port did not have.
 

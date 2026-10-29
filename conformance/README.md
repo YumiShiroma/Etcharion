@@ -10,8 +10,8 @@ conformance/cases/<id>/case.json
 {
   "id": "legacy-simple-info",
   "title": "info projection of the simple fixture",
-  "operation": { "kind": "info", "input": "tests/parity/simple/input" },
-  "expect": { "kind": "facts", "file": "tests/parity/simple/report/info.json" },
+  "operation": { "kind": "info", "input": "tests/legacy/simple/input" },
+  "expect": { "kind": "facts", "file": "tests/legacy/simple/report/info.json" },
   "requires": [],
   "provenance": { "origin": "legacy python corpus", "note": "regression only" }
 }

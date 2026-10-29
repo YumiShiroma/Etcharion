@@ -1,4 +1,6 @@
-//! The parity corpus: exports, `info` and `dfm` against the Python oracle.
+//! The legacy corpus: exports, `info` and `dfm` against the Python draft.
+//!
+//! This is a regression, not a source of truth; ADR 0007 explains why.
 //!
 //! The corpus is committed, so this runs on machines without Python. Only
 //! `--regen` touches the oracle, and never inside its repository.
@@ -14,12 +16,12 @@ use crate::workspace_root;
 /// The corpus is flat by design: one directory per fixture with `input/` and
 /// `export/`. Byte identity is the contract for Gerber and Excellon, so the
 /// comparison is a byte comparison with the first difference reported.
-pub(crate) fn parity(regen: bool) -> Result<(), String> {
+pub(crate) fn legacy(regen: bool) -> Result<(), String> {
     let root = workspace_root();
-    let corpus = root.join("tests/parity");
+    let corpus = root.join("tests/legacy");
     if !corpus.is_dir() {
         return Err(format!(
-            "parity: no corpus at {}; create tests/parity/<name>/input",
+            "legacy: no corpus at {}; create tests/legacy/<name>/input",
             corpus.display()
         ));
     }
@@ -33,7 +35,7 @@ pub(crate) fn parity(regen: bool) -> Result<(), String> {
     }
     fixtures.sort();
     if fixtures.is_empty() {
-        return Err("parity: the corpus is empty".to_owned());
+        return Err("legacy: the corpus is empty".to_owned());
     }
 
     if regen {
@@ -42,7 +44,7 @@ pub(crate) fn parity(regen: bool) -> Result<(), String> {
 
     let app = root.join("target/debug/etcharion-app");
     if !app.exists() {
-        return Err("parity: build the app first: cargo build -p etcharion-app".to_owned());
+        return Err("legacy: build the app first: cargo build -p etcharion-app".to_owned());
     }
 
     let scratch = std::env::temp_dir().join("etcharion-parity");
@@ -61,10 +63,10 @@ pub(crate) fn parity(regen: bool) -> Result<(), String> {
 
     let _ = std::fs::remove_dir_all(&scratch);
     if failures > 0 {
-        Err(format!("parity: {failures} file(s) differ"))
+        Err(format!("legacy: {failures} file(s) differ"))
     } else {
         println!(
-            "parity: {} fixtures, {files} files byte-identical",
+            "legacy: {} fixtures, {files} files byte-identical",
             fixtures.len()
         );
         Ok(())
@@ -100,7 +102,7 @@ fn compare_fixture(
         .arg("-o")
         .arg(&actual)
         .status()
-        .map_err(|error| format!("parity: cannot run the app: {error}"))?;
+        .map_err(|error| format!("legacy: cannot run the app: {error}"))?;
     if !status.success() {
         println!("{name}: export failed");
         let _ = std::fs::remove_dir_all(&actual);
@@ -174,20 +176,20 @@ fn compare_info_report(
     let expected: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(&expected_path).map_err(|error| error.to_string())?,
     )
-    .map_err(|error| format!("parity: {}: {error}", expected_path.display()))?;
+    .map_err(|error| format!("legacy: {}: {error}", expected_path.display()))?;
 
     let output = Command::new(app)
         .arg("info")
         .arg(input)
         .arg("--json")
         .output()
-        .map_err(|error| format!("parity: cannot run info: {error}"))?;
+        .map_err(|error| format!("legacy: cannot run info: {error}"))?;
     if !output.status.success() {
         println!("{name}: info report failed");
         return Ok(1);
     }
     let actual: serde_json::Value = serde_json::from_slice(&output.stdout)
-        .map_err(|error| format!("parity: {name}: info is not JSON: {error}"))?;
+        .map_err(|error| format!("legacy: {name}: info is not JSON: {error}"))?;
     // The committed file is already a projection.
     let differences = compare_facts(&expected, &project_info(&actual));
     if differences.is_empty() {
@@ -222,14 +224,14 @@ fn compare_dfm_report(
     let expected: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(&expected_path).map_err(|error| error.to_string())?,
     )
-    .map_err(|error| format!("parity: {}: {error}", expected_path.display()))?;
+    .map_err(|error| format!("legacy: {}: {error}", expected_path.display()))?;
 
     let output = Command::new(app)
         .arg("dfm")
         .arg(input)
         .arg("--json")
         .output()
-        .map_err(|error| format!("parity: cannot run dfm: {error}"))?;
+        .map_err(|error| format!("legacy: cannot run dfm: {error}"))?;
     // `dfm` exits 1 when it finds an error, which is a finding, not a failure:
     // the report on stdout is what is being compared.
     let actual: serde_json::Value = match serde_json::from_slice(&output.stdout) {
@@ -458,7 +460,7 @@ fn regenerate(root: &Path, fixtures: &[PathBuf]) -> Result<(), String> {
         });
     if !oracle.is_dir() {
         return Err(format!(
-            "parity: oracle not found at {}; set ETCHARION_ORACLE",
+            "legacy: oracle not found at {}; set ETCHARION_ORACLE",
             oracle.display()
         ));
     }
@@ -484,9 +486,9 @@ fn regenerate(root: &Path, fixtures: &[PathBuf]) -> Result<(), String> {
             .arg("-o")
             .arg(&export)
             .status()
-            .map_err(|error| format!("parity: cannot run the oracle: {error}"))?;
+            .map_err(|error| format!("legacy: cannot run the oracle: {error}"))?;
         if !status.success() {
-            return Err(format!("parity: the oracle failed on {}", input.display()));
+            return Err(format!("legacy: the oracle failed on {}", input.display()));
         }
         let input = fixture.join("input");
         let report = fixture.join("report");
@@ -497,15 +499,15 @@ fn regenerate(root: &Path, fixtures: &[PathBuf]) -> Result<(), String> {
             .arg(&input)
             .arg("--json")
             .output()
-            .map_err(|error| format!("parity: cannot run the oracle: {error}"))?;
+            .map_err(|error| format!("legacy: cannot run the oracle: {error}"))?;
         if !output.status.success() {
             return Err(format!(
-                "parity: the oracle info failed on {}",
+                "legacy: the oracle info failed on {}",
                 input.display()
             ));
         }
         let value: serde_json::Value = serde_json::from_slice(&output.stdout)
-            .map_err(|error| format!("parity: oracle info is not JSON: {error}"))?;
+            .map_err(|error| format!("legacy: oracle info is not JSON: {error}"))?;
         let text = serde_json::to_string_pretty(&project_info(&value))
             .map_err(|error| error.to_string())?;
         std::fs::write(report.join("info.json"), text + "\n").map_err(|error| error.to_string())?;
@@ -516,15 +518,15 @@ fn regenerate(root: &Path, fixtures: &[PathBuf]) -> Result<(), String> {
             .arg(&input)
             .arg("--json")
             .output()
-            .map_err(|error| format!("parity: cannot run the oracle: {error}"))?;
+            .map_err(|error| format!("legacy: cannot run the oracle: {error}"))?;
         if !output.status.success() {
             return Err(format!(
-                "parity: the oracle dfm failed on {}",
+                "legacy: the oracle dfm failed on {}",
                 input.display()
             ));
         }
         let value: serde_json::Value = serde_json::from_slice(&output.stdout)
-            .map_err(|error| format!("parity: oracle dfm is not JSON: {error}"))?;
+            .map_err(|error| format!("legacy: oracle dfm is not JSON: {error}"))?;
         let text = serde_json::to_string_pretty(&project_dfm(&value))
             .map_err(|error| error.to_string())?;
         std::fs::write(report.join("dfm.json"), text + "\n").map_err(|error| error.to_string())?;

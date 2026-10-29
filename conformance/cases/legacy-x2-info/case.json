@@ -3,11 +3,11 @@
   "title": "info projection of the x2 fixture",
   "operation": {
     "kind": "info",
-    "input": "tests/parity/x2/input"
+    "input": "tests/legacy/x2/input"
   },
   "expect": {
     "kind": "facts",
-    "file": "tests/parity/x2/report/info.json"
+    "file": "tests/legacy/x2/report/info.json"
   },
   "requires": [],
   "provenance": {

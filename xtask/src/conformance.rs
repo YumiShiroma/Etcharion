@@ -169,6 +169,8 @@ pub(crate) fn run_cases(only: Option<&str>) -> Result<(), String> {
     let cases = load_cases(&root)?;
     let selected = cases
         .iter()
+        // External cases need KiCad and run under `--external`.
+        .filter(|case| case.operation != "kicad-drc")
         .filter(|case| only.is_none_or(|id| case.id == id))
         .collect::<Vec<_>>();
     if selected.is_empty() {
@@ -387,11 +389,11 @@ fn compare_facts(root: &Path, case: &Case, actual: &Value) -> Vec<String> {
         Err(error) => return vec![format!("{}: {error}", path.display())],
     };
     let mut projected = match case.operation.as_str() {
-        "dfm" => crate::parity::project_dfm(actual),
-        _ => crate::parity::project_info(actual),
+        "dfm" => crate::legacy::project_dfm(actual),
+        _ => crate::legacy::project_info(actual),
     };
-    crate::parity::drop_unmeasured(&expected, &mut projected);
-    crate::parity::compare_facts(&expected, &projected)
+    crate::legacy::drop_unmeasured(&expected, &mut projected);
+    crate::legacy::compare_facts(&expected, &projected)
 }
 
 /// Reads and validates one case file each.

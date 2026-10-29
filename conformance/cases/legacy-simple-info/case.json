@@ -3,11 +3,11 @@
   "title": "info projection of the simple fixture",
   "operation": {
     "kind": "info",
-    "input": "tests/parity/simple/input"
+    "input": "tests/legacy/simple/input"
   },
   "expect": {
     "kind": "facts",
-    "file": "tests/parity/simple/report/info.json"
+    "file": "tests/legacy/simple/report/info.json"
   },
   "requires": [],
   "provenance": {

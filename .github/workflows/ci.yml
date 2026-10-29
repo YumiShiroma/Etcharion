@@ -63,9 +63,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: EmbarkStudios/cargo-deny-action@v2
 
-  parity:
+  conformance:
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
@@ -74,8 +73,43 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build the app
         run: cargo build -p etcharion-app
-      - name: Compare the corpus
-        run: cargo xtask parity
+      - name: Standards and cases
+        run: cargo xtask standards && cargo xtask conformance --check
+      - name: Fetch the declared corpus by hash
+        run: cargo xtask conformance --fetch
+      - name: Run the cases
+        run: cargo xtask conformance --local
+      - name: Matrix is current
+        run: cargo xtask conformance --matrix --check
+
+  external:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' || github.event_name == 'schedule'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+      - uses: Swatinem/rust-cache@v2
+      - name: Install KiCad
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends kicad
+      - name: Build the app
+        run: cargo build -p etcharion-app
+      - name: KiCad DRC against the same boards
+        run: cargo xtask conformance --external
+
+  legacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the app
+        run: cargo build -p etcharion-app
+      - name: Compare the legacy corpus
+        run: cargo xtask legacy
 
   # bench:
   #   runs-on: [self-hosted, linux, gpu]

@@ -9,7 +9,7 @@ design-for-manufacturing checks, fabrication exports and revision comparison.
 
 This repository is a **from-scratch Rust port**. It starts at 0.0.1 and grows one
 stage at a time. The Python implementation in `openCAM` is used only as a
-read-only reference and test oracle; see [`docs/parity.md`](docs/parity.md).
+read-only reference and test oracle; see [`docs/legacy-parity.md`](docs/legacy-parity.md).
 
 ## Status
 
@@ -64,7 +64,7 @@ xtask/       repository tasks: check, check-arch, check-style, i18n-check, parit
 - [Geometry, units and determinism](docs/geometry.md)
 - [Renderer and GPU selection](docs/render.md)
 - [Roadmap](docs/roadmap.md)
-- [Parity corpus](docs/parity.md)
+- [Parity corpus](docs/legacy-parity.md)
 - [Benchmarks](docs/benchmarks.md)
 - [Decisions](docs/adr/)
 

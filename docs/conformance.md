@@ -63,10 +63,10 @@ A requirement is a cited limit, a case is an executable check.
 |---|---|---|---|---|
 | `kicad-clearance-clean` | kicad-drc | two engines agree | — | — |
 | `kicad-clearance-violation` | kicad-drc | two engines agree | — | — |
-| `legacy-simple-dfm` | dfm | facts `tests/parity/simple/report/dfm.json` | — | — |
-| `legacy-simple-info` | info | facts `tests/parity/simple/report/info.json` | — | — |
-| `legacy-x2-dfm` | dfm | facts `tests/parity/x2/report/dfm.json` | — | — |
-| `legacy-x2-info` | info | facts `tests/parity/x2/report/info.json` | — | — |
+| `legacy-simple-dfm` | dfm | facts `tests/legacy/simple/report/dfm.json` | — | — |
+| `legacy-simple-info` | info | facts `tests/legacy/simple/report/info.json` | — | — |
+| `legacy-x2-dfm` | dfm | facts `tests/legacy/x2/report/dfm.json` | — | — |
+| `legacy-x2-info` | info | facts `tests/legacy/x2/report/info.json` | — | — |
 | `ucamco-drill-file` | info | parse | — | — |
 | `ucamco-nested-blocks` | info | parse | — | blocks (AB) are not supported: the objects inside are not instantiated |
 | `ucamco-polarities-and-apertures` | info | parse | `gerber.region-polarity` | — |
