@@ -1,9 +1,159 @@
 # Changelog
 
-Generated with `git-cliff` from Conventional Commits. Run `git cliff -o
-CHANGELOG.md` before a release tag. Do not edit by hand below the header.
+Generated with `git-cliff` from Conventional Commits:
 
-## 0.0.1
+```bash
+git cliff -o CHANGELOG.md
+```
 
-Skeleton: workspace, crate graph guard, canonical units and bounding boxes,
-Fluent localisation, repository documentation.
+No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
+0.0.81 are described in `docs/roadmap.md`; the measurements behind them are in
+`docs/metrics-log.md`.
+
+## Unreleased
+
+### Documentation
+
+- keep an append-only metrics log
+- **roadmap:** record 0.0.13 as done and open 0.0.14
+- **roadmap:** consolidate the remaining work into a backlog
+- **shell:** describe the current panel, grid and snap behaviour
+- **agents:** close the gaps the audit found
+- **backlog:** put the health-pass findings first and correct the tail
+- **gerber:** explain the round-trip gap and pin it with a test
+- **adr:** 0007 replace the behavioural oracle with conformance
+- **conformance:** a generated matrix, and a gate that keeps it true
+- **agents:** conformance replaced the oracle, and the rules say how
+- **agents:** 0.1.0 waits for an explicit owner command
+- **agents:** record the snapshot exception
+
+### Features
+
+- **render:** select the Vulkan device explicitly and present on it
+- **viewer:** parse Gerber and draw a real board on the GPU
+- **ui:** add the egui shell, Excellon drills and an offscreen benchmark
+- **pick:** click an object in a million-object board
+- **render:** drop sub-pixel geometry and label D-codes
+- **project:** read and write the v6 archive, with oracle interop
+- **ops:** edit objects with undo, and write Gerber and Excellon
+- **geom:** boolean kernel over rings
+- **ops:** pour a layer into regions
+- **geom:** stroke traces so a pour sees real copper
+- **odbpp:** read ODB++ jobs
+- **ipc2581:** read and write IPC-2581, and write ODB++
+- **dfm:** rule engine, profiles and reports
+- **dfm:** copper spacing and a findings list
+- **ops:** array a board into a panel
+- **model:** stackup rows, validation and an isometric preview
+- **netlist:** extract connectivity from copper geometry
+- **model:** reusable library items, apertures and footprints
+- **project:** run automation recipes
+- **ui:** rebuild the shell around modes and overlay panels
+- **ui:** group layers by kind and tab the table
+- **ui:** Analysis mode with a finding card
+- **ui:** Panelize mode builds a panel from the specification
+- **ui:** Aperture and Component modes over the library
+- **ops:** derive paste from copper and meter its release
+- **ops:** compensate copper for etching and film shrinkage
+- **ui:** edit the stackup in its window
+- **ui:** command palette, help and the missing view shortcuts
+- **ui:** named workspaces for layout, mode and theme
+- **ui:** stencil recipes and authoring dialogs
+- **ui:** adopt the V5 console language
+- **ui:** persist preferences and finish the console details
+- **xtask:** compare the committed parity corpus
+- **diff:** compare two board revisions
+- **ui:** run DFM and netlist on worker threads
+- **model:** place components and read them from ODB++
+- **ipc2581:** read placed components and their pins
+- **dfm:** skip same-net clearance and measure annular rings
+- **ui:** enlarge the type scale, size panels to content and add snapping
+- **dfm:** check drill aspect ratio
+- **dfm:** check mask expansion and silkscreen
+- **cli:** add info, debris, accept and batch
+- **netlist:** select probe candidates
+- **project:** extrude the board to OBJ and STL
+- round-trip components through ODB++ and IPC-2581, add BOM
+- assembly checks and pick-and-place positions
+- **dfm:** accept findings with waivers
+- **dfm:** measure clearance to pour boundaries
+- **cli:** parse, native, schema and export aliases
+- **cli:** finish the reference command set
+- **ui:** an orbitable 3D view and draggable panel widths
+- **dfm:** pour-to-pour, mask webs and hole spacing
+- **ui:** edit a component pin net
+- **project:** persist components in the archive manifest
+- **ui:** separate mouse and touchpad gesture profiles
+- **panel:** tabs, mouse bites, vents, rotation and bad-board marks
+- **ops:** make heavy commands undoable
+- **ui:** edit layer name, purpose, side and object aperture/polarity
+- **app:** build a fabrication package in one command
+- **diff:** compare components, pin nets and connectivity
+- **library:** a portable package, authoring and search
+- **ui:** open, save and remember the boards the shell has seen
+- **dfm:** report the same outcome as the reference engine
+- **dfm:** measure clearance edge to edge, not box to box
+
+### Fixes
+
+- **ui:** keep the inspector width fixed and make snapping explicit
+- **ui:** exaggerate preview thickness
+- **ui:** contain panel bodies and anchor the grid in world space
+- **ui:** fit after resize and snap to the nearest vertex
+- **render:** prefer pads when picking and snap to the picked object
+- **ui:** anchor slider zoom at the cursor and cap panel width
+- **ui:** handle pinch zoom and make the board origin real
+- **app:** keep panel instance names and report net-aware DFM
+- **project:** keep edited geometry in the archive
+- **ui:** save only into a project file
+- **dfm:** quote the limits the fabricator actually quotes
+- **dfm:** a zero mask minimum is a limit, not an absence of one
+- **gerber:** let the X2 file attribute decide the layer function
+- **excellon:** a routed slot is one object, not a hit at each end
+- **conformance:** make the gate fail when it cannot see
+- **schema:** describe every report, not just three
+- **parsers:** two panics on malformed numbers
+
+### Maintenance
+
+- bootstrap the Etcharion Rust workspace at 0.0.1
+- retire empty crates and unused dependency edges
+- enforce code shape and record the test rules
+- **deps:** make cargo deny run and pass
+- **ci:** enforce one version of the egui family
+- **conformance:** demote parity to legacy and wire the jobs
+- **fuzz:** keep the committed seeds to the named four
+- actually run the schedule jobs
+
+### Performance
+
+- **netlist:** index segments and regions, and read IPC-D-356
+- **ui:** apply theme styles only when the theme changes
+- **ui:** share the board with workers instead of cloning it
+
+### Refactoring
+
+- **model:** give every aperture an outline and normalise macros
+- **ui:** put camera pan, zoom and fit in a tested module
+- **ui:** split the shell into camera, canvas, chrome, panels and windows
+- **app:** group command implementations by domain
+- **dfm:** split rules by object family
+- **ipc2581:** split the parser state machine
+- **ui:** make grid snapping a pure helper
+
+### Tests
+
+- **ui:** drive the chrome with egui_kittest
+- **parity:** compare the info report against the oracle
+- **standards:** fabrication limits as cited data
+- **conformance:** cases and a runner, on top of the requirements
+- **conformance:** the Ucamco corpus, by hash and not by commit
+- **conformance:** an independent DRC on the same board
+- **conformance:** boundary cases for three fabricator limits
+- **conformance:** three more limits at their boundary
+- **conformance:** the multilayer column, proved by geometry
+- **conformance:** the last three fabricator limits
+- **fuzz:** gerber and excellon targets in CI
+- budgets, property checks and allocation guards
+- **ui:** three opt-in widget snapshots
+

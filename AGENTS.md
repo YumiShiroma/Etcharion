@@ -292,9 +292,12 @@ docs/
 ├── geometry.md          единицы, инварианты, детерминизм
 ├── render.md            пайплайны, буферы, LOD, выбор адаптера
 ├── formats/             gerber.md, excellon.md, odbpp.md, ipc2581.md, project.md
-├── dfm.md, panelization.md, roadmap.md
+├── automation.md, dfm.md, diff.md, panelization.md, roadmap.md
 ├── benchmarks.md        датированные замеры с окружением
-├── parity.md            как устроен корпус и как его обновлять
+├── conformance.md       сгенерированная матрица требований
+├── legacy-parity.md     как устроен корпус и как его обновлять
+├── metrics-log.md       журнал этапов: команда, окружение, результат
+├── libraries.md, shell.md, stackup.md
 └── adr/                 0001-render-backend.md, 0002-boolean-kernel.md, ...
 ```
 

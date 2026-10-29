@@ -12,16 +12,16 @@ before that explicit command.
 |---|---|
 | 0.0.1 | **done** — Gerber and Excellon parse, the egui shell draws the board at 198.9 fps offscreen and 60 fps in a window |
 | 0.0.2 | **done** — picking, measurement, level of detail and D-code labels |
-| 0.0.3 | in progress — project v6 interop, layer and aperture tables, themes are in; property editing remains |
+| 0.0.3 | **done** — project v6 interop, layer and aperture tables, themes, property editing and archive v6 (ADR 0006) |
 | 0.0.4 | **done** — move, rotate, mirror, delete, width, undo and redo, rebuild on edit |
-| 0.0.5 | in progress — writers are byte-identical on every standard aperture; the boolean kernel and pours work; rounded pads still differ by the reference's corner sampling |
+| 0.0.5 | **done, one gap parked** — writers are byte-identical on every standard aperture; rounded pads still differ by the reference's corner sampling (parked, #18) |
 | 0.0.6 | **done for geometry** — ODB++ and IPC-2581 read and write; nets and stackup are not modelled yet, so those sections are counted and reported rather than stored |
-| 0.0.7 | in progress — six rules, two profiles, JSON and Markdown reports, findings list with jump-to-position; net-aware checks remain |
+| 0.0.7 | **done** — net-aware rules, two profiles, JSON and Markdown reports; parity with the reference is recorded under 0.0.79 |
 | 0.0.8 | **done for the core** — arrays, rails, fiducials, V-score; mill tabs, mouse bites, venting and panel re-editing remain |
 | 0.0.9 | **done for the model** — stackup rows, auto-build, validation and an isometric preview; a real 3D render with artwork remains |
-| 0.0.10 | in progress — connectivity extraction and IPC-D-356 comparison work; test points and net-aware DFM remain |
-| 0.0.11 | in progress — library model and operations work; the editors and the Library Manager window remain |
-| 0.0.12 | in progress — recipes run end to end; JSON schemas, batch mode and a documented API surface remain |
+| 0.0.10 | **done** — connectivity extraction, IPC-D-356 comparison, test points and net-aware DFM |
+| 0.0.11 | **done for the model** — library model, package, import/export, search and authoring operations; dialogs and a Manager window remain (#12) |
+| 0.0.12 | **done for the CLI** — recipes, batch mode, JSON schemas for every report; a documented Rust API surface is still open |
 | 0.0.13 | **done** — shell, six modes, overlay panels and a layout that survives a restart |
 | 0.0.14 | **done for the CAM surface** — grouped layers, tabbed table, edit verbs; property editing remains |
 | 0.0.15 | **done** — Analysis mode with profile selection, findings card and one-click netlist; IPC-D-356 stays on the CLI |
@@ -120,31 +120,13 @@ before that explicit command.
   was meant to address. Tiles return when a board appears whose off-screen
   geometry dominates the frame.
 
-## Open work carried forward
+## Open work
 
-The consolidated, prioritised list lives in [backlog.md](backlog.md). The notes
-below are the stage-local remains that fed it.
-
-**0.0.7 (DFM) — unfinished:**
-
-- net-aware checks, so same-net copper stops being reported as a clearance
-  violation; needs the netlist from 0.0.10;
-- report parity against the Python oracle, which has 2,492 lines of rules and its
-  own profiles;
-- stackup and mask-depth rules;
-- clearance currently skips regions by design, because a pour spans the layer.
-
-**0.0.11 (libraries) — unfinished:** the editors (aperture, stencil, part,
-symbol) and the Library Manager window; stencil and symbol payload kinds exist in
-the enum but nothing authors them.
-
-**0.0.9 (stackup) — unfinished:** a real 3D render with copper artwork on each
-face, impedance rules driven by the dielectric rows, and material import from
-ODB++/IPC-2581 stackup sections.
-
-**0.0.8 (panelization) — unfinished:** mill tabs and mouse bites, venting
-patterns, per-instance rotation and bad-board markers, and re-opening a panel
-from a saved specification.
+The consolidated list is [backlog.md](backlog.md). What remains after 0.0.81:
+#12 (stencil and symbol dialogs, a part editor), #16 (documentation truth),
+#17 (3D artwork), and the parked items in #18. The per-stage notes that used to
+live here were removed because they described work that had since been done;
+a list that says "unfinished" about finished work is worse than no list.
 
 ## Rules
 

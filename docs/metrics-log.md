@@ -1444,3 +1444,6 @@ baselines on lavapipe, not to raise the tolerance.
 | (geometry) | 282 | 16 | 39 | 500 |
 | 0.0.80 | 298 | 16 | 39 | 500 |
 | 0.0.81 | 309 | 16 | 39 | 500 |
+
+The 0.0.81 figure includes the three snapshot tests, which need
+`--features snapshots`; a plain `cargo test --workspace` runs 306.

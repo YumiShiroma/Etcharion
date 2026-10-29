@@ -1,5 +1,22 @@
+# git-cliff configuration: conventional commits, grouped by type.
+#
+# The project has no release tags yet, so every commit so far lands under
+# "Unreleased". The stage-by-stage narrative is docs/roadmap.md; this file is
+# the mechanical record of every commit subject.
 [changelog]
-header = """# Changelog\n\nAll notable changes to this project are documented here.\nGenerated from Conventional Commits; do not edit below the header.\n"""
+header = """# Changelog
+
+Generated with `git-cliff` from Conventional Commits:
+
+```bash
+git cliff -o CHANGELOG.md
+```
+
+No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
+0.0.81 are described in `docs/roadmap.md`; the measurements behind them are in
+`docs/metrics-log.md`.
+
+"""
 body = """
 {% if version %}\
 ## {{ version }} — {{ timestamp | date(format="%Y-%m-%d") }}
@@ -7,28 +24,26 @@ body = """
 ## Unreleased
 {% endif %}\
 {% for group, commits in commits | group_by(attribute="group") %}
-### {{ group | upper_first }}
+### {{ group }}
 {% for commit in commits %}
-- {% if commit.scope %}**{{ commit.scope }}**: {% endif %}{{ commit.message | upper_first }}
+- {% if commit.scope %}**{{ commit.scope }}:** {% endif %}{{ commit.message | split(pat="\\n") | first }}
 {%- endfor %}
 {% endfor %}
 """
+footer = ""
 trim = true
-render_always = true
 
 [git]
 conventional_commits = true
 filter_unconventional = true
 split_commits = false
+sort_commits = "oldest"
 commit_parsers = [
   { message = "^feat", group = "Features" },
   { message = "^fix", group = "Fixes" },
   { message = "^perf", group = "Performance" },
-  { message = "^docs", group = "Documentation" },
-  { message = "^test", group = "Testing" },
+  { message = "^test", group = "Tests" },
   { message = "^refactor", group = "Refactoring" },
-  { message = "^chore", skip = true },
-  { message = "^ci", skip = true },
+  { message = "^docs", group = "Documentation" },
+  { message = "^chore|^ci", group = "Maintenance" },
 ]
-protect_breaking_commits = false
-sort_commits = "oldest"
