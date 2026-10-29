@@ -109,8 +109,14 @@ cannot silently grow either.
 | `cargo xtask conformance --check` | validates the cases and the tree, no binary needed |
 | `cargo xtask conformance --local` | runs every case against `target/debug/etcharion-app` |
 | `cargo xtask conformance --local --case <id>` | runs one case |
+| `cargo xtask conformance --local --allow-missing` | runs the cases whose input is present, and says how many were skipped |
 | `cargo xtask conformance --fetch [--force]` | downloads the declared artifacts by hash |
 | `cargo xtask conformance --external [--case id]` | runs KiCad DRC and this port on the same board |
 
 `--check` runs inside `cargo xtask check`. `--local` needs a built application,
 so it stays out of the fast path and runs in CI after the build.
+
+A case whose input is missing is a skipped case, not a passing one: `--local`
+fails when it cannot find an input, so a CI job that forgot `--fetch` cannot go
+green with fewer cases. `--allow-missing` is only for a local run that knowingly
+has no external corpus.

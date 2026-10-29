@@ -53,7 +53,10 @@ non-zero when any board fails. Jobs run one after another for now.
 
 ## Not built yet
 
-- JSON Schemas for the report envelopes, so a consumer can validate without this
-  code. The reference implementation ships `etcharion-cli schema <kind>`.
+- JSON Schemas for every report envelope. `schema dfm`, `schema info` and
+  `schema diff` exist and name every key those reports emit; the other reports
+  (`parts`, `debris`, `testpoints`, `check-nets`, `netlist-compare`, `subtract`,
+  `intersect`) have no schema yet, so a consumer cannot validate them from this
+  code alone.
 - Parallel batch jobs.
 - A documented Rust API surface beyond the CLI; today the crates are the API.

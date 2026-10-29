@@ -797,11 +797,12 @@ pub(crate) fn schema(args: &[String]) -> i32 {
                     "type": "array",
                     "items": {
                         "type": "object",
-                        "required": ["rule", "severity", "layer", "measured_nm", "limit_nm", "position_nm", "message"],
+                        "required": ["rule", "severity", "layer", "count", "measured_nm", "limit_nm", "position_nm", "message"],
                         "properties": {
                             "rule": {"type": "string"},
                             "severity": {"enum": ["info", "warning", "error"]},
                             "layer": {"type": "string"},
+                            "count": {"type": "integer"},
                             "measured_nm": {"type": "integer"},
                             "limit_nm": {"type": "integer"},
                             "position_nm": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
@@ -823,6 +824,19 @@ pub(crate) fn schema(args: &[String]) -> i32 {
                 "layer_count": {"type": "integer"},
                 "object_count": {"type": "integer"},
                 "component_count": {"type": "integer"},
+                "drill_count": {"type": "integer"},
+                "drill_tools": {"type": "integer"},
+                "drill_slots": {"type": "integer"},
+                "unknown_macros": {"type": "integer"},
+                "unsupported_commands": {"type": "integer"},
+                "net_count": {"type": ["integer", "null"]},
+                "stackup_thickness_mm": {"type": "number"},
+                "bbox_mm": {
+                    "type": ["array", "null"],
+                    "items": {"type": "number"},
+                    "minItems": 4,
+                    "maxItems": 4
+                },
                 "layers": {"type": "array", "items": {"type": "object"}}
             }
         }),
@@ -834,22 +848,15 @@ pub(crate) fn schema(args: &[String]) -> i32 {
             "required": ["summary", "layers"],
             "properties": {
                 "summary": {"type": "object"},
-                "layers": {"type": "array", "items": {"type": "object"}}
+                "layers": {"type": "array", "items": {"type": "object"}},
+                "components": {"type": "array", "items": {"type": "object"}},
+                "nets": {"type": "array", "items": {"type": "object"}}
             }
         }),
-        "job" => serde_json::json!({
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "$id": "https://etcharion.dev/schema/job.schema.json",
-            "title": "Recipe run report",
-            "type": "object",
-            "required": ["steps", "passed"],
-            "properties": {
-                "steps": {"type": "array", "items": {"type": "object"}},
-                "passed": {"type": "boolean"}
-            }
-        }),
+        // There is no `job` schema: `build` prints a human report and has no
+        // `--json`, so a schema for it would describe output nobody can get.
         other => {
-            eprintln!("schema: unknown report `{other}`; use dfm, info, diff or job");
+            eprintln!("schema: unknown report `{other}`; use dfm, info or diff");
             return 2;
         }
     };

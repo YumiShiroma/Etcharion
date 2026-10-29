@@ -107,7 +107,10 @@ fn main() -> ExitCode {
         "standards" => standards::check_standards(),
         "conformance" => match flag.as_deref() {
             Some("--check") | None => conformance::check_cases(),
-            Some("--local") => conformance::run_cases(case_flag(&rest)),
+            Some("--local") => conformance::run_cases(
+                case_flag(&rest),
+                rest.iter().any(|arg| arg == "--allow-missing"),
+            ),
             Some("--external") => conformance::run_external(case_flag(&rest)),
             Some("--matrix") => matrix::matrix(!rest.iter().any(|arg| arg == "--check")),
             Some("--fetch") => conformance::fetch(rest.iter().any(|arg| arg == "--force")),

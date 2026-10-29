@@ -6,6 +6,9 @@
   obround, macro), step and repeat, polarity, offset, mirror, rotation.
 - Aperture macros evaluated at import, so a flash always has a concrete outline.
 - X2 object attributes (`.N`, `.P`, `.C` and the rest) preserved as metadata.
+- `TF.FileFunction` decides the layer kind and side when it is present; the file
+  name is only the fallback, so a sender that names a file `.gbr` still lands on
+  the right layer.
 - Regions with holes, draws, arcs (single-quadrant and multi-quadrant), flashes.
 - Zero suppression, units, absolute and incremental coordinates.
 
