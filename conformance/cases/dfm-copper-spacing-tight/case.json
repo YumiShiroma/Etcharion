@@ -1,0 +1,22 @@
+{
+  "id": "dfm-copper-spacing-tight",
+  "title": "Two traces with a 0.05 mm gap are below the 0.10 mm minimum",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-copper-spacing-tight/input"
+  },
+  "expect": {
+    "rule": "copper.spacing",
+    "present": true,
+    "measured_nm": 50000,
+    "limit_nm": 100000,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.spacing.1-2.1oz"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of one cited limit"
+  }
+}

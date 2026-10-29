@@ -1,0 +1,20 @@
+{
+  "id": "dfm-copper-spacing-clean",
+  "title": "The same traces 0.20 mm apart are above it",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-copper-spacing-clean/input"
+  },
+  "expect": {
+    "rule": "copper.spacing",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.spacing.1-2.1oz"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of one cited limit"
+  }
+}

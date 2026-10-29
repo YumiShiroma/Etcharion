@@ -9,9 +9,9 @@ A requirement is a cited limit, a case is an executable check.
 |---|---:|
 | Requirements | 30 |
 | Public / fabricator / own | 6 / 17 / 7 |
-| Covered by a case | 5 |
+| Covered by a case | 8 |
 | Checked against the source | 9 |
-| Cases | 18 |
+| Cases | 24 |
 | Cases with a known gap | 2 |
 
 ### Reading the table
@@ -28,7 +28,7 @@ A requirement is a cited limit, a case is an executable check.
 |---|---|---|---:|---:|---|
 | `jlcpcb.trace-width.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.trace-width.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
-| `jlcpcb.spacing.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.spacing.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.spacing.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.copper-to-edge` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.annular-ring.pth.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
@@ -40,9 +40,9 @@ A requirement is a cited limit, a case is an executable check.
 | `jlcpcb.mask-expansion-min` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
 | `jlcpcb.mask-expansion-max` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.mask-bridge` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
-| `jlcpcb.silkscreen-min-width` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.silkscreen-min-width` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.silkscreen-pad-clearance` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
-| `jlcpcb.hole-to-hole.pad` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 0 | open |
+| `jlcpcb.hole-to-hole.pad` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `etcharion.mask-opening-to-trace` | ⚠ own | this project 0.0.79 | yes | 0 | open |
 | `etcharion.paste-stencil-wall` | ⚠ own | this project 0.0.79 | yes | 0 | open |
 | `etcharion.pour-spacing` | ⚠ own | this project 0.0.79 | yes | 0 | open |
@@ -63,8 +63,14 @@ A requirement is a cited limit, a case is an executable check.
 |---|---|---|---|---|
 | `dfm-annular-ring-clean` | dfm | facts `—` | `jlcpcb.annular-ring.pth.1-2.1oz` | — |
 | `dfm-annular-ring-narrow` | dfm | facts `—` | `jlcpcb.annular-ring.pth.1-2.1oz` | — |
+| `dfm-copper-spacing-clean` | dfm | facts `—` | `jlcpcb.spacing.1-2.1oz` | — |
+| `dfm-copper-spacing-tight` | dfm | facts `—` | `jlcpcb.spacing.1-2.1oz` | — |
+| `dfm-hole-spacing-clean` | dfm | facts `—` | `jlcpcb.hole-to-hole.pad` | — |
+| `dfm-hole-spacing-tight` | dfm | facts `—` | `jlcpcb.hole-to-hole.pad` | — |
 | `dfm-mask-expansion-clean` | dfm | facts `—` | `jlcpcb.mask-expansion-max` | — |
 | `dfm-mask-expansion-large` | dfm | facts `—` | `jlcpcb.mask-expansion-max` | — |
+| `dfm-silkscreen-width-clean` | dfm | facts `—` | `jlcpcb.silkscreen-min-width` | — |
+| `dfm-silkscreen-width-thin` | dfm | facts `—` | `jlcpcb.silkscreen-min-width` | — |
 | `dfm-trace-width-clean` | dfm | facts `—` | `jlcpcb.trace-width.1-2.1oz` | — |
 | `dfm-trace-width-narrow` | dfm | facts `—` | `jlcpcb.trace-width.1-2.1oz` | — |
 | `kicad-clearance-clean` | kicad-drc | two engines agree | — | — |

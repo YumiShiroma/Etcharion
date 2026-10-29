@@ -71,8 +71,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-copper-spacing-tight",
+        "dfm-copper-spacing-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.spacing.1-2.1oz",
       "limit": {
@@ -365,8 +368,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-silkscreen-width-thin",
+        "dfm-silkscreen-width-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.silkscreen-min-width",
       "limit": {
@@ -413,8 +419,11 @@
         "checked": false,
         "kind": "fabricator"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-hole-spacing-tight",
+        "dfm-hole-spacing-clean"
+      ],
       "source_checked": false,
       "id": "jlcpcb.hole-to-hole.pad",
       "limit": {

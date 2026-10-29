@@ -1,0 +1,20 @@
+{
+  "id": "dfm-hole-spacing-clean",
+  "title": "The same holes 0.9 mm apart leave 0.60 mm",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-hole-spacing-clean/input"
+  },
+  "expect": {
+    "rule": "drill.hole_to_hole",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.hole-to-hole.pad"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of one cited limit"
+  }
+}

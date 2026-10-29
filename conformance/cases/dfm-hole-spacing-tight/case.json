@@ -1,0 +1,22 @@
+{
+  "id": "dfm-hole-spacing-tight",
+  "title": "Two 0.3 mm holes 0.6 mm apart leave a 0.30 mm web, below 0.45",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-hole-spacing-tight/input"
+  },
+  "expect": {
+    "rule": "drill.hole_to_hole",
+    "present": true,
+    "measured_nm": 300000,
+    "limit_nm": 450000,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.hole-to-hole.pad"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of one cited limit"
+  }
+}

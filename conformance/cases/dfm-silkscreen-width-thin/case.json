@@ -1,0 +1,22 @@
+{
+  "id": "dfm-silkscreen-width-thin",
+  "title": "A 0.10 mm silkscreen stroke is below the 0.15 mm minimum",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-silkscreen-width-thin/input"
+  },
+  "expect": {
+    "rule": "silkscreen.min_width",
+    "present": true,
+    "measured_nm": 100000,
+    "limit_nm": 150000,
+    "kind": "rule"
+  },
+  "requires": [
+    "jlcpcb.silkscreen-min-width"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of one cited limit"
+  }
+}
