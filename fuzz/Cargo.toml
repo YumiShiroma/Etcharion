@@ -1,0 +1,29 @@
+[package]
+name = "etcharion-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+etcharion-gerber = { path = "../crates/gerber" }
+etcharion-excellon = { path = "../crates/excellon" }
+
+[[bin]]
+name = "gerber"
+path = "fuzz_targets/gerber.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "excellon"
+path = "fuzz_targets/excellon.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

@@ -1284,6 +1284,26 @@ struct with fourteen optional fields instead of one variant per operation;
 naming smell; and `mask.rs::best_match` ranks candidates by bounding-box area
 and keeps the first eight, so a crowded opening can miss the pad it belongs to.
 
+## 0.0.81 — Test machinery
+
+### Fuzzing the parsers
+
+Two `cargo-fuzz` targets, `gerber` and `excellon`, with the same property:
+untrusted bytes return a `Result`, never a panic or a hang. The crate sits
+outside the workspace because it needs nightly and a sanitizer.
+
+The first campaign of 30 000 runs per target found two panics, both fixed before
+the harness was committed (commit `cc2ea08`):
+
+| Target | Input | Panic |
+|---|---|---|
+| `gerber` | `%FSLAX85Y46500000*%` | `10i128.pow(6_500_000)`: attempt to exponentiate with overflow |
+| `excellon` | `Y..X..` on one line | byte range starts at 33 but ends at 29 |
+
+After the fixes, 40 000 runs per target complete without a new finding. The
+committed seeds are four small files from `conformance/cases/`; new corpus
+entries go under `target/`, so a run leaves the tree clean.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
