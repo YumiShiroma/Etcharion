@@ -111,11 +111,11 @@ pub enum Density {
 #[serde(rename_all = "snake_case")]
 pub enum ZoomAnchor {
     /// The pointer.
+    #[default]
     Cursor,
     /// The centre of the canvas.
     Centre,
     /// The space origin, so it stays put on screen.
-    #[default]
     Origin,
 }
 
@@ -226,7 +226,7 @@ impl Default for Layout {
             version: LAYOUT_VERSION,
             origin_mm: [0.0, 0.0],
             input: InputProfile::Mouse,
-            zoom_anchor: ZoomAnchor::Origin,
+            zoom_anchor: ZoomAnchor::Cursor,
             recent: Vec::new(),
         }
     }

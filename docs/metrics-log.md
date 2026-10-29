@@ -1489,13 +1489,14 @@ setting now:
 
 | Anchor | Behaviour |
 |---|---|
-| Space origin (default) | the origin stays under the same screen point while the board scales around it |
-| Cursor | the world point under the pointer stays under it |
+| Cursor (default) | the world point under the pointer stays under it; the origin moves as the board scales |
+| Space origin | the origin stays under the same screen point while the board scales around it |
 | View centre | the canvas centre stays put |
 
-The setting lives in View → Zoom anchor and is stored in the layout. Origin is
-the default because the origin drifting away from the board was the reported
-problem; the other two are one click away.
+The setting lives in View → Zoom anchor and is stored in the layout. Cursor is
+the default: the point under the pointer stays put, so a zoom does not throw the
+view away from where the user was working. Space origin is one click away when
+the origin must stay registered.
 
 No new test: the three anchors are the same `zoom_at` call with a different
 point, and the camera maths is already covered by `CameraController` tests.
