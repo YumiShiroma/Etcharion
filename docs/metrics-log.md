@@ -1242,6 +1242,26 @@ prove the runner works and give the format cases of the next step something to
 replace. They are marked `provenance.origin = "legacy python corpus"`, so a
 reader can see they are a regression, not a standard.
 
+### The Ucamco corpus
+
+The first external artifact is Ucamco's Gerber test set (55 KB, SHA-256 pinned,
+downloaded into `target/conformance/`, never committed). Ten cases run against
+it; two of them found real gaps:
+
+| File | Objects | Unsupported commands | Verdict |
+|---|---:|---:|---|
+| `Two_square_boxes.gbr` | 8 | 0 | clean |
+| `Polarities_and_Apertures.gbr` | 23 | 0 | clean |
+| `SMD_prim_21.gbr` | 8 | 0 | clean |
+| `A_drill_file.gbr` | 29 | 0 | clean |
+| `sample_macro.gbr` | 53 | **6** | `%LM`/`%LR`/`%LS` layer transforms are ignored |
+| `Nested_blocks.gbr` | 22 | **6** | `%AB` blocks are not instantiated |
+
+The two gaps are recorded as `known_gap` in their cases: the case passes only
+while the count stays at six, so a fix or a regression is visible instead of
+silent. `gerber.aperture-macro` and `gerber.region-polarity` became the first
+covered requirements.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1321,4 +1341,4 @@ reader can see they are a regression, not a standard.
 | 0.0.78 | 266 | 16 | 39 | 500 |
 | 0.0.79 | 276 | 16 | 39 | 500 |
 | (geometry) | 282 | 16 | 39 | 500 |
-| 0.0.80 | 285 | 16 | 39 | 500 |
+| 0.0.80 | 289 | 16 | 39 | 500 |

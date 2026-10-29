@@ -106,7 +106,8 @@ fn main() -> ExitCode {
         "standards" => standards::check_standards(),
         "conformance" => match flag.as_deref() {
             Some("--check") | None => conformance::check_cases(),
-            Some("--local") => conformance::run_cases(rest.get(1).map(String::as_str)),
+            Some("--local") => conformance::run_cases(case_flag(&rest)),
+            Some("--fetch") => conformance::fetch(rest.iter().any(|arg| arg == "--force")),
             Some(other) => Err(format!("conformance: unknown flag `{other}`")),
         },
         "parity" => parity(flag.as_deref() == Some("--regen")),
@@ -127,6 +128,12 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The `--case <id>` value of `conformance --local`.
+fn case_flag(rest: &[String]) -> Option<&str> {
+    let at = rest.iter().position(|arg| arg == "--case")?;
+    rest.get(at + 1).map(String::as_str)
 }
 
 /// Every gate that must pass before a commit.
@@ -200,6 +207,7 @@ fn print_help() {
     println!("  standards     validate standards/ and the profile citations");
     println!("  conformance --check            validate conformance/ without a binary");
     println!("  conformance --local [--case id] run the cases against the built app");
+    println!("  conformance --fetch            download the declared artifacts by hash");
     println!("  parity        compare the parity corpus against the Rust writers");
     println!("  parity --regen  regenerate the corpus with the Python oracle");
     println!("  bench         run the performance budgets");

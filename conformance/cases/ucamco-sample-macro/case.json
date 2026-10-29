@@ -1,0 +1,22 @@
+{
+  "id": "ucamco-sample-macro",
+  "title": "A macro built from two rectangles and four corner circles evaluates",
+  "operation": {
+    "kind": "info",
+    "input": "target/conformance/ucamco-gerber/2026_03_24_Gerber_Layer_Format_Test_Files/sample_macro.gbr"
+  },
+  "expect": {
+    "kind": "parse",
+    "objects": 53,
+    "unsupported_commands": 6,
+    "unknown_macros": 0
+  },
+  "requires": [
+    "gerber.aperture-macro"
+  ],
+  "provenance": {
+    "origin": "ucamco-gerber",
+    "note": "published reference test file, downloaded by hash, not committed"
+  },
+  "known_gap": "layer transform (LM/LR/LS) is ignored: geometry of this file is not trusted yet"
+}

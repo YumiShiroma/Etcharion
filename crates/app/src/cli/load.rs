@@ -11,6 +11,10 @@ pub(crate) struct Loaded {
     pub(crate) board_name: String,
     pub(crate) summary: String,
     pub(crate) sources: Vec<SourceFile>,
+    /// Aperture macros the parser could not evaluate.
+    pub(crate) unknown_macros: usize,
+    /// Commands the parser did not implement.
+    pub(crate) unsupported: usize,
 }
 
 pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
@@ -43,6 +47,8 @@ pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
         ),
         board: parsed.board,
         sources: Vec::new(),
+        unknown_macros: 0,
+        unsupported: 0,
     })
 }
 
@@ -77,6 +83,8 @@ pub(crate) fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
         ),
         board: parsed.board,
         sources: Vec::new(),
+        unknown_macros: 0,
+        unsupported: 0,
     })
 }
 
@@ -94,6 +102,8 @@ fn load_project(path: &Path) -> Result<Loaded, String> {
         board_name: project.title,
         summary,
         sources: project.sources,
+        unknown_macros: 0,
+        unsupported: 0,
     })
 }
 
@@ -232,6 +242,8 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
         board_name,
         summary,
         sources,
+        unknown_macros,
+        unsupported,
     })
 }
 

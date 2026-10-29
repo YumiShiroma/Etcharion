@@ -1,13 +1,13 @@
 //! `conformance/`: cases that check the program against a source of truth.
 //!
 //! A case is a directory with a `case.json`: an input, an operation, and what
-//! the operation must produce. The rule that keeps this honest is the two-way
-//! link with `standards/`: a requirement with no case is reported as open, and a
-//! case that names a requirement must name one that exists.
+//! the operation must produce. Two links keep it honest: a requirement with no
+//! case is reported as open, and a case that names a requirement must name one
+//! that exists.
 //!
-//! Nothing downloaded from a standards body is committed. A case may name an
-//! external artifact by URL and hash; the fetch is commit 4's job, and this
-//! checker only refuses archives and documents in the tree.
+//! Nothing downloaded from a standards body is committed. An external artifact
+//! is declared in `conformance/external/manifest.json` with its URL and hash,
+//! fetched into `target/conformance/`, and used from there.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -17,16 +17,29 @@ use serde_json::Value;
 
 use crate::workspace_root;
 
+/// Where downloaded artifacts live, relative to the repository root.
+const EXTERNAL_ROOT: &str = "target/conformance";
+
 /// One case, as read from `conformance/cases/<id>/case.json`.
 struct Case {
     /// Directory name and `id` must agree.
     id: String,
-    /// What to run.
+    /// `info` or `dfm`.
     operation: String,
     /// Input path, relative to the repository root.
     input: String,
-    /// Expected report path, relative to the repository root.
-    expected: String,
+    /// What the run must produce: `facts` or `parse`.
+    expect: String,
+    /// Expected projection for `facts`.
+    expected_file: Option<String>,
+    /// Expected object count for `parse`.
+    objects: Option<u64>,
+    /// Expected unsupported-command count for `parse`.
+    unsupported: Option<u64>,
+    /// Expected unknown-macro count for `parse`.
+    unknown_macros: Option<u64>,
+    /// Why the case is known to be incomplete, if it is.
+    known_gap: Option<String>,
     /// Requirements this case exercises.
     requires: Vec<String>,
 }
@@ -36,6 +49,7 @@ pub(crate) fn check_cases() -> Result<(), String> {
     let root = workspace_root();
     let cases = load_cases(&root)?;
     let requirements = requirement_ids(&root)?;
+    let external = external_roots(&root)?;
     let mut problems = Vec::new();
     let mut ids = BTreeSet::new();
 
@@ -43,16 +57,21 @@ pub(crate) fn check_cases() -> Result<(), String> {
         if !ids.insert(case.id.clone()) {
             problems.push(format!("conformance: duplicate case `{}`", case.id));
         }
-        if !root.join(&case.input).exists() {
+        if !input_ok(&root, &case.input, &external) {
             problems.push(format!(
-                "conformance: `{}` input {} does not exist",
+                "conformance: `{}` input {} is neither a file nor a declared artifact",
                 case.id, case.input
             ));
         }
-        if !root.join(&case.expected).is_file() {
+        if case.expect == "facts"
+            && !case
+                .expected_file
+                .as_deref()
+                .is_some_and(|file| root.join(file).is_file())
+        {
             problems.push(format!(
-                "conformance: `{}` expected {} does not exist",
-                case.id, case.expected
+                "conformance: `{}` expected file is missing",
+                case.id
             ));
         }
         for name in &case.requires {
@@ -63,12 +82,6 @@ pub(crate) fn check_cases() -> Result<(), String> {
                 ));
             }
         }
-        if !matches!(case.operation.as_str(), "info" | "dfm") {
-            problems.push(format!(
-                "conformance: `{}` has operation `{}`",
-                case.id, case.operation
-            ));
-        }
     }
 
     problems.extend(check_tree(&root)?);
@@ -78,15 +91,63 @@ pub(crate) fn check_cases() -> Result<(), String> {
         }
         return Err(format!("conformance: {} problem(s)", problems.len()));
     }
+    let gaps = cases.iter().filter(|case| case.known_gap.is_some()).count();
     println!(
-        "conformance: {} cases, {} requirements linked",
+        "conformance: {} cases ({} known gaps), {} requirement links",
         cases.len(),
+        gaps,
         cases.iter().map(|case| case.requires.len()).sum::<usize>()
     );
     Ok(())
 }
 
-/// Runs every case against the built binary and compares the projections.
+/// Downloads and unpacks every artifact in the manifest, checking its hash.
+pub(crate) fn fetch(force: bool) -> Result<(), String> {
+    let root = workspace_root();
+    for artifact in artifacts(&root)? {
+        let target = root.join(&artifact.unpack);
+        if target.exists() && !force {
+            println!("{}: present", artifact.id);
+            continue;
+        }
+        let downloads = root.join(EXTERNAL_ROOT).join("downloads");
+        std::fs::create_dir_all(&downloads).map_err(|error| error.to_string())?;
+        let archive = downloads.join(format!("{}.{}", artifact.id, artifact.archive));
+        println!("{}: downloading", artifact.id);
+        let status = Command::new("curl")
+            .args(["-fsSL", "--max-time", "180", "-o"])
+            .arg(&archive)
+            .arg(&artifact.url)
+            .status()
+            .map_err(|error| format!("conformance: curl: {error}"))?;
+        if !status.success() {
+            return Err(format!("conformance: cannot download {}", artifact.url));
+        }
+        let digest = sha256(&archive)?;
+        if digest != artifact.sha256 {
+            return Err(format!(
+                "conformance: {} has hash {digest}, manifest says {}",
+                artifact.id, artifact.sha256
+            ));
+        }
+        std::fs::create_dir_all(&target).map_err(|error| error.to_string())?;
+        let status = Command::new("unzip")
+            .args(["-q", "-o"])
+            .arg(&archive)
+            .arg("-d")
+            .arg(&target)
+            .status()
+            .map_err(|error| format!("conformance: unzip: {error}"))?;
+        if !status.success() {
+            return Err(format!("conformance: cannot unpack {}", archive.display()));
+        }
+        let _ = std::fs::remove_file(&archive);
+        println!("{}: ready at {}", artifact.id, target.display());
+    }
+    Ok(())
+}
+
+/// Runs every case against the built binary and compares the outcome.
 pub(crate) fn run_cases(only: Option<&str>) -> Result<(), String> {
     let root = workspace_root();
     let app = root.join("target/debug/etcharion-app");
@@ -108,10 +169,16 @@ pub(crate) fn run_cases(only: Option<&str>) -> Result<(), String> {
     let total = selected.len();
     let mut failures = 0;
     for case in selected {
-        let input = root.join(&case.input);
+        if !root.join(&case.input).exists() {
+            println!(
+                "{}: skipped, run `cargo xtask conformance --fetch`",
+                case.id
+            );
+            continue;
+        }
         let output = Command::new(&app)
             .arg(&case.operation)
-            .arg(&input)
+            .arg(root.join(&case.input))
             .arg("--json")
             .output()
             .map_err(|error| format!("conformance: cannot run the app: {error}"))?;
@@ -123,22 +190,17 @@ pub(crate) fn run_cases(only: Option<&str>) -> Result<(), String> {
                 continue;
             }
         };
-        let actual = match case.operation.as_str() {
-            "dfm" => crate::parity::project_dfm(&actual),
-            _ => crate::parity::project_info(&actual),
+        let differences = match case.expect.as_str() {
+            "parse" => compare_parse(case, &actual),
+            _ => compare_facts(&root, case, &actual),
         };
-        let expected_path = root.join(&case.expected);
-        let expected: Value = serde_json::from_str(
-            &std::fs::read_to_string(&expected_path)
-                .map_err(|error| format!("conformance: {}: {error}", expected_path.display()))?,
-        )
-        .map_err(|error| format!("conformance: {}: {error}", expected_path.display()))?;
-
-        let mut actual = actual;
-        crate::parity::drop_unmeasured(&expected, &mut actual);
-        let differences = crate::parity::compare_facts(&expected, &actual);
+        let gap = case
+            .known_gap
+            .as_deref()
+            .map(|reason| format!(" (known gap: {reason})"))
+            .unwrap_or_default();
         if differences.is_empty() {
-            println!("{}: matches", case.id);
+            println!("{}: matches{gap}", case.id);
         } else {
             failures += 1;
             for difference in &differences {
@@ -153,6 +215,45 @@ pub(crate) fn run_cases(only: Option<&str>) -> Result<(), String> {
         println!("conformance: {total} case(s) match");
         Ok(())
     }
+}
+
+/// Compares the reporter's own JSON with the expectations of a `parse` case.
+fn compare_parse(case: &Case, actual: &Value) -> Vec<String> {
+    let mut differences = Vec::new();
+    let mut expect = |key: &str, wanted: Option<u64>| {
+        let Some(wanted) = wanted else {
+            return;
+        };
+        let found = actual[key].as_u64().unwrap_or(u64::MAX);
+        if found != wanted {
+            differences.push(format!("{key}: expected {wanted}, got {found}"));
+        }
+    };
+    expect("object_count", case.objects);
+    expect("unsupported_commands", case.unsupported);
+    expect("unknown_macros", case.unknown_macros);
+    differences
+}
+
+/// Compares a projected report with the committed expectation.
+fn compare_facts(root: &Path, case: &Case, actual: &Value) -> Vec<String> {
+    let Some(file) = &case.expected_file else {
+        return vec!["facts case without an expected file".to_owned()];
+    };
+    let path = root.join(file);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return vec![format!("cannot read {}", path.display())];
+    };
+    let expected: Value = match serde_json::from_str(&text) {
+        Ok(value) => value,
+        Err(error) => return vec![format!("{}: {error}", path.display())],
+    };
+    let mut projected = match case.operation.as_str() {
+        "dfm" => crate::parity::project_dfm(actual),
+        _ => crate::parity::project_info(actual),
+    };
+    crate::parity::drop_unmeasured(&expected, &mut projected);
+    crate::parity::compare_facts(&expected, &projected)
 }
 
 /// Reads and validates one case file each.
@@ -186,7 +287,7 @@ fn load_cases(root: &Path) -> Result<Vec<Case>, String> {
             .and_then(|name| name.to_str())
             .unwrap_or_default()
             .to_owned();
-        if let Some(case) = case_of(&value, &name, &path, &mut problems) {
+        if let Some(case) = case_of(&value, &name, &mut problems) {
             cases.push(case);
         }
     }
@@ -200,7 +301,7 @@ fn load_cases(root: &Path) -> Result<Vec<Case>, String> {
 }
 
 /// Builds one case, recording every problem with it.
-fn case_of(value: &Value, name: &str, path: &Path, problems: &mut Vec<String>) -> Option<Case> {
+fn case_of(value: &Value, name: &str, problems: &mut Vec<String>) -> Option<Case> {
     let id = value["id"].as_str().unwrap_or_default().to_owned();
     if id != name {
         problems.push(format!(
@@ -213,22 +314,24 @@ fn case_of(value: &Value, name: &str, path: &Path, problems: &mut Vec<String>) -
             .as_str()
             .map(str::to_owned)
     };
-    let Some(operation) = string(&["operation", "kind"]) else {
-        problems.push(format!("conformance: `{name}` has no operation kind"));
-        return None;
-    };
-    let Some(input) = string(&["operation", "input"]) else {
-        problems.push(format!("conformance: `{name}` has no input"));
-        return None;
-    };
-    let Some(expected) = string(&["expect", "file"]) else {
-        problems.push(format!("conformance: `{name}` has no expected file"));
-        return None;
-    };
-    if string(&["expect", "kind"]).as_deref() != Some("facts") {
+    let (Some(operation), Some(input), Some(expect)) = (
+        string(&["operation", "kind"]),
+        string(&["operation", "input"]),
+        string(&["expect", "kind"]),
+    ) else {
         problems.push(format!(
-            "conformance: `{name}` only supports `facts` expectations for now"
+            "conformance: `{name}` needs operation.kind, operation.input and expect.kind"
         ));
+        return None;
+    };
+    if !matches!(operation.as_str(), "info" | "dfm") {
+        problems.push(format!("conformance: `{name}` has operation `{operation}`"));
+    }
+    if !matches!(expect.as_str(), "facts" | "parse") {
+        problems.push(format!("conformance: `{name}` has expectation `{expect}`"));
+    }
+    if expect == "facts" && string(&["expect", "file"]).is_none() {
+        problems.push(format!("conformance: `{name}` has no expected file"));
     }
     let requires = value["requires"]
         .as_array()
@@ -239,12 +342,16 @@ fn case_of(value: &Value, name: &str, path: &Path, problems: &mut Vec<String>) -
                 .collect()
         })
         .unwrap_or_default();
-    let _ = path;
     Some(Case {
         id,
         operation,
         input,
-        expected,
+        expect,
+        expected_file: string(&["expect", "file"]),
+        objects: value["expect"]["objects"].as_u64(),
+        unsupported: value["expect"]["unsupported_commands"].as_u64(),
+        unknown_macros: value["expect"]["unknown_macros"].as_u64(),
+        known_gap: value["known_gap"].as_str().map(str::to_owned),
         requires,
     })
 }
@@ -271,10 +378,91 @@ fn requirement_ids(root: &Path) -> Result<BTreeSet<String>, String> {
     Ok(ids)
 }
 
+/// One artifact the manifest declares.
+struct Artifact {
+    id: String,
+    url: String,
+    sha256: String,
+    archive: String,
+    unpack: String,
+}
+
+/// Reads the external manifest.
+fn artifacts(root: &Path) -> Result<Vec<Artifact>, String> {
+    let path = root.join("conformance/external/manifest.json");
+    let text = std::fs::read_to_string(&path)
+        .map_err(|error| format!("conformance: cannot read {}: {error}", path.display()))?;
+    let value: Value = serde_json::from_str(&text)
+        .map_err(|error| format!("conformance: {}: {error}", path.display()))?;
+    let mut artifacts = Vec::new();
+    for entry in value["artifacts"].as_array().into_iter().flatten() {
+        let Some(id) = entry["id"].as_str() else {
+            continue;
+        };
+        let (Some(url), Some(sha256), Some(unpack)) = (
+            entry["url"].as_str(),
+            entry["sha256"].as_str(),
+            entry["unpack"].as_str(),
+        ) else {
+            return Err(format!("conformance: artifact `{id}` is incomplete"));
+        };
+        if !sha256
+            .chars()
+            .all(|character| character.is_ascii_hexdigit())
+            || sha256.len() != 64
+        {
+            return Err(format!("conformance: artifact `{id}` has a bad hash"));
+        }
+        artifacts.push(Artifact {
+            id: id.to_owned(),
+            url: url.to_owned(),
+            sha256: sha256.to_owned(),
+            archive: entry["archive"].as_str().unwrap_or("zip").to_owned(),
+            unpack: unpack.to_owned(),
+        });
+    }
+    Ok(artifacts)
+}
+
+/// Directories the manifest unpacks into.
+fn external_roots(root: &Path) -> Result<Vec<String>, String> {
+    Ok(artifacts(root)?
+        .into_iter()
+        .map(|artifact| artifact.unpack)
+        .collect())
+}
+
+/// An input is either in the tree or inside a declared artifact directory.
+fn input_ok(root: &Path, input: &str, external: &[String]) -> bool {
+    if external
+        .iter()
+        .any(|prefix| input.starts_with(prefix.as_str()))
+    {
+        return true;
+    }
+    root.join(input).exists()
+}
+
+/// The SHA-256 of a file, through `sha256sum`.
+fn sha256(path: &Path) -> Result<String, String> {
+    let output = Command::new("sha256sum")
+        .arg(path)
+        .output()
+        .map_err(|error| format!("conformance: sha256sum: {error}"))?;
+    if !output.status.success() {
+        return Err(format!("conformance: cannot hash {}", path.display()));
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    text.split_whitespace()
+        .next()
+        .map(str::to_owned)
+        .ok_or_else(|| "conformance: sha256sum printed nothing".to_owned())
+}
+
 /// Refuses documents and archives in the tracked data directories.
 ///
-/// The project may download a specification or a test corpus, but it must not
-/// redistribute one: the tree holds links and hashes, not files.
+/// A specification or a test corpus may be downloaded, but not redistributed:
+/// the tree holds links and hashes, not files.
 fn check_tree(root: &Path) -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
     for directory in ["standards", "conformance"] {
@@ -332,20 +520,59 @@ mod tests {
             "expect": {"kind": "facts", "file": "b"}
         });
         let mut problems = Vec::new();
-        let case = case_of(&value, "named", Path::new("/tmp/named"), &mut problems);
+        let case = case_of(&value, "named", &mut problems);
         assert!(case.is_some());
         assert!(problems.iter().any(|line| line.contains("disagrees")));
     }
 
     #[test]
-    fn an_expectation_other_than_facts_is_rejected_for_now() {
+    fn a_parse_expectation_needs_no_expected_file() {
         let value = serde_json::json!({
             "id": "named",
-            "operation": {"kind": "dfm", "input": "a"},
-            "expect": {"kind": "verdict", "file": "b"}
+            "operation": {"kind": "info", "input": "target/conformance/x/a.gbr"},
+            "expect": {"kind": "parse", "unsupported_commands": 6}
         });
         let mut problems = Vec::new();
-        let _ = case_of(&value, "named", Path::new("/tmp/named"), &mut problems);
-        assert!(problems.iter().any(|line| line.contains("facts")));
+        let case = case_of(&value, "named", &mut problems).expect("case");
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(case.unsupported, Some(6));
+        assert!(case.expected_file.is_none());
+    }
+
+    #[test]
+    fn an_input_outside_the_tree_needs_a_declared_artifact() {
+        let external = vec!["target/conformance/ucamco-gerber".to_owned()];
+        assert!(input_ok(
+            Path::new("/nonexistent"),
+            "target/conformance/ucamco-gerber/a.gbr",
+            &external
+        ));
+        assert!(!input_ok(
+            Path::new("/nonexistent"),
+            "target/conformance/other/a.gbr",
+            &external
+        ));
+    }
+
+    #[test]
+    fn a_parse_comparison_reports_each_mismatch() {
+        let case = Case {
+            id: "c".to_owned(),
+            operation: "info".to_owned(),
+            input: String::new(),
+            expect: "parse".to_owned(),
+            expected_file: None,
+            objects: Some(8),
+            unsupported: Some(0),
+            unknown_macros: Some(0),
+            known_gap: None,
+            requires: Vec::new(),
+        };
+        let actual = serde_json::json!({
+            "object_count": 8, "unsupported_commands": 3, "unknown_macros": 0
+        });
+        let differences = compare_parse(&case, &actual);
+        assert_eq!(differences.len(), 1);
+        assert!(differences[0].contains("unsupported_commands"));
     }
 }

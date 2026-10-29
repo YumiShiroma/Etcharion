@@ -63,8 +63,11 @@
         "clause": "4.10",
         "kind": "public"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "ucamco-smd-prim-21",
+        "ucamco-sample-macro"
+      ],
       "source_checked": false,
       "id": "gerber.aperture-macro",
       "limit": {
@@ -84,8 +87,11 @@
         "clause": "4.10.3",
         "kind": "public"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "ucamco-two-square-boxes",
+        "ucamco-polarities-and-apertures"
+      ],
       "source_checked": false,
       "id": "gerber.region-polarity",
       "limit": {

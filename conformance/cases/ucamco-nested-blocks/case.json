@@ -1,0 +1,20 @@
+{
+  "id": "ucamco-nested-blocks",
+  "title": "Nested blocks report their unsupported commands instead of guessing",
+  "operation": {
+    "kind": "info",
+    "input": "target/conformance/ucamco-gerber/2026_03_24_Gerber_Layer_Format_Test_Files/Nested_blocks.gbr"
+  },
+  "expect": {
+    "kind": "parse",
+    "objects": 22,
+    "unsupported_commands": 6,
+    "unknown_macros": 0
+  },
+  "requires": [],
+  "provenance": {
+    "origin": "ucamco-gerber",
+    "note": "published reference test file, downloaded by hash, not committed"
+  },
+  "known_gap": "blocks (AB) are not supported: the objects inside are not instantiated"
+}

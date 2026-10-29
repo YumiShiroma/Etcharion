@@ -1,0 +1,19 @@
+{
+  "id": "ucamco-drill-file",
+  "title": "A drill file drawn as Gerber flashes parses",
+  "operation": {
+    "kind": "info",
+    "input": "target/conformance/ucamco-gerber/2026_03_24_Gerber_Layer_Format_Test_Files/A_drill_file.gbr"
+  },
+  "expect": {
+    "kind": "parse",
+    "objects": 29,
+    "unsupported_commands": 0,
+    "unknown_macros": 0
+  },
+  "requires": [],
+  "provenance": {
+    "origin": "ucamco-gerber",
+    "note": "published reference test file, downloaded by hash, not committed"
+  }
+}

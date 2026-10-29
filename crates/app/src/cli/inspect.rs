@@ -78,6 +78,9 @@ pub(crate) fn info(args: &[String]) -> i32 {
             drill_count,
             net_count,
         );
+        let mut value = value;
+        value["unknown_macros"] = serde_json::json!(loaded.unknown_macros);
+        value["unsupported_commands"] = serde_json::json!(loaded.unsupported);
         match serde_json::to_string_pretty(&value) {
             Ok(text) => println!("{text}"),
             Err(error) => {

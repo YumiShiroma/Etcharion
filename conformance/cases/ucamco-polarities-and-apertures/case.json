@@ -1,0 +1,21 @@
+{
+  "id": "ucamco-polarities-and-apertures",
+  "title": "Clear polarity and the standard apertures parse",
+  "operation": {
+    "kind": "info",
+    "input": "target/conformance/ucamco-gerber/2026_03_24_Gerber_Layer_Format_Test_Files/Polarities_and_Apertures.gbr"
+  },
+  "expect": {
+    "kind": "parse",
+    "objects": 23,
+    "unsupported_commands": 0,
+    "unknown_macros": 0
+  },
+  "requires": [
+    "gerber.region-polarity"
+  ],
+  "provenance": {
+    "origin": "ucamco-gerber",
+    "note": "published reference test file, downloaded by hash, not committed"
+  }
+}

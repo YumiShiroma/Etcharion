@@ -1,0 +1,14 @@
+{
+  "comment": "Artifacts downloaded for conformance. Never committed: the project does not redistribute them.",
+  "artifacts": [
+    {
+      "id": "ucamco-gerber",
+      "title": "Gerber Layer Format test files",
+      "url": "https://www.ucamco.com/files/downloads/file_en/423/gerber-layer-format-test-files_en.zip?0e5549929d5e7279bd7b7ac5c11b2008",
+      "sha256": "7e1e6bacdc24deb92fbf08940d37ccd26cff25fc9e5ca608b919d4d542d2698f",
+      "archive": "zip",
+      "unpack": "target/conformance/ucamco-gerber",
+      "license": "published by Ucamco as reference test data; downloaded for testing, not redistributed"
+    }
+  ]
+}

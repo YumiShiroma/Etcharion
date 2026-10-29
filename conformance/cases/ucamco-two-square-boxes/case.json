@@ -1,0 +1,21 @@
+{
+  "id": "ucamco-two-square-boxes",
+  "title": "Two regions with holes parse and keep their polarity",
+  "operation": {
+    "kind": "info",
+    "input": "target/conformance/ucamco-gerber/2026_03_24_Gerber_Layer_Format_Test_Files/Two_square_boxes.gbr"
+  },
+  "expect": {
+    "kind": "parse",
+    "objects": 8,
+    "unsupported_commands": 0,
+    "unknown_macros": 0
+  },
+  "requires": [
+    "gerber.region-polarity"
+  ],
+  "provenance": {
+    "origin": "ucamco-gerber",
+    "note": "published reference test file, downloaded by hash, not committed"
+  }
+}
