@@ -47,6 +47,7 @@ impl CallbackTrait for BoardPaint {
                 _device,
                 queue,
                 self.overlay.generation,
+                self.camera.scale,
                 self.overlay.lines.as_slice(),
             );
         }

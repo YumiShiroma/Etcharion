@@ -1675,6 +1675,18 @@ multilayer board.
 Tests: top layer wins an identical inner pad, click order, same-spot detection,
 wrap-around. Default tests 338; locale keys 592.
 
+## 0.0.96 — The selection frame is 1.5 pixels
+
+The overlay stroke lived in world space: `half_width = 0.04 mm`. At 150 px/mm a
+selection frame was twelve pixels wide and covered the pad; at fit zoom it was
+sub-pixel and disappeared. `set_overlay` takes the camera scale now and derives
+the half-width from `OVERLAY_PX = 1.5`, so the frame is the same on screen at
+every zoom. The buffer is rebuilt when the zoom changes, not only when the
+selection does; panning leaves it alone. Measurement lines share the stroke.
+
+Test: the half-width times the zoom is 1.5 px across five decades of scale.
+Default tests 339.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1770,6 +1782,7 @@ wrap-around. Default tests 338; locale keys 592.
 | 0.0.93 | 333 | 16 | 39 | 590 |
 | 0.0.94 | 333 | 16 | 39 | 590 |
 | 0.0.95 | 338 | 16 | 39 | 592 |
+| 0.0.96 | 339 | 16 | 39 | 592 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
