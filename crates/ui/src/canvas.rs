@@ -611,6 +611,45 @@ impl Shell {
         }
     }
 
+    /// Camera numbers, for diagnosing a view that does not line up.
+    fn paint_hud(&self, painter: &egui::Painter, rect: egui::Rect) {
+        let space = self.board.origins.space();
+        let grid = self.board.origins.grid();
+        let hud = egui::Rect::from_min_size(
+            egui::pos2(rect.center().x - 165.0, rect.top() + 118.0),
+            egui::vec2(330.0, 76.0),
+        );
+        painter.rect_filled(hud, 4.0, egui::Color32::from_black_alpha(200));
+        painter.rect_stroke(
+            hud,
+            4.0,
+            egui::Stroke::new(1.0, self.theme.panel_stroke()),
+            egui::StrokeKind::Inside,
+        );
+        let text = format!(
+            "camera {:.3}, {:.3}  scale {:.4}  ppp {:.2}
+origin {:.3}, {:.3}  grid {:.3}, {:.3}
+viewport {:.0} x {:.0}",
+            self.camera.centre[0],
+            self.camera.centre[1],
+            self.camera.scale,
+            self.ppp,
+            space.x.get() as f32 / 1e6,
+            space.y.get() as f32 / 1e6,
+            grid.x.get() as f32 / 1e6,
+            grid.y.get() as f32 / 1e6,
+            self.viewport[0],
+            self.viewport[1],
+        );
+        painter.text(
+            hud.left_top() + egui::vec2(8.0, 6.0),
+            egui::Align2::LEFT_TOP,
+            text,
+            egui::FontId::monospace(10.0),
+            self.theme.text_secondary(),
+        );
+    }
+
     pub(crate) fn visible_flags(&self) -> Vec<bool> {
         self.layers.iter().map(|layer| layer.visible).collect()
     }
@@ -693,6 +732,9 @@ impl Shell {
                     self.draw_labels(ui, rect, pixels_per_point);
                 }
                 self.paint_origins(&ui.painter_at(rect), rect);
+                if self.layout.show_hud {
+                    self.paint_hud(&ui.painter_at(rect), rect);
+                }
                 if self.origins_ui.show {
                     self.datum_window(ui.ctx());
                 }

@@ -125,6 +125,7 @@ palette-hint = Введите команду…
 palette-footer = ↑↓ выбор · Enter запуск · Esc закрыть
 palette-empty = Нет подходящих команд
 help-shortcuts = Клавиши
+camera-hud = HUD камеры
 zoom-anchor = Якорь зума
 zoom-anchor-cursor = Курсор
 zoom-anchor-centre = Центр вида

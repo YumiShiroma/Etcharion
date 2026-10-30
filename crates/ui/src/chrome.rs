@@ -455,6 +455,8 @@ impl Shell {
                 self.layout.density = Density::Icons;
             }
             ui.separator();
+            ui.checkbox(&mut self.layout.show_hud, self.localizer.tr("camera-hud"));
+            ui.separator();
             ui.label(self.localizer.tr("zoom-anchor"));
             for (anchor, key) in [
                 (crate::layout::ZoomAnchor::Cursor, "zoom-anchor-cursor"),

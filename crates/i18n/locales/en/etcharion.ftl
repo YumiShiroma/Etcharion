@@ -125,6 +125,7 @@ palette-hint = Type a command…
 palette-footer = ↑↓ choose · Enter run · Esc close
 palette-empty = No matching commands
 help-shortcuts = Shortcuts
+camera-hud = Camera HUD
 zoom-anchor = Zoom anchor
 zoom-anchor-cursor = Cursor
 zoom-anchor-centre = View centre

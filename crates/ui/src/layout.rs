@@ -198,6 +198,9 @@ pub struct Layout {
     /// What a zoom keeps fixed.
     #[serde(default)]
     pub zoom_anchor: ZoomAnchor,
+    /// Whether the camera debug HUD is on.
+    #[serde(default = "yes")]
+    pub show_hud: bool,
     /// Recently opened paths, newest first.
     #[serde(default)]
     pub recent: Vec<String>,
@@ -227,6 +230,7 @@ impl Default for Layout {
             origin_mm: [0.0, 0.0],
             input: InputProfile::Mouse,
             zoom_anchor: ZoomAnchor::Cursor,
+            show_hud: true,
             recent: Vec::new(),
         }
     }
@@ -323,6 +327,11 @@ pub(crate) fn config_path() -> Option<PathBuf> {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
     Some(base.join("etcharion").join("layout.json"))
+}
+
+/// Serde default for a switch that is on for a fresh and an old layout.
+fn yes() -> bool {
+    true
 }
 
 #[cfg(test)]
