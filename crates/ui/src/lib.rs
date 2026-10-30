@@ -257,7 +257,7 @@ pub fn run(board: Board, options: ViewOptions, open: OpenHook) -> Result<(), Str
     let localizer = Localizer::new(&options.language).map_err(|error| error.to_string())?;
 
     let mut wgpu_options = egui_wgpu::WgpuConfiguration::default();
-    wgpu_options.surface.present_mode = if options.vsync {
+    wgpu_options.surface.present_mode = if options.vsync && Layout::load().vsync {
         wgpu::PresentMode::AutoVsync
     } else {
         wgpu::PresentMode::AutoNoVsync

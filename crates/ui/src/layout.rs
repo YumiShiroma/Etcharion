@@ -201,6 +201,9 @@ pub struct Layout {
     /// Whether the camera debug HUD is on.
     #[serde(default = "yes")]
     pub show_hud: bool,
+    /// Whether the swap chain waits for vertical blank.
+    #[serde(default = "yes")]
+    pub vsync: bool,
     /// Recently opened paths, newest first.
     #[serde(default)]
     pub recent: Vec<String>,
@@ -231,6 +234,7 @@ impl Default for Layout {
             input: InputProfile::Mouse,
             zoom_anchor: ZoomAnchor::Cursor,
             show_hud: true,
+            vsync: true,
             recent: Vec::new(),
         }
     }
@@ -368,6 +372,15 @@ mod tests {
         json.as_object_mut().unwrap().remove("input");
         let back: Layout = serde_json::from_value(json).unwrap();
         assert_eq!(back.input, InputProfile::Mouse);
+    }
+
+    #[test]
+    fn a_layout_without_vsync_keeps_vsync_on() {
+        let layout = Layout::default();
+        let mut json = serde_json::to_value(&layout).unwrap();
+        json.as_object_mut().unwrap().remove("vsync");
+        let back: Layout = serde_json::from_value(json).unwrap();
+        assert!(back.vsync);
     }
 
     #[test]

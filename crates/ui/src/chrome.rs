@@ -536,6 +536,8 @@ impl Shell {
             }
             ui.separator();
             ui.checkbox(&mut self.layout.show_hud, self.localizer.tr("camera-hud"));
+            ui.checkbox(&mut self.layout.vsync, self.localizer.tr("view-vsync"))
+                .on_hover_text(self.localizer.tr("view-vsync-hint"));
             ui.separator();
             ui.label(self.localizer.tr("zoom-anchor"));
             for (anchor, key) in [

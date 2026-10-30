@@ -1625,6 +1625,21 @@ instead of 4 and survives the frame without a lock timeout.
 
 Default tests 332.
 
+## 0.0.93 — V-Sync is a setting
+
+The GUI asked for `AutoVsync` when it created the window, and only `--no-vsync`
+could change that, for one run. `Layout` now stores `vsync` (default on, so
+existing layouts behave as before), the View menu toggles it, and `ui::run`
+combines the saved value with the command-line flag.
+
+The present mode belongs to the surface configuration, which eframe builds when
+the window is created and re-applies on resize. A runtime toggle would be
+silently reverted by the next resize, so the setting is applied on the next
+start; the menu tooltip says so.
+
+Tests: a layout written before the key existed still loads with vsync on.
+Default tests 333; locale keys 590.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1717,6 +1732,7 @@ Default tests 332.
 | 0.0.90 | 331 | 16 | 39 | 586 |
 | 0.0.91 | 332 | 16 | 39 | 586 |
 | 0.0.92 | 332 | 16 | 39 | 586 |
+| 0.0.93 | 333 | 16 | 39 | 590 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
