@@ -304,7 +304,7 @@ fn cycling_lists_a_pad_then_the_trace_then_the_mask() {
     assert_eq!(board.layers[hits[2].layer].kind, LayerKind::SolderMask);
     assert_eq!(
         index.rank(&board, hits[0]),
-        (0, 0),
+        (0, 0, 0),
         "the pad ranks above the mask opening"
     );
 }
@@ -369,6 +369,50 @@ fn an_outline_flash_hits_near_its_top_edge() {
             .pick(&board, point(5_000_000, 5_499_000), 0, &[true])
             .is_some()
     );
+}
+
+#[test]
+fn the_top_copper_layer_wins_over_the_inner_one() {
+    let mut top = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+    let mut inner = Layer::new("In1.Cu", LayerKind::Copper, LayerSide::Inner);
+    for layer in [&mut top, &mut inner] {
+        layer.apertures.insert(
+            10,
+            etcharion_model::Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(2_000_000),
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[point(5_000_000, 5_000_000)],
+            &[],
+        );
+    }
+    let mut board = Board::new();
+    // Inner first on purpose: the layer order must not decide the pick.
+    board.push(inner);
+    board.push(top);
+
+    let index = PickIndex::build(&board);
+    let visible = [true, true];
+    let hit = index
+        .pick(&board, point(5_000_000, 5_000_000), 0, &visible)
+        .expect("hit");
+    assert_eq!(
+        board.layers[hit.layer].side,
+        LayerSide::Top,
+        "the top pad is the first click"
+    );
+
+    let order = index.pick_all(&board, point(5_000_000, 5_000_000), 0, &visible);
+    assert_eq!(order.len(), 2);
+    assert_eq!(board.layers[order[0].layer].side, LayerSide::Top);
+    assert_eq!(board.layers[order[1].layer].side, LayerSide::Inner);
 }
 
 #[test]

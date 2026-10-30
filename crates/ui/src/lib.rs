@@ -348,6 +348,8 @@ struct Shell {
     index: PickIndex,
     render_state: egui_wgpu::RenderState,
     selection: Option<Hit>,
+    /// The click stack: where the last click landed and how deep it went.
+    pick_cycle: canvas::PickCycle,
     /// Rubber-band start in screen points.
     drag_select: Option<egui::Pos2>,
     /// Every hit a rubber band found; `selection` is the primary one.
@@ -477,12 +479,10 @@ impl Shell {
         let index = PickIndex::build(&board);
         let index_ms = index_started.elapsed().as_secs_f64() * 1_000.0;
         println!("pick index: {} objects in {index_ms:.0} ms", index.len());
-
         let layers = widgets::layer_rows(&board, &visible);
         let objects = board.object_count();
         let layout = Layout::load_for(options.path.as_deref());
         origins_ui::OriginsUi::adopt_layout(&mut board, &layout);
-
         render_state.renderer.write().callback_resources.insert(gpu);
         let render_state: egui_wgpu::RenderState = (*render_state).clone();
         Ok(Self {
@@ -504,6 +504,7 @@ impl Shell {
             index,
             render_state,
             selection: None,
+            pick_cycle: canvas::PickCycle::default(),
             drag_select: None,
             multi_selection: Vec::new(),
             measure: Vec::new(),
@@ -587,7 +588,6 @@ impl Shell {
             object_count: objects,
         })
     }
-
     /// Rebuilds the layer rows from the board, keeping visibility by name.
     fn rebuild_layers(&mut self) {
         let previous = self

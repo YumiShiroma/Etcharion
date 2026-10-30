@@ -163,6 +163,7 @@ help-pointer-drag = Сдвиг вида
 help-cycle = Перебор объектов под курсором
 help-pointer-pan = Сдвиг вида
 help-pointer-click = Выбор объекта (правая кнопка)
+help-pointer-cycle = Повторный клик на том же месте выбирает следующий объект в стопке
 help-fit = Вписать свободную область между панелями
 help-fit-window = Вписать всё окно
 help-palette = Палитра команд

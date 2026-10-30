@@ -105,6 +105,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.92 | **done** — selection overlay leaves the UI-thread lock; huge selections stay interactive |
 | 0.0.93 | **done** — V-Sync is a saved setting, on by default |
 | 0.0.94 | **done** — grid and cursor buffers cached; 60 FPS on the 21-layer sample |
+| 0.0.95 | **done** — repeated click walks the object stack; pick order is layer-side aware |
 
 ## Stages
 
@@ -136,7 +137,7 @@ When the command comes, the version and the annotated tag change together.
 
 ## Open work
 
-The consolidated list is [backlog.md](backlog.md). What remains after 0.0.94:
+The consolidated list is [backlog.md](backlog.md). What remains after 0.0.95:
 #12 (stencil and symbol dialogs, a part editor), the parked items in #18, and the
 deferred iced migration in #22 (ADR 0009) — resume it when the interface work
 here is done.

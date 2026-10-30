@@ -1657,6 +1657,24 @@ on and off.
 `AutoNoVsync` still selects `Immediate`, but the Wayland compositor paces
 presentation at the monitor rate, so disabling V-Sync adds no frames here.
 
+## 0.0.95 — Click through the stack
+
+Picking returned the best object and stopped there, so a top-copper pad hid the
+inner and bottom pads at the same point. A click now walks the stack: the first
+click on a spot selects the best hit, a second click on the same spot (within
+four pixels, same camera) selects the next one and wraps. `Tab` and `Shift+Tab`
+share the same state, and the status bar shows `2/3` while the pointer is still
+on the stack. Box selection and clearing reset it.
+
+The pick order gained a layer side between the layer kind and the object kind:
+top copper, inner, bottom, unknown. A pad still beats a trace, and the smaller
+area still wins inside one rank. An identical pad on the top now wins over the
+inner one regardless of area, which is what "click the pad I see" means on a
+multilayer board.
+
+Tests: top layer wins an identical inner pad, click order, same-spot detection,
+wrap-around. Default tests 338; locale keys 592.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1751,6 +1769,7 @@ presentation at the monitor rate, so disabling V-Sync adds no frames here.
 | 0.0.92 | 332 | 16 | 39 | 586 |
 | 0.0.93 | 333 | 16 | 39 | 590 |
 | 0.0.94 | 333 | 16 | 39 | 590 |
+| 0.0.95 | 338 | 16 | 39 | 592 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -163,6 +163,7 @@ help-pointer-drag = Pan the view
 help-cycle = Cycle overlapping objects under the cursor
 help-pointer-pan = Pan the view
 help-pointer-click = Select one object (right button)
+help-pointer-cycle = Click again on the same spot to reach the next overlapping object
 help-fit = Fit the free area between panels
 help-fit-window = Fit the whole window
 help-palette = Command palette

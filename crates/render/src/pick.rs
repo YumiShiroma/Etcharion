@@ -189,7 +189,7 @@ impl PickIndex {
 
         let envelope = AABB::from_corners([x - pad, y - pad], [x + pad, y + pad]);
 
-        let mut best: Option<(u8, u8, f64, Hit)> = None;
+        let mut best: Option<(u8, u8, u8, f64, Hit)> = None;
         for entry in self.tree.locate_in_envelope_intersecting(envelope) {
             if !visible.get(entry.layer as usize).copied().unwrap_or(true) {
                 continue;
@@ -207,19 +207,20 @@ impl PickIndex {
             // pad must select the pad, not the solder-mask flash that exposes
             // it. A pad on top of a trace is the more useful hit even when the
             // trace has the smaller bounding box.
-            let layer_rank = layer_rank(layer.kind);
-            let object_rank = object_rank(object.kind);
-            let better = best
-                .as_ref()
-                .is_none_or(|(old_layer, old_object, area, _)| {
-                    (layer_rank, object_rank) < (*old_layer, *old_object)
-                        || ((layer_rank, object_rank) == (*old_layer, *old_object)
-                            && entry.area < *area)
-                });
+            let rank = (
+                layer_rank(layer.kind),
+                side_rank(layer.side),
+                object_rank(object.kind),
+            );
+            let better = best.as_ref().is_none_or(|(kind, side, object, area, _)| {
+                (rank.0, rank.1, rank.2) < (*kind, *side, *object)
+                    || ((rank.0, rank.1, rank.2) == (*kind, *side, *object) && entry.area < *area)
+            });
             if better {
                 best = Some((
-                    layer_rank,
-                    object_rank,
+                    rank.0,
+                    rank.1,
+                    rank.2,
                     entry.area,
                     Hit {
                         layer: entry.layer as usize,
@@ -229,7 +230,7 @@ impl PickIndex {
             }
         }
 
-        best.map(|(_, _, _, hit)| hit)
+        best.map(|(_, _, _, _, hit)| hit)
     }
 
     /// Sorting key for a hit: layer first, then object kind.
@@ -237,14 +238,18 @@ impl PickIndex {
     /// Box selection uses it so the primary object is a copper pad rather than
     /// whichever layer happens to come first in the file.
     #[must_use]
-    pub fn rank(&self, board: &Board, hit: Hit) -> (u8, u8) {
+    pub fn rank(&self, board: &Board, hit: Hit) -> (u8, u8, u8) {
         let Some(layer) = board.layers.get(hit.layer) else {
-            return (u8::MAX, u8::MAX);
+            return (u8::MAX, u8::MAX, u8::MAX);
         };
         let Some(object) = layer.objects.get(hit.object) else {
-            return (u8::MAX, u8::MAX);
+            return (u8::MAX, u8::MAX, u8::MAX);
         };
-        (layer_rank(layer.kind), object_rank(object.kind))
+        (
+            layer_rank(layer.kind),
+            side_rank(layer.side),
+            object_rank(object.kind),
+        )
     }
 
     /// Every object under `point`, best first.
@@ -266,7 +271,7 @@ impl PickIndex {
         let pad = tolerance as f64 / 1_000_000.0;
         let envelope = AABB::from_corners([x - pad, y - pad], [x + pad, y + pad]);
 
-        let mut hits: Vec<(u8, u8, f64, Hit)> = Vec::new();
+        let mut hits: Vec<(u8, u8, u8, f64, Hit)> = Vec::new();
         for entry in self.tree.locate_in_envelope_intersecting(envelope) {
             if !visible.get(entry.layer as usize).copied().unwrap_or(true) {
                 continue;
@@ -282,6 +287,7 @@ impl PickIndex {
             }
             hits.push((
                 layer_rank(layer.kind),
+                side_rank(layer.side),
                 object_rank(object.kind),
                 entry.area,
                 Hit {
@@ -291,11 +297,11 @@ impl PickIndex {
             ));
         }
         hits.sort_by(|a, b| {
-            (a.0, a.1, a.2)
-                .partial_cmp(&(b.0, b.1, b.2))
+            (a.0, a.1, a.2, a.3)
+                .partial_cmp(&(b.0, b.1, b.2, b.3))
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
-        hits.into_iter().map(|(_, _, _, hit)| hit).collect()
+        hits.into_iter().map(|(_, _, _, _, hit)| hit).collect()
     }
 
     /// Nearest snap point within `tolerance`, for cursor snapping.
@@ -320,7 +326,7 @@ impl PickIndex {
         let envelope = AABB::from_corners([x - pad, y - pad], [x + pad, y + pad]);
         let limit = i128::from(tolerance) * i128::from(tolerance);
 
-        let mut best: Option<(i128, u8, u8, Snap)> = None;
+        let mut best: Option<(i128, u8, u8, u8, Snap)> = None;
         for entry in self.tree.locate_in_envelope_intersecting(envelope) {
             if !visible.get(entry.layer as usize).copied().unwrap_or(true) {
                 continue;
@@ -331,7 +337,7 @@ impl PickIndex {
             let Some(object) = layer.objects.get(entry.object as usize) else {
                 continue;
             };
-            let rank = object_rank(object.kind);
+            let rank = (side_rank(layer.side), object_rank(object.kind));
             let points = layer.object_points(object);
             let mut consider = |candidate: Point, kind: SnapKind| {
                 let distance = distance_squared(candidate, point);
@@ -342,15 +348,19 @@ impl PickIndex {
                     SnapKind::Vertex => 0,
                     SnapKind::Edge => 1,
                 };
-                let better = best.as_ref().is_none_or(|(old, old_kind, old_rank, _)| {
-                    distance < *old
-                        || (distance == *old && (kind_rank, rank) < (*old_kind, *old_rank))
-                });
+                let better = best
+                    .as_ref()
+                    .is_none_or(|(old, old_kind, old_side, old_rank, _)| {
+                        distance < *old
+                            || (distance == *old
+                                && (kind_rank, rank.0, rank.1) < (*old_kind, *old_side, *old_rank))
+                    });
                 if better {
                     best = Some((
                         distance,
                         kind_rank,
-                        rank,
+                        rank.0,
+                        rank.1,
                         Snap {
                             hit: Hit {
                                 layer: entry.layer as usize,
@@ -378,7 +388,7 @@ impl PickIndex {
                 }
             }
         }
-        best.map(|(_, _, _, snap)| snap)
+        best.map(|(_, _, _, _, snap)| snap)
     }
 }
 
@@ -392,6 +402,16 @@ fn layer_rank(kind: LayerKind) -> u8 {
         LayerKind::SolderMask => 4,
         LayerKind::Paste => 5,
         LayerKind::Mechanical | LayerKind::Other => 6,
+    }
+}
+
+/// Picking rank of a layer side: the top of the stack comes first.
+fn side_rank(side: etcharion_model::LayerSide) -> u8 {
+    match side {
+        etcharion_model::LayerSide::Top => 0,
+        etcharion_model::LayerSide::Inner => 1,
+        etcharion_model::LayerSide::Bottom => 2,
+        etcharion_model::LayerSide::None => 3,
     }
 }
 

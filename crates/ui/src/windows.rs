@@ -170,12 +170,13 @@ impl Shell {
                     })
                 ));
                 ui.separator();
-                let rows: [(&str, &str); 6] = match self.layout.input {
+                let rows: [(&str, &str); 7] = match self.layout.input {
                     InputProfile::Mouse => [
                         ("Wheel", "help-pointer-wheel"),
                         ("Shift + wheel", "help-pointer-wheel-shift"),
                         ("Ctrl + wheel", "help-pointer-wheel-ctrl"),
                         ("Right click", "help-pointer-click"),
+                        ("Click again", "help-pointer-cycle"),
                         ("Left drag", "help-pointer-box"),
                         ("Middle drag / Space+drag", "help-pointer-pan"),
                     ],
@@ -183,6 +184,7 @@ impl Shell {
                         ("Two-finger scroll", "help-pointer-scroll"),
                         ("Pinch", "help-pointer-pinch"),
                         ("Right click", "help-pointer-click"),
+                        ("Click again", "help-pointer-cycle"),
                         ("Shift + two-finger scroll", "help-pointer-wheel-shift"),
                         ("Left drag", "help-pointer-box"),
                         ("Space + drag", "help-pointer-pan"),

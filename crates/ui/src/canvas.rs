@@ -18,6 +18,53 @@ pub(crate) struct Cursor {
     pub(crate) snap: Option<Snap>,
 }
 
+/// The stack of objects under the last click.
+///
+/// A click on a new spot picks the best object; a click on the same spot, with
+/// the same camera, goes one deeper. That is how a pad, the trace under it and
+/// the mask opening are reachable without moving the pointer.
+#[derive(Debug, Default)]
+pub(crate) struct PickCycle {
+    /// World point of the last click.
+    at: Option<[f32; 2]>,
+    /// Camera the click was made with.
+    camera: Option<Camera>,
+    /// Index of the current object in the pick order.
+    index: usize,
+    /// Number of candidates at that point.
+    len: usize,
+}
+
+impl PickCycle {
+    /// One-based position and size of the stack, when there is more than one.
+    pub(crate) fn position(&self) -> Option<(usize, usize)> {
+        (self.len > 1).then_some((self.index + 1, self.len))
+    }
+
+    /// Whether `world` is the same click spot as the previous one.
+    pub(crate) fn is_same(&self, world: [f32; 2], camera: Camera) -> bool {
+        self.camera == Some(camera)
+            && self.at.is_some_and(|at| {
+                let dx = (at[0] - world[0]) * camera.scale;
+                let dy = (at[1] - world[1]) * camera.scale;
+                dx * dx + dy * dy <= 16.0
+            })
+    }
+}
+
+/// Index of the object to select for a click.
+///
+/// A new spot starts at the best hit; the same spot advances and wraps.
+fn next_pick_index(same_spot: bool, previous: usize, len: usize) -> usize {
+    if len == 0 {
+        0
+    } else if same_spot {
+        (previous + 1) % len
+    } else {
+        0
+    }
+}
+
 impl Shell {
     /// Applies object and grid snapping to a world position.
     ///
@@ -272,18 +319,28 @@ impl Shell {
         self.overlay.generation = self.overlay.generation.wrapping_add(1);
     }
 
-    /// Selects the object under a snapped world point and drops a rubber-band
-    /// selection. The picker ranks copper over mask, so a pad wins over its
-    /// opening.
+    /// Selects the object under the click, or the next one in the stack.
+    ///
+    /// The picker ranks copper over mask, so the first click on a pad wins over
+    /// the opening above it. Clicking the same spot again walks the stack in
+    /// that order: pad, trace, inner layer, mask. Moving the pointer starts at
+    /// the best hit again.
     fn pick_at(&mut self, world: [f32; 2]) {
         let point = Point::new(
             Nm::new((world[0] * 1_000_000.0) as i64),
             Nm::new((world[1] * 1_000_000.0) as i64),
         );
         let tolerance = ((4.0 / self.camera.scale) * 1_000_000.0) as i64;
-        self.selection = self
+        let hits = self
             .index
-            .pick(&self.board, point, tolerance, &self.visible_flags());
+            .pick_all(&self.board, point, tolerance, &self.visible_flags());
+        let same = self.pick_cycle.is_same(world, *self.camera);
+        let index = next_pick_index(same, self.pick_cycle.index, hits.len());
+        self.pick_cycle.at = Some(world);
+        self.pick_cycle.camera = Some(*self.camera);
+        self.pick_cycle.index = index;
+        self.pick_cycle.len = hits.len();
+        self.selection = hits.get(index).copied();
         self.multi_selection.clear();
         self.refresh_overlay();
     }
@@ -329,6 +386,7 @@ impl Shell {
         // Best first: a copper pad owns the inspector, not an alphabetical
         // mask layer that happens to come first in the board.
         hits.sort_by_key(|hit| self.index.rank(&self.board, *hit));
+        self.pick_cycle = PickCycle::default();
         self.selection = hits.first().copied();
         self.multi_selection = hits;
         self.refresh_overlay();
@@ -342,6 +400,7 @@ impl Shell {
         self.selection = None;
         self.multi_selection.clear();
         self.drag_select = None;
+        self.pick_cycle = PickCycle::default();
         self.refresh_overlay();
     }
 
@@ -375,6 +434,10 @@ impl Shell {
         };
         self.selection = Some(hits[next]);
         self.multi_selection.clear();
+        self.pick_cycle.at = Some(cursor);
+        self.pick_cycle.camera = Some(*self.camera);
+        self.pick_cycle.index = next;
+        self.pick_cycle.len = hits.len();
         self.refresh_overlay();
     }
 
@@ -639,5 +702,49 @@ viewport {:.0} x {:.0}",
                     }
                 }
             });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_spot_starts_at_the_best_hit() {
+        assert_eq!(next_pick_index(false, 2, 4), 0);
+    }
+
+    #[test]
+    fn the_same_spot_advances_and_wraps() {
+        assert_eq!(next_pick_index(true, 0, 3), 1);
+        assert_eq!(next_pick_index(true, 2, 3), 0);
+    }
+
+    #[test]
+    fn an_empty_stack_stays_at_zero() {
+        assert_eq!(next_pick_index(true, 0, 0), 0);
+    }
+
+    #[test]
+    fn a_cycle_is_only_the_same_spot_and_camera() {
+        let camera = Camera {
+            centre: [0.0, 0.0],
+            scale: 10.0,
+        };
+        let mut cycle = PickCycle::default();
+        assert!(!cycle.is_same([10.0, 10.0], camera));
+        cycle.at = Some([10.0, 10.0]);
+        cycle.camera = Some(camera);
+        // One pixel away is the same spot; five is a new one.
+        assert!(cycle.is_same([10.1, 10.0], camera));
+        assert!(!cycle.is_same([10.5, 10.0], camera));
+        // A pan or zoom changes what is under the point, so it starts over.
+        assert!(!cycle.is_same(
+            [10.1, 10.0],
+            Camera {
+                centre: [1.0, 0.0],
+                ..camera
+            }
+        ));
     }
 }

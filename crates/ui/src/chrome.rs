@@ -72,6 +72,20 @@ impl Shell {
                         object_kind_name(&self.localizer, object.kind)
                     ));
                 }
+                if let Some((position, total)) = self.pick_cycle.position()
+                    && self
+                        .cursor
+                        .raw
+                        .is_some_and(|raw| self.pick_cycle.is_same(raw, *self.camera))
+                {
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new(format!("{position}/{total}"))
+                            .size(9.5)
+                            .monospace()
+                            .color(self.theme.text_secondary()),
+                    );
+                }
             }
             None => {
                 ui.label(
