@@ -27,6 +27,7 @@ mod origins_ui;
 mod paint;
 mod palette;
 mod panels;
+mod preferences;
 mod properties;
 mod recipe;
 mod scene3d;
@@ -389,6 +390,7 @@ struct Shell {
     sources: Vec<etcharion_project::SourceFile>,
     show_about: bool,
     show_help: bool,
+    show_preferences: bool,
     palette_open: bool,
     palette_focus: bool,
     palette_query: String,
@@ -459,17 +461,13 @@ impl Shell {
         let lit_pixels = gpu.verify(&render_state.device, &render_state.queue);
         let visible = default_visibility(gpu.layers());
         let drawn_instances = gpu.drawn_instances();
-        let adapter_info = render_state.adapter.get_info();
-        let adapter = format!(
-            "{} [{:?}, {}]",
-            adapter_info.name,
-            adapter_info.backend,
-            if adapter_info.driver_info.is_empty() {
-                adapter_info.driver.clone()
-            } else {
-                adapter_info.driver_info.clone()
-            }
-        );
+        let info = render_state.adapter.get_info();
+        let driver = if info.driver_info.is_empty() {
+            info.driver.clone()
+        } else {
+            info.driver_info.clone()
+        };
+        let adapter = format!("{} [{:?}, {driver}]", info.name, info.backend);
         let bounds = gpu.bounds();
         let mut camera = Camera::fit(bounds, [1600.0, 900.0]);
         if options.zoom > 0.0 {
@@ -544,6 +542,7 @@ impl Shell {
             rebuild_ms: 0.0,
             show_about: false,
             show_help: false,
+            show_preferences: false,
             palette_open: false,
             palette_focus: false,
             palette_query: String::new(),
@@ -1241,6 +1240,7 @@ impl eframe::App for Shell {
 
         self.command_palette(ui.ctx());
         self.file_window(ui.ctx());
+        self.preferences_window(ui.ctx());
 
         if self.show_help {
             self.help_window(ui.ctx());
@@ -1270,22 +1270,7 @@ impl eframe::App for Shell {
             self.tables_window(ui.ctx());
         }
 
-        if self.show_about {
-            let mut open = true;
-            egui::Window::new(self.localizer.tr("about-title"))
-                .open(&mut open)
-                .show(ui.ctx(), |ui| {
-                    ui.label(format!("Etcharion {}", env!("CARGO_PKG_VERSION")));
-                    ui.label(&self.adapter);
-                    ui.label(format!(
-                        "{} {}x{}",
-                        self.localizer.tr("about-verify"),
-                        self.lit_pixels.0,
-                        self.lit_pixels.1
-                    ));
-                });
-            self.show_about = open;
-        }
+        self.about_window(ui.ctx());
 
         self.layout.theme = self.theme.name().to_owned();
         self.layout.mode = self.mode;

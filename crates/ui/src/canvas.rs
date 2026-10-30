@@ -586,6 +586,7 @@ viewport {:.0} x {:.0}",
                 },
                 cursor,
                 overlay: self.overlay.clone(),
+                overlay_px: self.layout.selection_px,
             },
         ));
     }

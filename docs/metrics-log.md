@@ -1687,6 +1687,25 @@ selection does; panning leaves it alone. Measurement lines share the stroke.
 Test: the half-width times the zoom is 1.5 px across five decades of scale.
 Default tests 339.
 
+## 0.0.97 — Preferences window
+
+Settings were spread between the View menu, the top-bar theme button and the
+left panel. `Edit → Preferences…` (`Ctrl+,`) opens one window with Appearance
+(theme, density including Compact, toolbar width), View (camera HUD, D-code
+labels, zoom anchor, selection frame), Input (mouse or touchpad) and Performance
+(V-Sync with its restart note). Everything writes into `Layout`, which is saved
+when it differs from the last copy; there is no Apply button.
+
+The selection stroke moved into the same place: `Layout.selection_px` (default
+1.5, slider 0.5–4.0) is passed through the paint callback, and the overlay buffer
+rebuilds when either the zoom or the width changes.
+
+The About window moved to `windows.rs` as part of the same edit; `lib.rs` is
+still under its file ratchet.
+
+Tests: missing `selection_px` loads as 1.5; `Ctrl+,` opens Preferences.
+Default tests 341; locale keys 624.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1783,6 +1802,7 @@ Default tests 339.
 | 0.0.94 | 333 | 16 | 39 | 590 |
 | 0.0.95 | 338 | 16 | 39 | 592 |
 | 0.0.96 | 339 | 16 | 39 | 592 |
+| 0.0.97 | 341 | 16 | 39 | 624 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

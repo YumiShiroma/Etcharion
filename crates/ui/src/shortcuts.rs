@@ -19,6 +19,8 @@ pub(crate) enum Shortcut {
     Palette,
     /// Open the help window.
     Help,
+    /// Open the preferences window.
+    Preferences,
     /// Save the project to its current path.
     Save,
     /// Open the file dialog.
@@ -128,6 +130,9 @@ pub(crate) fn shortcuts(
     if pressed(Key::O) && command {
         keys.insert(Shortcut::OpenFile);
     }
+    if pressed(Key::Comma) && command {
+        keys.insert(Shortcut::Preferences);
+    }
     if typing {
         return keys;
     }
@@ -225,6 +230,9 @@ impl Shell {
         if keys.has(Shortcut::Help) {
             self.show_help = true;
         }
+        if keys.has(Shortcut::Preferences) {
+            self.show_preferences = true;
+        }
         if keys.has(Shortcut::Save) {
             self.save_project();
         }
@@ -238,6 +246,7 @@ impl Shell {
                 || self.show_aperture_editor
                 || self.show_footprint_editor
                 || self.show_about
+                || self.show_preferences
                 || self.origins_ui.show;
             self.palette_open = false;
             self.show_help = false;
@@ -245,6 +254,7 @@ impl Shell {
             self.show_aperture_editor = false;
             self.show_footprint_editor = false;
             self.show_about = false;
+            self.show_preferences = false;
             // Escape on a clear view drops the selection; the first press only
             // closes whatever was floating above the board.
             if !floating {
@@ -401,6 +411,12 @@ mod tests {
         assert!(with(&[Key::Z], command() | shift()).has(Shortcut::Redo));
         assert!(with(&[Key::R], Modifiers::default()).has(Shortcut::RotateClockwise));
         assert!(with(&[Key::R], shift()).has(Shortcut::RotateAnticlockwise));
+    }
+
+    #[test]
+    fn preferences_open_with_the_command_comma() {
+        assert!(with(&[Key::Comma], command()).has(Shortcut::Preferences));
+        assert!(!with(&[Key::Comma], Modifiers::default()).has(Shortcut::Preferences));
     }
 
     #[test]

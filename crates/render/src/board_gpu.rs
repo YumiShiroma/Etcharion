@@ -105,6 +105,7 @@ pub struct BoardGpu {
     overlay_count: u32,
     overlay_generation: u64,
     overlay_scale: f32,
+    overlay_px: f32,
     grid_buffer: Option<wgpu::Buffer>,
     grid_count: u32,
     cursor_buffer: Option<wgpu::Buffer>,
@@ -272,7 +273,6 @@ impl BoardGpu {
             "regions",
             bytemuck::cast_slice(&scene.triangles),
         );
-
         Self {
             segments,
             shapes,
@@ -286,6 +286,7 @@ impl BoardGpu {
             overlay_count: 0,
             overlay_generation: 0,
             overlay_scale: 0.0,
+            overlay_px: 0.0,
             grid_buffer: None,
             grid_count: 0,
             cursor_buffer: None,
@@ -365,15 +366,20 @@ impl BoardGpu {
         queue: &wgpu::Queue,
         generation: u64,
         camera_scale: f32,
+        pixels: f32,
         lines: &[([f32; 2], [f32; 2])],
     ) {
         // The stroke is a constant number of pixels, not a constant number of
         // millimetres: at 200 px/mm a 0.08 mm line covers a pad.
-        if generation == self.overlay_generation && camera_scale == self.overlay_scale {
+        if generation == self.overlay_generation
+            && camera_scale == self.overlay_scale
+            && pixels == self.overlay_px
+        {
             return;
         }
         self.overlay_generation = generation;
         self.overlay_scale = camera_scale;
+        self.overlay_px = pixels;
         if lines.is_empty() {
             self.overlay_buffer = None;
             self.overlay_count = 0;
@@ -385,7 +391,7 @@ impl BoardGpu {
             .map(|(a, b)| SegmentInstance {
                 a: *a,
                 b: *b,
-                half_width: overlay_half_width(camera_scale),
+                half_width: overlay_half_width(camera_scale, pixels),
                 _pad: 0.0,
                 colour: [1.0, 0.82, 0.18, 1.0],
             })
@@ -687,12 +693,9 @@ pub fn default_visibility(layers: &[LayerRange]) -> Vec<bool> {
     vec![true; layers.len()]
 }
 
-/// Selection and measurement stroke, in physical pixels.
-const OVERLAY_PX: f32 = 1.5;
-
-/// World half-width that draws [`OVERLAY_PX`] at the given zoom.
-fn overlay_half_width(scale: f32) -> f32 {
-    0.5 * OVERLAY_PX / scale.max(0.000_1)
+/// World half-width that draws `pixels` at the given zoom.
+fn overlay_half_width(scale: f32, pixels: f32) -> f32 {
+    0.5 * pixels.max(0.25) / scale.max(0.000_1)
 }
 
 /// Back-to-front order for a mixed Gerber set.
@@ -849,8 +852,10 @@ mod tests {
     #[test]
     fn the_selection_frame_is_the_same_number_of_pixels_at_any_zoom() {
         for scale in [0.5, 3.46, 150.0, 10_000.0] {
-            let width = overlay_half_width(scale) * 2.0 * scale;
-            assert!((width - OVERLAY_PX).abs() < 0.001, "scale {scale}: {width}");
+            for pixels in [1.0, 1.5, 3.0] {
+                let width = overlay_half_width(scale, pixels) * 2.0 * scale;
+                assert!((width - pixels).abs() < 0.001, "scale {scale}: {width}");
+            }
         }
     }
 

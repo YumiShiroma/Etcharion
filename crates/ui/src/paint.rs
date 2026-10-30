@@ -26,6 +26,8 @@ pub(crate) struct BoardPaint {
     pub(crate) cursor: Option<CursorMark>,
     /// Selection and measurement lines, in world millimetres.
     pub(crate) overlay: Overlay,
+    /// Stroke width, in screen pixels.
+    pub(crate) overlay_px: f32,
 }
 
 impl CallbackTrait for BoardPaint {
@@ -48,6 +50,7 @@ impl CallbackTrait for BoardPaint {
                 queue,
                 self.overlay.generation,
                 self.camera.scale,
+                self.overlay_px,
                 self.overlay.lines.as_slice(),
             );
         }

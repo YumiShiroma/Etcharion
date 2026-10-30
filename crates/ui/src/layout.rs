@@ -204,6 +204,9 @@ pub struct Layout {
     /// Whether the swap chain waits for vertical blank.
     #[serde(default = "yes")]
     pub vsync: bool,
+    /// Selection and measurement stroke, in screen pixels.
+    #[serde(default = "default_selection_px")]
+    pub selection_px: f32,
     /// Recently opened paths, newest first.
     #[serde(default)]
     pub recent: Vec<String>,
@@ -235,6 +238,7 @@ impl Default for Layout {
             zoom_anchor: ZoomAnchor::Cursor,
             show_hud: true,
             vsync: true,
+            selection_px: default_selection_px(),
             recent: Vec::new(),
         }
     }
@@ -334,6 +338,10 @@ pub(crate) fn config_path() -> Option<PathBuf> {
 }
 
 /// Serde default for a switch that is on for a fresh and an old layout.
+fn default_selection_px() -> f32 {
+    1.5
+}
+
 fn yes() -> bool {
     true
 }
@@ -372,6 +380,15 @@ mod tests {
         json.as_object_mut().unwrap().remove("input");
         let back: Layout = serde_json::from_value(json).unwrap();
         assert_eq!(back.input, InputProfile::Mouse);
+    }
+
+    #[test]
+    fn a_layout_without_a_selection_width_uses_one_and_a_half_pixels() {
+        let layout = Layout::default();
+        let mut json = serde_json::to_value(&layout).unwrap();
+        json.as_object_mut().unwrap().remove("selection_px");
+        let back: Layout = serde_json::from_value(json).unwrap();
+        assert!((back.selection_px - 1.5).abs() < f32::EPSILON);
     }
 
     #[test]

@@ -98,6 +98,15 @@ impl Shell {
         }
     }
 
+    /// Edit-menu entry for the Preferences window.
+    fn preferences_item(&mut self, ui: &mut egui::Ui) {
+        ui.separator();
+        let label = format!("{}    Ctrl+,", self.localizer.tr("menu-preferences"));
+        if ui.button(label).clicked() {
+            self.show_preferences = true;
+        }
+    }
+
     /// The Origins menu: arm one origin, or open the datum dialog.
     fn origins_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(self.localizer.tr("menu-origins"), |ui| {
@@ -146,6 +155,7 @@ impl Shell {
                     }
                     ui.separator();
                     self.origins_menu(ui);
+                    self.preferences_item(ui);
                 });
                 ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
                     if ui.button(self.localizer.tr("action-dfm")).clicked() {

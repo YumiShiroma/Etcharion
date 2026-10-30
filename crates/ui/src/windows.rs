@@ -117,6 +117,27 @@ impl Shell {
         }
     }
 
+    /// The About window: version, adapter and the blank-frame check.
+    pub(crate) fn about_window(&mut self, ctx: &egui::Context) {
+        if !self.show_about {
+            return;
+        }
+        let mut open = true;
+        egui::Window::new(self.localizer.tr("about-title"))
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.label(format!("Etcharion {}", env!("CARGO_PKG_VERSION")));
+                ui.label(&self.adapter);
+                ui.label(format!(
+                    "{} {}x{}",
+                    self.localizer.tr("about-verify"),
+                    self.lit_pixels.0,
+                    self.lit_pixels.1
+                ));
+            });
+        self.show_about = open;
+    }
+
     /// The help window: shortcuts and what each mode is for.
     pub(crate) fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_help;
@@ -140,6 +161,7 @@ impl Shell {
                             ("Ctrl+O", "help-open"),
                             ("Ctrl+S", "help-save"),
                             ("F1", "help-help"),
+                            ("Ctrl+,", "help-preferences"),
                             ("Ctrl+Z", "help-undo"),
                             ("Ctrl+Shift+Z", "help-redo"),
                             ("Tab / Shift+Tab", "help-cycle"),
