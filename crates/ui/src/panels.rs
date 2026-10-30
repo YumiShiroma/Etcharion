@@ -1098,7 +1098,6 @@ impl Shell {
     /// Bottom-left: pointer, DFM state, zoom and engine figures.
     pub(crate) fn status_panel(&mut self, ui: &mut egui::Ui) {
         self.cursor_status(ui);
-
         ui.separator();
 
         match &self.dfm {
@@ -1163,8 +1162,9 @@ impl Shell {
             }
             ui.add(
                 egui::DragValue::new(&mut self.snap_step_mm)
-                    .speed(0.01)
-                    .range(0.01..=10.0)
+                    .speed(0.001)
+                    .range(0.000_1..=99_999.999_9)
+                    .max_decimals(4)
                     .suffix(" mm"),
             );
         });
@@ -1218,7 +1218,7 @@ impl Shell {
             );
             ui.label(
                 egui::RichText::new(format!(
-                    "{:.3}, {:.3}",
+                    "{:.4}, {:.4}",
                     space.x.get() as f32 / 1e6,
                     space.y.get() as f32 / 1e6
                 ))

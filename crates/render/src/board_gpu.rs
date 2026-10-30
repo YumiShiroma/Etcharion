@@ -8,6 +8,9 @@
 use etcharion_model::{LayerKind, LayerSide};
 use wgpu::RenderPipeline;
 
+use crate::grid::{
+    CursorMark, GridSpec, cursor_instances, push_grid, push_origin, upload_segments,
+};
 use crate::scene::{LayerRange, RegionVertex, Scene, SegmentInstance, ShapeInstance};
 
 const SEGMENT_SHADER: &str = include_str!("../shaders/segment.wgsl");
@@ -86,6 +89,8 @@ pub struct BoardGpu {
     overlay_count: u32,
     grid_buffer: Option<wgpu::Buffer>,
     grid_count: u32,
+    cursor_buffer: Option<wgpu::Buffer>,
+    cursor_count: u32,
     layers: Vec<LayerRange>,
     format: wgpu::TextureFormat,
     bounds: [f32; 4],
@@ -137,9 +142,7 @@ impl BoardGpu {
             bind_group_layouts: &[Some(&bind_group_layout)],
             immediate_size: 0,
         });
-
         let blend = Some(wgpu::BlendState::ALPHA_BLENDING);
-
         let segments = build_pipeline(
             device,
             &layout,
@@ -267,6 +270,8 @@ impl BoardGpu {
             overlay_count: 0,
             grid_buffer: None,
             grid_count: 0,
+            cursor_buffer: None,
+            cursor_count: 0,
             layers: scene.layers.clone(),
             format,
             bounds: scene.bounds,
@@ -381,85 +386,48 @@ impl BoardGpu {
         queue: &wgpu::Queue,
         camera: Camera,
         viewport: [f32; 2],
-        spec: [f32; 4],
+        spec: GridSpec,
     ) {
-        let grid_origin = [spec[0], spec[1]];
-        let space = [spec[2], spec[3]];
         let mut instances = Vec::new();
-        let scale = camera.scale.max(0.000_1);
-        {
-            let step = grid_step(scale);
-            let half_w = viewport[0] * 0.5 / scale;
-            let half_h = viewport[1] * 0.5 / scale;
-            let [cx, cy] = camera.centre;
-            let first_x = ((cx - half_w - grid_origin[0]) / step).floor() as i64;
-            let last_x = ((cx + half_w - grid_origin[0]) / step).ceil() as i64;
-            let first_y = ((cy - half_h - grid_origin[1]) / step).floor() as i64;
-            let last_y = ((cy + half_h - grid_origin[1]) / step).ceil() as i64;
-            let half = 0.5 / scale;
-            for index in first_x..=last_x {
-                let x = grid_origin[0] + index as f32 * step;
-                let alpha = if index % 5 == 0 { 0.28 } else { 0.12 };
-                instances.push(SegmentInstance {
-                    a: [x, cy - half_h],
-                    b: [x, cy + half_h],
-                    half_width: half,
-                    _pad: 0.0,
-                    colour: [0.49, 0.73, 0.74, alpha],
-                });
+        if spec.show {
+            push_grid(&mut instances, camera, viewport, spec);
+        }
+        push_origin(&mut instances, camera, spec);
+        match upload_segments(device, queue, "grid", &instances) {
+            Some((buffer, count)) => {
+                self.grid_buffer = Some(buffer);
+                self.grid_count = count;
             }
-            for index in first_y..=last_y {
-                let y = grid_origin[1] + index as f32 * step;
-                let alpha = if index % 5 == 0 { 0.28 } else { 0.12 };
-                instances.push(SegmentInstance {
-                    a: [cx - half_w, y],
-                    b: [cx + half_w, y],
-                    half_width: half,
-                    _pad: 0.0,
-                    colour: [0.49, 0.73, 0.74, alpha],
-                });
+            None => {
+                self.grid_buffer = None;
+                self.grid_count = 0;
             }
         }
+    }
 
-        let arm = 10.0 / scale;
-        let width = 0.6 / scale;
-        let colour = [0.98, 0.75, 0.14, 1.0];
-        for (ax, bx, ay, by) in [
-            (space[0] - arm, space[0] + arm, space[1], space[1]),
-            (space[0], space[0], space[1] - arm, space[1] + arm),
-        ] {
-            instances.push(SegmentInstance {
-                a: [ax, ay],
-                b: [bx, by],
-                half_width: width,
-                _pad: 0.0,
-                colour,
-            });
+    /// Rebuilds the crosshair and the snap glyph.
+    ///
+    /// It shares the camera and the pass with the board, so the marker cannot
+    /// be a frame behind the copper under the pointer.
+    pub fn set_cursor(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        camera: Camera,
+        viewport: [f32; 2],
+        mark: Option<CursorMark>,
+    ) {
+        let instances = mark.map_or_else(Vec::new, |mark| cursor_instances(camera, viewport, mark));
+        match upload_segments(device, queue, "cursor", &instances) {
+            Some((buffer, count)) => {
+                self.cursor_buffer = Some(buffer);
+                self.cursor_count = count;
+            }
+            None => {
+                self.cursor_buffer = None;
+                self.cursor_count = 0;
+            }
         }
-        let radius = 7.0 / scale;
-        let rings = 40;
-        for index in 0..rings {
-            let a = std::f32::consts::TAU * index as f32 / rings as f32;
-            let b = std::f32::consts::TAU * (index + 1) as f32 / rings as f32;
-            instances.push(SegmentInstance {
-                a: [space[0] + radius * a.cos(), space[1] + radius * a.sin()],
-                b: [space[0] + radius * b.cos(), space[1] + radius * b.sin()],
-                half_width: width,
-                _pad: 0.0,
-                colour,
-            });
-        }
-
-        let bytes = bytemuck::cast_slice(&instances);
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("grid"),
-            size: bytes.len() as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        queue.write_buffer(&buffer, 0, bytes);
-        self.grid_buffer = Some(buffer);
-        self.grid_count = instances.len() as u32;
     }
 
     /// Records the board draw calls.
@@ -520,6 +488,14 @@ impl BoardGpu {
             pass.set_pipeline(&self.segments);
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..6, 0..self.overlay_count);
+        }
+
+        if let Some(buffer) = self.cursor_buffer.as_ref()
+            && self.cursor_count > 0
+        {
+            pass.set_pipeline(&self.segments);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..6, 0..self.cursor_count);
         }
     }
 
@@ -662,17 +638,6 @@ pub const CLEAR: wgpu::Color = wgpu::Color {
 #[must_use]
 pub fn default_visibility(layers: &[LayerRange]) -> Vec<bool> {
     vec![true; layers.len()]
-}
-
-/// Grid step in millimetres: the smallest 1-2-5 value at least 24 px wide.
-fn grid_step(scale: f32) -> f32 {
-    let raw = 24.0 / scale.max(0.000_1);
-    let base = 10f32.powf(raw.log10().floor());
-    [1.0, 2.0, 5.0]
-        .into_iter()
-        .map(|multiple| base * multiple)
-        .find(|step| step * scale >= 24.0)
-        .unwrap_or(base * 10.0)
 }
 
 /// Back-to-front order for a mixed Gerber set.

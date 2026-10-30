@@ -275,7 +275,7 @@ panel-pins = Pins
 panel-empty-component = Pick a placed component or a library item
 
 panel-snap = Snap
-panel-snap-grid = Snap to the grid step
+panel-snap-grid = Snap and draw the grid at this step
 panel-snap-object = Snap to object vertices and edges
 
 panel-grid = Grid

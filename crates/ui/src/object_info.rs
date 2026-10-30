@@ -105,7 +105,7 @@ impl Shell {
             rows.push((
                 self.localizer.tr("panel-position"),
                 format!(
-                    "{:.3} · {:.3} mm",
+                    "{:.4} · {:.4} mm",
                     centre.x.get() as f64 / 1e6,
                     centre.y.get() as f64 / 1e6
                 ),

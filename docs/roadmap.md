@@ -100,6 +100,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.87 | **done** — one `View` transform for grid, markers, picking and the wgpu board; fit no longer shifts the camera |
 | 0.0.88 | **done** — grid and origin markers drawn in the board's wgpu pass |
 | 0.0.89 | **done** — object snapping to vertices and edges, Tab cycling, multi-selection summary and the full object inspector |
+| 0.0.90 | **done** — crosshair in the board pass, exact flash boxes, polygon hit fix, grid follows any step |
 
 ## Stages
 
@@ -131,7 +132,7 @@ When the command comes, the version and the annotated tag change together.
 
 ## Open work
 
-The consolidated list is [backlog.md](backlog.md). What remains after 0.0.89:
+The consolidated list is [backlog.md](backlog.md). What remains after 0.0.90:
 #12 (stencil and symbol dialogs, a part editor), the parked items in #18, and the
 deferred iced migration in #22 (ADR 0009) — resume it when the interface work
 here is done.

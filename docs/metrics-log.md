@@ -1564,6 +1564,33 @@ region point and hole counts, the X2 `.N` net and the object index. A rubber-ban
 selection adds a header with the count, a list that promotes one hit and a clear
 button.
 
+## 0.0.90 — Cursor in the board pass, exact flash boxes, any grid step
+
+The crosshair and its snap glyph were egui shapes painted over the wgpu callback.
+They are `BoardGpu::set_cursor` segments now, drawn after the layers and the
+selection overlay in the same render pass, so the marker cannot lag the copper
+under it. A vertex shows a square, an edge a diamond, a grid snap a small cross.
+
+`point_in_polygon` clamped a negative edge slope to `f64::MIN_POSITIVE`, so every
+ring lost hits along the half where edges descend: a click near the upper edge of
+a pad or a pour could miss it. The ray cast divides by the real slope now; region
+picking uses the same fix.
+
+Flash bounds were built from a half extent, which assumes the aperture is centred
+on the flash origin. An outline or a macro is placed where its points are, so the
+selection frame — and the pick index envelope — could sit half a pad away.
+`Layer::flash_bounds` returns the real, possibly asymmetric box; rectangles and
+circles keep the fast symmetric path.
+
+The grid uses the snap step instead of a fixed 1–2–5 ladder. A step too dense to
+draw skips lines in 1–2–5–10–… multiples, so the drawn lines stay on the
+requested lattice; the input accepts 0.0001 to 99999.9999 mm. The step and the
+coordinates are shown with four decimals.
+
+`model/board.rs` reached the file limit, so the aperture outline and bounds
+arithmetic moved to `model/aperture.rs`; grid and cursor geometry moved to
+`render/grid.rs`, and the pick tests to `render/pick/tests.rs`.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1653,6 +1680,7 @@ button.
 | 0.0.87 | 318 | 16 | 39 | 538 |
 | 0.0.88 | 318 | 16 | 39 | 538 |
 | 0.0.89 | 323 | 16 | 39 | 586 |
+| 0.0.90 | 331 | 16 | 39 | 586 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

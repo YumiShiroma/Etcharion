@@ -23,7 +23,7 @@ impl Shell {
                             .color(self.theme.text_tertiary()),
                     );
                     ui.label(
-                        egui::RichText::new(format!("{:.3}", x * scale))
+                        egui::RichText::new(format!("{:.4}", x * scale))
                             .size(13.0)
                             .monospace()
                             .color(self.theme.text()),
@@ -35,7 +35,7 @@ impl Shell {
                             .color(self.theme.text_tertiary()),
                     );
                     ui.label(
-                        egui::RichText::new(format!("{:.3}", y * scale))
+                        egui::RichText::new(format!("{:.4}", y * scale))
                             .size(13.0)
                             .monospace()
                             .color(self.theme.text()),

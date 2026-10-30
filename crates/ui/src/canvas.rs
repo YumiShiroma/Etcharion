@@ -5,7 +5,7 @@ use crate::camera::snap_to_grid;
 use crate::paint::BoardPaint;
 use crate::view::View;
 use eframe::egui_wgpu;
-use etcharion_render::{Snap, SnapKind};
+use etcharion_render::{CursorKind, CursorMark, GridSpec, Snap, SnapKind};
 
 /// Pointer state: where it points and what it is attached to.
 #[derive(Clone, Copy, Debug, Default)]
@@ -19,93 +19,6 @@ pub(crate) struct Cursor {
 }
 
 impl Shell {
-    /// Draws a small cross where the snapped cursor will land.
-    pub(crate) fn paint_snap_marker(&self, painter: &egui::Painter, rect: egui::Rect) {
-        let Some(world) = self.cursor.world else {
-            return;
-        };
-        let view = View::new(*self.camera, rect, self.ppp);
-        if view.points_per_mm() <= 0.0 {
-            return;
-        }
-        let position = view.screen(world);
-        if !rect.contains(position) {
-            return;
-        }
-        let stroke = egui::Stroke::new(1.0, self.theme.accent_line());
-        let guide = egui::Stroke::new(0.5, self.theme.accent_line().gamma_multiply(0.45));
-        painter.line_segment(
-            [
-                egui::pos2(rect.left(), position.y),
-                egui::pos2(rect.right(), position.y),
-            ],
-            guide,
-        );
-        painter.line_segment(
-            [
-                egui::pos2(position.x, rect.top()),
-                egui::pos2(position.x, rect.bottom()),
-            ],
-            guide,
-        );
-        painter.circle_stroke(position, 7.0, stroke);
-        painter.circle_filled(position, 1.5, stroke.color);
-        painter.line_segment(
-            [
-                position + egui::vec2(-14.0, 0.0),
-                position + egui::vec2(-8.0, 0.0),
-            ],
-            stroke,
-        );
-        painter.line_segment(
-            [
-                position + egui::vec2(8.0, 0.0),
-                position + egui::vec2(14.0, 0.0),
-            ],
-            stroke,
-        );
-        painter.line_segment(
-            [
-                position + egui::vec2(0.0, -14.0),
-                position + egui::vec2(0.0, -8.0),
-            ],
-            stroke,
-        );
-        painter.line_segment(
-            [
-                position + egui::vec2(0.0, 8.0),
-                position + egui::vec2(0.0, 14.0),
-            ],
-            stroke,
-        );
-        // The glyph says what the cursor is attached to: a square for a vertex,
-        // a diamond for an edge. Grid snapping keeps the plain crosshair.
-        if let Some(snap) = self.cursor.snap {
-            let marker = egui::Stroke::new(1.4, self.theme.accent());
-            match snap.kind {
-                SnapKind::Vertex => {
-                    painter.rect_stroke(
-                        egui::Rect::from_center_size(position, egui::vec2(9.0, 9.0)),
-                        egui::CornerRadius::same(1),
-                        marker,
-                        egui::StrokeKind::Outside,
-                    );
-                }
-                SnapKind::Edge => {
-                    painter.add(egui::Shape::closed_line(
-                        vec![
-                            position + egui::vec2(0.0, -9.0),
-                            position + egui::vec2(9.0, 0.0),
-                            position + egui::vec2(0.0, 9.0),
-                            position + egui::vec2(-9.0, 0.0),
-                        ],
-                        marker,
-                    ));
-                }
-            }
-        }
-    }
-
     /// Applies object and grid snapping to a world position.
     ///
     /// Object snapping wins: a vertex or an edge within ten points is a stronger
@@ -544,18 +457,36 @@ viewport {:.0} x {:.0}",
     fn paint_board(&self, ui: &mut egui::Ui, rect: egui::Rect) {
         let grid = self.board.origins.grid();
         let space = self.board.origins.space();
+        let [r, g, b, a] = self.theme.accent_line().to_array();
+        let cursor = self.cursor.world.map(|point| CursorMark {
+            point,
+            kind: match self.cursor.snap.map(|snap| snap.kind) {
+                Some(SnapKind::Vertex) => CursorKind::Vertex,
+                Some(SnapKind::Edge) => CursorKind::Edge,
+                None if self.snap_grid && self.snap_step_mm > 0.0 => CursorKind::Grid,
+                None => CursorKind::Free,
+            },
+            colour: [
+                f32::from(r) / 255.0,
+                f32::from(g) / 255.0,
+                f32::from(b) / 255.0,
+                f32::from(a) / 255.0,
+            ],
+            pixels_per_point: self.ppp,
+        });
         ui.painter().add(egui_wgpu::Callback::new_paint_callback(
             rect,
             BoardPaint {
                 camera: *self.camera,
                 size_points: [rect.width(), rect.height()],
                 visible: self.visible_flags(),
-                grid: [
-                    grid.x.get() as f32 / 1e6,
-                    grid.y.get() as f32 / 1e6,
-                    space.x.get() as f32 / 1e6,
-                    space.y.get() as f32 / 1e6,
-                ],
+                grid: GridSpec {
+                    origin: [grid.x.get() as f32 / 1e6, grid.y.get() as f32 / 1e6],
+                    space: [space.x.get() as f32 / 1e6, space.y.get() as f32 / 1e6],
+                    step: self.snap_step_mm,
+                    show: true,
+                },
+                cursor,
             },
         ));
     }
@@ -622,8 +553,6 @@ viewport {:.0} x {:.0}",
                 }
 
                 self.paint_board(ui, rect);
-
-                self.paint_snap_marker(&ui.painter_at(rect), rect);
 
                 self.select_drag(ui, &response, rect, pixels_per_point);
 
