@@ -65,6 +65,22 @@ impl Camera {
     }
 }
 
+/// Everything the grid geometry depends on; unchanged means no upload.
+#[derive(Clone, Copy, PartialEq)]
+struct GridKey {
+    camera: Camera,
+    viewport: [f32; 2],
+    spec: GridSpec,
+}
+
+/// Everything the cursor geometry depends on.
+#[derive(Clone, Copy, PartialEq)]
+struct CursorKey {
+    camera: Camera,
+    viewport: [f32; 2],
+    mark: Option<CursorMark>,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct CameraUniform {
@@ -92,6 +108,8 @@ pub struct BoardGpu {
     grid_count: u32,
     cursor_buffer: Option<wgpu::Buffer>,
     cursor_count: u32,
+    grid_key: Option<GridKey>,
+    cursor_key: Option<CursorKey>,
     layers: Vec<LayerRange>,
     format: wgpu::TextureFormat,
     bounds: [f32; 4],
@@ -217,7 +235,6 @@ impl BoardGpu {
             blend,
             format,
         );
-
         let regions = build_pipeline(
             device,
             &layout,
@@ -242,7 +259,6 @@ impl BoardGpu {
             blend,
             format,
         );
-
         let segment_buffer = upload(
             device,
             queue,
@@ -273,6 +289,8 @@ impl BoardGpu {
             grid_count: 0,
             cursor_buffer: None,
             cursor_count: 0,
+            grid_key: None,
+            cursor_key: None,
             layers: scene.layers.clone(),
             format,
             bounds: scene.bounds,
@@ -394,6 +412,15 @@ impl BoardGpu {
         viewport: [f32; 2],
         spec: GridSpec,
     ) {
+        let key = GridKey {
+            camera,
+            viewport,
+            spec,
+        };
+        if self.grid_key == Some(key) {
+            return;
+        }
+        self.grid_key = Some(key);
         let mut instances = Vec::new();
         if spec.show {
             push_grid(&mut instances, camera, viewport, spec);
@@ -423,6 +450,15 @@ impl BoardGpu {
         viewport: [f32; 2],
         mark: Option<CursorMark>,
     ) {
+        let key = CursorKey {
+            camera,
+            viewport,
+            mark,
+        };
+        if self.cursor_key == Some(key) {
+            return;
+        }
+        self.cursor_key = Some(key);
         let instances = mark.map_or_else(Vec::new, |mark| cursor_instances(camera, viewport, mark));
         match upload_segments(device, queue, "cursor", &instances) {
             Some((buffer, count)) => {

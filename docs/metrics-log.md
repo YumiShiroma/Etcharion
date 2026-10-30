@@ -1640,6 +1640,23 @@ start; the menu tooltip says so.
 Tests: a layout written before the key existed still loads with vsync on.
 Default tests 333; locale keys 590.
 
+## 0.0.94 — The grid and cursor buffers are cached
+
+`set_grid` and `set_cursor` rebuilt and uploaded their buffers on every frame,
+even when neither the camera nor the pointer had moved. On the 21-layer `video`
+sample that held the window at 38 FPS with V-Sync on and 26 with it off; the
+difference looked like a present-mode problem, but both runs were paying the
+same per-frame churn.
+
+Both calls now keep a key: camera, viewport and grid spec for the grid, camera,
+viewport and cursor mark for the pointer. An unchanged key skips the upload; a
+pan, zoom, resize, origin or step change rebuilds the grid, and the cursor
+rebuilds when it moves or changes snap kind. The sample holds 60 FPS with V-Sync
+on and off.
+
+`AutoNoVsync` still selects `Immediate`, but the Wayland compositor paces
+presentation at the monitor rate, so disabling V-Sync adds no frames here.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1733,6 +1750,7 @@ Default tests 333; locale keys 590.
 | 0.0.91 | 332 | 16 | 39 | 586 |
 | 0.0.92 | 332 | 16 | 39 | 586 |
 | 0.0.93 | 333 | 16 | 39 | 590 |
+| 0.0.94 | 333 | 16 | 39 | 590 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

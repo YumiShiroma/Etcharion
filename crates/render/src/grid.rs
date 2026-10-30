@@ -8,7 +8,7 @@ use crate::board_gpu::Camera;
 use crate::scene::SegmentInstance;
 
 /// What the grid and the origin markers show for one frame.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GridSpec {
     /// Grid origin, in millimetres.
     pub origin: [f32; 2],
@@ -34,7 +34,7 @@ pub enum CursorKind {
 }
 
 /// The crosshair and its snap glyph, drawn in the board pass.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CursorMark {
     /// Snapped world point, in millimetres.
     pub point: [f32; 2],
