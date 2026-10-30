@@ -1606,6 +1606,25 @@ same mapping as `Camera::screen_to_world` and `View`. A test walks a world point
 through the shader formula and back through `screen_to_world`, and checks that a
 point above the camera centre lands above the screen centre.
 
+## 0.0.92 — Overlay without the UI lock, bounded selections
+
+A rubber band over the 21-layer sample selected all 44 028 objects. The
+inspector then laid out 44 028 rows in a scroll area and the overlay uploaded
+176 112 segments, which dropped the window to 4 FPS; the crash report was a
+debug-build `RwLock` timeout on the renderer, taken from the UI thread.
+
+The overlay no longer touches the renderer from the UI thread at all: `Shell`
+keeps the line list and a generation, the callback carries both, and `prepare`
+uploads the list when the generation changes. The only remaining renderer lock
+in the shell is the one that swaps `BoardGpu` after an edit.
+
+Selections above 2 000 objects draw one frame around the whole set instead of
+2 000 separate frames. The inspector list is capped at 500 rows, virtualised,
+and reports the remainder as `+N`. A full-board selection now runs at 37 FPS
+instead of 4 and survives the frame without a lock timeout.
+
+Default tests 332.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1697,6 +1716,7 @@ point above the camera centre lands above the screen centre.
 | 0.0.89 | 323 | 16 | 39 | 586 |
 | 0.0.90 | 331 | 16 | 39 | 586 |
 | 0.0.91 | 332 | 16 | 39 | 586 |
+| 0.0.92 | 332 | 16 | 39 | 586 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

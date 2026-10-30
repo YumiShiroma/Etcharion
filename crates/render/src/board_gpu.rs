@@ -87,6 +87,7 @@ pub struct BoardGpu {
     triangle_buffer: Option<wgpu::Buffer>,
     overlay_buffer: Option<wgpu::Buffer>,
     overlay_count: u32,
+    overlay_generation: u64,
     grid_buffer: Option<wgpu::Buffer>,
     grid_count: u32,
     cursor_buffer: Option<wgpu::Buffer>,
@@ -177,7 +178,6 @@ impl BoardGpu {
             blend,
             format,
         );
-
         let shapes = build_pipeline(
             device,
             &layout,
@@ -268,6 +268,7 @@ impl BoardGpu {
             triangle_buffer,
             overlay_buffer: None,
             overlay_count: 0,
+            overlay_generation: 0,
             grid_buffer: None,
             grid_count: 0,
             cursor_buffer: None,
@@ -343,8 +344,13 @@ impl BoardGpu {
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
+        generation: u64,
         lines: &[([f32; 2], [f32; 2])],
     ) {
+        if generation == self.overlay_generation {
+            return;
+        }
+        self.overlay_generation = generation;
         if lines.is_empty() {
             self.overlay_buffer = None;
             self.overlay_count = 0;

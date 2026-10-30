@@ -203,38 +203,73 @@ impl Shell {
         {
             hits.push(hit);
         }
-        for hit in hits {
-            let Some(layer) = self.board.layers.get(hit.layer) else {
-                continue;
-            };
-            let Some(object) = layer.objects.get(hit.object) else {
-                continue;
-            };
-            let Some(bounds) = layer.object_bounds_geometry(object) else {
-                continue;
-            };
-            let min = [
-                bounds.min().x.get() as f32 / 1_000_000.0,
-                bounds.min().y.get() as f32 / 1_000_000.0,
-            ];
-            let max = [
-                bounds.max().x.get() as f32 / 1_000_000.0,
-                bounds.max().y.get() as f32 / 1_000_000.0,
-            ];
-            lines.push(([min[0], min[1]], [max[0], min[1]]));
-            lines.push(([max[0], min[1]], [max[0], max[1]]));
-            lines.push(([max[0], max[1]], [min[0], max[1]]));
-            lines.push(([min[0], max[1]], [min[0], min[1]]));
+        // Thousands of individual frames are noise and a large upload; past a
+        // limit one frame around the whole set tells the same story for less.
+        const MAX_OUTLINES: usize = 2_000;
+        if hits.len() > MAX_OUTLINES {
+            let mut min = [f32::MAX; 2];
+            let mut max = [f32::MIN; 2];
+            for hit in &hits {
+                let Some(layer) = self.board.layers.get(hit.layer) else {
+                    continue;
+                };
+                let Some(object) = layer.objects.get(hit.object) else {
+                    continue;
+                };
+                let Some(bounds) = layer.object_bounds_geometry(object) else {
+                    continue;
+                };
+                let low = [
+                    bounds.min().x.get() as f32 / 1_000_000.0,
+                    bounds.min().y.get() as f32 / 1_000_000.0,
+                ];
+                let high = [
+                    bounds.max().x.get() as f32 / 1_000_000.0,
+                    bounds.max().y.get() as f32 / 1_000_000.0,
+                ];
+                min[0] = min[0].min(low[0]);
+                min[1] = min[1].min(low[1]);
+                max[0] = max[0].max(high[0]);
+                max[1] = max[1].max(high[1]);
+            }
+            if min[0] <= max[0] {
+                lines.push(([min[0], min[1]], [max[0], min[1]]));
+                lines.push(([max[0], min[1]], [max[0], max[1]]));
+                lines.push(([max[0], max[1]], [min[0], max[1]]));
+                lines.push(([min[0], max[1]], [min[0], min[1]]));
+            }
+        } else {
+            for hit in hits {
+                let Some(layer) = self.board.layers.get(hit.layer) else {
+                    continue;
+                };
+                let Some(object) = layer.objects.get(hit.object) else {
+                    continue;
+                };
+                let Some(bounds) = layer.object_bounds_geometry(object) else {
+                    continue;
+                };
+                let min = [
+                    bounds.min().x.get() as f32 / 1_000_000.0,
+                    bounds.min().y.get() as f32 / 1_000_000.0,
+                ];
+                let max = [
+                    bounds.max().x.get() as f32 / 1_000_000.0,
+                    bounds.max().y.get() as f32 / 1_000_000.0,
+                ];
+                lines.push(([min[0], min[1]], [max[0], min[1]]));
+                lines.push(([max[0], min[1]], [max[0], max[1]]));
+                lines.push(([max[0], max[1]], [min[0], max[1]]));
+                lines.push(([min[0], max[1]], [min[0], min[1]]));
+            }
         }
 
         if self.measure.len() == 2 {
             lines.push((self.measure[0], self.measure[1]));
         }
 
-        let mut renderer = self.render_state.renderer.write();
-        if let Some(gpu) = renderer.callback_resources.get_mut::<BoardGpu>() {
-            gpu.set_overlay(&self.render_state.device, &self.render_state.queue, &lines);
-        }
+        self.overlay.lines = std::sync::Arc::new(lines);
+        self.overlay.generation = self.overlay.generation.wrapping_add(1);
     }
 
     /// Selects the object under a snapped world point and drops a rubber-band
@@ -487,6 +522,7 @@ viewport {:.0} x {:.0}",
                     show: true,
                 },
                 cursor,
+                overlay: self.overlay.clone(),
             },
         ));
     }

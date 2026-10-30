@@ -2,7 +2,18 @@
 
 use eframe::egui;
 use eframe::egui_wgpu::{CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
+use std::sync::Arc;
+
 use etcharion_render::{BoardGpu, Camera, CursorMark, GridSpec};
+
+/// Selection and measurement lines, shared with the paint callback.
+#[derive(Clone, Default)]
+pub(crate) struct Overlay {
+    /// World-space line segments.
+    pub(crate) lines: Arc<Vec<([f32; 2], [f32; 2])>>,
+    /// Bumped whenever `lines` changes.
+    pub(crate) generation: u64,
+}
 
 /// One board callback, recorded into the egui paint list.
 pub(crate) struct BoardPaint {
@@ -13,6 +24,8 @@ pub(crate) struct BoardPaint {
     pub(crate) grid: GridSpec,
     /// Crosshair and snap glyph, in the same pass as the board.
     pub(crate) cursor: Option<CursorMark>,
+    /// Selection and measurement lines, in world millimetres.
+    pub(crate) overlay: Overlay,
 }
 
 impl CallbackTrait for BoardPaint {
@@ -30,6 +43,12 @@ impl CallbackTrait for BoardPaint {
             gpu.write_camera(queue, self.camera, viewport);
             gpu.set_grid(_device, queue, self.camera, viewport, self.grid);
             gpu.set_cursor(_device, queue, self.camera, viewport, self.cursor);
+            gpu.set_overlay(
+                _device,
+                queue,
+                self.overlay.generation,
+                self.overlay.lines.as_slice(),
+            );
         }
         Vec::new()
     }

@@ -133,8 +133,14 @@ impl Shell {
     /// The primary object still owns the editor below; this block only reports
     /// what else is selected and lets the user promote one of them.
     fn selection_summary(&mut self, ui: &mut egui::Ui) {
-        let mut entries = Vec::with_capacity(self.multi_selection.len());
-        for hit in &self.multi_selection {
+        // A rubber band over a dense board can hold tens of thousands of hits.
+        // The list is virtualised and capped: laying out every row froze the
+        // frame for seconds, which is what a debug-build lock timeout reports as
+        // a deadlock.
+        const MAX_ROWS: usize = 500;
+        let total = self.multi_selection.len();
+        let mut entries = Vec::with_capacity(total.min(MAX_ROWS));
+        for hit in self.multi_selection.iter().take(MAX_ROWS) {
             let Some(layer) = self.board.layers.get(hit.layer) else {
                 continue;
             };
@@ -162,7 +168,7 @@ impl Shell {
                         egui::RichText::new(format!(
                             "{}: {}",
                             self.localizer.tr("panel-selected"),
-                            entries.len()
+                            total
                         ))
                         .size(11.0)
                         .strong()
@@ -180,16 +186,27 @@ impl Shell {
                 egui::CollapsingHeader::new(self.localizer.tr("panel-selected-list"))
                     .id_salt("selection-list")
                     .show(ui, |ui| {
-                        egui::ScrollArea::vertical()
-                            .max_height(120.0)
-                            .show(ui, |ui| {
-                                for (hit, label) in &entries {
+                        let row = ui.text_style_height(&egui::TextStyle::Body).max(18.0);
+                        egui::ScrollArea::vertical().max_height(120.0).show_rows(
+                            ui,
+                            row,
+                            entries.len(),
+                            |ui, range| {
+                                for (hit, label) in &entries[range] {
                                     let selected = self.selection == Some(*hit);
                                     if ui.selectable_label(selected, label).clicked() && !selected {
                                         promote = Some(*hit);
                                     }
                                 }
-                            });
+                            },
+                        );
+                        if total > entries.len() {
+                            ui.label(
+                                egui::RichText::new(format!("+{}", total - entries.len()))
+                                    .size(9.0)
+                                    .color(self.theme.text_tertiary()),
+                            );
+                        }
                     });
             });
         if clear {

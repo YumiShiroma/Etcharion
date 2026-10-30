@@ -394,6 +394,7 @@ struct Shell {
     show_workspaces: bool,
     cam_stage: usize,
     cursor: canvas::Cursor,
+    overlay: paint::Overlay,
     fit_scale: f32,
     units_mil: bool,
     snap_grid: bool,
@@ -478,14 +479,12 @@ impl Shell {
         println!("pick index: {} objects in {index_ms:.0} ms", index.len());
 
         let layers = widgets::layer_rows(&board, &visible);
-
         let objects = board.object_count();
         let layout = Layout::load_for(options.path.as_deref());
         origins_ui::OriginsUi::adopt_layout(&mut board, &layout);
 
         render_state.renderer.write().callback_resources.insert(gpu);
         let render_state: egui_wgpu::RenderState = (*render_state).clone();
-
         Ok(Self {
             localizer,
             open,
@@ -551,6 +550,7 @@ impl Shell {
             show_workspaces: false,
             cam_stage: 0,
             cursor: canvas::Cursor::default(),
+            overlay: paint::Overlay::default(),
             fit_scale: camera.scale,
             units_mil: false,
             snap_grid: true,
