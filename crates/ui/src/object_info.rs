@@ -2,16 +2,19 @@
 //!
 //! Kept out of `panels.rs`: the panel already decides which of six modes to
 //! draw, and the field list for one object is a separate concern with its own
-//! rules (a region has no D-code).
+//! rules (a region has no D-code, a flash has no stroke width).
 
 use super::*;
 
 impl Shell {
-    /// Draws the hero and the field grid for the selected object.
+    /// Draws the multi-selection summary, the hero and the field grid.
     ///
     /// The caller has already checked that the hit resolves; this re-reads it
     /// because a `&mut self` method cannot hold a borrow of `self.board`.
     pub(crate) fn selected_object_panel(&mut self, ui: &mut egui::Ui) {
+        if self.multi_selection.len() > 1 {
+            self.selection_summary(ui);
+        }
         let Some(hit) = self.selection else {
             return;
         };
@@ -29,11 +32,10 @@ impl Shell {
         } else {
             format!("D{}", object.aperture)
         };
-        let hero = format!("{:?} · {dcode}", object.kind);
+        let kind = object_kind_name(&self.localizer, object.kind);
+        let hero = format!("{kind} · {dcode}");
         let layer_name = layer.name.clone();
-        let layer_kind = format!("{:?}", layer.kind);
-        let kind = format!("{:?}", object.kind);
-        let bounds = layer.object_bounds_geometry(object);
+        let layer_kind = layer_kind_name(&self.localizer, layer.kind);
         self.inspector_hero(
             ui,
             &layer_name,
@@ -43,10 +45,54 @@ impl Shell {
 
         let mut rows = vec![
             (self.localizer.tr("panel-layer"), layer_name),
-            (self.localizer.tr("panel-dcode"), dcode),
+            (
+                self.localizer.tr("panel-side"),
+                side_name(&self.localizer, layer.side),
+            ),
             (self.localizer.tr("panel-kind"), kind),
+            (self.localizer.tr("panel-dcode"), dcode),
         ];
-        if let Some(bounds) = bounds {
+        if let Some(aperture) = layer.apertures.get(&object.aperture) {
+            let label = if layer.kind == LayerKind::Drill {
+                self.localizer.tr("panel-tool")
+            } else {
+                self.localizer.tr("panel-aperture")
+            };
+            rows.push((label, aperture_name(&self.localizer, &aperture.shape)));
+        }
+        if matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
+            rows.push((
+                self.localizer.tr("panel-stroke"),
+                format!("{:.3} mm", mm(object.width)),
+            ));
+        }
+        let polarity = if object.clear {
+            "polarity-clear"
+        } else {
+            "polarity-dark"
+        };
+        rows.push((
+            self.localizer.tr("panel-polarity"),
+            self.localizer.tr(polarity),
+        ));
+        if object.kind == ObjectKind::Region {
+            rows.push((
+                self.localizer.tr("panel-points"),
+                format!("{}", layer.object_points(object).len()),
+            ));
+            if object.hole_count > 0 {
+                rows.push((
+                    self.localizer.tr("panel-holes"),
+                    format!("{}", object.hole_count),
+                ));
+            }
+        }
+        if let Some(attributes) = layer.object_attributes(object)
+            && let Some(net) = attributes.get(".N")
+        {
+            rows.push((self.localizer.tr("panel-net"), net.clone()));
+        }
+        if let Some(bounds) = layer.object_bounds_geometry(object) {
             rows.push((
                 self.localizer.tr("panel-size"),
                 format!(
@@ -65,6 +111,10 @@ impl Shell {
                 ),
             ));
         }
+        rows.push((
+            self.localizer.tr("panel-index"),
+            format!("#{} / {}", hit.object, layer.objects.len()),
+        ));
         egui::Grid::new("inspector-grid")
             .num_columns(2)
             .spacing([10.0, 3.0])
@@ -76,5 +126,173 @@ impl Shell {
                 }
             });
         self.object_properties(ui);
+    }
+
+    /// Count, a compact list and a clear button for a rubber-band selection.
+    ///
+    /// The primary object still owns the editor below; this block only reports
+    /// what else is selected and lets the user promote one of them.
+    fn selection_summary(&mut self, ui: &mut egui::Ui) {
+        let mut entries = Vec::with_capacity(self.multi_selection.len());
+        for hit in &self.multi_selection {
+            let Some(layer) = self.board.layers.get(hit.layer) else {
+                continue;
+            };
+            let Some(object) = layer.objects.get(hit.object) else {
+                continue;
+            };
+            let dcode = if object.aperture == 0 {
+                String::new()
+            } else {
+                format!(" · D{}", object.aperture)
+            };
+            entries.push((*hit, format!("{:?}{dcode} · {}", object.kind, layer.name)));
+        }
+
+        let mut promote = None;
+        let mut clear = false;
+        egui::Frame::NONE
+            .fill(self.theme.field())
+            .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+            .corner_radius(egui::CornerRadius::same(6))
+            .inner_margin(egui::Margin::same(8))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{}: {}",
+                            self.localizer.tr("panel-selected"),
+                            entries.len()
+                        ))
+                        .size(11.0)
+                        .strong()
+                        .color(self.theme.text()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .small_button(self.localizer.tr("action-clear-selection"))
+                            .clicked()
+                        {
+                            clear = true;
+                        }
+                    });
+                });
+                egui::CollapsingHeader::new(self.localizer.tr("panel-selected-list"))
+                    .id_salt("selection-list")
+                    .show(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .max_height(120.0)
+                            .show(ui, |ui| {
+                                for (hit, label) in &entries {
+                                    let selected = self.selection == Some(*hit);
+                                    if ui.selectable_label(selected, label).clicked() && !selected {
+                                        promote = Some(*hit);
+                                    }
+                                }
+                            });
+                    });
+            });
+        if clear {
+            self.selection = None;
+            self.multi_selection.clear();
+            self.refresh_overlay();
+        }
+        if let Some(hit) = promote {
+            self.selection = Some(hit);
+            self.refresh_overlay();
+        }
+        ui.add_space(6.0);
+    }
+}
+
+fn mm(value: Nm) -> f64 {
+    value.get() as f64 / 1e6
+}
+
+pub(crate) fn side_name(
+    localizer: &etcharion_i18n::Localizer,
+    side: etcharion_model::LayerSide,
+) -> String {
+    localizer.tr(match side {
+        etcharion_model::LayerSide::Top => "layer-side-top",
+        etcharion_model::LayerSide::Bottom => "layer-side-bottom",
+        etcharion_model::LayerSide::Inner => "layer-side-inner",
+        etcharion_model::LayerSide::None => "layer-side-none",
+    })
+}
+
+pub(crate) fn object_kind_name(localizer: &etcharion_i18n::Localizer, kind: ObjectKind) -> String {
+    localizer.tr(match kind {
+        ObjectKind::Flash => "object-flash",
+        ObjectKind::Trace => "object-trace",
+        ObjectKind::Region => "object-region",
+        ObjectKind::Arc => "object-arc",
+    })
+}
+
+pub(crate) fn layer_kind_name(
+    localizer: &etcharion_i18n::Localizer,
+    kind: etcharion_model::LayerKind,
+) -> String {
+    localizer.tr(match kind {
+        etcharion_model::LayerKind::Copper => "layer-kind-copper",
+        etcharion_model::LayerKind::SolderMask => "layer-kind-mask",
+        etcharion_model::LayerKind::Silkscreen => "layer-kind-silk",
+        etcharion_model::LayerKind::Paste => "layer-kind-paste",
+        etcharion_model::LayerKind::Drill => "layer-kind-drill",
+        etcharion_model::LayerKind::Outline => "layer-kind-outline",
+        etcharion_model::LayerKind::Mechanical => "layer-kind-mechanical",
+        etcharion_model::LayerKind::Other => "layer-kind-other",
+    })
+}
+
+/// One line that names an aperture shape and its dimensions.
+fn aperture_name(
+    localizer: &etcharion_i18n::Localizer,
+    shape: &etcharion_model::ApertureShape,
+) -> String {
+    use etcharion_model::ApertureShape;
+    match shape {
+        ApertureShape::Circle { diameter } => {
+            format!("{} Ø{:.3} mm", localizer.tr("shape-circle"), mm(*diameter))
+        }
+        ApertureShape::Rectangle { width, height } => format!(
+            "{} {:.3} × {:.3} mm",
+            localizer.tr("shape-rectangle"),
+            mm(*width),
+            mm(*height)
+        ),
+        ApertureShape::RoundedRectangle {
+            width,
+            height,
+            radius,
+            ..
+        } => format!(
+            "{} {:.3} × {:.3} mm · r{:.3}",
+            localizer.tr("shape-rounded"),
+            mm(*width),
+            mm(*height),
+            mm(*radius)
+        ),
+        ApertureShape::Obround { width, height } => format!(
+            "{} {:.3} × {:.3} mm",
+            localizer.tr("shape-obround"),
+            mm(*width),
+            mm(*height)
+        ),
+        ApertureShape::Polygon {
+            diameter, vertices, ..
+        } => format!(
+            "{} Ø{:.3} mm · {vertices}",
+            localizer.tr("shape-polygon"),
+            mm(*diameter)
+        ),
+        ApertureShape::Outline { points } => {
+            format!("{} · {} pt", localizer.tr("shape-outline"), points.len())
+        }
+        ApertureShape::Macro { shapes } => {
+            format!("{} · {}", localizer.tr("shape-macro"), shapes.len())
+        }
+        ApertureShape::Unsupported => localizer.tr("shape-unsupported"),
     }
 }

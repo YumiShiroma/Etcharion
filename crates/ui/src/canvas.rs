@@ -5,12 +5,23 @@ use crate::camera::snap_to_grid;
 use crate::paint::BoardPaint;
 use crate::view::View;
 use eframe::egui_wgpu;
+use etcharion_render::{Snap, SnapKind};
+
+/// Pointer state: where it points and what it is attached to.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Cursor {
+    /// Pointer position before snapping, in world millimetres.
+    pub(crate) raw: Option<[f32; 2]>,
+    /// Snapped position in world millimetres.
+    pub(crate) world: Option<[f32; 2]>,
+    /// Object the position is attached to, when object snapping found one.
+    pub(crate) snap: Option<Snap>,
+}
 
 impl Shell {
-    /// Fits the board into the area the chrome leaves free.
     /// Draws a small cross where the snapped cursor will land.
     pub(crate) fn paint_snap_marker(&self, painter: &egui::Painter, rect: egui::Rect) {
-        let Some(world) = self.cursor_mm else {
+        let Some(world) = self.cursor.world else {
             return;
         };
         let view = View::new(*self.camera, rect, self.ppp);
@@ -67,13 +78,40 @@ impl Shell {
             ],
             stroke,
         );
+        // The glyph says what the cursor is attached to: a square for a vertex,
+        // a diamond for an edge. Grid snapping keeps the plain crosshair.
+        if let Some(snap) = self.cursor.snap {
+            let marker = egui::Stroke::new(1.4, self.theme.accent());
+            match snap.kind {
+                SnapKind::Vertex => {
+                    painter.rect_stroke(
+                        egui::Rect::from_center_size(position, egui::vec2(9.0, 9.0)),
+                        egui::CornerRadius::same(1),
+                        marker,
+                        egui::StrokeKind::Outside,
+                    );
+                }
+                SnapKind::Edge => {
+                    painter.add(egui::Shape::closed_line(
+                        vec![
+                            position + egui::vec2(0.0, -9.0),
+                            position + egui::vec2(9.0, 0.0),
+                            position + egui::vec2(0.0, 9.0),
+                            position + egui::vec2(-9.0, 0.0),
+                        ],
+                        marker,
+                    ));
+                }
+            }
+        }
     }
 
     /// Applies object and grid snapping to a world position.
     ///
-    /// Object snapping wins: a vertex within ten points is a stronger signal
-    /// than a grid line. Grid snapping then rounds to the configured step.
-    pub(crate) fn snap_world(&self, world: [f32; 2]) -> [f32; 2] {
+    /// Object snapping wins: a vertex or an edge within ten points is a stronger
+    /// signal than a grid line. The returned [`Snap`] names the object so the
+    /// marker and the status bar can say what the cursor is attached to.
+    pub(crate) fn snap_point(&self, world: [f32; 2]) -> (Option<Snap>, [f32; 2]) {
         if self.snap_object {
             let tolerance_mm = 10.0 / self.camera.scale.max(0.000_1);
             let point = Point::new(
@@ -81,37 +119,29 @@ impl Shell {
                 Nm::new((world[1] * 1e6) as i64),
             );
             let tolerance_nm = (tolerance_mm * 1e6) as i64;
-            if let Some(hit) =
+            if let Some(snap) =
                 self.index
-                    .pick(&self.board, point, tolerance_nm, &self.visible_flags())
-                && let Some(layer) = self.board.layers.get(hit.layer)
-                && let Some(object) = layer.objects.get(hit.object)
+                    .nearest_snap(&self.board, point, tolerance_nm, &self.visible_flags())
             {
-                let mut nearest: Option<(i128, Point)> = None;
-                for vertex in layer.object_points(object) {
-                    let dx = i128::from(vertex.x.get()) - i128::from(point.x.get());
-                    let dy = i128::from(vertex.y.get()) - i128::from(point.y.get());
-                    let distance = dx * dx + dy * dy;
-                    if distance <= i128::from(tolerance_nm) * i128::from(tolerance_nm)
-                        && nearest.as_ref().is_none_or(|(old, _)| distance < *old)
-                    {
-                        nearest = Some((distance, *vertex));
-                    }
-                }
-                if let Some((_, vertex)) = nearest {
-                    return [vertex.x.get() as f32 / 1e6, vertex.y.get() as f32 / 1e6];
-                }
+                let world = [
+                    snap.point.x.get() as f32 / 1e6,
+                    snap.point.y.get() as f32 / 1e6,
+                ];
+                return (Some(snap), world);
             }
         }
         if self.snap_grid && self.snap_step_mm > 0.0 {
             let grid = self.board.origins.grid();
-            return snap_to_grid(
-                world,
-                [grid.x.get() as f32 / 1e6, grid.y.get() as f32 / 1e6],
-                self.snap_step_mm,
+            return (
+                None,
+                snap_to_grid(
+                    world,
+                    [grid.x.get() as f32 / 1e6, grid.y.get() as f32 / 1e6],
+                    self.snap_step_mm,
+                ),
             );
         }
-        world
+        (None, world)
     }
 
     /// Paints the extruded board solid with a simple orbit camera.
@@ -348,8 +378,55 @@ impl Shell {
                 }
             }
         }
+        // Best first: a copper pad owns the inspector, not an alphabetical
+        // mask layer that happens to come first in the board.
+        hits.sort_by_key(|hit| self.index.rank(&self.board, *hit));
         self.selection = hits.first().copied();
         self.multi_selection = hits;
+        self.refresh_overlay();
+    }
+
+    /// Drops the selection and its overlay.
+    pub(crate) fn clear_selection(&mut self) {
+        if self.selection.is_none() && self.multi_selection.is_empty() {
+            return;
+        }
+        self.selection = None;
+        self.multi_selection.clear();
+        self.drag_select = None;
+        self.refresh_overlay();
+    }
+
+    /// Selects the next object under the cursor.
+    ///
+    /// Overlapping objects — a pad, the trace beneath it, the mask opening —
+    /// are one click apart otherwise. The order is the picker's, so the first
+    /// `Tab` after a click moves to the object below the primary.
+    pub(crate) fn cycle_selection(&mut self, forward: bool) {
+        let Some(cursor) = self.cursor.raw else {
+            return;
+        };
+        let point = Point::new(
+            Nm::new((cursor[0] * 1_000_000.0) as i64),
+            Nm::new((cursor[1] * 1_000_000.0) as i64),
+        );
+        let tolerance = ((4.0 / self.camera.scale.max(0.000_1)) * 1_000_000.0) as i64;
+        let hits = self
+            .index
+            .pick_all(&self.board, point, tolerance, &self.visible_flags());
+        if hits.is_empty() {
+            return;
+        }
+        let position = self
+            .selection
+            .and_then(|current| hits.iter().position(|hit| *hit == current));
+        let next = match (position, forward) {
+            (Some(index), true) => (index + 1) % hits.len(),
+            (Some(index), false) => (index + hits.len() - 1) % hits.len(),
+            (None, _) => 0,
+        };
+        self.selection = Some(hits[next]);
+        self.multi_selection.clear();
         self.refresh_overlay();
     }
 
@@ -357,7 +434,7 @@ impl Shell {
     pub(crate) fn set_zoom(&mut self, new_scale: f32) {
         let space = self.board.origins.space();
         let world = match self.layout.zoom_anchor {
-            crate::layout::ZoomAnchor::Cursor => self.cursor_mm.unwrap_or(self.camera.centre),
+            crate::layout::ZoomAnchor::Cursor => self.cursor.world.unwrap_or(self.camera.centre),
             crate::layout::ZoomAnchor::Centre => self.camera.centre,
             crate::layout::ZoomAnchor::Origin => {
                 [space.x.get() as f32 / 1e6, space.y.get() as f32 / 1e6]
@@ -460,6 +537,29 @@ viewport {:.0} x {:.0}",
         );
     }
 
+    /// Records the board callback for this canvas rectangle.
+    ///
+    /// The callback carries the grid and space origin too: they are drawn in
+    /// the same wgpu pass as the board, so they cannot lag a frame behind it.
+    fn paint_board(&self, ui: &mut egui::Ui, rect: egui::Rect) {
+        let grid = self.board.origins.grid();
+        let space = self.board.origins.space();
+        ui.painter().add(egui_wgpu::Callback::new_paint_callback(
+            rect,
+            BoardPaint {
+                camera: *self.camera,
+                size_points: [rect.width(), rect.height()],
+                visible: self.visible_flags(),
+                grid: [
+                    grid.x.get() as f32 / 1e6,
+                    grid.y.get() as f32 / 1e6,
+                    space.x.get() as f32 / 1e6,
+                    space.y.get() as f32 / 1e6,
+                ],
+            },
+        ));
+    }
+
     pub(crate) fn visible_flags(&self) -> Vec<bool> {
         self.layers.iter().map(|layer| layer.visible).collect()
     }
@@ -508,32 +608,20 @@ viewport {:.0} x {:.0}",
 
                 if let Some(pointer) = response.hover_pos() {
                     let view = View::new(*self.camera, rect, pixels_per_point);
-                    self.cursor_mm = Some(self.snap_world(view.world(pointer)));
+                    let raw = view.world(pointer);
+                    let (snap, world) = self.snap_point(raw);
+                    self.cursor = Cursor {
+                        raw: Some(raw),
+                        world: Some(world),
+                        snap,
+                    };
                     if (reaction.zoom - 1.0).abs() > 0.0001 {
                         let anchor = self.zoom_anchor(pointer, rect, pixels_per_point, viewport);
                         self.camera.zoom_at(anchor, viewport, reaction.zoom);
                     }
                 }
 
-                // The grid shares the canvas rect with the board callback. Drawing
-                // it against the full window made zoom anchor at a different
-                // centre, so the grid and the origin drifted against the board.
-                let grid = self.board.origins.grid();
-                let space = self.board.origins.space();
-                ui.painter().add(egui_wgpu::Callback::new_paint_callback(
-                    rect,
-                    BoardPaint {
-                        camera: *self.camera,
-                        size_points: [rect.width(), rect.height()],
-                        visible: self.visible_flags(),
-                        grid: [
-                            grid.x.get() as f32 / 1e6,
-                            grid.y.get() as f32 / 1e6,
-                            space.x.get() as f32 / 1e6,
-                            space.y.get() as f32 / 1e6,
-                        ],
-                    },
-                ));
+                self.paint_board(ui, rect);
 
                 self.paint_snap_marker(&ui.painter_at(rect), rect);
 
@@ -557,7 +645,8 @@ viewport {:.0} x {:.0}",
                         (pointer.x - rect.min.x) * pixels_per_point,
                         (pointer.y - rect.min.y) * pixels_per_point,
                     ];
-                    let world = self.snap_world(self.camera.screen_to_world(anchor, viewport));
+                    let raw = self.camera.screen_to_world(anchor, viewport);
+                    let (_, world) = self.snap_point(raw);
                     if let Some(kind) = self.origins_ui.pending.take() {
                         self.board.origins.set(
                             kind,
@@ -576,8 +665,10 @@ viewport {:.0} x {:.0}",
                             }
                             self.measure.push(world);
                         }
+                        // Picking uses the raw pointer: rounding the click to
+                        // the snap grid would move it off a small pad.
                         ToolMode::Select => {
-                            self.pick_at(world);
+                            self.pick_at(raw);
                         }
                         ToolMode::Pan => {}
                     }

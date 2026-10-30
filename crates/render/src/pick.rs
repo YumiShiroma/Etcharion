@@ -9,7 +9,7 @@
 //! more than a second, which is why the shell builds it on the same thread that
 //! already parses the files and reports the cost in the status bar.
 
-use etcharion_model::{Board, LayerKind, ObjectKind, Point};
+use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point};
 use rstar::{AABB, RTree, RTreeObject};
 
 /// One tagged bounding box.
@@ -36,6 +36,29 @@ pub struct Hit {
     pub layer: usize,
     /// Object index inside the layer.
     pub object: usize,
+}
+
+/// Which part of an object a snap point belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SnapKind {
+    /// A vertex, a flash centre or an outline point.
+    Vertex,
+    /// The nearest point on a trace, an arc or a region edge.
+    Edge,
+}
+
+/// A snap target near the cursor.
+///
+/// The object is the one the point belongs to, so the interface can name it;
+/// the point is already in world coordinates with a nanometre grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Snap {
+    /// Object that owns the point.
+    pub hit: Hit,
+    /// Snapped world point.
+    pub point: Point,
+    /// Whether the point is a vertex or lies on an edge.
+    pub kind: SnapKind,
 }
 
 /// The picking index.
@@ -177,27 +200,15 @@ impl PickIndex {
             let Some(object) = layer.objects.get(entry.object as usize) else {
                 continue;
             };
-            if !hits(layer, object, point, tolerance) {
+            if !hits_object(layer, object, point, tolerance) {
                 continue;
             }
             // Copper wins over the mask opening drawn on top of it: clicking a
             // pad must select the pad, not the solder-mask flash that exposes
             // it. A pad on top of a trace is the more useful hit even when the
             // trace has the smaller bounding box.
-            let layer_rank = match layer.kind {
-                LayerKind::Copper => 0,
-                LayerKind::Drill => 1,
-                LayerKind::Outline => 2,
-                LayerKind::Silkscreen => 3,
-                LayerKind::SolderMask => 4,
-                LayerKind::Paste => 5,
-                LayerKind::Mechanical | LayerKind::Other => 6,
-            };
-            let object_rank = match object.kind {
-                ObjectKind::Flash => 0,
-                ObjectKind::Region => 1,
-                ObjectKind::Trace | ObjectKind::Arc => 2,
-            };
+            let layer_rank = layer_rank(layer.kind);
+            let object_rank = object_rank(object.kind);
             let better = best
                 .as_ref()
                 .is_none_or(|(old_layer, old_object, area, _)| {
@@ -221,26 +232,41 @@ impl PickIndex {
         best.map(|(_, _, _, hit)| hit)
     }
 
-    /// Nearest object vertex within `tolerance`, for cursor snapping.
+    /// Sorting key for a hit: layer first, then object kind.
     ///
-    /// Unlike [`pick`](Self::pick), this ranks by vertex distance, not by
-    /// object area. A large pad under the cursor must win over a trace that
-    /// happens to have a small bounding box.
+    /// Box selection uses it so the primary object is a copper pad rather than
+    /// whichever layer happens to come first in the file.
     #[must_use]
-    pub fn nearest_vertex(
+    pub fn rank(&self, board: &Board, hit: Hit) -> (u8, u8) {
+        let Some(layer) = board.layers.get(hit.layer) else {
+            return (u8::MAX, u8::MAX);
+        };
+        let Some(object) = layer.objects.get(hit.object) else {
+            return (u8::MAX, u8::MAX);
+        };
+        (layer_rank(layer.kind), object_rank(object.kind))
+    }
+
+    /// Every object under `point`, best first.
+    ///
+    /// Used by <kbd>Tab</kbd> to cycle through overlapping objects: a pad, the
+    /// trace under it and the solder-mask opening all sit at one pixel. The
+    /// order is the same as [`pick`](Self::pick), so the first entry is what a
+    /// click selects.
+    #[must_use]
+    pub fn pick_all(
         &self,
         board: &Board,
         point: Point,
         tolerance: i64,
         visible: &[bool],
-    ) -> Option<(Hit, Point)> {
+    ) -> Vec<Hit> {
         let x = point.x.get() as f64 / 1_000_000.0;
         let y = point.y.get() as f64 / 1_000_000.0;
         let pad = tolerance as f64 / 1_000_000.0;
         let envelope = AABB::from_corners([x - pad, y - pad], [x + pad, y + pad]);
-        let limit = i128::from(tolerance) * i128::from(tolerance);
 
-        let mut best: Option<(i128, u8, Hit, Point)> = None;
+        let mut hits: Vec<(u8, u8, f64, Hit)> = Vec::new();
         for entry in self.tree.locate_in_envelope_intersecting(envelope) {
             if !visible.get(entry.layer as usize).copied().unwrap_or(true) {
                 continue;
@@ -251,39 +277,134 @@ impl PickIndex {
             let Some(object) = layer.objects.get(entry.object as usize) else {
                 continue;
             };
-            let rank = match object.kind {
-                ObjectKind::Flash => 0,
-                ObjectKind::Region => 1,
-                ObjectKind::Trace | ObjectKind::Arc => 2,
+            if !hits_object(layer, object, point, tolerance) {
+                continue;
+            }
+            hits.push((
+                layer_rank(layer.kind),
+                object_rank(object.kind),
+                entry.area,
+                Hit {
+                    layer: entry.layer as usize,
+                    object: entry.object as usize,
+                },
+            ));
+        }
+        hits.sort_by(|a, b| {
+            (a.0, a.1, a.2)
+                .partial_cmp(&(b.0, b.1, b.2))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        hits.into_iter().map(|(_, _, _, hit)| hit).collect()
+    }
+
+    /// Nearest snap point within `tolerance`, for cursor snapping.
+    ///
+    /// Unlike [`pick`](Self::pick), this is not limited to the object under the
+    /// cursor: a trace endpoint six pixels away is a target even when the
+    /// pointer is over empty board. Every vertex and every edge of every nearby
+    /// object is considered, and the closest wins. A vertex beats an edge at the
+    /// same distance, and a flash beats a trace, so a pad centre is reachable
+    /// inside a dense area.
+    #[must_use]
+    pub fn nearest_snap(
+        &self,
+        board: &Board,
+        point: Point,
+        tolerance: i64,
+        visible: &[bool],
+    ) -> Option<Snap> {
+        let x = point.x.get() as f64 / 1_000_000.0;
+        let y = point.y.get() as f64 / 1_000_000.0;
+        let pad = tolerance as f64 / 1_000_000.0;
+        let envelope = AABB::from_corners([x - pad, y - pad], [x + pad, y + pad]);
+        let limit = i128::from(tolerance) * i128::from(tolerance);
+
+        let mut best: Option<(i128, u8, u8, Snap)> = None;
+        for entry in self.tree.locate_in_envelope_intersecting(envelope) {
+            if !visible.get(entry.layer as usize).copied().unwrap_or(true) {
+                continue;
+            }
+            let Some(layer) = board.layers.get(entry.layer as usize) else {
+                continue;
             };
-            for vertex in layer.object_points(object) {
-                let dx = i128::from(vertex.x.get()) - i128::from(point.x.get());
-                let dy = i128::from(vertex.y.get()) - i128::from(point.y.get());
-                let distance = dx * dx + dy * dy;
+            let Some(object) = layer.objects.get(entry.object as usize) else {
+                continue;
+            };
+            let rank = object_rank(object.kind);
+            let points = layer.object_points(object);
+            let mut consider = |candidate: Point, kind: SnapKind| {
+                let distance = distance_squared(candidate, point);
                 if distance > limit {
-                    continue;
+                    return;
                 }
-                let better = best.as_ref().is_none_or(|(old, old_rank, _, _)| {
-                    distance < *old || (distance == *old && rank < *old_rank)
+                let kind_rank = match kind {
+                    SnapKind::Vertex => 0,
+                    SnapKind::Edge => 1,
+                };
+                let better = best.as_ref().is_none_or(|(old, old_kind, old_rank, _)| {
+                    distance < *old
+                        || (distance == *old && (kind_rank, rank) < (*old_kind, *old_rank))
                 });
                 if better {
                     best = Some((
                         distance,
+                        kind_rank,
                         rank,
-                        Hit {
-                            layer: entry.layer as usize,
-                            object: entry.object as usize,
+                        Snap {
+                            hit: Hit {
+                                layer: entry.layer as usize,
+                                object: entry.object as usize,
+                            },
+                            point: candidate,
+                            kind,
                         },
-                        *vertex,
                     ));
+                }
+            };
+            for vertex in points {
+                consider(*vertex, SnapKind::Vertex);
+            }
+            if object.kind != ObjectKind::Flash {
+                for pair in points.windows(2) {
+                    consider(nearest_on_segment(point, pair[0], pair[1]), SnapKind::Edge);
+                }
+                // A region ring is closed; traces and arcs are open polylines.
+                if object.kind == ObjectKind::Region
+                    && points.len() > 2
+                    && let (Some(first), Some(last)) = (points.first(), points.last())
+                {
+                    consider(nearest_on_segment(point, *last, *first), SnapKind::Edge);
                 }
             }
         }
-        best.map(|(_, _, hit, vertex)| (hit, vertex))
+        best.map(|(_, _, _, snap)| snap)
     }
 }
 
-fn hits(
+/// Picking rank of a layer: copper first, mechanical last.
+fn layer_rank(kind: LayerKind) -> u8 {
+    match kind {
+        LayerKind::Copper => 0,
+        LayerKind::Drill => 1,
+        LayerKind::Outline => 2,
+        LayerKind::Silkscreen => 3,
+        LayerKind::SolderMask => 4,
+        LayerKind::Paste => 5,
+        LayerKind::Mechanical | LayerKind::Other => 6,
+    }
+}
+
+/// Picking rank of an object inside its layer: a pad beats the trace under it.
+fn object_rank(kind: ObjectKind) -> u8 {
+    match kind {
+        ObjectKind::Flash => 0,
+        ObjectKind::Region => 1,
+        ObjectKind::Trace | ObjectKind::Arc => 2,
+    }
+}
+
+fn hits_object(
     layer: &etcharion_model::Layer,
     object: &etcharion_model::GraphicObject,
     point: Point,
@@ -363,6 +484,34 @@ fn distance(a: Point, b: Point) -> i64 {
     let dx = (a.x.get() - b.x.get()) as f64;
     let dy = (a.y.get() - b.y.get()) as f64;
     (dx.hypot(dy)) as i64
+}
+
+fn distance_squared(a: Point, b: Point) -> i128 {
+    let dx = i128::from(a.x.get()) - i128::from(b.x.get());
+    let dy = i128::from(a.y.get()) - i128::from(b.y.get());
+    dx * dx + dy * dy
+}
+
+/// Closest point on the segment `a`–`b`, in world nanometres.
+///
+/// The result is rounded to the nanometre grid, which is the precision of the
+/// model; snapping to a sub-nanometre point would only add noise.
+fn nearest_on_segment(point: Point, a: Point, b: Point) -> Point {
+    let ax = a.x.get() as f64;
+    let ay = a.y.get() as f64;
+    let dx = b.x.get() as f64 - ax;
+    let dy = b.y.get() as f64 - ay;
+    let length_squared = dx * dx + dy * dy;
+    if length_squared <= f64::EPSILON {
+        return a;
+    }
+    let px = point.x.get() as f64 - ax;
+    let py = point.y.get() as f64 - ay;
+    let t = ((px * dx + py * dy) / length_squared).clamp(0.0, 1.0);
+    Point::new(
+        Nm::new((ax + t * dx).round() as i64),
+        Nm::new((ay + t * dy).round() as i64),
+    )
 }
 
 fn distance_to_segment(point: Point, a: Point, b: Point) -> i64 {
@@ -598,14 +747,126 @@ mod tests {
             );
         });
         let index = PickIndex::build(&board);
-        let (hit, vertex) = index
-            .nearest_vertex(&board, point(1_050_000, 1_000_000), 300_000, &[true])
+        let snap = index
+            .nearest_snap(&board, point(1_050_000, 1_000_000), 300_000, &[true])
             .expect("snap");
         assert_eq!(
-            board.layers[hit.layer].objects[hit.object].kind,
+            board.layers[snap.hit.layer].objects[snap.hit.object].kind,
             ObjectKind::Flash
         );
-        assert_eq!(vertex, point(1_000_000, 1_000_000));
+        assert_eq!(snap.point, point(1_000_000, 1_000_000));
+        assert_eq!(snap.kind, SnapKind::Vertex);
+    }
+
+    #[test]
+    fn a_trace_axis_is_a_snap_target_away_from_its_ends() {
+        let board = board_with(|layer| {
+            layer.add_object(
+                ObjectKind::Trace,
+                0,
+                Nm::new(100_000),
+                &[point(0, 0), point(10_000_000, 0)],
+                &[],
+            );
+        });
+        let index = PickIndex::build(&board);
+        let snap = index
+            .nearest_snap(&board, point(5_000_000, 300_000), 500_000, &[true])
+            .expect("snap");
+        assert_eq!(snap.point, point(5_000_000, 0));
+        assert_eq!(snap.kind, SnapKind::Edge);
+    }
+
+    #[test]
+    fn a_region_ring_snaps_on_its_closing_edge() {
+        let board = board_with(|layer| {
+            layer.add_object(
+                ObjectKind::Region,
+                0,
+                Nm::ZERO,
+                &[
+                    point(0, 0),
+                    point(10_000_000, 0),
+                    point(10_000_000, 10_000_000),
+                    point(0, 10_000_000),
+                ],
+                &[],
+            );
+        });
+        let index = PickIndex::build(&board);
+        let snap = index
+            .nearest_snap(&board, point(5_000_000, 200_000), 500_000, &[true])
+            .expect("snap");
+        assert_eq!(snap.point, point(5_000_000, 0));
+        assert_eq!(snap.kind, SnapKind::Edge);
+
+        // The closing segment runs from the last vertex back to the first, so a
+        // point near the left edge must find it rather than fall through.
+        let snap = index
+            .nearest_snap(&board, point(200_000, 5_000_000), 500_000, &[true])
+            .expect("snap");
+        assert_eq!(snap.point, point(0, 5_000_000));
+    }
+
+    #[test]
+    fn cycling_lists_a_pad_then_the_trace_then_the_mask() {
+        let board = {
+            let aperture = etcharion_model::Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            };
+            let mut mask = Layer::new("F.Mask", LayerKind::SolderMask, LayerSide::Top);
+            mask.apertures.insert(10, aperture.clone());
+            mask.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(0, 0)], &[]);
+            let mut copper = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+            copper.apertures.insert(10, aperture);
+            copper.add_object(
+                ObjectKind::Trace,
+                0,
+                Nm::new(100_000),
+                &[point(-2_000_000, 0), point(2_000_000, 0)],
+                &[],
+            );
+            copper.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(0, 0)], &[]);
+            let mut board = Board::new();
+            board.push(mask);
+            board.push(copper);
+            board
+        };
+        let index = PickIndex::build(&board);
+        let hits = index.pick_all(&board, point(0, 0), 100_000, &[true, true]);
+        assert_eq!(hits.len(), 3);
+        assert_eq!(
+            board.layers[hits[0].layer].objects[hits[0].object].kind,
+            ObjectKind::Flash,
+            "the copper pad is the first click"
+        );
+        assert_eq!(board.layers[hits[0].layer].kind, LayerKind::Copper);
+        assert_eq!(
+            board.layers[hits[1].layer].objects[hits[1].object].kind,
+            ObjectKind::Trace
+        );
+        assert_eq!(board.layers[hits[2].layer].kind, LayerKind::SolderMask);
+        assert_eq!(
+            index.rank(&board, hits[0]),
+            (0, 0),
+            "the pad ranks above the mask opening"
+        );
+    }
+
+    #[test]
+    fn a_snap_ignores_hidden_layers() {
+        let board = board_with(|layer| {
+            layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(0, 0)], &[]);
+        });
+        let index = PickIndex::build(&board);
+        assert!(
+            index
+                .nearest_snap(&board, point(50_000, 0), 100_000, &[false])
+                .is_none()
+        );
     }
 
     #[test]

@@ -19,9 +19,9 @@ crates/ui/src/lib.rs	fn	new	153
 crates/ui/src/lib.rs	fn	ui	324
 crates/ui/src/lib.rs	file	crates/ui/src/lib.rs	1332
 crates/ui/src/panels.rs	fn	inspector_panel	413
-crates/ui/src/panels.rs	fn	status_panel	220
+crates/ui/src/panels.rs	fn	status_panel	178
 crates/ui/src/panels.rs	fn	table_panel	201
-crates/ui/src/panels.rs	file	crates/ui/src/panels.rs	1319
+crates/ui/src/panels.rs	file	crates/ui/src/panels.rs	1277
 crates/ui/src/panels.rs	depth	inspector_hero	8
 crates/ui/src/windows.rs	fn	aperture_editor	129
 crates/ui/src/windows.rs	fn	stackup_window	276

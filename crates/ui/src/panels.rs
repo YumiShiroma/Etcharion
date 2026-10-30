@@ -1097,54 +1097,7 @@ impl Shell {
 
     /// Bottom-left: pointer, DFM state, zoom and engine figures.
     pub(crate) fn status_panel(&mut self, ui: &mut egui::Ui) {
-        let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
-        let unit = if self.units_mil { "mil" } else { "mm" };
-        let space = self.board.origins.space();
-        let space = [space.x.get() as f32 / 1e6, space.y.get() as f32 / 1e6];
-        let cursor_relative = self.cursor_mm.map(|[x, y]| [x - space[0], y - space[1]]);
-
-        match cursor_relative {
-            Some([x, y]) => {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new("X")
-                            .size(9.5)
-                            .color(self.theme.text_tertiary()),
-                    );
-                    ui.label(
-                        egui::RichText::new(format!("{:.3}", x * scale))
-                            .size(13.0)
-                            .monospace()
-                            .color(self.theme.text()),
-                    );
-                    ui.add_space(8.0);
-                    ui.label(
-                        egui::RichText::new("Y")
-                            .size(9.5)
-                            .color(self.theme.text_tertiary()),
-                    );
-                    ui.label(
-                        egui::RichText::new(format!("{:.3}", y * scale))
-                            .size(13.0)
-                            .monospace()
-                            .color(self.theme.text()),
-                    );
-                    ui.label(
-                        egui::RichText::new(unit)
-                            .size(9.0)
-                            .color(self.theme.text_tertiary()),
-                    );
-                });
-            }
-            None => {
-                ui.label(
-                    egui::RichText::new("X —   Y —")
-                        .size(12.0)
-                        .monospace()
-                        .color(self.theme.text_tertiary()),
-                );
-            }
-        }
+        self.cursor_status(ui);
 
         ui.separator();
 
@@ -1257,16 +1210,21 @@ impl Shell {
         });
 
         ui.horizontal(|ui| {
+            let space = self.board.origins.space();
             ui.label(
                 egui::RichText::new(self.localizer.tr("panel-origin"))
                     .size(10.0)
                     .color(self.theme.text_tertiary()),
             );
             ui.label(
-                egui::RichText::new(format!("{:.3}, {:.3}", space[0], space[1]))
-                    .size(9.5)
-                    .monospace()
-                    .color(self.theme.text_secondary()),
+                egui::RichText::new(format!(
+                    "{:.3}, {:.3}",
+                    space.x.get() as f32 / 1e6,
+                    space.y.get() as f32 / 1e6
+                ))
+                .size(9.5)
+                .monospace()
+                .color(self.theme.text_secondary()),
             );
             if ui
                 .small_button(self.localizer.tr("action-set-origin"))

@@ -47,6 +47,10 @@ pub(crate) enum Shortcut {
     Redo,
     /// Delete the selection.
     Delete,
+    /// Select the next object under the cursor.
+    CycleForward,
+    /// Select the previous object under the cursor.
+    CycleBackward,
     /// Rotate the selection clockwise.
     RotateClockwise,
     /// Rotate the selection anticlockwise.
@@ -166,6 +170,13 @@ pub(crate) fn shortcuts(
     if pressed(Key::Delete) || pressed(Key::Backspace) {
         keys.insert(Shortcut::Delete);
     }
+    if pressed(Key::Tab) {
+        if shift {
+            keys.insert(Shortcut::CycleBackward);
+        } else {
+            keys.insert(Shortcut::CycleForward);
+        }
+    }
     if !command {
         if pressed(Key::R) {
             if shift {
@@ -221,11 +232,24 @@ impl Shell {
             self.start_dialog(FileDialog::Open);
         }
         if keys.has(Shortcut::CloseWindows) {
+            let floating = self.palette_open
+                || self.show_help
+                || self.show_workspaces
+                || self.show_aperture_editor
+                || self.show_footprint_editor
+                || self.show_about
+                || self.origins_ui.show;
             self.palette_open = false;
             self.show_help = false;
             self.show_workspaces = false;
             self.show_aperture_editor = false;
             self.show_footprint_editor = false;
+            self.show_about = false;
+            // Escape on a clear view drops the selection; the first press only
+            // closes whatever was floating above the board.
+            if !floating {
+                self.clear_selection();
+            }
         }
         if keys.has(Shortcut::LeftStack) {
             self.layout.left.collapsed = !self.layout.left.collapsed;
@@ -263,6 +287,12 @@ impl Shell {
         }
         if keys.has(Shortcut::Delete) {
             self.edit_selected(EditAction::Delete, 0.0);
+        }
+        if keys.has(Shortcut::CycleForward) {
+            self.cycle_selection(true);
+        }
+        if keys.has(Shortcut::CycleBackward) {
+            self.cycle_selection(false);
         }
         if keys.has(Shortcut::RotateClockwise) {
             self.edit_selected(EditAction::Rotate(90.0), 0.0);
@@ -395,6 +425,13 @@ mod tests {
     fn delete_accepts_the_backspace_key() {
         assert!(with(&[Key::Delete], Modifiers::default()).has(Shortcut::Delete));
         assert!(with(&[Key::Backspace], Modifiers::default()).has(Shortcut::Delete));
+    }
+
+    #[test]
+    fn tab_cycles_the_selection_in_both_directions() {
+        assert!(with(&[Key::Tab], Modifiers::default()).has(Shortcut::CycleForward));
+        assert!(with(&[Key::Tab], shift()).has(Shortcut::CycleBackward));
+        assert!(!with(&[Key::Tab], Modifiers::default()).has(Shortcut::CycleBackward));
     }
 
     #[test]

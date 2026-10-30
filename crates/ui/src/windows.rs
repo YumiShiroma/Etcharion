@@ -142,6 +142,7 @@ impl Shell {
                             ("F1", "help-help"),
                             ("Ctrl+Z", "help-undo"),
                             ("Ctrl+Shift+Z", "help-redo"),
+                            ("Tab / Shift+Tab", "help-cycle"),
                             ("Delete", "help-delete"),
                             ("R / Shift+R", "help-rotate"),
                             ("X / Y", "help-mirror"),
@@ -540,7 +541,7 @@ impl Shell {
             .resizable(false)
             .show(ctx, |ui| {
                 if ui.button(self.localizer.tr("datum-pick")).clicked() {
-                    self.origins_ui.pick = self.cursor_mm;
+                    self.origins_ui.pick = self.cursor.world;
                 }
                 if let Some(pick) = self.origins_ui.pick {
                     ui.monospace(format!("{:.3} · {:.3} mm", pick[0], pick[1]));

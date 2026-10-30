@@ -1538,6 +1538,32 @@ panels remain egui.
 
 The cursor crosshair stays an interface element.
 
+## 0.0.89 — Object snapping, cycling and the object inspector
+
+`PickIndex::nearest_snap` replaces the old search, which first had to hit an
+object and then looked only at its vertices. It now weighs every vertex and
+every edge of every object within ten screen points, so a trace axis or a region
+boundary is a snap target, not only an endpoint. Distance decides; a vertex wins
+a tie over an edge, and a pad wins over a trace at the same distance. `Snap`
+carries the owning hit, the world point and `SnapKind`.
+
+The cursor marker shows the kind: a square for a vertex, a diamond for an edge;
+grid snapping keeps the plain crosshair. The status bar names the target
+(`D53 · vertex`) and the inspector explains it on hover. Object snapping is on by
+default.
+
+`PickIndex::pick_all` and `rank` share the layer/object ordering with `pick`, so
+a box selection promotes a copper pad instead of whichever layer the files
+sorted first. Tab and Shift+Tab cycle overlapping objects under the cursor;
+Escape closes floating windows first, then clears the selection. A click picks
+with the raw pointer: snapping the click to the 1 mm grid could move it off a
+small pad.
+
+The CAM inspector adds side, aperture shape and size, stroke width, polarity,
+region point and hole counts, the X2 `.N` net and the object index. A rubber-band
+selection adds a header with the count, a list that promotes one hit and a clear
+button.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1626,6 +1652,7 @@ The cursor crosshair stays an interface element.
 | 0.0.86 | 316 | 16 | 39 | 536 |
 | 0.0.87 | 318 | 16 | 39 | 538 |
 | 0.0.88 | 318 | 16 | 39 | 538 |
+| 0.0.89 | 323 | 16 | 39 | 586 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

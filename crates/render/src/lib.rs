@@ -26,6 +26,6 @@ pub use adapter::{
 pub use bench::{BenchOptions, BenchReport, run_bench};
 pub use board_gpu::{BoardGpu, CLEAR, Camera, MIN_PIXEL_SIZE, default_visibility};
 pub use error::RenderError;
-pub use pick::{Hit, PickIndex};
+pub use pick::{Hit, PickIndex, Snap, SnapKind};
 pub use probe::{ProbeOptions, ProbeReport, run_probe};
 pub use scene::{LayerRange, RegionVertex, Scene, SegmentInstance, ShapeInstance, layer_colour};
