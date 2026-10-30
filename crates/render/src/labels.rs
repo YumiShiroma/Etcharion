@@ -1,0 +1,256 @@
+//! D-code labels as stroke segments, drawn in the board pass.
+//!
+//! The labels used to be egui text over the wgpu callback, so a pan could move
+//! the copper one frame before the text. A 4x6 stroke font keeps them in the
+//! same pass and costs a few segments per glyph; D-codes only need `D` and
+//! digits.
+
+use std::hash::{Hash, Hasher};
+
+use crate::board_gpu::Camera;
+use crate::scene::SegmentInstance;
+
+/// One label: the flash origin, its D-code and the layer colour.
+#[derive(Clone, Copy, Debug)]
+pub struct LabelAnchor {
+    /// Flash origin, in world millimetres.
+    pub position: [f32; 2],
+    /// D-code printed after `D`.
+    pub code: u32,
+    /// Layer colour.
+    pub colour: [f32; 4],
+}
+
+/// Text height in points.
+const FONT_POINTS: f32 = 9.0;
+/// One glyph cell is four units wide, six tall, plus a two unit gap.
+const CELL: f32 = 6.0;
+const HEIGHT: f32 = 6.0;
+
+type Seg = ([u8; 2], [u8; 2]);
+
+/// A stroke glyph on the six-unit cell, y down.
+fn glyph(c: u8) -> &'static [Seg] {
+    match c {
+        b'0' => &[
+            ([0, 0], [4, 0]),
+            ([4, 0], [4, 6]),
+            ([4, 6], [0, 6]),
+            ([0, 6], [0, 0]),
+        ],
+        b'1' => &[([2, 0], [2, 6]), ([1, 1], [2, 0])],
+        b'2' => &[
+            ([0, 0], [4, 0]),
+            ([4, 0], [4, 3]),
+            ([4, 3], [0, 3]),
+            ([0, 3], [0, 6]),
+            ([0, 6], [4, 6]),
+        ],
+        b'3' => &[
+            ([0, 0], [4, 0]),
+            ([4, 0], [4, 6]),
+            ([4, 6], [0, 6]),
+            ([0, 3], [4, 3]),
+        ],
+        b'4' => &[([0, 0], [0, 3]), ([0, 3], [4, 3]), ([4, 0], [4, 6])],
+        b'5' => &[
+            ([4, 0], [0, 0]),
+            ([0, 0], [0, 3]),
+            ([0, 3], [4, 3]),
+            ([4, 3], [4, 6]),
+            ([4, 6], [0, 6]),
+        ],
+        b'6' => &[
+            ([4, 0], [0, 0]),
+            ([0, 0], [0, 6]),
+            ([0, 6], [4, 6]),
+            ([4, 6], [4, 3]),
+            ([4, 3], [0, 3]),
+        ],
+        b'7' => &[([0, 0], [4, 0]), ([4, 0], [4, 6])],
+        b'8' => &[
+            ([0, 0], [4, 0]),
+            ([4, 0], [4, 6]),
+            ([4, 6], [0, 6]),
+            ([0, 6], [0, 0]),
+            ([0, 3], [4, 3]),
+        ],
+        b'9' => &[
+            ([4, 3], [0, 3]),
+            ([0, 3], [0, 0]),
+            ([0, 0], [4, 0]),
+            ([4, 0], [4, 6]),
+        ],
+        b'D' => &[
+            ([0, 0], [0, 6]),
+            ([0, 0], [3, 0]),
+            ([3, 0], [4, 1]),
+            ([4, 1], [4, 5]),
+            ([4, 5], [3, 6]),
+            ([3, 6], [0, 6]),
+        ],
+        _ => &[],
+    }
+}
+
+/// Builds world-space segments for every anchor.
+///
+/// The text keeps a constant size in points: `pixels_per_point` and
+/// `camera.scale` turn the font grid into world millimetres.
+#[must_use]
+pub fn label_segments(
+    anchors: &[LabelAnchor],
+    camera: Camera,
+    pixels_per_point: f32,
+) -> Vec<SegmentInstance> {
+    let scale = camera.scale.max(0.000_1);
+    let ppp = pixels_per_point.max(0.1);
+    let unit = FONT_POINTS * ppp / (HEIGHT * scale);
+    let advance = CELL * unit;
+    let half = 0.35 * ppp / scale;
+    // A dark halo first, then the layer-coloured text: a red D-code on a red pad
+    // is otherwise unreadable.
+    let mut halo = Vec::with_capacity(anchors.len() * 48);
+    let mut glyphs = Vec::with_capacity(anchors.len() * 48);
+    for anchor in anchors {
+        let base = anchor.position[1] + 2.0 * ppp / scale;
+        let mut x = anchor.position[0] + 4.0 * ppp / scale;
+        let mut digits = [0u8; 10];
+        let mut len = 0;
+        let mut value = anchor.code;
+        loop {
+            digits[len] = b'0' + (value % 10) as u8;
+            len += 1;
+            value /= 10;
+            if value == 0 {
+                break;
+            }
+        }
+        let text = std::iter::once(b'D').chain(digits[..len].iter().rev().copied());
+        for character in text {
+            for (a, b) in glyph(character) {
+                let point = |gx: u8, gy: u8| {
+                    [
+                        x + f32::from(gx) * unit,
+                        base + (HEIGHT - f32::from(gy)) * unit,
+                    ]
+                };
+                let a = point(a[0], a[1]);
+                let b = point(b[0], b[1]);
+                halo.push(SegmentInstance {
+                    a,
+                    b,
+                    half_width: half * 2.2,
+                    _pad: 0.0,
+                    colour: [0.02, 0.03, 0.05, 0.85],
+                });
+                glyphs.push(SegmentInstance {
+                    a,
+                    b,
+                    half_width: half,
+                    _pad: 0.0,
+                    colour: anchor.colour,
+                });
+            }
+            x += advance;
+        }
+    }
+    halo.extend(glyphs);
+    halo
+}
+
+/// A cheap fingerprint of the anchors and the display scale.
+///
+/// The buffer is rebuilt only when the set, the zoom or the display scale
+/// changes; panning with the same set leaves it alone.
+#[must_use]
+pub fn label_key(anchors: &[LabelAnchor], camera: Camera, pixels_per_point: f32) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    camera.scale.to_bits().hash(&mut hasher);
+    pixels_per_point.to_bits().hash(&mut hasher);
+    anchors.len().hash(&mut hasher);
+    for anchor in anchors {
+        anchor.position[0].to_bits().hash(&mut hasher);
+        anchor.position[1].to_bits().hash(&mut hasher);
+        anchor.code.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn anchor(x: f32, code: u32) -> LabelAnchor {
+        LabelAnchor {
+            position: [x, 0.0],
+            code,
+            colour: [1.0, 1.0, 1.0, 1.0],
+        }
+    }
+
+    #[test]
+    fn a_label_is_d_and_its_digits() {
+        let camera = Camera {
+            centre: [0.0, 0.0],
+            scale: 10.0,
+        };
+        let short = label_segments(&[anchor(0.0, 1)], camera, 1.0);
+        let long = label_segments(&[anchor(0.0, 1234)], camera, 1.0);
+        assert!(!short.is_empty());
+        assert!(
+            long.len() > short.len(),
+            "{} vs {}",
+            long.len(),
+            short.len()
+        );
+    }
+
+    #[test]
+    fn the_text_height_is_nine_points_at_any_zoom() {
+        for scale in [1.0, 10.0, 200.0] {
+            let camera = Camera {
+                centre: [0.0, 0.0],
+                scale,
+            };
+            let segments = label_segments(&[anchor(0.0, 8)], camera, 1.0);
+            let min = segments
+                .iter()
+                .map(|s| s.a[1].min(s.b[1]))
+                .fold(f32::MAX, f32::min);
+            let max = segments
+                .iter()
+                .map(|s| s.a[1].max(s.b[1]))
+                .fold(f32::MIN, f32::max);
+            let height = (max - min) * scale;
+            assert!(
+                (height - FONT_POINTS).abs() < 0.001,
+                "scale {scale}: {height}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_key_follows_the_set_and_the_zoom() {
+        let camera = Camera {
+            centre: [0.0, 0.0],
+            scale: 10.0,
+        };
+        let first = [anchor(0.0, 1)];
+        let second = [anchor(0.0, 2)];
+        assert_eq!(
+            label_key(&first, camera, 1.0),
+            label_key(&first, camera, 1.0)
+        );
+        assert_ne!(
+            label_key(&first, camera, 1.0),
+            label_key(&second, camera, 1.0)
+        );
+        let mut scaled = camera;
+        scaled.scale = 20.0;
+        assert_ne!(
+            label_key(&first, camera, 1.0),
+            label_key(&first, scaled, 1.0)
+        );
+    }
+}

@@ -1706,6 +1706,20 @@ still under its file ratchet.
 Tests: missing `selection_px` loads as 1.5; `Ctrl+,` opens Preferences.
 Default tests 341; locale keys 624.
 
+## 0.0.98 — D-code labels in the board pass
+
+The labels were egui text painted over the wgpu callback, so a pan could move the
+copper one frame before its D-codes. They are stroke segments now
+(`render/labels.rs`): a 4x6 font for `D` and the digits, nine points tall at any
+zoom, with a dark halo so a red label stays readable on a red pad. The UI collects
+up to 2 000 anchors in view each frame; the callback fingerprints them with the
+zoom and display scale and rebuilds the buffer only when the fingerprint
+changes. Labels draw after the layers, under the selection frame and cursor.
+
+Tests: a label is `D` plus its digits, the height is nine points across three
+decades of zoom, and the key follows the set and the scale.
+Default tests 344; locale keys 624.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1803,6 +1817,7 @@ Default tests 341; locale keys 624.
 | 0.0.95 | 338 | 16 | 39 | 592 |
 | 0.0.96 | 339 | 16 | 39 | 592 |
 | 0.0.97 | 341 | 16 | 39 | 624 |
+| 0.0.98 | 344 | 16 | 39 | 624 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

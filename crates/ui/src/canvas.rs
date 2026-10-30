@@ -5,7 +5,7 @@ use crate::camera::snap_to_grid;
 use crate::paint::BoardPaint;
 use crate::view::View;
 use eframe::egui_wgpu;
-use etcharion_render::{CursorKind, CursorMark, GridSpec, Snap, SnapKind};
+use etcharion_render::{CursorKind, CursorMark, GridSpec, LabelAnchor, Snap, SnapKind};
 
 /// Pointer state: where it points and what it is attached to.
 #[derive(Clone, Copy, Debug, Default)]
@@ -177,15 +177,20 @@ impl Shell {
     /// is the zoom where a pad actually has room for its D-code on screen. The
     /// index does the culling, so the cost scales with what is visible, not
     /// with the board.
-    pub(crate) fn draw_labels(&mut self, ui: &egui::Ui, rect: egui::Rect, pixels_per_point: f32) {
-        let points_per_mm = self.camera.scale / pixels_per_point;
-        if points_per_mm < 25.0 {
-            return;
+    /// Collects the D-code labels in view for the paint callback.
+    ///
+    /// The text is drawn as stroke segments in the board pass; the anchors are
+    /// rebuilt on every frame because the viewport query is cheap, and the
+    /// callback skips the upload when the set did not change.
+    fn label_anchors(&mut self) -> Vec<LabelAnchor> {
+        let scale = self.camera.scale;
+        if scale / self.ppp.max(0.01) < 25.0 {
+            return Vec::new();
         }
 
         let half = [
-            rect.width() * pixels_per_point * 0.5 / self.camera.scale,
-            rect.height() * pixels_per_point * 0.5 / self.camera.scale,
+            self.viewport[0] * 0.5 / scale,
+            self.viewport[1] * 0.5 / scale,
         ];
         let min = Point::new(
             Nm::new(((self.camera.centre[0] - half[0]) * 1_000_000.0) as i64),
@@ -205,10 +210,9 @@ impl Shell {
             Some(ObjectKind::Flash),
             2000,
         );
-
         self.labels_drawn += hits.len() as u64;
-        let painter = ui.painter();
-        let painter = painter.clone();
+
+        let mut anchors = Vec::with_capacity(hits.len());
         for hit in hits {
             let Some(layer) = self.board.layers.get(hit.layer) else {
                 continue;
@@ -219,26 +223,17 @@ impl Shell {
             let Some(centre) = layer.object_points(object).first() else {
                 continue;
             };
-            let world = [
-                centre.x.get() as f32 / 1_000_000.0,
-                centre.y.get() as f32 / 1_000_000.0,
-            ];
-            let screen = egui::pos2(
-                rect.min.x + (world[0] - self.camera.centre[0]) * points_per_mm,
-                rect.min.y + (self.camera.centre[1] - world[1]) * points_per_mm,
-            );
-            if !rect.contains(screen) {
-                continue;
-            }
             let [r, g, b, _] = layer_colour(layer.kind, layer.side);
-            painter.text(
-                screen + egui::vec2(4.0, -2.0),
-                egui::Align2::LEFT_BOTTOM,
-                format!("D{}", object.aperture),
-                egui::FontId::monospace(9.0),
-                egui::Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8),
-            );
+            anchors.push(LabelAnchor {
+                position: [
+                    centre.x.get() as f32 / 1_000_000.0,
+                    centre.y.get() as f32 / 1_000_000.0,
+                ],
+                code: object.aperture,
+                colour: [r, g, b, 1.0],
+            });
         }
+        anchors
     }
 
     pub(crate) fn refresh_overlay(&mut self) {
@@ -552,10 +547,15 @@ viewport {:.0} x {:.0}",
     ///
     /// The callback carries the grid and space origin too: they are drawn in
     /// the same wgpu pass as the board, so they cannot lag a frame behind it.
-    fn paint_board(&self, ui: &mut egui::Ui, rect: egui::Rect) {
+    fn paint_board(&mut self, ui: &mut egui::Ui, rect: egui::Rect) {
         let grid = self.board.origins.grid();
         let space = self.board.origins.space();
         let [r, g, b, a] = self.theme.accent_line().to_array();
+        let labels = if self.show_labels {
+            self.label_anchors()
+        } else {
+            Vec::new()
+        };
         let cursor = self.cursor.world.map(|point| CursorMark {
             point,
             kind: match self.cursor.snap.map(|snap| snap.kind) {
@@ -587,6 +587,7 @@ viewport {:.0} x {:.0}",
                 cursor,
                 overlay: self.overlay.clone(),
                 overlay_px: self.layout.selection_px,
+                labels,
             },
         ));
     }
@@ -656,9 +657,6 @@ viewport {:.0} x {:.0}",
 
                 self.select_drag(ui, &response, rect, pixels_per_point);
 
-                if self.show_labels {
-                    self.draw_labels(ui, rect, pixels_per_point);
-                }
                 if self.layout.show_hud {
                     self.paint_hud(&ui.painter_at(rect), rect);
                 }

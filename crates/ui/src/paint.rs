@@ -4,7 +4,7 @@ use eframe::egui;
 use eframe::egui_wgpu::{CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
 use std::sync::Arc;
 
-use etcharion_render::{BoardGpu, Camera, CursorMark, GridSpec};
+use etcharion_render::{BoardGpu, Camera, CursorMark, GridSpec, LabelAnchor, label_key};
 
 /// Selection and measurement lines, shared with the paint callback.
 #[derive(Clone, Default)]
@@ -28,6 +28,8 @@ pub(crate) struct BoardPaint {
     pub(crate) overlay: Overlay,
     /// Stroke width, in screen pixels.
     pub(crate) overlay_px: f32,
+    /// D-code anchors in view, empty when labels are off.
+    pub(crate) labels: Vec<LabelAnchor>,
 }
 
 impl CallbackTrait for BoardPaint {
@@ -45,6 +47,14 @@ impl CallbackTrait for BoardPaint {
             gpu.write_camera(queue, self.camera, viewport);
             gpu.set_grid(_device, queue, self.camera, viewport, self.grid);
             gpu.set_cursor(_device, queue, self.camera, viewport, self.cursor);
+            gpu.set_labels(
+                _device,
+                queue,
+                label_key(&self.labels, self.camera, ppp),
+                self.camera,
+                ppp,
+                &self.labels,
+            );
             gpu.set_overlay(
                 _device,
                 queue,

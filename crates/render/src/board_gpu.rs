@@ -11,6 +11,7 @@ use wgpu::RenderPipeline;
 use crate::grid::{
     CursorMark, GridSpec, cursor_instances, push_grid, push_origin, upload_segments,
 };
+use crate::labels::{LabelAnchor, label_segments};
 use crate::scene::{LayerRange, RegionVertex, Scene, SegmentInstance, ShapeInstance};
 
 const SEGMENT_SHADER: &str = include_str!("../shaders/segment.wgsl");
@@ -91,6 +92,43 @@ struct CameraUniform {
     _pad: [f32; 2],
 }
 
+/// Builds the camera uniform layout and its bind group.
+fn camera_bindings(
+    device: &wgpu::Device,
+    camera_buffer: &wgpu::Buffer,
+) -> (wgpu::BindGroupLayout, wgpu::BindGroup) {
+    let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("camera"),
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        }],
+    });
+    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("camera"),
+        layout: &bind_group_layout,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: camera_buffer.as_entire_binding(),
+        }],
+    });
+    (bind_group_layout, bind_group)
+}
+
+/// One cached buffer and the fingerprint of what it holds.
+#[derive(Default)]
+struct DrawList {
+    buffer: Option<wgpu::Buffer>,
+    count: u32,
+    key: u64,
+}
+
 /// The board, ready to draw into any render pass.
 pub struct BoardGpu {
     segments: RenderPipeline,
@@ -106,6 +144,7 @@ pub struct BoardGpu {
     overlay_generation: u64,
     overlay_scale: f32,
     overlay_px: f32,
+    labels: DrawList,
     grid_buffer: Option<wgpu::Buffer>,
     grid_count: u32,
     cursor_buffer: Option<wgpu::Buffer>,
@@ -136,27 +175,7 @@ impl BoardGpu {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("camera"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            }],
-        });
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("camera"),
-            layout: &bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: camera_buffer.as_entire_binding(),
-            }],
-        });
+        let (bind_group_layout, bind_group) = camera_bindings(device, &camera_buffer);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("board"),
             bind_group_layouts: &[Some(&bind_group_layout)],
@@ -287,6 +306,7 @@ impl BoardGpu {
             overlay_generation: 0,
             overlay_scale: 0.0,
             overlay_px: 0.0,
+            labels: DrawList::default(),
             grid_buffer: None,
             grid_count: 0,
             cursor_buffer: None,
@@ -408,6 +428,36 @@ impl BoardGpu {
 
         self.overlay_buffer = Some(buffer);
         self.overlay_count = instances.len() as u32;
+    }
+
+    /// Rebuilds the D-code labels when their set or size changes.
+    ///
+    /// The labels are stroke segments in the board pass, so a pan cannot move
+    /// the copper away from its text.
+    pub fn set_labels(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        key: u64,
+        camera: Camera,
+        pixels_per_point: f32,
+        anchors: &[LabelAnchor],
+    ) {
+        if key == self.labels.key {
+            return;
+        }
+        self.labels.key = key;
+        let instances = label_segments(anchors, camera, pixels_per_point);
+        match upload_segments(device, queue, "labels", &instances) {
+            Some((buffer, count)) => {
+                self.labels.buffer = Some(buffer);
+                self.labels.count = count;
+            }
+            None => {
+                self.labels.buffer = None;
+                self.labels.count = 0;
+            }
+        }
     }
 
     /// Rebuilds the grid and the origin markers for this camera.
@@ -533,6 +583,14 @@ impl BoardGpu {
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..6, layer.shapes.clone());
             }
+        }
+
+        if let Some(buffer) = self.labels.buffer.as_ref()
+            && self.labels.count > 0
+        {
+            pass.set_pipeline(&self.segments);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..6, 0..self.labels.count);
         }
 
         if let Some(buffer) = self.overlay_buffer.as_ref()
