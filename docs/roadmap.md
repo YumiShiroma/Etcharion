@@ -96,7 +96,8 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.83 | **done** — Gerber display: every layer visible by default, draw order by kind, copper-first pick, no geometry LOD |
 | 0.0.84 | **done** — pointer control: wheel pan, Shift/ctrl modifiers, right-click pick, box selection, always-on crosshair |
 | 0.0.85 | **done** — origins: space, grid, film box, panel array, datum; markers, snapping and archive persistence |
-| 0.0.86 | **done** — zoom anchor: space origin (default), cursor or view centre |
+| 0.0.86 | **done** — zoom anchor: cursor (default), view centre or space origin |
+| 0.0.87 | **done** — one `View` transform for grid, markers, picking and the wgpu board; fit no longer shifts the camera |
 
 ## Stages
 

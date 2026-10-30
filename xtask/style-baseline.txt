@@ -15,9 +15,9 @@ crates/odbpp/src/lib.rs	fn	write	193
 crates/odbpp/src/lib.rs	file	crates/odbpp/src/lib.rs	1028
 crates/project/src/job.rs	depth	run	8
 crates/render/src/board_gpu.rs	fn	new	183
-crates/ui/src/lib.rs	fn	new	154
-crates/ui/src/lib.rs	fn	ui	325
-crates/ui/src/lib.rs	file	crates/ui/src/lib.rs	1382
+crates/ui/src/lib.rs	fn	new	153
+crates/ui/src/lib.rs	fn	ui	324
+crates/ui/src/lib.rs	file	crates/ui/src/lib.rs	1379
 crates/ui/src/panels.rs	fn	inspector_panel	413
 crates/ui/src/panels.rs	fn	status_panel	220
 crates/ui/src/panels.rs	fn	table_panel	201

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::camera::snap_to_grid;
+use crate::view::View;
 
 impl Shell {
     /// Fits the board into the area the chrome leaves free.
@@ -10,14 +11,11 @@ impl Shell {
         let Some(world) = self.cursor_mm else {
             return;
         };
-        let scale = self.camera.scale / self.ppp.max(0.01);
-        if scale <= 0.0 {
+        let view = View::new(*self.camera, rect, self.ppp);
+        if view.points_per_mm() <= 0.0 {
             return;
         }
-        let position = egui::pos2(
-            rect.center().x + (world[0] - self.camera.centre[0]) * scale,
-            rect.center().y - (world[1] - self.camera.centre[1]) * scale,
-        );
+        let position = view.screen(world);
         if !rect.contains(position) {
             return;
         }
@@ -183,7 +181,8 @@ impl Shell {
     /// points apart. Every fifth line is brighter, which is what makes the grid
     /// readable without a ruler.
     pub(crate) fn paint_grid(&self, painter: &egui::Painter, rect: egui::Rect) {
-        let scale = self.camera.scale / self.ppp.max(0.01);
+        let view = View::new(*self.camera, rect, self.ppp);
+        let scale = view.points_per_mm();
         if scale <= 0.0 {
             return;
         }
@@ -201,12 +200,7 @@ impl Shell {
         let min_y = cy - half_h;
         let max_y = cy + half_h;
 
-        let to_screen = |x: f32, y: f32| -> egui::Pos2 {
-            egui::pos2(
-                rect.center().x + (x - cx) * scale,
-                rect.center().y - (y - cy) * scale,
-            )
-        };
+        let to_screen = |x: f32, y: f32| view.screen([x, y]);
 
         let grid = self.board.origins.grid();
         let [origin_x, origin_y] = [grid.x.get() as f32 / 1e6, grid.y.get() as f32 / 1e6];
@@ -256,11 +250,13 @@ impl Shell {
         let target = self.fit_target;
         if target.width() <= 1.0 || target.height() <= 1.0 {
             self.camera.set(Camera::fit(self.bounds, self.viewport));
-            self.fit_scale = self.camera.scale;
-            return;
+        } else {
+            // Scale to the stage between the panels, but centre on the canvas:
+            // a shifted camera centre was the one place where the grid, the
+            // markers and the board could disagree.
+            let viewport = [target.width() * self.ppp, target.height() * self.ppp];
+            self.camera.set(Camera::fit(self.bounds, viewport));
         }
-        self.camera
-            .set(fit_camera(self.bounds, target, self.fit_screen, self.ppp));
         self.fit_scale = self.camera.scale;
     }
 
@@ -471,12 +467,8 @@ impl Shell {
             crate::layout::ZoomAnchor::Centre => [viewport[0] * 0.5, viewport[1] * 0.5],
             crate::layout::ZoomAnchor::Origin => {
                 let space = self.board.origins.space();
-                [
-                    viewport[0] * 0.5
-                        + (space.x.get() as f32 / 1e6 - self.camera.centre[0]) * self.camera.scale,
-                    viewport[1] * 0.5
-                        - (space.y.get() as f32 / 1e6 - self.camera.centre[1]) * self.camera.scale,
-                ]
+                let view = View::new(*self.camera, rect, pixels_per_point);
+                view.pixels([space.x.get() as f32 / 1e6, space.y.get() as f32 / 1e6])
             }
         }
     }
@@ -515,8 +507,8 @@ impl Shell {
 
     /// Draws the four origin markers over the board.
     fn paint_origins(&self, painter: &egui::Painter, rect: egui::Rect) {
-        let scale = self.camera.scale / self.ppp.max(0.01);
-        if scale <= 0.0 {
+        let view = View::new(*self.camera, rect, self.ppp);
+        if view.points_per_mm() <= 0.0 {
             return;
         }
         let origins = &self.board.origins;
@@ -550,10 +542,7 @@ impl Shell {
             if kind != OriginKind::Space && !origins.is_set(kind) {
                 continue;
             }
-            let position = egui::pos2(
-                rect.center().x + (point.x.get() as f32 / 1e6 - self.camera.centre[0]) * scale,
-                rect.center().y - (point.y.get() as f32 / 1e6 - self.camera.centre[1]) * scale,
-            );
+            let position = view.screen([point.x.get() as f32 / 1e6, point.y.get() as f32 / 1e6]);
             if !rect.contains(position) {
                 continue;
             }
@@ -697,13 +686,8 @@ viewport {:.0} x {:.0}",
                 }
 
                 if let Some(pointer) = response.hover_pos() {
-                    self.cursor_mm = Some(self.snap_world(self.camera.screen_to_world(
-                        [
-                            (pointer.x - rect.min.x) * pixels_per_point,
-                            (pointer.y - rect.min.y) * pixels_per_point,
-                        ],
-                        viewport,
-                    )));
+                    let view = View::new(*self.camera, rect, pixels_per_point);
+                    self.cursor_mm = Some(self.snap_world(view.world(pointer)));
                     if (reaction.zoom - 1.0).abs() > 0.0001 {
                         let anchor = self.zoom_anchor(pointer, rect, pixels_per_point, viewport);
                         self.camera.zoom_at(anchor, viewport, reaction.zoom);

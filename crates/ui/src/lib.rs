@@ -32,20 +32,20 @@ mod scene3d;
 mod shared;
 mod shortcuts;
 mod theme;
+mod view;
 mod widgets;
 mod windows;
 mod workspace;
-use camera::{CameraController, fit_camera};
+use camera::CameraController;
+use etcharion_ops::History;
+use etcharion_render::{
+    BoardGpu, Camera, GpuPreference, Hit, PickIndex, Scene, default_visibility, layer_colour,
+};
 use files::Files;
 pub use layout::{Density, InputProfile, Layout, Mode, ToolbarWidth};
 use recipe::{RecipeBook, StencilRecipe};
 use shortcuts::shortcuts;
 use workspace::WorkspaceBook;
-
-use etcharion_ops::History;
-use etcharion_render::{
-    BoardGpu, Camera, GpuPreference, Hit, PickIndex, Scene, default_visibility, layer_colour,
-};
 
 /// Options for the shell.
 #[derive(Clone, Debug)]
@@ -360,7 +360,6 @@ struct Shell {
     mode: Mode,
     view3d: bool,
     fit_target: egui::Rect,
-    fit_screen: egui::Rect,
     table_tab: usize,
     selected_finding: Option<usize>,
     profile: String,
@@ -516,7 +515,6 @@ impl Shell {
             layout: layout.clone(),
             view3d: false,
             fit_target: egui::Rect::NOTHING,
-            fit_screen: egui::Rect::NOTHING,
             table_tab: 0,
             selected_finding: None,
             profile: "jlcpcb".to_owned(),
@@ -1025,7 +1023,6 @@ impl eframe::App for Shell {
         let layout = self.layout.clone();
         let visible = layout.visible_rect(screen);
         self.fit_target = visible;
-        self.fit_screen = screen;
         self.ppp = pixels_per_point;
         if self.last_screen != Some(screen) {
             self.last_screen = Some(screen);

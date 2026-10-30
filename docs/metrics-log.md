@@ -1502,6 +1502,25 @@ No new test: the three anchors are the same `zoom_at` call with a different
 point, and the camera maths is already covered by `CameraController` tests.
 Default tests 316.
 
+## 0.0.87 — One view transform
+
+The remaining vertical mismatch had a structural cause: the grid and the origin
+markers recomputed `centre + delta * scale` in place, and the fit shifted the
+camera centre by the difference between the stage and the window so the board
+would not hide under the panels. The board callback used the shifted camera; the
+markers used the same numbers, but every extra copy of the formula was a place
+for a sign or an offset to diverge.
+
+`view::View` is now the single transform: `screen(world)`, `world(screen)`,
+`pixels(world)`, and the camera passed to wgpu. The grid, the origin markers,
+the cursor, snapping and the zoom anchor use it; nothing recomputes the formula.
+`fit` no longer shifts the camera centre: it scales to the stage and keeps the
+centre at the board centre, so the board and the origin share one screen point.
+
+Tests: screen/world inversion, a 100-point vertical pan moving content by
+exactly 100 points, and pixels equalling points times `pixels_per_point`.
+Default tests 318.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1588,6 +1607,7 @@ Default tests 316.
 | 0.0.84 | 314 | 16 | 39 | 508 |
 | 0.0.85 | 316 | 16 | 39 | 528 |
 | 0.0.86 | 316 | 16 | 39 | 536 |
+| 0.0.87 | 318 | 16 | 39 | 538 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
