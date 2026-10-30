@@ -2,7 +2,9 @@
 
 use super::*;
 use crate::camera::snap_to_grid;
+use crate::paint::BoardPaint;
 use crate::view::View;
+use eframe::egui_wgpu;
 
 impl Shell {
     /// Fits the board into the area the chrome leaves free.
@@ -156,92 +158,6 @@ impl Shell {
                 self.localizer.tr("panel-nothing"),
                 egui::FontId::proportional(13.0),
                 self.theme.text_tertiary(),
-            );
-        }
-    }
-
-    /// Grid step in millimetres: the smallest 1-2-5 value that draws at least
-    /// about 24 points.
-    fn grid_step(scale: f32) -> f32 {
-        if scale <= 0.0 {
-            return 1.0;
-        }
-        let raw = 24.0 / scale;
-        let base = 10f32.powf(raw.log10().floor());
-        [1.0, 2.0, 5.0]
-            .into_iter()
-            .map(|multiple| base * multiple)
-            .find(|step| step * scale >= 24.0)
-            .unwrap_or(base * 10.0)
-    }
-
-    /// Paints the scene grid under the board, in world millimetres.
-    ///
-    /// The spacing follows the zoom in a 1–2–5 ladder so lines stay 40–100
-    /// points apart. Every fifth line is brighter, which is what makes the grid
-    /// readable without a ruler.
-    pub(crate) fn paint_grid(&self, painter: &egui::Painter, rect: egui::Rect) {
-        let view = View::new(*self.camera, rect, self.ppp);
-        let scale = view.points_per_mm();
-        if scale <= 0.0 {
-            return;
-        }
-        // A fixed 1 mm step turns into sub-pixel moiré when zoomed out: the
-        // lines crawl during a pan and read as the grid sliding against the
-        // board. The step follows a 1-2-5 ladder so a cell stays readable; the
-        // lines are still anchored at the grid origin, not at the screen.
-        let spacing = Self::grid_step(scale);
-
-        let half_w = rect.width() * 0.5 / scale;
-        let half_h = rect.height() * 0.5 / scale;
-        let [cx, cy] = self.camera.centre;
-        let min_x = cx - half_w;
-        let max_x = cx + half_w;
-        let min_y = cy - half_h;
-        let max_y = cy + half_h;
-
-        let to_screen = |x: f32, y: f32| view.screen([x, y]);
-
-        let grid = self.board.origins.grid();
-        let [origin_x, origin_y] = [grid.x.get() as f32 / 1e6, grid.y.get() as f32 / 1e6];
-        let first_x = ((min_x - origin_x) / spacing).floor() as i64;
-        let last_x = ((max_x - origin_x) / spacing).ceil() as i64;
-        let first_y = ((min_y - origin_y) / spacing).floor() as i64;
-        let last_y = ((max_y - origin_y) / spacing).ceil() as i64;
-        if (last_x - first_x) > 4000 || (last_y - first_y) > 4000 {
-            return;
-        }
-
-        let weak = egui::Color32::from_rgba_unmultiplied(126, 186, 188, 26);
-        let strong = egui::Color32::from_rgba_unmultiplied(126, 186, 188, 64);
-        for index in first_x..=last_x {
-            let x = origin_x + index as f32 * spacing;
-            let colour = if index % 5 == 0 { strong } else { weak };
-            painter.line_segment(
-                [to_screen(x, min_y), to_screen(x, max_y)],
-                egui::Stroke::new(0.5, colour),
-            );
-        }
-        for index in first_y..=last_y {
-            let y = origin_y + index as f32 * spacing;
-            let colour = if index % 5 == 0 { strong } else { weak };
-            painter.line_segment(
-                [to_screen(min_x, y), to_screen(max_x, y)],
-                egui::Stroke::new(0.5, colour),
-            );
-        }
-
-        let axis = egui::Color32::from_rgba_unmultiplied(251, 191, 36, 42);
-        if min_x <= origin_x && max_x >= origin_x {
-            painter.line_segment(
-                [to_screen(origin_x, min_y), to_screen(origin_x, max_y)],
-                egui::Stroke::new(0.8, axis),
-            );
-        }
-        if min_y <= origin_y && max_y >= origin_y {
-            painter.line_segment(
-                [to_screen(min_x, origin_y), to_screen(max_x, origin_y)],
-                egui::Stroke::new(0.8, axis),
             );
         }
     }
@@ -505,101 +421,6 @@ impl Shell {
         }
     }
 
-    /// Draws the four origin markers over the board.
-    fn paint_origins(&self, painter: &egui::Painter, rect: egui::Rect) {
-        let view = View::new(*self.camera, rect, self.ppp);
-        if view.points_per_mm() <= 0.0 {
-            return;
-        }
-        let origins = &self.board.origins;
-        let markers = [
-            (
-                OriginKind::Space,
-                origins.space(),
-                self.theme.accent(),
-                "origin-space",
-            ),
-            (
-                OriginKind::Grid,
-                origins.grid(),
-                self.theme.text_secondary(),
-                "origin-grid",
-            ),
-            (
-                OriginKind::FilmBox,
-                origins.film_box(),
-                self.theme.warn(),
-                "origin-film-box",
-            ),
-            (
-                OriginKind::PanelArray,
-                origins.panel_array(),
-                self.theme.ok(),
-                "origin-panel-array",
-            ),
-        ];
-        for (kind, point, colour, key) in markers {
-            if kind != OriginKind::Space && !origins.is_set(kind) {
-                continue;
-            }
-            let position = view.screen([point.x.get() as f32 / 1e6, point.y.get() as f32 / 1e6]);
-            if !rect.contains(position) {
-                continue;
-            }
-            match kind {
-                OriginKind::Space => {
-                    painter.circle_stroke(position, 6.0, egui::Stroke::new(1.2, colour));
-                    painter.line_segment(
-                        [
-                            position + egui::vec2(-10.0, 0.0),
-                            position + egui::vec2(10.0, 0.0),
-                        ],
-                        egui::Stroke::new(1.2, colour),
-                    );
-                    painter.line_segment(
-                        [
-                            position + egui::vec2(0.0, -10.0),
-                            position + egui::vec2(0.0, 10.0),
-                        ],
-                        egui::Stroke::new(1.2, colour),
-                    );
-                }
-                OriginKind::Grid => {
-                    let diamond = vec![
-                        position + egui::vec2(0.0, -6.0),
-                        position + egui::vec2(6.0, 0.0),
-                        position + egui::vec2(0.0, 6.0),
-                        position + egui::vec2(-6.0, 0.0),
-                    ];
-                    painter.add(egui::Shape::closed_line(
-                        diamond,
-                        egui::Stroke::new(1.2, colour),
-                    ));
-                }
-                OriginKind::FilmBox | OriginKind::PanelArray => {
-                    let size = if kind == OriginKind::FilmBox {
-                        6.0
-                    } else {
-                        4.0
-                    };
-                    painter.rect_stroke(
-                        egui::Rect::from_center_size(position, egui::vec2(size * 2.0, size * 2.0)),
-                        egui::CornerRadius::ZERO,
-                        egui::Stroke::new(1.2, colour),
-                        egui::StrokeKind::Inside,
-                    );
-                }
-            }
-            painter.text(
-                position + egui::vec2(9.0, -9.0),
-                egui::Align2::LEFT_BOTTOM,
-                self.localizer.tr(key),
-                egui::FontId::proportional(9.0),
-                colour,
-            );
-        }
-    }
-
     /// Camera numbers, for diagnosing a view that does not line up.
     fn paint_hud(&self, painter: &egui::Painter, rect: egui::Rect) {
         let space = self.board.origins.space();
@@ -697,14 +518,20 @@ viewport {:.0} x {:.0}",
                 // The grid shares the canvas rect with the board callback. Drawing
                 // it against the full window made zoom anchor at a different
                 // centre, so the grid and the origin drifted against the board.
-                self.paint_grid(&ui.painter_at(rect), rect);
-
+                let grid = self.board.origins.grid();
+                let space = self.board.origins.space();
                 ui.painter().add(egui_wgpu::Callback::new_paint_callback(
                     rect,
                     BoardPaint {
                         camera: *self.camera,
                         size_points: [rect.width(), rect.height()],
                         visible: self.visible_flags(),
+                        grid: [
+                            grid.x.get() as f32 / 1e6,
+                            grid.y.get() as f32 / 1e6,
+                            space.x.get() as f32 / 1e6,
+                            space.y.get() as f32 / 1e6,
+                        ],
                     },
                 ));
 
@@ -715,7 +542,6 @@ viewport {:.0} x {:.0}",
                 if self.show_labels {
                     self.draw_labels(ui, rect, pixels_per_point);
                 }
-                self.paint_origins(&ui.painter_at(rect), rect);
                 if self.layout.show_hud {
                     self.paint_hud(&ui.painter_at(rect), rect);
                 }

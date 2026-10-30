@@ -98,6 +98,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.85 | **done** — origins: space, grid, film box, panel array, datum; markers, snapping and archive persistence |
 | 0.0.86 | **done** — zoom anchor: cursor (default), view centre or space origin |
 | 0.0.87 | **done** — one `View` transform for grid, markers, picking and the wgpu board; fit no longer shifts the camera |
+| 0.0.88 | **done** — grid and origin markers drawn in the board's wgpu pass |
 
 ## Stages
 

@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
-use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
+use eframe::egui_wgpu::{self, wgpu};
 use etcharion_i18n::Localizer;
 use etcharion_model::{Board, LayerKind, Nm, ObjectKind, OriginKind, Point, StackupLayer};
 mod camera;
@@ -24,6 +24,7 @@ mod input;
 mod layout;
 mod object_info;
 mod origins_ui;
+mod paint;
 mod palette;
 mod panels;
 mod properties;
@@ -1327,53 +1328,5 @@ impl eframe::App for Shell {
             self.lit_pixels.1,
             self.labels_drawn,
         );
-    }
-}
-
-struct BoardPaint {
-    camera: Camera,
-    size_points: [f32; 2],
-    visible: Vec<bool>,
-}
-
-impl CallbackTrait for BoardPaint {
-    fn prepare(
-        &self,
-        _device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        screen_descriptor: &ScreenDescriptor,
-        _encoder: &mut wgpu::CommandEncoder,
-        resources: &mut CallbackResources,
-    ) -> Vec<wgpu::CommandBuffer> {
-        if let Some(gpu) = resources.get::<BoardGpu>() {
-            let ppp = screen_descriptor.pixels_per_point;
-            gpu.write_camera(
-                queue,
-                self.camera,
-                [self.size_points[0] * ppp, self.size_points[1] * ppp],
-            );
-        }
-        Vec::new()
-    }
-
-    fn paint(
-        &self,
-        info: egui::PaintCallbackInfo,
-        pass: &mut wgpu::RenderPass<'static>,
-        resources: &CallbackResources,
-    ) {
-        let Some(gpu) = resources.get::<BoardGpu>() else {
-            return;
-        };
-        let viewport = info.viewport_in_pixels();
-        pass.set_viewport(
-            viewport.left_px as f32,
-            viewport.top_px as f32,
-            viewport.width_px as f32,
-            viewport.height_px as f32,
-            0.0,
-            1.0,
-        );
-        gpu.draw(pass, &self.visible);
     }
 }

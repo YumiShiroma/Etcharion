@@ -84,6 +84,8 @@ pub struct BoardGpu {
     triangle_buffer: Option<wgpu::Buffer>,
     overlay_buffer: Option<wgpu::Buffer>,
     overlay_count: u32,
+    grid_buffer: Option<wgpu::Buffer>,
+    grid_count: u32,
     layers: Vec<LayerRange>,
     format: wgpu::TextureFormat,
     bounds: [f32; 4],
@@ -108,7 +110,6 @@ impl BoardGpu {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-
         let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("camera"),
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -122,7 +123,6 @@ impl BoardGpu {
                 count: None,
             }],
         });
-
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("camera"),
             layout: &bind_group_layout,
@@ -265,6 +265,8 @@ impl BoardGpu {
             triangle_buffer,
             overlay_buffer: None,
             overlay_count: 0,
+            grid_buffer: None,
+            grid_count: 0,
             layers: scene.layers.clone(),
             format,
             bounds: scene.bounds,
@@ -368,12 +370,112 @@ impl BoardGpu {
         self.overlay_count = instances.len() as u32;
     }
 
+    /// Rebuilds the grid and the origin markers for this camera.
+    ///
+    /// They are wgpu lines, not an interface overlay, so they are written and
+    /// drawn in the same pass as the board. A separate 2D layer could be one
+    /// frame behind during a pan.
+    pub fn set_grid(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        camera: Camera,
+        viewport: [f32; 2],
+        spec: [f32; 4],
+    ) {
+        let grid_origin = [spec[0], spec[1]];
+        let space = [spec[2], spec[3]];
+        let mut instances = Vec::new();
+        let scale = camera.scale.max(0.000_1);
+        {
+            let step = grid_step(scale);
+            let half_w = viewport[0] * 0.5 / scale;
+            let half_h = viewport[1] * 0.5 / scale;
+            let [cx, cy] = camera.centre;
+            let first_x = ((cx - half_w - grid_origin[0]) / step).floor() as i64;
+            let last_x = ((cx + half_w - grid_origin[0]) / step).ceil() as i64;
+            let first_y = ((cy - half_h - grid_origin[1]) / step).floor() as i64;
+            let last_y = ((cy + half_h - grid_origin[1]) / step).ceil() as i64;
+            let half = 0.5 / scale;
+            for index in first_x..=last_x {
+                let x = grid_origin[0] + index as f32 * step;
+                let alpha = if index % 5 == 0 { 0.28 } else { 0.12 };
+                instances.push(SegmentInstance {
+                    a: [x, cy - half_h],
+                    b: [x, cy + half_h],
+                    half_width: half,
+                    _pad: 0.0,
+                    colour: [0.49, 0.73, 0.74, alpha],
+                });
+            }
+            for index in first_y..=last_y {
+                let y = grid_origin[1] + index as f32 * step;
+                let alpha = if index % 5 == 0 { 0.28 } else { 0.12 };
+                instances.push(SegmentInstance {
+                    a: [cx - half_w, y],
+                    b: [cx + half_w, y],
+                    half_width: half,
+                    _pad: 0.0,
+                    colour: [0.49, 0.73, 0.74, alpha],
+                });
+            }
+        }
+
+        let arm = 10.0 / scale;
+        let width = 0.6 / scale;
+        let colour = [0.98, 0.75, 0.14, 1.0];
+        for (ax, bx, ay, by) in [
+            (space[0] - arm, space[0] + arm, space[1], space[1]),
+            (space[0], space[0], space[1] - arm, space[1] + arm),
+        ] {
+            instances.push(SegmentInstance {
+                a: [ax, ay],
+                b: [bx, by],
+                half_width: width,
+                _pad: 0.0,
+                colour,
+            });
+        }
+        let radius = 7.0 / scale;
+        let rings = 40;
+        for index in 0..rings {
+            let a = std::f32::consts::TAU * index as f32 / rings as f32;
+            let b = std::f32::consts::TAU * (index + 1) as f32 / rings as f32;
+            instances.push(SegmentInstance {
+                a: [space[0] + radius * a.cos(), space[1] + radius * a.sin()],
+                b: [space[0] + radius * b.cos(), space[1] + radius * b.sin()],
+                half_width: width,
+                _pad: 0.0,
+                colour,
+            });
+        }
+
+        let bytes = bytemuck::cast_slice(&instances);
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("grid"),
+            size: bytes.len() as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        queue.write_buffer(&buffer, 0, bytes);
+        self.grid_buffer = Some(buffer);
+        self.grid_count = instances.len() as u32;
+    }
+
     /// Records the board draw calls.
     ///
     /// `visible` is indexed by layer position; a missing entry is treated as
     /// visible so a caller that does not track layers still draws the board.
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, visible: &[bool]) {
         pass.set_bind_group(0, &self.bind_group, &[]);
+
+        if let Some(buffer) = self.grid_buffer.as_ref()
+            && self.grid_count > 0
+        {
+            pass.set_pipeline(&self.segments);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..6, 0..self.grid_count);
+        }
 
         // Draw by what the layer is, not by the order the files happened to
         // load: fab and courtyard lines belong under the copper, not on top of
@@ -560,6 +662,17 @@ pub const CLEAR: wgpu::Color = wgpu::Color {
 #[must_use]
 pub fn default_visibility(layers: &[LayerRange]) -> Vec<bool> {
     vec![true; layers.len()]
+}
+
+/// Grid step in millimetres: the smallest 1-2-5 value at least 24 px wide.
+fn grid_step(scale: f32) -> f32 {
+    let raw = 24.0 / scale.max(0.000_1);
+    let base = 10f32.powf(raw.log10().floor());
+    [1.0, 2.0, 5.0]
+        .into_iter()
+        .map(|multiple| base * multiple)
+        .find(|step| step * scale >= 24.0)
+        .unwrap_or(base * 10.0)
 }
 
 /// Back-to-front order for a mixed Gerber set.

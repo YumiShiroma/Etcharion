@@ -1521,6 +1521,23 @@ Tests: screen/world inversion, a 100-point vertical pan moving content by
 exactly 100 points, and pixels equalling points times `pixels_per_point`.
 Default tests 318.
 
+## 0.0.88 — Grid and origins inside the board pass
+
+The grid and the origin marker were egui shapes; the board was a wgpu callback.
+During a fast pan the two layers could be a frame apart, which reads as the board
+sliding under the marker. The same symptom appeared in the iced spike, where the
+board is a shader widget and the markers a canvas — evidence that the split, not
+the toolkit, was the cause.
+
+`BoardGpu::set_grid` builds the grid, the origin cross and its ring as
+`SegmentInstance` lines from the same camera and draws them **before** the layer
+ranges in the same render pass. `BoardPaint` carries the grid/space origins;
+the egui `paint_grid` and `paint_origins` are gone. Everything that belongs to
+the Gerber — board, grid, origins — now shares one wgpu pass; only menus and
+panels remain egui.
+
+The cursor crosshair stays an interface element.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1608,6 +1625,7 @@ Default tests 318.
 | 0.0.85 | 316 | 16 | 39 | 528 |
 | 0.0.86 | 316 | 16 | 39 | 536 |
 | 0.0.87 | 318 | 16 | 39 | 538 |
+| 0.0.88 | 318 | 16 | 39 | 538 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
