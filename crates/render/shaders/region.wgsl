@@ -21,7 +21,9 @@ struct VertexOut {
 @vertex
 fn vs_main(in: VertexIn) -> VertexOut {
     let world = in.position - camera.centre;
-    let screen = vec2(world.x, -world.y) * camera.scale;
+    // NDC y points up and the model's y points up too. Negating here mirrored
+    // the board against the pointer, picking and every screen coordinate.
+    let screen = world * camera.scale;
 
     var out: VertexOut;
     out.position = vec4(screen / (camera.viewport * 0.5), 0.0, 1.0);

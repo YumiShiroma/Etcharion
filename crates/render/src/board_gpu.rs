@@ -763,6 +763,35 @@ mod tests {
     }
 
     #[test]
+    fn the_shader_mapping_matches_screen_to_world() {
+        // The shader sends `(world - centre) * scale` to NDC with y up; the
+        // framebuffer turns that into `y * height * 0.5`. If either step flips
+        // the sign, the pointer and the board end up on opposite sides of the
+        // canvas centre.
+        let camera = Camera {
+            centre: [10.0, 20.0],
+            scale: 8.0,
+        };
+        let viewport = [1600.0, 900.0];
+        let world = [12.0, 22.0];
+        let clip = [
+            (world[0] - camera.centre[0]) * camera.scale / (viewport[0] * 0.5),
+            (world[1] - camera.centre[1]) * camera.scale / (viewport[1] * 0.5),
+        ];
+        let screen = [
+            (clip[0] + 1.0) * viewport[0] * 0.5,
+            (1.0 - clip[1]) * viewport[1] * 0.5,
+        ];
+        let back = camera.screen_to_world(screen, viewport);
+        assert!((back[0] - world[0]).abs() < 0.001);
+        assert!((back[1] - world[1]).abs() < 0.001);
+        assert!(
+            screen[1] < viewport[1] * 0.5,
+            "world y above the centre is above the screen centre"
+        );
+    }
+
+    #[test]
     fn zoom_keeps_the_world_point_under_the_cursor() {
         let mut camera = Camera {
             centre: [10.0, 20.0],

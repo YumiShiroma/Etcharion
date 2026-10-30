@@ -1591,6 +1591,21 @@ coordinates are shown with four decimals.
 arithmetic moved to `model/aperture.rs`; grid and cursor geometry moved to
 `render/grid.rs`, and the pick tests to `render/pick/tests.rs`.
 
+## 0.0.91 — The board pass no longer mirrors Y
+
+The three shaders negated world y before clip space. NDC y points up, like the
+model, so the board, grid, origins, selection overlay and the new cursor were
+drawn upside down. Grid and origin markers are symmetric, so nothing looked
+wrong; a click picked the object at the true world point, and that object's
+overlay then appeared at the mirror of the cursor across the canvas centre. The
+crosshair moving into the same pass inherited the mirror and stopped being under
+the pointer — which is what made the defect visible at last.
+
+The shaders now scale the world offset by the camera without negating y, the
+same mapping as `Camera::screen_to_world` and `View`. A test walks a world point
+through the shader formula and back through `screen_to_world`, and checks that a
+point above the camera centre lands above the screen centre.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1681,6 +1696,7 @@ arithmetic moved to `model/aperture.rs`; grid and cursor geometry moved to
 | 0.0.88 | 318 | 16 | 39 | 538 |
 | 0.0.89 | 323 | 16 | 39 | 586 |
 | 0.0.90 | 331 | 16 | 39 | 586 |
+| 0.0.91 | 332 | 16 | 39 | 586 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

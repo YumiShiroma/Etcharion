@@ -26,7 +26,9 @@ struct VertexOut {
 
 fn to_clip(p: vec2<f32>) -> vec4<f32> {
     let world = p - camera.centre;
-    let screen = vec2(world.x, -world.y) * camera.scale;
+    // NDC y points up and the model's y points up too. Negating here mirrored
+    // the board against the pointer, picking and every screen coordinate.
+    let screen = world * camera.scale;
     return vec4(screen / (camera.viewport * 0.5), 0.0, 1.0);
 }
 
