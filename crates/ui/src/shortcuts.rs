@@ -353,7 +353,10 @@ impl Shell {
         if keys.has(Shortcut::NewProject) {
             self.new_project();
         }
-        if keys.has(Shortcut::Import) || keys.has(Shortcut::OpenFile) {
+        if keys.has(Shortcut::Import) {
+            self.start_dialog(FileDialog::Import);
+        }
+        if keys.has(Shortcut::OpenFile) {
             self.start_dialog(FileDialog::Open);
         }
     }

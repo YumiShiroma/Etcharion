@@ -1739,6 +1739,22 @@ decorations on Windows and macOS.
 
 Tests: recent cap, project path, save name. Default tests 344; locale keys 636.
 
+## 0.0.100 — Centred dialogs and a working import browser
+
+Every modal window is anchored to the centre of the content rect: the file
+dialog, Preferences, About, Help, Workspaces, aperture and footprint editors,
+the datum dialog, Stackup, DFM and Tables. They used to open wherever egui
+remembered them, which on a maximised window could be off screen or under a
+panel.
+
+Import is no longer the Open dialog with another name. It has its own title,
+starts in the home directory (or the folder of the path field), and shows a
+small browser: folders first, then files; a click on a folder enters it, a click
+on a file chooses it. The hint lists the accepted formats. The same browser is
+available to Open; the Recent list stays for projects.
+
+Default tests 344; locale keys 640.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1838,6 +1854,7 @@ Tests: recent cap, project path, save name. Default tests 344; locale keys 636.
 | 0.0.97 | 341 | 16 | 39 | 624 |
 | 0.0.98 | 344 | 16 | 39 | 624 |
 | 0.0.99 | 344 | 16 | 39 | 636 |
+| 0.0.100 | 344 | 16 | 39 | 640 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

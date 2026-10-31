@@ -14,14 +14,9 @@ impl Shell {
             return;
         }
         let mut open = self.show_preferences;
-        let screen = ctx.content_rect();
-        let pos = egui::pos2(
-            (screen.center().x - 235.0).max(screen.left() + 20.0),
-            (screen.center().y - 330.0).max(screen.top() + 60.0),
-        );
         egui::Window::new(self.localizer.tr("prefs-title"))
             .open(&mut open)
-            .default_pos(pos)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(470.0)
             .min_width(390.0)
             .resizable(true)

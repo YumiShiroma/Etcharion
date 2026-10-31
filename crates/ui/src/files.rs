@@ -64,6 +64,8 @@ pub(crate) struct Files {
     path: String,
     /// The project file this board was opened from, once it has one.
     save_path: Option<std::path::PathBuf>,
+    /// Directory shown in the open and import dialogs.
+    browse: Option<std::path::PathBuf>,
 }
 
 impl Files {
@@ -111,8 +113,23 @@ impl Shell {
     pub(crate) fn start_dialog(&mut self, dialog: FileDialog) {
         self.files.path = match dialog {
             FileDialog::Save => self.current_save_path().display().to_string(),
-            _ => self.layout.recent.first().cloned().unwrap_or_default(),
+            FileDialog::Import => String::new(),
+            FileDialog::Open | FileDialog::None => {
+                self.layout.recent.first().cloned().unwrap_or_default()
+            }
         };
+        if matches!(dialog, FileDialog::Open | FileDialog::Import) {
+            let path = std::path::PathBuf::from(&self.files.path);
+            self.files.browse = Some(path.clone())
+                .filter(|path| path.is_dir())
+                .or_else(|| path.parent().map(std::path::Path::to_path_buf))
+                .filter(|path| path.is_dir())
+                .or_else(|| {
+                    std::env::var_os("HOME")
+                        .or_else(|| std::env::var_os("USERPROFILE"))
+                        .map(std::path::PathBuf::from)
+                });
+        }
         self.files.dialog = dialog;
     }
 
@@ -225,24 +242,43 @@ impl Shell {
             return;
         }
         let saving = self.files.dialog == FileDialog::Save;
+        let importing = self.files.dialog == FileDialog::Import;
         let mut open = true;
         let mut chosen: Option<std::path::PathBuf> = None;
-        egui::Window::new(
-            self.localizer
-                .tr(if saving { "save-title" } else { "open-title" }),
-        )
-        .open(&mut open)
-        .default_width(520.0)
-        .show(ctx, |ui| {
-            ui.label(self.localizer.tr("open-path"));
-            chosen = self.dialog_field(ui);
-            if !saving {
-                ui.separator();
-                if chosen.is_none() {
-                    chosen = self.dialog_recent(ui);
+        let title = if saving {
+            "save-title"
+        } else if importing {
+            "import-title"
+        } else {
+            "open-title"
+        };
+        egui::Window::new(self.localizer.tr(title))
+            .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .default_width(520.0)
+            .show(ctx, |ui| {
+                ui.label(self.localizer.tr("open-path"));
+                chosen = self.dialog_field(ui);
+                if importing {
+                    ui.label(
+                        egui::RichText::new(self.localizer.tr("import-hint"))
+                            .size(9.5)
+                            .color(self.theme.text_tertiary()),
+                    );
                 }
-            }
-        });
+                if !saving {
+                    ui.separator();
+                    if chosen.is_none() {
+                        chosen = self.browse_list(ui);
+                    }
+                }
+                if !saving && !importing {
+                    ui.separator();
+                    if chosen.is_none() {
+                        chosen = self.dialog_recent(ui);
+                    }
+                }
+            });
         match chosen {
             Some(path) if saving => {
                 self.save_to(path);
@@ -258,6 +294,62 @@ impl Shell {
     }
 
     /// The path field with its confirm button; reports the chosen path.
+    /// A small directory browser: folders first, then files.
+    ///
+    /// There is no native picker dependency in the build, and a bare path field
+    /// is not an import dialog. Clicking a folder enters it; clicking a file
+    /// chooses it, so one click is the whole gesture.
+    fn browse_list(&mut self, ui: &mut egui::Ui) -> Option<std::path::PathBuf> {
+        let dir = self.files.browse.clone()?;
+        ui.horizontal(|ui| {
+            if ui.small_button("..").clicked()
+                && let Some(parent) = dir.parent()
+            {
+                self.files.browse = Some(parent.to_path_buf());
+            }
+            ui.label(
+                egui::RichText::new(dir.display().to_string())
+                    .size(9.5)
+                    .color(self.theme.text_tertiary()),
+            );
+        });
+
+        let mut dirs = Vec::new();
+        let mut files = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten().take(2_000) {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') {
+                    continue;
+                }
+                if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                    dirs.push((name, entry.path()));
+                } else {
+                    files.push((name, entry.path()));
+                }
+            }
+        }
+        dirs.sort_by(|a, b| a.0.cmp(&b.0));
+        files.sort_by(|a, b| a.0.cmp(&b.0));
+
+        let mut chosen = None;
+        egui::ScrollArea::vertical()
+            .max_height(220.0)
+            .show(ui, |ui| {
+                for (name, path) in dirs {
+                    if ui.selectable_label(false, format!("{name}/")).clicked() {
+                        self.files.browse = Some(path);
+                    }
+                }
+                for (name, path) in files {
+                    if ui.selectable_label(false, name).clicked() {
+                        chosen = Some(path);
+                    }
+                }
+            });
+        chosen
+    }
+
     fn dialog_field(&mut self, ui: &mut egui::Ui) -> Option<std::path::PathBuf> {
         let mut path = self.files.path.clone();
         let mut chosen = None;

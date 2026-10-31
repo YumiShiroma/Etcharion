@@ -548,7 +548,7 @@ impl Shell {
                 .button(format!("{}    Ctrl+I", self.localizer.tr("action-import")))
                 .clicked()
             {
-                self.start_dialog(FileDialog::Open);
+                self.start_dialog(FileDialog::Import);
                 ui.close();
             }
             ui.menu_button(self.localizer.tr("action-export"), |ui| {

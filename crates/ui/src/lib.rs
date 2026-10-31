@@ -327,6 +327,8 @@ pub(crate) enum FileDialog {
     None,
     /// Choose a board or project to open.
     Open,
+    /// Choose sources to import into a new project.
+    Import,
     /// Choose where to write the project.
     Save,
 }
@@ -930,13 +932,11 @@ impl Shell {
                 color: egui::Color32::from_black_alpha(110),
             })
     }
-
     /// The top bar frame: the same surface, with symmetric side padding.
     fn topbar_frame(&self) -> egui::Frame {
         self.panel_frame()
             .inner_margin(egui::Margin::symmetric(16, 0))
     }
-
     /// An uppercase panel title with a right-aligned count.
     fn panel_header(&self, ui: &mut egui::Ui, key: &str, meta: &str) {
         ui.horizontal(|ui| {

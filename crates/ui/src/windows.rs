@@ -125,6 +125,7 @@ impl Shell {
         let mut open = true;
         egui::Window::new(self.localizer.tr("about-title"))
             .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ctx, |ui| {
                 ui.label(format!("Etcharion {}", env!("CARGO_PKG_VERSION")));
                 ui.label(&self.adapter);
@@ -143,6 +144,7 @@ impl Shell {
         let mut open = self.show_help;
         egui::Window::new(self.localizer.tr("action-help"))
             .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_size([560.0, 560.0])
             .show(ctx, |ui| {
                 ui.strong(self.localizer.tr("help-shortcuts"));
@@ -249,6 +251,7 @@ impl Shell {
         let mut open = self.show_workspaces;
         egui::Window::new(self.localizer.tr("action-workspaces"))
             .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_size([440.0, 360.0])
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -336,6 +339,7 @@ impl Shell {
         let mut close = false;
         egui::Window::new(self.localizer.tr("action-new-aperture"))
             .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_size([360.0, 260.0])
             .show(ctx, |ui| {
                 egui::Grid::new("aperture-editor")
@@ -348,7 +352,6 @@ impl Shell {
                                 .desired_width(180.0),
                         );
                         ui.end_row();
-
                         ui.label(self.localizer.tr("aperture-shape"));
                         egui::ComboBox::from_id_salt("aperture-shape")
                             .selected_text(match self.aperture_shape {
@@ -467,6 +470,7 @@ impl Shell {
         let mut close = false;
         egui::Window::new(self.localizer.tr("action-new-footprint"))
             .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_size([420.0, 380.0])
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -562,6 +566,7 @@ impl Shell {
         let mut open = self.origins_ui.show;
         egui::Window::new(self.localizer.tr("origin-datum"))
             .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .resizable(false)
             .show(ctx, |ui| {
                 if ui.button(self.localizer.tr("datum-pick")).clicked() {
@@ -605,6 +610,7 @@ impl Shell {
         let mut open = self.show_stackup;
         egui::Window::new(self.localizer.tr("action-stackup"))
             .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_size([600.0, 640.0])
             .show(ctx, |ui| {
                 let total = self.board.stackup.total_thickness().get() as f64 / 1e6;
@@ -620,7 +626,6 @@ impl Shell {
                     });
                 });
                 ui.separator();
-
                 // Linked copper layers, captured before the rows borrow the
                 // stackup mutably.
                 let copper = self
@@ -882,6 +887,7 @@ impl Shell {
         let mut open = self.show_dfm;
         egui::Window::new(self.localizer.tr("action-dfm"))
             .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_size([620.0, 420.0])
             .show(ctx, |ui| {
                 if self.job == Some(JobKind::Dfm) {
@@ -931,6 +937,7 @@ impl Shell {
         let mut open = self.show_tables;
         egui::Window::new(self.localizer.tr("action-tables"))
             .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_size([520.0, 420.0])
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
