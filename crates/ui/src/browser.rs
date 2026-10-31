@@ -49,7 +49,12 @@ impl Browser {
     ) -> Option<std::path::PathBuf> {
         let dir = self.dir.clone()?;
         ui.horizontal(|ui| {
-            let up = format!("↑ {}", localizer.tr("browser-up"));
+            let arrow = crate::fonts::arrow_up();
+            let up = if arrow.is_empty() {
+                localizer.tr("browser-up")
+            } else {
+                format!("{arrow} {}", localizer.tr("browser-up"))
+            };
             if ui
                 .button(up)
                 .on_hover_text(localizer.tr("browser-parent"))

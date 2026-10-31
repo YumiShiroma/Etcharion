@@ -1808,6 +1808,16 @@ The directory browser's `..` button is `↑ Up` with a "Parent folder" tooltip.
 
 Default tests 346; locale keys 676.
 
+## 0.0.105 — Nerd Font fallback
+
+egui ships Ubuntu and Hack, which have no glyphs in the Nerd Font private-use
+area, so `↑` rendered as nothing. `fonts::install` loads Symbols Nerd Font from
+the system as the last fallback for both the proportional and the monospace
+family; if no Nerd Font is installed the interface falls back to words. The
+browser's Up button uses `nf-fa-arrow_up` (U+F062).
+
+Default tests 346.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1912,6 +1922,7 @@ Default tests 346; locale keys 676.
 | 0.0.102 | 344 | 16 | 39 | 666 |
 | 0.0.103 | 346 | 16 | 39 | 672 |
 | 0.0.104 | 346 | 16 | 39 | 676 |
+| 0.0.105 | 346 | 16 | 39 | 676 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

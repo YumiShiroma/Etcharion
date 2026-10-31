@@ -21,6 +21,7 @@ mod camera;
 mod canvas;
 mod chrome;
 mod files;
+mod fonts;
 mod import;
 mod input;
 mod layout;
@@ -297,6 +298,7 @@ pub fn run(board: Board, options: ViewOptions, open: OpenHook) -> Result<(), Str
         "etcharion",
         native,
         Box::new(move |cc| {
+            fonts::install(&cc.egui_ctx);
             let app = Shell::new(cc, board, localizer, &options, open)
                 .map_err(|error| error.to_string())?;
             Ok(Box::new(app))
@@ -818,7 +820,6 @@ impl Shell {
         self.job = None;
         self.job_started = None;
     }
-
     /// Estimated height of the left stack for the current mode and content.
     fn left_height(&self, stage_height: f32, gap: f32, status_height: f32) -> f32 {
         let filtered = |layer: &LayerRow| {
@@ -883,7 +884,6 @@ impl Shell {
         };
         wanted.clamp(170.0, (stage_height - gap - status_height).max(170.0))
     }
-
     /// Estimated height of the inspector for the current content.
     fn inspector_height(&self) -> f32 {
         let header = 16.0 + 30.0;
