@@ -615,20 +615,29 @@ viewport {:.0} x {:.0}",
                 // A pinch on a touchpad reports a drag and a scroll beside it;
                 // panning with both makes the board fly away from the cursor.
                 // `input::resolve` owns that rule, and the mouse/touchpad split.
+                // A panel or a window over the canvas owns the wheel there: a
+                // scroll in the layer list must not pan the board behind it.
+                let over_canvas = response.hovered();
                 let modifiers = ui.ctx().input(|input| input.modifiers);
                 let pointer_input = ui.ctx().input(|input| {
-                    let scroll = input.smooth_scroll_delta;
+                    let scroll = if over_canvas {
+                        input.smooth_scroll_delta
+                    } else {
+                        egui::Vec2::ZERO
+                    };
+                    let zoom = if over_canvas { input.zoom_delta() } else { 1.0 };
                     // A left drag belongs to the rubber band in Select; only the
                     // Pan tool pans with it. Middle drag and Space always pan.
-                    let panning = response.dragged_by(egui::PointerButton::Middle)
-                        || (input.key_down(egui::Key::Space) && input.pointer.any_down())
-                        || (response.dragged_by(egui::PointerButton::Primary)
-                            && self.tool_mode == ToolMode::Pan);
+                    let panning = over_canvas
+                        && (response.dragged_by(egui::PointerButton::Middle)
+                            || (input.key_down(egui::Key::Space) && input.pointer.any_down())
+                            || (response.dragged_by(egui::PointerButton::Primary)
+                                && self.tool_mode == ToolMode::Pan));
                     input::Pointer {
                         dragging: panning,
                         delta: [input.pointer.delta().x, input.pointer.delta().y],
                         scroll: [scroll.x, scroll.y],
-                        zoom: input.zoom_delta(),
+                        zoom,
                         shift: modifiers.shift,
                         ctrl: modifiers.command,
                     }
@@ -638,7 +647,7 @@ viewport {:.0} x {:.0}",
                     self.camera.pan_points(reaction.pan, pixels_per_point);
                 }
 
-                if let Some(pointer) = response.hover_pos() {
+                if over_canvas && let Some(pointer) = response.hover_pos() {
                     let view = View::new(*self.camera, rect, pixels_per_point);
                     let raw = view.world(pointer);
                     let (snap, world) = self.snap_point(raw);

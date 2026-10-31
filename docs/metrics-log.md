@@ -1767,6 +1767,17 @@ dependency. Folders are scanned as a set, which is the multi-file path.
 
 Default tests 344; locale keys 666.
 
+## 0.0.102 — Panels own the wheel under the pointer
+
+The canvas read `smooth_scroll_delta` and `zoom_delta` from the context, so a
+scroll in the layer list or in any dialog also panned the board underneath.
+Both are now taken only when `response.hovered()` holds, which egui computes
+from the top layer under the pointer; the same gate stops the crosshair and the
+snap search from following the pointer across a panel. Panning that started on
+the canvas still works while the drag is held.
+
+Default tests 344.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1868,6 +1879,7 @@ Default tests 344; locale keys 666.
 | 0.0.99 | 344 | 16 | 39 | 636 |
 | 0.0.100 | 344 | 16 | 39 | 640 |
 | 0.0.101 | 344 | 16 | 39 | 666 |
+| 0.0.102 | 344 | 16 | 39 | 666 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
