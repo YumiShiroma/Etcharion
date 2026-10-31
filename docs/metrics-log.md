@@ -1818,6 +1818,21 @@ browser's Up button uses `nf-fa-arrow_up` (U+F062).
 
 Default tests 346.
 
+## 0.0.106 — Panels split per surface
+
+`panels.rs` was 1277 lines. It is eleven lines of module declarations now:
+`panels/layers.rs`, `modes.rs`, `inspector.rs`, `tables.rs` and `status.rs`.
+
+The three long bodies were split by mode, not just moved: `inspector_panel` is a
+40-line dispatcher over component, library, stencil, panel, finding and CAM
+bodies; `table_panel` is 39 lines over three tab helpers; `status_panel` is 12
+lines over DFM, snap, zoom, units, origin and footer rows. The hero's badge row
+became a helper, which also removed its depth violation.
+
+Baseline offenders fell from 23 to 18; nothing new was added to the baseline.
+
+Default tests 346.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1923,6 +1938,7 @@ Default tests 346.
 | 0.0.103 | 346 | 16 | 39 | 672 |
 | 0.0.104 | 346 | 16 | 39 | 676 |
 | 0.0.105 | 346 | 16 | 39 | 676 |
+| 0.0.106 | 346 | 16 | 39 | 676 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

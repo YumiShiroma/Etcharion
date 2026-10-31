@@ -18,8 +18,3 @@ crates/render/src/board_gpu.rs	fn	new	164
 crates/ui/src/lib.rs	fn	new	148
 crates/ui/src/lib.rs	fn	ui	310
 crates/ui/src/lib.rs	file	crates/ui/src/lib.rs	1317
-crates/ui/src/panels.rs	fn	inspector_panel	413
-crates/ui/src/panels.rs	fn	status_panel	178
-crates/ui/src/panels.rs	fn	table_panel	201
-crates/ui/src/panels.rs	file	crates/ui/src/panels.rs	1277
-crates/ui/src/panels.rs	depth	inspector_hero	8
