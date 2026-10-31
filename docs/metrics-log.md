@@ -1795,6 +1795,19 @@ baseline entry was added.
 
 Default tests 346; locale keys 672.
 
+## 0.0.104 — One window per module
+
+`windows.rs` was 980 lines and edited for every dialog. It is `windows.rs` plus
+ten files now: palette, about, help, workspaces, aperture editor, footprint
+editor, datum, stackup, DFM and tables. The stackup window was 276 lines with a
+nesting depth of 8; it is a skeleton over header, rows, actions, issues and
+preview, each inside the limits. Tables lost its nested body the same way. The
+split removed four baselined offenders outright instead of moving them.
+
+The directory browser's `..` button is `↑ Up` with a "Parent folder" tooltip.
+
+Default tests 346; locale keys 676.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1898,6 +1911,7 @@ Default tests 346; locale keys 672.
 | 0.0.101 | 344 | 16 | 39 | 666 |
 | 0.0.102 | 344 | 16 | 39 | 666 |
 | 0.0.103 | 346 | 16 | 39 | 672 |
+| 0.0.104 | 346 | 16 | 39 | 676 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

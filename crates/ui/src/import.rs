@@ -178,7 +178,11 @@ impl Shell {
                     );
                 }
             });
-            let _ = self.files.import.browser.show(ui, self.theme, true);
+            let _ = self
+                .files
+                .import
+                .browser
+                .show(ui, self.theme, &self.localizer, true);
             if !self.files.import.format.supported() {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("import-queued"))

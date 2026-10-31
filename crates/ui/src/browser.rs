@@ -44,11 +44,16 @@ impl Browser {
         &mut self,
         ui: &mut egui::Ui,
         theme: Theme,
+        localizer: &etcharion_i18n::Localizer,
         multi: bool,
     ) -> Option<std::path::PathBuf> {
         let dir = self.dir.clone()?;
         ui.horizontal(|ui| {
-            if ui.small_button("..").clicked()
+            let up = format!("↑ {}", localizer.tr("browser-up"));
+            if ui
+                .button(up)
+                .on_hover_text(localizer.tr("browser-parent"))
+                .clicked()
                 && let Some(parent) = dir.parent()
             {
                 self.dir = Some(parent.to_path_buf());

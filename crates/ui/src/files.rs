@@ -267,7 +267,10 @@ impl Shell {
                 if !saving {
                     ui.separator();
                     if chosen.is_none() {
-                        chosen = self.files.browser.show(ui, self.theme, false);
+                        chosen = self
+                            .files
+                            .browser
+                            .show(ui, self.theme, &self.localizer, false);
                     }
                     if chosen.is_none() {
                         chosen = self.dialog_recent(ui);
