@@ -2,7 +2,7 @@
 
 use eframe::egui;
 use eframe::egui_wgpu::{CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use etcharion_render::{BoardGpu, Camera, CursorMark, GridSpec, LabelAnchor, label_key};
 
@@ -28,6 +28,8 @@ pub(crate) struct BoardPaint {
     pub(crate) overlay: Overlay,
     /// Stroke width, in screen pixels.
     pub(crate) overlay_px: f32,
+    /// A rebuilt board to install before drawing.
+    pub(crate) pending_gpu: Arc<Mutex<Option<BoardGpu>>>,
     /// D-code anchors in view, empty when labels are off.
     pub(crate) labels: Vec<LabelAnchor>,
 }
@@ -41,6 +43,11 @@ impl CallbackTrait for BoardPaint {
         _encoder: &mut wgpu::CommandEncoder,
         resources: &mut CallbackResources,
     ) -> Vec<wgpu::CommandBuffer> {
+        if let Ok(mut pending) = self.pending_gpu.lock()
+            && let Some(gpu) = pending.take()
+        {
+            resources.insert(gpu);
+        }
         if let Some(gpu) = resources.get_mut::<BoardGpu>() {
             let ppp = screen_descriptor.pixels_per_point;
             let viewport = [self.size_points[0] * ppp, self.size_points[1] * ppp];

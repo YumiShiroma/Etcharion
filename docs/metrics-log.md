@@ -1884,6 +1884,17 @@ undo stack, and a test pins append/undo/redo.
 
 Default tests 348; locale keys 690.
 
+## 0.0.111 — Rebuilt boards install from the paint callback
+
+Edit commands and the move tool call `rebuild`. That used to take the renderer
+write lock from the UI thread, which is the lock eframe is holding while the
+frame is painted; the debug-build lock timeout fired after ten seconds. A
+rebuilt `BoardGpu` now travels in `BoardPaint` and is inserted by `prepare` into
+the callback resources, so no UI path takes the renderer lock. Copying an object
+during a frame and leaving the window open no longer trips the timeout.
+
+Default tests 348.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1994,6 +2005,7 @@ Default tests 348; locale keys 690.
 | 0.0.108 | 346 | 16 | 39 | 676 |
 | 0.0.109 | 346 | 16 | 39 | 676 |
 | 0.0.110 | 348 | 16 | 39 | 690 |
+| 0.0.111 | 348 | 16 | 39 | 690 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

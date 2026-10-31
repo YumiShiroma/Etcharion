@@ -9,7 +9,7 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use eframe::egui;
@@ -357,6 +357,8 @@ struct Shell {
     board: shared::SharedBoard,
     index: PickIndex,
     render_state: egui_wgpu::RenderState,
+    /// A rebuilt board waiting for the paint callback to install it.
+    pending_gpu: Arc<Mutex<Option<BoardGpu>>>,
     selection: Option<Hit>,
     /// The click stack: where the last click landed and how deep it went.
     pick_cycle: canvas::PickCycle,
@@ -482,10 +484,7 @@ impl Shell {
         if options.zoom > 0.0 {
             camera.scale *= options.zoom;
         }
-        let index_started = Instant::now();
         let index = PickIndex::build(&board);
-        let index_ms = index_started.elapsed().as_secs_f64() * 1_000.0;
-        println!("pick index: {} objects in {index_ms:.0} ms", index.len());
         let layers = widgets::layer_rows(&board, &visible);
         let objects = board.object_count();
         let layout = Layout::load_for(options.path.as_deref());
@@ -510,6 +509,7 @@ impl Shell {
             board: shared::SharedBoard::new(board),
             index,
             render_state,
+            pending_gpu: Arc::new(Mutex::new(None)),
             selection: None,
             pick_cycle: canvas::PickCycle::default(),
             drag_select: None,

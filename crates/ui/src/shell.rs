@@ -52,11 +52,9 @@ impl Shell {
         self.bounds = gpu.bounds();
         self.index = PickIndex::build(&self.board);
         self.rebuild_layers();
-        self.render_state
-            .renderer
-            .write()
-            .callback_resources
-            .insert(gpu);
+        if let Ok(mut pending) = self.pending_gpu.lock() {
+            *pending = Some(gpu);
+        }
         self.rebuild_ms = started.elapsed().as_secs_f64() * 1_000.0;
         self.refresh_overlay();
     }

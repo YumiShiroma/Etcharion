@@ -617,6 +617,7 @@ viewport {:.0} x {:.0}",
                 overlay: self.overlay.clone(),
                 overlay_px: self.layout.selection_px,
                 labels,
+                pending_gpu: std::sync::Arc::clone(&self.pending_gpu),
             },
         ));
     }
