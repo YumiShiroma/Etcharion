@@ -1720,6 +1720,25 @@ Tests: a label is `D` plus its digits, the height is nine points across three
 decades of zoom, and the key follows the set and the scale.
 Default tests 344; locale keys 624.
 
+## 0.0.99 — File menu, `.etchio` projects and a maximised window
+
+The File menu was Open/Recent/Save/Save As/Quit. It now starts with New
+project, carries the shortcuts in the labels, and ends with Import (which opens
+the same loader), Export and Print. Export and Print are visible but disabled
+until their dialogs exist, so the menu says where they will be instead of
+silently missing them.
+
+Projects use `.etchio`; the old `.etcharion` extension is not read or written.
+A first Save proposes
+`~/Documents/Etcharion/Projects/<name>/<name>.etchio`, creates the folder and
+remembers the path at the top of Recent; Recent is capped at five and reordered
+on every save, which is the "last saved" order the specification asks for.
+
+The window opens maximised, so it fills the screen on niri and keeps the native
+decorations on Windows and macOS.
+
+Tests: recent cap, project path, save name. Default tests 344; locale keys 636.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1818,6 +1837,7 @@ Default tests 344; locale keys 624.
 | 0.0.96 | 339 | 16 | 39 | 592 |
 | 0.0.97 | 341 | 16 | 39 | 624 |
 | 0.0.98 | 344 | 16 | 39 | 624 |
+| 0.0.99 | 344 | 16 | 39 | 636 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -496,15 +496,29 @@ impl Shell {
     /// File menu: open, recent files, save and quit.
     pub(crate) fn file_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(self.localizer.tr("menu-file"), |ui| {
-            if ui.button(self.localizer.tr("action-open")).clicked() {
+            if ui
+                .button(format!(
+                    "{}    Ctrl+N",
+                    self.localizer.tr("action-new-project")
+                ))
+                .clicked()
+            {
+                self.new_project();
+                ui.close();
+            }
+            if ui
+                .button(format!("{}    Ctrl+O", self.localizer.tr("action-open")))
+                .clicked()
+            {
                 self.start_dialog(FileDialog::Open);
+                ui.close();
             }
             let recent = self.layout.recent.clone();
             ui.menu_button(self.localizer.tr("open-recent"), |ui| {
                 if recent.is_empty() {
                     ui.weak(self.localizer.tr("open-empty"));
                 }
-                for entry in &recent {
+                for entry in recent.iter().take(5) {
                     if ui.button(entry).clicked() {
                         self.open_board(std::path::PathBuf::from(entry));
                         ui.close();
@@ -512,12 +526,52 @@ impl Shell {
                 }
             });
             ui.separator();
-            if ui.button(self.localizer.tr("action-save")).clicked() {
+            if ui
+                .button(format!("{}    Ctrl+S", self.localizer.tr("action-save")))
+                .clicked()
+            {
                 self.save_project();
+                ui.close();
             }
-            if ui.button(self.localizer.tr("action-save-as")).clicked() {
+            if ui
+                .button(format!(
+                    "{}    Shift+Ctrl+S",
+                    self.localizer.tr("action-save-as")
+                ))
+                .clicked()
+            {
                 self.start_dialog(FileDialog::Save);
+                ui.close();
             }
+            ui.separator();
+            if ui
+                .button(format!("{}    Ctrl+I", self.localizer.tr("action-import")))
+                .clicked()
+            {
+                self.start_dialog(FileDialog::Open);
+                ui.close();
+            }
+            ui.menu_button(self.localizer.tr("action-export"), |ui| {
+                for format in [
+                    "Gerber X2",
+                    "ODB++",
+                    "IPC-2581",
+                    "PADS ASCII",
+                    "NC Drill",
+                    "NC Mill",
+                    "DXF",
+                ] {
+                    ui.add_enabled(false, egui::Button::new(format))
+                        .on_disabled_hover_text(self.localizer.tr("status-planned"));
+                }
+            });
+            let print = ui
+                .add_enabled(
+                    false,
+                    egui::Button::new(format!("{}    Ctrl+P", self.localizer.tr("action-print"))),
+                )
+                .on_disabled_hover_text(self.localizer.tr("status-planned"));
+            let _ = print;
             ui.separator();
             if ui.button(self.localizer.tr("action-quit")).clicked() {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);

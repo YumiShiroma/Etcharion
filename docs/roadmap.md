@@ -109,6 +109,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.96 | **done** — selection and measurement frames are 1.5 px at every zoom |
 | 0.0.97 | **done** — Preferences window (Edit → Preferences…, Ctrl+,) and a selection-width setting |
 | 0.0.98 | **done** — D-code labels are stroke segments in the board pass |
+| 0.0.99 | **done** — `.etchio` projects, maximised window, new File menu and project folder |
 
 ## Stages
 
@@ -140,7 +141,7 @@ When the command comes, the version and the annotated tag change together.
 
 ## Open work
 
-The consolidated list is [backlog.md](backlog.md). What remains after 0.0.98:
+The consolidated list is [backlog.md](backlog.md). What remains after 0.0.99:
 #12 (stencil and symbol dialogs, a part editor), the parked items in #18, and the
 deferred iced migration in #22 (ADR 0009) — resume it when the interface work
 here is done.

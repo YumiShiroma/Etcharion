@@ -1,4 +1,4 @@
-//! `.etcharion` project archives.
+//! `.etchio` project archives.
 //!
 //! Format version 6 is the Python implementation's format. The archive is a ZIP
 //! containing `project.json` plus the fabrication sources. The manifest lists
@@ -676,7 +676,7 @@ M02*
     fn a_written_archive_reads_back() {
         let dir = std::env::temp_dir().join("etcharion-project-test");
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("roundtrip.etcharion");
+        let path = dir.join("roundtrip.etchio");
 
         let sources = sample();
         write_board(&path, "roundtrip", &sources, &parse_sources(&sources)).unwrap();
@@ -695,7 +695,7 @@ M02*
 
         let dir = std::env::temp_dir().join("etcharion-project-components");
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("components.etcharion");
+        let path = dir.join("components.etchio");
 
         let sources = sample();
         let mut board = parse_sources(&sources);
@@ -746,7 +746,7 @@ M02*
     fn a_foreign_archive_is_rejected() {
         let dir = std::env::temp_dir().join("etcharion-project-test");
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("foreign.etcharion");
+        let path = dir.join("foreign.etchio");
 
         let file = std::fs::File::create(&path).unwrap();
         let mut zip = zip::ZipWriter::new(file);
@@ -764,7 +764,7 @@ M02*
     fn a_future_version_is_rejected() {
         let dir = std::env::temp_dir().join("etcharion-project-test");
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("future.etcharion");
+        let path = dir.join("future.etchio");
 
         let file = std::fs::File::create(&path).unwrap();
         let mut zip = zip::ZipWriter::new(file);
@@ -832,7 +832,7 @@ M02*
 
         let dir = std::env::temp_dir().join("etcharion-project-test");
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("edited.etcharion");
+        let path = dir.join("edited.etchio");
         write_board(&path, "edited", &sources, &board).unwrap();
         let project = read(&path).unwrap();
 
@@ -860,7 +860,7 @@ M02*
 
         let dir = std::env::temp_dir().join("etcharion-project-test");
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("origins.etcharion");
+        let path = dir.join("origins.etchio");
         write_board(&path, "origins", &sources, &board).unwrap();
         let project = read(&path).unwrap();
 
@@ -884,7 +884,7 @@ M02*
 
         let dir = std::env::temp_dir().join("etcharion-project-test");
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("library.etcharion");
+        let path = dir.join("library.etchio");
         write_board(&path, "library", &sources, &board).unwrap();
         let project = read(&path).unwrap();
         assert_eq!(project.board.library.len(), 1);

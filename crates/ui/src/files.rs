@@ -7,7 +7,7 @@
 use super::*;
 
 /// The only extension a project is written to.
-const PROJECT_EXTENSION: &str = "etcharion";
+const PROJECT_EXTENSION: &str = "etchio";
 
 /// True when a path names a project file rather than a source.
 ///
@@ -21,8 +21,8 @@ fn is_project_file(path: &std::path::Path) -> bool {
 
 /// The path a project is written to, whatever was typed.
 ///
-/// A project is always a `.etcharion` file. A typed `out.zip` becomes
-/// `out.etcharion` rather than a project wearing a stranger's extension.
+/// A project is always an `.etchio` file. A typed `out.zip` becomes
+/// `out.etchio` rather than a project wearing a stranger's extension.
 fn project_path(path: &std::path::Path) -> std::path::PathBuf {
     let mut path = path.to_path_buf();
     if !is_project_file(&path) {
@@ -64,33 +64,32 @@ pub(crate) struct Files {
     path: String,
     /// The project file this board was opened from, once it has one.
     save_path: Option<std::path::PathBuf>,
-    /// What the board was read from: a directory, a file or an archive.
-    origin: Option<std::path::PathBuf>,
 }
 
 impl Files {
     /// Dialog state for a board that came from `origin`, if the command line
     /// named one.
     pub(crate) fn new(origin: Option<&std::path::Path>) -> Self {
-        let origin = origin.map(std::path::Path::to_path_buf);
         Self {
             save_path: origin
-                .as_deref()
                 .filter(|path| is_project_file(path))
                 .map(std::path::Path::to_path_buf),
-            origin,
             ..Self::default()
         }
     }
+}
 
-    /// Where a first save would go: beside what the board was read from.
-    ///
-    /// A directory of Gerbers becomes `gerbers.etcharion` next to it, an
-    /// ODB++ archive `board.tgz` becomes `board.etcharion`. Nothing here is
-    /// the input itself: the extension always changes.
-    fn proposal(&self) -> Option<std::path::PathBuf> {
-        self.origin.as_deref().map(project_path)
-    }
+/// The default project path: `~/Documents/Etcharion/Projects/<name>/<name>.etchio`.
+fn default_project_path(name: &str) -> std::path::PathBuf {
+    let stem = name.strip_suffix(".etchio").unwrap_or(name);
+    let home = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_default();
+    home.join("Documents")
+        .join("Etcharion")
+        .join("Projects")
+        .join(stem)
+        .join(format!("{stem}.etchio"))
 }
 
 impl Shell {
@@ -105,8 +104,7 @@ impl Shell {
         self.files
             .save_path
             .clone()
-            .or_else(|| self.files.proposal())
-            .unwrap_or_else(|| std::path::PathBuf::from(self.default_save_name()))
+            .unwrap_or_else(|| default_project_path(&self.default_save_name()))
     }
 
     /// Opens a dialog, pre-filled with the most useful path.
@@ -133,6 +131,9 @@ impl Shell {
 
     pub(crate) fn save_to(&mut self, path: std::path::PathBuf) {
         let path = project_path(&path);
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
         match etcharion_project::write_board(&path, &self.title, &self.sources, &self.board) {
             Ok(()) => {
                 self.saved = Some(format!(
@@ -140,6 +141,7 @@ impl Shell {
                     self.localizer.tr("status-saved"),
                     path.display()
                 ));
+                crate::layout::remember(&mut self.layout.recent, &path.display().to_string());
                 self.files.save_path = Some(path);
             }
             Err(error) => {
@@ -148,16 +150,14 @@ impl Shell {
         }
     }
 
-    /// Loads another board through the application loader.
-    pub(crate) fn open_board(&mut self, path: std::path::PathBuf) {
-        let opened = match (self.open)(&path) {
-            Ok(opened) => opened,
-            Err(message) => {
-                self.saved = Some(message);
-                return;
-            }
-        };
-        let scene = Scene::build(&opened.board);
+    /// Replaces the whole board and everything derived from it.
+    fn install_board(
+        &mut self,
+        board: etcharion_model::Board,
+        name: String,
+        sources: Vec<etcharion_project::SourceFile>,
+    ) {
+        let scene = Scene::build(&board);
         let gpu = BoardGpu::new(
             &self.render_state.device,
             &self.render_state.queue,
@@ -173,15 +173,16 @@ impl Shell {
             .callback_resources
             .insert(gpu);
 
-        self.board = shared::SharedBoard::new(opened.board);
+        self.board = shared::SharedBoard::new(board);
         self.index = PickIndex::build(&self.board);
         self.objects = self.board.object_count();
         self.object_count = self.objects;
-        self.sources = opened.sources;
-        self.title = format!("Etcharion — {}", opened.name);
+        self.sources = sources;
+        self.title = format!("Etcharion — {name}");
         self.history = History::new(100);
         self.selection = None;
         self.multi_selection.clear();
+        self.pick_cycle = canvas::PickCycle::default();
         self.selected_pin = None;
         self.component_selection = None;
         self.library_selection = None;
@@ -189,10 +190,33 @@ impl Shell {
         self.dfm = None;
         self.rebuild_layers();
         self.needs_fit = true;
+    }
+
+    /// Loads another board through the application loader.
+    pub(crate) fn open_board(&mut self, path: std::path::PathBuf) {
+        let opened = match (self.open)(&path) {
+            Ok(opened) => opened,
+            Err(message) => {
+                self.saved = Some(message);
+                return;
+            }
+        };
+        self.install_board(opened.board, opened.name, opened.sources);
         crate::layout::remember(&mut self.layout.recent, &path.display().to_string());
-        self.files.origin = Some(path.clone());
         self.files.save_path = is_project_file(&path).then(|| path.clone());
         self.saved = Some(format!("opened {}", path.display()));
+    }
+
+    /// Starts an empty project in CAM mode.
+    pub(crate) fn new_project(&mut self) {
+        self.install_board(
+            etcharion_model::Board::new(),
+            "Untitled".to_owned(),
+            Vec::new(),
+        );
+        self.files = Files::new(None);
+        self.mode = Mode::Cam;
+        self.saved = Some(self.localizer.tr("status-new-project"));
     }
 
     /// The file dialog: a path field, the recent list, or both.
@@ -275,12 +299,12 @@ mod tests {
     fn only_a_project_file_is_a_save_target() {
         use std::path::Path;
         assert!(
-            Files::new(Some(Path::new("board.etcharion")))
+            Files::new(Some(Path::new("board.etchio")))
                 .save_path
                 .is_some()
         );
         assert!(
-            Files::new(Some(Path::new("board.ETCHARION")))
+            Files::new(Some(Path::new("board.ETCHIO")))
                 .save_path
                 .is_some()
         );
@@ -300,50 +324,38 @@ mod tests {
     }
 
     #[test]
-    fn a_first_save_is_proposed_beside_the_source() {
-        use std::path::{Path, PathBuf};
-        let gerbers = Files::new(Some(Path::new("/boards/openair-max")));
-        assert_eq!(
-            gerbers.proposal(),
-            Some(PathBuf::from("/boards/openair-max.etcharion"))
+    fn a_first_save_goes_to_the_projects_folder() {
+        let path = default_project_path("openair-max.etchio");
+        assert!(
+            path.ends_with("Documents/Etcharion/Projects/openair-max/openair-max.etchio"),
+            "{}",
+            path.display()
         );
-        let archive = Files::new(Some(Path::new("/boards/openair-max.tgz")));
-        assert_eq!(
-            archive.proposal(),
-            Some(PathBuf::from("/boards/openair-max.etcharion"))
-        );
-        assert_eq!(Files::new(None).proposal(), None);
     }
 
     #[test]
     fn saving_always_writes_a_project_file() {
         use std::path::{Path, PathBuf};
-        assert_eq!(
-            project_path(Path::new("out")),
-            PathBuf::from("out.etcharion")
-        );
+        assert_eq!(project_path(Path::new("out")), PathBuf::from("out.etchio"));
         assert_eq!(
             project_path(Path::new("out.zip")),
-            PathBuf::from("out.etcharion")
+            PathBuf::from("out.etchio")
         );
         assert_eq!(
-            project_path(Path::new("out.etcharion")),
-            PathBuf::from("out.etcharion")
+            project_path(Path::new("out.etchio")),
+            PathBuf::from("out.etchio")
         );
         assert_eq!(
             project_path(Path::new("/tmp/a.b/out")),
-            PathBuf::from("/tmp/a.b/out.etcharion")
+            PathBuf::from("/tmp/a.b/out.etchio")
         );
     }
 
     #[test]
     fn a_save_name_comes_from_the_board_part_of_the_title() {
-        assert_eq!(
-            save_name("Etcharion — openair-max"),
-            "openair-max.etcharion"
-        );
-        assert_eq!(save_name("Etcharion — Board 1/2"), "Board-1-2.etcharion");
-        assert_eq!(save_name("Etcharion — "), "board.etcharion");
-        assert_eq!(save_name(""), "board.etcharion");
+        assert_eq!(save_name("Etcharion — openair-max"), "openair-max.etchio");
+        assert_eq!(save_name("Etcharion — Board 1/2"), "Board-1-2.etchio");
+        assert_eq!(save_name("Etcharion — "), "board.etchio");
+        assert_eq!(save_name(""), "board.etchio");
     }
 }

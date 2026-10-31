@@ -99,7 +99,7 @@ fn measure_board_clone() {
 
 #[test]
 fn a_project_archive_loads_like_any_other_source() {
-    // Found by the diff work: `load` ignored `.etcharion` and returned an empty
+    // Found by the diff work: `load` ignored `.etchio` and returned an empty
     // board, so every command except `project read` saw nothing.
     let mut board = etcharion_model::Board::new();
     let mut layer = etcharion_model::Layer::new(
@@ -123,7 +123,7 @@ fn a_project_archive_loads_like_any_other_source() {
     board.push(layer);
 
     let path = std::env::temp_dir().join(format!(
-        "etcharion-load-archive-{}.etcharion",
+        "etcharion-load-archive-{}.etchio",
         std::process::id()
     ));
     let sources = vec![etcharion_project::SourceFile {

@@ -284,6 +284,7 @@ pub fn run(board: Board, options: ViewOptions, open: OpenHook) -> Result<(), Str
         viewport: egui::ViewportBuilder::default()
             .with_title(options.title.clone())
             .with_inner_size([1600.0, 900.0])
+            .with_maximized(true)
             .with_app_id("etcharion"),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options,
@@ -956,7 +957,6 @@ impl Shell {
         });
         ui.separator();
     }
-
     /// First visible copper layer, or the first copper layer at all.
     fn target_layer(&self) -> Option<usize> {
         if let Some(index) = self.active_layer

@@ -79,7 +79,7 @@ fn library_import(args: &[String]) -> i32 {
         }
     }
     if paths.len() != 2 {
-        eprintln!("library import needs <board> <library.json> -o <board.etcharion>");
+        eprintln!("library import needs <board> <library.json> -o <board.etchio>");
         return 2;
     }
     let loaded = match load(std::path::Path::new(&paths[0])) {

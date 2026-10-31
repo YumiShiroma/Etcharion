@@ -21,6 +21,12 @@ pub(crate) enum Shortcut {
     Help,
     /// Open the preferences window.
     Preferences,
+    /// Start an empty project.
+    NewProject,
+    /// Save under a new name.
+    SaveAs,
+    /// Import sources into a new project.
+    Import,
     /// Save the project to its current path.
     Save,
     /// Open the file dialog.
@@ -96,6 +102,13 @@ impl Shortcuts {
     pub(crate) fn has(self, shortcut: Shortcut) -> bool {
         self.0 & shortcut.bit() != 0
     }
+
+    /// Inserts `shortcut` when `condition` holds.
+    fn insert_if(&mut self, shortcut: Shortcut, condition: bool) {
+        if condition {
+            self.insert(shortcut);
+        }
+    }
 }
 
 /// Resolves the keys pressed in this frame.
@@ -124,15 +137,12 @@ pub(crate) fn shortcuts(
     if pressed(Key::Escape) {
         keys.insert(Shortcut::CloseWindows);
     }
-    if pressed(Key::S) && command {
-        keys.insert(Shortcut::Save);
-    }
-    if pressed(Key::O) && command {
-        keys.insert(Shortcut::OpenFile);
-    }
-    if pressed(Key::Comma) && command {
-        keys.insert(Shortcut::Preferences);
-    }
+    keys.insert_if(Shortcut::Save, pressed(Key::S) && command && !shift);
+    keys.insert_if(Shortcut::SaveAs, pressed(Key::S) && command && shift);
+    keys.insert_if(Shortcut::OpenFile, pressed(Key::O) && command);
+    keys.insert_if(Shortcut::NewProject, pressed(Key::N) && command);
+    keys.insert_if(Shortcut::Import, pressed(Key::I) && command);
+    keys.insert_if(Shortcut::Preferences, pressed(Key::Comma) && command);
     if typing {
         return keys;
     }
@@ -233,12 +243,7 @@ impl Shell {
         if keys.has(Shortcut::Preferences) {
             self.show_preferences = true;
         }
-        if keys.has(Shortcut::Save) {
-            self.save_project();
-        }
-        if keys.has(Shortcut::OpenFile) {
-            self.start_dialog(FileDialog::Open);
-        }
+        self.apply_file_shortcuts(keys);
         if keys.has(Shortcut::CloseWindows) {
             let floating = self.palette_open
                 || self.show_help
@@ -336,6 +341,22 @@ impl Shell {
             self.edit_selected(EditAction::Widen(-1), 0.05);
         }
     }
+
+    /// File commands, kept out of the binding table's frame body.
+    fn apply_file_shortcuts(&mut self, keys: Shortcuts) {
+        if keys.has(Shortcut::Save) {
+            self.save_project();
+        }
+        if keys.has(Shortcut::SaveAs) {
+            self.start_dialog(FileDialog::Save);
+        }
+        if keys.has(Shortcut::NewProject) {
+            self.new_project();
+        }
+        if keys.has(Shortcut::Import) || keys.has(Shortcut::OpenFile) {
+            self.start_dialog(FileDialog::Open);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -422,6 +443,9 @@ mod tests {
     #[test]
     fn the_file_bindings_need_the_command_key() {
         assert!(with(&[Key::S], command()).has(Shortcut::Save));
+        assert!(with(&[Key::S], command() | shift()).has(Shortcut::SaveAs));
+        assert!(with(&[Key::N], command()).has(Shortcut::NewProject));
+        assert!(with(&[Key::I], command()).has(Shortcut::Import));
         assert!(with(&[Key::O], command()).has(Shortcut::OpenFile));
         assert!(!with(&[Key::S], Modifiers::default()).has(Shortcut::Save));
         assert!(!with(&[Key::O], Modifiers::default()).has(Shortcut::OpenFile));

@@ -251,7 +251,7 @@ impl Default for Layout {
 pub(crate) fn remember(recent: &mut Vec<String>, path: &str) {
     recent.retain(|entry| entry != path);
     recent.insert(0, path.to_owned());
-    recent.truncate(10);
+    recent.truncate(5);
 }
 
 impl Layout {
@@ -410,7 +410,7 @@ mod tests {
         for index in 0..20 {
             remember(&mut recent, &format!("/{index}"));
         }
-        assert_eq!(recent.len(), 10);
+        assert_eq!(recent.len(), 5);
         assert_eq!(recent[0], "/19");
     }
 

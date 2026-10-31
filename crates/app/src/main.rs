@@ -122,7 +122,7 @@ fn usage() {
     println!("  netlist <path>                   extract connectivity from copper geometry");
     println!("  library <path> [--collect]       list or fill the project library");
     println!("  library export <path> [--collect] -o <file.json>   write a library package");
-    println!("  library import <path> <file.json> -o <out.etcharion>  merge and save");
+    println!("  library import <path> <file.json> -o <out.etchio>  merge and save");
     println!("  build <path> --recipe <file>     run automation steps from a JSON recipe");
     println!("  netlist-compare <board> <ipc356> compare geometry nets against a test netlist");
     println!("  diff <before> <after> [--json]   compare two revisions of a board");
@@ -144,8 +144,8 @@ fn usage() {
     println!("  subtract <subject> <cutter> [--json]   boolean subtract between boards");
     println!("  intersect <subject> <cutter> [--json]  boolean intersect between boards");
     println!("  version                          print the build version");
-    println!("  project write <path> -o <file>   save a .etcharion archive");
-    println!("  project read <file>              open a .etcharion archive");
+    println!("  project write <path> -o <file>   save an .etchio archive");
+    println!("  project read <file>              open an .etchio archive");
     println!();
     println!("gpu-probe options:");
     println!("  --gpu <preference>    discrete | integrated | software | index:N");

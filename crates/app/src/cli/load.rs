@@ -88,7 +88,7 @@ pub(crate) fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
     })
 }
 
-/// Reads a `.etcharion` archive through the project loader.
+/// Reads an `.etchio` archive through the project loader.
 fn load_project(path: &Path) -> Result<Loaded, String> {
     let project = etcharion_project::read(path).map_err(|error| format!("project: {error}"))?;
     let summary = format!(
@@ -157,7 +157,7 @@ fn inputs(path: &Path) -> Result<Vec<PathBuf>, String> {
 pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
     if path
         .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("etcharion"))
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("etchio"))
     {
         return load_project(path);
     }
