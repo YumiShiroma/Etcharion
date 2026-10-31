@@ -1857,6 +1857,18 @@ stack, right stack, windows and frame end (layout save, `--frames`, repaint).
 `lib.rs` is 599 lines now — types, `new` and `run`. Baseline offenders 16;
 default tests 346.
 
+## 0.0.109 — Chrome split
+
+`chrome.rs` was 962 lines: pointer readout, menus, top bar, ribbon and a block of
+editing actions. It is ten lines of module declarations now, with
+`chrome/top_bar.rs`, `menus.rs`, `toolbar.rs`, `status.rs` and `actions.rs`.
+Rendering and commands are separate: a menu decides what to run, the ribbon is
+a table of tools, and the actions own the edits.
+
+`lib.rs` remains at 599 lines; `new` is the last function over the limit.
+
+Default tests 346.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1965,6 +1977,7 @@ default tests 346.
 | 0.0.106 | 346 | 16 | 39 | 676 |
 | 0.0.107 | 346 | 16 | 39 | 676 |
 | 0.0.108 | 346 | 16 | 39 | 676 |
+| 0.0.109 | 346 | 16 | 39 | 676 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

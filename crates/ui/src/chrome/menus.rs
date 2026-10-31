@@ -1,0 +1,211 @@
+//! File, Edit, View and the Origins submenu.
+
+use crate::*;
+
+impl Shell {
+    /// Edit-menu entry for the Preferences window.
+    pub(crate) fn preferences_item(&mut self, ui: &mut egui::Ui) {
+        ui.separator();
+        let label = format!("{}    Ctrl+,", self.localizer.tr("menu-preferences"));
+        if ui.button(label).clicked() {
+            self.show_preferences = true;
+        }
+    }
+
+    /// The Origins menu: arm one origin, or open the datum dialog.
+    pub(crate) fn origins_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button(self.localizer.tr("menu-origins"), |ui| {
+            if ui.button(self.localizer.tr("origin-space")).clicked() {
+                self.origins_ui.pending = Some(OriginKind::Space);
+            }
+            if ui.button(self.localizer.tr("origin-grid")).clicked() {
+                self.origins_ui.pending = Some(OriginKind::Grid);
+            }
+            if ui.button(self.localizer.tr("origin-film-box")).clicked() {
+                self.origins_ui.pending = Some(OriginKind::FilmBox);
+            }
+            if ui.button(self.localizer.tr("origin-panel-array")).clicked() {
+                self.origins_ui.pending = Some(OriginKind::PanelArray);
+            }
+            ui.separator();
+            if ui.button(self.localizer.tr("origin-datum")).clicked() {
+                self.origins_ui.pick = self.cursor.world;
+                self.origins_ui.x_mm = 0.0;
+                self.origins_ui.y_mm = 0.0;
+                self.origins_ui.show = true;
+            }
+            if ui.button(self.localizer.tr("origin-reset")).clicked() {
+                self.board.origins.reset();
+                self.refresh_overlay();
+            }
+        });
+    }
+
+    /// View menu: toolbar placement, density, pointer profile, labels.
+    /// File menu: open, recent files, save and quit.
+    pub(crate) fn file_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button(self.localizer.tr("menu-file"), |ui| {
+            if ui
+                .button(format!(
+                    "{}    Ctrl+N",
+                    self.localizer.tr("action-new-project")
+                ))
+                .clicked()
+            {
+                self.new_project();
+                ui.close();
+            }
+            if ui
+                .button(format!("{}    Ctrl+O", self.localizer.tr("action-open")))
+                .clicked()
+            {
+                self.start_dialog(FileDialog::Open);
+                ui.close();
+            }
+            let recent = self.layout.recent.clone();
+            ui.menu_button(self.localizer.tr("open-recent"), |ui| {
+                if recent.is_empty() {
+                    ui.weak(self.localizer.tr("open-empty"));
+                }
+                for entry in recent.iter().take(5) {
+                    if ui.button(entry).clicked() {
+                        self.open_board(std::path::PathBuf::from(entry));
+                        ui.close();
+                    }
+                }
+            });
+            ui.separator();
+            if ui
+                .button(format!("{}    Ctrl+S", self.localizer.tr("action-save")))
+                .clicked()
+            {
+                self.save_project();
+                ui.close();
+            }
+            if ui
+                .button(format!(
+                    "{}    Shift+Ctrl+S",
+                    self.localizer.tr("action-save-as")
+                ))
+                .clicked()
+            {
+                self.start_dialog(FileDialog::Save);
+                ui.close();
+            }
+            ui.separator();
+            if ui
+                .button(format!("{}    Ctrl+I", self.localizer.tr("action-import")))
+                .clicked()
+            {
+                self.start_dialog(FileDialog::Import);
+                ui.close();
+            }
+            ui.menu_button(self.localizer.tr("action-export"), |ui| {
+                for format in [
+                    "Gerber X2",
+                    "ODB++",
+                    "IPC-2581",
+                    "PADS ASCII",
+                    "NC Drill",
+                    "NC Mill",
+                    "DXF",
+                ] {
+                    ui.add_enabled(false, egui::Button::new(format))
+                        .on_disabled_hover_text(self.localizer.tr("status-planned"));
+                }
+            });
+            let print = ui
+                .add_enabled(
+                    false,
+                    egui::Button::new(format!("{}    Ctrl+P", self.localizer.tr("action-print"))),
+                )
+                .on_disabled_hover_text(self.localizer.tr("status-planned"));
+            let _ = print;
+            ui.separator();
+            if ui.button(self.localizer.tr("action-quit")).clicked() {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        });
+    }
+
+    pub(crate) fn view_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button(self.localizer.tr("menu-view"), |ui| {
+            for (width, key) in [
+                (ToolbarWidth::Full, "toolbar-full"),
+                (ToolbarWidth::Left, "toolbar-left"),
+                (ToolbarWidth::Centered, "toolbar-centred"),
+            ] {
+                if ui
+                    .selectable_label(self.layout.toolbar_width == width, self.localizer.tr(key))
+                    .clicked()
+                {
+                    self.layout.toolbar_width = width;
+                }
+            }
+            ui.separator();
+            if ui
+                .selectable_label(
+                    self.layout.density == Density::Labels,
+                    self.localizer.tr("density-labels"),
+                )
+                .clicked()
+            {
+                self.layout.density = Density::Labels;
+            }
+            if ui
+                .selectable_label(
+                    self.layout.density == Density::Icons,
+                    self.localizer.tr("density-icons"),
+                )
+                .clicked()
+            {
+                self.layout.density = Density::Icons;
+            }
+            ui.separator();
+            ui.checkbox(&mut self.layout.show_hud, self.localizer.tr("camera-hud"));
+            ui.checkbox(&mut self.layout.vsync, self.localizer.tr("view-vsync"))
+                .on_hover_text(self.localizer.tr("view-vsync-hint"));
+            ui.separator();
+            ui.label(self.localizer.tr("zoom-anchor"));
+            for (anchor, key) in [
+                (crate::layout::ZoomAnchor::Cursor, "zoom-anchor-cursor"),
+                (crate::layout::ZoomAnchor::Centre, "zoom-anchor-centre"),
+                (crate::layout::ZoomAnchor::Origin, "zoom-anchor-origin"),
+            ] {
+                if ui
+                    .selectable_label(self.layout.zoom_anchor == anchor, self.localizer.tr(key))
+                    .clicked()
+                {
+                    self.layout.zoom_anchor = anchor;
+                }
+            }
+            ui.separator();
+            ui.label(self.localizer.tr("input-profile"));
+            for (profile, key) in [
+                (InputProfile::Mouse, "input-mouse"),
+                (InputProfile::Touchpad, "input-touchpad"),
+            ] {
+                if ui
+                    .selectable_label(self.layout.input == profile, self.localizer.tr(key))
+                    .clicked()
+                {
+                    self.layout.input = profile;
+                }
+            }
+            ui.separator();
+            ui.checkbox(&mut self.show_labels, self.localizer.tr("action-labels"));
+            if ui
+                .button(self.localizer.tr("action-reset-layout"))
+                .clicked()
+            {
+                let theme = self.theme;
+                self.layout = Layout::default();
+                self.theme = theme;
+            }
+            ui.separator();
+            if ui.button(self.localizer.tr("action-workspaces")).clicked() {
+                self.show_workspaces = true;
+            }
+        });
+    }
+}

@@ -1,0 +1,178 @@
+//! The tool ribbon and the tool table.
+
+use crate::*;
+
+impl Shell {
+    /// The contextual toolbar for the current mode.
+    ///
+    /// CAM keeps the five-stage preparation ribbon because that is its whole
+    /// workflow. Every other mode gets only the actions it owns, which is the
+    /// point of a contextual toolbar: no dead buttons from another workspace.
+    pub(crate) fn toolbar(&mut self, ui: &mut egui::Ui) {
+        let wide = ui.available_width() > 1180.0;
+        ui.horizontal_centered(|ui| {
+            for tool in [ToolMode::Select, ToolMode::Pan, ToolMode::Measure] {
+                let active = self.tool_mode == tool;
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(self.localizer.tr(tool.key()))
+                                .size(11.0)
+                                .color(if active {
+                                    self.theme.accent_strong()
+                                } else {
+                                    self.theme.text_secondary()
+                                }),
+                        )
+                        .fill(if active {
+                            self.theme.accent_soft()
+                        } else {
+                            egui::Color32::TRANSPARENT
+                        })
+                        .stroke(if active {
+                            egui::Stroke::new(1.0, self.theme.accent_line())
+                        } else {
+                            egui::Stroke::NONE
+                        })
+                        .corner_radius(4)
+                        .min_size(egui::vec2(0.0, 28.0)),
+                    )
+                    .clicked()
+                {
+                    self.tool_mode = tool;
+                }
+            }
+            ui.separator();
+            if self.mode == Mode::Cam {
+                let states = [0, 1, 2, 3, 4].map(|index| self.stage_state(index));
+                if let Some((index, mode)) =
+                    widgets::stage_buttons(ui, self.theme, &self.localizer, self.cam_stage, &states)
+                {
+                    self.cam_stage = index;
+                    self.mode = mode;
+                }
+                ui.separator();
+            } else {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr(self.mode.key()).to_uppercase())
+                        .size(11.0)
+                        .strong()
+                        .color(self.theme.accent_strong()),
+                );
+                ui.separator();
+            }
+
+            let mut tools = Self::tools_for(self.mode).to_vec();
+            if !wide {
+                tools.retain(|tool| widgets::is_primary(*tool));
+            }
+            if let Some(tool) = widgets::tool_buttons(
+                ui,
+                self.theme,
+                &self.localizer,
+                &tools,
+                |tool| self.tool_enabled(tool),
+                |tool| self.tool_active(tool),
+            ) {
+                self.run_tool(tool);
+            }
+
+            if !wide {
+                ui.menu_button(
+                    egui::RichText::new(self.localizer.tr("action-more")).size(11.0),
+                    |ui| {
+                        for tool in Self::tools_for(self.mode) {
+                            if ui.button(self.localizer.tr(tool.key())).clicked() {
+                                self.run_tool(*tool);
+                                ui.close();
+                            }
+                        }
+                        ui.checkbox(&mut self.show_labels, self.localizer.tr("action-labels"));
+                    },
+                );
+            }
+
+            if wide {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    egui::Frame::NONE
+                        .fill(self.theme.field())
+                        .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+                        .corner_radius(egui::CornerRadius::same(4))
+                        .inner_margin(egui::Margin::symmetric(8, 3))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                let (rect, _) = ui.allocate_exact_size(
+                                    egui::vec2(5.0, 5.0),
+                                    egui::Sense::hover(),
+                                );
+                                ui.painter()
+                                    .circle_filled(rect.center(), 2.5, self.theme.accent());
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "{} · {} · {}",
+                                        self.layers.len(),
+                                        self.localizer.tr("panel-layers").to_lowercase(),
+                                        if self.units_mil { "mil" } else { "mm" }
+                                    ))
+                                    .size(9.5)
+                                    .monospace()
+                                    .color(self.theme.text_secondary()),
+                                );
+                            });
+                        });
+                });
+            }
+        });
+    }
+
+    pub(crate) fn tools_for(mode: Mode) -> &'static [Tool] {
+        match mode {
+            Mode::Cam => &[
+                Tool::Fit,
+                Tool::FitWindow,
+                Tool::Pour,
+                Tool::Dfm,
+                Tool::Undo,
+                Tool::Redo,
+                Tool::Stackup,
+                Tool::Tables,
+                Tool::Labels,
+            ],
+            Mode::Panelize => &[
+                Tool::Fit,
+                Tool::BuildPanel,
+                Tool::Dfm,
+                Tool::Undo,
+                Tool::Redo,
+            ],
+            Mode::Analysis => &[
+                Tool::Dfm,
+                Tool::ExtractNets,
+                Tool::Fit,
+                Tool::FitWindow,
+                Tool::Tables,
+            ],
+            Mode::Aperture => &[Tool::Collect, Tool::NewAperture, Tool::Apply, Tool::Fit],
+            Mode::Component => &[Tool::NewFootprint, Tool::AddSample, Tool::Apply, Tool::Fit],
+            Mode::Stencil => &[Tool::GeneratePaste, Tool::SaveRecipe, Tool::Fit],
+        }
+    }
+
+    pub(crate) fn tool_enabled(&self, tool: Tool) -> bool {
+        match tool {
+            Tool::Undo => self.history.depth() > 0,
+            Tool::Redo => self.history.redo_depth() > 0,
+            Tool::Apply => self.library_selection.is_some(),
+            _ => true,
+        }
+    }
+
+    pub(crate) fn tool_active(&self, tool: Tool) -> bool {
+        match tool {
+            Tool::Labels => self.show_labels,
+            Tool::Dfm => self.job == Some(JobKind::Dfm),
+            Tool::ExtractNets => self.job == Some(JobKind::Nets),
+            _ => false,
+        }
+    }
+}

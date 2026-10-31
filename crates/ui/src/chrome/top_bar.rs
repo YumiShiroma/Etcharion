@@ -1,0 +1,239 @@
+//! The top bar: project identity, process state, mode chips and edge stubs.
+
+use crate::*;
+
+impl Shell {
+    /// Menus, project identity, process state and the mode chips.
+    pub(crate) fn top_bar(&mut self, ui: &mut egui::Ui) {
+        let rect = ui.max_rect();
+        ui.horizontal_centered(|ui| {
+            egui::MenuBar::new().ui(ui, |ui| {
+                self.file_menu(ui);
+                ui.menu_button(self.localizer.tr("menu-edit"), |ui| {
+                    if ui.button(self.localizer.tr("action-undo")).clicked()
+                        && self.history.undo(&mut self.board).is_some()
+                    {
+                        self.rebuild();
+                    }
+                    if ui.button(self.localizer.tr("action-redo")).clicked()
+                        && self.history.redo(&mut self.board).is_some()
+                    {
+                        self.rebuild();
+                    }
+                    ui.separator();
+                    self.origins_menu(ui);
+                    self.preferences_item(ui);
+                });
+                ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
+                    if ui.button(self.localizer.tr("action-dfm")).clicked() {
+                        self.run_dfm();
+                    }
+                    if ui.button(self.localizer.tr("action-stackup")).clicked() {
+                        self.show_stackup = true;
+                    }
+                    if ui.button(self.localizer.tr("action-workspaces")).clicked() {
+                        self.show_workspaces = true;
+                    }
+                });
+                self.view_menu(ui);
+
+                ui.menu_button(self.localizer.tr("menu-help"), |ui| {
+                    if ui.button(self.localizer.tr("action-help")).clicked() {
+                        self.show_help = true;
+                    }
+                    if ui.button(self.localizer.tr("action-about")).clicked() {
+                        self.show_about = true;
+                    }
+                });
+            });
+
+            if rect.width() > 1180.0 {
+                let title = self.title.clone();
+                let galley = ui.painter().layout_no_wrap(
+                    title,
+                    egui::FontId::proportional(13.0),
+                    self.theme.text(),
+                );
+                let origin = egui::pos2(
+                    rect.center().x - galley.size().x * 0.5,
+                    rect.center().y - galley.size().y * 0.5,
+                );
+                ui.painter().galley(origin, galley, self.theme.text());
+                ui.painter().circle_filled(
+                    egui::pos2(origin.x - 10.0, rect.center().y),
+                    2.5,
+                    self.theme.ok(),
+                );
+            }
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let theme = self.theme;
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(if theme == Theme::Light {
+                                "Night"
+                            } else {
+                                "Day"
+                            })
+                            .size(9.5),
+                        )
+                        .frame(false),
+                    )
+                    .on_hover_text(self.localizer.tr("action-theme"))
+                    .clicked()
+                {
+                    self.theme = theme.next();
+                }
+
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(if self.view3d { "3D" } else { "2D" }).size(9.5),
+                        )
+                        .fill(if self.view3d {
+                            self.theme.accent_soft()
+                        } else {
+                            egui::Color32::TRANSPARENT
+                        })
+                        .stroke(if self.view3d {
+                            egui::Stroke::new(1.0, self.theme.accent_line())
+                        } else {
+                            egui::Stroke::NONE
+                        })
+                        .corner_radius(4)
+                        .min_size(egui::vec2(26.0, 22.0)),
+                    )
+                    .clicked()
+                {
+                    self.view3d = !self.view3d;
+                }
+
+                if let Some(mode) = widgets::mode_chips(ui, self.theme, &self.localizer, self.mode)
+                {
+                    self.mode = mode;
+                }
+
+                self.dfm_badge(ui);
+            });
+        });
+    }
+
+    /// The DFM chip: warning count when a report exists, a quiet label before.
+    pub(crate) fn dfm_badge(&mut self, ui: &mut egui::Ui) {
+        let (label, colour, fill, line) = match &self.dfm {
+            Some(report) => {
+                let warnings = report.count(etcharion_dfm::Severity::Warning);
+                let errors = report.count(etcharion_dfm::Severity::Error);
+                if errors > 0 {
+                    (
+                        format!("DFM · {errors} ERR"),
+                        self.theme.danger(),
+                        egui::Color32::from_rgba_unmultiplied(0xfb, 0x7d, 0x8e, 26),
+                        egui::Color32::from_rgba_unmultiplied(0xfb, 0x7d, 0x8e, 90),
+                    )
+                } else if warnings > 0 {
+                    (
+                        format!("DFM · {warnings} WARN"),
+                        self.theme.warn(),
+                        egui::Color32::from_rgba_unmultiplied(0xf6, 0xc4, 0x53, 24),
+                        egui::Color32::from_rgba_unmultiplied(0xf6, 0xc4, 0x53, 86),
+                    )
+                } else {
+                    (
+                        "DFM · OK".to_owned(),
+                        self.theme.ok(),
+                        egui::Color32::TRANSPARENT,
+                        self.theme.panel_stroke(),
+                    )
+                }
+            }
+            None => (
+                "DFM".to_owned(),
+                self.theme.text_tertiary(),
+                egui::Color32::TRANSPARENT,
+                self.theme.panel_stroke(),
+            ),
+        };
+
+        if ui
+            .add(
+                egui::Button::new(
+                    egui::RichText::new(label)
+                        .size(9.5)
+                        .monospace()
+                        .color(colour),
+                )
+                .fill(fill)
+                .stroke(egui::Stroke::new(1.0, line))
+                .corner_radius(4)
+                .min_size(egui::vec2(0.0, 22.0)),
+            )
+            .clicked()
+        {
+            self.mode = Mode::Analysis;
+            if self.dfm.is_none() {
+                self.run_dfm();
+                self.show_dfm = false;
+            }
+        }
+    }
+
+    /// A thin tab at the window edge that collapses or reopens a stack.
+    pub(crate) fn edge_stub(
+        &mut self,
+        ctx: &egui::Context,
+        screen: egui::Rect,
+        top: f32,
+        left: bool,
+    ) {
+        let collapsed = if left {
+            self.layout.left.collapsed
+        } else {
+            self.layout.right.collapsed
+        };
+        if !collapsed {
+            return;
+        }
+        let glyph = match (left, collapsed) {
+            (true, false) | (false, true) => "<",
+            _ => ">",
+        };
+        let hint = match (left, collapsed) {
+            (true, false) => "stub-hide-left",
+            (true, true) => "stub-show-left",
+            (false, false) => "stub-hide-right",
+            _ => "stub-show-right",
+        };
+        let x = if left {
+            screen.min.x + 2.0
+        } else {
+            screen.max.x - 26.0
+        };
+        egui::Area::new(egui::Id::new(if left { "stub-left" } else { "stub-right" }))
+            .fixed_pos(egui::pos2(x, top + 10.0))
+            .order(egui::Order::Middle)
+            .show(ctx, |ui| {
+                let response = ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(glyph)
+                                .size(10.0)
+                                .color(self.theme.text_tertiary()),
+                        )
+                        .fill(self.theme.panel())
+                        .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+                        .corner_radius(egui::CornerRadius::same(4))
+                        .min_size(egui::vec2(14.0, 64.0)),
+                    )
+                    .on_hover_text(self.localizer.tr(hint));
+                if response.clicked() {
+                    if left {
+                        self.layout.left.collapsed = !self.layout.left.collapsed;
+                    } else {
+                        self.layout.right.collapsed = !self.layout.right.collapsed;
+                    }
+                }
+            });
+    }
+}
