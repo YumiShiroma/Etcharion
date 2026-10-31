@@ -1846,6 +1846,17 @@ only the types and the two entry points.
 
 Baseline offenders 17; default tests 346.
 
+## 0.0.108 — The frame loop split
+
+`ui` was 324 lines inside `lib.rs`. The trait implementation moved to
+`shell_update.rs` and became nine pieces: frame start (timing, theme, jobs,
+dropped files, shortcuts), stage geometry, splitters, top bar, toolbar, left
+stack, right stack, windows and frame end (layout save, `--frames`, repaint).
+`ui` itself is the twenty-line skeleton that calls them.
+
+`lib.rs` is 599 lines now — types, `new` and `run`. Baseline offenders 16;
+default tests 346.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1953,6 +1964,7 @@ Baseline offenders 17; default tests 346.
 | 0.0.105 | 346 | 16 | 39 | 676 |
 | 0.0.106 | 346 | 16 | 39 | 676 |
 | 0.0.107 | 346 | 16 | 39 | 676 |
+| 0.0.108 | 346 | 16 | 39 | 676 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

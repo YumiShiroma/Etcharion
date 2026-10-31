@@ -1,0 +1,414 @@
+//! The frame loop: timing, shortcuts, stage, panels and windows.
+//!
+//! `lib.rs` keeps the types; this module is the one trait implementation that
+//! turns a frame into calls on the shell.
+
+use super::*;
+
+impl eframe::App for Shell {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.frame_start(ui);
+
+        let ctx = ui.ctx().clone();
+        let screen = ctx.content_rect();
+        let pixels_per_point = ctx.pixels_per_point();
+        let layout = self.layout.clone();
+        let visible = layout.visible_rect(screen);
+        self.fit_target = visible;
+        self.ppp = pixels_per_point;
+        if self.last_screen != Some(screen) {
+            self.last_screen = Some(screen);
+            self.needs_fit = true;
+        }
+        if self.needs_fit && visible.width() > 1.0 {
+            self.fit();
+            self.needs_fit = false;
+        }
+
+        // The canvas and its grid live on the background layer, under every
+        // panel and under the board callback.
+        {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            painter.rect_filled(screen, 0.0, self.theme.background());
+        }
+
+        self.canvas(ui, pixels_per_point);
+
+        self.draw_stage(&ctx, screen, &layout);
+        self.draw_windows(&ctx);
+        self.frame_end(ui);
+    }
+
+    fn on_exit(&mut self) {
+        self.layout.save();
+        let mut times = self.frame_times.clone();
+        times.sort_unstable();
+        let median = times
+            .get(times.len() / 2)
+            .copied()
+            .unwrap_or(Duration::ZERO);
+        let fps = if median.is_zero() {
+            0.0
+        } else {
+            1.0 / median.as_secs_f64()
+        };
+        println!(
+            "adapter: {}\nobjects: {}\ndrawn instances: {}\nframes: {}\nmedian frame: {:.3} ms ({:.1} fps)\nlit pixels: {}/{}\nD-code labels: {}",
+            self.adapter,
+            self.object_count,
+            self.drawn_instances,
+            self.frames,
+            median.as_secs_f64() * 1_000.0,
+            fps,
+            self.lit_pixels.0,
+            self.lit_pixels.1,
+            self.labels_drawn,
+        );
+    }
+}
+
+impl Shell {
+    /// Timing, theme, jobs, dropped files and shortcuts.
+    fn frame_start(&mut self, ui: &mut egui::Ui) {
+        let now = Instant::now();
+        self.frames += 1;
+        if let Some(previous) = self.last_frame {
+            self.frame_times.push(now.duration_since(previous));
+            let delta = now.duration_since(previous).as_secs_f32();
+            if delta > 0.0 {
+                let instant = 1.0 / delta;
+                self.fps = if self.fps == 0.0 {
+                    instant
+                } else {
+                    self.fps * 0.9 + instant * 0.1
+                };
+            }
+        }
+        self.last_frame = Some(now);
+
+        if self.applied_theme != Some(self.theme) {
+            self.theme.apply(ui.ctx());
+            self.applied_theme = Some(self.theme);
+        }
+        self.poll_jobs(ui.ctx());
+        if let Some(path) = ui.ctx().input(|input| {
+            input
+                .raw
+                .dropped_files
+                .first()
+                .map(|file| file.path().to_path_buf())
+        }) {
+            self.open_board(path);
+        }
+        let modifiers = ui.ctx().input(|input| input.modifiers);
+        let typing = ui.ctx().egui_wants_keyboard_input();
+        let keys = ui
+            .ctx()
+            .input(|input| shortcuts(|key| input.key_pressed(key), input.modifiers, typing));
+
+        self.apply_shortcuts(keys, modifiers);
+    }
+
+    /// The chrome, the left and right stacks, and the edge stubs.
+    fn draw_stage(&mut self, ctx: &egui::Context, screen: egui::Rect, layout: &Layout) {
+        let outer = layout::CHROME_MARGIN;
+        let gap = layout::CHROME_GAP;
+        let stage = egui::Rect::from_min_max(
+            egui::pos2(
+                screen.min.x + outer,
+                screen.min.y + outer + layout.topbar_h + gap + layout.toolbar_h + gap,
+            ),
+            egui::pos2(screen.max.x - outer, screen.max.y - outer),
+        );
+        let left_width = layout.left.effective_width();
+        let right_width = layout.right.effective_width();
+        self.draw_splitters(ctx, screen, stage, left_width, right_width, layout);
+        self.draw_topbar(ctx, screen, layout);
+        self.draw_toolbar(ctx, screen, layout);
+        self.draw_left_stack(ctx, stage, left_width, layout);
+        self.draw_right_stack(ctx, screen, stage, right_width, layout);
+        self.edge_stub(ctx, screen, stage.min.y, true);
+        self.edge_stub(ctx, screen, stage.min.y, false);
+    }
+
+    /// The two draggable dividers.
+    fn draw_splitters(
+        &mut self,
+        ctx: &egui::Context,
+        screen: egui::Rect,
+        stage: egui::Rect,
+        left_width: f32,
+        right_width: f32,
+        layout: &Layout,
+    ) {
+        let outer = layout::CHROME_MARGIN;
+        let stage_height = stage.height().max(1.0);
+        if !layout.left.collapsed {
+            egui::Area::new(egui::Id::new("split-left"))
+                .fixed_pos(egui::pos2(stage.min.x + left_width - 3.0, stage.min.y))
+                .order(egui::Order::Foreground)
+                .show(ctx, |ui| {
+                    let (rect, response) =
+                        ui.allocate_exact_size(egui::vec2(6.0, stage_height), egui::Sense::drag());
+                    ui.painter().rect_filled(
+                        rect,
+                        0.0,
+                        if response.hovered() || response.dragged() {
+                            self.theme.accent_line()
+                        } else {
+                            egui::Color32::TRANSPARENT
+                        },
+                    );
+                    if response.hovered() || response.dragged() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+                    }
+                    if response.dragged() {
+                        let delta = ui.ctx().input(|input| input.pointer.delta().x);
+                        self.layout.left.width =
+                            (self.layout.left.width + delta).clamp(220.0, 520.0);
+                    }
+                });
+        }
+        if !layout.right.collapsed {
+            egui::Area::new(egui::Id::new("split-right"))
+                .fixed_pos(egui::pos2(
+                    screen.max.x - outer - right_width - 3.0,
+                    stage.min.y,
+                ))
+                .order(egui::Order::Foreground)
+                .show(ctx, |ui| {
+                    let (rect, response) =
+                        ui.allocate_exact_size(egui::vec2(6.0, stage_height), egui::Sense::drag());
+                    ui.painter().rect_filled(
+                        rect,
+                        0.0,
+                        if response.hovered() || response.dragged() {
+                            self.theme.accent_line()
+                        } else {
+                            egui::Color32::TRANSPARENT
+                        },
+                    );
+                    if response.hovered() || response.dragged() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+                    }
+                    if response.dragged() {
+                        let delta = ui.ctx().input(|input| input.pointer.delta().x);
+                        self.layout.right.width =
+                            (self.layout.right.width - delta).clamp(240.0, 560.0);
+                    }
+                });
+        }
+    }
+
+    /// File, Edit, Tools, View, Help and the mode chips.
+    fn draw_topbar(&mut self, ctx: &egui::Context, screen: egui::Rect, layout: &Layout) {
+        let outer = layout::CHROME_MARGIN;
+        egui::Area::new(egui::Id::new("topbar"))
+            .fixed_pos(egui::pos2(screen.min.x + outer, screen.min.y + outer))
+            .order(egui::Order::Middle)
+            .show(ctx, |ui| {
+                ui.set_width((screen.width() - outer * 2.0).max(1.0));
+                ui.set_height(layout.topbar_h);
+                self.topbar_frame().show(ui, |ui| {
+                    ui.spacing_mut().button_padding = egui::vec2(10.0, 5.0);
+                    self.top_bar(ui);
+                });
+            });
+    }
+
+    /// The tool ribbon under the top bar.
+    fn draw_toolbar(&mut self, ctx: &egui::Context, screen: egui::Rect, layout: &Layout) {
+        let outer = layout::CHROME_MARGIN;
+        let gap = layout::CHROME_GAP;
+        let panel_frame = self.panel_frame();
+        let toolbar_width = match layout.toolbar_width {
+            ToolbarWidth::Full | ToolbarWidth::Strip => (screen.width() - outer * 2.0).max(1.0),
+            ToolbarWidth::Left | ToolbarWidth::Centered => {
+                980.0_f32.min(screen.width() - outer * 2.0)
+            }
+        };
+        let toolbar_x = match layout.toolbar_width {
+            ToolbarWidth::Centered => screen.min.x + (screen.width() - toolbar_width) * 0.5,
+            _ => screen.min.x + outer,
+        };
+        egui::Area::new(egui::Id::new("toolbar"))
+            .fixed_pos(egui::pos2(
+                toolbar_x,
+                screen.min.y + outer + layout.topbar_h + gap,
+            ))
+            .order(egui::Order::Middle)
+            .show(ctx, |ui| {
+                ui.set_width(toolbar_width);
+                ui.set_height(layout.toolbar_h);
+                panel_frame.show(ui, |ui| self.toolbar(ui));
+            });
+    }
+
+    /// The mode panel and the status panel on the left.
+    fn draw_left_stack(
+        &mut self,
+        ctx: &egui::Context,
+        stage: egui::Rect,
+        left_width: f32,
+        layout: &Layout,
+    ) {
+        let gap = layout::CHROME_GAP;
+        let stage_height = stage.height().max(1.0);
+        let panel_frame = self.panel_frame();
+        if !layout.left.collapsed {
+            let status_height = 220.0_f32.min((stage_height - gap - 150.0).max(120.0));
+            let left_height = self.left_height(stage_height, gap, status_height);
+            egui::Area::new(egui::Id::new("layers"))
+                .fixed_pos(stage.left_top())
+                .order(egui::Order::Middle)
+                .show(ctx, |ui| {
+                    ui.set_width(left_width);
+                    ui.set_height(left_height);
+                    panel_frame.show(ui, |ui| {
+                        ui.set_min_height(left_height - 16.0);
+                        match self.mode {
+                            Mode::Analysis => self.analysis_panel(ui),
+                            Mode::Panelize => self.panelize_panel(ui),
+                            Mode::Aperture => self.aperture_panel(ui),
+                            Mode::Component => self.component_panel(ui),
+                            Mode::Stencil => self.stencil_panel(ui),
+                            _ => self.layer_panel(ui),
+                        }
+                    });
+                });
+
+            let status_y = stage.max.y - status_height;
+            egui::Area::new(egui::Id::new("cursor"))
+                .fixed_pos(egui::pos2(stage.min.x, status_y))
+                .order(egui::Order::Middle)
+                .show(ctx, |ui| {
+                    ui.set_width(left_width);
+                    ui.set_height(status_height);
+                    panel_frame.show(ui, |ui| {
+                        ui.set_min_height(status_height - 16.0);
+                        self.status_panel(ui);
+                    });
+                });
+        }
+    }
+
+    /// The inspector and the table on the right.
+    fn draw_right_stack(
+        &mut self,
+        ctx: &egui::Context,
+        screen: egui::Rect,
+        stage: egui::Rect,
+        right_width: f32,
+        layout: &Layout,
+    ) {
+        let outer = layout::CHROME_MARGIN;
+        let gap = layout::CHROME_GAP;
+        let stage_height = stage.height().max(1.0);
+        let panel_frame = self.panel_frame();
+        if !layout.right.collapsed {
+            let right_x = screen.max.x - outer - right_width;
+            let table_wanted = self
+                .table_height()
+                .clamp(150.0, (stage_height - gap - 220.0).max(150.0));
+            let right_height = self
+                .inspector_height()
+                .clamp(180.0, (stage_height - gap - table_wanted).max(180.0));
+            egui::Area::new(egui::Id::new("inspector"))
+                .fixed_pos(egui::pos2(right_x, stage.min.y))
+                .order(egui::Order::Middle)
+                .show(ctx, |ui| {
+                    ui.set_width(right_width);
+                    ui.set_max_width(right_width);
+                    ui.set_height(right_height);
+                    panel_frame.show(ui, |ui| {
+                        ui.set_width(right_width - 18.0);
+                        egui::ScrollArea::vertical()
+                            .id_salt("inspector-scroll")
+                            .max_height(right_height - 16.0)
+                            .max_width(right_width - 18.0)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                self.inspector_panel(ui);
+                            });
+                    });
+                });
+
+            let table_y = stage.max.y - table_wanted;
+            let table_height = table_wanted;
+            egui::Area::new(egui::Id::new("table"))
+                .fixed_pos(egui::pos2(right_x, table_y))
+                .order(egui::Order::Middle)
+                .show(ctx, |ui| {
+                    ui.set_width(right_width);
+                    ui.set_max_width(right_width);
+                    ui.set_height(table_height);
+                    panel_frame.show(ui, |ui| {
+                        ui.set_width(right_width - 18.0);
+                        egui::ScrollArea::vertical()
+                            .id_salt("table-scroll")
+                            .max_height(table_height - 16.0)
+                            .max_width(right_width - 18.0)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                self.table_panel(ui);
+                            });
+                    });
+                });
+        }
+    }
+
+    /// Every floating window, drawn after the chrome.
+    fn draw_windows(&mut self, ctx: &egui::Context) {
+        self.command_palette(ctx);
+        self.file_window(ctx);
+        self.preferences_window(ctx);
+
+        if self.show_help {
+            self.help_window(ctx);
+        }
+
+        if self.show_workspaces {
+            self.workspaces_window(ctx);
+        }
+
+        if self.show_aperture_editor {
+            self.aperture_editor(ctx);
+        }
+
+        if self.show_footprint_editor {
+            self.footprint_editor(ctx);
+        }
+
+        if self.show_stackup {
+            self.stackup_window(ctx);
+        }
+
+        if self.show_dfm {
+            self.dfm_window(ctx);
+        }
+
+        if self.show_tables {
+            self.tables_window(ctx);
+        }
+
+        self.about_window(ctx);
+    }
+
+    /// Saves the layout, honours `--frames` and asks for the next frame.
+    fn frame_end(&mut self, ui: &mut egui::Ui) {
+        self.layout.theme = self.theme.name().to_owned();
+        self.layout.mode = self.mode;
+        if self.layout != self.persisted {
+            self.layout.save();
+            self.persisted = self.layout.clone();
+        }
+
+        if let Some(limit) = self.exit_after
+            && self.frames >= u64::from(limit)
+        {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+
+        ui.ctx().request_repaint();
+    }
+}
