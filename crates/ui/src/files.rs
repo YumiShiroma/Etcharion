@@ -55,77 +55,19 @@ fn save_name(title: &str) -> String {
     format!("{stem}.{PROJECT_EXTENSION}")
 }
 
-/// What the import dialog is looking for.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) enum ImportFormat {
-    /// Let the loader detect the format.
-    #[default]
-    Automatic,
-    /// Gerber X2.
-    Gerber,
-    /// ODB++.
-    Odb,
-    /// IPC-2581.
-    Ipc,
-    /// PADS ASCII.
-    Pads,
-    /// Excellon drill.
-    NcDrill,
-    /// Excellon mill.
-    NcMill,
-    /// DXF.
-    Dxf,
-}
-
-impl ImportFormat {
-    /// Every choice, in the dialog's order.
-    const ALL: [Self; 8] = [
-        Self::Automatic,
-        Self::Gerber,
-        Self::Odb,
-        Self::Ipc,
-        Self::Pads,
-        Self::NcDrill,
-        Self::NcMill,
-        Self::Dxf,
-    ];
-
-    /// Translation key for the label.
-    fn key(self) -> &'static str {
-        match self {
-            Self::Automatic => "import-auto",
-            Self::Gerber => "import-gerber",
-            Self::Odb => "import-odb",
-            Self::Ipc => "import-ipc",
-            Self::Pads => "import-pads",
-            Self::NcDrill => "import-ncdrill",
-            Self::NcMill => "import-ncmill",
-            Self::Dxf => "import-dxf",
-        }
-    }
-
-    /// Whether the loader can read this format today.
-    fn supported(self) -> bool {
-        matches!(
-            self,
-            Self::Automatic | Self::Gerber | Self::Odb | Self::Ipc | Self::NcDrill
-        )
-    }
-}
-
 /// The file dialog and where the project is saved.
 #[derive(Debug, Default)]
 pub(crate) struct Files {
     /// Which dialog is open, if any.
-    dialog: FileDialog,
+    pub(crate) dialog: FileDialog,
     /// The path typed into that dialog.
     path: String,
     /// The project file this board was opened from, once it has one.
     save_path: Option<std::path::PathBuf>,
-    /// Directory shown in the open and import dialogs.
-    browse: Option<std::path::PathBuf>,
-    /// What the import dialog is looking for.
-    import_format: ImportFormat,
+    /// Directory shown in the open dialog.
+    browser: crate::browser::Browser,
+    /// The import dialog's state.
+    pub(crate) import: crate::import::ImportState,
 }
 
 impl Files {
@@ -178,17 +120,13 @@ impl Shell {
                 self.layout.recent.first().cloned().unwrap_or_default()
             }
         };
-        if matches!(dialog, FileDialog::Open | FileDialog::Import) {
-            let path = std::path::PathBuf::from(&self.files.path);
-            self.files.browse = Some(path.clone())
-                .filter(|path| path.is_dir())
-                .or_else(|| path.parent().map(std::path::Path::to_path_buf))
-                .filter(|path| path.is_dir())
-                .or_else(|| {
-                    std::env::var_os("HOME")
-                        .or_else(|| std::env::var_os("USERPROFILE"))
-                        .map(std::path::PathBuf::from)
-                });
+        if dialog == FileDialog::Import {
+            self.files.import.path.clear();
+            self.files.import.browser.home();
+        }
+        if dialog == FileDialog::Open {
+            let path = self.files.path.clone();
+            self.files.browser.point_at(&path);
         }
         self.files.dialog = dialog;
     }
@@ -269,9 +207,17 @@ impl Shell {
         self.needs_fit = true;
     }
 
-    /// Loads another board through the application loader.
+    /// Loads one path.
     pub(crate) fn open_board(&mut self, path: std::path::PathBuf) {
-        let opened = match (self.open)(&path) {
+        self.open_paths(vec![path]);
+    }
+
+    /// Loads one source, a folder, or a selection of files as one board.
+    pub(crate) fn open_paths(&mut self, paths: Vec<std::path::PathBuf>) {
+        let Some(first) = paths.first().cloned() else {
+            return;
+        };
+        let opened = match (self.open)(&paths) {
             Ok(opened) => opened,
             Err(message) => {
                 self.saved = Some(message);
@@ -279,9 +225,11 @@ impl Shell {
             }
         };
         self.install_board(opened.board, opened.name, opened.sources);
-        crate::layout::remember(&mut self.layout.recent, &path.display().to_string());
-        self.files.save_path = is_project_file(&path).then(|| path.clone());
-        self.saved = Some(format!("opened {}", path.display()));
+        crate::layout::remember(&mut self.layout.recent, &first.display().to_string());
+        self.files.save_path =
+            (paths.len() == 1 && is_project_file(&first)).then_some(first.clone());
+        self.files.dialog = FileDialog::None;
+        self.saved = Some(format!("opened {}", first.display()));
     }
 
     /// Starts an empty project in CAM mode.
@@ -319,11 +267,8 @@ impl Shell {
                 if !saving {
                     ui.separator();
                     if chosen.is_none() {
-                        chosen = self.browse_list(ui);
+                        chosen = self.files.browser.show(ui, self.theme, false);
                     }
-                }
-                if !saving {
-                    ui.separator();
                     if chosen.is_none() {
                         chosen = self.dialog_recent(ui);
                     }
@@ -344,148 +289,6 @@ impl Shell {
     }
 
     /// The path field with its confirm button; reports the chosen path.
-    /// The import dialog: a type on the left, a file browser on the right.
-    fn import_window(&mut self, ctx: &egui::Context) {
-        let mut open = true;
-        let mut chosen: Option<std::path::PathBuf> = None;
-        let mut close = false;
-        egui::Window::new(self.localizer.tr("import-title"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_width(780.0)
-            .min_width(640.0)
-            .show(ctx, |ui| {
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(200.0);
-                        ui.label(
-                            egui::RichText::new(self.localizer.tr("import-format"))
-                                .size(10.0)
-                                .color(self.theme.text_tertiary()),
-                        );
-                        for format in ImportFormat::ALL {
-                            let supported = format.supported();
-                            let selected = self.files.import_format == format;
-                            let response =
-                                ui.selectable_label(selected, self.localizer.tr(format.key()));
-                            if response.clicked() {
-                                self.files.import_format = format;
-                            }
-                            if !supported {
-                                response.on_hover_text(self.localizer.tr("import-queued"));
-                            }
-                        }
-                    });
-                    ui.separator();
-                    ui.vertical(|ui| {
-                        ui.label(
-                            egui::RichText::new(self.localizer.tr("import-sources"))
-                                .size(10.0)
-                                .color(self.theme.text_tertiary()),
-                        );
-                        chosen = self.dialog_field(ui);
-                        ui.label(
-                            egui::RichText::new(self.localizer.tr("import-hint"))
-                                .size(9.5)
-                                .color(self.theme.text_tertiary()),
-                        );
-                        if chosen.is_none() {
-                            chosen = self.browse_list(ui);
-                        }
-                        if !self.files.import_format.supported() {
-                            ui.label(
-                                egui::RichText::new(self.localizer.tr("import-queued"))
-                                    .size(9.5)
-                                    .color(self.theme.warn()),
-                            );
-                        }
-                        ui.separator();
-                        ui.horizontal(|ui| {
-                            if ui.button(self.localizer.tr("cancel")).clicked() {
-                                close = true;
-                            }
-                            let enabled = self.files.import_format.supported();
-                            if ui
-                                .add_enabled(
-                                    enabled,
-                                    egui::Button::new(self.localizer.tr("import-run")),
-                                )
-                                .clicked()
-                            {
-                                let path = std::path::PathBuf::from(self.files.path.trim());
-                                if !self.files.path.trim().is_empty() {
-                                    chosen = Some(path);
-                                }
-                            }
-                        });
-                    });
-                });
-            });
-        if let Some(path) = chosen {
-            self.open_board(path);
-            close = true;
-        }
-        if close || !open {
-            self.files.dialog = FileDialog::None;
-        }
-    }
-
-    /// A small directory browser: folders first, then files.
-    ///
-    /// There is no native picker dependency in the build, and a bare path field
-    /// is not an import dialog. Clicking a folder enters it; clicking a file
-    /// chooses it, so one click is the whole gesture.
-    fn browse_list(&mut self, ui: &mut egui::Ui) -> Option<std::path::PathBuf> {
-        let dir = self.files.browse.clone()?;
-        ui.horizontal(|ui| {
-            if ui.small_button("..").clicked()
-                && let Some(parent) = dir.parent()
-            {
-                self.files.browse = Some(parent.to_path_buf());
-            }
-            ui.label(
-                egui::RichText::new(dir.display().to_string())
-                    .size(9.5)
-                    .color(self.theme.text_tertiary()),
-            );
-        });
-
-        let mut dirs = Vec::new();
-        let mut files = Vec::new();
-        if let Ok(entries) = std::fs::read_dir(&dir) {
-            for entry in entries.flatten().take(2_000) {
-                let name = entry.file_name().to_string_lossy().to_string();
-                if name.starts_with('.') {
-                    continue;
-                }
-                if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                    dirs.push((name, entry.path()));
-                } else {
-                    files.push((name, entry.path()));
-                }
-            }
-        }
-        dirs.sort_by(|a, b| a.0.cmp(&b.0));
-        files.sort_by(|a, b| a.0.cmp(&b.0));
-
-        let mut chosen = None;
-        egui::ScrollArea::vertical()
-            .max_height(220.0)
-            .show(ui, |ui| {
-                for (name, path) in dirs {
-                    if ui.selectable_label(false, format!("{name}/")).clicked() {
-                        self.files.browse = Some(path);
-                    }
-                }
-                for (name, path) in files {
-                    if ui.selectable_label(false, name).clicked() {
-                        chosen = Some(path);
-                    }
-                }
-            });
-        chosen
-    }
-
     fn dialog_field(&mut self, ui: &mut egui::Ui) -> Option<std::path::PathBuf> {
         let mut path = self.files.path.clone();
         let mut chosen = None;

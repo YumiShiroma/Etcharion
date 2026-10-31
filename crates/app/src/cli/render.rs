@@ -171,8 +171,8 @@ pub(crate) fn view(args: &[String]) -> i32 {
 
     println!("{}", loaded.summary);
 
-    let open: etcharion_ui::OpenHook = std::sync::Arc::new(|path: &std::path::Path| {
-        let loaded = crate::cli::load(path)?;
+    let open: etcharion_ui::OpenHook = std::sync::Arc::new(|paths: &[std::path::PathBuf]| {
+        let loaded = crate::cli::load_many(paths)?;
         Ok(etcharion_ui::OpenedBoard {
             board: loaded.board,
             name: loaded.board_name,

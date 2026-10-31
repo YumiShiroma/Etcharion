@@ -1778,6 +1778,23 @@ the canvas still works while the drag is held.
 
 Default tests 344.
 
+## 0.0.103 — Multi-select import and the module split
+
+Import can take several files or a folder. Ctrl-click toggles files in the
+browser; a plain click selects one; "Use this folder" selects the current
+directory; "Use path" and the Import button take the typed path. The application
+loader gained `load_many`: layers are appended in the chosen order, duplicate
+names get a numeric suffix, components and library items are concatenated, and
+the first non-empty stackup wins. Two import tests pin the merge and the rename.
+
+Composition: `files.rs` had grown into three screens. The directory browser is
+`browser.rs` now, the format list, selection and dialog are `import.rs`, and
+`files.rs` keeps opening, saving and the project path — 392 lines, down from 598.
+New code stays inside the 1 000-line file and 120-line function limits; no
+baseline entry was added.
+
+Default tests 346; locale keys 672.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1880,6 +1897,7 @@ Default tests 344.
 | 0.0.100 | 344 | 16 | 39 | 640 |
 | 0.0.101 | 344 | 16 | 39 | 666 |
 | 0.0.102 | 344 | 16 | 39 | 666 |
+| 0.0.103 | 346 | 16 | 39 | 672 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

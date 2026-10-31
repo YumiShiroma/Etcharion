@@ -113,6 +113,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.100 | **done** — every dialog opens centred; Import has a directory browser |
 | 0.0.101 | **done** — Import picks the format first, then the file or folder |
 | 0.0.102 | **done** — the wheel over a panel scrolls the panel, not the board |
+| 0.0.103 | **done** — multi-select and folder import; dialogs split into `browser` and `import` modules |
 
 ## Stages
 
@@ -144,7 +145,7 @@ When the command comes, the version and the annotated tag change together.
 
 ## Open work
 
-The consolidated list is [backlog.md](backlog.md). What remains after 0.0.102:
+The consolidated list is [backlog.md](backlog.md). What remains after 0.0.103:
 #12 (stencil and symbol dialogs, a part editor), the parked items in #18, and the
 deferred iced migration in #22 (ADR 0009) — resume it when the interface work
 here is done.

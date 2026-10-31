@@ -16,10 +16,12 @@ use eframe::egui;
 use eframe::egui_wgpu::{self, wgpu};
 use etcharion_i18n::Localizer;
 use etcharion_model::{Board, LayerKind, Nm, ObjectKind, OriginKind, Point, StackupLayer};
+mod browser;
 mod camera;
 mod canvas;
 mod chrome;
 mod files;
+mod import;
 mod input;
 mod layout;
 mod object_info;
@@ -317,7 +319,7 @@ pub struct OpenedBoard {
 ///
 /// The parsers live in `etcharion-app`; the interface must not know Gerber from
 /// ODB++, so the loader arrives as a function.
-pub type OpenHook = Arc<dyn Fn(&std::path::Path) -> Result<OpenedBoard, String> + Send + Sync>;
+pub type OpenHook = Arc<dyn Fn(&[std::path::PathBuf]) -> Result<OpenedBoard, String> + Send + Sync>;
 
 /// Which file dialog the shell is showing.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -907,7 +909,6 @@ impl Shell {
             _ => base + 4.0 * row + 50.0,
         }
     }
-
     /// Estimated height of the table for the active tab.
     fn table_height(&self) -> f32 {
         let rows = match self.table_tab {
@@ -917,7 +918,6 @@ impl Shell {
         };
         16.0 + 34.0 + 28.0 + 22.0 + rows as f32 * 26.0 + 24.0
     }
-
     /// The opaque console frame every panel uses.
     fn panel_frame(&self) -> egui::Frame {
         egui::Frame::NONE

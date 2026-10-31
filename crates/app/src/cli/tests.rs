@@ -141,3 +141,25 @@ fn a_project_archive_loads_like_any_other_source() {
     assert_eq!(loaded.sources.len(), 1);
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn importing_two_files_merges_their_layers() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("conformance/cases/dfm-multilayer-width-clean/input");
+    let paths = vec![root.join("F_Cu.gbr"), root.join("B_Cu.gbr")];
+    let loaded = crate::cli::load_many(&paths).expect("load");
+    assert_eq!(loaded.board.layers.len(), 2);
+    assert_eq!(loaded.board.layers[0].name, "F_Cu.gbr");
+    assert_eq!(loaded.board.layers[1].name, "B_Cu.gbr");
+}
+
+#[test]
+fn importing_the_same_file_twice_renames_the_second_layer() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("conformance/cases/dfm-multilayer-width-clean/input/F_Cu.gbr");
+    let loaded = crate::cli::load_many(&[path.clone(), path]).expect("load");
+    assert_eq!(loaded.board.layers.len(), 2);
+    assert_eq!(loaded.board.layers[1].name, "F_Cu.gbr (2)");
+}

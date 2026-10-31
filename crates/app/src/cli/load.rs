@@ -154,6 +154,75 @@ fn inputs(path: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(files)
 }
 
+/// Loads one path, or merges several files into one board.
+///
+/// A directory already means "all sources in it". Several paths are the
+/// multi-select case: layers are appended in the order given, duplicate names
+/// get a numeric suffix, components and library items are concatenated, and the
+/// first non-empty stackup wins.
+pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
+    if paths.len() == 1 {
+        return load(&paths[0]);
+    }
+    let mut board = Board::new();
+    let mut sources = Vec::new();
+    let mut name = String::new();
+    let mut unknown_macros = 0usize;
+    let mut unsupported = 0usize;
+    let mut stackup = None;
+    for path in paths {
+        let loaded = load(path)?;
+        if name.is_empty() {
+            name = loaded.board_name;
+        }
+        for mut layer in loaded.board.layers {
+            let base = layer.name.clone();
+            let mut candidate = base.clone();
+            let mut suffix = 2;
+            while board
+                .layers
+                .iter()
+                .any(|existing| existing.name == candidate)
+            {
+                candidate = format!("{base} ({suffix})");
+                suffix += 1;
+            }
+            layer.name = candidate;
+            board.push(layer);
+        }
+        board.components.extend(loaded.board.components);
+        board.library.items.extend(loaded.board.library.items);
+        if stackup.is_none() && !loaded.board.stackup.layers.is_empty() {
+            stackup = Some(loaded.board.stackup);
+        }
+        sources.extend(loaded.sources);
+        unknown_macros += loaded.unknown_macros;
+        unsupported += loaded.unsupported;
+    }
+    if let Some(stackup) = stackup {
+        board.stackup = stackup;
+    }
+    let summary = format!(
+        "\n{} paths, {} layers, {} objects, {} components",
+        paths.len(),
+        board.layers.len(),
+        board.object_count(),
+        board.components.len()
+    );
+    Ok(Loaded {
+        board,
+        board_name: if name.is_empty() {
+            "Imported".to_owned()
+        } else {
+            name
+        },
+        summary,
+        sources,
+        unknown_macros,
+        unsupported,
+    })
+}
+
 pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
     if path
         .extension()
