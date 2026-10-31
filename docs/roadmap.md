@@ -117,6 +117,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.104 | **done** — windows split one dialog per module; clearer “Up” button |
 | 0.0.105 | **done** — Nerd Font fallback; the browser Up button uses its arrow glyph |
 | 0.0.106 | **done** — panels split per surface; inspector, table and status split per mode |
+| 0.0.107 | **done** — shell state transitions moved out of `lib.rs`; the file is under 1 000 lines |
 
 ## Stages
 
@@ -148,7 +149,7 @@ When the command comes, the version and the annotated tag change together.
 
 ## Open work
 
-The consolidated list is [backlog.md](backlog.md). What remains after 0.0.106:
+The consolidated list is [backlog.md](backlog.md). What remains after 0.0.107:
 #12 (stencil and symbol dialogs, a part editor), the parked items in #18, and the
 deferred iced migration in #22 (ADR 0009) — resume it when the interface work
 here is done.

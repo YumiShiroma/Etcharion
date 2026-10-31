@@ -1833,6 +1833,19 @@ Baseline offenders fell from 23 to 18; nothing new was added to the baseline.
 
 Default tests 346.
 
+## 0.0.107 — Shell state out of `lib.rs`
+
+`lib.rs` held the types, `new`, every post-construction mutation and the frame
+loop. The mutations now live in `shell.rs`: rebuilds, history edits, jobs, the
+panel-height arithmetic and the chrome frames. `lib.rs` is 938 lines for the
+first time, and its file entry left the baseline.
+
+`new` and `ui` are still baselined. The next step is the frame loop: split `ui`
+into stage, left/right stacks, windows and frame start/end, then the file holds
+only the types and the two entry points.
+
+Baseline offenders 17; default tests 346.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1939,6 +1952,7 @@ Default tests 346.
 | 0.0.104 | 346 | 16 | 39 | 676 |
 | 0.0.105 | 346 | 16 | 39 | 676 |
 | 0.0.106 | 346 | 16 | 39 | 676 |
+| 0.0.107 | 346 | 16 | 39 | 676 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

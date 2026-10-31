@@ -17,4 +17,3 @@ crates/project/src/job.rs	depth	run	8
 crates/render/src/board_gpu.rs	fn	new	164
 crates/ui/src/lib.rs	fn	new	148
 crates/ui/src/lib.rs	fn	ui	310
-crates/ui/src/lib.rs	file	crates/ui/src/lib.rs	1317

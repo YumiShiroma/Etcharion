@@ -1,0 +1,389 @@
+//! Shell state transitions: rebuilds, jobs, layout heights and chrome frames.
+//!
+//! `lib.rs` keeps the types and `new`; everything that mutates or measures the
+//! shell after construction lives here.
+
+use super::*;
+
+impl Shell {
+    /// Rebuilds the layer rows from the board, keeping visibility by name.
+    pub(crate) fn rebuild_layers(&mut self) {
+        let previous = self
+            .layers
+            .iter()
+            .map(|layer| (layer.name.clone(), layer.visible))
+            .collect::<std::collections::BTreeMap<_, _>>();
+
+        self.layers = self
+            .board
+            .layers
+            .iter()
+            .map(|layer| {
+                let mut counts: std::collections::BTreeMap<u32, usize> =
+                    std::collections::BTreeMap::new();
+                for object in &layer.objects {
+                    *counts.entry(object.aperture).or_default() += 1;
+                }
+                LayerRow {
+                    name: layer.name.clone(),
+                    kind: layer.kind,
+                    side: layer.side,
+                    visible: previous.get(&layer.name).copied().unwrap_or(!matches!(
+                        layer.kind,
+                        LayerKind::Mechanical | LayerKind::Other
+                    )),
+                    objects: layer.len(),
+                    apertures: counts.into_iter().collect(),
+                }
+            })
+            .collect();
+    }
+
+    /// Rebuilds the scene, the pick index and the GPU buffers after an edit.
+    pub(crate) fn rebuild(&mut self) {
+        let started = Instant::now();
+        let scene = Scene::build(&self.board);
+        let gpu = BoardGpu::new(
+            &self.render_state.device,
+            &self.render_state.queue,
+            self.render_state.target_format,
+            &scene,
+        );
+        self.bounds = gpu.bounds();
+        self.index = PickIndex::build(&self.board);
+        self.rebuild_layers();
+        self.render_state
+            .renderer
+            .write()
+            .callback_resources
+            .insert(gpu);
+        self.rebuild_ms = started.elapsed().as_secs_f64() * 1_000.0;
+        self.refresh_overlay();
+    }
+
+    pub(crate) fn edit_selected(&mut self, action: EditAction, amount: f32) {
+        let Some((layer, object)) = self.selection_targets() else {
+            return;
+        };
+        let pivot = self.pivot_of(layer, object);
+        let step = (f64::from(amount) * 1_000_000.0) as i64;
+
+        let result = match action {
+            EditAction::Rotate(degrees) => etcharion_ops::rotate(
+                &mut self.board,
+                &mut self.history,
+                layer,
+                &[object],
+                pivot,
+                degrees,
+            ),
+            EditAction::MirrorX => etcharion_ops::mirror(
+                &mut self.board,
+                &mut self.history,
+                layer,
+                &[object],
+                pivot,
+                false,
+            ),
+            EditAction::MirrorY => etcharion_ops::mirror(
+                &mut self.board,
+                &mut self.history,
+                layer,
+                &[object],
+                pivot,
+                true,
+            ),
+            EditAction::Delete => {
+                etcharion_ops::delete(&mut self.board, &mut self.history, layer, &[object])
+            }
+            EditAction::Nudge(dx, dy) => etcharion_ops::translate(
+                &mut self.board,
+                &mut self.history,
+                layer,
+                &[object],
+                etcharion_model::Nm::new((f64::from(dx) * 1_000_000.0) as i64),
+                etcharion_model::Nm::new((f64::from(dy) * 1_000_000.0) as i64),
+            ),
+            EditAction::Widen(sign) => {
+                let width = self.board.layers[layer].objects[object].width;
+                let next =
+                    etcharion_model::Nm::new((width.get() + i64::from(sign) * step).max(1_000));
+                etcharion_ops::set_width(&mut self.board, &mut self.history, layer, &[object], next)
+            }
+        };
+
+        if result.is_ok() {
+            if action == EditAction::Delete {
+                self.selection = None;
+            }
+            self.rebuild();
+        }
+    }
+
+    /// Pours the selected layer, or the first visible copper layer.
+    pub(crate) fn pour(&mut self) {
+        let target = self.selection.map(|hit| hit.layer).or_else(|| {
+            self.layers
+                .iter()
+                .position(|layer| layer.kind == LayerKind::Copper && layer.visible)
+        });
+        let Some(layer) = target else {
+            return;
+        };
+        if etcharion_ops::pour_layer(&mut self.board, &mut self.history, layer).is_ok() {
+            self.selection = None;
+            self.rebuild();
+        }
+    }
+
+    /// Runs the default DFM profile and opens the findings list.
+    pub(crate) fn run_dfm(&mut self) {
+        self.show_dfm = true;
+        self.start_job(JobKind::Dfm);
+    }
+
+    /// Extracts connectivity in the background.
+    pub(crate) fn extract_nets(&mut self) {
+        self.start_job(JobKind::Nets);
+    }
+
+    /// Starts one background job unless another is already running.
+    ///
+    /// The board is cloned for the worker. That clone is the temporary price of
+    /// not having the columnar snapshot the architecture intends; it is still
+    /// far cheaper than blocking the render thread for the whole extraction.
+    pub(crate) fn start_job(&mut self, kind: JobKind) {
+        if self.job_rx.is_some() {
+            return;
+        }
+        let board = self.board.snapshot();
+        let profile = self.profile.clone();
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        let spawned = std::thread::Builder::new()
+            .name(match kind {
+                JobKind::Dfm => "dfm".to_owned(),
+                JobKind::Nets => "netlist".to_owned(),
+            })
+            .spawn(move || {
+                let result = match kind {
+                    JobKind::Dfm => match etcharion_dfm::Profile::built_in(&profile) {
+                        Ok(profile) => {
+                            let netlist = etcharion_netlist::extract(&board);
+                            let nets = netlist.net_map();
+                            JobResult::Dfm(etcharion_dfm::run_with_nets(
+                                &board,
+                                &profile,
+                                Some(&nets),
+                            ))
+                        }
+                        Err(error) => JobResult::Failed(format!("{error}")),
+                    },
+                    JobKind::Nets => {
+                        let netlist = etcharion_netlist::extract(&board);
+                        JobResult::Nets {
+                            count: netlist.nets.len(),
+                            objects: netlist.connected_objects(),
+                        }
+                    }
+                };
+                let _ = tx.send(result);
+            });
+        match spawned {
+            Ok(_) => {
+                self.job = Some(kind);
+                self.job_started = Some(Instant::now());
+                self.job_rx = Some(rx);
+            }
+            Err(error) => self.saved = Some(format!("job: {error}")),
+        }
+    }
+
+    /// Delivers a finished job and schedules the next poll while one is busy.
+    pub(crate) fn poll_jobs(&mut self, ctx: &egui::Context) {
+        let result = self.job_rx.as_ref().map(|rx| rx.try_recv());
+        match result {
+            Some(Ok(JobResult::Dfm(report))) => {
+                self.dfm = Some(report);
+                self.selected_finding = Some(0);
+                self.finish_job();
+            }
+            Some(Ok(JobResult::Nets { count, objects })) => {
+                self.nets = Some(count);
+                self.saved = Some(format!("{count} nets · {objects} objects"));
+                self.finish_job();
+            }
+            Some(Ok(JobResult::Failed(message))) => {
+                self.saved = Some(format!("job: {message}"));
+                self.finish_job();
+            }
+            Some(Err(crossbeam_channel::TryRecvError::Empty)) => {
+                ctx.request_repaint_after(Duration::from_millis(100));
+            }
+            Some(Err(crossbeam_channel::TryRecvError::Disconnected)) => {
+                self.saved = Some("job: worker stopped without a result".to_owned());
+                self.finish_job();
+            }
+            None => {}
+        }
+    }
+
+    pub(crate) fn finish_job(&mut self) {
+        self.job_rx = None;
+        self.job = None;
+        self.job_started = None;
+    }
+    /// Estimated height of the left stack for the current mode and content.
+    pub(crate) fn left_height(&self, stage_height: f32, gap: f32, status_height: f32) -> f32 {
+        let filtered = |layer: &LayerRow| {
+            self.layer_filter.trim().is_empty()
+                || layer
+                    .name
+                    .to_lowercase()
+                    .contains(&self.layer_filter.trim().to_lowercase())
+        };
+        let wanted = match self.mode {
+            Mode::Cam => {
+                let rows = self.layers.iter().filter(|layer| filtered(layer)).count();
+                let groups = [
+                    LayerKind::Copper,
+                    LayerKind::SolderMask,
+                    LayerKind::Silkscreen,
+                    LayerKind::Paste,
+                    LayerKind::Drill,
+                    LayerKind::Outline,
+                    LayerKind::Mechanical,
+                    LayerKind::Other,
+                ]
+                .iter()
+                .filter(|kind| {
+                    self.layers
+                        .iter()
+                        .any(|layer| layer.kind == **kind && filtered(layer))
+                })
+                .count();
+                16.0 + 34.0 + 30.0 + groups as f32 * 20.0 + rows as f32 * 28.0 + 10.0
+            }
+            Mode::Component => {
+                let placed = self.board.components.len().min(8) as f32 * 26.0;
+                let library = self
+                    .board
+                    .library
+                    .by_kind(etcharion_model::LibraryKind::Part)
+                    .len()
+                    .min(5) as f32
+                    * 26.0;
+                16.0 + 34.0 + 24.0 + placed + 40.0 + 2.0 * 30.0 + library + 20.0
+            }
+            Mode::Analysis => 16.0 + 34.0 + 2.0 * 28.0 + 60.0 + 40.0 + 60.0,
+            Mode::Panelize => 16.0 + 34.0 + 5.0 * 28.0 + 30.0 + 30.0 + 60.0,
+            Mode::Aperture => {
+                let items = self
+                    .board
+                    .library
+                    .by_kind(etcharion_model::LibraryKind::Aperture)
+                    .len()
+                    .min(8) as f32
+                    * 26.0;
+                16.0 + 34.0 + 2.0 * 30.0 + items + 20.0
+            }
+            Mode::Stencil => {
+                16.0 + 34.0
+                    + 2.0 * 28.0
+                    + 30.0
+                    + self.recipes.recipes.len().min(5) as f32 * 26.0
+                    + 40.0
+            }
+        };
+        wanted.clamp(170.0, (stage_height - gap - status_height).max(170.0))
+    }
+    /// Estimated height of the inspector for the current content.
+    pub(crate) fn inspector_height(&self) -> f32 {
+        let header = 16.0 + 30.0;
+        let hero = 110.0;
+        let row = 22.0;
+        let base = header + hero;
+        match self.mode {
+            Mode::Component if self.component_selection.is_some() => {
+                let pins = self
+                    .component_selection
+                    .and_then(|index| self.board.components.get(index))
+                    .map_or(0.0, |component| {
+                        (component.pins.len() as f32 * 18.0).min(180.0)
+                    });
+                base + 6.0 * row + 50.0 + pins
+            }
+            Mode::Component => base + 2.0 * row + 50.0,
+            Mode::Analysis => base + 5.0 * row + 70.0,
+            Mode::Panelize if self.panel_summary.is_some() => base + 4.0 * row,
+            Mode::Stencil if self.stencil.is_some() => base + 3.0 * row,
+            Mode::Aperture => base + 2.0 * row + 50.0,
+            _ if self.selection.is_some() => base + 6.0 * row,
+            _ => base + 4.0 * row + 50.0,
+        }
+    }
+    /// Estimated height of the table for the active tab.
+    pub(crate) fn table_height(&self) -> f32 {
+        let rows = match self.table_tab {
+            1 => self.layers.iter().map(|layer| layer.apertures.len()).sum(),
+            2 => self.dfm.as_ref().map_or(0, |report| report.findings.len()),
+            _ => self.layers.len(),
+        };
+        16.0 + 34.0 + 28.0 + 22.0 + rows as f32 * 26.0 + 24.0
+    }
+    /// The opaque console frame every panel uses.
+    pub(crate) fn panel_frame(&self) -> egui::Frame {
+        egui::Frame::NONE
+            .fill(self.theme.panel())
+            .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+            .corner_radius(egui::CornerRadius::same(7))
+            .inner_margin(egui::Margin::same(8))
+            .shadow(egui::epaint::Shadow {
+                offset: [0, 18],
+                blur: 40,
+                spread: 2,
+                color: egui::Color32::from_black_alpha(110),
+            })
+    }
+    /// The top bar frame: the same surface, with symmetric side padding.
+    pub(crate) fn topbar_frame(&self) -> egui::Frame {
+        self.panel_frame()
+            .inner_margin(egui::Margin::symmetric(16, 0))
+    }
+    /// An uppercase panel title with a right-aligned count.
+    pub(crate) fn panel_header(&self, ui: &mut egui::Ui, key: &str, meta: &str) {
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr(key).to_uppercase())
+                    .size(10.5)
+                    .color(self.theme.text_tertiary()),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if !meta.is_empty() {
+                    ui.label(
+                        egui::RichText::new(meta)
+                            .size(9.5)
+                            .color(self.theme.text_tertiary()),
+                    );
+                }
+            });
+        });
+        ui.separator();
+    }
+    /// First visible copper layer, or the first copper layer at all.
+    pub(crate) fn target_layer(&self) -> Option<usize> {
+        if let Some(index) = self.active_layer
+            && index < self.board.layers.len()
+        {
+            return Some(index);
+        }
+        self.layers
+            .iter()
+            .position(|layer| layer.kind == LayerKind::Copper && layer.visible)
+            .or_else(|| {
+                self.board
+                    .layers
+                    .iter()
+                    .position(|layer| layer.kind == LayerKind::Copper)
+            })
+    }
+}
