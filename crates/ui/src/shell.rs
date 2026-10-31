@@ -133,6 +133,8 @@ impl Shell {
                 object: copy,
             });
             self.multi_selection.clear();
+            self.cursor.move_mode = true;
+            self.tool_mode = ToolMode::Select;
             self.rebuild();
             self.saved = Some(self.localizer.tr("status-copied"));
         }
