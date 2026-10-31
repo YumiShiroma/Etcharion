@@ -1755,6 +1755,18 @@ available to Open; the Recent list stays for projects.
 
 Default tests 344; locale keys 640.
 
+## 0.0.101 — Import chooses the format before the sources
+
+The import dialog has the shape of the reference CAM tool: a type column on the
+left (Automatic, Gerber X2, ODB++, IPC-2581, PADS ASCII, NC Drill, NC Mill, DXF)
+and a file or folder browser on the right. Automatic, Gerber, ODB++, IPC-2581
+and NC Drill import now; PADS, NC Mill and DXF are marked as queued and the
+Import button is disabled for them. There is no separate native picker: the
+analog window keeps the format and the source in one place and needs no extra
+dependency. Folders are scanned as a set, which is the multi-file path.
+
+Default tests 344; locale keys 666.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1855,6 +1867,7 @@ Default tests 344; locale keys 640.
 | 0.0.98 | 344 | 16 | 39 | 624 |
 | 0.0.99 | 344 | 16 | 39 | 636 |
 | 0.0.100 | 344 | 16 | 39 | 640 |
+| 0.0.101 | 344 | 16 | 39 | 666 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

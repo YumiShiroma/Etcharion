@@ -55,6 +55,64 @@ fn save_name(title: &str) -> String {
     format!("{stem}.{PROJECT_EXTENSION}")
 }
 
+/// What the import dialog is looking for.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ImportFormat {
+    /// Let the loader detect the format.
+    #[default]
+    Automatic,
+    /// Gerber X2.
+    Gerber,
+    /// ODB++.
+    Odb,
+    /// IPC-2581.
+    Ipc,
+    /// PADS ASCII.
+    Pads,
+    /// Excellon drill.
+    NcDrill,
+    /// Excellon mill.
+    NcMill,
+    /// DXF.
+    Dxf,
+}
+
+impl ImportFormat {
+    /// Every choice, in the dialog's order.
+    const ALL: [Self; 8] = [
+        Self::Automatic,
+        Self::Gerber,
+        Self::Odb,
+        Self::Ipc,
+        Self::Pads,
+        Self::NcDrill,
+        Self::NcMill,
+        Self::Dxf,
+    ];
+
+    /// Translation key for the label.
+    fn key(self) -> &'static str {
+        match self {
+            Self::Automatic => "import-auto",
+            Self::Gerber => "import-gerber",
+            Self::Odb => "import-odb",
+            Self::Ipc => "import-ipc",
+            Self::Pads => "import-pads",
+            Self::NcDrill => "import-ncdrill",
+            Self::NcMill => "import-ncmill",
+            Self::Dxf => "import-dxf",
+        }
+    }
+
+    /// Whether the loader can read this format today.
+    fn supported(self) -> bool {
+        matches!(
+            self,
+            Self::Automatic | Self::Gerber | Self::Odb | Self::Ipc | Self::NcDrill
+        )
+    }
+}
+
 /// The file dialog and where the project is saved.
 #[derive(Debug, Default)]
 pub(crate) struct Files {
@@ -66,6 +124,8 @@ pub(crate) struct Files {
     save_path: Option<std::path::PathBuf>,
     /// Directory shown in the open and import dialogs.
     browse: Option<std::path::PathBuf>,
+    /// What the import dialog is looking for.
+    import_format: ImportFormat,
 }
 
 impl Files {
@@ -241,17 +301,14 @@ impl Shell {
         if self.files.dialog == FileDialog::None {
             return;
         }
+        if self.files.dialog == FileDialog::Import {
+            self.import_window(ctx);
+            return;
+        }
         let saving = self.files.dialog == FileDialog::Save;
-        let importing = self.files.dialog == FileDialog::Import;
         let mut open = true;
         let mut chosen: Option<std::path::PathBuf> = None;
-        let title = if saving {
-            "save-title"
-        } else if importing {
-            "import-title"
-        } else {
-            "open-title"
-        };
+        let title = if saving { "save-title" } else { "open-title" };
         egui::Window::new(self.localizer.tr(title))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
@@ -259,20 +316,13 @@ impl Shell {
             .show(ctx, |ui| {
                 ui.label(self.localizer.tr("open-path"));
                 chosen = self.dialog_field(ui);
-                if importing {
-                    ui.label(
-                        egui::RichText::new(self.localizer.tr("import-hint"))
-                            .size(9.5)
-                            .color(self.theme.text_tertiary()),
-                    );
-                }
                 if !saving {
                     ui.separator();
                     if chosen.is_none() {
                         chosen = self.browse_list(ui);
                     }
                 }
-                if !saving && !importing {
+                if !saving {
                     ui.separator();
                     if chosen.is_none() {
                         chosen = self.dialog_recent(ui);
@@ -294,6 +344,92 @@ impl Shell {
     }
 
     /// The path field with its confirm button; reports the chosen path.
+    /// The import dialog: a type on the left, a file browser on the right.
+    fn import_window(&mut self, ctx: &egui::Context) {
+        let mut open = true;
+        let mut chosen: Option<std::path::PathBuf> = None;
+        let mut close = false;
+        egui::Window::new(self.localizer.tr("import-title"))
+            .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .default_width(780.0)
+            .min_width(640.0)
+            .show(ctx, |ui| {
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(200.0);
+                        ui.label(
+                            egui::RichText::new(self.localizer.tr("import-format"))
+                                .size(10.0)
+                                .color(self.theme.text_tertiary()),
+                        );
+                        for format in ImportFormat::ALL {
+                            let supported = format.supported();
+                            let selected = self.files.import_format == format;
+                            let response =
+                                ui.selectable_label(selected, self.localizer.tr(format.key()));
+                            if response.clicked() {
+                                self.files.import_format = format;
+                            }
+                            if !supported {
+                                response.on_hover_text(self.localizer.tr("import-queued"));
+                            }
+                        }
+                    });
+                    ui.separator();
+                    ui.vertical(|ui| {
+                        ui.label(
+                            egui::RichText::new(self.localizer.tr("import-sources"))
+                                .size(10.0)
+                                .color(self.theme.text_tertiary()),
+                        );
+                        chosen = self.dialog_field(ui);
+                        ui.label(
+                            egui::RichText::new(self.localizer.tr("import-hint"))
+                                .size(9.5)
+                                .color(self.theme.text_tertiary()),
+                        );
+                        if chosen.is_none() {
+                            chosen = self.browse_list(ui);
+                        }
+                        if !self.files.import_format.supported() {
+                            ui.label(
+                                egui::RichText::new(self.localizer.tr("import-queued"))
+                                    .size(9.5)
+                                    .color(self.theme.warn()),
+                            );
+                        }
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            if ui.button(self.localizer.tr("cancel")).clicked() {
+                                close = true;
+                            }
+                            let enabled = self.files.import_format.supported();
+                            if ui
+                                .add_enabled(
+                                    enabled,
+                                    egui::Button::new(self.localizer.tr("import-run")),
+                                )
+                                .clicked()
+                            {
+                                let path = std::path::PathBuf::from(self.files.path.trim());
+                                if !self.files.path.trim().is_empty() {
+                                    chosen = Some(path);
+                                }
+                            }
+                        });
+                    });
+                });
+            });
+        if let Some(path) = chosen {
+            self.open_board(path);
+            close = true;
+        }
+        if close || !open {
+            self.files.dialog = FileDialog::None;
+        }
+    }
+
     /// A small directory browser: folders first, then files.
     ///
     /// There is no native picker dependency in the build, and a bare path field
