@@ -516,6 +516,60 @@ pub fn translate(
     })
 }
 
+/// Copies an object in place and returns the index of the copy.
+///
+/// The copy is the last object of the layer; selecting it lets the user drag it
+/// away. Undo truncates the layer back to its previous length.
+///
+/// # Errors
+///
+/// Returns [`EditError`] when the layer or the object is missing.
+pub fn duplicate(
+    board: &mut Board,
+    history: &mut History,
+    layer_index: usize,
+    object: usize,
+) -> Result<usize, EditError> {
+    let layer = board
+        .layers
+        .get(layer_index)
+        .ok_or(EditError::NoLayer(layer_index))?;
+    let before = Snapshot::capture(layer, object).ok_or(EditError::NoObject {
+        layer: layer_index,
+        object,
+    })?;
+    let base_len = layer.objects.len();
+    let attributes = before.object.attributes;
+
+    let layer = &mut board.layers[layer_index];
+    let holes = before.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    let copy = layer.add_object_with_polarity(
+        before.object.kind,
+        before.object.aperture,
+        before.object.width,
+        &before.points,
+        &holes,
+        before.object.clear,
+    );
+    let index = layer.objects.len() - 1;
+    if attributes != 0 {
+        layer.assign_attributes(index, attributes);
+    }
+
+    history.push(Commit {
+        label: "copy".to_owned(),
+        base_len: vec![(layer_index, base_len)],
+        added: vec![Added {
+            layer: layer_index,
+            object: copy,
+            points: before.points,
+            holes: before.holes,
+        }],
+        ..Commit::default()
+    });
+    Ok(index)
+}
+
 /// Rotates objects around a pivot.
 ///
 /// # Errors

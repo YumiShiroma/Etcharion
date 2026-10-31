@@ -5,11 +5,15 @@ use crate::*;
 impl Shell {
     pub(crate) fn layer_panel(&mut self, ui: &mut egui::Ui) {
         self.panel_header(ui, "panel-data-layers", &format!("{}", self.layers.len()));
-        ui.add(
+        let filter_field = ui.add(
             egui::TextEdit::singleline(&mut self.layer_filter)
                 .hint_text(self.localizer.tr("panel-filter"))
                 .desired_width(f32::INFINITY),
         );
+        if self.cursor.focus_filter {
+            filter_field.request_focus();
+            self.cursor.focus_filter = false;
+        }
         ui.add_space(2.0);
         let filter = self.layer_filter.trim().to_lowercase();
         egui::ScrollArea::vertical().show(ui, |ui| {

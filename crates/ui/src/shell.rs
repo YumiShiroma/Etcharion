@@ -120,6 +120,24 @@ impl Shell {
         }
     }
 
+    /// Duplicates the selected object in place and selects the copy.
+    pub(crate) fn copy_selected(&mut self) {
+        let Some((layer, object)) = self.selection_targets() else {
+            return;
+        };
+        if let Ok(copy) =
+            etcharion_ops::duplicate(&mut self.board, &mut self.history, layer, object)
+        {
+            self.selection = Some(Hit {
+                layer,
+                object: copy,
+            });
+            self.multi_selection.clear();
+            self.rebuild();
+            self.saved = Some(self.localizer.tr("status-copied"));
+        }
+    }
+
     /// Pours the selected layer, or the first visible copper layer.
     pub(crate) fn pour(&mut self) {
         let target = self.selection.map(|hit| hit.layer).or_else(|| {

@@ -110,3 +110,21 @@ fn a_missing_object_is_an_error() {
         Err(EditError::NoObject { .. })
     ));
 }
+
+#[test]
+fn duplicate_appends_an_identical_object_and_undo_removes_it() {
+    let mut board = board();
+    let mut history = History::new(10);
+    let copy = duplicate(&mut board, &mut history, 0, 0).unwrap();
+    assert_eq!(copy, 1);
+    assert_eq!(board.layers[0].objects.len(), 2);
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[1]),
+        board.layers[0].object_points(&board.layers[0].objects[0])
+    );
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects.len(), 1);
+    history.redo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects.len(), 2);
+}

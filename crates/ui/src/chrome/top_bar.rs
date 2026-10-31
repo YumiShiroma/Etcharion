@@ -9,21 +9,7 @@ impl Shell {
         ui.horizontal_centered(|ui| {
             egui::MenuBar::new().ui(ui, |ui| {
                 self.file_menu(ui);
-                ui.menu_button(self.localizer.tr("menu-edit"), |ui| {
-                    if ui.button(self.localizer.tr("action-undo")).clicked()
-                        && self.history.undo(&mut self.board).is_some()
-                    {
-                        self.rebuild();
-                    }
-                    if ui.button(self.localizer.tr("action-redo")).clicked()
-                        && self.history.redo(&mut self.board).is_some()
-                    {
-                        self.rebuild();
-                    }
-                    ui.separator();
-                    self.origins_menu(ui);
-                    self.preferences_item(ui);
-                });
+                self.edit_menu(ui);
                 ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
                     if ui.button(self.localizer.tr("action-dfm")).clicked() {
                         self.run_dfm();

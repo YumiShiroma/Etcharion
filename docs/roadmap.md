@@ -120,6 +120,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.107 | **done** — shell state transitions moved out of `lib.rs`; the file is under 1 000 lines |
 | 0.0.108 | **done** — frame loop split into stage, stacks, windows and frame start/end |
 | 0.0.109 | **done** — chrome split into top bar, menus, toolbar, actions and status |
+| 0.0.110 | **done** — Edit menu: drag to move, copy in place, new shortcut map |
 
 ## Stages
 
@@ -151,7 +152,7 @@ When the command comes, the version and the annotated tag change together.
 
 ## Open work
 
-The consolidated list is [backlog.md](backlog.md). What remains after 0.0.109:
+The consolidated list is [backlog.md](backlog.md). What remains after 0.0.110:
 #12 (stencil and symbol dialogs, a part editor), the parked items in #18, and the
 deferred iced migration in #22 (ADR 0009) — resume it when the interface work
 here is done.

@@ -1869,6 +1869,21 @@ a table of tools, and the actions own the edits.
 
 Default tests 346.
 
+## 0.0.110 — Edit menu and the move/copy tools
+
+The Edit menu carries the full set now: Undo, Redo (`Ctrl+U`), Find (`Ctrl+F`,
+focuses the filter field; disabled in DFM), Move (`M`), Copy (`C`), Rotate
+(`Ctrl+R` / `Shift+Ctrl+R`), Mirror (`Ctrl+T` / `Shift+Ctrl+T`), Delete,
+Origins and Preferences.
+
+Move is a drag tool: pressing `M` arms it, the selection frame follows the
+pointer while the button is held, and the board is edited once on release, so
+undo is a single step. Copy duplicates the selection in place and selects the
+copy, ready to drag; `etcharion_ops::duplicate` records the new object in the
+undo stack, and a test pins append/undo/redo.
+
+Default tests 348; locale keys 690.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -1978,6 +1993,7 @@ Default tests 346.
 | 0.0.107 | 346 | 16 | 39 | 676 |
 | 0.0.108 | 346 | 16 | 39 | 676 |
 | 0.0.109 | 346 | 16 | 39 | 676 |
+| 0.0.110 | 348 | 16 | 39 | 690 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

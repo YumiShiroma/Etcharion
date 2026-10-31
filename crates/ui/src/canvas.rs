@@ -16,6 +16,14 @@ pub(crate) struct Cursor {
     pub(crate) world: Option<[f32; 2]>,
     /// Object the position is attached to, when object snapping found one.
     pub(crate) snap: Option<Snap>,
+    /// Move tool armed: dragging translates the selection.
+    pub(crate) move_mode: bool,
+    /// World point where the move drag started.
+    pub(crate) move_from: Option<[f32; 2]>,
+    /// Current move offset in world millimetres.
+    pub(crate) move_delta: [f32; 2],
+    /// Ask the layer filter to take focus on the next frame.
+    pub(crate) focus_filter: bool,
 }
 
 /// The stack of objects under the last click.
@@ -238,6 +246,13 @@ impl Shell {
 
     pub(crate) fn refresh_overlay(&mut self) {
         let mut lines: Vec<([f32; 2], [f32; 2])> = Vec::new();
+        // While the move tool drags, the frames follow the pointer before the
+        // board is edited; the edit itself is one commit on release.
+        let shift = if self.cursor.move_from.is_some() {
+            self.cursor.move_delta
+        } else {
+            [0.0, 0.0]
+        };
 
         let mut hits = self.multi_selection.clone();
         if let Some(hit) = self.selection
@@ -295,10 +310,16 @@ impl Shell {
                     bounds.min().x.get() as f32 / 1_000_000.0,
                     bounds.min().y.get() as f32 / 1_000_000.0,
                 ];
+                let offset = if self.cursor.move_from.is_some() && Some(hit) == self.selection {
+                    shift
+                } else {
+                    [0.0, 0.0]
+                };
                 let max = [
-                    bounds.max().x.get() as f32 / 1_000_000.0,
-                    bounds.max().y.get() as f32 / 1_000_000.0,
+                    bounds.max().x.get() as f32 / 1_000_000.0 + offset[0],
+                    bounds.max().y.get() as f32 / 1_000_000.0 + offset[1],
                 ];
+                let min = [min[0] + offset[0], min[1] + offset[1]];
                 lines.push(([min[0], min[1]], [max[0], min[1]]));
                 lines.push(([max[0], min[1]], [max[0], max[1]]));
                 lines.push(([max[0], max[1]], [min[0], max[1]]));
@@ -384,6 +405,14 @@ impl Shell {
         self.pick_cycle = PickCycle::default();
         self.selection = hits.first().copied();
         self.multi_selection = hits;
+        self.refresh_overlay();
+    }
+
+    /// Leaves the move tool and drops any preview offset.
+    pub(crate) fn cancel_move(&mut self) {
+        self.cursor.move_mode = false;
+        self.cursor.move_from = None;
+        self.cursor.move_delta = [0.0, 0.0];
         self.refresh_overlay();
     }
 
@@ -596,6 +625,46 @@ viewport {:.0} x {:.0}",
         self.layers.iter().map(|layer| layer.visible).collect()
     }
 
+    /// Drags the selection while the move tool is armed.
+    ///
+    /// The preview is the selection frame shifted by the pointer; the board is
+    /// edited once on release, so undo is one step.
+    fn move_tool(&mut self, response: &egui::Response) {
+        if self.cursor.move_mode {
+            if response.drag_started_by(egui::PointerButton::Primary) {
+                self.cursor.move_from = self.cursor.world;
+                self.cursor.move_delta = [0.0, 0.0];
+            }
+            if response.dragged_by(egui::PointerButton::Primary)
+                && let (Some(from), Some(now)) = (self.cursor.move_from, self.cursor.world)
+            {
+                self.cursor.move_delta = [now[0] - from[0], now[1] - from[1]];
+                self.refresh_overlay();
+            }
+            if response.drag_stopped_by(egui::PointerButton::Primary) {
+                let delta = self.cursor.move_delta;
+                self.cursor.move_from = None;
+                self.cursor.move_delta = [0.0, 0.0];
+                if delta != [0.0, 0.0]
+                    && let Some((layer, object)) = self.selection_targets()
+                    && etcharion_ops::translate(
+                        &mut self.board,
+                        &mut self.history,
+                        layer,
+                        &[object],
+                        Nm::new((f64::from(delta[0]) * 1e6) as i64),
+                        Nm::new((f64::from(delta[1]) * 1e6) as i64),
+                    )
+                    .is_ok()
+                {
+                    self.rebuild();
+                } else {
+                    self.refresh_overlay();
+                }
+            }
+        }
+    }
+
     /// Draws the board canvas and handles scene input.
     pub(crate) fn canvas(&mut self, ui: &mut egui::Ui, pixels_per_point: f32) {
         egui::CentralPanel::default()
@@ -651,20 +720,22 @@ viewport {:.0} x {:.0}",
                     let view = View::new(*self.camera, rect, pixels_per_point);
                     let raw = view.world(pointer);
                     let (snap, world) = self.snap_point(raw);
-                    self.cursor = Cursor {
-                        raw: Some(raw),
-                        world: Some(world),
-                        snap,
-                    };
+                    self.cursor.raw = Some(raw);
+                    self.cursor.world = Some(world);
+                    self.cursor.snap = snap;
                     if (reaction.zoom - 1.0).abs() > 0.0001 {
                         let anchor = self.zoom_anchor(pointer, rect, pixels_per_point, viewport);
                         self.camera.zoom_at(anchor, viewport, reaction.zoom);
                     }
                 }
 
+                self.move_tool(&response);
+
                 self.paint_board(ui, rect);
 
-                self.select_drag(ui, &response, rect, pixels_per_point);
+                if !self.cursor.move_mode {
+                    self.select_drag(ui, &response, rect, pixels_per_point);
+                }
 
                 if self.layout.show_hud {
                     self.paint_hud(&ui.painter_at(rect), rect);

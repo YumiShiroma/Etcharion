@@ -55,6 +55,12 @@ pub(crate) enum Shortcut {
     Redo,
     /// Delete the selection.
     Delete,
+    /// Arm the move tool.
+    Move,
+    /// Duplicate the selection in place.
+    Copy,
+    /// Focus the filter field.
+    Find,
     /// Select the next object under the cursor.
     CycleForward,
     /// Select the previous object under the cursor.
@@ -82,14 +88,14 @@ pub(crate) enum Shortcut {
 }
 
 impl Shortcut {
-    const fn bit(self) -> u32 {
+    const fn bit(self) -> u64 {
         1 << (self as u32)
     }
 }
 
 /// The bindings pressed in one frame.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Shortcuts(u32);
+pub(crate) struct Shortcuts(u64);
 
 impl Shortcuts {
     /// Adds a binding.
@@ -175,13 +181,15 @@ pub(crate) fn shortcuts(
         keys.insert(Shortcut::PanTool);
     }
 
-    if pressed(Key::Z) && command {
-        if shift {
-            keys.insert(Shortcut::Redo);
-        } else {
-            keys.insert(Shortcut::Undo);
-        }
+    if pressed(Key::Z) && command && !shift {
+        keys.insert(Shortcut::Undo);
     }
+    if pressed(Key::U) && command {
+        keys.insert(Shortcut::Redo);
+    }
+    keys.insert_if(Shortcut::Move, pressed(Key::M) && !command && !shift);
+    keys.insert_if(Shortcut::Copy, pressed(Key::C) && !command && !shift);
+    keys.insert_if(Shortcut::Find, pressed(Key::F) && command);
     if pressed(Key::Delete) || pressed(Key::Backspace) {
         keys.insert(Shortcut::Delete);
     }
@@ -192,7 +200,7 @@ pub(crate) fn shortcuts(
             keys.insert(Shortcut::CycleForward);
         }
     }
-    if !command {
+    if command {
         if pressed(Key::R) {
             if shift {
                 keys.insert(Shortcut::RotateAnticlockwise);
@@ -200,11 +208,12 @@ pub(crate) fn shortcuts(
                 keys.insert(Shortcut::RotateClockwise);
             }
         }
-        if pressed(Key::X) {
-            keys.insert(Shortcut::MirrorX);
-        }
-        if pressed(Key::Y) {
-            keys.insert(Shortcut::MirrorY);
+        if pressed(Key::T) {
+            if shift {
+                keys.insert(Shortcut::MirrorY);
+            } else {
+                keys.insert(Shortcut::MirrorX);
+            }
         }
     }
 
@@ -263,7 +272,11 @@ impl Shell {
             // Escape on a clear view drops the selection; the first press only
             // closes whatever was floating above the board.
             if !floating {
-                self.clear_selection();
+                if self.cursor.move_mode || self.cursor.move_from.is_some() {
+                    self.cancel_move();
+                } else {
+                    self.clear_selection();
+                }
             }
         }
         if keys.has(Shortcut::LeftStack) {
@@ -303,6 +316,7 @@ impl Shell {
         if keys.has(Shortcut::Delete) {
             self.edit_selected(EditAction::Delete, 0.0);
         }
+        self.apply_selection_shortcuts(keys);
         if keys.has(Shortcut::CycleForward) {
             self.cycle_selection(true);
         }
@@ -339,6 +353,20 @@ impl Shell {
         }
         if keys.has(Shortcut::Narrow) {
             self.edit_selected(EditAction::Widen(-1), 0.05);
+        }
+    }
+
+    /// Selection commands: move, copy and find.
+    fn apply_selection_shortcuts(&mut self, keys: Shortcuts) {
+        if keys.has(Shortcut::Move) && self.selection.is_some() {
+            self.cursor.move_mode = true;
+            self.tool_mode = ToolMode::Select;
+        }
+        if keys.has(Shortcut::Copy) {
+            self.copy_selected();
+        }
+        if keys.has(Shortcut::Find) && self.mode != Mode::Analysis {
+            self.cursor.focus_filter = true;
         }
     }
 
@@ -432,9 +460,12 @@ mod tests {
         assert!(with(&[Key::F], Modifiers::default()).has(Shortcut::Fit));
         assert!(with(&[Key::F], shift()).has(Shortcut::FitWindow));
         assert!(with(&[Key::Z], command()).has(Shortcut::Undo));
-        assert!(with(&[Key::Z], command() | shift()).has(Shortcut::Redo));
-        assert!(with(&[Key::R], Modifiers::default()).has(Shortcut::RotateClockwise));
-        assert!(with(&[Key::R], shift()).has(Shortcut::RotateAnticlockwise));
+        assert!(with(&[Key::U], command()).has(Shortcut::Redo));
+        assert!(!with(&[Key::Z], command() | shift()).has(Shortcut::Redo));
+        assert!(with(&[Key::R], command()).has(Shortcut::RotateClockwise));
+        assert!(with(&[Key::R], command() | shift()).has(Shortcut::RotateAnticlockwise));
+        assert!(with(&[Key::T], command()).has(Shortcut::MirrorX));
+        assert!(with(&[Key::T], command() | shift()).has(Shortcut::MirrorY));
     }
 
     #[test]
@@ -458,10 +489,17 @@ mod tests {
     fn command_suppresses_the_edit_letters() {
         // Ctrl+R and Ctrl+X belong to other commands; rotating a pad instead
         // would be a surprise.
-        let keys = with(&[Key::R, Key::X, Key::Y], command());
-        assert!(!keys.has(Shortcut::RotateClockwise));
-        assert!(!keys.has(Shortcut::MirrorX));
-        assert!(!keys.has(Shortcut::MirrorY));
+        assert!(!with(&[Key::X, Key::Y], command()).has(Shortcut::MirrorX));
+        assert!(with(&[Key::R], command()).has(Shortcut::RotateClockwise));
+        assert!(with(&[Key::T], command()).has(Shortcut::MirrorX));
+    }
+
+    #[test]
+    fn move_copy_and_find_follow_the_edit_menu() {
+        assert!(with(&[Key::M], Modifiers::default()).has(Shortcut::Move));
+        assert!(with(&[Key::C], Modifiers::default()).has(Shortcut::Copy));
+        assert!(with(&[Key::F], command()).has(Shortcut::Find));
+        assert!(!with(&[Key::F], Modifiers::default()).has(Shortcut::Find));
     }
 
     #[test]

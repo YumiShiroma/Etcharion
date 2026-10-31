@@ -42,6 +42,82 @@ impl Shell {
     }
 
     /// View menu: toolbar placement, density, pointer profile, labels.
+    /// Edit menu: history, transforms, selection commands and Preferences.
+    pub(crate) fn edit_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button(self.localizer.tr("menu-edit"), |ui| {
+            if ui
+                .button(format!("{}    Ctrl+Z", self.localizer.tr("action-undo")))
+                .clicked()
+                && self.history.undo(&mut self.board).is_some()
+            {
+                self.rebuild();
+            }
+            if ui
+                .button(format!("{}    Ctrl+U", self.localizer.tr("action-redo")))
+                .clicked()
+                && self.history.redo(&mut self.board).is_some()
+            {
+                self.rebuild();
+            }
+            ui.separator();
+            if ui
+                .add_enabled(
+                    self.mode != Mode::Analysis,
+                    egui::Button::new(format!("{}    Ctrl+F", self.localizer.tr("action-find"))),
+                )
+                .clicked()
+            {
+                self.cursor.focus_filter = true;
+            }
+            if ui
+                .button(format!("{}    M", self.localizer.tr("action-move")))
+                .clicked()
+                && self.selection.is_some()
+            {
+                self.cursor.move_mode = true;
+                self.tool_mode = ToolMode::Select;
+            }
+            if ui
+                .button(format!("{}    C", self.localizer.tr("action-copy")))
+                .clicked()
+            {
+                self.copy_selected();
+            }
+            if ui
+                .button(format!("{}    Ctrl+R", self.localizer.tr("action-rotate")))
+                .clicked()
+            {
+                self.edit_selected(EditAction::Rotate(90.0), 0.0);
+            }
+            ui.menu_button(self.localizer.tr("action-mirror"), |ui| {
+                if ui
+                    .button(format!(
+                        "{}    Ctrl+T",
+                        self.localizer.tr("action-mirror-x")
+                    ))
+                    .clicked()
+                {
+                    self.edit_selected(EditAction::MirrorX, 0.0);
+                }
+                if ui
+                    .button(format!(
+                        "{}    Shift+Ctrl+T",
+                        self.localizer.tr("action-mirror-y")
+                    ))
+                    .clicked()
+                {
+                    self.edit_selected(EditAction::MirrorY, 0.0);
+                }
+            });
+            if ui.button(self.localizer.tr("action-delete")).clicked() {
+                self.edit_selected(EditAction::Delete, 0.0);
+            }
+            ui.separator();
+            self.origins_menu(ui);
+            self.preferences_item(ui);
+        });
+    }
+
     /// File menu: open, recent files, save and quit.
     pub(crate) fn file_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(self.localizer.tr("menu-file"), |ui| {
