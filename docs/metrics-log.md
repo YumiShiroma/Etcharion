@@ -2368,6 +2368,16 @@ The anchor still carries its layer colour for the caller that wants it.
 
 Default tests 377.
 
+## 0.0.146 — The code sits on its pad, not beside it
+
+The label was anchored at the flash origin with an offset, so it hung off the
+pad's upper-right corner and read as belonging to the gap. The run of glyphs is
+centred on the origin now, across and down: the width is the glyph count times the
+advance and the baseline is half the font height below the centre. A test pins
+both axes to the origin.
+
+Default tests 378.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2512,6 +2522,7 @@ Default tests 377.
 | 0.0.143 | 377 | 15 | 39 | 750 |
 | 0.0.144 | 377 | 15 | 39 | 750 |
 | 0.0.145 | 377 | 15 | 39 | 750 |
+| 0.0.146 | 378 | 15 | 39 | 750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

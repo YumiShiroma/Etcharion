@@ -117,8 +117,6 @@ pub fn label_segments(
     let mut halo = Vec::with_capacity(anchors.len() * 48);
     let mut glyphs = Vec::with_capacity(anchors.len() * 48);
     for anchor in anchors {
-        let base = anchor.position[1] + 2.0 * ppp / scale;
-        let mut x = anchor.position[0] + 4.0 * ppp / scale;
         let mut digits = [0u8; 10];
         let mut len = 0;
         let mut value = anchor.code;
@@ -130,6 +128,13 @@ pub fn label_segments(
                 break;
             }
         }
+        // The label sits on the pad it names: centre the run of glyphs on the
+        // flash origin instead of hanging it off the corner.
+        let glyphs_count = len + 1;
+        let width = glyphs_count as f32 * advance;
+        let height = HEIGHT * unit;
+        let base = anchor.position[1] - height * 0.5;
+        let mut x = anchor.position[0] - width * 0.5;
         let text = std::iter::once(b'D').chain(digits[..len].iter().rev().copied());
         for character in text {
             for (a, b) in glyph(character) {
@@ -191,6 +196,28 @@ mod tests {
             code,
             colour: [1.0, 1.0, 1.0, 1.0],
         }
+    }
+
+    #[test]
+    fn a_label_is_centred_on_its_pad() {
+        let camera = Camera {
+            centre: [0.0, 0.0],
+            scale: 10.0,
+        };
+        let segments = label_segments(&[anchor(0.0, 24)], camera, 1.0);
+        let (mut min_x, mut max_x) = (f32::MAX, f32::MIN);
+        let (mut min_y, mut max_y) = (f32::MAX, f32::MIN);
+        for segment in &segments {
+            for point in [segment.a, segment.b] {
+                min_x = min_x.min(point[0]);
+                max_x = max_x.max(point[0]);
+                min_y = min_y.min(point[1]);
+                max_y = max_y.max(point[1]);
+            }
+        }
+        assert!(min_x < 0.0 && max_x > 0.0, "the run straddles the origin");
+        assert!((min_x + max_x).abs() < 0.5, "the run is centred on x");
+        assert!((min_y + max_y).abs() < 0.5, "the run is centred on y");
     }
 
     #[test]
