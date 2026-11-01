@@ -112,6 +112,31 @@ pub struct Scene {
 }
 
 impl Scene {
+    /// Repaints one layer without touching its geometry.
+    ///
+    /// The colours live in the vertex data, so changing one used to mean a full
+    /// `build`: every region triangulated again for a colour the user was still
+    /// choosing. Segments and regions follow the draw colour, flashes the flash
+    /// colour.
+    pub fn recolour(&mut self, layer: usize, flash: [f32; 4], draw: [f32; 4]) {
+        let Some(range) = self.layers.get(layer).cloned() else {
+            return;
+        };
+        for segment in
+            &mut self.segments[range.segments.start as usize..range.segments.end as usize]
+        {
+            segment.colour = draw;
+        }
+        for shape in &mut self.shapes[range.shapes.start as usize..range.shapes.end as usize] {
+            shape.colour = flash;
+        }
+        for triangle in
+            &mut self.triangles[range.triangles.start as usize..range.triangles.end as usize]
+        {
+            triangle.colour = draw;
+        }
+    }
+
     /// Builds the scene from a board.
     #[must_use]
     pub fn build(board: &Board) -> Self {
@@ -406,7 +431,7 @@ fn push_region(
 
 /// Converts an 8-bit layer colour to the floats the renderer stores.
 #[must_use]
-pub(crate) fn linear(colour: [u8; 4]) -> [f32; 4] {
+pub fn linear(colour: [u8; 4]) -> [f32; 4] {
     [
         f32::from(colour[0]) / 255.0,
         f32::from(colour[1]) / 255.0,
@@ -446,6 +471,58 @@ mod tests {
 
     fn point(x: i64, y: i64) -> Point {
         Point::new(Nm::new(x), Nm::new(y))
+    }
+
+    #[test]
+    fn recolouring_changes_colours_and_nothing_else() {
+        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+        layer.colors.flash = [255, 0, 0, 255];
+        layer.colors.draw = [0, 255, 0, 255];
+        layer.add_object(
+            ObjectKind::Trace,
+            10,
+            Nm::new(100_000),
+            &[point(0, 0), point(1_000_000, 0)],
+            &[],
+        );
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(500_000),
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::new(0),
+            &[point(2_000_000, 0)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let mut scene = Scene::build(&board);
+        let (segments, shapes, triangles) = (
+            scene.segments.len(),
+            scene.shapes.len(),
+            scene.triangles.len(),
+        );
+
+        scene.recolour(0, [0.0, 0.0, 1.0, 1.0], [1.0, 1.0, 0.0, 1.0]);
+
+        assert_eq!(scene.segments[0].colour, [1.0, 1.0, 0.0, 1.0]);
+        assert_eq!(scene.shapes[0].colour, [0.0, 0.0, 1.0, 1.0]);
+        assert_eq!(
+            (
+                scene.segments.len(),
+                scene.shapes.len(),
+                scene.triangles.len()
+            ),
+            (segments, shapes, triangles),
+            "recolouring must not build geometry"
+        );
     }
 
     #[test]

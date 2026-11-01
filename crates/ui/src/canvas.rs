@@ -28,11 +28,6 @@ pub(crate) struct Cursor {
     pub(crate) drag_layer: Option<usize>,
     /// Layer row the dragged row would land on.
     pub(crate) drop_layer: Option<usize>,
-    /// A layer colour changed and the board pass still shows the old one.
-    ///
-    /// Rebuilding the scene on every picker frame costs a full pass over the
-    /// board; the rebuild waits until the pointer is released.
-    pub(crate) colours_dirty: bool,
 }
 
 /// The stack of objects under the last click.

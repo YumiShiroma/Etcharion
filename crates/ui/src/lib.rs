@@ -47,6 +47,7 @@ use camera::CameraController;
 use etcharion_ops::History;
 use etcharion_render::{
     BoardGpu, Camera, GpuPreference, Hit, PickIndex, Scene, default_visibility, layer_colour,
+    linear,
 };
 use files::Files;
 pub use layout::{Density, InputProfile, Layout, Mode, ToolbarWidth};
@@ -457,6 +458,9 @@ struct Shell {
     drawn_instances: usize,
     lit_pixels: (u32, u32),
     bounds: [f32; 4],
+    /// The scene the GPU was built from, kept so a colour change can repaint it
+    /// without rebuilding the geometry.
+    scene: Scene,
     viewport: [f32; 2],
     board: shared::SharedBoard,
     index: PickIndex,
@@ -567,7 +571,7 @@ impl Shell {
     fn build_gpu(
         render_state: &egui_wgpu::RenderState,
         board: &Board,
-    ) -> (BoardGpu, (u32, u32), usize, String, [f32; 4]) {
+    ) -> (BoardGpu, Scene, (u32, u32), usize, String, [f32; 4]) {
         let scene = Scene::build(board);
         let gpu = BoardGpu::new(
             &render_state.device,
@@ -585,7 +589,7 @@ impl Shell {
         };
         let adapter = format!("{} [{:?}, {driver}]", info.name, info.backend);
         let bounds = gpu.bounds();
-        (gpu, lit_pixels, drawn_instances, adapter, bounds)
+        (gpu, scene, lit_pixels, drawn_instances, adapter, bounds)
     }
 
     fn new(
@@ -599,7 +603,7 @@ impl Shell {
             .wgpu_render_state
             .as_ref()
             .ok_or_else(|| "the wgpu render state is unavailable".to_owned())?;
-        let (gpu, lit_pixels, drawn_instances, adapter, bounds) =
+        let (gpu, scene, lit_pixels, drawn_instances, adapter, bounds) =
             Self::build_gpu(render_state, &board);
         let visible = default_visibility(gpu.layers());
         let mut camera = Camera::fit(bounds, [1600.0, 900.0]);
@@ -626,6 +630,7 @@ impl Shell {
             drawn_instances,
             lit_pixels,
             bounds,
+            scene,
             viewport: [1600.0, 900.0],
             board: shared::SharedBoard::new(board),
             index,

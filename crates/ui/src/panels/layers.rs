@@ -292,8 +292,9 @@ impl Shell {
 
     /// The two colour buttons on the right of a row.
     ///
-    /// A colour lands on the layer at once; the rebuild waits for the pointer to
-    /// come up, so dragging in the picker does not re-pass the board per frame.
+    /// A colour lands on the layer and on the canvas at once: `recolour` repaints
+    /// the layer's range of the cached scene, so dragging in the picker costs a
+    /// colour write, not a pass over the board.
     fn layer_colour_buttons(&mut self, ui: &mut egui::Ui, index: usize) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let mut draw = colour32(self.board.layers[index].colors.draw);
@@ -303,7 +304,7 @@ impl Shell {
                 .changed()
             {
                 self.board.layers[index].colors.draw = rgba(draw);
-                self.cursor.colours_dirty = true;
+                self.recolour(index);
             }
             let mut flash = colour32(self.board.layers[index].colors.flash);
             if ui
@@ -312,7 +313,7 @@ impl Shell {
                 .changed()
             {
                 self.board.layers[index].colors.flash = rgba(flash);
-                self.cursor.colours_dirty = true;
+                self.recolour(index);
             }
         });
     }

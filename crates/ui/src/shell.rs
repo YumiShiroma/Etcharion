@@ -45,12 +45,12 @@ impl Shell {
     /// Rebuilds the scene, the pick index and the GPU buffers after an edit.
     pub(crate) fn rebuild(&mut self) {
         let started = Instant::now();
-        let scene = Scene::build(&self.board);
+        self.scene = Scene::build(&self.board);
         let gpu = BoardGpu::new(
             &self.render_state.device,
             &self.render_state.queue,
             self.render_state.target_format,
-            &scene,
+            &self.scene,
         );
         self.bounds = gpu.bounds();
         self.index = PickIndex::build(&self.board);
@@ -60,6 +60,27 @@ impl Shell {
         }
         self.rebuild_ms = started.elapsed().as_secs_f64() * 1_000.0;
         self.refresh_overlay();
+    }
+
+    /// Repaints one layer after a colour change.
+    ///
+    /// The cached scene is patched and the buffers re-uploaded; the geometry is
+    /// not rebuilt, because a colour is a property of the eye, not of the copper.
+    pub(crate) fn recolour(&mut self, layer: usize) {
+        let Some(model) = self.board.layers.get(layer) else {
+            return;
+        };
+        let (flash, draw) = (model.colors.flash, model.colors.draw);
+        self.scene.recolour(layer, linear(flash), linear(draw));
+        let gpu = BoardGpu::new(
+            &self.render_state.device,
+            &self.render_state.queue,
+            self.render_state.target_format,
+            &self.scene,
+        );
+        if let Ok(mut pending) = self.pending_gpu.lock() {
+            *pending = Some(gpu);
+        }
     }
 
     /// Arms a command for the selection the user is about to make.

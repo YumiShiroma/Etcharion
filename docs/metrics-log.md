@@ -2512,6 +2512,21 @@ gone.
 
 Default tests 378.
 
+## 0.0.157 — A colour repaints the layer, it does not rebuild the board
+
+The picker was slow because a colour is baked into the vertex data, so changing it
+ran `Scene::build`: every region triangulated again for a colour the user was
+still dragging through. Geometry does not depend on what the eye likes.
+
+`Scene::recolour(layer, flash, draw)` writes the colours of one layer's ranges —
+segments and regions take the draw colour, flashes the flash colour — and the
+shell keeps the scene it built the GPU from, so a change re-uploads the buffers
+without triangulating anything. A test pins it: the colours change, the vertex
+counts do not.
+
+The picker applies the colour immediately now, and the deferred-rebuild flag is
+gone with the last reason for it. Default tests 379.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2667,6 +2682,7 @@ Default tests 378.
 | 0.0.154 | 378 | 15 | 39 | 754 |
 | 0.0.155 | 378 | 15 | 39 | 754 |
 | 0.0.156 | 378 | 15 | 39 | 754 |
+| 0.0.157 | 379 | 15 | 39 | 754 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2677,6 +2693,7 @@ Default tests 378.
 | 0.0.154 | 378 | 15 | 39 | 754 |
 | 0.0.155 | 378 | 15 | 39 | 754 |
 | 0.0.156 | 378 | 15 | 39 | 754 |
+| 0.0.157 | 379 | 15 | 39 | 754 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

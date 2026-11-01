@@ -32,4 +32,6 @@ pub use grid::{CursorKind, CursorMark, GridSpec};
 pub use labels::{LabelAnchor, label_key, label_segments};
 pub use pick::{Hit, PickIndex, Snap, SnapKind};
 pub use probe::{ProbeOptions, ProbeReport, run_probe};
-pub use scene::{LayerRange, RegionVertex, Scene, SegmentInstance, ShapeInstance, layer_colour};
+pub use scene::{
+    LayerRange, RegionVertex, Scene, SegmentInstance, ShapeInstance, layer_colour, linear,
+};
