@@ -241,6 +241,15 @@ impl Shell {
             {
                 self.draw_selection_to_flash();
             }
+            if ui
+                .add_enabled(
+                    self.selection.is_some() || !self.multi_selection.is_empty(),
+                    egui::Button::new(self.localizer.tr("action-oversize")),
+                )
+                .clicked()
+            {
+                self.oversize.open = true;
+            }
             if ui.button(self.localizer.tr("panel-film")).clicked() {
                 self.show_film = true;
             }

@@ -106,8 +106,10 @@ pub struct LibraryEdit {
 
 mod flash;
 mod layer;
+mod oversize;
 
 pub use flash::draw_to_flash;
+pub use oversize::oversize;
 
 pub use layer::{
     LayerMetaState, add_layer, delete_layer, move_layer, set_aperture_shape, set_layer_colors,

@@ -6,7 +6,9 @@
 mod about;
 mod aperture_editor;
 mod aperture_params;
+mod oversize;
 pub(crate) use aperture_editor::ApertureState;
+pub(crate) use oversize::OversizeUi;
 mod datum;
 mod dfm;
 mod film;

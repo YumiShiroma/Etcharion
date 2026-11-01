@@ -436,6 +436,10 @@ impl Shell {
             self.film_window(ctx);
         }
 
+        if self.oversize.open {
+            self.oversize_window(ctx);
+        }
+
         if self.show_dfm {
             self.dfm_window(ctx);
         }

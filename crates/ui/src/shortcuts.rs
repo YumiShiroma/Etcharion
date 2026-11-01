@@ -491,6 +491,7 @@ impl Shell {
             || self.show_tables
             || self.show_dfm
             || self.show_film
+            || self.oversize.open
             || self.origins_ui.show;
         self.palette_open = false;
         self.show_help = false;
@@ -504,6 +505,7 @@ impl Shell {
         self.show_tables = false;
         self.show_dfm = false;
         self.show_film = false;
+        self.oversize.open = false;
         if floating {
             return;
         }

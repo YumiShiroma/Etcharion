@@ -518,6 +518,8 @@ struct Shell {
     show_dfm: bool,
     show_stackup: bool,
     show_film: bool,
+    /// The oversize window, its numbers and whether it is open.
+    oversize: windows::OversizeUi,
     tables_tab: usize,
     saved: Option<String>,
     title: String,
@@ -684,6 +686,7 @@ impl Shell {
             show_dfm: false,
             show_stackup: false,
             show_film: false,
+            oversize: windows::OversizeUi::default(),
             tables_tab: 0,
             saved: None,
             title: options.title.clone(),

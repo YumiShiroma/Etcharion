@@ -239,6 +239,51 @@ fn drawing_to_flash_turns_a_region_into_a_pad_with_its_own_aperture() {
 }
 
 #[test]
+fn oversizing_thickens_a_trace_and_grows_a_pad_with_its_own_aperture() {
+    let mut board = board();
+    board.layers[0].apertures.insert(
+        10,
+        etcharion_model::Aperture {
+            code: 10,
+            shape: etcharion_model::ApertureShape::Circle {
+                diameter: Nm::new(1_000_000),
+            },
+        },
+    );
+    board.layers[0].add_object(
+        ObjectKind::Flash,
+        10,
+        Nm::ZERO,
+        &[Point::new(Nm::new(2_000_000), Nm::new(0))],
+        &[],
+    );
+    let mut history = History::new(10);
+
+    let count = oversize(
+        &mut board,
+        &mut history,
+        0,
+        &[0, 1],
+        Nm::new(100_000),
+        100.0,
+    )
+    .unwrap();
+    assert_eq!(count, 2);
+    assert_eq!(board.layers[0].objects[0].width, Nm::new(300_000));
+    let flash = board.layers[0].objects[1];
+    assert_ne!(flash.aperture, 10, "the pad gets an aperture of its own");
+    let aperture = board.layers[0].apertures.get(&flash.aperture).unwrap();
+    assert!(matches!(
+        aperture.shape,
+        etcharion_model::ApertureShape::Circle { diameter } if diameter == Nm::new(1_200_000)
+    ));
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects[0].width, Nm::new(100_000));
+    assert_eq!(board.layers[0].objects[1].aperture, 10);
+}
+
+#[test]
 fn drawing_to_flash_converts_a_line_that_has_a_d_code() {
     let mut board = board();
     board.layers[0].apertures.insert(

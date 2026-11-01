@@ -2836,6 +2836,20 @@ triangles. A test pins the obround's rotation reaching the instance.
 
 Default tests 389.
 
+## 0.0.179 — Oversize and undersize
+
+The second #33 tool is a modal with two numbers: millimetres added to each side —
+negative shrinks — and a percentage of the current size, 100 leaving it alone.
+A trace thickens or thins its stroke; a pad is measured on its aperture, and
+because an aperture is shared by every flash of its D-code, a resized pad gets an
+aperture of its own, looked up among the existing ones first so repeating the
+command does not litter the table. Regions are left alone: offsetting a polygon
+outline is its own problem.
+
+One commit per layer, `Tools -> Oversize / Undersize…` disabled without a
+selection, and the status line says when the selection had nothing to resize.
+Default tests 390; locale keys 862.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3013,6 +3027,7 @@ Default tests 389.
 | 0.0.176 | 387 | 16 | 39 | 852 |
 | 0.0.177 | 388 | 16 | 39 | 852 |
 | 0.0.178 | 389 | 16 | 39 | 852 |
+| 0.0.179 | 390 | 16 | 39 | 862 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3045,6 +3060,7 @@ Default tests 389.
 | 0.0.176 | 387 | 16 | 39 | 852 |
 | 0.0.177 | 388 | 16 | 39 | 852 |
 | 0.0.178 | 389 | 16 | 39 | 852 |
+| 0.0.179 | 390 | 16 | 39 | 862 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
