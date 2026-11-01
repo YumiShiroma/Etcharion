@@ -432,6 +432,10 @@ impl Shell {
             self.stackup_window(ctx);
         }
 
+        if self.show_film {
+            self.film_window(ctx);
+        }
+
         if self.show_dfm {
             self.dfm_window(ctx);
         }
@@ -450,7 +454,10 @@ impl Shell {
         // The release itself produces a frame, so no repaint is requested here:
         // asking for one every frame while the picker is open was an unbounded
         // frame rate over a 44 000-object board.
-        if self.cursor.colours_dirty && !ui.ctx().input(|input| input.pointer.any_down()) {
+        if self.cursor.colours_dirty
+            && !ui.ctx().input(|input| input.pointer.any_down())
+            && !egui::Popup::is_any_open(ui.ctx())
+        {
             self.cursor.colours_dirty = false;
             self.rebuild();
         }

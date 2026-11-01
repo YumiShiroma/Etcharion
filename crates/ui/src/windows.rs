@@ -7,6 +7,7 @@ mod about;
 mod aperture_editor;
 mod datum;
 mod dfm;
+mod film;
 mod footprint_editor;
 mod help;
 mod palette;

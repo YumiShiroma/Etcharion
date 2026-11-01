@@ -2486,6 +2486,21 @@ input already produces the frame that rebuilds, so the request is gone.
 
 Default tests 378.
 
+## 0.0.155 — The empty inspector ends at its fields; film moves to Tools
+
+The empty Info selected dropped the two action buttons and the film-compensation
+group, which is what the red mark asked for. Film compensation is not gone: it
+opened as one more group inside the inspector, where it competed with the fields,
+and it is a `Tools -> Film compensation` window now — offset, scale, apply, the
+summary of what the command touched.
+
+The colour picker is still heavy for a different reason: the rebuild waited for
+the pointer to come up, so every pause in a drag rebuilt the whole scene. It waits
+for the popup to close as well now, which is one rebuild per colour, not one per
+click inside the picker.
+
+Default tests 378.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2639,6 +2654,7 @@ Default tests 378.
 | 0.0.152 | 378 | 15 | 39 | 754 |
 | 0.0.153 | 378 | 15 | 39 | 754 |
 | 0.0.154 | 378 | 15 | 39 | 754 |
+| 0.0.155 | 378 | 15 | 39 | 754 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2647,6 +2663,7 @@ Default tests 378.
 | 0.0.152 | 378 | 15 | 39 | 754 |
 | 0.0.153 | 378 | 15 | 39 | 754 |
 | 0.0.154 | 378 | 15 | 39 | 754 |
+| 0.0.155 | 378 | 15 | 39 | 754 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

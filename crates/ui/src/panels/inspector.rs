@@ -395,24 +395,6 @@ impl Shell {
             ),
         ];
         self.field_grid(ui, &rows);
-
-        ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            let button = |text: String| {
-                egui::Button::new(egui::RichText::new(text).size(11.5))
-                    .min_size(egui::vec2(0.0, 26.0))
-                    .corner_radius(5)
-            };
-            if ui
-                .add(button(self.localizer.tr("action-run-dfm")))
-                .clicked()
-            {
-                self.run_dfm();
-            }
-            if ui.add(button(self.localizer.tr("action-fit"))).clicked() {
-                self.fit();
-            }
-        });
     }
 
     /// CAM selection, the empty summary and film compensation.
@@ -427,57 +409,6 @@ impl Shell {
             self.selected_object_panel(ui);
         } else {
             self.empty_inspector(ui);
-        }
-
-        if self.mode == Mode::Cam {
-            ui.separator();
-            egui::CollapsingHeader::new(self.localizer.tr("panel-film"))
-                .default_open(false)
-                .show(ui, |ui| {
-                    egui::Grid::new("film-grid")
-                        .num_columns(2)
-                        .spacing([8.0, 2.0])
-                        .show(ui, |ui| {
-                            ui.label(self.localizer.tr("panel-offset"));
-                            ui.add(
-                                egui::DragValue::new(&mut self.film_offset_mm)
-                                    .speed(0.005)
-                                    .range(-0.5..=0.5),
-                            );
-                            ui.end_row();
-
-                            ui.label(self.localizer.tr("panel-scale"));
-                            ui.add(
-                                egui::DragValue::new(&mut self.film_scale)
-                                    .speed(0.0001)
-                                    .range(0.9..=1.1),
-                            );
-                            ui.end_row();
-                        });
-
-                    if ui.button(self.localizer.tr("action-apply-film")).clicked() {
-                        let offset = (f64::from(self.film_offset_mm) * 1e6) as i64;
-                        let scale = f64::from(self.film_scale);
-                        self.film_compensate(offset, scale);
-                    }
-
-                    if let Some(summary) = &self.film {
-                        ui.label(format!(
-                            "{} objects · {} apertures",
-                            summary.objects, summary.apertures
-                        ));
-                        if summary.regions_not_grown > 0 {
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "{} regions scaled only",
-                                    summary.regions_not_grown
-                                ))
-                                .size(10.0)
-                                .color(egui::Color32::from_rgb(220, 180, 80)),
-                            );
-                        }
-                    }
-                });
         }
     }
 

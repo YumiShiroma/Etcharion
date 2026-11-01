@@ -21,6 +21,9 @@ impl Shell {
                     if ui.button(self.localizer.tr("action-stackup")).clicked() {
                         self.show_stackup = true;
                     }
+                    if ui.button(self.localizer.tr("panel-film")).clicked() {
+                        self.show_film = true;
+                    }
                     if ui.button(self.localizer.tr("action-workspaces")).clicked() {
                         self.show_workspaces = true;
                     }
