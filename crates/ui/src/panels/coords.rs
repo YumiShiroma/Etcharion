@@ -12,30 +12,9 @@ impl Shell {
         self.panel_header(ui, "panel-coords", "");
         self.cursor_status(ui);
         ui.separator();
-        self.coords_grid_scale(ui);
         self.coords_snap(ui);
         self.coords_zoom(ui);
         self.coords_units(ui);
-        self.coords_origin(ui);
-    }
-
-    /// The grid scale — the `M` of the sketch — which is also the snap step.
-    fn coords_grid_scale(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new("M")
-                    .size(10.0)
-                    .color(self.theme.text_tertiary()),
-            );
-            ui.add(
-                egui::DragValue::new(&mut self.snap_step_mm)
-                    .speed(0.001)
-                    .range(0.000_1..=99_999.999_9)
-                    .max_decimals(4)
-                    .suffix(" mm"),
-            )
-            .on_hover_text(self.localizer.tr("panel-grid-scale-hint"));
-        });
     }
 
     /// Grid and object snapping.
@@ -116,41 +95,6 @@ impl Shell {
             );
             ui.selectable_value(&mut self.units_mil, false, "mm");
             ui.selectable_value(&mut self.units_mil, true, "mil");
-        });
-    }
-
-    /// Space origin and its actions.
-    fn coords_origin(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            let space = self.board.origins.space();
-            ui.label(
-                egui::RichText::new(self.localizer.tr("panel-origin"))
-                    .size(10.0)
-                    .color(self.theme.text_tertiary()),
-            );
-            ui.label(
-                egui::RichText::new(format!(
-                    "{:.4}, {:.4}",
-                    space.x.get() as f32 / 1e6,
-                    space.y.get() as f32 / 1e6
-                ))
-                .size(9.5)
-                .monospace()
-                .color(self.theme.text_secondary()),
-            );
-            if ui
-                .small_button(self.localizer.tr("action-set-origin"))
-                .clicked()
-            {
-                self.origins_ui.pending = Some(OriginKind::Space);
-            }
-            if ui
-                .small_button(self.localizer.tr("action-reset-origin"))
-                .clicked()
-            {
-                self.board.origins.reset();
-                self.rebuild();
-            }
         });
     }
 }

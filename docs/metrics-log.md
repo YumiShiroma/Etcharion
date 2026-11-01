@@ -2188,6 +2188,20 @@ area clipped to its own rect so a long list or a long status cannot paint over
 its neighbour. The status helpers moved to `panels/coords.rs`; the old block is
 gone. Default tests 372, locale keys 726.
 
+## 0.0.133 — Coords keeps the grid step beside the coordinates, the status loses DFM
+
+Red-mark review of 0.0.132. The Coords panel drops the origin row: the space
+origin is set and reset from `Edit -> Origins`, and repeating the row in the
+panel only took height. The grid step moved onto the coordinate line and is
+called **Гrid step** instead of `M` — the same number the coordinates are snapped
+to, so it reads where it acts.
+
+The status line loses its DFM row. It now carries only what the next click will
+do: the selection count, the armed command or the move offset. Heights follow:
+168 px for Coords, 76 for the line, the rest for the layer table.
+
+Default tests 372; locale keys 728.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2319,6 +2333,7 @@ gone. Default tests 372, locale keys 726.
 | 0.0.130 | 371 | 16 | 39 | 720 |
 | 0.0.131 | 372 | 16 | 39 | 720 |
 | 0.0.132 | 372 | 16 | 39 | 726 |
+| 0.0.133 | 372 | 16 | 39 | 728 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

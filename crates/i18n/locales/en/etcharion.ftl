@@ -304,6 +304,7 @@ panel-dfm-checks = DFM checks
 panel-data-layers = Data layers
 panel-coords = Coords
 panel-grid-scale-hint = Grid scale: the grid is drawn and snapped at this step
+panel-grid-step = Step
 status-nothing-selected = Nothing selected
 
 action-more = More

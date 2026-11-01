@@ -258,9 +258,9 @@ impl Shell {
         if !layout.left.collapsed {
             // The sketch's left column: layers on top, Coords under them, and a
             // thin status line at the bottom for the armed command.
-            let status_height = 84.0_f32.min((stage_height * 0.2).max(64.0));
+            let status_height = 76.0_f32.min((stage_height * 0.2).max(56.0));
             let coords_height =
-                236.0_f32.min((stage_height - 2.0 * gap - status_height - 140.0).max(140.0));
+                168.0_f32.min((stage_height - 2.0 * gap - status_height - 140.0).max(120.0));
             let reserved = status_height + gap + coords_height;
             let left_height = self.left_height(stage_height, gap, reserved);
             let layers_rect =

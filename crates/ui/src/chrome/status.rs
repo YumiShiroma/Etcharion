@@ -6,7 +6,7 @@ use etcharion_render::SnapKind;
 
 impl Shell {
     /// Pointer readout: position, unit and the object the cursor is snapped to.
-    pub(crate) fn cursor_status(&self, ui: &mut egui::Ui) {
+    pub(crate) fn cursor_status(&mut self, ui: &mut egui::Ui) {
         let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
         let unit = if self.units_mil { "mil" } else { "mm" };
         let space = self.board.origins.space();
@@ -44,6 +44,22 @@ impl Shell {
                             .size(9.0)
                             .color(self.theme.text_tertiary()),
                     );
+                    // The grid step belongs next to the coordinates: it is the
+                    // unit the same numbers are snapped to.
+                    ui.add_space(10.0);
+                    ui.label(
+                        egui::RichText::new(self.localizer.tr("panel-grid-step"))
+                            .size(9.0)
+                            .color(self.theme.text_tertiary()),
+                    );
+                    ui.add(
+                        egui::DragValue::new(&mut self.snap_step_mm)
+                            .speed(0.001)
+                            .range(0.000_1..=99_999.999_9)
+                            .max_decimals(4)
+                            .suffix(" mm"),
+                    )
+                    .on_hover_text(self.localizer.tr("panel-grid-scale-hint"));
                 });
                 if let Some(snap) = self.cursor.snap
                     && let Some(layer) = self.board.layers.get(snap.hit.layer)

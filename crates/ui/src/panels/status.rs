@@ -50,8 +50,6 @@ impl Shell {
                     .color(self.theme.accent()),
             );
         }
-        ui.separator();
-        self.status_dfm_line(ui);
     }
 
     /// How many objects the selection holds, or a hint that there are none.
@@ -70,43 +68,5 @@ impl Shell {
         } else {
             self.theme.text_secondary()
         }));
-    }
-
-    /// One line of DFM state: running, the last report, or a hint.
-    fn status_dfm_line(&mut self, ui: &mut egui::Ui) {
-        match &self.dfm {
-            _ if self.job == Some(JobKind::Dfm) => {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("job-running-dfm"))
-                        .size(10.0)
-                        .color(self.theme.warn()),
-                );
-            }
-            Some(report) => {
-                let warnings = report.count(etcharion_dfm::Severity::Warning);
-                let errors = report.count(etcharion_dfm::Severity::Error);
-                ui.label(
-                    egui::RichText::new(format!(
-                        "DFM · {warnings} warn · {errors} err · {} rules",
-                        report.findings.len()
-                    ))
-                    .size(10.0)
-                    .color(if errors > 0 {
-                        self.theme.danger()
-                    } else if warnings > 0 {
-                        self.theme.warn()
-                    } else {
-                        self.theme.ok()
-                    }),
-                );
-            }
-            None => {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("panel-run-dfm"))
-                        .size(10.0)
-                        .color(self.theme.text_tertiary()),
-                );
-            }
-        }
     }
 }
