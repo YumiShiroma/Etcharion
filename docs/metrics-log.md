@@ -2501,6 +2501,17 @@ click inside the picker.
 
 Default tests 378.
 
+## 0.0.156 — D-codes follow what is visible
+
+With only the top copper visible, no labels appeared at all. The owner of a code
+was a map built from every layer, so a hidden mask or paste layer could own a code
+the visible copper shares: the copper lost its label to a layer nobody could see.
+The owner is decided from the hits of the frame now — the first visible layer that
+places a label for that code keeps it — and the map, plus its rebuild hook, is
+gone.
+
+Default tests 378.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2655,6 +2666,7 @@ Default tests 378.
 | 0.0.153 | 378 | 15 | 39 | 754 |
 | 0.0.154 | 378 | 15 | 39 | 754 |
 | 0.0.155 | 378 | 15 | 39 | 754 |
+| 0.0.156 | 378 | 15 | 39 | 754 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2664,6 +2676,7 @@ Default tests 378.
 | 0.0.153 | 378 | 15 | 39 | 754 |
 | 0.0.154 | 378 | 15 | 39 | 754 |
 | 0.0.155 | 378 | 15 | 39 | 754 |
+| 0.0.156 | 378 | 15 | 39 | 754 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

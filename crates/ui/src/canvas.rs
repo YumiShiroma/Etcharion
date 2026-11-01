@@ -251,6 +251,11 @@ impl Shell {
         // millimetres, which is a screen distance scaled by the zoom.
         let near = (18.0 / scale, 10.0 / scale);
         let mut placed: Vec<[f32; 2]> = Vec::new();
+        // One code belongs to one layer, but which layer that is depends on what
+        // is visible: a code shared by the copper pad and a mask opening must
+        // label the pad when the mask is hidden. The owner is decided from the
+        // hits of this frame, never from a map built for another view.
+        let mut owner: std::collections::BTreeMap<u32, usize> = std::collections::BTreeMap::new();
         let mut anchors = Vec::with_capacity(hits.len());
         for hit in hits {
             let Some(layer) = self.board.layers.get(hit.layer) else {
@@ -259,9 +264,10 @@ impl Shell {
             let Some(object) = layer.objects.get(hit.object) else {
                 continue;
             };
-            // One code, one layer: the first layer in the stack that carries it
-            // owns its labels.
-            if self.label_layer.get(&object.aperture) != Some(&hit.layer) {
+            if owner
+                .get(&object.aperture)
+                .is_some_and(|layer| *layer != hit.layer)
+            {
                 continue;
             }
             let Some(centre) = layer.object_points(object).first() else {
@@ -277,6 +283,7 @@ impl Shell {
                 continue;
             }
             placed.push(world);
+            owner.insert(object.aperture, hit.layer);
             let [r, g, b, _] = layer_colour(layer.kind(), layer.side);
             anchors.push(LabelAnchor {
                 position: world,
