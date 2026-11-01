@@ -119,7 +119,7 @@ impl Shell {
                             ui.add(
                                 egui::TextEdit::singleline(&mut row.material).desired_width(84.0),
                             );
-                            if ui.small_button("−").clicked() {
+                            if ui.small_button(fonts::ICON_MINUS).clicked() {
                                 remove = Some(index);
                             }
                             ui.end_row();

@@ -58,7 +58,7 @@ impl Shell {
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .small_button("−")
+                    .small_button(fonts::ICON_MINUS)
                     .on_hover_text(self.localizer.tr("action-layer-delete"))
                     .clicked()
                     && let Some(index) = self.active_layer
@@ -69,7 +69,7 @@ impl Shell {
                     self.rebuild();
                 }
                 if ui
-                    .small_button("+")
+                    .small_button(fonts::ICON_PLUS)
                     .on_hover_text(self.localizer.tr("action-layer-add"))
                     .clicked()
                 {
@@ -82,7 +82,7 @@ impl Shell {
                     self.rebuild();
                 }
                 if ui
-                    .small_button("✎")
+                    .small_button(fonts::ICON_PENCIL)
                     .on_hover_text(self.localizer.tr("action-layer-rename"))
                     .clicked()
                 {

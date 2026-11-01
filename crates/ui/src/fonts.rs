@@ -13,6 +13,17 @@ use eframe::egui;
 /// The subset face, compiled into the binary.
 const SYMBOLS: &[u8] = include_bytes!("../assets/SymbolsNerdFont-Regular.ttf");
 
+/// Icons from the bundled subset, `U+F000–F2FF`.
+///
+/// A symbol typed as a literal in a widget is drawn by whatever face the system
+/// happens to have; a codepoint from this range is guaranteed by the compiled-in
+/// subset, and the test below keeps them in it.
+pub(crate) const ICON_PLUS: &str = "\u{f067}";
+/// A minus sign for a "remove" button.
+pub(crate) const ICON_MINUS: &str = "\u{f068}";
+/// A pencil for a "rename" button.
+pub(crate) const ICON_PENCIL: &str = "\u{f040}";
+
 /// The Font Awesome arrow, used by the browser's "up" button.
 pub(crate) fn arrow_up() -> &'static str {
     "\u{f062}"
@@ -52,5 +63,17 @@ mod tests {
     #[test]
     fn the_arrow_is_a_glyph_not_an_empty_string() {
         assert_eq!(arrow_up().chars().count(), 1);
+    }
+
+    #[test]
+    fn every_icon_comes_from_the_bundled_range() {
+        for icon in [arrow_up(), ICON_PLUS, ICON_MINUS, ICON_PENCIL] {
+            let code = icon.chars().next().expect("an icon is one character");
+            assert!(
+                ('\u{f000}'..='\u{f2ff}').contains(&code),
+                "U+{:04X} is outside the subset and would draw as a box",
+                u32::from(code)
+            );
+        }
     }
 }

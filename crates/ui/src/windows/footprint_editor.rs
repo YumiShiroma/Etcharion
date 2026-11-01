@@ -49,7 +49,7 @@ impl Shell {
                                     .range(0.05..=10.0)
                                     .suffix(" mm"),
                             );
-                            if ui.small_button("−").clicked() {
+                            if ui.small_button(fonts::ICON_MINUS).clicked() {
                                 remove = Some(index);
                             }
                             ui.end_row();

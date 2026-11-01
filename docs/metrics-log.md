@@ -2164,6 +2164,16 @@ estimate follows.
 
 Default tests 371.
 
+## 0.0.131 — Icons come from the bundled subset, not from a system face
+
+The rename button drew a black box: `✎` (U+270E) is not in the bundled subset and
+not in egui's default face, so the glyph fell back to nothing. Literal symbols in
+widgets are exactly the hazard the font rule exists for.
+
+`fonts` now exports `ICON_PLUS`, `ICON_MINUS` and `ICON_PENCIL` from the compiled
+range, the layer header and the footprint and stackup "remove" buttons use them,
+and a test fails when an icon falls outside `U+F000–F2FF`. Default tests 372.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2293,6 +2303,7 @@ Default tests 371.
 | 0.0.128 | 371 | 16 | 39 | 720 |
 | 0.0.129 | 371 | 16 | 39 | 720 |
 | 0.0.130 | 371 | 16 | 39 | 720 |
+| 0.0.131 | 372 | 16 | 39 | 720 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
