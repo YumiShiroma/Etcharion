@@ -2211,6 +2211,15 @@ to the selection count, and the Coords panel keeps only what it owns.
 
 Default tests 372.
 
+## 0.0.135 — The status line is readable
+
+The status texts were set at 9.5–10 px, which is a caption size, not a size for
+the sentence that says what the next click will do. The selection count, the snap
+hint, the stack position and the armed command are 12 px now, and the line grew
+from 76 to 88 px to hold them.
+
+Default tests 372.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2344,6 +2353,7 @@ Default tests 372.
 | 0.0.132 | 372 | 16 | 39 | 726 |
 | 0.0.133 | 372 | 16 | 39 | 728 |
 | 0.0.134 | 372 | 16 | 39 | 728 |
+| 0.0.135 | 372 | 16 | 39 | 728 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

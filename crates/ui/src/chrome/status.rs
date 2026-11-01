@@ -94,7 +94,7 @@ impl Shell {
             ui.add_space(6.0);
             ui.label(
                 egui::RichText::new(name)
-                    .size(9.5)
+                    .size(12.0)
                     .color(self.theme.accent()),
             )
             .on_hover_text(format!(
@@ -113,7 +113,7 @@ impl Shell {
             ui.add_space(6.0);
             ui.label(
                 egui::RichText::new(format!("{position}/{total}"))
-                    .size(9.5)
+                    .size(12.0)
                     .monospace()
                     .color(self.theme.text_secondary()),
             );

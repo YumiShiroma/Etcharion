@@ -145,6 +145,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.132 | **done** — Coords panel under the layers; the status block becomes a thin command line |
 | 0.0.133 | **done** — grid step beside the coordinates; the origin row and the DFM line are gone |
 | 0.0.134 | **done** — the snap hint and the stack position move to the status line |
+| 0.0.135 | **done** — status texts at 12 px; the line grew to hold them |
 
 ## Stages
 

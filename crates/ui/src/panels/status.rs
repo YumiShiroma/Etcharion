@@ -27,7 +27,7 @@ impl Shell {
                     self.localizer.tr(key),
                     self.localizer.tr("status-pending")
                 ))
-                .size(10.0)
+                .size(12.0)
                 .color(self.theme.accent_strong()),
             );
         }
@@ -49,7 +49,7 @@ impl Shell {
             };
             ui.label(
                 egui::RichText::new(text)
-                    .size(10.0)
+                    .size(12.0)
                     .color(self.theme.accent()),
             );
         }
@@ -66,7 +66,7 @@ impl Shell {
         } else {
             format!("{}: {count}", self.localizer.tr("panel-selected"))
         };
-        ui.label(egui::RichText::new(text).size(10.0).color(if count == 0 {
+        ui.label(egui::RichText::new(text).size(12.0).color(if count == 0 {
             self.theme.text_tertiary()
         } else {
             self.theme.text_secondary()
