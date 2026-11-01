@@ -2441,7 +2441,7 @@ Two costs came out of the drag. D-code labels are not built while a row is
 dragged — a viewport query per frame whose numbers nobody reads mid-gesture — and
 a drop on the row it started from no longer rebuilds the scene at all.
 
-Default tests 378.
+Default tests 378; locale keys 754.
 
 ## Test and build health
 
@@ -2592,12 +2592,12 @@ Default tests 378.
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
 | 0.0.150 | 378 | 15 | 39 | 750 |
-| 0.0.151 | 378 | 15 | 39 | 752 |
+| 0.0.151 | 378 | 15 | 39 | 754 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
 | 0.0.150 | 378 | 15 | 39 | 750 |
-| 0.0.151 | 378 | 15 | 39 | 752 |
+| 0.0.151 | 378 | 15 | 39 | 754 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
