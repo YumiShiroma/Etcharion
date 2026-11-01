@@ -137,6 +137,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.124 | **done** — the icon font is a compiled-in subset; nothing loads from the system |
 | 0.0.125 | **done** — audit: the type is wired into the constructor, the dead classifier is gone |
 | 0.0.126 | **done** — layer commands split into `edit/layer.rs`; `set_layer_type` is the missing mutator |
+| 0.0.127 | **done** — two colours per layer in the model, the scene and the side-car |
 
 ## Stages
 

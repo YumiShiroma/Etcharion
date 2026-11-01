@@ -28,7 +28,7 @@ pub use board::{
 };
 pub use component::{Component, ComponentPin};
 pub use geometry::{BBox, GeometryError, Point};
-pub use layer_type::LayerType;
+pub use layer_type::{LayerColors, LayerType};
 pub use library::{Library, LibraryItem, LibraryKind};
 pub use origins::{OriginKind, Origins};
 pub use stackup::{Stackup, StackupIssue, StackupKind, StackupLayer, layer_elevation};

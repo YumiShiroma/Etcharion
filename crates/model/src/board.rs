@@ -304,6 +304,8 @@ pub struct Layer {
     pub name: String,
     /// The board's own word for the layer.
     pub ty: crate::layer_type::LayerType,
+    /// The flash and draw colours.
+    pub colors: crate::layer_type::LayerColors,
     /// Board side.
     pub side: LayerSide,
     /// File polarity.
@@ -347,6 +349,7 @@ impl Layer {
     ) -> Self {
         Self {
             name: name.into(),
+            colors: crate::layer_type::LayerColors::default_for(ty),
             ty,
             side,
             ..Self::default()

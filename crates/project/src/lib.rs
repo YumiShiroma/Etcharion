@@ -39,6 +39,8 @@ pub const MANIFEST: &str = "project.json";
 /// never opens it, while this build restores the user's choice.
 pub const LAYER_TYPES: &str = "etcharion/layer_types.json";
 
+mod layers;
+
 /// One archived fabrication source.
 #[derive(Clone, Debug)]
 pub struct SourceFile {
@@ -171,19 +173,9 @@ fn write_project(
     }
 
     if let Some(board) = board {
-        let types = serde_json::json!({
-            "layers": board
-                .layers
-                .iter()
-                .map(|layer| serde_json::json!({
-                    "name": layer.name,
-                    "type": layer.ty.to_string(),
-                }))
-                .collect::<Vec<_>>(),
-        });
         zip.start_file(LAYER_TYPES, options)
             .map_err(|error| ProjectError::Archive(error.to_string()))?;
-        zip.write_all(types.to_string().as_bytes())
+        zip.write_all(layers::meta_value(board).to_string().as_bytes())
             .map_err(|error| ProjectError::Archive(error.to_string()))?;
     }
 
@@ -306,7 +298,7 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
     };
     apply_components(&mut board, &manifest);
     apply_origins(&mut board, &manifest);
-    apply_layer_types(&mut archive, &mut board);
+    layers::restore(&mut archive, &mut board);
     if let Some(entries) = manifest.get("library").and_then(Value::as_array) {
         for entry in entries {
             if let Ok(item) = serde_json::from_value::<etcharion_model::LibraryItem>(entry.clone())
@@ -482,43 +474,6 @@ fn read_board_layers<R: Read + Seek>(
         }
     }
     Ok(Some(board))
-}
-
-/// Restores the layer types from the side-car member, when the project has one.
-///
-/// A project written by the Python implementation has no such member, so its
-/// layers keep the type the importer derived from the name, the kind and the
-/// side. A malformed member is ignored for the same reason: a readable board is
-/// worth more than a strict one.
-fn apply_layer_types<R: Read + Seek>(archive: &mut zip::ZipArchive<R>, board: &mut Board) {
-    let Ok(mut member) = archive.by_name(LAYER_TYPES) else {
-        return;
-    };
-    let mut text = String::new();
-    if member.read_to_string(&mut text).is_err() {
-        return;
-    }
-    drop(member);
-    let Ok(value) = serde_json::from_str::<Value>(&text) else {
-        return;
-    };
-    let Some(entries) = value.get("layers").and_then(Value::as_array) else {
-        return;
-    };
-    for entry in entries {
-        let Some(name) = entry.get("name").and_then(Value::as_str) else {
-            continue;
-        };
-        let Some(known) = entry.get("type").and_then(Value::as_str) else {
-            continue;
-        };
-        let Ok(ty) = known.parse::<LayerType>() else {
-            continue;
-        };
-        if let Some(layer) = board.layers.iter_mut().find(|layer| layer.name == name) {
-            layer.ty = ty;
-        }
-    }
 }
 
 fn apply_components(board: &mut Board, manifest: &Value) {
@@ -802,10 +757,14 @@ M02*
         let mut board = parse_sources(&sources);
         board.layers[0].ty = LayerType::NegativePlane;
         board.layers[0].side = etcharion_model::LayerSide::Inner;
+        board.layers[0].colors.flash = [1, 2, 3, 4];
+        board.layers[0].colors.draw = [5, 6, 7, 8];
 
         write_board(&path, "types", &sources, &board).unwrap();
         let project = read(&path).unwrap();
         assert_eq!(project.board.layers[0].ty, LayerType::NegativePlane);
+        assert_eq!(project.board.layers[0].colors.flash, [1, 2, 3, 4]);
+        assert_eq!(project.board.layers[0].colors.draw, [5, 6, 7, 8]);
         std::fs::remove_file(&path).ok();
     }
 

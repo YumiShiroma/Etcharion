@@ -117,7 +117,10 @@ impl Scene {
         let mut bounds: Option<[f32; 4]> = None;
 
         for layer in &board.layers {
-            let colour = layer_colour(layer.kind(), layer.side);
+            // A pad and the trace that reaches it are both copper; the layer
+            // keeps one colour for each so they stay apart on screen.
+            let flash = linear(layer.colors.flash);
+            let draw = linear(layer.colors.draw);
             let mut range = LayerRange {
                 kind: layer.kind(),
                 side: layer.side,
@@ -138,32 +141,20 @@ impl Scene {
 
                 match object.kind {
                     ObjectKind::Trace | ObjectKind::Arc => {
-                        push_polyline(
-                            &mut scene.segments,
-                            points,
-                            object.width,
-                            colour,
-                            &mut bounds,
-                        );
+                        push_polyline(&mut scene.segments, points, object.width, draw, &mut bounds);
                     }
                     ObjectKind::Flash => {
                         let aperture = layer.apertures.get(&object.aperture);
                         match aperture.map(|aperture| &aperture.shape) {
                             Some(shape) if is_box(shape) => {
-                                push_flash(
-                                    &mut scene.shapes,
-                                    points[0],
-                                    shape,
-                                    colour,
-                                    &mut bounds,
-                                );
+                                push_flash(&mut scene.shapes, points[0], shape, flash, &mut bounds);
                             }
                             Some(shape) => {
                                 push_outline_flash(
                                     &mut scene.triangles,
                                     points[0],
                                     shape,
-                                    colour,
+                                    flash,
                                     &mut bounds,
                                 );
                             }
@@ -172,7 +163,7 @@ impl Scene {
                     }
                     ObjectKind::Region => {
                         let holes = layer.object_holes(object).collect::<Vec<_>>();
-                        if !push_region(&mut scene.triangles, points, &holes, colour, &mut bounds) {
+                        if !push_region(&mut scene.triangles, points, &holes, draw, &mut bounds) {
                             scene.failed_regions += 1;
                         }
                     }
@@ -410,7 +401,21 @@ fn push_region(
     true
 }
 
+/// Converts an 8-bit layer colour to the floats the renderer stores.
+#[must_use]
+pub(crate) fn linear(colour: [u8; 4]) -> [f32; 4] {
+    [
+        f32::from(colour[0]) / 255.0,
+        f32::from(colour[1]) / 255.0,
+        f32::from(colour[2]) / 255.0,
+        f32::from(colour[3]) / 255.0,
+    ]
+}
+
 /// Colour for a layer kind and side.
+///
+/// The board carries its own two colours per layer; this stays for callers
+/// without a board layer at hand, such as the stackup view.
 #[must_use]
 pub fn layer_colour(kind: LayerKind, side: LayerSide) -> [f32; 4] {
     match kind {
@@ -438,6 +443,41 @@ mod tests {
 
     fn point(x: i64, y: i64) -> Point {
         Point::new(Nm::new(x), Nm::new(y))
+    }
+
+    #[test]
+    fn flashes_and_draws_take_their_own_colour() {
+        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+        layer.colors.flash = [255, 0, 0, 255];
+        layer.colors.draw = [0, 255, 0, 255];
+        layer.add_object(
+            ObjectKind::Trace,
+            10,
+            Nm::new(100_000),
+            &[point(0, 0), point(1_000_000, 0)],
+            &[],
+        );
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(500_000),
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::new(0),
+            &[point(2_000_000, 0)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let scene = Scene::build(&board);
+        assert_eq!(scene.segments[0].colour, [0.0, 1.0, 0.0, 1.0]);
+        assert_eq!(scene.shapes[0].colour, [1.0, 0.0, 0.0, 1.0]);
     }
 
     #[test]

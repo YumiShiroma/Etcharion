@@ -841,3 +841,73 @@ mod tests {
         assert_eq!("nonsense".parse::<LayerType>(), Err(()));
     }
 }
+
+/// The two colours a layer draws with.
+///
+/// A board tells a flash from a trace on the same layer by colour: a pad and the
+/// track that reaches it are both copper, and a single colour per layer makes
+/// them indistinguishable. The defaults come from the layer type; the user
+/// changes them per layer.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct LayerColors {
+    /// Flashes and pads.
+    pub flash: [u8; 4],
+    /// Traces, arcs and regions.
+    pub draw: [u8; 4],
+}
+
+impl LayerColors {
+    /// The defaults for a type.
+    #[must_use]
+    pub const fn default_for(ty: LayerType) -> Self {
+        let colour = match ty.kind() {
+            LayerKind::Copper => match ty.side() {
+                Some(LayerSide::Top) => [217, 46, 36, 255],
+                Some(LayerSide::Bottom) => [41, 97, 224, 255],
+                Some(LayerSide::Inner) => [140, 128, 41, 255],
+                _ => [102, 179, 77, 255],
+            },
+            LayerKind::SolderMask => [89, 140, 77, 77],
+            LayerKind::Silkscreen => [242, 242, 235, 255],
+            LayerKind::Paste => [191, 191, 191, 140],
+            LayerKind::Drill => [38, 38, 38, 255],
+            LayerKind::Outline => [255, 217, 51, 255],
+            LayerKind::Mechanical => [140, 140, 153, 255],
+            LayerKind::Other => [153, 153, 166, 255],
+        };
+        Self {
+            flash: colour,
+            draw: colour,
+        }
+    }
+}
+
+impl Default for LayerColors {
+    fn default() -> Self {
+        Self::default_for(LayerType::Graphic)
+    }
+}
+
+#[cfg(test)]
+mod colour_tests {
+    use super::*;
+
+    #[test]
+    fn copper_takes_its_colour_from_the_side() {
+        let top = LayerColors::default_for(LayerType::Top);
+        let bottom = LayerColors::default_for(LayerType::Bottom);
+        let inner = LayerColors::default_for(LayerType::Internal);
+        assert_ne!(top.flash, bottom.flash);
+        assert_ne!(top.flash, inner.flash);
+        assert_eq!(top.flash, top.draw, "a fresh layer draws both alike");
+    }
+
+    #[test]
+    fn every_type_gets_an_opaque_or_intentional_alpha() {
+        for ty in LayerType::ALL {
+            let colours = LayerColors::default_for(ty);
+            assert!(colours.flash[3] > 0, "{ty} is invisible");
+            assert!(colours.draw[3] > 0, "{ty} draws nothing");
+        }
+    }
+}

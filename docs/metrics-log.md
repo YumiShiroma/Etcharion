@@ -2113,6 +2113,22 @@ one undo step — a test sets `Top` → `Internal` and undoes it.
 
 Default tests 365.
 
+## 0.0.127 — Two colours per layer, and they are real
+
+The layer sketch gives each layer a flash colour and a draw colour: a pad and the
+trace that reaches it are both copper, and one colour per layer cannot tell them
+apart. `Layer.colors: LayerColors` carries both as RGBA bytes, defaulted from the
+type — copper by side, mask translucent, silk off-white, paste semi-transparent,
+drill dark, border yellow — so a fresh layer looks like it did before the change.
+
+The scene reads them: traces, arcs and regions take the draw colour, flashes and
+outline flashes take the flash colour. A test builds a layer with red flashes and
+green draws and checks both in the scene.
+
+The side-car member grew the colours next to the type — the version 6 manifest
+still carries neither — and its handling moved to `project/src/layers.rs` because
+`project/src/lib.rs` crossed the 1000-line limit. Default tests 368.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2238,6 +2254,7 @@ Default tests 365.
 | 0.0.124 | 364 | 16 | 39 | 710 |
 | 0.0.125 | 364 | 16 | 39 | 710 |
 | 0.0.126 | 365 | 16 | 39 | 710 |
+| 0.0.127 | 368 | 16 | 39 | 710 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
