@@ -249,6 +249,10 @@ impl LayerType {
             (LayerKind::Copper, LayerSide::Top) => Self::Top,
             (LayerKind::Copper, LayerSide::Bottom) => Self::Bottom,
             (LayerKind::Copper, LayerSide::Inner) => Self::Internal,
+            // Copper with no side on it is ambiguous; the reference vocabulary
+            // has no plain "Copper", so the top is the least surprising guess
+            // and the user can change it in the layer table.
+            (LayerKind::Copper, LayerSide::None) => Self::Top,
             (LayerKind::SolderMask, LayerSide::Bottom) => Self::SoldermaskBottom,
             (LayerKind::SolderMask, _) => Self::SoldermaskTop,
             (LayerKind::Silkscreen, LayerSide::Bottom) => Self::SilkscreenBottom,
@@ -260,6 +264,189 @@ impl LayerType {
             (LayerKind::Mechanical, LayerSide::Bottom) => Self::AssemblyBottom,
             (LayerKind::Mechanical, _) => Self::AssemblyTop,
             _ => Self::Graphic,
+        }
+    }
+
+    /// The type a Gerber X2 `%TF.FileFunction%` attribute stands for.
+    ///
+    /// The attribute is authoritative when it is present: a file named
+    /// `board.gbr` with `Soldermask,Top` is a mask layer whatever its name says.
+    #[must_use]
+    pub fn from_file_function(value: &str) -> Option<(Self, LayerSide)> {
+        let tokens: Vec<String> = value
+            .split(',')
+            .map(|token| token.trim().to_ascii_lowercase())
+            .filter(|token| !token.is_empty())
+            .collect();
+        let head = tokens.first()?.as_str();
+        let mut side = LayerSide::None;
+        for token in &tokens[1..] {
+            if token.contains("top") || token.contains("front") {
+                side = LayerSide::Top;
+            } else if token.contains("bot") || token.contains("back") {
+                side = LayerSide::Bottom;
+            } else if token.contains("inn") || token.contains("inr") {
+                side = LayerSide::Inner;
+            }
+        }
+        let bottom = side == LayerSide::Bottom;
+        let found = match head {
+            "copper" => match side {
+                LayerSide::Bottom => Self::Bottom,
+                LayerSide::Inner => Self::Internal,
+                _ => Self::Top,
+            },
+            "soldermask" | "carbonmask" | "goldmask" | "heatsinkmask" | "peelablemask"
+            | "silvermask" | "tinmask" => {
+                if bottom {
+                    Self::SoldermaskBottom
+                } else {
+                    Self::SoldermaskTop
+                }
+            }
+            "legend" | "silkscreen" => {
+                if bottom {
+                    Self::SilkscreenBottom
+                } else {
+                    Self::SilkscreenTop
+                }
+            }
+            "paste" => {
+                if bottom {
+                    Self::PasteMaskBottom
+                } else {
+                    Self::PasteMaskTop
+                }
+            }
+            "profile" | "vcut" => {
+                side = LayerSide::None;
+                Self::Border
+            }
+            "assembly" => {
+                if bottom {
+                    Self::AssemblyBottom
+                } else {
+                    Self::AssemblyTop
+                }
+            }
+            "glue" => Self::Adhesive,
+            "drill" => Self::NcPrimary,
+            "rout" | "depthrout" => Self::NcPunchRout,
+            "other" => {
+                if tokens.iter().any(|token| token.contains("refdes")) {
+                    if bottom {
+                        Self::RefDesBottom
+                    } else {
+                        Self::RefDesTop
+                    }
+                } else {
+                    Self::Graphic
+                }
+            }
+            _ => Self::Graphic,
+        };
+        Some((found, side))
+    }
+
+    /// The type a fabricator's file name stands for.
+    ///
+    /// Names are the weakest signal after the extension, but they are the only
+    /// one most files carry: `F_Cu`, `B.Mask`, `Edge_Cuts`, `In1_Cu`,
+    /// `F.Courtyard` and their friends. The coarse bucket and side from
+    /// `classify` decide the family; the words in the name pick the variant.
+    #[must_use]
+    pub fn from_name(name: &str, kind: LayerKind, side: LayerSide) -> Self {
+        let lower = name.to_ascii_lowercase();
+        // A Gerber extension says bottom only when it is one of the bottom
+        // ones: `.gbr` starts with `.gb` and is not a bottom layer.
+        let bottom = side == LayerSide::Bottom
+            || lower.contains("_b_")
+            || lower.contains("-b_")
+            || lower.contains("bottom")
+            || lower.contains("_bot")
+            || [".gbl", ".gbs", ".gbo", ".gbp", ".gba"]
+                .iter()
+                .any(|extension| lower.ends_with(extension));
+        match kind {
+            LayerKind::Copper => {
+                if inner_index(&lower).is_some() || side == LayerSide::Inner {
+                    if lower.contains("plane") {
+                        if lower.contains("pos") {
+                            Self::PositivePlane
+                        } else {
+                            Self::NegativePlane
+                        }
+                    } else {
+                        Self::Internal
+                    }
+                } else if lower.contains("plane") && lower.contains("pos") {
+                    Self::PositivePlane
+                } else if lower.contains("plane") {
+                    Self::NegativePlane
+                } else if bottom {
+                    Self::Bottom
+                } else {
+                    Self::Top
+                }
+            }
+            LayerKind::SolderMask => {
+                if bottom {
+                    Self::SoldermaskBottom
+                } else {
+                    Self::SoldermaskTop
+                }
+            }
+            LayerKind::Silkscreen => {
+                if lower.contains("refdes") || lower.contains("ref des") {
+                    if bottom {
+                        Self::RefDesBottom
+                    } else {
+                        Self::RefDesTop
+                    }
+                } else if bottom {
+                    Self::SilkscreenBottom
+                } else {
+                    Self::SilkscreenTop
+                }
+            }
+            LayerKind::Paste => {
+                if bottom {
+                    Self::PasteMaskBottom
+                } else {
+                    Self::PasteMaskTop
+                }
+            }
+            LayerKind::Drill => {
+                if lower.contains("rout") || lower.contains("mill") {
+                    Self::NcPunchRout
+                } else if lower.contains("npth")
+                    || lower.contains("secondary")
+                    || lower.contains("_2.")
+                {
+                    Self::NcSecondary
+                } else {
+                    Self::NcPrimary
+                }
+            }
+            LayerKind::Outline => Self::Border,
+            LayerKind::Mechanical => {
+                if lower.contains("courtyard") {
+                    if bottom {
+                        Self::PlaceBoundBottom
+                    } else {
+                        Self::PlaceBoundTop
+                    }
+                } else if lower.contains("fab") || lower.contains("assembly") {
+                    if bottom {
+                        Self::AssemblyBottom
+                    } else {
+                        Self::AssemblyTop
+                    }
+                } else {
+                    Self::Graphic
+                }
+            }
+            LayerKind::Other => Self::Graphic,
         }
     }
 
@@ -368,6 +555,25 @@ impl FromStr for LayerType {
     }
 }
 
+/// The inner copper number a name carries, if it carries one.
+fn inner_index(lower: &str) -> Option<u32> {
+    for marker in ["in", ".g"] {
+        let mut rest = lower;
+        while let Some(at) = rest.find(marker) {
+            let tail = &rest[at + marker.len()..];
+            let digits: String = tail.chars().take_while(char::is_ascii_digit).collect();
+            if !digits.is_empty()
+                && let Ok(number) = digits.parse::<u32>()
+                && (1..=30).contains(&number)
+            {
+                return Some(number);
+            }
+            rest = &tail[1.min(tail.len())..];
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -430,6 +636,148 @@ mod tests {
         );
         assert_eq!(LayerType::from_gerber_extension("txt"), None);
         assert_eq!(LayerType::from_gerber_extension("g99"), None);
+    }
+
+    #[test]
+    fn kicad_names_map_to_the_reference_types() {
+        let cases = [
+            (
+                "video-F_Cu.gtl",
+                LayerKind::Copper,
+                LayerSide::Top,
+                LayerType::Top,
+            ),
+            (
+                "video-B_Cu.gbl",
+                LayerKind::Copper,
+                LayerSide::Bottom,
+                LayerType::Bottom,
+            ),
+            (
+                "video-In1_Cu.g1",
+                LayerKind::Copper,
+                LayerSide::Inner,
+                LayerType::Internal,
+            ),
+            (
+                "video-F_Mask.gts",
+                LayerKind::SolderMask,
+                LayerSide::Top,
+                LayerType::SoldermaskTop,
+            ),
+            (
+                "video-B_Mask.gbs",
+                LayerKind::SolderMask,
+                LayerSide::Bottom,
+                LayerType::SoldermaskBottom,
+            ),
+            (
+                "video-F_Paste.gtp",
+                LayerKind::Paste,
+                LayerSide::Top,
+                LayerType::PasteMaskTop,
+            ),
+            (
+                "video-B_Paste.gbp",
+                LayerKind::Paste,
+                LayerSide::Bottom,
+                LayerType::PasteMaskBottom,
+            ),
+            (
+                "video-F_Silkscreen.gto",
+                LayerKind::Silkscreen,
+                LayerSide::Top,
+                LayerType::SilkscreenTop,
+            ),
+            (
+                "video-B_Silkscreen.gbo",
+                LayerKind::Silkscreen,
+                LayerSide::Bottom,
+                LayerType::SilkscreenBottom,
+            ),
+            (
+                "video-Edge_Cuts.gm1",
+                LayerKind::Outline,
+                LayerSide::None,
+                LayerType::Border,
+            ),
+            (
+                "video-F_Courtyard.gbr",
+                LayerKind::Mechanical,
+                LayerSide::Top,
+                LayerType::PlaceBoundTop,
+            ),
+            (
+                "video-F_Fab.gbr",
+                LayerKind::Mechanical,
+                LayerSide::Top,
+                LayerType::AssemblyTop,
+            ),
+            (
+                "video-User_Drawings.gbr",
+                LayerKind::Mechanical,
+                LayerSide::None,
+                LayerType::Graphic,
+            ),
+            (
+                "video.drl",
+                LayerKind::Drill,
+                LayerSide::None,
+                LayerType::NcPrimary,
+            ),
+            (
+                "video-NPTH.drl",
+                LayerKind::Drill,
+                LayerSide::None,
+                LayerType::NcSecondary,
+            ),
+        ];
+        for (name, kind, side, expected) in cases {
+            assert_eq!(LayerType::from_name(name, kind, side), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn file_functions_are_authoritative() {
+        assert_eq!(
+            LayerType::from_file_function("Soldermask,Top"),
+            Some((LayerType::SoldermaskTop, LayerSide::Top))
+        );
+        assert_eq!(
+            LayerType::from_file_function("Copper,L2,Inr"),
+            Some((LayerType::Internal, LayerSide::Inner))
+        );
+        assert_eq!(
+            LayerType::from_file_function("Legend,Bot"),
+            Some((LayerType::SilkscreenBottom, LayerSide::Bottom))
+        );
+        assert_eq!(
+            LayerType::from_file_function("Paste,Top"),
+            Some((LayerType::PasteMaskTop, LayerSide::Top))
+        );
+        assert_eq!(
+            LayerType::from_file_function("Profile,NP"),
+            Some((LayerType::Border, LayerSide::None))
+        );
+        assert_eq!(
+            LayerType::from_file_function("Assembly,Bot"),
+            Some((LayerType::AssemblyBottom, LayerSide::Bottom))
+        );
+        assert_eq!(LayerType::from_file_function(""), None);
+    }
+
+    #[test]
+    fn a_plane_says_which_polarity_it_uses() {
+        let name = "board-In2-Plane.g2";
+        assert_eq!(
+            LayerType::from_name(name, LayerKind::Copper, LayerSide::Inner),
+            LayerType::NegativePlane
+        );
+        let positive = "board-In2-Positive-Plane.g2";
+        assert_eq!(
+            LayerType::from_name(positive, LayerKind::Copper, LayerSide::Inner),
+            LayerType::PositivePlane
+        );
     }
 
     #[test]

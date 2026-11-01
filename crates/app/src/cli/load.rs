@@ -116,9 +116,11 @@ fn apply_file_function(layer: &mut etcharion_model::Layer) {
     let Some(value) = layer.attributes.get(".FileFunction").cloned() else {
         return;
     };
-    if let Some((kind, side)) = etcharion_gerber::classify_file_function(&value) {
-        layer.ty = etcharion_model::LayerType::default_for(kind, side);
-        layer.side = side;
+    if let Some((ty, side)) = etcharion_model::LayerType::from_file_function(&value) {
+        layer.ty = ty;
+        if side != etcharion_model::LayerSide::None {
+            layer.side = side;
+        }
     }
 }
 

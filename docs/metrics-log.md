@@ -2047,6 +2047,23 @@ Two tests pin the contract: a board saved with `Negative Plane` reads back as
 no `type` under a layer, no top-level `layer_types`, so a project written here
 still opens there. Default tests 359.
 
+## 0.0.123 — Importers name the layer type, X2 has the last word
+
+`LayerType::from_name` refines the coarse classification with the words a
+fabricator puts in the file name: `F_Cu` → Top, `B_Cu` → Bottom, `In1_Cu` →
+Internal, `F/B_Mask`, `F/B_Paste`, `F/B_Silkscreen`, `Edge_Cuts` → Border,
+`F/B_Courtyard` → PlaceBound, `F/B_Fab` → Assembly, `User_Drawings` → Graphic,
+`NPTH` → NC Secondary, a rout or mill file → NC PunchRout. `Layer::new` calls it,
+so every importer — Gerber, Excellon, ODB++, IPC-2581 — benefits without being
+touched, and the project reader uses it instead of the bare default.
+
+`LayerType::from_file_function` reads the X2 `%TF.FileFunction%` attribute and
+the loader prefers it over the name, which is what the attribute is for:
+`Soldermask,Top`, `Copper,L2,Inr`, `Profile,NP`, the mask variants and
+`Other,RefDes` all map to their types.
+
+Six model cases and the file-function table bring the default tests to 362.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2168,6 +2185,7 @@ still opens there. Default tests 359.
 | 0.0.120 | 352 | 16 | 39 | 710 |
 | 0.0.121 | 357 | 16 | 39 | 710 |
 | 0.0.122 | 359 | 16 | 39 | 710 |
+| 0.0.123 | 362 | 16 | 39 | 710 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

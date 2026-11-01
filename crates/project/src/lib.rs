@@ -475,8 +475,8 @@ fn read_board_layers<R: Read + Seek>(
                 .ok()
         };
         if let Some(mut layer) = parsed {
+            layer.ty = LayerType::from_name(&name, kind, side);
             layer.name = name;
-            layer.ty = LayerType::default_for(kind, side);
             layer.side = side;
             board.push(layer);
         }
