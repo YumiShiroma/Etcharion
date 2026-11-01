@@ -206,7 +206,8 @@ impl Shell {
                 .corner_radius(egui::CornerRadius::same(6))
                 .inner_margin(egui::Margin::same(6))
                 .show(ui, |ui| {
-                    ui.set_min_height(200.0);
+                    ui.set_min_height(220.0);
+                    ui.set_min_width(500.0);
                     let _ = self
                         .files
                         .import

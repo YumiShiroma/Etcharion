@@ -184,6 +184,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.171 | **done** — rectangle corners and mirroring, five home-plate variants |
 | 0.0.172 | **done** — opening a project replaces the cached scene; no renderer lock |
 | 0.0.173 | **done** — shape fields wired, thermal/donut/home plate redrawn, import dialog dressed |
+| 0.0.174 | **done** — thermal and home plate deferred to #50; the import list fills its panel |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -211,6 +212,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.171 | **done** — rectangle corners and mirroring, five home-plate variants |
 | 0.0.172 | **done** — opening a project replaces the cached scene; no renderer lock |
 | 0.0.173 | **done** — shape fields wired, thermal/donut/home plate redrawn, import dialog dressed |
+| 0.0.174 | **done** — thermal and home plate deferred to #50; the import list fills its panel |
 
 ## Stages
 

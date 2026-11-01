@@ -163,7 +163,7 @@ fn thermal_rings(
         inner.get() as f64 / 2.0,
         inner.get() as f64 / 2.0,
         degrees,
-        (counts as usize * 8).max(8),
+        counts as usize,
         span,
     )
 }
@@ -780,11 +780,7 @@ mod tests {
             gap: Nm::new(300_000),
             rotation: crate::Deg::ZERO,
         };
-        assert_eq!(
-            thermal.outline().unwrap().len(),
-            32,
-            "four spokes, eight sectors each"
-        );
+        assert_eq!(thermal.outline().unwrap().len(), 4, "one sector per spoke");
 
         let grid = ApertureShape::DPack {
             width: Nm::new(500_000),

@@ -2765,6 +2765,20 @@ window opens at a size that fits both.
 
 Default tests 385; locale keys 848.
 
+## 0.0.174 — Thermal and home plate leave the editor; the import list fills its panel
+
+The two shapes whose preview did not match the reference photographs are out of
+the shape list and recorded as #50, with the parameters the photographs name. They
+stay in the model — a file that contains them still opens and draws — and the
+thermal's sector count is one per spoke now instead of eight, which is what made
+it a pinwheel.
+
+The import dialog's browser had a fixed 240 px list inside a panel that filled the
+window, so most of the panel was empty. The list takes the height it is given and
+the panel has a minimum width, so the rows and the frame agree.
+
+Default tests 385.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2937,6 +2951,7 @@ Default tests 385; locale keys 848.
 | 0.0.171 | 385 | 16 | 39 | 842 |
 | 0.0.172 | 385 | 16 | 39 | 842 |
 | 0.0.173 | 385 | 16 | 39 | 848 |
+| 0.0.174 | 385 | 16 | 39 | 848 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2964,6 +2979,7 @@ Default tests 385; locale keys 848.
 | 0.0.171 | 385 | 16 | 39 | 842 |
 | 0.0.172 | 385 | 16 | 39 | 842 |
 | 0.0.173 | 385 | 16 | 39 | 848 |
+| 0.0.174 | 385 | 16 | 39 | 848 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

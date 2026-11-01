@@ -502,9 +502,7 @@ impl Shell {
                         ShapeChoice::Polygon,
                         ShapeChoice::Outline,
                         ShapeChoice::Donut,
-                        ShapeChoice::Thermal,
                         ShapeChoice::DPack,
-                        ShapeChoice::HomePlate,
                     ];
                     let labels = choices.map(|choice| self.shape_label(choice));
                     for (choice, label) in choices.into_iter().zip(labels) {

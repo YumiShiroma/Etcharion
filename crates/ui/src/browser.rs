@@ -90,8 +90,12 @@ impl Browser {
 
         let toggle = ui.input(|input| input.modifiers.command);
         let mut picked = None;
+        // The list takes the room the caller gives it: a fixed height left a
+        // blank panel under nine folders.
         egui::ScrollArea::vertical()
-            .max_height(240.0)
+            .id_salt("browser-list")
+            .max_height((ui.available_height() - 4.0).max(120.0))
+            .auto_shrink([false, false])
             .show(ui, |ui| {
                 for (name, path) in dirs {
                     if ui.selectable_label(false, format!("{name}/")).clicked() {
