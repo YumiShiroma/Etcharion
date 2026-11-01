@@ -2622,6 +2622,20 @@ on every opening, which is what keeps a second edit from compounding the first.
 
 Default tests 381; locale keys 780.
 
+## 0.0.165 — The aperture editor is closed, its parity tail is #49
+
+The editor reached the scope it was given: five standard shapes plus the custom
+outline, their parameters, rotation where the model has the field, the vertex
+table with add, remove, scale and fit, a preview drawn from the same outline the
+board uses, Apply as one undo step and Save to the library. The three pieces the
+reference still has and this does not — Gerber macro import, library import and
+export inside the window, rotation for the plain rectangle and obround, and the
+orange changed-field marks — are #49 rather than a half-finished dialog.
+
+No behaviour changed in this entry; the work is the record.
+
+Default tests 381.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2785,6 +2799,7 @@ Default tests 381; locale keys 780.
 | 0.0.162 | 381 | 15 | 39 | 772 |
 | 0.0.163 | 381 | 16 | 39 | 772 |
 | 0.0.164 | 381 | 16 | 39 | 780 |
+| 0.0.165 | 381 | 16 | 39 | 780 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2803,6 +2818,7 @@ Default tests 381; locale keys 780.
 | 0.0.162 | 381 | 15 | 39 | 772 |
 | 0.0.163 | 381 | 16 | 39 | 772 |
 | 0.0.164 | 381 | 16 | 39 | 780 |
+| 0.0.165 | 381 | 16 | 39 | 780 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
