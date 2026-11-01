@@ -2266,6 +2266,31 @@ lives.
 
 Default tests 373; locale keys 746.
 
+## 0.0.139 — Dock fixes, ODB++ tarballs, and a gate for missing translation keys
+
+Four fixes the dock needed. One flat D-code list: Gerber numbers apertures per
+file, but the dock lists a code once with the shape of the first layer that
+carries it and switches it off everywhere, as the reference does. A 14-pixel
+right margin inside the scroll so the last column stops hiding under the
+scrollbar. The missing `tab-parts` and `tab-nets` keys are defined — they had
+been rendering as their own names. And the search box now answers across every
+tab at once: a layer, a D-code and a part come back in one list instead of
+hiding behind the active tab.
+
+The key bug is the interesting one, so `i18n-check` grew a second scan: every
+literal passed to `tr("...")` must exist in the English bundle. A one-line
+experiment (`tr("definitely-missing-key")`) fails the gate, which is how the tab
+keys should have been caught.
+
+ODB++ jobs also arrive as gzipped tarballs, and the reader only took ZIP: the
+archive type is now chosen by magic bytes, the tarball is unpacked entry by entry
+(`unpack_in`, so an entry cannot escape the temporary tree), and a test round
+trips a job written by our own writer through tar+gzip. A plane layer whose matrix
+type says `SIGNAL` and whose name says nothing now reads as inner copper instead
+of a second top.
+
+Default tests 374; locale keys 750.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2403,6 +2428,7 @@ Default tests 373; locale keys 746.
 | 0.0.136 | 373 | 16 | 39 | 736 |
 | 0.0.137 | 373 | 16 | 39 | 744 |
 | 0.0.138 | 373 | 16 | 39 | 746 |
+| 0.0.139 | 374 | 15 | 39 | 750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

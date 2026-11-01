@@ -15,8 +15,13 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod archive;
+
+use archive::find_matrix;
+pub use archive::{is_job, read};
+
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use etcharion_model::{
     Aperture, ApertureShape, Component, ComponentPin, Deg, Layer, LayerKind, LayerSide, Nm,
@@ -84,76 +89,12 @@ struct MatrixLayer {
     kind: LayerKind,
     side: LayerSide,
     polarity: etcharion_model::Polarity,
+    /// The matrix type word, kept because `POWER_GROUND` says "plane" and the
+    /// name does not.
+    type_name: String,
 }
 
-/// Reads a job directory or a ZIP of one.
-///
-/// # Errors
-///
-/// Returns [`OdbError`] when the job cannot be read, has no matrix, or a layer it
-/// names has no features file.
-pub fn read(path: &Path) -> Result<Parsed, OdbError> {
-    if path.is_dir() {
-        return read_job(path);
-    }
-
-    // A ZIP job is unpacked, read, and removed: the board is the only thing the
-    // caller keeps, so the temporary tree has no reason to survive.
-    let temporary = std::env::temp_dir().join(format!(
-        "etcharion-odb-{}-{}",
-        std::process::id(),
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("job")
-    ));
-    let _ = std::fs::remove_dir_all(&temporary);
-    std::fs::create_dir_all(&temporary).map_err(|source| OdbError::Io {
-        path: temporary.display().to_string(),
-        source,
-    })?;
-
-    let file = std::fs::File::open(path).map_err(|source| OdbError::Io {
-        path: path.display().to_string(),
-        source,
-    })?;
-    let mut archive =
-        zip::ZipArchive::new(file).map_err(|error| OdbError::Archive(error.to_string()))?;
-    archive
-        .extract(&temporary)
-        .map_err(|error| OdbError::Archive(error.to_string()))?;
-
-    let result = read_job(&temporary);
-    let _ = std::fs::remove_dir_all(&temporary);
-    result
-}
-
-/// Reports whether a path looks like an ODB++ job.
-#[must_use]
-pub fn is_job(path: &Path) -> bool {
-    if path.is_dir() {
-        return find_matrix(path).is_some();
-    }
-    let lower = path.to_string_lossy().to_ascii_lowercase();
-    lower.ends_with(".zip") || lower.ends_with(".tgz")
-}
-
-fn find_matrix(root: &Path) -> Option<PathBuf> {
-    let direct = root.join("matrix").join("matrix");
-    if direct.is_file() {
-        return Some(direct);
-    }
-    // Archives often wrap the job in a single directory.
-    for entry in std::fs::read_dir(root).ok()? {
-        let entry = entry.ok()?;
-        let nested = entry.path().join("matrix").join("matrix");
-        if nested.is_file() {
-            return Some(nested);
-        }
-    }
-    None
-}
-
-fn read_job(root: &Path) -> Result<Parsed, OdbError> {
+pub(crate) fn read_job(root: &Path) -> Result<Parsed, OdbError> {
     let matrix = find_matrix(root).ok_or(OdbError::NoMatrix)?;
     let job_root = matrix
         .parent()
@@ -190,6 +131,11 @@ fn read_job(root: &Path) -> Result<Parsed, OdbError> {
         };
 
         let mut layer = Layer::new(&entry.name, entry.kind, entry.side);
+        // A power or ground plane is a copper layer drawn as a plane; the name
+        // alone ("GND", "PWR") never says so.
+        if matches!(entry.type_name.as_str(), "POWER_GROUND" | "POWER" | "PLANE") {
+            layer.ty = etcharion_model::LayerType::NegativePlane;
+        }
         layer.polarity = entry.polarity;
         let result = parse_features(&text, &mut layer);
         stats.pads += result.pads;
@@ -223,6 +169,23 @@ fn read_job(root: &Path) -> Result<Parsed, OdbError> {
     board
         .components
         .sort_by(|left, right| left.reference.cmp(&right.reference));
+
+    // The matrix says `SIGNAL` for a plane layer and the name says nothing, so
+    // a copper layer with no side that follows a top is a mid-stack layer, not
+    // a second top. Named planes keep the plane type the matrix gave them.
+    let mut seen_top = false;
+    for layer in &mut board.layers {
+        if layer.kind() != LayerKind::Copper {
+            continue;
+        }
+        if layer.ty == etcharion_model::LayerType::Top {
+            if layer.side == LayerSide::None && seen_top {
+                layer.ty = etcharion_model::LayerType::Internal;
+            } else {
+                seen_top = true;
+            }
+        }
+    }
 
     Ok(Parsed { board, stats })
 }
@@ -363,6 +326,7 @@ fn parse_matrix(text: &str) -> (String, Vec<MatrixLayer>) {
                     kind,
                     side,
                     polarity,
+                    type_name: type_name.clone(),
                 });
             }
             block.clear();

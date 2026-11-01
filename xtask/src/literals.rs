@@ -26,12 +26,74 @@ pub(crate) fn check_literals() -> Result<(), String> {
     let root = super::workspace_root();
     let mut violations = Vec::new();
     scan(&root.join("crates/ui/src"), &root, &mut violations)?;
-    if violations.is_empty() {
-        println!("i18n-check: no literal interface text");
+    let missing = missing_keys(&root)?;
+    if violations.is_empty() && missing.is_empty() {
+        println!("i18n-check: no literal interface text, every tr() key exists");
         Ok(())
     } else {
-        Err(violations.join("\n"))
+        let mut report = violations;
+        report.extend(missing);
+        Err(report.join("\n"))
     }
+}
+
+/// Keys passed to `tr("...")` that the English bundle does not define.
+///
+/// A missing key renders as the key itself — the tab strip showed `tab-parts`
+/// until this check existed. The bundle is read directly: the gate runs before
+/// anything is built, and the localiser is not a dependency of the checker.
+fn missing_keys(root: &Path) -> Result<Vec<String>, String> {
+    let bundle = std::fs::read_to_string(root.join("crates/i18n/locales/en/etcharion.ftl"))
+        .map_err(|error| format!("i18n-check: cannot read the bundle: {error}"))?;
+    let defined: std::collections::BTreeSet<&str> = bundle
+        .lines()
+        .filter_map(|line| line.split_once(" = "))
+        .map(|(key, _)| key.trim())
+        .collect();
+
+    let mut used = std::collections::BTreeSet::new();
+    collect_keys(&root.join("crates/ui/src"), &mut used)?;
+    let mut missing = used
+        .into_iter()
+        .filter(|key| !defined.contains(key.as_str()))
+        .map(|key| format!("i18n-check: tr(\"{key}\") is not defined in en"))
+        .collect::<Vec<_>>();
+    missing.sort();
+    Ok(missing)
+}
+
+/// Collects the literal keys of `tr("...")` calls under a directory.
+fn collect_keys(dir: &Path, used: &mut std::collections::BTreeSet<String>) -> Result<(), String> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => {
+            return Err(format!(
+                "i18n-check: cannot read {}: {error}",
+                dir.display()
+            ));
+        }
+    };
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("i18n-check: {error}"))?;
+        let path = entry.path();
+        if path.is_dir() {
+            collect_keys(&path, used)?;
+            continue;
+        }
+        if path.extension().is_none_or(|extension| extension != "rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| format!("i18n-check: cannot read {}: {error}", path.display()))?;
+        for (index, _) in text.match_indices("tr(\"") {
+            let rest = &text[index + 4..];
+            if let Some(end) = rest.find('"') {
+                used.insert(rest[..end].to_owned());
+            }
+        }
+    }
+    Ok(())
 }
 
 fn scan(dir: &Path, root: &Path, violations: &mut Vec<String>) -> Result<(), String> {

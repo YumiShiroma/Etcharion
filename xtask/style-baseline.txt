@@ -12,7 +12,6 @@ crates/ipc2581/src/parser.rs	fn	empty	127
 crates/ipc2581/src/parser.rs	fn	end	126
 crates/netlist/src/lib.rs	fn	extract	229
 crates/odbpp/src/lib.rs	fn	write	193
-crates/odbpp/src/lib.rs	file	crates/odbpp/src/lib.rs	1028
 crates/project/src/job.rs	depth	run	8
 crates/render/src/board_gpu.rs	fn	new	164
 crates/ui/src/lib.rs	fn	new	133

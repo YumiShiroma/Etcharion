@@ -362,8 +362,7 @@ impl Shell {
                 .objects
                 .get(hit.object)
                 .map_or(0, |object| object.aperture);
-            self.filter.allows_layer(hit.layer, layer.kind())
-                && self.filter.allows_aperture(hit.layer, code)
+            self.filter.allows_layer(hit.layer, layer.kind()) && self.filter.allows_aperture(code)
         });
         hits
     }
@@ -414,7 +413,7 @@ impl Shell {
                     && bounds.min().x.get() <= max_x
                     && bounds.max().y.get() >= min_y
                     && bounds.min().y.get() <= max_y
-                    && self.filter.allows_aperture(index, object.aperture)
+                    && self.filter.allows_aperture(object.aperture)
                 {
                     hits.push(Hit {
                         layer: index,

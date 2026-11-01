@@ -118,6 +118,8 @@ panel-size = Size
 panel-table = Table
 
 tab-findings = Findings
+tab-parts = Parts
+tab-nets = Nets
 status-clean = No findings
 panel-run-dfm = Run DFM to see findings
 

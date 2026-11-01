@@ -118,6 +118,8 @@ panel-size = Размер
 panel-table = Таблица
 
 tab-findings = Находки
+tab-parts = Компоненты
+tab-nets = Цепи
 status-clean = Находок нет
 panel-run-dfm = Запустите DFM, чтобы увидеть находки
 

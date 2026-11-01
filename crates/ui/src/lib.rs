@@ -160,8 +160,12 @@ pub(crate) struct SelectionFilter {
     pub kinds: [bool; 8],
     /// One flag per board layer, in board order.
     pub layers: Vec<bool>,
-    /// Apertures the user switched off, as `(layer, D-code)`.
-    pub apertures_off: std::collections::BTreeSet<(usize, u32)>,
+    /// D-codes the user switched off.
+    ///
+    /// Gerber numbers apertures per file, so one code can differ between two
+    /// layers; the dock lists codes once, as the reference does, and a switched
+    /// code is switched wherever it appears.
+    pub apertures_off: std::collections::BTreeSet<u32>,
 }
 
 impl Default for SelectionFilter {
@@ -202,10 +206,10 @@ impl SelectionFilter {
         self.allows(kind) && self.layers.get(index).copied().unwrap_or(true)
     }
 
-    /// Whether an aperture on a layer may be picked.
+    /// Whether an aperture may be picked.
     #[must_use]
-    pub(crate) fn allows_aperture(&self, layer: usize, code: u32) -> bool {
-        code == 0 || !self.apertures_off.contains(&(layer, code))
+    pub(crate) fn allows_aperture(&self, code: u32) -> bool {
+        code == 0 || !self.apertures_off.contains(&code)
     }
 }
 

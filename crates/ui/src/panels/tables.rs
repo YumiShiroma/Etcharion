@@ -34,17 +34,36 @@ impl Shell {
         });
         ui.separator();
 
+        let needle = self.filters.table.trim().to_lowercase();
         let mut jump = None;
         egui::ScrollArea::vertical()
             .id_salt("data-scroll")
             .max_height(ui.available_height())
             .auto_shrink([false, false])
-            .show(ui, |ui| match self.table_tab {
-                1 => self.table_apertures(ui),
-                2 => self.table_parts(ui),
-                3 => self.table_nets(ui),
-                4 => jump = self.table_findings(ui),
-                _ => self.table_layers(ui),
+            .show(ui, |ui| {
+                // Leave room for the scrollbar, or the last column sits under
+                // it and the numbers are unreadable at the edge.
+                ui.set_max_width((ui.available_width() - 14.0).max(140.0));
+                if needle.is_empty() {
+                    match self.table_tab {
+                        1 => self.table_apertures(ui, &needle),
+                        2 => self.table_parts(ui, &needle),
+                        3 => self.table_nets(ui),
+                        4 => jump = self.table_findings(ui),
+                        _ => self.table_layers(ui, &needle),
+                    }
+                } else {
+                    // One search over everything: a code, a layer and a part
+                    // answer in the same list instead of hiding behind a tab.
+                    self.section_header(ui, "tab-layers");
+                    self.table_layers(ui, &needle);
+                    ui.add_space(6.0);
+                    self.section_header(ui, "tab-apertures");
+                    self.table_apertures(ui, &needle);
+                    ui.add_space(6.0);
+                    self.section_header(ui, "tab-parts");
+                    self.table_parts(ui, &needle);
+                }
             });
 
         if let Some((index, position)) = jump {
@@ -54,39 +73,17 @@ impl Shell {
         self.table_footer(ui);
     }
 
-    /// One row per aperture: the Show checkbox is the filter, the shape line is
-    /// the same text the inspector uses.
-    fn table_apertures(&mut self, ui: &mut egui::Ui) {
-        let mut toggle = None;
-        let needle = self.filters.table.trim().to_lowercase();
-        let layer_matches = |name: &str| needle.is_empty() || name.to_lowercase().contains(&needle);
-        for (layer_index, layer) in self.board.layers.iter().enumerate() {
-            let rows = layer
-                .apertures
-                .iter()
-                .filter(|(code, aperture)| {
-                    needle.is_empty()
-                        || layer_matches(&layer.name)
-                        || format!("d{code}").contains(&needle)
-                        || crate::object_info::aperture_name(&self.localizer, &aperture.shape)
-                            .to_lowercase()
-                            .contains(&needle)
-                })
-                .collect::<Vec<_>>();
-            if rows.is_empty() {
-                continue;
-            }
-            ui.add_space(2.0);
-            ui.label(
-                egui::RichText::new(&layer.name)
-                    .size(9.5)
-                    .color(self.theme.text_tertiary()),
-            );
-            for (code, aperture) in rows {
-                let mut on = self.filter.allows_aperture(layer_index, *code);
+    /// One flat list of D-codes, as the reference has: apertures are numbered
+    /// per file, but the dock lists a code once and the shape of the first layer
+    /// that carries it.
+    fn table_apertures(&mut self, ui: &mut egui::Ui, needle: &str) {
+        let mut codes: std::collections::BTreeMap<u32, (String, usize, usize)> =
+            std::collections::BTreeMap::new();
+        for (index, layer) in self.board.layers.iter().enumerate() {
+            for (code, aperture) in &layer.apertures {
                 let uses = self
                     .layers
-                    .get(layer_index)
+                    .get(index)
                     .and_then(|row| {
                         row.apertures
                             .iter()
@@ -94,32 +91,48 @@ impl Shell {
                             .map(|(_, count)| *count)
                     })
                     .unwrap_or(0);
-                ui.horizontal(|ui| {
-                    if ui.checkbox(&mut on, "").changed() {
-                        toggle = Some((layer_index, *code, on));
-                    }
-                    ui.monospace(format!("D{code}"));
-                    ui.label(
-                        egui::RichText::new(crate::object_info::aperture_name(
-                            &self.localizer,
-                            &aperture.shape,
-                        ))
-                        .size(9.5)
-                        .color(self.theme.text_secondary()),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.weak(egui::RichText::new(format!("{uses}")).size(9.5))
-                    });
-                });
+                let text = crate::object_info::aperture_name(&self.localizer, &aperture.shape);
+                let entry = codes.entry(*code).or_insert_with(|| (text, 0, 0));
+                entry.1 += uses;
+                entry.2 += 1;
             }
         }
-        if let Some((layer, code, on)) = toggle {
-            if on {
-                self.filter.apertures_off.remove(&(layer, code));
-            } else {
-                self.filter.apertures_off.insert((layer, code));
-                self.drop_filtered_selection();
+        let mut toggle = None;
+        for (code, (shape, uses, layers)) in codes {
+            if !needle.is_empty()
+                && !format!("d{code}").contains(needle)
+                && !shape.to_lowercase().contains(needle)
+            {
+                continue;
             }
+            let mut on = self.filter.allows_aperture(code);
+            ui.horizontal(|ui| {
+                if ui.checkbox(&mut on, "").changed() {
+                    toggle = Some((code, on));
+                }
+                ui.monospace(format!("D{code}"));
+                ui.label(
+                    egui::RichText::new(shape)
+                        .size(9.5)
+                        .color(self.theme.text_secondary()),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.weak(egui::RichText::new(format!("{uses}")).size(9.5));
+                    ui.weak(
+                        egui::RichText::new(format!("{layers} L"))
+                            .size(9.0)
+                            .color(self.theme.text_tertiary()),
+                    );
+                });
+            });
+        }
+        if let Some((code, on)) = toggle {
+            if on {
+                self.filter.apertures_off.remove(&code);
+            } else {
+                self.filter.apertures_off.insert(code);
+            }
+            self.drop_filtered_selection();
         }
     }
 
@@ -132,7 +145,7 @@ impl Shell {
                     .get(hit.object)
                     .map_or(0, |object| object.aperture);
                 self.filter.allows_layer(hit.layer, layer.kind())
-                    && self.filter.allows_aperture(hit.layer, code)
+                    && self.filter.allows_aperture(code)
             })
         };
         if self.selection.is_some_and(|hit| !allows(&hit)) {
@@ -199,7 +212,7 @@ impl Shell {
 
     /// One row per layer: the Show checkbox decides whether a click may reach
     /// it, the rest is the reference program's columns in our vocabulary.
-    fn table_layers(&mut self, ui: &mut egui::Ui) {
+    fn table_layers(&mut self, ui: &mut egui::Ui, needle: &str) {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(self.localizer.tr("filter-show").to_uppercase())
@@ -226,11 +239,10 @@ impl Shell {
             });
         });
         ui.separator();
-        let needle = self.filters.table.trim().to_lowercase();
         for (index, row) in self.layers.iter().enumerate() {
             if !needle.is_empty()
-                && !row.name.to_lowercase().contains(&needle)
-                && !row.ty.to_string().to_lowercase().contains(&needle)
+                && !row.name.to_lowercase().contains(needle)
+                && !row.ty.to_string().to_lowercase().contains(needle)
             {
                 continue;
             }
@@ -277,7 +289,7 @@ impl Shell {
     }
 
     /// Components, read-only until the netlist gives parts a selection meaning.
-    fn table_parts(&mut self, ui: &mut egui::Ui) {
+    fn table_parts(&mut self, ui: &mut egui::Ui, needle: &str) {
         if self.board.components.is_empty() {
             ui.weak(self.localizer.tr("panel-no-components"));
             return;
@@ -297,7 +309,6 @@ impl Shell {
             }
         });
         ui.separator();
-        let needle = self.filters.table.trim().to_lowercase();
         for component in &self.board.components {
             if !needle.is_empty() {
                 let haystack = format!(
@@ -305,7 +316,7 @@ impl Shell {
                     component.reference, component.value, component.footprint
                 )
                 .to_lowercase();
-                if !haystack.contains(&needle) {
+                if !haystack.contains(needle) {
                     continue;
                 }
             }
@@ -326,6 +337,17 @@ impl Shell {
     /// reference instead of growing a new tab later.
     fn table_nets(&mut self, ui: &mut egui::Ui) {
         ui.weak(self.localizer.tr("status-planned"));
+    }
+
+    /// A small heading over a search-results section.
+    fn section_header(&mut self, ui: &mut egui::Ui, key: &str) {
+        ui.add_space(4.0);
+        ui.label(
+            egui::RichText::new(self.localizer.tr(key).to_uppercase())
+                .size(9.0)
+                .color(self.theme.text_tertiary()),
+        );
+        ui.separator();
     }
 
     /// Counts under the table.

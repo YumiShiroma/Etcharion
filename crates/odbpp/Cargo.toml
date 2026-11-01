@@ -12,6 +12,8 @@ publish.workspace = true
 etcharion-model = { workspace = true }
 zip = "9.1.3"
 thiserror = "2.0.21"
+flate2 = "1.1.2"
+tar = "0.4.44"
 
 [lints]
 workspace = true
