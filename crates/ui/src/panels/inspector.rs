@@ -8,7 +8,7 @@ impl Shell {
         self.panel_header(
             ui,
             match self.mode {
-                Mode::Cam => "panel-object",
+                Mode::Cam => "panel-info-selected",
                 Mode::Analysis => "action-dfm",
                 _ => "panel-inspector",
             },

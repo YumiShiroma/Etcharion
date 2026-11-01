@@ -135,6 +135,45 @@ enum EditAction {
     Widen(i8),
 }
 
+/// What a click or a rubber band is allowed to pick.
+///
+/// Picking already skips hidden layers; this is the second gate, so a board can
+/// be worked on with only its copper in reach, or only its mask.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SelectionFilter {
+    /// One flag per [`LayerKind`], in the order of [`SelectionFilter::KINDS`].
+    pub kinds: [bool; 8],
+}
+
+impl Default for SelectionFilter {
+    fn default() -> Self {
+        Self { kinds: [true; 8] }
+    }
+}
+
+impl SelectionFilter {
+    /// The buckets, in the order the panel lists them.
+    pub(crate) const KINDS: [LayerKind; 8] = [
+        LayerKind::Copper,
+        LayerKind::SolderMask,
+        LayerKind::Silkscreen,
+        LayerKind::Paste,
+        LayerKind::Drill,
+        LayerKind::Outline,
+        LayerKind::Mechanical,
+        LayerKind::Other,
+    ];
+
+    /// Whether objects on a layer of this bucket may be picked.
+    #[must_use]
+    pub(crate) fn allows(&self, kind: LayerKind) -> bool {
+        Self::KINDS
+            .iter()
+            .position(|candidate| *candidate == kind)
+            .is_none_or(|index| self.kinds[index])
+    }
+}
+
 /// A command that waits for the selection it will act on.
 ///
 /// The order is the same everywhere in the editor: the command comes first, the
@@ -432,6 +471,8 @@ struct Shell {
     show_shortcuts: bool,
     /// Layer whose name is being edited in the layer table.
     renaming: Option<usize>,
+    /// What a click or a rubber band may pick.
+    filter: SelectionFilter,
     show_preferences: bool,
     palette_open: bool,
     palette_focus: bool,
@@ -525,8 +566,7 @@ impl Shell {
             camera.scale *= options.zoom;
         }
         let index = PickIndex::build(&board);
-        let layers = widgets::layer_rows(&board, &visible);
-        let objects = board.object_count();
+        let (layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
         let layout = Layout::load_for(options.path.as_deref());
         origins_ui::OriginsUi::adopt_layout(&mut board, &layout);
         render_state.renderer.write().callback_resources.insert(gpu);
@@ -595,6 +635,7 @@ impl Shell {
             show_preferences: false,
             show_shortcuts: false,
             renaming: None,
+            filter: SelectionFilter::default(),
             palette_open: false,
             palette_focus: false,
             palette_query: String::new(),
@@ -638,5 +679,25 @@ impl Shell {
             exit_after: options.exit_after,
             object_count: objects,
         })
+    }
+}
+
+#[cfg(test)]
+mod filter_tests {
+    use super::*;
+
+    #[test]
+    fn a_closed_bucket_is_out_of_reach_and_an_open_one_is_not() {
+        let mut filter = SelectionFilter::default();
+        assert!(filter.allows(LayerKind::Copper));
+        assert!(filter.allows(LayerKind::SolderMask));
+
+        let index = SelectionFilter::KINDS
+            .iter()
+            .position(|kind| *kind == LayerKind::SolderMask)
+            .unwrap();
+        filter.kinds[index] = false;
+        assert!(!filter.allows(LayerKind::SolderMask));
+        assert!(filter.allows(LayerKind::Copper));
     }
 }

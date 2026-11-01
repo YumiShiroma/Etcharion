@@ -11,6 +11,10 @@ impl Shell {
                 self.file_menu(ui);
                 self.edit_menu(ui);
                 ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
+                    if ui.button(self.localizer.tr("action-tables")).clicked() {
+                        self.show_tables = true;
+                    }
+                    ui.separator();
                     if ui.button(self.localizer.tr("action-dfm")).clicked() {
                         self.run_dfm();
                     }

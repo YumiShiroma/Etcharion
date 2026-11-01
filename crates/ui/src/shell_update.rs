@@ -332,7 +332,7 @@ impl Shell {
         }
     }
 
-    /// The inspector and the table on the right.
+    /// Info Selected on top and, under it, the selection filter or the DFM checks.
     fn draw_right_stack(
         &mut self,
         ctx: &egui::Context,
@@ -390,7 +390,13 @@ impl Shell {
                             .max_width(right_width - 18.0)
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
-                                self.table_panel(ui);
+                                // The checks are the DFM mode's list of issues;
+                                // every other mode wants the filter there.
+                                if self.mode == Mode::Analysis {
+                                    self.table_panel(ui);
+                                } else {
+                                    self.selection_filter_panel(ui);
+                                }
                             });
                     });
                 });

@@ -146,6 +146,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.133 | **done** — grid step beside the coordinates; the origin row and the DFM line are gone |
 | 0.0.134 | **done** — the snap hint and the stack position move to the status line |
 | 0.0.135 | **done** — status texts at 12 px; the line grew to hold them |
+| 0.0.136 | **done** — Info selected and the Selection filter on the right; tables open from Tools |
 
 ## Stages
 

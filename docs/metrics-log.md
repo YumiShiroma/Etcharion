@@ -2220,6 +2220,21 @@ from 76 to 88 px to hold them.
 
 Default tests 372.
 
+## 0.0.136 — Info Selected, the Selection filter, and the tables move to Tools
+
+The right column is the sketch's now: **Info selected** on top and the **Selection
+filter** under it. The filter is a real gate, not a label: a click and a rubber
+band check every candidate against the open buckets, hidden layers as before, and
+a selection that the filter no longer allows loses its frame instead of keeping
+one on objects a click cannot reach. `All` and `None` reset it. In DFM mode the
+bottom panel keeps the checks list, because that is the mode's own list of issues.
+
+The aperture, drill and object tables left the right column and open from
+`Tools -> Tables` (`Ctrl`-free, no shortcut yet), which is the answer to Q2: the
+appendix tables live with the tools, not beside the inspector.
+
+Default tests 373; locale keys 736.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2354,6 +2369,7 @@ Default tests 372.
 | 0.0.133 | 372 | 16 | 39 | 728 |
 | 0.0.134 | 372 | 16 | 39 | 728 |
 | 0.0.135 | 372 | 16 | 39 | 728 |
+| 0.0.136 | 373 | 16 | 39 | 736 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -351,8 +351,16 @@ impl Shell {
             Nm::new((world[1] * 1_000_000.0) as i64),
         );
         let tolerance = ((4.0 / self.camera.scale) * 1_000_000.0) as i64;
-        self.index
-            .pick_all(&self.board, point, tolerance, &self.visible_flags())
+        let mut hits = self
+            .index
+            .pick_all(&self.board, point, tolerance, &self.visible_flags());
+        hits.retain(|hit| {
+            self.board
+                .layers
+                .get(hit.layer)
+                .is_some_and(|layer| self.filter.allows(layer.kind()))
+        });
+        hits
     }
 
     fn pick_at(&mut self, world: [f32; 2]) {
@@ -388,7 +396,7 @@ impl Shell {
         let visible = self.visible_flags();
         let mut hits = Vec::new();
         for (index, layer) in self.board.layers.iter().enumerate() {
-            if !visible.get(index).copied().unwrap_or(true) {
+            if !visible.get(index).copied().unwrap_or(true) || !self.filter.allows(layer.kind()) {
                 continue;
             }
             for (object_index, object) in layer.objects.iter().enumerate() {

@@ -109,6 +109,7 @@ panel-cursor = Cursor
 panel-zoom = Zoom
 panel-selection = Selection
 panel-object = Object info
+panel-info-selected = Info selected
 panel-inspector = Inspector
 panel-nothing = Nothing selected
 panel-layer = Layer
@@ -303,6 +304,9 @@ panel-dfm-checks = DFM checks
 
 panel-data-layers = Data layers
 panel-coords = Coords
+panel-selection-filter = Selection filter
+action-select-all = All
+action-select-none = None
 panel-grid-scale-hint = Grid scale: the grid is drawn and snapped at this step
 panel-grid-step = Step
 status-nothing-selected = Nothing selected

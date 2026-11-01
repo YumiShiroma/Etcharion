@@ -109,6 +109,7 @@ panel-cursor = Курсор
 panel-zoom = Масштаб
 panel-selection = Выбор
 panel-object = Информация об объекте
+panel-info-selected = Информация о выбранном
 panel-inspector = Инспектор
 panel-nothing = Ничего не выбрано
 panel-layer = Слой
@@ -303,6 +304,9 @@ panel-dfm-checks = Проверки DFM
 
 panel-data-layers = Данные заказа
 panel-coords = Координаты
+panel-selection-filter = Фильтр выбора
+action-select-all = Все
+action-select-none = Ничего
 panel-grid-scale-hint = Масштаб сетки: по этому шагу рисуется сетка и работает привязка
 panel-grid-step = Шаг сетки
 status-nothing-selected = Нет выделения
