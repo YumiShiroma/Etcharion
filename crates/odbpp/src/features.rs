@@ -230,6 +230,8 @@ fn parse_symbol(text: &str) -> Option<ApertureShape> {
             width,
             height,
             rotation: etcharion_model::Deg::ZERO,
+            corner: etcharion_model::CornerStyle::Square,
+            mirror: etcharion_model::Mirror::None,
         });
     }
     if let Some(rest) = text.strip_prefix("oval") {
@@ -302,6 +304,8 @@ mod tests {
                 width: Nm::new(1_700_000),
                 height: Nm::new(1_700_000),
                 rotation: etcharion_model::Deg::ZERO,
+                corner: etcharion_model::CornerStyle::Square,
+                mirror: etcharion_model::Mirror::None,
             })
         );
         assert!(parse_symbol("donut_r3450.0x3350.0").is_none());

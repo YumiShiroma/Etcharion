@@ -334,6 +334,8 @@ fn shape_from_payload(payload: &Value) -> Option<ApertureShape> {
             width: Nm::new(*parameters.first()?),
             height: Nm::new(*parameters.get(1)?),
             rotation: etcharion_model::Deg::ZERO,
+            corner: etcharion_model::CornerStyle::Square,
+            mirror: etcharion_model::Mirror::None,
         }),
         "obround" => Some(ApertureShape::Obround {
             width: Nm::new(*parameters.first()?),

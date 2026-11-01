@@ -177,7 +177,9 @@ impl Shell {
             ShapeChoice::HomePlate => {
                 let cut = self.localizer.tr("aperture-cut");
                 length(ui, &cut, &mut self.aperture_state.cut_mm, 0.0);
+                self.plate_choice(ui);
             }
+            ShapeChoice::Rectangle => self.rectangle_choices(ui),
             _ => {}
         }
         if matches!(
@@ -201,6 +203,106 @@ impl Shell {
                 );
             });
         }
+    }
+
+    /// Corner style and mirror of a plain rectangle.
+    fn rectangle_choices(&mut self, ui: &mut egui::Ui) {
+        let quiet = self.theme.text_tertiary();
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                [84.0, 18.0],
+                egui::Label::new(
+                    egui::RichText::new(self.localizer.tr("aperture-corners"))
+                        .size(10.5)
+                        .color(quiet),
+                ),
+            );
+            egui::ComboBox::from_id_salt("rect-corners")
+                .selected_text(self.corner_label(self.aperture_state.corner))
+                .show_ui(ui, |ui| {
+                    use etcharion_model::CornerStyle as C;
+                    let all = [C::Square, C::Round, C::Chamfer];
+                    let labels = all.map(|corner| self.corner_label(corner));
+                    for (corner, label) in all.into_iter().zip(labels) {
+                        ui.selectable_value(&mut self.aperture_state.corner, corner, label);
+                    }
+                });
+        });
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                [84.0, 18.0],
+                egui::Label::new(
+                    egui::RichText::new(self.localizer.tr("aperture-mirror"))
+                        .size(10.5)
+                        .color(quiet),
+                ),
+            );
+            egui::ComboBox::from_id_salt("rect-mirror")
+                .selected_text(self.mirror_label(self.aperture_state.mirror))
+                .show_ui(ui, |ui| {
+                    use etcharion_model::Mirror as M;
+                    let all = [M::None, M::X, M::Y];
+                    let labels = all.map(|mirror| self.mirror_label(mirror));
+                    for (mirror, label) in all.into_iter().zip(labels) {
+                        ui.selectable_value(&mut self.aperture_state.mirror, mirror, label);
+                    }
+                });
+        });
+    }
+
+    /// Which home plate this is.
+    fn plate_choice(&mut self, ui: &mut egui::Ui) {
+        let quiet = self.theme.text_tertiary();
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                [84.0, 18.0],
+                egui::Label::new(
+                    egui::RichText::new(self.localizer.tr("aperture-variant"))
+                        .size(10.5)
+                        .color(quiet),
+                ),
+            );
+            egui::ComboBox::from_id_salt("plate-variant")
+                .selected_text(self.plate_label(self.aperture_state.plate))
+                .show_ui(ui, |ui| {
+                    use etcharion_model::HomePlateVariant as V;
+                    let all = [V::Plain, V::Inverted, V::Flat, V::Radius, V::RadiusInverted];
+                    let labels = all.map(|variant| self.plate_label(variant));
+                    for (variant, label) in all.into_iter().zip(labels) {
+                        ui.selectable_value(&mut self.aperture_state.plate, variant, label);
+                    }
+                });
+        });
+    }
+
+    /// A corner style's name.
+    fn corner_label(&self, corner: etcharion_model::CornerStyle) -> String {
+        self.localizer.tr(match corner {
+            etcharion_model::CornerStyle::Square => "corner-square",
+            etcharion_model::CornerStyle::Round => "corner-round",
+            etcharion_model::CornerStyle::Chamfer => "corner-chamfer",
+        })
+    }
+
+    /// A mirror setting's name.
+    fn mirror_label(&self, mirror: etcharion_model::Mirror) -> String {
+        self.localizer.tr(match mirror {
+            etcharion_model::Mirror::None => "mirror-none",
+            etcharion_model::Mirror::X => "mirror-x",
+            etcharion_model::Mirror::Y => "mirror-y",
+        })
+    }
+
+    /// A home-plate variant's name.
+    fn plate_label(&self, variant: etcharion_model::HomePlateVariant) -> String {
+        use etcharion_model::HomePlateVariant as V;
+        self.localizer.tr(match variant {
+            V::Plain => "plate-plain",
+            V::Inverted => "plate-inverted",
+            V::Flat => "plate-flat",
+            V::Radius => "plate-radius",
+            V::RadiusInverted => "plate-radius-inverted",
+        })
     }
 
     /// The vertex table of a custom outline.

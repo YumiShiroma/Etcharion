@@ -124,6 +124,8 @@ mod tests {
                     width: Nm::new(100_000),
                     height: Nm::new(100_000),
                     rotation: etcharion_model::Deg::ZERO,
+                    corner: etcharion_model::CornerStyle::Square,
+                    mirror: etcharion_model::Mirror::None,
                 },
             },
         );

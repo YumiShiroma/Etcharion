@@ -213,11 +213,7 @@ impl State {
             "RectCenter" => {
                 primitives.insert(
                     primitive_id.clone().unwrap_or_default(),
-                    ApertureShape::Rectangle {
-                        width: length_attr(empty, "width", *scale),
-                        height: length_attr(empty, "height", *scale),
-                        rotation: etcharion_model::Deg::ZERO,
-                    },
+                    rectangle_aperture(empty, *scale),
                 );
             }
             "RectRound" => {
@@ -463,4 +459,15 @@ pub fn parse(text: &str) -> Result<Parsed, IpcError> {
         buffer.clear();
     }
     Ok(state.finish())
+}
+
+/// An IPC-2581 rectangle as an aperture: sharp corners, no mirroring.
+fn rectangle_aperture(empty: &BytesStart<'_>, scale: i64) -> ApertureShape {
+    ApertureShape::Rectangle {
+        width: length_attr(empty, "width", scale),
+        height: length_attr(empty, "height", scale),
+        rotation: etcharion_model::Deg::ZERO,
+        corner: etcharion_model::CornerStyle::Square,
+        mirror: etcharion_model::Mirror::None,
+    }
 }

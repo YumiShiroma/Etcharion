@@ -23,8 +23,9 @@ pub mod stackup;
 pub mod units;
 
 pub use board::{
-    Aperture, ApertureShape, Board, CIRCLE_SEGMENTS, GraphicObject, Layer, LayerKind, LayerSide,
-    MacroShape, ObjectKind, ObjectSpec, Polarity, Ring, order_for_render,
+    Aperture, ApertureShape, Board, CIRCLE_SEGMENTS, CornerStyle, GraphicObject, HomePlateVariant,
+    Layer, LayerKind, LayerSide, MacroShape, Mirror, ObjectKind, ObjectSpec, Polarity, Ring,
+    order_for_render,
 };
 pub use component::{Component, ComponentPin};
 pub use geometry::{BBox, GeometryError, Point};

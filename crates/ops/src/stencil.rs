@@ -158,6 +158,8 @@ fn grow(shape: &ApertureShape, expansion: i64) -> Option<ApertureShape> {
             width: grown(*width)?,
             height: grown(*height)?,
             rotation: etcharion_model::Deg::ZERO,
+            corner: etcharion_model::CornerStyle::Square,
+            mirror: etcharion_model::Mirror::None,
         }),
         ApertureShape::Obround { width, height, .. } => Some(ApertureShape::Obround {
             width: grown(*width)?,
@@ -233,6 +235,8 @@ mod tests {
                     width: Nm::new(300_000),
                     height: Nm::new(300_000),
                     rotation: etcharion_model::Deg::ZERO,
+                    corner: etcharion_model::CornerStyle::Square,
+                    mirror: etcharion_model::Mirror::None,
                 },
             },
         );

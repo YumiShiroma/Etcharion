@@ -105,6 +105,46 @@ pub enum MacroShape {
 /// A closed ring of points, in nanometres.
 pub type Ring = Vec<Point>;
 
+/// How a rectangle treats its corners.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum CornerStyle {
+    /// Sharp corners.
+    #[default]
+    Square,
+    /// Rounded corners.
+    Round,
+    /// Cut corners.
+    Chamfer,
+}
+
+/// Which axis a pad is mirrored across.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum Mirror {
+    /// No mirroring.
+    #[default]
+    None,
+    /// Mirrored across the vertical axis.
+    X,
+    /// Mirrored across the horizontal axis.
+    Y,
+}
+
+/// The reference program's five home-plate variants.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum HomePlateVariant {
+    /// One corner cut with a straight edge.
+    #[default]
+    Plain,
+    /// The same cut turned into a notch.
+    Inverted,
+    /// A plain rectangle: no cut at all.
+    Flat,
+    /// The corner cut with a radius.
+    Radius,
+    /// The notch with a radius.
+    RadiusInverted,
+}
+
 /// Aperture shape.
 ///
 /// Every variant except [`ApertureShape::Unsupported`] can be reduced to rings
@@ -125,6 +165,10 @@ pub enum ApertureShape {
         height: Nm,
         /// Counter-clockwise rotation.
         rotation: Deg,
+        /// Corner treatment.
+        corner: CornerStyle,
+        /// Mirroring, which flips a chamfered corner.
+        mirror: Mirror,
     },
     /// A rectangle with rounded corners.
     RoundedRectangle {
@@ -214,6 +258,8 @@ pub enum ApertureShape {
         cut: Nm,
         /// Counter-clockwise rotation.
         rotation: Deg,
+        /// Which of the reference's five home plates this is.
+        variant: HomePlateVariant,
     },
     /// A definition this build does not model.
     Unsupported,

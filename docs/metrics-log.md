@@ -2709,6 +2709,22 @@ pins the ring counts.
 
 Default tests 383; locale keys 814.
 
+## 0.0.171 — Corner styles, mirroring and the five home plates
+
+The rectangle now says how its corners are cut — square, round or chamfer — and
+which way it is mirrored, which is what makes a chamfer point the right way. The
+ring follows: four points for square, eight for chamfer, the rounded sampler for
+round, mirrored across X or Y and then rotated.
+
+The home plate is five shapes, as in the reference: plain with one cut corner,
+inverted with a notch, flat with no cut, the cut rounded, and the notch rounded.
+A test pins the vertex counts — 5, 7, 4, and more than 8 for the two sampled ones
+— and another checks that mirroring X flips the first corner.
+
+Both are non-native in Gerber unless the rectangle is plain and unmirrored, so the
+writer falls back to the outline macro as it does for the other extra shapes.
+Default tests 385; locale keys 842.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2878,6 +2894,7 @@ Default tests 383; locale keys 814.
 | 0.0.168 | 382 | 16 | 39 | 788 |
 | 0.0.169 | 382 | 16 | 39 | 788 |
 | 0.0.170 | 383 | 16 | 39 | 814 |
+| 0.0.171 | 385 | 16 | 39 | 842 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2902,6 +2919,7 @@ Default tests 383; locale keys 814.
 | 0.0.168 | 382 | 16 | 39 | 788 |
 | 0.0.169 | 382 | 16 | 39 | 788 |
 | 0.0.170 | 383 | 16 | 39 | 814 |
+| 0.0.171 | 385 | 16 | 39 | 842 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
