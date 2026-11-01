@@ -355,7 +355,8 @@ impl Shell {
                     + 40.0
             }
         };
-        wanted.clamp(170.0, (stage_height - gap - status_height).max(170.0))
+        // The layer list never asks for the space the status block owns.
+        wanted.clamp(140.0, (stage_height - gap - status_height).max(140.0))
     }
     /// Estimated height of the inspector for the current content.
     pub(crate) fn inspector_height(&self) -> f32 {

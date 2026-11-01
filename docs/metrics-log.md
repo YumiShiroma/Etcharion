@@ -1974,6 +1974,17 @@ too, so neither can paint over the other at any window size.
 
 Default tests 350; locale keys 700.
 
+## 0.0.118 — The status block gets the height, the layer list gives it up
+
+The left stack now splits 300 px for the status block and the rest for the layer
+list, which scrolls; the list lost its 170 px floor and the status block lost
+two rows. Removed: the DFM hint line and the engine footer with the frame time
+and the adapter, both of which belong in a diagnostics view rather than in the
+strip the user works in. Kept and now fitting: the pointer coordinates, the
+armed command or move offset, snapping, zoom, units and the space origin.
+
+Default tests 350; locale keys 700.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

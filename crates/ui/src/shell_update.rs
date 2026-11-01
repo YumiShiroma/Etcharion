@@ -256,7 +256,10 @@ impl Shell {
         let stage_height = stage.height().max(1.0);
         let panel_frame = self.panel_frame();
         if !layout.left.collapsed {
-            let status_height = 220.0_f32.min((stage_height - gap - 150.0).max(120.0));
+            // The status block is the busiest strip in the interface: pointer,
+            // command, snapping, zoom, units and the origin. It gets the room
+            // the layer list does not need.
+            let status_height = 300.0_f32.min((stage_height - gap - 140.0).max(150.0));
             let left_height = self.left_height(stage_height, gap, status_height);
             let layers_rect =
                 egui::Rect::from_min_size(stage.left_top(), egui::vec2(left_width, left_height));

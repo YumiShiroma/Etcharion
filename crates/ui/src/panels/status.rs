@@ -48,54 +48,10 @@ impl Shell {
             );
         }
         ui.separator();
-        self.status_dfm(ui);
-        ui.separator();
         self.status_snap(ui);
         self.status_zoom(ui);
         self.status_units(ui);
         self.status_origin(ui);
-        ui.separator();
-        self.status_footer(ui);
-    }
-
-    /// DFM state: running, report or a hint.
-    fn status_dfm(&mut self, ui: &mut egui::Ui) {
-        match &self.dfm {
-            _ if self.job == Some(JobKind::Dfm) => {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("job-running-dfm"))
-                        .size(10.0)
-                        .color(self.theme.warn()),
-                );
-            }
-            Some(report) => {
-                let warnings = report.count(etcharion_dfm::Severity::Warning);
-                let errors = report.count(etcharion_dfm::Severity::Error);
-                ui.label(
-                    egui::RichText::new(format!(
-                        "DFM · {warnings} warn · {errors} err · {} rules",
-                        report.findings.len()
-                    ))
-                    .size(10.0)
-                    .color(if errors > 0 {
-                        self.theme.danger()
-                    } else if warnings > 0 {
-                        self.theme.warn()
-                    } else {
-                        self.theme.ok()
-                    }),
-                );
-            }
-            None => {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("panel-run-dfm"))
-                        .size(10.0)
-                        .color(self.theme.text_tertiary()),
-                );
-            }
-        }
-
-        ui.separator();
     }
 
     /// Grid and object snapping.
@@ -212,41 +168,5 @@ impl Shell {
                 self.rebuild();
             }
         });
-    }
-
-    /// FPS, history, adapter and the last status line.
-    fn status_footer(&mut self, ui: &mut egui::Ui) {
-        ui.separator();
-
-        ui.label(
-            egui::RichText::new(format!(
-                "{:.0} fps · {} {} · {} {} · {:.0} ms",
-                self.fps,
-                self.localizer.tr("panel-objects").to_lowercase(),
-                self.objects,
-                self.localizer.tr("panel-history").to_lowercase(),
-                self.history.depth(),
-                self.rebuild_ms
-            ))
-            .size(9.0)
-            .color(self.theme.text_tertiary()),
-        );
-        let adapter = if self.adapter.chars().count() > 34 {
-            self.adapter.chars().take(34).collect::<String>()
-        } else {
-            self.adapter.clone()
-        };
-        ui.label(
-            egui::RichText::new(adapter)
-                .size(9.0)
-                .color(self.theme.text_tertiary()),
-        );
-        if let Some(saved) = &self.saved {
-            ui.label(
-                egui::RichText::new(saved)
-                    .size(9.0)
-                    .color(self.theme.accent()),
-            );
-        }
     }
 }
