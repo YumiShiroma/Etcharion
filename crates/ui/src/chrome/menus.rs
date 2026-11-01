@@ -9,6 +9,7 @@ impl Shell {
         let label = format!("{}    Ctrl+,", self.localizer.tr("menu-preferences"));
         if ui.button(label).clicked() {
             self.show_preferences = true;
+            ui.close();
         }
     }
 
@@ -17,15 +18,19 @@ impl Shell {
         ui.menu_button(self.localizer.tr("menu-origins"), |ui| {
             if ui.button(self.localizer.tr("origin-space")).clicked() {
                 self.origins_ui.pending = Some(OriginKind::Space);
+                ui.close();
             }
             if ui.button(self.localizer.tr("origin-grid")).clicked() {
                 self.origins_ui.pending = Some(OriginKind::Grid);
+                ui.close();
             }
             if ui.button(self.localizer.tr("origin-film-box")).clicked() {
                 self.origins_ui.pending = Some(OriginKind::FilmBox);
+                ui.close();
             }
             if ui.button(self.localizer.tr("origin-panel-array")).clicked() {
                 self.origins_ui.pending = Some(OriginKind::PanelArray);
+                ui.close();
             }
             ui.separator();
             if ui.button(self.localizer.tr("origin-datum")).clicked() {
@@ -33,10 +38,12 @@ impl Shell {
                 self.origins_ui.x_mm = 0.0;
                 self.origins_ui.y_mm = 0.0;
                 self.origins_ui.show = true;
+                ui.close();
             }
             if ui.button(self.localizer.tr("origin-reset")).clicked() {
                 self.board.origins.reset();
                 self.refresh_overlay();
+                ui.close();
             }
         });
     }
@@ -58,6 +65,7 @@ impl Shell {
                 && self.history.redo(&mut self.board).is_some()
             {
                 self.rebuild();
+                ui.close();
             }
             ui.separator();
             if ui
@@ -68,6 +76,7 @@ impl Shell {
                 .clicked()
             {
                 self.cursor.focus_filter = true;
+                ui.close();
             }
             if ui
                 .button(format!("{}    M", self.localizer.tr("action-move")))
@@ -76,18 +85,21 @@ impl Shell {
             {
                 self.cursor.move_mode = true;
                 self.tool_mode = ToolMode::Select;
+                ui.close();
             }
             if ui
                 .button(format!("{}    C", self.localizer.tr("action-copy")))
                 .clicked()
             {
                 self.copy_selected();
+                ui.close();
             }
             if ui
                 .button(format!("{}    Ctrl+R", self.localizer.tr("action-rotate")))
                 .clicked()
             {
                 self.edit_selected(EditAction::Rotate(90.0), 0.0);
+                ui.close();
             }
             ui.menu_button(self.localizer.tr("action-mirror"), |ui| {
                 if ui
@@ -98,6 +110,7 @@ impl Shell {
                     .clicked()
                 {
                     self.edit_selected(EditAction::MirrorX, 0.0);
+                    ui.close();
                 }
                 if ui
                     .button(format!(
@@ -107,10 +120,12 @@ impl Shell {
                     .clicked()
                 {
                     self.edit_selected(EditAction::MirrorY, 0.0);
+                    ui.close();
                 }
             });
             if ui.button(self.localizer.tr("action-delete")).clicked() {
                 self.edit_selected(EditAction::Delete, 0.0);
+                ui.close();
             }
             ui.separator();
             self.origins_menu(ui);
