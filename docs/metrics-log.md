@@ -2146,6 +2146,15 @@ board rather than reporting a click.
 The panel scrolls inside its own rect and the status block keeps its height, so
 the new rows cannot cover it. Default tests 371; locale keys 720.
 
+## 0.0.129 — The layer list is flat, in board order
+
+The panel grouped layers under eight purpose headings; the type is a column now,
+so the headings only split the stack the user had arranged. The list runs in
+board order, the filter still narrows it, and the height estimate drops the group
+lines.
+
+Default tests 371.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2273,6 +2282,7 @@ the new rows cannot cover it. Default tests 371; locale keys 720.
 | 0.0.126 | 365 | 16 | 39 | 710 |
 | 0.0.127 | 368 | 16 | 39 | 710 |
 | 0.0.128 | 371 | 16 | 39 | 720 |
+| 0.0.129 | 371 | 16 | 39 | 720 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

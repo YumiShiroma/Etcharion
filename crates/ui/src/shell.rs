@@ -307,25 +307,11 @@ impl Shell {
         };
         let wanted = match self.mode {
             Mode::Cam => {
+                // The table is flat now: one two-line row per layer, no group
+                // headings, so the estimate is the header, the filter and the
+                // rows.
                 let rows = self.layers.iter().filter(|layer| filtered(layer)).count();
-                let groups = [
-                    LayerKind::Copper,
-                    LayerKind::SolderMask,
-                    LayerKind::Silkscreen,
-                    LayerKind::Paste,
-                    LayerKind::Drill,
-                    LayerKind::Outline,
-                    LayerKind::Mechanical,
-                    LayerKind::Other,
-                ]
-                .iter()
-                .filter(|kind| {
-                    self.layers
-                        .iter()
-                        .any(|layer| layer.kind() == **kind && filtered(layer))
-                })
-                .count();
-                16.0 + 34.0 + 30.0 + groups as f32 * 20.0 + rows as f32 * 28.0 + 10.0
+                16.0 + 34.0 + 30.0 + rows as f32 * 52.0 + 10.0
             }
             Mode::Component => {
                 let placed = self.board.components.len().min(8) as f32 * 26.0;

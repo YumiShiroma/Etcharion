@@ -28,39 +28,21 @@ impl Shell {
             .max_height(ui.available_height())
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                for kind in [
-                    LayerKind::Copper,
-                    LayerKind::SolderMask,
-                    LayerKind::Silkscreen,
-                    LayerKind::Paste,
-                    LayerKind::Drill,
-                    LayerKind::Outline,
-                    LayerKind::Mechanical,
-                    LayerKind::Other,
-                ] {
-                    let indices = self
-                        .layers
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, layer)| layer.kind() == kind)
-                        .filter(|(_, layer)| {
-                            filter.is_empty() || layer.name.to_lowercase().contains(&filter)
-                        })
-                        .map(|(index, _)| index)
-                        .collect::<Vec<_>>();
-                    if indices.is_empty() {
-                        continue;
-                    }
-
+                // One flat list in board order: the layer type is a column, not
+                // a heading, and grouping by it split the stack the user had
+                // just arranged.
+                let indices = self
+                    .layers
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, layer)| {
+                        filter.is_empty() || layer.name.to_lowercase().contains(&filter)
+                    })
+                    .map(|(index, _)| index)
+                    .collect::<Vec<_>>();
+                for index in indices {
+                    self.layer_row_editor(ui, index);
                     ui.add_space(2.0);
-                    ui.label(
-                        egui::RichText::new(format!("{:?}", kind).to_uppercase())
-                            .size(10.5)
-                            .color(egui::Color32::from_gray(140)),
-                    );
-                    for index in indices {
-                        self.layer_row_editor(ui, index);
-                    }
                 }
             });
         self.layer_properties(ui);

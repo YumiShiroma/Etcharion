@@ -139,6 +139,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.126 | **done** — layer commands split into `edit/layer.rs`; `set_layer_type` is the missing mutator |
 | 0.0.127 | **done** — two colours per layer in the model, the scene and the side-car |
 | 0.0.128 | **done** — layer table with the 44 types, two colour buttons, add/delete/rename |
+| 0.0.129 | **done** — the layer list is flat, in board order |
 
 ## Stages
 
