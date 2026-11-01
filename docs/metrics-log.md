@@ -2100,6 +2100,19 @@ how the fixture above was checked.
 
 Default tests 364.
 
+## 0.0.126 — Layer properties get their own module, and the type has a setter
+
+Adding `set_layer_type` pushed `ops/src/edit.rs` past the 1000-line limit, so the
+layer commands moved to `ops/src/edit/layer.rs` with `LayerMetaState`; the parent
+re-exports them, so no call site changed and the file is 919 lines again.
+
+`set_layer_type` was the missing mutator: the UI could set a coarse kind but not
+a type, which is exactly what the Type column of #45 needs. A type that carries a
+side moves the layer to it, so the two fields cannot disagree, and the change is
+one undo step — a test sets `Top` → `Internal` and undoes it.
+
+Default tests 365.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2224,6 +2237,7 @@ Default tests 364.
 | 0.0.123 | 362 | 16 | 39 | 710 |
 | 0.0.124 | 364 | 16 | 39 | 710 |
 | 0.0.125 | 364 | 16 | 39 | 710 |
+| 0.0.126 | 365 | 16 | 39 | 710 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

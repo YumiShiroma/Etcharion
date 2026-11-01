@@ -165,6 +165,19 @@ fn translate_many_moves_a_mixed_layer_selection_in_one_step() {
 }
 
 #[test]
+fn setting_a_layer_type_moves_the_side_and_undoes_in_one_step() {
+    let mut board = board();
+    let mut history = History::new(10);
+    set_layer_type(&mut board, &mut history, 0, LayerType::Internal).unwrap();
+    assert_eq!(board.layers[0].ty, LayerType::Internal);
+    assert_eq!(board.layers[0].side, LayerSide::Inner);
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].ty, LayerType::Top);
+    assert_eq!(board.layers[0].side, LayerSide::Top);
+}
+
+#[test]
 fn rotate_and_delete_span_layers_in_one_commit() {
     let mut board = board();
     let mut top = Layer::new("b", LayerKind::Copper, LayerSide::Bottom);
