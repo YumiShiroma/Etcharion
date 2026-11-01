@@ -46,8 +46,16 @@ fn dashed(points: &[egui::Pos2], dash: f32, gap: f32) -> Vec<[egui::Pos2; 2]> {
         return segments;
     }
     let step = dash + gap;
-    for pair in points.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
+    // The ring is closed: the last pair runs from the final point back to the
+    // first, which `windows` alone never yields.
+    let mut pairs = points
+        .windows(2)
+        .map(|pair| (pair[0], pair[1]))
+        .collect::<Vec<_>>();
+    if let (Some(first), Some(last)) = (points.first(), points.last()) {
+        pairs.push((*last, *first));
+    }
+    for (a, b) in pairs {
         let length = (b - a).length();
         if length <= f32::EPSILON {
             continue;
@@ -109,14 +117,16 @@ impl Shell {
                 self.seed_aperture();
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
-                        ui.set_width(250.0);
+                        ui.set_width(262.0);
                         self.aperture_fields(ui);
+                        ui.add_space(10.0);
+                        ui.separator();
+                        ui.add_space(6.0);
+                        self.aperture_actions(ui, &mut close);
                     });
                     ui.separator();
                     ui.vertical(|ui| {
                         self.aperture_preview(ui);
-                        ui.add_space(8.0);
-                        self.aperture_actions(ui, &mut close);
                     });
                 });
             });
@@ -279,9 +289,18 @@ impl Shell {
                 codes
             })
             .unwrap_or_default();
+        let quiet = self.theme.text_tertiary();
+        let warn = self.theme.warn();
 
         ui.horizontal(|ui| {
-            ui.label(self.localizer.tr("panel-dcode"));
+            ui.add_sized(
+                [84.0, 18.0],
+                egui::Label::new(
+                    egui::RichText::new(self.localizer.tr("panel-dcode"))
+                        .size(10.5)
+                        .color(quiet),
+                ),
+            );
             let mut code = self.aperture_state.code;
             egui::ComboBox::from_id_salt("aperture-code")
                 .selected_text(if code == 0 {
@@ -310,33 +329,34 @@ impl Shell {
         });
 
         ui.add_space(4.0);
-        let shape_changed = self.field_marks().shape;
-        ui.label(
-            egui::RichText::new(self.localizer.tr("aperture-shape"))
-                .size(10.5)
-                .color(if shape_changed {
-                    self.theme.warn()
-                } else {
-                    self.theme.text_tertiary()
-                }),
-        );
         let previous = self.aperture_shape;
-        egui::ComboBox::from_id_salt("aperture-shape")
-            .selected_text(self.shape_label(self.aperture_shape))
-            .show_ui(ui, |ui| {
-                let choices = [
-                    ShapeChoice::Circle,
-                    ShapeChoice::Rectangle,
-                    ShapeChoice::Obround,
-                    ShapeChoice::Rounded,
-                    ShapeChoice::Polygon,
-                    ShapeChoice::Outline,
-                ];
-                let labels = choices.map(|choice| self.shape_label(choice));
-                for (choice, label) in choices.into_iter().zip(labels) {
-                    ui.selectable_value(&mut self.aperture_shape, choice, label);
-                }
-            });
+        let changed = self.field_marks().shape;
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                [84.0, 18.0],
+                egui::Label::new(
+                    egui::RichText::new(self.localizer.tr("aperture-shape"))
+                        .size(10.5)
+                        .color(if changed { warn } else { quiet }),
+                ),
+            );
+            egui::ComboBox::from_id_salt("aperture-shape")
+                .selected_text(self.shape_label(self.aperture_shape))
+                .show_ui(ui, |ui| {
+                    let choices = [
+                        ShapeChoice::Circle,
+                        ShapeChoice::Rectangle,
+                        ShapeChoice::Obround,
+                        ShapeChoice::Rounded,
+                        ShapeChoice::Polygon,
+                        ShapeChoice::Outline,
+                    ];
+                    let labels = choices.map(|choice| self.shape_label(choice));
+                    for (choice, label) in choices.into_iter().zip(labels) {
+                        ui.selectable_value(&mut self.aperture_shape, choice, label);
+                    }
+                });
+        });
         // Switching to a custom outline starts from the shape that was there:
         // an empty table would give the user nothing to edit.
         if self.aperture_shape == ShapeChoice::Outline
@@ -348,7 +368,6 @@ impl Shell {
         }
     }
 
-    /// Fills the vertex table from the current width and height.
     fn outline_from_parameters(&mut self) {
         let half_width = self.aperture_width_mm / 2.0;
         let half_height = if self.aperture_height_mm > 0.0 {

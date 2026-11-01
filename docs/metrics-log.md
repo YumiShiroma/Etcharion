@@ -2677,6 +2677,19 @@ against steps rather than an empty panel.
 The library buttons said "Save project" and "Open…", which is the file menu's copy:
 they read Export and Import now. Default tests 382; locale keys 788.
 
+## 0.0.169 — The dashed ghost closes, and the editor's left column is used
+
+The ghost stopped short of the last edge: `windows(2)` yields every pair except
+the one that closes a ring, so the dashed outline had a gap along the bottom and
+the left. The closing pair is pushed explicitly and the ring reads as a ring.
+
+The left column had a third of its height empty. D-code and Shape share the same
+84 px label column as the parameters, and the actions moved under the fields —
+Apply, Add to library, the name and the library file — so the column is filled
+from top to bottom and the preview stands alone on the right.
+
+Default tests 382.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2844,6 +2857,7 @@ they read Export and Import now. Default tests 382; locale keys 788.
 | 0.0.166 | 382 | 16 | 39 | 782 |
 | 0.0.167 | 382 | 16 | 39 | 784 |
 | 0.0.168 | 382 | 16 | 39 | 788 |
+| 0.0.169 | 382 | 16 | 39 | 788 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2866,6 +2880,7 @@ they read Export and Import now. Default tests 382; locale keys 788.
 | 0.0.166 | 382 | 16 | 39 | 782 |
 | 0.0.167 | 382 | 16 | 39 | 784 |
 | 0.0.168 | 382 | 16 | 39 | 788 |
+| 0.0.169 | 382 | 16 | 39 | 788 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
