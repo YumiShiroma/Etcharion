@@ -311,6 +311,11 @@ panel-empty-analysis = Run DFM, then pick a finding
 panel-empty-stencil = Generate paste to see release metrics
 
 panel-filter = Filter job data…
+action-layer-add = Add a layer
+action-layer-delete = Delete the active layer
+action-layer-rename = Rename the active layer
+layer-flash-colour = Flash colour
+layer-draw-colour = Draw colour
 
 stub-show-left = Show job data
 stub-hide-left = Hide job data

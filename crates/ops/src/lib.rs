@@ -17,8 +17,9 @@ pub mod stencil;
 
 pub use edit::{
     Added, Change, Commit, EditError, History, LayerEdit, LayerMeta, LayerMetaState, Snapshot,
-    delete, delete_many, duplicate, mirror, mirror_many, rotate, rotate_many, set_layer_properties,
-    set_layer_type, set_object_aperture, set_object_polarity, set_width, translate, translate_many,
+    add_layer, delete, delete_layer, delete_many, duplicate, mirror, mirror_many, move_layer,
+    rotate, rotate_many, set_layer_colors, set_layer_properties, set_layer_type,
+    set_object_aperture, set_object_polarity, set_width, translate, translate_many,
 };
 pub use film::{FilmError, FilmSummary, compensate};
 pub use library::{

@@ -1,5 +1,5 @@
 use super::*;
-use etcharion_model::{LayerKind, LayerSide, ObjectKind};
+use etcharion_model::{LayerKind, LayerSide, LayerType, ObjectKind};
 
 fn board() -> Board {
     let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
@@ -162,6 +162,43 @@ fn translate_many_moves_a_mixed_layer_selection_in_one_step() {
         board.layers[1].object_points(&board.layers[1].objects[0])[0],
         Point::new(Nm::new(5), Nm::new(5))
     );
+}
+
+#[test]
+fn adding_a_layer_is_one_undo_step_and_the_name_never_collides() {
+    let mut board = board();
+    let mut history = History::new(10);
+    let first = add_layer(&mut board, &mut history, LayerType::SilkscreenTop);
+    assert_eq!(board.layers[first].ty, LayerType::SilkscreenTop);
+    assert_eq!(board.layers[first].side, LayerSide::Top);
+    let second = add_layer(&mut board, &mut history, LayerType::Graphic);
+    assert_ne!(board.layers[first].name, board.layers[second].name);
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers.len(), first + 1);
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers.len(), 1);
+}
+
+#[test]
+fn deleting_a_layer_can_be_undone() {
+    let mut board = board();
+    let mut history = History::new(10);
+    delete_layer(&mut board, &mut history, 0).unwrap();
+    assert!(board.layers.is_empty());
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers.len(), 1);
+    assert_eq!(board.layers[0].name, "t");
+}
+
+#[test]
+fn a_layer_can_be_moved_in_the_stack() {
+    let mut board = board();
+    let mut history = History::new(10);
+    let _ = add_layer(&mut board, &mut history, LayerType::Bottom);
+    let top = board.layers[0].name.clone();
+    move_layer(&mut board, &mut history, 0, 1).unwrap();
+    assert_eq!(board.layers[1].name, top);
 }
 
 #[test]

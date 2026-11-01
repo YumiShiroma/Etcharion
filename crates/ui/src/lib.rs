@@ -430,6 +430,8 @@ struct Shell {
     show_about: bool,
     show_help: bool,
     show_shortcuts: bool,
+    /// Layer whose name is being edited in the layer table.
+    renaming: Option<usize>,
     show_preferences: bool,
     palette_open: bool,
     palette_focus: bool,
@@ -506,12 +508,11 @@ impl Shell {
 
     fn new(
         cc: &eframe::CreationContext<'_>,
-        board: Board,
+        mut board: Board,
         localizer: Localizer,
         options: &ViewOptions,
         open: OpenHook,
     ) -> Result<Self, String> {
-        let mut board = board;
         let render_state = cc
             .wgpu_render_state
             .as_ref()
@@ -593,6 +594,7 @@ impl Shell {
             show_help: false,
             show_preferences: false,
             show_shortcuts: false,
+            renaming: None,
             palette_open: false,
             palette_focus: false,
             palette_query: String::new(),

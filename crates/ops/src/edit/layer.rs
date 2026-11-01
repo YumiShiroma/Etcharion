@@ -4,6 +4,7 @@
 //! one, so the two cannot disagree. Every command here is one undo step.
 
 use super::*;
+use etcharion_model::{LayerColors, LayerType};
 
 /// The editable properties of a layer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,4 +118,111 @@ pub fn set_layer_type(
         }],
     ));
     Ok(())
+}
+
+/// Adds an empty layer at the end of the stack and returns its index.
+///
+/// The layer is named `Layer N` with the first free number, so two adds never
+/// collide.
+#[must_use]
+pub fn add_layer(board: &mut Board, history: &mut History, ty: LayerType) -> usize {
+    let mut number = board.layers.len() + 1;
+    while board
+        .layers
+        .iter()
+        .any(|layer| layer.name == format!("Layer {number}"))
+    {
+        number += 1;
+    }
+    let mut layer = Layer::with_type(format!("Layer {number}"), ty, ty.side().unwrap_or_default());
+    layer.colors = LayerColors::default_for(ty);
+    let index = board.layers.len();
+    board.push(layer.clone());
+    history.push(Commit::layers(
+        "add layer",
+        vec![LayerEdit {
+            index,
+            before: None,
+            after: Some(layer),
+        }],
+    ));
+    index
+}
+
+/// Removes a layer, keeping it in the history for undo.
+///
+/// # Errors
+///
+/// Returns [`EditError::NoLayer`] when the layer is missing.
+pub fn delete_layer(
+    board: &mut Board,
+    history: &mut History,
+    index: usize,
+) -> Result<(), EditError> {
+    if index >= board.layers.len() {
+        return Err(EditError::NoLayer(index));
+    }
+    let before = board.layers.remove(index);
+    history.push(Commit::layers(
+        "delete layer",
+        vec![LayerEdit {
+            index,
+            before: Some(before),
+            after: None,
+        }],
+    ));
+    Ok(())
+}
+
+/// Moves a layer to another position in the stack.
+///
+/// # Errors
+///
+/// Returns [`EditError::NoLayer`] when either index is out of range.
+pub fn move_layer(
+    board: &mut Board,
+    history: &mut History,
+    from: usize,
+    to: usize,
+) -> Result<(), EditError> {
+    if from >= board.layers.len() || to >= board.layers.len() {
+        return Err(EditError::NoLayer(if from >= board.layers.len() {
+            from
+        } else {
+            to
+        }));
+    }
+    if from == to {
+        return Ok(());
+    }
+    let layer = board.layers.remove(from);
+    board.layers.insert(to, layer.clone());
+    // The renderer and the picker address layers by index, so a reorder is a
+    // whole-stack change rather than one insert.
+    history.push(Commit::layers(
+        "move layer",
+        vec![
+            LayerEdit {
+                index: from,
+                before: Some(layer),
+                after: None,
+            },
+            LayerEdit {
+                index: to,
+                before: None,
+                after: None,
+            },
+        ],
+    ));
+    Ok(())
+}
+
+/// Replaces a layer's two colours.
+///
+/// Appearance is not an edit of the board geometry, so it is not undoable and
+/// does not enter the history; it is saved with the project.
+pub fn set_layer_colors(board: &mut Board, index: usize, colors: LayerColors) {
+    if let Some(layer) = board.layers.get_mut(index) {
+        layer.colors = colors;
+    }
 }

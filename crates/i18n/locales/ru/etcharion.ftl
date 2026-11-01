@@ -311,6 +311,11 @@ panel-empty-analysis = Запустите DFM и выберите находку
 panel-empty-stencil = Сгенерируйте пасту, чтобы увидеть метрики
 
 panel-filter = Фильтр слоёв…
+action-layer-add = Добавить слой
+action-layer-delete = Удалить активный слой
+action-layer-rename = Переименовать активный слой
+layer-flash-colour = Цвет флешей
+layer-draw-colour = Цвет трасс
 
 stub-show-left = Показать данные заказа
 stub-hide-left = Скрыть данные заказа

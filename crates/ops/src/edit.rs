@@ -10,9 +10,7 @@
 //! bounded, and a session that edits a million-object board heavily will hold
 //! the touched objects twice. That is the trade for a three-line undo.
 
-use etcharion_model::{
-    Board, GraphicObject, Layer, LayerKind, LayerSide, LayerType, Library, Nm, Point,
-};
+use etcharion_model::{Board, GraphicObject, Layer, LayerKind, LayerSide, Library, Nm, Point};
 
 use crate::panel::PanelSpec;
 use thiserror::Error;
@@ -106,7 +104,10 @@ pub struct LibraryEdit {
 
 mod layer;
 
-pub use layer::{LayerMetaState, set_layer_properties, set_layer_type};
+pub use layer::{
+    LayerMetaState, add_layer, delete_layer, move_layer, set_layer_colors, set_layer_properties,
+    set_layer_type,
+};
 
 /// A layer whose name, kind or side changed.
 #[derive(Clone, Debug)]

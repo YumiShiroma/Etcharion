@@ -2129,6 +2129,23 @@ The side-car member grew the colours next to the type — the version 6 manifest
 still carries neither — and its handling moved to `project/src/layers.rs` because
 `project/src/lib.rs` crossed the 1000-line limit. Default tests 368.
 
+## 0.0.128 — The layer panel becomes the table from the sketch
+
+The panel is a table now: a header with add, delete and rename and the layer
+count, then one row per layer with the visibility dot, the name, a combo holding
+all 44 types and two colour buttons, one for flashes and one for draws. Changing
+a type is one undo step through `set_layer_type`; the colours are appearance, not
+geometry, so they are applied without touching the history and saved with the
+project.
+
+Three commands landed with it: `add_layer` (a free `Layer N` name, defaults from
+the type), `delete_layer` and `move_layer`, each one undo step, and
+`set_layer_colors`. The old row widget is gone, because the row now edits the
+board rather than reporting a click.
+
+The panel scrolls inside its own rect and the status block keeps its height, so
+the new rows cannot cover it. Default tests 371; locale keys 720.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2255,6 +2272,7 @@ still carries neither — and its handling moved to `project/src/layers.rs` beca
 | 0.0.125 | 364 | 16 | 39 | 710 |
 | 0.0.126 | 365 | 16 | 39 | 710 |
 | 0.0.127 | 368 | 16 | 39 | 710 |
+| 0.0.128 | 371 | 16 | 39 | 720 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
