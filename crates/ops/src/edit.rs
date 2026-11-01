@@ -104,7 +104,10 @@ pub struct LibraryEdit {
     pub after: Library,
 }
 
+mod flash;
 mod layer;
+
+pub use flash::draw_to_flash;
 
 pub use layer::{
     LayerMetaState, add_layer, delete_layer, move_layer, set_aperture_shape, set_layer_colors,
@@ -768,79 +771,6 @@ pub fn delete_many(
     let count = changes.len();
     history.push(Commit {
         label: "delete".to_owned(),
-        changes,
-        ..Commit::default()
-    });
-    Ok(count)
-}
-
-/// Turns drawn objects into flashes of their own aperture.
-///
-/// A trace or a region that carries a D-code becomes a pad of that aperture at
-/// the centre of its bounds; an object without a D-code cannot be a flash and is
-/// left alone. One commit covers the whole set.
-///
-/// # Errors
-///
-/// Returns [`EditError::NoLayer`] or [`EditError::NoObject`] when a target is
-/// missing.
-pub fn draw_to_flash(
-    board: &mut Board,
-    history: &mut History,
-    layer_index: usize,
-    objects: &[usize],
-) -> Result<usize, EditError> {
-    let layer = board
-        .layers
-        .get(layer_index)
-        .ok_or(EditError::NoLayer(layer_index))?;
-    let mut changes = Vec::new();
-    for &index in objects {
-        let before = Snapshot::capture(layer, index).ok_or(EditError::NoObject {
-            layer: layer_index,
-            object: index,
-        })?;
-        if before.object.aperture == 0 || before.object.kind == ObjectKind::Flash {
-            continue;
-        }
-        if before.points.is_empty() {
-            continue;
-        }
-        let (mut min_x, mut min_y) = (i64::MAX, i64::MAX);
-        let (mut max_x, mut max_y) = (i64::MIN, i64::MIN);
-        for point in &before.points {
-            min_x = min_x.min(point.x.get());
-            min_y = min_y.min(point.y.get());
-            max_x = max_x.max(point.x.get());
-            max_y = max_y.max(point.y.get());
-        }
-        let centre = Point::new(
-            Nm::new(min_x + (max_x - min_x) / 2),
-            Nm::new(min_y + (max_y - min_y) / 2),
-        );
-        let after = Snapshot {
-            object: GraphicObject {
-                kind: ObjectKind::Flash,
-                width: Nm::ZERO,
-                ..before.object
-            },
-            points: vec![centre],
-            holes: Vec::new(),
-        };
-        changes.push(Change {
-            layer: layer_index,
-            object: index,
-            before,
-            after,
-        });
-    }
-    let layer = &mut board.layers[layer_index];
-    for change in &changes {
-        change.after.restore(layer, change.object);
-    }
-    let count = changes.len();
-    history.push(Commit {
-        label: "draw to flash".to_owned(),
         changes,
         ..Commit::default()
     });

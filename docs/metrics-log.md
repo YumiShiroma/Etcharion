@@ -2792,6 +2792,24 @@ be a pad. This is the first of the three #33 tools.
 
 Default tests 386; locale keys 850.
 
+## 0.0.176 — Draw to flash makes an aperture out of a polygon
+
+The tool was wrong about what it converts: it took the D-code of a trace, and a
+trace has none — a line is graphics. What needs the tool is the filled **region**,
+which carries no D-code either and cannot be a pad until an aperture exists for
+it.
+
+Each selected region becomes a flash at the centre of its bounds, with an aperture
+built from its own outline relative to that centre; two regions with the same
+outline share one aperture, and the D-code is the next free one. Traces and arcs
+are left alone and the status line says why. One commit covers the set; undo
+restores the regions. The aperture the command created stays in the layer's table
+— the commit records objects, not the D-code table — which is harmless because no
+object refers to it.
+
+The command moved to `ops/src/edit/flash.rs` to keep `edit.rs` inside its limit.
+Default tests 387; locale keys 852.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2966,6 +2984,7 @@ Default tests 386; locale keys 850.
 | 0.0.173 | 385 | 16 | 39 | 848 |
 | 0.0.174 | 385 | 16 | 39 | 848 |
 | 0.0.175 | 386 | 16 | 39 | 850 |
+| 0.0.176 | 387 | 16 | 39 | 852 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2995,6 +3014,7 @@ Default tests 386; locale keys 850.
 | 0.0.173 | 385 | 16 | 39 | 848 |
 | 0.0.174 | 385 | 16 | 39 | 848 |
 | 0.0.175 | 386 | 16 | 39 | 850 |
+| 0.0.176 | 387 | 16 | 39 | 852 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

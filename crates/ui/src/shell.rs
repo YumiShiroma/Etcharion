@@ -210,6 +210,9 @@ impl Shell {
             self.multi_selection.clear();
             self.rebuild();
             self.saved = Some(format!("{changed} → flash"));
+        } else {
+            // Only a filled region can become a pad; a line stays a line.
+            self.saved = Some(self.localizer.tr("status-draw-flash-none"));
         }
     }
 

@@ -95,6 +95,7 @@ action-move = Переместить
 action-copy = Копировать
 action-draw-flash = Перевести во flash
 status-copied = Скопировано
+status-draw-flash-none = Выделите заливки: у линии нет площади, чтобы стать площадкой
 status-move = Перемещение: тяните выделенное
 status-moving = Перемещение
 status-pending = выделите объекты

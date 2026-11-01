@@ -202,28 +202,48 @@ fn a_layer_can_be_moved_in_the_stack() {
 }
 
 #[test]
-fn drawing_to_flash_turns_a_trace_into_a_pad_in_one_step() {
+fn drawing_to_flash_turns_a_region_into_a_pad_with_its_own_aperture() {
     let mut board = board();
-    board.layers[0].apertures.insert(
-        10,
-        etcharion_model::Aperture {
-            code: 10,
-            shape: etcharion_model::ApertureShape::Circle {
-                diameter: Nm::new(500_000),
-            },
-        },
+    board.layers[0].add_object(
+        ObjectKind::Region,
+        0,
+        Nm::ZERO,
+        &[
+            Point::new(Nm::new(0), Nm::new(0)),
+            Point::new(Nm::new(1_000_000), Nm::new(0)),
+            Point::new(Nm::new(1_000_000), Nm::new(500_000)),
+            Point::new(Nm::new(0), Nm::new(500_000)),
+        ],
+        &[],
     );
-    board.layers[0].objects[0].aperture = 10;
     let mut history = History::new(10);
 
-    let count = draw_to_flash(&mut board, &mut history, 0, &[0]).unwrap();
+    let count = draw_to_flash(&mut board, &mut history, 0, &[1]).unwrap();
     assert_eq!(count, 1);
-    let object = board.layers[0].objects[0];
+    let object = board.layers[0].objects[1];
     assert_eq!(object.kind, ObjectKind::Flash);
+    assert_ne!(object.aperture, 0, "the flash carries a new D-code");
+    let aperture = board.layers[0]
+        .apertures
+        .get(&object.aperture)
+        .expect("the aperture was created");
+    assert!(matches!(
+        aperture.shape,
+        etcharion_model::ApertureShape::Outline { .. }
+    ));
     let centre = board.layers[0].object_points(&object)[0];
-    assert_eq!(centre, Point::new(Nm::new(500_000), Nm::new(0)));
+    assert_eq!(centre, Point::new(Nm::new(500_000), Nm::new(250_000)));
 
     history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects[1].kind, ObjectKind::Region);
+}
+
+#[test]
+fn drawing_to_flash_leaves_a_trace_alone() {
+    let mut board = board();
+    let mut history = History::new(10);
+    let count = draw_to_flash(&mut board, &mut history, 0, &[0]).unwrap();
+    assert_eq!(count, 0, "a line has no area to become a pad");
     assert_eq!(board.layers[0].objects[0].kind, ObjectKind::Trace);
 }
 
