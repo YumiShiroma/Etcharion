@@ -1960,19 +1960,17 @@ another tool, or arming Move, and never coexists with the move tool.
 
 Default tests 350; locale keys 698.
 
-## 0.0.116 — The status bar is a bar, and it is always there
+## 0.0.117 — The status block stays, the layer list scrolls
 
-The status readouts lived in a 220-pixel area at the bottom of the left stack
-and were skipped entirely when that stack was collapsed, which is exactly when
-the pointer coordinates and the armed command matter most. The figures are one
-row in a 36-pixel strip across the bottom of the window now, drawn outside the
-stack in its own `status` area, and the stage, the visible rect and the camera
-fit all stop above it.
+0.0.116 turned the status readouts into a bottom strip; the strip is reverted and
+the status block is back at the bottom of the left stack, where the panels that
+are still to come expect it. The real defect was the layer list drawing past its
+panel: the scroll area had no maximum height, so the rows ran over the status
+block instead of scrolling.
 
-The row carries the pointer, the selection count, the pending command or the
-move offset, the DFM state, snapping, zoom, units, the space origin and the
-engine footer. Debug run: the area measures 1920 × 36 at the bottom edge on the
-1080 fixture.
+Both panels now declare their rect and clip to it, the layer list scrolls within
+the height left after the header and the filter, and the status block scrolls
+too, so neither can paint over the other at any window size.
 
 Default tests 350; locale keys 700.
 
@@ -2091,7 +2089,6 @@ Default tests 350; locale keys 700.
 | 0.0.113 | 348 | 16 | 39 | 694 |
 | 0.0.114 | 350 | 16 | 39 | 696 |
 | 0.0.115 | 350 | 16 | 39 | 698 |
-| 0.0.116 | 350 | 16 | 39 | 700 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

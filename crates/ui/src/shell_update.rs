@@ -118,17 +118,13 @@ impl Shell {
                 screen.min.x + outer,
                 screen.min.y + outer + layout.topbar_h + gap + layout.toolbar_h + gap,
             ),
-            egui::pos2(
-                screen.max.x - outer,
-                screen.max.y - outer - layout::STATUS_BAR_H - gap,
-            ),
+            egui::pos2(screen.max.x - outer, screen.max.y - outer),
         );
         let left_width = layout.left.effective_width();
         let right_width = layout.right.effective_width();
         self.draw_splitters(ctx, screen, stage, left_width, right_width, layout);
         self.draw_topbar(ctx, screen, layout);
         self.draw_toolbar(ctx, screen, layout);
-        self.draw_status_bar(ctx, screen);
         self.draw_left_stack(ctx, stage, left_width, layout);
         self.draw_right_stack(ctx, screen, stage, right_width, layout);
         self.edge_stub(ctx, screen, stage.min.y, true);
@@ -248,30 +244,7 @@ impl Shell {
             });
     }
 
-    /// The status bar: a thin strip across the bottom of the window.
-    ///
-    /// It sits outside the left stack on purpose. Everything the user needs
-    /// while a tool is armed — the offset, the pending command, the snapping
-    /// state — must not disappear with a collapsed panel.
-    fn draw_status_bar(&mut self, ctx: &egui::Context, screen: egui::Rect) {
-        let frame = self.status_frame();
-        egui::Area::new(egui::Id::new("status-bar"))
-            .fixed_pos(egui::pos2(
-                screen.min.x,
-                screen.max.y - layout::STATUS_BAR_H,
-            ))
-            .order(egui::Order::Middle)
-            .show(ctx, |ui| {
-                ui.set_width(screen.width());
-                ui.set_height(layout::STATUS_BAR_H - 10.0);
-                frame.show(ui, |ui| {
-                    ui.set_min_height(layout::STATUS_BAR_H - 10.0);
-                    self.status_bar(ui);
-                });
-            });
-    }
-
-    /// The mode panel on the left stack.
+    /// The mode panel and the status panel on the left.
     fn draw_left_stack(
         &mut self,
         ctx: &egui::Context,
@@ -283,13 +256,20 @@ impl Shell {
         let stage_height = stage.height().max(1.0);
         let panel_frame = self.panel_frame();
         if !layout.left.collapsed {
-            let left_height = self.left_height(stage_height, gap, 0.0);
+            let status_height = 220.0_f32.min((stage_height - gap - 150.0).max(120.0));
+            let left_height = self.left_height(stage_height, gap, status_height);
+            let layers_rect =
+                egui::Rect::from_min_size(stage.left_top(), egui::vec2(left_width, left_height));
             egui::Area::new(egui::Id::new("layers"))
                 .fixed_pos(stage.left_top())
                 .order(egui::Order::Middle)
                 .show(ctx, |ui| {
                     ui.set_width(left_width);
                     ui.set_height(left_height);
+                    // The panel owns this rect and nothing else: a long layer
+                    // list scrolls inside it instead of drawing over the
+                    // status panel below.
+                    ui.set_clip_rect(layers_rect);
                     panel_frame.show(ui, |ui| {
                         ui.set_min_height(left_height - 16.0);
                         match self.mode {
@@ -300,6 +280,30 @@ impl Shell {
                             Mode::Stencil => self.stencil_panel(ui),
                             _ => self.layer_panel(ui),
                         }
+                    });
+                });
+
+            let status_y = stage.max.y - status_height;
+            let status_rect = egui::Rect::from_min_size(
+                egui::pos2(stage.min.x, status_y),
+                egui::vec2(left_width, status_height),
+            );
+            egui::Area::new(egui::Id::new("cursor"))
+                .fixed_pos(egui::pos2(stage.min.x, status_y))
+                .order(egui::Order::Middle)
+                .show(ctx, |ui| {
+                    ui.set_width(left_width);
+                    ui.set_height(status_height);
+                    ui.set_clip_rect(status_rect);
+                    panel_frame.show(ui, |ui| {
+                        ui.set_min_height(status_height - 16.0);
+                        // The status block is dense and will grow; it scrolls
+                        // rather than drawing outside its own panel.
+                        egui::ScrollArea::vertical()
+                            .id_salt("status-scroll")
+                            .max_height(status_height - 16.0)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| self.status_panel(ui));
                     });
                 });
         }

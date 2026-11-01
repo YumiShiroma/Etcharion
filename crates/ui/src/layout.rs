@@ -18,12 +18,6 @@ use serde::{Deserialize, Serialize};
 pub(crate) const CHROME_MARGIN: f32 = 12.0;
 /// Space between the top bar, the toolbar and the stage panels.
 pub(crate) const CHROME_GAP: f32 = 12.0;
-
-/// Height of the status bar at the bottom of the window.
-///
-/// The bar is always visible, whatever state the left stack is in, so the
-/// pointer, the armed command and the engine figures always have a home.
-pub(crate) const STATUS_BAR_H: f32 = 36.0;
 /// Layout file revision; older files are replaced, not migrated.
 const LAYOUT_VERSION: u32 = 1;
 
@@ -320,7 +314,7 @@ impl Layout {
             CHROME_MARGIN + self.right.width + CHROME_GAP
         };
         let top = CHROME_MARGIN + self.topbar_h + CHROME_GAP + self.toolbar_h + CHROME_GAP;
-        let bottom = CHROME_MARGIN + STATUS_BAR_H + CHROME_GAP;
+        let bottom = CHROME_MARGIN;
 
         egui::Rect::from_min_max(
             egui::pos2(screen.min.x + left, screen.min.y + top),
@@ -367,10 +361,7 @@ mod tests {
             CHROME_MARGIN + layout.topbar_h + CHROME_GAP + layout.toolbar_h + CHROME_GAP
         );
         assert_eq!(visible.max.x, 1600.0 - 360.0);
-        assert_eq!(
-            visible.max.y,
-            900.0 - CHROME_MARGIN - STATUS_BAR_H - CHROME_GAP
-        );
+        assert_eq!(visible.max.y, 900.0 - 12.0);
     }
 
     #[test]

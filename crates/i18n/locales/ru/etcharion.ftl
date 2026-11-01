@@ -97,7 +97,6 @@ status-copied = Скопировано
 status-move = Перемещение: тяните выделенное
 status-moving = Перемещение
 status-pending = выделите объекты
-status-nothing-selected = Нет выделения
 status-move-pick = Перемещение: сначала выделите объекты или область
 status-history = История
 

@@ -3,48 +3,11 @@
 use crate::*;
 
 impl Shell {
-    /// The status bar: pointer, selection, armed command, snapping and figures.
-    ///
-    /// One row, always visible at the bottom of the window. A tool that is
-    /// armed says so here, because the canvas itself only shows a cursor.
-    pub(crate) fn status_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_centered(|ui| {
-            self.cursor_status(ui);
-            ui.separator();
-            self.status_selection(ui);
-            self.status_command(ui);
-            ui.separator();
-            self.status_dfm(ui);
-            self.status_snap(ui);
-            ui.separator();
-            self.status_zoom(ui);
-            self.status_units(ui);
-            self.status_origin(ui);
-            self.status_footer(ui);
-        });
-    }
-
-    /// How many objects the selection holds.
-    fn status_selection(&mut self, ui: &mut egui::Ui) {
-        let count = self
-            .multi_selection
-            .len()
-            .max(usize::from(self.selection.is_some()));
-        let text = if count == 0 {
-            self.localizer.tr("status-nothing-selected")
-        } else {
-            format!("{} {count}", self.localizer.tr("panel-selected"))
-        };
-        ui.label(egui::RichText::new(text).size(10.0).color(if count == 0 {
-            self.theme.text_tertiary()
-        } else {
-            self.theme.text_secondary()
-        }));
-    }
-
-    /// The armed command: a pending edit, or the move tool with its offset.
-    fn status_command(&mut self, ui: &mut egui::Ui) {
+    /// Bottom-left: pointer, DFM state, zoom and engine figures.
+    pub(crate) fn status_panel(&mut self, ui: &mut egui::Ui) {
+        self.cursor_status(ui);
         if let Some(pending) = self.pending {
+            ui.separator();
             let key = match pending {
                 Pending::Copy => "action-copy",
                 Pending::Rotate(_) => "action-rotate",
@@ -52,7 +15,6 @@ impl Shell {
                 Pending::MirrorY => "action-mirror-y",
                 Pending::Delete => "action-delete",
             };
-            ui.add_space(6.0);
             ui.label(
                 egui::RichText::new(format!(
                     "{}: {}",
@@ -64,6 +26,9 @@ impl Shell {
             );
         }
         if self.cursor.move_mode {
+            ui.separator();
+            // Armed, then live while the pointer drags: the offset is the one
+            // the drop will commit.
             let text = if self.cursor.move_from.is_some() {
                 format!(
                     "{}  Δ {:.3} × {:.3} mm",
@@ -76,13 +41,21 @@ impl Shell {
             } else {
                 self.localizer.tr("status-move-pick")
             };
-            ui.add_space(6.0);
             ui.label(
                 egui::RichText::new(text)
                     .size(10.0)
                     .color(self.theme.accent()),
             );
         }
+        ui.separator();
+        self.status_dfm(ui);
+        ui.separator();
+        self.status_snap(ui);
+        self.status_zoom(ui);
+        self.status_units(ui);
+        self.status_origin(ui);
+        ui.separator();
+        self.status_footer(ui);
     }
 
     /// DFM state: running, report or a hint.
@@ -244,6 +217,7 @@ impl Shell {
     /// FPS, history, adapter and the last status line.
     fn status_footer(&mut self, ui: &mut egui::Ui) {
         ui.separator();
+
         ui.label(
             egui::RichText::new(format!(
                 "{:.0} fps · {} {} · {} {} · {:.0} ms",

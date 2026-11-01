@@ -97,7 +97,6 @@ status-copied = Copied
 status-move = Move: drag the selection
 status-moving = Moving
 status-pending = select objects
-status-nothing-selected = None
 status-move-pick = Move: select objects or an area first
 status-history = History
 
