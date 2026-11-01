@@ -481,6 +481,10 @@ impl Shell {
             || self.show_footprint_editor
             || self.show_about
             || self.show_preferences
+            || self.show_stackup
+            || self.show_tables
+            || self.show_dfm
+            || self.show_film
             || self.origins_ui.show;
         self.palette_open = false;
         self.show_help = false;
@@ -490,6 +494,10 @@ impl Shell {
         self.show_footprint_editor = false;
         self.show_about = false;
         self.show_preferences = false;
+        self.show_stackup = false;
+        self.show_tables = false;
+        self.show_dfm = false;
+        self.show_film = false;
         if floating {
             return;
         }

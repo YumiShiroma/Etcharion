@@ -2540,6 +2540,25 @@ Two tests carried the old rule and now carry the new one: the mask opening is th
 first hit when it is drawn above the copper, and the cycle lists hits in stack
 order. Default tests 379.
 
+## 0.0.159 — Review pass over 0.0.121–0.0.158
+
+Three findings, two fixed here. Escape closed the palette, help, shortcuts,
+workspaces, the aperture and footprint editors, About and Preferences, but not
+the stackup, the tables, the DFM report or the new film window: `close_floating`
+now names every floating window.
+
+A layer that still wore its type's palette kept the old colours when the type
+changed, so a silk layer turned copper stayed pale. Both `set_layer_type` and
+`set_layer_properties` repaint a layer that was still on its old defaults and
+leave a colour the user chose alone; a test covers the two cases.
+
+The documentation audit compares the roadmap rows with the metrics sections and
+table rows: 158 rows, 156 sections, two explained gaps — 0.0.116 was reverted the
+next version, and 0.0.4–0.0.5 shares one grouped section and one grouped table row
+from before the per-version convention. No actionable mismatch.
+
+Default tests 380.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2697,6 +2716,7 @@ order. Default tests 379.
 | 0.0.156 | 378 | 15 | 39 | 754 |
 | 0.0.157 | 379 | 15 | 39 | 754 |
 | 0.0.158 | 379 | 15 | 39 | 754 |
+| 0.0.159 | 380 | 15 | 39 | 754 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2709,6 +2729,7 @@ order. Default tests 379.
 | 0.0.156 | 378 | 15 | 39 | 754 |
 | 0.0.157 | 379 | 15 | 39 | 754 |
 | 0.0.158 | 379 | 15 | 39 | 754 |
+| 0.0.159 | 380 | 15 | 39 | 754 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

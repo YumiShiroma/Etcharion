@@ -66,8 +66,14 @@ pub fn set_layer_properties(
     if before == after {
         return Ok(());
     }
+    let was_default = board.layers[index].colors == LayerColors::default_for(before.ty);
 
     apply_meta(board, index, &after);
+    // The palette follows the type while the layer still wears the old one's
+    // colours; a colour the user chose is never overwritten.
+    if was_default && ty != before.ty {
+        board.layers[index].colors = LayerColors::default_for(ty);
+    }
     history.push(Commit::layer_meta(
         "layer",
         vec![LayerMeta {
@@ -108,7 +114,14 @@ pub fn set_layer_type(
     if before == after {
         return Ok(());
     }
+    let previous_default = LayerColors::default_for(before.ty);
+    let was_default = board.layers[index].colors == previous_default;
     apply_meta(board, index, &after);
+    // A layer that still wears its type's palette takes the new type's palette;
+    // colours the user chose are never overwritten.
+    if was_default {
+        board.layers[index].colors = LayerColors::default_for(ty);
+    }
     history.push(Commit::layer_meta(
         "layer type",
         vec![LayerMeta {

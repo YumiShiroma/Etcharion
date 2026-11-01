@@ -1,5 +1,5 @@
 use super::*;
-use etcharion_model::{LayerKind, LayerSide, LayerType, ObjectKind};
+use etcharion_model::{LayerColors, LayerKind, LayerSide, LayerType, ObjectKind};
 
 fn board() -> Board {
     let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
@@ -199,6 +199,25 @@ fn a_layer_can_be_moved_in_the_stack() {
     let top = board.layers[0].name.clone();
     move_layer(&mut board, &mut history, 0, 1).unwrap();
     assert_eq!(board.layers[1].name, top);
+}
+
+#[test]
+fn a_type_change_repaints_a_layer_that_wore_its_old_palette() {
+    let mut board = board();
+    let mut history = History::new(10);
+    let top = LayerColors::default_for(LayerType::Top);
+    assert_eq!(board.layers[0].colors, top);
+
+    set_layer_type(&mut board, &mut history, 0, LayerType::SilkscreenTop).unwrap();
+    assert_eq!(
+        board.layers[0].colors,
+        LayerColors::default_for(LayerType::SilkscreenTop)
+    );
+
+    // A colour the user chose survives the next type change.
+    board.layers[0].colors.draw = [1, 2, 3, 4];
+    set_layer_type(&mut board, &mut history, 0, LayerType::Bottom).unwrap();
+    assert_eq!(board.layers[0].colors.draw, [1, 2, 3, 4]);
 }
 
 #[test]
