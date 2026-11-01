@@ -357,8 +357,14 @@ impl LayerType {
     #[must_use]
     pub fn from_name(name: &str, kind: LayerKind, side: LayerSide) -> Self {
         let lower = name.to_ascii_lowercase();
+        if looks_like_border(&lower) {
+            return Self::Border;
+        }
         // A Gerber extension says bottom only when it is one of the bottom
         // ones: `.gbr` starts with `.gb` and is not a bottom layer.
+        if looks_like_border(&lower) {
+            return Self::Border;
+        }
         let bottom = side == LayerSide::Bottom
             || lower.contains("_b_")
             || lower.contains("-b_")
@@ -553,6 +559,23 @@ impl FromStr for LayerType {
         });
         found.ok_or(())
     }
+}
+
+/// Whether a name stands for the board outline.
+///
+/// A board outline is a border whatever bucket the importer guessed: a
+/// `DOCUMENT` layer named `EDGE.CUTS` is still the outline.
+fn looks_like_border(lower: &str) -> bool {
+    [
+        "edge_cuts",
+        "edge.cuts",
+        "edge cuts",
+        "border",
+        "profile",
+        "outline",
+    ]
+    .iter()
+    .any(|marker| lower.contains(marker))
 }
 
 /// The inner copper number a name carries, if it carries one.

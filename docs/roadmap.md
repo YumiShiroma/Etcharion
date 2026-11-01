@@ -150,6 +150,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.137 | **done** — the filter becomes the reference data dock; Show boxes gate picking per layer and aperture |
 | 0.0.138 | **done** — the dock takes half the column; Ctrl+F searches it |
 | 0.0.139 | **done** — one flat D-code list, cross-tab search, ODB++ tarballs, key gate |
+| 0.0.140 | **done** — ODB++ reads MISC layers and surfaces; every listed layer is kept |
 
 ## Stages
 

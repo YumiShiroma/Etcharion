@@ -2291,6 +2291,24 @@ of a second top.
 
 Default tests 374; locale keys 750.
 
+## 0.0.140 — ODB++ reads every layer and every surface
+
+Importing a full job lost half of it. Two causes. `parse_matrix` accepted
+`CONTEXT=BOARD` only, so the twenty documentation and mechanical layers in
+`CONTEXT=MISC` never entered the board. And the feature parser knew pads and
+lines but not surfaces, so copper pours and plane bodies were counted as skipped:
+a copper layer of a real job came out as its pads with the flood removed.
+
+Both are fixed. `MISC` layers are board layers, every layer the matrix lists is
+pushed even when it carries no features — the stack must agree with the job — and
+a `S`/`OB`/`OS`/`OE`/`SE` surface becomes a region whose islands after the first
+are holes. A name that says `EDGE.CUTS`, `outline` or `profile` is typed `Border`
+whatever bucket the importer guessed.
+
+Feature parsing moved to `odbpp/src/features.rs`, which brought the file back
+under its limit, with tests for a surface with an island hole and for a `MISC`
+layer. Default tests 376.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2429,6 +2447,7 @@ Default tests 374; locale keys 750.
 | 0.0.137 | 373 | 16 | 39 | 744 |
 | 0.0.138 | 373 | 16 | 39 | 746 |
 | 0.0.139 | 374 | 15 | 39 | 750 |
+| 0.0.140 | 376 | 15 | 39 | 750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
