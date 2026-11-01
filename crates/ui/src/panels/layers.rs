@@ -93,6 +93,26 @@ impl Shell {
                     .color(self.theme.text_tertiary()),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.menu_button(fonts::ICON_COLUMNS, |ui| {
+                    ui.checkbox(
+                        &mut self.layout.layer_types,
+                        self.localizer.tr("layer-col-type"),
+                    );
+                    ui.checkbox(
+                        &mut self.layout.layer_colours,
+                        self.localizer.tr("layer-col-colours"),
+                    );
+                    ui.checkbox(
+                        &mut self.layout.layer_side,
+                        self.localizer.tr("layer-col-side"),
+                    );
+                    ui.checkbox(
+                        &mut self.layout.layer_objects,
+                        self.localizer.tr("layer-col-objects"),
+                    );
+                })
+                .response
+                .on_hover_text(self.localizer.tr("layer-columns"));
                 if ui
                     .small_button(fonts::ICON_MINUS)
                     .on_hover_text(self.localizer.tr("action-layer-delete"))
@@ -125,41 +145,21 @@ impl Shell {
                     self.renaming = self.active_layer;
                 }
                 if ui
-                    .small_button(fonts::ICON_EYE)
-                    .on_hover_text(self.localizer.tr("action-layers-show-all"))
-                    .clicked()
-                {
-                    for row in &mut self.layers {
-                        row.visible = true;
-                    }
-                }
-                ui.menu_button(fonts::ICON_COLUMNS, |ui| {
-                    ui.checkbox(
-                        &mut self.layout.layer_types,
-                        self.localizer.tr("layer-col-type"),
-                    );
-                    ui.checkbox(
-                        &mut self.layout.layer_colours,
-                        self.localizer.tr("layer-col-colours"),
-                    );
-                    ui.checkbox(
-                        &mut self.layout.layer_side,
-                        self.localizer.tr("layer-col-side"),
-                    );
-                    ui.checkbox(
-                        &mut self.layout.layer_objects,
-                        self.localizer.tr("layer-col-objects"),
-                    );
-                })
-                .response
-                .on_hover_text(self.localizer.tr("layer-columns"));
-                if ui
                     .small_button(fonts::ICON_EYE_OFF)
                     .on_hover_text(self.localizer.tr("action-layers-hide-all"))
                     .clicked()
                 {
                     for row in &mut self.layers {
                         row.visible = false;
+                    }
+                }
+                if ui
+                    .small_button(fonts::ICON_EYE)
+                    .on_hover_text(self.localizer.tr("action-layers-show-all"))
+                    .clicked()
+                {
+                    for row in &mut self.layers {
+                        row.visible = true;
                     }
                 }
                 ui.weak(egui::RichText::new(format!("{}", self.layers.len())).size(10.0));

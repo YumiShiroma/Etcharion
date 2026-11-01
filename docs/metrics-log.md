@@ -2919,6 +2919,17 @@ picking set, which keeps `canvas.rs` inside its file limit.
 
 Default tests 394; locale keys 886.
 
+## 0.0.184 — The layer header's column menu moves to the edge
+
+The column menu sat between the two visibility buttons, so "show all" and "hide
+all" were split by an unrelated affordance, and the pair read hide-then-show. The
+menu now sits at the right edge with the other view settings, and the eyes follow
+the reading order: the open eye shows every layer, the crossed eye beside it
+hides them. Neither button changes what it does — the same menu toggles the same
+four columns, and both eyes still act on every row.
+
+Default tests 394; locale keys 886.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3101,6 +3112,7 @@ Default tests 394; locale keys 886.
 | 0.0.181 | 393 | 16 | 39 | 876 |
 | 0.0.182 | 394 | 16 | 39 | 886 |
 | 0.0.183 | 394 | 16 | 39 | 886 |
+| 0.0.184 | 394 | 16 | 39 | 886 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3138,6 +3150,7 @@ Default tests 394; locale keys 886.
 | 0.0.181 | 393 | 16 | 39 | 876 |
 | 0.0.182 | 394 | 16 | 39 | 886 |
 | 0.0.183 | 394 | 16 | 39 | 886 |
+| 0.0.184 | 394 | 16 | 39 | 886 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
