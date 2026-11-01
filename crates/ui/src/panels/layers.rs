@@ -196,7 +196,7 @@ impl Shell {
                     .changed()
                 {
                     self.board.layers[index].colors.draw = rgba(draw);
-                    self.rebuild();
+                    self.cursor.colours_dirty = true;
                 }
                 let mut flash = colour32(self.board.layers[index].colors.flash);
                 if ui
@@ -205,7 +205,7 @@ impl Shell {
                     .changed()
                 {
                     self.board.layers[index].colors.flash = rgba(flash);
-                    self.rebuild();
+                    self.cursor.colours_dirty = true;
                 }
             });
         });

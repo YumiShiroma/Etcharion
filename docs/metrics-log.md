@@ -2326,6 +2326,18 @@ a code owns its labels. The map is rebuilt with the layer rows, not per frame.
 
 Default tests 377.
 
+## 0.0.142 — The colour picker no longer rebuilds the board per frame
+
+Dragging a layer colour rebuilt the whole scene and the GPU buffers on every
+picker frame — a full pass over 44 000 objects sixty times a second, which is the
+lag the picker showed. The colour now lands on the layer immediately, so the
+swatch and the saved project see it, and the rebuild waits for the pointer to
+come up: one pass per edit session instead of one per frame. Until then the
+canvas keeps the previous colour, which is the honest thing to show while the
+colour is still being chosen.
+
+Default tests 377.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2466,6 +2478,7 @@ Default tests 377.
 | 0.0.139 | 374 | 15 | 39 | 750 |
 | 0.0.140 | 376 | 15 | 39 | 750 |
 | 0.0.141 | 377 | 15 | 39 | 750 |
+| 0.0.142 | 377 | 15 | 39 | 750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

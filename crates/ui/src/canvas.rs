@@ -24,6 +24,11 @@ pub(crate) struct Cursor {
     pub(crate) move_delta: [f32; 2],
     /// Ask the layer filter to take focus on the next frame.
     pub(crate) focus_filter: bool,
+    /// A layer colour changed and the board pass still shows the old one.
+    ///
+    /// Rebuilding the scene on every picker frame costs a full pass over the
+    /// board; the rebuild waits until the pointer is released.
+    pub(crate) colours_dirty: bool,
 }
 
 /// The stack of objects under the last click.
