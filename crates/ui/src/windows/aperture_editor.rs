@@ -72,11 +72,14 @@ impl Shell {
         let Some(layer) = self.aperture_layer() else {
             return;
         };
-        let code = self
+        let selected = self
             .selection
             .filter(|hit| hit.layer == layer)
             .and_then(|hit| self.board.layers[layer].objects.get(hit.object))
             .map(|object| object.aperture);
+        // Without a selection the editor still opens on something: the first
+        // D-code of the layer, so the fields and the preview are never empty.
+        let code = selected.or_else(|| self.board.layers[layer].apertures.keys().next().copied());
         let Some(code) = code else {
             return;
         };

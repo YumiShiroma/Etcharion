@@ -2589,6 +2589,15 @@ one step. `Save` puts the shape in the project library as before.
 
 Default tests 381; locale keys 772.
 
+## 0.0.162 — The aperture editor opens from Tools and never opens empty
+
+The editor was reachable only from Aperture mode's ribbon, which is not where a
+CAM user looks for it. `Tools -> Aperture editor` opens it now. Opened without a
+selection it seeds from the first D-code of the layer, so the fields and the
+preview are never blank; opened with a flash selected it seeds from that flash.
+
+Default tests 381.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2749,6 +2758,7 @@ Default tests 381; locale keys 772.
 | 0.0.159 | 380 | 15 | 39 | 754 |
 | 0.0.160 | 380 | 15 | 39 | 764 |
 | 0.0.161 | 381 | 15 | 39 | 772 |
+| 0.0.162 | 381 | 15 | 39 | 772 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2764,6 +2774,7 @@ Default tests 381; locale keys 772.
 | 0.0.159 | 380 | 15 | 39 | 754 |
 | 0.0.160 | 380 | 15 | 39 | 764 |
 | 0.0.161 | 381 | 15 | 39 | 772 |
+| 0.0.162 | 381 | 15 | 39 | 772 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

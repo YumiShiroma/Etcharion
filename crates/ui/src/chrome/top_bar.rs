@@ -21,6 +21,12 @@ impl Shell {
                     if ui.button(self.localizer.tr("action-stackup")).clicked() {
                         self.show_stackup = true;
                     }
+                    if ui
+                        .button(self.localizer.tr("action-new-aperture"))
+                        .clicked()
+                    {
+                        self.open_aperture_editor();
+                    }
                     if ui.button(self.localizer.tr("panel-film")).clicked() {
                         self.show_film = true;
                     }
