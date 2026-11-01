@@ -469,5 +469,6 @@ fn rectangle_aperture(empty: &BytesStart<'_>, scale: i64) -> ApertureShape {
         rotation: etcharion_model::Deg::ZERO,
         corner: etcharion_model::CornerStyle::Square,
         mirror: etcharion_model::Mirror::None,
+        corner_size: etcharion_model::Nm::ZERO,
     }
 }

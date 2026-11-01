@@ -282,6 +282,7 @@ impl<'a> Parser<'a> {
                     rotation: etcharion_model::Deg::ZERO,
                     corner: etcharion_model::CornerStyle::Square,
                     mirror: etcharion_model::Mirror::None,
+                    corner_size: etcharion_model::Nm::ZERO,
                 },
                 b'O' => ApertureShape::Obround {
                     width: length(&raw, 0, self.scale),

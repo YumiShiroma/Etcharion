@@ -411,6 +411,7 @@ mod tests {
                         rotation: etcharion_model::Deg::new(30.0),
                         corner: etcharion_model::CornerStyle::Square,
                         mirror: etcharion_model::Mirror::None,
+                        corner_size: etcharion_model::Nm::ZERO,
                     },
                 },
             );

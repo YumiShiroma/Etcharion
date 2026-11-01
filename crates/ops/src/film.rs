@@ -141,6 +141,7 @@ fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShape> {
             rotation: etcharion_model::Deg::ZERO,
             corner: etcharion_model::CornerStyle::Square,
             mirror: etcharion_model::Mirror::None,
+            corner_size: etcharion_model::Nm::ZERO,
         }),
         ApertureShape::Obround { width, height, .. } => Some(ApertureShape::Obround {
             width: grown(*width)?,

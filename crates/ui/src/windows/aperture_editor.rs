@@ -87,6 +87,8 @@ pub(crate) struct ApertureState {
     pub(crate) inner_mm: f32,
     /// Spokes of a thermal.
     pub(crate) spokes: u32,
+    /// Angular width of one spoke, degrees.
+    pub(crate) spoke_angle: f32,
     /// Gap between spokes, millimetres.
     pub(crate) gap_mm: f32,
     /// Horizontal gap of a pad grid, millimetres.
@@ -127,6 +129,7 @@ impl Shell {
         }
         if self.aperture_state.spokes == 0 {
             self.aperture_state.spokes = 4;
+            self.aperture_state.spoke_angle = 45.0;
             self.aperture_state.columns = 3;
             self.aperture_state.rows = 3;
             self.aperture_state.gap_mm = 0.25;
@@ -219,6 +222,7 @@ impl Shell {
                 outer,
                 inner,
                 spokes,
+                spoke_angle,
                 gap,
                 rotation,
             } => {
@@ -226,6 +230,7 @@ impl Shell {
                 self.aperture_width_mm = mm(*outer);
                 self.aperture_state.inner_mm = mm(*inner);
                 self.aperture_state.spokes = *spokes;
+                self.aperture_state.spoke_angle = spoke_angle.get() as f32;
                 self.aperture_state.gap_mm = mm(*gap);
                 self.aperture_state.rotation = rotation.get() as f32;
             }
@@ -236,6 +241,7 @@ impl Shell {
                 gap_y,
                 columns,
                 rows,
+                rotation,
             } => {
                 self.aperture_shape = ShapeChoice::DPack;
                 self.aperture_width_mm = mm(*width);
@@ -244,6 +250,7 @@ impl Shell {
                 self.aperture_state.gap_y_mm = mm(*gap_y);
                 self.aperture_state.columns = *columns;
                 self.aperture_state.rows = *rows;
+                self.aperture_state.rotation = rotation.get() as f32;
             }
             ApertureShape::HomePlate {
                 width,
@@ -283,9 +290,11 @@ impl Shell {
                 rotation,
                 corner,
                 mirror,
+                corner_size,
             } => {
                 self.aperture_state.corner = *corner;
                 self.aperture_state.mirror = *mirror;
+                self.aperture_radius_mm = mm(*corner_size);
                 self.aperture_shape = ShapeChoice::Rectangle;
                 self.aperture_width_mm = mm(*width);
                 self.aperture_height_mm = mm(*height);
@@ -350,14 +359,15 @@ impl Shell {
             ShapeChoice::Rectangle => ApertureShape::Rectangle {
                 width: nm(self.aperture_width_mm),
                 height: nm(self.aperture_height_mm),
-                rotation: etcharion_model::Deg::ZERO,
-                corner: etcharion_model::CornerStyle::Square,
-                mirror: etcharion_model::Mirror::None,
+                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
+                corner: self.aperture_state.corner,
+                mirror: self.aperture_state.mirror,
+                corner_size: nm(self.aperture_radius_mm),
             },
             ShapeChoice::Obround => ApertureShape::Obround {
                 width: nm(self.aperture_width_mm),
                 height: nm(self.aperture_height_mm),
-                rotation: etcharion_model::Deg::ZERO,
+                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
             },
             ShapeChoice::Rounded => ApertureShape::RoundedRectangle {
                 width: nm(self.aperture_width_mm),
@@ -380,6 +390,7 @@ impl Shell {
                 outer: nm(self.aperture_width_mm),
                 inner: nm(self.aperture_state.inner_mm),
                 spokes: self.aperture_state.spokes.max(2),
+                spoke_angle: Deg::new(f64::from(self.aperture_state.spoke_angle)),
                 gap: nm(self.aperture_state.gap_mm),
                 rotation: Deg::new(f64::from(self.aperture_state.rotation)),
             },
@@ -390,6 +401,7 @@ impl Shell {
                 gap_y: nm(self.aperture_state.gap_y_mm),
                 columns: self.aperture_state.columns.max(1),
                 rows: self.aperture_state.rows.max(1),
+                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
             },
             ShapeChoice::HomePlate => ApertureShape::HomePlate {
                 width: nm(self.aperture_width_mm),
@@ -487,7 +499,6 @@ impl Shell {
                         ShapeChoice::Circle,
                         ShapeChoice::Rectangle,
                         ShapeChoice::Obround,
-                        ShapeChoice::Rounded,
                         ShapeChoice::Polygon,
                         ShapeChoice::Outline,
                         ShapeChoice::Donut,

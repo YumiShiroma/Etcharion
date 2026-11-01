@@ -159,6 +159,22 @@ impl Shell {
             ShapeChoice::Thermal => {
                 let inner = self.localizer.tr("aperture-inner");
                 length(ui, &inner, &mut self.aperture_state.inner_mm, 0.01);
+                ui.horizontal(|ui| {
+                    ui.add_sized(
+                        [84.0, 18.0],
+                        egui::Label::new(
+                            egui::RichText::new(self.localizer.tr("aperture-spoke-angle"))
+                                .size(10.5)
+                                .color(quiet),
+                        ),
+                    );
+                    ui.add(
+                        egui::DragValue::new(&mut self.aperture_state.spoke_angle)
+                            .speed(1.0)
+                            .range(5.0..=180.0)
+                            .suffix("°"),
+                    );
+                });
                 let gap = self.localizer.tr("aperture-gap");
                 length(ui, &gap, &mut self.aperture_state.gap_mm, 0.01);
                 let spokes = self.localizer.tr("aperture-spokes");
@@ -184,7 +200,7 @@ impl Shell {
         }
         if matches!(
             self.aperture_shape,
-            ShapeChoice::Donut | ShapeChoice::Thermal | ShapeChoice::HomePlate
+            ShapeChoice::Donut | ShapeChoice::Thermal | ShapeChoice::DPack | ShapeChoice::HomePlate
         ) {
             ui.horizontal(|ui| {
                 ui.add_sized(
@@ -208,6 +224,21 @@ impl Shell {
     /// Corner style and mirror of a plain rectangle.
     fn rectangle_choices(&mut self, ui: &mut egui::Ui) {
         let quiet = self.theme.text_tertiary();
+        let length = |ui: &mut egui::Ui, label: String, value: &mut f32, quiet: egui::Color32| {
+            ui.horizontal(|ui| {
+                ui.add_sized(
+                    [84.0, 18.0],
+                    egui::Label::new(egui::RichText::new(label).size(10.5).color(quiet)),
+                );
+                ui.add(
+                    egui::DragValue::new(value)
+                        .speed(0.01)
+                        .range(0.0..=10.0)
+                        .max_decimals(4)
+                        .suffix(" mm"),
+                );
+            });
+        };
         ui.horizontal(|ui| {
             ui.add_sized(
                 [84.0, 18.0],
@@ -228,6 +259,15 @@ impl Shell {
                     }
                 });
         });
+        if self.aperture_state.corner != etcharion_model::CornerStyle::Square {
+            let label = self.localizer.tr("aperture-corner-size");
+            length(ui, label, &mut self.aperture_radius_mm, quiet);
+            ui.label(
+                egui::RichText::new(self.localizer.tr("aperture-corner-size-hint"))
+                    .size(9.5)
+                    .color(quiet),
+            );
+        }
         ui.horizontal(|ui| {
             ui.add_sized(
                 [84.0, 18.0],

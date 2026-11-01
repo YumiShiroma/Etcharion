@@ -237,6 +237,7 @@ fn an_aperture_change_reaches_every_flash_and_undoes_in_one_step() {
             rotation: etcharion_model::Deg::ZERO,
             corner: etcharion_model::CornerStyle::Square,
             mirror: etcharion_model::Mirror::None,
+            corner_size: etcharion_model::Nm::ZERO,
         },
     )
     .unwrap();

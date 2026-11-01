@@ -2740,6 +2740,31 @@ slot like every other rebuild.
 
 Default tests 385.
 
+## 0.0.173 — Every shape's fields reach the model, and the import dialog is dressed
+
+The rectangle's corner style, mirroring and rotation were dead controls: the
+dialog built the shape with `Deg::ZERO, CornerStyle::Square, Mirror::None` no
+matter what the fields said, and the obround did the same with its rotation. They
+pass the state through now, the rectangle takes an explicit corner size (a radius
+or a chamfer), and the separate "rounded rectangle" leaves the shape list because
+the rectangle's round corners do the same job.
+
+Two shapes were drawn from the wrong parameter. The thermal used the gap length
+as its only angular input, which closed almost the whole ring; the reference takes
+the spoke's **angle** — four spokes at 45° leave four 45° gaps — and that is what
+the ring follows now. The donut was an ellipse cut into radial sectors; the
+reference draws the ring of a rounded rectangle, so it is the outer and the inner
+rounded-rectangle boundary paired into quads. The D-pack gained its rotation. The
+home plate is the reference's five shapes: a point, a notch, a truncated point and
+the two rounded versions, sampled at the tip.
+
+The import dialog had a bare column of format links and a browser floating in
+empty space. The format list is a framed column, the browser sits in a framed
+area, the buttons are a right-aligned footer with the accent Import, and the
+window opens at a size that fits both.
+
+Default tests 385; locale keys 848.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2911,6 +2936,7 @@ Default tests 385.
 | 0.0.170 | 383 | 16 | 39 | 814 |
 | 0.0.171 | 385 | 16 | 39 | 842 |
 | 0.0.172 | 385 | 16 | 39 | 842 |
+| 0.0.173 | 385 | 16 | 39 | 848 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2937,6 +2963,7 @@ Default tests 385.
 | 0.0.170 | 383 | 16 | 39 | 814 |
 | 0.0.171 | 385 | 16 | 39 | 842 |
 | 0.0.172 | 385 | 16 | 39 | 842 |
+| 0.0.173 | 385 | 16 | 39 | 848 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

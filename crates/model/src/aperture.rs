@@ -23,11 +23,13 @@ impl ApertureShape {
                 rotation,
                 corner,
                 mirror,
+                corner_size,
             } => Some(vec![rectangle_styled(
                 *width,
                 *height,
                 *corner,
                 *mirror,
+                *corner_size,
                 rotation.get(),
             )]),
             Self::RoundedRectangle {
@@ -110,44 +112,72 @@ impl ApertureShape {
 }
 
 /// Builds a regular polygon ring around the origin.
-/// The sectors that make a ring: a donut has no hole, it is the sectors around it.
+/// The band of a ring, cut into quads between the outer and the inner outline.
+///
+/// A ring has a hole, which one polygon cannot carry, so it is the outer boundary
+/// and the inner one paired quad by quad. The reference draws the ring of a
+/// rounded rectangle, not a circle, so both boundaries are rounded rectangles.
 fn donut_rings(width: Nm, height: Nm, thickness: Nm, degrees: f64) -> Vec<Ring> {
-    let half_width = width.get() as f64 / 2.0;
-    let half_height = height.get() as f64 / 2.0;
-    let inner_width = (half_width - thickness.get() as f64).max(0.0);
-    let inner_height = (half_height - thickness.get() as f64).max(0.0);
-    annulus_sectors(
-        half_width,
-        half_height,
-        inner_width,
-        inner_height,
-        degrees,
-        48,
-        1.0,
-    )
+    let thickness = thickness.get().max(1);
+    let inner_width = (width.get() - 2 * thickness).max(2 * thickness);
+    let inner_height = (height.get() - 2 * thickness).max(2 * thickness);
+    let radius = (width.get().min(height.get()) / 6).max(thickness);
+    let inner_radius = (radius - thickness).max(1);
+    let outer = rounded_rectangle_ring(width, height, Nm::new(radius));
+    let inner = rounded_rectangle_ring(
+        Nm::new(inner_width),
+        Nm::new(inner_height),
+        Nm::new(inner_radius),
+    );
+    let count = outer.len().min(inner.len());
+    (0..count)
+        .map(|index| {
+            let next = (index + 1) % count;
+            rotate_ring(
+                vec![outer[index], outer[next], inner[next], inner[index]],
+                degrees,
+            )
+        })
+        .collect()
 }
 
 /// The spoke sectors of a thermal relief.
-fn thermal_rings(outer: Nm, inner: Nm, spokes: u32, gap: Nm, degrees: f64) -> Vec<Ring> {
+///
+/// The reference takes the spoke's angular width, not the gap: four spokes at 45°
+/// leave four 45° gaps, which is what the photographs show.
+fn thermal_rings(
+    outer: Nm,
+    inner: Nm,
+    spokes: u32,
+    spoke_angle: crate::Deg,
+    degrees: f64,
+) -> Vec<Ring> {
     let counts = spokes.max(2);
-    let pitch = std::f64::consts::TAU / f64::from(counts);
-    // The gap is a length along the outer edge; the angle it takes is that
-    // length over the radius.
-    let gap_angle = (gap.get() as f64 / (outer.get() as f64 / 2.0)).min(pitch * 0.8);
-    let span = ((pitch - gap_angle) / pitch).max(0.05);
+    let pitch = 360.0 / f64::from(counts);
+    // A spoke wider than the pitch would merge the ring into a full circle.
+    let width = spoke_angle.get().clamp(1.0, pitch * 0.95);
+    let span = width / pitch;
     annulus_sectors(
         outer.get() as f64 / 2.0,
         outer.get() as f64 / 2.0,
         inner.get() as f64 / 2.0,
         inner.get() as f64 / 2.0,
         degrees,
-        counts as usize * 8,
+        (counts as usize * 8).max(8),
         span,
     )
 }
 
 /// The pads of a D-pack, one ring each.
-fn dpack_rings(width: Nm, height: Nm, gap_x: Nm, gap_y: Nm, columns: u32, rows: u32) -> Vec<Ring> {
+fn dpack_rings(
+    width: Nm,
+    height: Nm,
+    gap_x: Nm,
+    gap_y: Nm,
+    columns: u32,
+    rows: u32,
+    degrees: f64,
+) -> Vec<Ring> {
     let columns = columns.max(1);
     let rows = rows.max(1);
     let step_x = width.get() + gap_x.get();
@@ -157,11 +187,9 @@ fn dpack_rings(width: Nm, height: Nm, gap_x: Nm, gap_y: Nm, columns: u32, rows: 
         for row in 0..rows {
             let centre_x = i64::from(column) * step_x - (i64::from(columns) - 1) * step_x / 2;
             let centre_y = i64::from(row) * step_y - (i64::from(rows) - 1) * step_y / 2;
-            rings.push(rectangle_ring(
-                centre_x,
-                centre_y,
-                width.get(),
-                height.get(),
+            rings.push(rotate_ring(
+                rectangle_ring(centre_x, centre_y, width.get(), height.get()),
+                degrees,
             ));
         }
     }
@@ -181,9 +209,16 @@ fn extra_rings(shape: &ApertureShape) -> Option<Vec<Ring>> {
             outer,
             inner,
             spokes,
-            gap,
+            spoke_angle,
             rotation,
-        } => Some(thermal_rings(*outer, *inner, *spokes, *gap, rotation.get())),
+            ..
+        } => Some(thermal_rings(
+            *outer,
+            *inner,
+            *spokes,
+            *spoke_angle,
+            rotation.get(),
+        )),
         ApertureShape::DPack {
             width,
             height,
@@ -191,8 +226,15 @@ fn extra_rings(shape: &ApertureShape) -> Option<Vec<Ring>> {
             gap_y,
             columns,
             rows,
+            rotation,
         } => Some(dpack_rings(
-            *width, *height, *gap_x, *gap_y, *columns, *rows,
+            *width,
+            *height,
+            *gap_x,
+            *gap_y,
+            *columns,
+            *rows,
+            rotation.get(),
         )),
         ApertureShape::HomePlate {
             width,
@@ -212,6 +254,10 @@ fn extra_rings(shape: &ApertureShape) -> Option<Vec<Ring>> {
 }
 
 /// One of the reference's five home plates.
+///
+/// The body is a rectangle; the right edge carries the variant: a point
+/// (`HomePlate`), a notch (`Invt`), a truncated point (`Flat`) or the rounded
+/// versions of the first two. `cut` is how deep the point or notch goes.
 fn home_plate_ring(
     width: Nm,
     height: Nm,
@@ -222,58 +268,91 @@ fn home_plate_ring(
     use crate::HomePlateVariant;
     let half_width = width.get() as f64 / 2.0;
     let half_height = height.get() as f64 / 2.0;
-    let cut = (cut.get() as f64).min(half_width.min(half_height));
+    let cut = (cut.get() as f64).clamp(0.0, half_width.min(half_height));
     let point = |x: f64, y: f64| Point::new(Nm::new(x.round() as i64), Nm::new(y.round() as i64));
     let ring = match variant {
-        HomePlateVariant::Flat => vec![
-            point(-half_width, -half_height),
-            point(half_width, -half_height),
-            point(half_width, half_height),
-            point(-half_width, half_height),
-        ],
-        HomePlateVariant::Inverted | HomePlateVariant::RadiusInverted => {
-            let mut ring = vec![
-                point(-half_width, -half_height),
-                point(half_width, -half_height),
-                point(half_width, -cut / 2.0),
-                point(half_width - cut, 0.0),
-                point(half_width, cut / 2.0),
-                point(half_width, half_height),
-                point(-half_width, half_height),
-            ];
-            if variant == HomePlateVariant::RadiusInverted {
-                // A small notch at the tip of the cut.
-                ring.insert(4, point(half_width - cut / 2.0, 0.0));
-            }
-            ring
-        }
-        HomePlateVariant::Radius => {
-            // The cut corner sampled as a quarter arc.
-            let mut ring = vec![
-                point(-half_width, -half_height),
-                point(half_width, -half_height),
-                point(half_width, half_height - cut),
-            ];
-            let steps = 8;
-            for step in 0..=steps {
-                let angle = std::f64::consts::FRAC_PI_2 * step as f64 / steps as f64;
-                ring.push(point(
-                    half_width - cut + cut * angle.cos(),
-                    half_height - cut + cut * angle.sin(),
-                ));
-            }
-            ring.push(point(-half_width, half_height));
-            ring
-        }
         HomePlateVariant::Plain => vec![
             point(-half_width, -half_height),
-            point(half_width, -half_height),
-            point(half_width, half_height - cut),
+            point(half_width - cut, -half_height),
+            point(half_width, 0.0),
             point(half_width - cut, half_height),
             point(-half_width, half_height),
         ],
+        HomePlateVariant::Inverted => vec![
+            point(-half_width, -half_height),
+            point(half_width, -half_height),
+            point(half_width - cut, 0.0),
+            point(half_width, half_height),
+            point(-half_width, half_height),
+        ],
+        HomePlateVariant::Flat => vec![
+            point(-half_width, -half_height),
+            point(half_width - cut, -half_height),
+            point(half_width, -cut / 2.0),
+            point(half_width, cut / 2.0),
+            point(half_width - cut, half_height),
+            point(-half_width, half_height),
+        ],
+        HomePlateVariant::Radius => {
+            // The point rounded: the tip is a quarter arc at each of its corners.
+            let radius = cut.min(half_height) / 2.0;
+            let mut ring = vec![
+                point(-half_width, -half_height),
+                point(half_width - cut, -half_height),
+            ];
+            ring.extend(arc(
+                (half_width - cut, -(half_height.min(cut) - radius)),
+                radius,
+                -std::f64::consts::FRAC_PI_2,
+                0.0,
+            ));
+            ring.extend(arc(
+                (half_width - cut, half_height.min(cut) - radius),
+                radius,
+                0.0,
+                std::f64::consts::FRAC_PI_2,
+            ));
+            ring.push(point(-half_width, half_height));
+            ring
+        }
+        HomePlateVariant::RadiusInverted => {
+            let radius = cut.min(half_height) / 2.0;
+            let mut ring = vec![
+                point(-half_width, -half_height),
+                point(half_width, -half_height),
+            ];
+            ring.extend(arc(
+                (half_width - cut + radius, -radius),
+                radius,
+                std::f64::consts::FRAC_PI_2,
+                0.0,
+            ));
+            ring.extend(arc(
+                (half_width - cut + radius, radius),
+                radius,
+                0.0,
+                -std::f64::consts::FRAC_PI_2,
+            ));
+            ring.push(point(half_width, half_height));
+            ring.push(point(-half_width, half_height));
+            ring
+        }
     };
     rotate_ring(ring, degrees)
+}
+
+/// Sampled points of a quarter arc, ends included.
+fn arc(centre: (f64, f64), radius: f64, from: f64, to: f64) -> Vec<Point> {
+    let steps = 6;
+    (0..=steps)
+        .map(|step| {
+            let angle = from + (to - from) * step as f64 / steps as f64;
+            Point::new(
+                Nm::new((centre.0 + radius * angle.cos()).round() as i64),
+                Nm::new((centre.1 + radius * angle.sin()).round() as i64),
+            )
+        })
+        .collect()
 }
 
 /// One rectangle ring at a centre, used by the grid aperture.
@@ -306,11 +385,17 @@ fn rectangle_styled(
     height: Nm,
     corner: crate::CornerStyle,
     mirror: crate::Mirror,
+    corner_size: Nm,
     degrees: f64,
 ) -> Ring {
     let half_width = width.get() as f64 / 2.0;
     let half_height = height.get() as f64 / 2.0;
     let shortest = half_width.min(half_height);
+    let size = if corner_size.get() > 0 {
+        (corner_size.get() as f64).min(shortest)
+    } else {
+        shortest / 3.0
+    };
     let mut ring = match corner {
         crate::CornerStyle::Square => vec![
             Point::new(
@@ -331,7 +416,7 @@ fn rectangle_styled(
             ),
         ],
         crate::CornerStyle::Chamfer => {
-            let cut = shortest / 3.0;
+            let cut = size;
             vec![
                 Point::new(
                     Nm::new((-half_width + cut).round() as i64),
@@ -368,7 +453,7 @@ fn rectangle_styled(
             ]
         }
         crate::CornerStyle::Round => {
-            rounded_rectangle_ring(width, height, Nm::new((shortest / 2.0) as i64))
+            rounded_rectangle_ring(width, height, Nm::new(size.round() as i64))
         }
     };
     let mirrored = match mirror {
@@ -632,6 +717,7 @@ mod tests {
             rotation: crate::Deg::ZERO,
             corner,
             mirror,
+            corner_size: Nm::ZERO,
         };
         let square = build(crate::CornerStyle::Square, crate::Mirror::None);
         assert_eq!(square.outline().unwrap()[0].len(), 4);
@@ -662,11 +748,11 @@ mod tests {
             .unwrap()[0]
                 .len()
         };
-        assert_eq!(points(V::Plain), 5);
-        assert_eq!(points(V::Inverted), 7);
-        assert_eq!(points(V::Flat), 4);
-        assert!(points(V::Radius) > 8, "a round cut is sampled");
-        assert!(points(V::RadiusInverted) > 7);
+        assert_eq!(points(V::Plain), 5, "a point on the right edge");
+        assert_eq!(points(V::Inverted), 5, "a notch in the right edge");
+        assert_eq!(points(V::Flat), 6, "a truncated point");
+        assert!(points(V::Radius) > 5, "the point is sampled");
+        assert!(points(V::RadiusInverted) > 5, "the notch is sampled");
     }
 
     #[test]
@@ -679,12 +765,18 @@ mod tests {
             thickness: Nm::new(400_000),
             rotation: crate::Deg::ZERO,
         };
-        assert_eq!(donut.outline().unwrap().len(), 48, "a ring is 48 sectors");
+        let ring = donut.outline().unwrap();
+        assert!(ring.len() >= 8, "the ring is cut into quads");
+        assert!(
+            ring.iter().all(|piece| piece.len() == 4),
+            "each piece is a quad"
+        );
 
         let thermal = ApertureShape::Thermal {
             outer: Nm::new(2_000_000),
             inner: Nm::new(1_200_000),
             spokes: 4,
+            spoke_angle: crate::Deg::new(45.0),
             gap: Nm::new(300_000),
             rotation: crate::Deg::ZERO,
         };
@@ -701,6 +793,7 @@ mod tests {
             gap_y: Nm::new(200_000),
             columns: 3,
             rows: 2,
+            rotation: crate::Deg::ZERO,
         };
         assert_eq!(grid.outline().unwrap().len(), 6, "3 × 2 pads");
 

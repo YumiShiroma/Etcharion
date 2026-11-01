@@ -85,8 +85,9 @@ impl Shell {
         egui::Window::new(self.localizer.tr("import-title"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_width(780.0)
-            .min_width(640.0)
+            .default_size([760.0, 470.0])
+            .min_size([620.0, 380.0])
+            .resizable(true)
             .show(ctx, |ui| {
                 ui.horizontal_top(|ui| {
                     self.import_formats(ui);
@@ -108,23 +109,44 @@ impl Shell {
     /// The left column: one format per row.
     fn import_formats(&mut self, ui: &mut egui::Ui) {
         ui.vertical(|ui| {
-            ui.set_width(200.0);
+            ui.set_width(190.0);
             ui.label(
-                egui::RichText::new(self.localizer.tr("import-format"))
-                    .size(10.0)
+                egui::RichText::new(self.localizer.tr("import-format").to_uppercase())
+                    .size(9.5)
                     .color(self.theme.text_tertiary()),
             );
-            for format in Format::ALL {
-                let supported = format.supported();
-                let selected = self.files.import.format == format;
-                let response = ui.selectable_label(selected, self.localizer.tr(format.key()));
-                if response.clicked() {
-                    self.files.import.format = format;
-                }
-                if !supported {
-                    response.on_hover_text(self.localizer.tr("import-queued"));
-                }
-            }
+            ui.add_space(4.0);
+            egui::Frame::NONE
+                .fill(self.theme.field())
+                .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+                .corner_radius(egui::CornerRadius::same(6))
+                .inner_margin(egui::Margin::same(6))
+                .show(ui, |ui| {
+                    ui.set_width(178.0);
+                    for format in Format::ALL {
+                        let supported = format.supported();
+                        let selected = self.files.import.format == format;
+                        let text = egui::RichText::new(self.localizer.tr(format.key()))
+                            .size(11.5)
+                            .color(if supported {
+                                self.theme.text()
+                            } else {
+                                self.theme.text_tertiary()
+                            });
+                        let response = ui.add_sized(
+                            [178.0, 22.0],
+                            egui::Button::new(text)
+                                .selected(selected)
+                                .frame_when_inactive(false),
+                        );
+                        if response.clicked() {
+                            self.files.import.format = format;
+                        }
+                        if !supported {
+                            response.on_hover_text(self.localizer.tr("import-queued"));
+                        }
+                    }
+                });
         });
     }
 
@@ -178,11 +200,19 @@ impl Shell {
                     );
                 }
             });
-            let _ = self
-                .files
-                .import
-                .browser
-                .show(ui, self.theme, &self.localizer, true);
+            egui::Frame::NONE
+                .fill(self.theme.field())
+                .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+                .corner_radius(egui::CornerRadius::same(6))
+                .inner_margin(egui::Margin::same(6))
+                .show(ui, |ui| {
+                    ui.set_min_height(200.0);
+                    let _ = self
+                        .files
+                        .import
+                        .browser
+                        .show(ui, self.theme, &self.localizer, true);
+                });
             if !self.files.import.format.supported() {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("import-queued"))
@@ -190,20 +220,38 @@ impl Shell {
                         .color(self.theme.warn()),
                 );
             }
+            ui.add_space(8.0);
             ui.separator();
             ui.horizontal(|ui| {
-                if ui.button(self.localizer.tr("cancel")).clicked() {
-                    *close = true;
-                }
-                let typed = !self.files.import.path.trim().is_empty();
-                let selected = !self.files.import.browser.selection.is_empty();
-                let enabled = self.files.import.format.supported() && (typed || selected);
-                if ui
-                    .add_enabled(enabled, egui::Button::new(self.localizer.tr("import-run")))
-                    .clicked()
-                {
-                    run = Some(self.import_paths());
-                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let typed = !self.files.import.path.trim().is_empty();
+                    let selected = !self.files.import.browser.selection.is_empty();
+                    let enabled = self.files.import.format.supported() && (typed || selected);
+                    let import = egui::Button::new(
+                        egui::RichText::new(self.localizer.tr("import-run")).size(11.5),
+                    )
+                    .min_size(egui::vec2(96.0, 28.0))
+                    .fill(if enabled {
+                        self.theme.accent_soft()
+                    } else {
+                        egui::Color32::TRANSPARENT
+                    })
+                    .stroke(egui::Stroke::new(1.0, self.theme.accent_line()));
+                    if ui.add_enabled(enabled, import).clicked() {
+                        run = Some(self.import_paths());
+                    }
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(self.localizer.tr("cancel")).size(11.5),
+                            )
+                            .min_size(egui::vec2(86.0, 28.0)),
+                        )
+                        .clicked()
+                    {
+                        *close = true;
+                    }
+                });
             });
         });
         run

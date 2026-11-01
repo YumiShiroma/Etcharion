@@ -169,6 +169,8 @@ pub enum ApertureShape {
         corner: CornerStyle,
         /// Mirroring, which flips a chamfered corner.
         mirror: Mirror,
+        /// Corner size for the round and chamfer styles; zero derives it.
+        corner_size: Nm,
     },
     /// A rectangle with rounded corners.
     RoundedRectangle {
@@ -228,7 +230,9 @@ pub enum ApertureShape {
         inner: Nm,
         /// Number of spokes.
         spokes: u32,
-        /// Gap between spokes, as a fraction of the pitch in thousandths.
+        /// Angular width of one spoke.
+        spoke_angle: Deg,
+        /// Clearance at the spoke ends.
         gap: Nm,
         /// Counter-clockwise rotation.
         rotation: Deg,
@@ -247,6 +251,8 @@ pub enum ApertureShape {
         columns: u32,
         /// Rows.
         rows: u32,
+        /// Counter-clockwise rotation.
+        rotation: Deg,
     },
     /// A rectangle with one cut corner, the reference program's home plate.
     HomePlate {
