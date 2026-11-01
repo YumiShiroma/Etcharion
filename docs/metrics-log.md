@@ -2419,6 +2419,17 @@ index.
 
 Default tests 378.
 
+## 0.0.150 — The whole layer row is the target
+
+A click on the row selects it, a double click shows or hides it, and a drag from
+anywhere on the row reorders it; the grip stays as the affordance rather than the
+only handle. The row registers its interaction before its own widgets, so the type
+combo and the colour buttons keep their clicks and everything else on the line
+belongs to these three gestures. The rename field moved to its own method to keep
+the row editor inside its size limit.
+
+Default tests 378.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2567,9 +2578,11 @@ Default tests 378.
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
+| 0.0.150 | 378 | 15 | 39 | 750 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
+| 0.0.150 | 378 | 15 | 39 | 750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -142,23 +142,36 @@ impl Shell {
         let colours = self.board.layers[index].colors;
         let flash = colour32(colours.flash);
 
+        // The row itself is the target: a click selects, a double click shows or
+        // hides, a drag reorders. The interaction is registered before the row's
+        // own widgets, so the type combo and the colour buttons keep their
+        // clicks and the rest of the row belongs to these three gestures.
+        let row_rect =
+            egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), 18.0));
+        let row_sense = ui.interact(
+            row_rect,
+            egui::Id::new(("layer-row", index)),
+            egui::Sense::click_and_drag(),
+        );
+        if row_sense.clicked() {
+            self.active_layer = Some(index);
+        }
+        if row_sense.double_clicked() {
+            self.layers[index].visible = !self.layers[index].visible;
+        }
+        if row_sense.drag_started() {
+            self.cursor.drag_layer = Some(index);
+        }
+
         let row_response = ui.horizontal(|ui| {
             if crate::properties::visibility_toggle(ui, flash, visible) {
                 self.layers[index].visible = !self.layers[index].visible;
             }
-            if ui
-                .add(
-                    egui::Label::new(
-                        egui::RichText::new(fonts::ICON_GRIP)
-                            .size(9.0)
-                            .color(self.theme.text_tertiary()),
-                    )
-                    .sense(egui::Sense::click_and_drag()),
-                )
-                .drag_started()
-            {
-                self.cursor.drag_layer = Some(index);
-            }
+            ui.label(
+                egui::RichText::new(fonts::ICON_GRIP)
+                    .size(9.0)
+                    .color(self.theme.text_tertiary()),
+            );
 
             let mut picked = None;
             egui::ComboBox::from_id_salt(("layer-type", index))
@@ -190,54 +203,67 @@ impl Shell {
                 self.rebuild();
             }
 
-            if self.renaming == Some(index)
-                && let Some(row) = self.layers.get_mut(index)
-            {
-                let response = ui.add(
-                    egui::TextEdit::singleline(&mut row.name)
-                        .desired_width(110.0)
-                        .hint_text(self.localizer.tr("action-layer-rename")),
-                );
-                if response.lost_focus() {
-                    let name = row.name.clone();
-                    self.renaming = None;
-                    let side = self.board.layers[index].side;
-                    let kind = self.board.layers[index].kind();
-                    if etcharion_ops::set_layer_properties(
-                        &mut self.board,
-                        &mut self.history,
-                        index,
-                        &name,
-                        kind,
-                        side,
-                    )
-                    .is_ok()
-                    {
-                        self.rebuild();
-                    }
-                }
-            } else {
+            if !self.layer_rename_field(ui, index) {
                 let text = egui::RichText::new(&name).size(11.5);
                 let text = if visible {
                     text
                 } else {
                     text.color(egui::Color32::from_gray(120))
                 };
-                if ui
-                    .add(
-                        egui::Button::new(text)
-                            .selected(active)
-                            .frame_when_inactive(false),
-                    )
-                    .clicked()
-                {
-                    self.active_layer = Some(index);
+                // A working row highlights the active layer behind the name; a
+                // plain label leaves the clicks to the row interaction.
+                if active {
+                    ui.painter().rect_filled(
+                        egui::Rect::from_min_size(
+                            ui.cursor().min,
+                            egui::vec2(ui.available_width().min(140.0), 16.0),
+                        ),
+                        3.0,
+                        self.theme.accent_soft(),
+                    );
                 }
+                ui.add(egui::Label::new(text).selectable(false));
             }
 
             self.layer_colour_buttons(ui, index);
         });
         row_response.response.rect
+    }
+
+    /// The rename field for a row, when that row is being renamed.
+    ///
+    /// Returns whether it drew: the caller draws the plain name otherwise.
+    fn layer_rename_field(&mut self, ui: &mut egui::Ui, index: usize) -> bool {
+        if self.renaming != Some(index) {
+            return false;
+        }
+        let Some(row) = self.layers.get_mut(index) else {
+            return false;
+        };
+        let response = ui.add(
+            egui::TextEdit::singleline(&mut row.name)
+                .desired_width(110.0)
+                .hint_text(self.localizer.tr("action-layer-rename")),
+        );
+        if response.lost_focus() {
+            let name = row.name.clone();
+            self.renaming = None;
+            let side = self.board.layers[index].side;
+            let kind = self.board.layers[index].kind();
+            if etcharion_ops::set_layer_properties(
+                &mut self.board,
+                &mut self.history,
+                index,
+                &name,
+                kind,
+                side,
+            )
+            .is_ok()
+            {
+                self.rebuild();
+            }
+        }
+        true
     }
 
     /// The two colour buttons on the right of a row.
