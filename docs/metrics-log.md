@@ -2338,6 +2338,16 @@ colour is still being chosen.
 
 Default tests 377.
 
+## 0.0.143 — One D-code label per position
+
+A mask opening, a paste pad and the copper pad under them share a centre and each
+carries its own D-code, so three labels printed on top of each other: `D18` and
+`D38` read as one smear. Labels are now placed once per position, and the position
+goes to the copper pad — the aperture a technician reads — with the render rank
+and the code breaking a tie, so the choice is stable from frame to frame.
+
+Default tests 377.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2479,6 +2489,7 @@ Default tests 377.
 | 0.0.140 | 376 | 15 | 39 | 750 |
 | 0.0.141 | 377 | 15 | 39 | 750 |
 | 0.0.142 | 377 | 15 | 39 | 750 |
+| 0.0.143 | 377 | 15 | 39 | 750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

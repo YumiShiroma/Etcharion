@@ -153,6 +153,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.140 | **done** — ODB++ reads MISC layers and surfaces; every listed layer is kept |
 | 0.0.141 | **done** — the stack follows the default rendering template; D-codes label one layer each |
 | 0.0.142 | **done** — a layer colour rebuilds on pointer release, not per picker frame |
+| 0.0.143 | **done** — one D-code label per position, copper wins the tie |
 
 ## Stages
 

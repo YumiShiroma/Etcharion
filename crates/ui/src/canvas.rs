@@ -215,7 +215,7 @@ impl Shell {
         );
 
         let visible = self.visible_flags();
-        let hits = self.index.query(
+        let mut hits = self.index.query(
             &self.board,
             min,
             max,
@@ -223,8 +223,21 @@ impl Shell {
             Some(ObjectKind::Flash),
             2000,
         );
+        // A mask opening, a paste pad and the copper pad under them sit on the
+        // same centre with three different D-codes. Copper is the pad the
+        // technician reads, so it wins the position; the rest of the tie-break
+        // keeps the result stable from frame to frame.
+        hits.sort_by_key(|hit| {
+            let layer = &self.board.layers[hit.layer];
+            (
+                layer.kind() != LayerKind::Copper,
+                layer.ty.render_rank(),
+                layer.objects[hit.object].aperture,
+            )
+        });
         self.labels_drawn += hits.len() as u64;
 
+        let mut placed = std::collections::BTreeSet::new();
         let mut anchors = Vec::with_capacity(hits.len());
         for hit in hits {
             let Some(layer) = self.board.layers.get(hit.layer) else {
@@ -241,6 +254,10 @@ impl Shell {
             let Some(centre) = layer.object_points(object).first() else {
                 continue;
             };
+            // One label per spot: two codes on one centre print as one smear.
+            if !placed.insert((centre.x.get(), centre.y.get())) {
+                continue;
+            }
             let [r, g, b, _] = layer_colour(layer.kind(), layer.side);
             anchors.push(LabelAnchor {
                 position: [
