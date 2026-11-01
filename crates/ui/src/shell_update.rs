@@ -350,11 +350,11 @@ impl Shell {
             // The reference dock takes half the column; the inspector gets the
             // other half and its own estimate only decides the split when the
             // window is very short.
+            // The dock takes half the column and the inspector the rest, so the
+            // gap between them is the standard one and neither leaves a strip of
+            // bare board behind.
             let table_wanted = (stage_height * 0.5).max(180.0);
-            let right_height = self
-                .inspector_height()
-                .min(stage_height - gap - table_wanted)
-                .clamp(160.0, (stage_height - gap - 150.0).max(160.0));
+            let right_height = (stage_height - gap - table_wanted).max(160.0);
             egui::Area::new(egui::Id::new("inspector"))
                 .fixed_pos(egui::pos2(right_x, stage.min.y))
                 .order(egui::Order::Middle)

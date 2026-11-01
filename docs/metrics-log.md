@@ -2443,6 +2443,20 @@ a drop on the row it started from no longer rebuilds the scene at all.
 
 Default tests 378; locale keys 754.
 
+## 0.0.152 — The active layer is framed, and the inspector fills its side
+
+The active layer was a soft fill behind the name, which fought the visibility dot
+and the two colour swatches. It is a rounded frame around the whole row now, the
+same shape as the drop target.
+
+The inspector was sized from an estimate of its content, so it stopped wherever
+the fields stopped and left a strip of bare board above the dock; the estimate
+became wrong the moment the hero card left. The right column is split in two: half
+for the dock, the rest for the inspector, and the gap between them is the standard
+12 px. `inspector_height` is gone with its last caller.
+
+Default tests 378.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2593,11 +2607,13 @@ Default tests 378; locale keys 754.
 | 0.0.149 | 378 | 15 | 39 | 750 |
 | 0.0.150 | 378 | 15 | 39 | 750 |
 | 0.0.151 | 378 | 15 | 39 | 754 |
+| 0.0.152 | 378 | 15 | 39 | 754 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
 | 0.0.150 | 378 | 15 | 39 | 750 |
 | 0.0.151 | 378 | 15 | 39 | 754 |
+| 0.0.152 | 378 | 15 | 39 | 754 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

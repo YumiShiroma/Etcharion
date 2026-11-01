@@ -182,6 +182,14 @@ impl Shell {
         if row_sense.drag_started() {
             self.cursor.drag_layer = Some(index);
         }
+        if active {
+            ui.painter().rect_stroke(
+                row_rect.expand(1.0),
+                egui::CornerRadius::same(4),
+                egui::Stroke::new(1.0, self.theme.accent_line()),
+                egui::StrokeKind::Outside,
+            );
+        }
 
         let row_response = ui.horizontal(|ui| {
             if crate::properties::visibility_toggle(ui, flash, visible) {
@@ -230,18 +238,9 @@ impl Shell {
                 } else {
                     text.color(egui::Color32::from_gray(120))
                 };
-                // A working row highlights the active layer behind the name; a
-                // plain label leaves the clicks to the row interaction.
-                if active {
-                    ui.painter().rect_filled(
-                        egui::Rect::from_min_size(
-                            ui.cursor().min,
-                            egui::vec2(ui.available_width().min(140.0), 16.0),
-                        ),
-                        3.0,
-                        self.theme.accent_soft(),
-                    );
-                }
+                // A plain label leaves the clicks to the row interaction; the
+                // active row is framed, not filled, so the colours and the
+                // visibility dot keep their contrast.
                 ui.add(egui::Label::new(text).selectable(false));
             }
 

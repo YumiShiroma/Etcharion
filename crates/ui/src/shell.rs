@@ -350,31 +350,6 @@ impl Shell {
         // The layer list never asks for the space the status block owns.
         wanted.clamp(140.0, (stage_height - gap - status_height).max(140.0))
     }
-    /// Estimated height of the inspector for the current content.
-    pub(crate) fn inspector_height(&self) -> f32 {
-        let header = 16.0 + 30.0;
-        let hero = 110.0;
-        let row = 22.0;
-        let base = header + hero;
-        match self.mode {
-            Mode::Component if self.component_selection.is_some() => {
-                let pins = self
-                    .component_selection
-                    .and_then(|index| self.board.components.get(index))
-                    .map_or(0.0, |component| {
-                        (component.pins.len() as f32 * 18.0).min(180.0)
-                    });
-                base + 6.0 * row + 50.0 + pins
-            }
-            Mode::Component => base + 2.0 * row + 50.0,
-            Mode::Analysis => base + 5.0 * row + 70.0,
-            Mode::Panelize if self.panel_summary.is_some() => base + 4.0 * row,
-            Mode::Stencil if self.stencil.is_some() => base + 3.0 * row,
-            Mode::Aperture => base + 2.0 * row + 50.0,
-            _ if self.selection.is_some() => base + 6.0 * row,
-            _ => base + 4.0 * row + 50.0,
-        }
-    }
     /// Estimated height of the table for the active tab.
     /// The opaque console frame every panel uses.
     pub(crate) fn panel_frame(&self) -> egui::Frame {
