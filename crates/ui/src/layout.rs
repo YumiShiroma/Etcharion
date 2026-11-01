@@ -210,6 +210,18 @@ pub struct Layout {
     /// Recently opened paths, newest first.
     #[serde(default)]
     pub recent: Vec<String>,
+    /// Layer table: show the type column.
+    #[serde(default = "yes")]
+    pub layer_types: bool,
+    /// Layer table: show the flash and draw colours.
+    #[serde(default = "yes")]
+    pub layer_colours: bool,
+    /// Layer table: show the board side.
+    #[serde(default)]
+    pub layer_side: bool,
+    /// Layer table: show the object count.
+    #[serde(default)]
+    pub layer_objects: bool,
 }
 
 impl Default for Layout {
@@ -240,6 +252,10 @@ impl Default for Layout {
             vsync: true,
             selection_px: default_selection_px(),
             recent: Vec::new(),
+            layer_types: true,
+            layer_colours: true,
+            layer_side: false,
+            layer_objects: false,
         }
     }
 }

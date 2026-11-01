@@ -333,6 +333,11 @@ action-layer-delete = Delete the active layer
 action-layer-rename = Rename the active layer
 action-layers-show-all = Show every layer
 action-layers-hide-all = Hide every layer
+layer-columns = Columns
+layer-col-type = Type column
+layer-col-colours = Colour columns
+layer-col-side = Side column
+layer-col-objects = Object count
 layer-flash-colour = Flash colour
 layer-draw-colour = Draw colour
 

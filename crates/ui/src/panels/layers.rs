@@ -133,6 +133,26 @@ impl Shell {
                         row.visible = true;
                     }
                 }
+                ui.menu_button(fonts::ICON_COLUMNS, |ui| {
+                    ui.checkbox(
+                        &mut self.layout.layer_types,
+                        self.localizer.tr("layer-col-type"),
+                    );
+                    ui.checkbox(
+                        &mut self.layout.layer_colours,
+                        self.localizer.tr("layer-col-colours"),
+                    );
+                    ui.checkbox(
+                        &mut self.layout.layer_side,
+                        self.localizer.tr("layer-col-side"),
+                    );
+                    ui.checkbox(
+                        &mut self.layout.layer_objects,
+                        self.localizer.tr("layer-col-objects"),
+                    );
+                })
+                .response
+                .on_hover_text(self.localizer.tr("layer-columns"));
                 if ui
                     .small_button(fonts::ICON_EYE_OFF)
                     .on_hover_text(self.localizer.tr("action-layers-hide-all"))
@@ -240,7 +260,19 @@ impl Shell {
                     ui.add(egui::Label::new(text).selectable(false));
                 }
 
-                self.layer_colour_buttons(ui, index);
+                if self.layout.layer_objects {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            egui::RichText::new(format!("{}", self.layers[index].objects))
+                                .size(9.5)
+                                .monospace()
+                                .color(self.theme.text_tertiary()),
+                        );
+                    });
+                }
+                if self.layout.layer_colours {
+                    self.layer_colour_buttons(ui, index);
+                }
             },
         );
         if active {

@@ -2559,6 +2559,20 @@ from before the per-version convention. No actionable mismatch.
 
 Default tests 380.
 
+## 0.0.160 — The layer table has a column menu
+
+The header carries a three-bars button that opens the column menu: type, the two
+colours, the side and the object count. Type and colours are on — they are what
+the table is for — while the side and the count are off until asked for; a row
+draws only what its flags ask, and an empty right side just gets narrower.
+
+The flags live in `Layout`, so they survive a restart like the theme and the panel
+widths, and an older `layout.json` loads with the defaults because each field is
+`serde(default)`.
+
+This closes #45: every region of the sketch is in place. Default tests 380;
+locale keys 764.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2717,6 +2731,7 @@ Default tests 380.
 | 0.0.157 | 379 | 15 | 39 | 754 |
 | 0.0.158 | 379 | 15 | 39 | 754 |
 | 0.0.159 | 380 | 15 | 39 | 754 |
+| 0.0.160 | 380 | 15 | 39 | 764 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2730,6 +2745,7 @@ Default tests 380.
 | 0.0.157 | 379 | 15 | 39 | 754 |
 | 0.0.158 | 379 | 15 | 39 | 754 |
 | 0.0.159 | 380 | 15 | 39 | 754 |
+| 0.0.160 | 380 | 15 | 39 | 764 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -333,6 +333,11 @@ action-layer-delete = Удалить активный слой
 action-layer-rename = Переименовать активный слой
 action-layers-show-all = Показать все слои
 action-layers-hide-all = Скрыть все слои
+layer-columns = Колонки
+layer-col-type = Колонка типа
+layer-col-colours = Колонки цветов
+layer-col-side = Колонка стороны
+layer-col-objects = Число объектов
 layer-flash-colour = Цвет флешей
 layer-draw-colour = Цвет трасс
 
