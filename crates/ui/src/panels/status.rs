@@ -6,6 +6,26 @@ impl Shell {
     /// Bottom-left: pointer, DFM state, zoom and engine figures.
     pub(crate) fn status_panel(&mut self, ui: &mut egui::Ui) {
         self.cursor_status(ui);
+        if self.cursor.move_mode {
+            ui.separator();
+            // Armed, then live while the pointer drags: the offset is the one
+            // the drop will commit.
+            let text = if self.cursor.move_from.is_some() {
+                format!(
+                    "{}  Δ {:.3} × {:.3} mm",
+                    self.localizer.tr("status-moving"),
+                    self.cursor.move_delta[0],
+                    self.cursor.move_delta[1]
+                )
+            } else {
+                self.localizer.tr("status-move")
+            };
+            ui.label(
+                egui::RichText::new(text)
+                    .size(10.0)
+                    .color(self.theme.accent()),
+            );
+        }
         ui.separator();
         self.status_dfm(ui);
         ui.separator();

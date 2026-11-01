@@ -81,7 +81,6 @@ impl Shell {
             if ui
                 .button(format!("{}    M", self.localizer.tr("action-move")))
                 .clicked()
-                && self.selection.is_some()
             {
                 self.cursor.move_mode = true;
                 self.tool_mode = ToolMode::Select;

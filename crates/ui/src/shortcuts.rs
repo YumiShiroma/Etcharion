@@ -358,7 +358,7 @@ impl Shell {
 
     /// Selection commands: move, copy and find.
     fn apply_selection_shortcuts(&mut self, keys: Shortcuts) {
-        if keys.has(Shortcut::Move) && self.selection.is_some() {
+        if keys.has(Shortcut::Move) {
             self.cursor.move_mode = true;
             self.tool_mode = ToolMode::Select;
         }

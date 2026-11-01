@@ -341,15 +341,18 @@ impl Shell {
     /// the opening above it. Clicking the same spot again walks the stack in
     /// that order: pad, trace, inner layer, mask. Moving the pointer starts at
     /// the best hit again.
-    fn pick_at(&mut self, world: [f32; 2]) {
+    fn pick_hits(&self, world: [f32; 2]) -> Vec<Hit> {
         let point = Point::new(
             Nm::new((world[0] * 1_000_000.0) as i64),
             Nm::new((world[1] * 1_000_000.0) as i64),
         );
         let tolerance = ((4.0 / self.camera.scale) * 1_000_000.0) as i64;
-        let hits = self
-            .index
-            .pick_all(&self.board, point, tolerance, &self.visible_flags());
+        self.index
+            .pick_all(&self.board, point, tolerance, &self.visible_flags())
+    }
+
+    fn pick_at(&mut self, world: [f32; 2]) {
+        let hits = self.pick_hits(world);
         let same = self.pick_cycle.is_same(world, *self.camera);
         let index = next_pick_index(same, self.pick_cycle.index, hits.len());
         self.pick_cycle.at = Some(world);
@@ -629,39 +632,110 @@ viewport {:.0} x {:.0}",
     /// Drags the selection while the move tool is armed.
     ///
     /// The preview is the selection frame shifted by the pointer; the board is
-    /// edited once on release, so undo is one step.
-    fn move_tool(&mut self, response: &egui::Response) {
-        if self.cursor.move_mode {
-            if response.drag_started_by(egui::PointerButton::Primary) {
-                self.cursor.move_from = self.cursor.world;
-                self.cursor.move_delta = [0.0, 0.0];
+    /// edited once on release, so undo is one step. A finished move leaves the
+    /// tool, so the next drag selects instead of moving again.
+    fn move_tool(&mut self, response: &egui::Response, rect: egui::Rect, ppp: f32) {
+        if !self.cursor.move_mode {
+            return;
+        }
+        let world_at =
+            |shell: &Self, point: egui::Pos2| View::new(*shell.camera, rect, ppp).world(point);
+        if response.drag_started_by(egui::PointerButton::Primary) {
+            // Move before Select: pressing on an object moves it even when
+            // nothing was selected first.
+            let Some(press) = response.interact_pointer_pos() else {
+                return;
+            };
+            let from = world_at(self, press);
+            if self.pick_hits(from).is_empty() {
+                // Empty press: the drag is a rubber band, and the tool stays
+                // armed so the new selection can be dragged afterwards.
+                return;
             }
-            if response.dragged_by(egui::PointerButton::Primary)
-                && let (Some(from), Some(now)) = (self.cursor.move_from, self.cursor.world)
+            if self.selection.is_none() {
+                self.pick_at(from);
+                if self.selection.is_none() {
+                    return;
+                }
+            }
+            self.cursor.move_from = Some(from);
+            self.cursor.move_delta = [0.0, 0.0];
+        }
+        if response.dragged_by(egui::PointerButton::Primary)
+            && let Some(now) = response.interact_pointer_pos().map(|p| world_at(self, p))
+            && let Some(from) = self.cursor.move_from
+        {
+            self.cursor.move_delta = [now[0] - from[0], now[1] - from[1]];
+            self.refresh_overlay();
+        }
+        if response.drag_stopped_by(egui::PointerButton::Primary) {
+            let delta = self.cursor.move_delta;
+            self.cursor.move_from = None;
+            self.cursor.move_delta = [0.0, 0.0];
+            let mut moved = false;
+            if delta != [0.0, 0.0]
+                && let Some((layer, object)) = self.selection_targets()
             {
-                self.cursor.move_delta = [now[0] - from[0], now[1] - from[1]];
+                moved = etcharion_ops::translate(
+                    &mut self.board,
+                    &mut self.history,
+                    layer,
+                    &[object],
+                    Nm::new((f64::from(delta[0]) * 1e6) as i64),
+                    Nm::new((f64::from(delta[1]) * 1e6) as i64),
+                )
+                .is_ok();
+            }
+            if moved {
+                // One-shot, like the Edit menu command: the drop ends the tool.
+                self.cursor.move_mode = false;
+                self.rebuild();
+            } else {
                 self.refresh_overlay();
             }
-            if response.drag_stopped_by(egui::PointerButton::Primary) {
-                let delta = self.cursor.move_delta;
-                self.cursor.move_from = None;
-                self.cursor.move_delta = [0.0, 0.0];
-                if delta != [0.0, 0.0]
-                    && let Some((layer, object)) = self.selection_targets()
-                    && etcharion_ops::translate(
-                        &mut self.board,
-                        &mut self.history,
-                        layer,
-                        &[object],
-                        Nm::new((f64::from(delta[0]) * 1e6) as i64),
-                        Nm::new((f64::from(delta[1]) * 1e6) as i64),
-                    )
-                    .is_ok()
-                {
-                    self.rebuild();
-                } else {
-                    self.refresh_overlay();
+        }
+    }
+
+    /// Handles a click on the scene: origins, measurement and picking.
+    ///
+    /// Right button is the single pick; a left click does the same when no
+    /// rubber band was drawn.
+    fn scene_click(&mut self, response: &egui::Response, rect: egui::Rect, pixels_per_point: f32) {
+        let viewport = self.viewport;
+        // Right button is the single pick; a left click does the same
+        // when no rubber band was drawn.
+        let clicked = response.secondary_clicked() || response.clicked();
+        if clicked && let Some(pointer) = response.interact_pointer_pos() {
+            let anchor = [
+                (pointer.x - rect.min.x) * pixels_per_point,
+                (pointer.y - rect.min.y) * pixels_per_point,
+            ];
+            let raw = self.camera.screen_to_world(anchor, viewport);
+            let (_, world) = self.snap_point(raw);
+            if let Some(kind) = self.origins_ui.pending.take() {
+                self.board.origins.set(
+                    kind,
+                    Some(Point::new(
+                        Nm::new((world[0] * 1_000_000.0) as i64),
+                        Nm::new((world[1] * 1_000_000.0) as i64),
+                    )),
+                );
+                self.refresh_overlay();
+                return;
+            }
+            match self.tool_mode {
+                ToolMode::Measure => {
+                    if self.measure.len() >= 2 {
+                        self.measure.clear();
+                    }
+                    self.measure.push(world);
                 }
+                // Picking uses the raw pointer: rounding the click to
+                // the snap grid would move it off a small pad.
+                ToolMode::Select => {
+                    self.pick_at(raw);
+                }
+                ToolMode::Pan => {}
             }
         }
     }
@@ -734,11 +808,22 @@ viewport {:.0} x {:.0}",
                     }
                 }
 
-                self.move_tool(&response);
+                self.move_tool(&response, rect, pixels_per_point);
+
+                if self.cursor.move_mode && over_canvas {
+                    ui.ctx()
+                        .set_cursor_icon(if self.cursor.move_from.is_some() {
+                            egui::CursorIcon::Grabbing
+                        } else {
+                            egui::CursorIcon::Move
+                        });
+                }
 
                 self.paint_board(ui, rect);
 
-                if !self.cursor.move_mode {
+                // A drag that is not moving the selection draws the rubber band,
+                // so the move tool and box selection share the left button.
+                if self.cursor.move_from.is_none() {
                     self.select_drag(ui, &response, rect, pixels_per_point);
                 }
 
@@ -749,42 +834,7 @@ viewport {:.0} x {:.0}",
                     self.datum_window(ui.ctx());
                 }
 
-                // Right button is the single pick; a left click does the same
-                // when no rubber band was drawn.
-                let clicked = response.secondary_clicked() || response.clicked();
-                if clicked && let Some(pointer) = response.interact_pointer_pos() {
-                    let anchor = [
-                        (pointer.x - rect.min.x) * pixels_per_point,
-                        (pointer.y - rect.min.y) * pixels_per_point,
-                    ];
-                    let raw = self.camera.screen_to_world(anchor, viewport);
-                    let (_, world) = self.snap_point(raw);
-                    if let Some(kind) = self.origins_ui.pending.take() {
-                        self.board.origins.set(
-                            kind,
-                            Some(Point::new(
-                                Nm::new((world[0] * 1_000_000.0) as i64),
-                                Nm::new((world[1] * 1_000_000.0) as i64),
-                            )),
-                        );
-                        self.refresh_overlay();
-                        return;
-                    }
-                    match self.tool_mode {
-                        ToolMode::Measure => {
-                            if self.measure.len() >= 2 {
-                                self.measure.clear();
-                            }
-                            self.measure.push(world);
-                        }
-                        // Picking uses the raw pointer: rounding the click to
-                        // the snap grid would move it off a small pad.
-                        ToolMode::Select => {
-                            self.pick_at(raw);
-                        }
-                        ToolMode::Pan => {}
-                    }
-                }
+                self.scene_click(&response, rect, pixels_per_point);
             });
     }
 }

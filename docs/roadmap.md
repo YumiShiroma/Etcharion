@@ -123,6 +123,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.110 | **done** — Edit menu: drag to move, copy in place, new shortcut map |
 | 0.0.111 | **done** — rebuilt boards install in the paint callback; no UI renderer lock |
 | 0.0.112 | **done** — drag no longer takes the egui context lock twice |
+| 0.0.113 | **done** — move arms without a selection and shares the button with a rubber band |
 
 ## Stages
 
@@ -154,7 +155,7 @@ When the command comes, the version and the annotated tag change together.
 
 ## Open work
 
-The consolidated list is [backlog.md](backlog.md). What remains after 0.0.112:
+The consolidated list is [backlog.md](backlog.md). What remains after 0.0.113:
 #12 (stencil and symbol dialogs, a part editor), the parked items in #18, and the
 deferred iced migration in #22 (ADR 0009) — resume it when the interface work
 here is done.

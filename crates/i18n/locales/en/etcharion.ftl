@@ -94,6 +94,8 @@ action-mirror = Mirror
 action-move = Move
 action-copy = Copy
 status-copied = Copied
+status-move = Move: drag the selection or an object
+status-moving = Moving
 status-history = History
 
 action-pour = Pour layer

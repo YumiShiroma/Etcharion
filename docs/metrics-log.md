@@ -1910,6 +1910,23 @@ common failure after any Edit command that left a drag next.
 
 Default tests 348.
 
+## 0.0.113 — Move shares the left button with box selection
+
+Move used to need a selection before it armed, so choosing it from the Edit
+menu did nothing visible and the next drag silently selected instead. It now
+arms on the command alone and shows `status-move` in the status bar plus the
+move cursor over the canvas.
+
+The left button is split by what is under the press: on geometry the drag moves
+the selection (picking it first when nothing was selected), on empty space it
+draws the rubber band and the tool stays armed for the drag that follows. The
+preview frame and the status offsets follow the pointer, and the board is
+edited once on release; a finished drop leaves the tool, like the one-shot
+`MOVE` command of a CAD package. `select_drag` is gated on "no move in flight"
+rather than on the tool, which was the bug: the two gestures could not coexist.
+
+Default tests 348; locale keys 694.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2022,6 +2039,7 @@ Default tests 348.
 | 0.0.110 | 348 | 16 | 39 | 690 |
 | 0.0.111 | 348 | 16 | 39 | 690 |
 | 0.0.112 | 348 | 16 | 39 | 690 |
+| 0.0.113 | 348 | 16 | 39 | 694 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
