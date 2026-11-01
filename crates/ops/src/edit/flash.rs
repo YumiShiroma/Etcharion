@@ -39,7 +39,14 @@ pub fn draw_to_flash(
             layer: layer_index,
             object: index,
         })?;
-        if before.object.kind != ObjectKind::Region || before.points.len() < 3 {
+        // A region gets an aperture built from its outline. A line that already
+        // carries one — a draw command with a round tool — becomes a flash of
+        // that same aperture; a line without one has nothing to flash with.
+        let is_region = before.object.kind == ObjectKind::Region;
+        if !is_region && before.object.aperture == 0 {
+            continue;
+        }
+        if before.points.is_empty() || (is_region && before.points.len() < 3) {
             continue;
         }
         let (mut min_x, mut min_y) = (i64::MAX, i64::MAX);
@@ -54,34 +61,38 @@ pub fn draw_to_flash(
             Nm::new(min_x + (max_x - min_x) / 2),
             Nm::new(min_y + (max_y - min_y) / 2),
         );
-        let outline = before
-            .points
-            .iter()
-            .map(|point| {
-                Point::new(
-                    Nm::new(point.x.get() - centre.x.get()),
-                    Nm::new(point.y.get() - centre.y.get()),
-                )
-            })
-            .collect::<Vec<_>>();
-        let shape = etcharion_model::ApertureShape::Outline { points: outline };
-        let code = match apertures
-            .values()
-            .find(|aperture| aperture.shape == shape)
-            .map(|aperture| aperture.code)
-        {
-            Some(code) => code,
-            None => {
-                let code = apertures.keys().next_back().copied().unwrap_or(9) + 1;
-                apertures.insert(
-                    code,
-                    etcharion_model::Aperture {
+        let code = if is_region {
+            let outline = before
+                .points
+                .iter()
+                .map(|point| {
+                    Point::new(
+                        Nm::new(point.x.get() - centre.x.get()),
+                        Nm::new(point.y.get() - centre.y.get()),
+                    )
+                })
+                .collect::<Vec<_>>();
+            let shape = etcharion_model::ApertureShape::Outline { points: outline };
+            match apertures
+                .values()
+                .find(|aperture| aperture.shape == shape)
+                .map(|aperture| aperture.code)
+            {
+                Some(code) => code,
+                None => {
+                    let code = apertures.keys().next_back().copied().unwrap_or(9) + 1;
+                    apertures.insert(
                         code,
-                        shape: shape.clone(),
-                    },
-                );
-                code
+                        etcharion_model::Aperture {
+                            code,
+                            shape: shape.clone(),
+                        },
+                    );
+                    code
+                }
             }
+        } else {
+            before.object.aperture
         };
         let after = Snapshot {
             object: GraphicObject {

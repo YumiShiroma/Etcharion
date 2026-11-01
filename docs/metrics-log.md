@@ -2810,6 +2810,18 @@ object refers to it.
 The command moved to `ops/src/edit/flash.rs` to keep `edit.rs` inside its limit.
 Default tests 387; locale keys 852.
 
+## 0.0.177 — Draw to flash covers both kinds of source
+
+The tool converted regions only, but a line can carry an aperture too — a draw
+command with a round tool leaves `D53` on a trace, which the inspector shows. So
+the command takes both: a **region** gets an aperture built from its outline, and
+a **trace or arc that already has a D-code** becomes a flash of that same
+aperture, at the centre of its bounds. Only a line with no aperture is refused,
+because there is nothing to flash with, and the status line says so.
+
+Tests cover the three cases: a region, a line with a D-code, and a line without
+one. Default tests 388.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2985,6 +2997,7 @@ Default tests 387; locale keys 852.
 | 0.0.174 | 385 | 16 | 39 | 848 |
 | 0.0.175 | 386 | 16 | 39 | 850 |
 | 0.0.176 | 387 | 16 | 39 | 852 |
+| 0.0.177 | 388 | 16 | 39 | 852 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3015,6 +3028,7 @@ Default tests 387; locale keys 852.
 | 0.0.174 | 385 | 16 | 39 | 848 |
 | 0.0.175 | 386 | 16 | 39 | 850 |
 | 0.0.176 | 387 | 16 | 39 | 852 |
+| 0.0.177 | 388 | 16 | 39 | 852 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

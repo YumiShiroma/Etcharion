@@ -187,6 +187,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.174 | **done** — thermal and home plate deferred to #50; the import list fills its panel |
 | 0.0.175 | **done** — the chosen format keeps a frame; Draw to flash lands |
 | 0.0.176 | **done** — Draw to flash builds an aperture from a region's outline |
+| 0.0.177 | **done** — Draw to flash also converts a line that already has a D-code |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -217,6 +218,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.174 | **done** — thermal and home plate deferred to #50; the import list fills its panel |
 | 0.0.175 | **done** — the chosen format keeps a frame; Draw to flash lands |
 | 0.0.176 | **done** — Draw to flash builds an aperture from a region's outline |
+| 0.0.177 | **done** — Draw to flash also converts a line that already has a D-code |
 
 ## Stages
 

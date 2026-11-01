@@ -211,7 +211,8 @@ impl Shell {
             self.rebuild();
             self.saved = Some(format!("{changed} → flash"));
         } else {
-            // Only a filled region can become a pad; a line stays a line.
+            // A region builds an aperture from its outline; a line needs one
+            // already, and this selection had nothing convertible.
             self.saved = Some(self.localizer.tr("status-draw-flash-none"));
         }
     }

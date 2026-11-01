@@ -239,11 +239,34 @@ fn drawing_to_flash_turns_a_region_into_a_pad_with_its_own_aperture() {
 }
 
 #[test]
-fn drawing_to_flash_leaves_a_trace_alone() {
+fn drawing_to_flash_converts_a_line_that_has_a_d_code() {
     let mut board = board();
+    board.layers[0].apertures.insert(
+        10,
+        etcharion_model::Aperture {
+            code: 10,
+            shape: etcharion_model::ApertureShape::Circle {
+                diameter: Nm::new(200_000),
+            },
+        },
+    );
     let mut history = History::new(10);
     let count = draw_to_flash(&mut board, &mut history, 0, &[0]).unwrap();
-    assert_eq!(count, 0, "a line has no area to become a pad");
+    assert_eq!(count, 1);
+    let object = board.layers[0].objects[0];
+    assert_eq!(object.kind, ObjectKind::Flash);
+    assert_eq!(object.aperture, 10, "the line keeps its own aperture");
+    let centre = board.layers[0].object_points(&object)[0];
+    assert_eq!(centre, Point::new(Nm::new(500_000), Nm::new(0)));
+}
+
+#[test]
+fn drawing_to_flash_leaves_a_line_without_a_d_code_alone() {
+    let mut board = board();
+    board.layers[0].objects[0].aperture = 0;
+    let mut history = History::new(10);
+    let count = draw_to_flash(&mut board, &mut history, 0, &[0]).unwrap();
+    assert_eq!(count, 0, "a line without an aperture cannot be a pad");
     assert_eq!(board.layers[0].objects[0].kind, ObjectKind::Trace);
 }
 
