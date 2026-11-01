@@ -30,6 +30,7 @@ mod origins_ui;
 mod paint;
 mod palette;
 mod panels;
+mod picking;
 mod preferences;
 mod properties;
 mod recipe;
@@ -217,8 +218,10 @@ impl SelectionFilter {
 /// A command that waits for the selection it will act on.
 ///
 /// The order is the same everywhere in the editor: the command comes first, the
-/// objects second. A command chosen with nothing selected is remembered here
-/// and fires as soon as a click or a rubber band produces a selection.
+/// objects second, the right button last. A command chosen without enough
+/// objects is remembered here; every click and every rubber band adds to the
+/// set, the picks may sit anywhere on the board, and the command runs once the
+/// right button confirms. `Esc` drops the command and keeps the picks.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub(crate) enum Pending {
     /// Duplicate the selection in place.
@@ -231,6 +234,10 @@ pub(crate) enum Pending {
     MirrorY,
     /// Delete the selection.
     Delete,
+    /// Turn the picked polygons and pads into flashes.
+    DrawFlash,
+    /// Apply the oversize dialog's numbers to the picked objects.
+    Oversize,
 }
 
 /// Which aperture shape the editor builds.

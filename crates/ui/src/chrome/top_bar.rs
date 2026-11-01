@@ -232,20 +232,23 @@ impl Shell {
             {
                 self.open_aperture_editor();
             }
+            // Both tools are enabled without a selection: the tool comes
+            // first, the objects second. With nothing picked they arm
+            // themselves and wait for a right-button confirmation.
             if ui
-                .add_enabled(
-                    self.selection.is_some() || !self.multi_selection.is_empty(),
-                    egui::Button::new(self.localizer.tr("action-draw-flash")),
-                )
+                .button(self.localizer.tr("action-draw-flash"))
+                .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
-                self.draw_selection_to_flash();
+                if self.selection_count() == 0 {
+                    self.arm_pending(Pending::DrawFlash);
+                } else {
+                    self.draw_selection_to_flash();
+                }
             }
             if ui
-                .add_enabled(
-                    self.selection.is_some() || !self.multi_selection.is_empty(),
-                    egui::Button::new(self.localizer.tr("action-oversize")),
-                )
+                .button(self.localizer.tr("action-oversize"))
+                .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
                 self.oversize.open = true;

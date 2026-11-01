@@ -3,6 +3,7 @@
 use super::*;
 use crate::camera::snap_to_grid;
 use crate::paint::BoardPaint;
+use crate::picking::toggle_hit;
 use crate::view::View;
 use eframe::egui_wgpu;
 use etcharion_render::{CursorKind, CursorMark, GridSpec, LabelAnchor, Snap, SnapKind};
@@ -420,10 +421,19 @@ impl Shell {
         self.pick_cycle.camera = Some(*self.camera);
         self.pick_cycle.index = index;
         self.pick_cycle.len = hits.len();
-        self.selection = hits.get(index).copied();
-        self.multi_selection.clear();
+        let picked = hits.get(index).copied();
+        if self.pending.is_some() {
+            // A waiting command collects objects instead of replacing them:
+            // the picks may sit in different corners of the board, and a second
+            // click on one takes it back out.
+            if let Some(hit) = picked {
+                toggle_hit(&mut self.selection, &mut self.multi_selection, hit);
+            }
+        } else {
+            self.selection = picked;
+            self.multi_selection.clear();
+        }
         self.refresh_overlay();
-        self.apply_pending();
     }
 
     /// Selects every visible object whose bounds intersect the rubber band.
@@ -471,10 +481,21 @@ impl Shell {
         // mask layer that happens to come first in the board.
         hits.sort_by_key(|hit| self.index.rank(&self.board, *hit));
         self.pick_cycle = PickCycle::default();
-        self.selection = hits.first().copied();
-        self.multi_selection = hits;
+        if self.pending.is_some() {
+            // A rubber band adds its area to what the command already holds.
+            for hit in hits {
+                if self.selection != Some(hit)
+                    && !self.multi_selection.contains(&hit)
+                    && let Some(previous) = self.selection.replace(hit)
+                {
+                    self.multi_selection.push(previous);
+                }
+            }
+        } else {
+            self.selection = hits.first().copied();
+            self.multi_selection = hits;
+        }
         self.refresh_overlay();
-        self.apply_pending();
     }
 
     /// Leaves the move tool and drops any preview offset.
@@ -756,13 +777,13 @@ viewport {:.0} x {:.0}",
 
     /// Handles a click on the scene: origins, measurement and picking.
     ///
-    /// Right button is the single pick; a left click does the same when no
-    /// rubber band was drawn.
+    /// With a command waiting for objects, the right button confirms the picks
+    /// and the left button adds to them. With nothing waiting, either button is
+    /// a single pick and a left drag is the rubber band.
     fn scene_click(&mut self, response: &egui::Response, rect: egui::Rect, pixels_per_point: f32) {
         let viewport = self.viewport;
-        // Right button is the single pick; a left click does the same
-        // when no rubber band was drawn.
-        let clicked = response.secondary_clicked() || response.clicked();
+        let secondary = response.secondary_clicked();
+        let clicked = secondary || response.clicked();
         if clicked && let Some(pointer) = response.interact_pointer_pos() {
             let anchor = [
                 (pointer.x - rect.min.x) * pixels_per_point,
@@ -779,6 +800,12 @@ viewport {:.0} x {:.0}",
                     )),
                 );
                 self.refresh_overlay();
+                return;
+            }
+            if secondary && self.pending.is_some() && self.tool_mode == ToolMode::Select {
+                // The right button is the confirmation the armed command
+                // waits for; it runs on everything picked so far.
+                self.apply_pending();
                 return;
             }
             match self.tool_mode {

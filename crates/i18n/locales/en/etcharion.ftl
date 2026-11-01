@@ -94,6 +94,7 @@ action-mirror = Mirror
 action-move = Move
 action-copy = Copy
 action-draw-flash = Draw to flash
+hint-tool-pick = Pick one or more objects anywhere on the board, then confirm with the right button.
 action-oversize = Oversize / Undersize…
 oversize-grow = Change
 oversize-percent = Scale
@@ -111,6 +112,9 @@ status-draw-flash-none = Select polygons or drawn objects with a D-code
 status-move = Move: drag the selection
 status-moving = Moving
 status-pending = select objects
+status-picked = picked
+status-confirm-right = right button confirms
+status-cancel-esc = Esc cancels
 status-move-pick = Move: select objects or an area first
 status-history = History
 
@@ -159,6 +163,7 @@ action-collect = Collect from board
 panel-empty-library = Library is empty
 action-add-sample = Add a 0603 footprint
 action-apply = Apply
+action-pick-objects = Pick objects
 
 panel-expansion = Expansion
 panel-thickness = Stencil

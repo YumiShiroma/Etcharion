@@ -2881,6 +2881,27 @@ destination is a pair of framed chips rather than a plain combo.
 
 Default tests 393; locale keys 876.
 
+## 0.0.182 — A waiting command collects objects until the right button
+
+The rule was written in the backlog but not in the interface: *the tool comes
+first, the objects second, the right button last*. Commands armed themselves
+correctly, but the first click fired them — `apply_pending` ran from `pick_at` and
+from the rubber band — so a set could hold one object only. `Draw to flash` and
+`Oversize / Undersize` were worse: their Tools entries were disabled without a
+selection, which is the reverse order.
+
+Now an armed command never fires on a pick. A left click adds an object to the
+set (a second click on it takes it back out), a rubber band adds an area, and
+picks may sit in unrelated places on different layers. The right button runs the
+command on everything picked; `Esc` drops the command and keeps the picks. The
+status line names the armed command, counts the picks and states both keys.
+`Draw to flash` and `Oversize` arm themselves when nothing is picked, and the
+oversize dialog offers **Pick objects** instead of **Apply** for that case; every
+entry that can wait carries the same hover hint.
+
+The picking set moved to `ui/src/picking.rs`, which keeps `canvas.rs` inside its
+file limit. Default tests 394; locale keys 886.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3061,6 +3082,7 @@ Default tests 393; locale keys 876.
 | 0.0.179 | 390 | 16 | 39 | 862 |
 | 0.0.180 | 390 | 16 | 39 | 862 |
 | 0.0.181 | 393 | 16 | 39 | 876 |
+| 0.0.182 | 394 | 16 | 39 | 886 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3096,6 +3118,7 @@ Default tests 393; locale keys 876.
 | 0.0.179 | 390 | 16 | 39 | 862 |
 | 0.0.180 | 390 | 16 | 39 | 862 |
 | 0.0.181 | 393 | 16 | 39 | 876 |
+| 0.0.182 | 394 | 16 | 39 | 886 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

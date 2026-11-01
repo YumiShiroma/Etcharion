@@ -35,6 +35,29 @@ Tools come before actions: Select, Pan and Measure are armed in the toolbar, the
 the click on the canvas does what the tool says. The contextual actions follow
 the tool group, and CAM keeps its preparation ribbon after it.
 
+### Tool, then objects, then the right button
+
+One order holds for every command and every tool: the command is chosen first,
+the objects are picked second, the right button confirms. No Tools entry asks for
+a selection before it exists — an entry with nothing picked arms the tool
+instead, and the same entry with objects already picked runs at once.
+
+While a tool waits for objects:
+
+- a left click **adds** an object to the set, a second click on it takes it back
+  out, and picks may sit in unrelated places on different layers;
+- a left drag adds a whole area to the same set;
+- the status line names the armed command, counts the picks, and says that the
+  right button confirms and `Esc` cancels;
+- the right button runs the command on everything picked so far;
+- `Esc` leaves the tool, keeps the picks, and a second `Esc` clears them.
+
+Hints follow the same rule: every entry that can wait for objects carries
+"pick one or more objects anywhere on the board, then confirm with the right
+button", and a dialog that needs objects first offers **Pick objects** instead of
+**Apply**. A command that fires on the first click — the old behaviour — is a
+bug, because it makes a set of several objects impossible.
+
 ## Layout
 
 `Layout` is data: toolbar width (full, left, centred, strip), density (labels,

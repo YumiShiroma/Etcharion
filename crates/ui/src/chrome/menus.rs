@@ -89,6 +89,7 @@ impl Shell {
             }
             if ui
                 .button(format!("{}    C", self.localizer.tr("action-copy")))
+                .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
                 self.copy_selected();
@@ -96,6 +97,7 @@ impl Shell {
             }
             if ui
                 .button(format!("{}    Ctrl+R", self.localizer.tr("action-rotate")))
+                .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
                 self.edit_selected(EditAction::Rotate(90.0), 0.0);
@@ -107,6 +109,7 @@ impl Shell {
                         "{}    Ctrl+T",
                         self.localizer.tr("action-mirror-x")
                     ))
+                    .on_hover_text(self.localizer.tr("hint-tool-pick"))
                     .clicked()
                 {
                     self.edit_selected(EditAction::MirrorX, 0.0);
@@ -117,13 +120,18 @@ impl Shell {
                         "{}    Shift+Ctrl+T",
                         self.localizer.tr("action-mirror-y")
                     ))
+                    .on_hover_text(self.localizer.tr("hint-tool-pick"))
                     .clicked()
                 {
                     self.edit_selected(EditAction::MirrorY, 0.0);
                     ui.close();
                 }
             });
-            if ui.button(self.localizer.tr("action-delete")).clicked() {
+            if ui
+                .button(self.localizer.tr("action-delete"))
+                .on_hover_text(self.localizer.tr("hint-tool-pick"))
+                .clicked()
+            {
                 self.edit_selected(EditAction::Delete, 0.0);
                 ui.close();
             }

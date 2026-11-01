@@ -70,6 +70,14 @@ impl Shell {
                 ui.add_space(14.0);
                 self.oversize_destination(ui);
                 ui.add_space(12.0);
+                if self.selection_count() == 0 {
+                    ui.label(
+                        egui::RichText::new(self.localizer.tr("hint-tool-pick"))
+                            .size(11.0)
+                            .color(self.theme.warn()),
+                    );
+                    ui.add_space(6.0);
+                }
                 let hint = if self.oversize.target == OversizeTarget::NewLayer {
                     self.localizer.tr("oversize-new-layer-hint")
                 } else {
@@ -85,19 +93,26 @@ impl Shell {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let enabled = self.selection.is_some() || !self.multi_selection.is_empty();
-                        let button = egui::Button::new(
-                            egui::RichText::new(self.localizer.tr("action-apply")).size(12.0),
-                        )
-                        .min_size(egui::vec2(96.0, 28.0))
-                        .fill(if enabled {
-                            self.theme.accent_soft()
+                        // With nothing picked the button arms the tool instead
+                        // of applying: the numbers stay, the picks come next,
+                        // the right button confirms.
+                        let picking = self.selection_count() == 0;
+                        let label = if picking {
+                            self.localizer.tr("action-pick-objects")
                         } else {
-                            egui::Color32::TRANSPARENT
-                        })
-                        .stroke(egui::Stroke::new(1.0, self.theme.accent_line()));
-                        if ui.add_enabled(enabled, button).clicked() {
-                            apply = true;
+                            self.localizer.tr("action-apply")
+                        };
+                        let button = egui::Button::new(egui::RichText::new(label).size(12.0))
+                            .min_size(egui::vec2(112.0, 28.0))
+                            .fill(self.theme.accent_soft())
+                            .stroke(egui::Stroke::new(1.0, self.theme.accent_line()));
+                        if ui.add(button).clicked() {
+                            if picking {
+                                self.arm_pending(Pending::Oversize);
+                                cancel = true;
+                            } else {
+                                apply = true;
+                            }
                         }
                         if ui
                             .add(

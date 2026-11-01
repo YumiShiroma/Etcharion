@@ -94,6 +94,7 @@ action-mirror = Отражение
 action-move = Переместить
 action-copy = Копировать
 action-draw-flash = Перевести во flash
+hint-tool-pick = Выберите один или несколько объектов в любых местах платы и подтвердите правой кнопкой.
 action-oversize = Увеличить / уменьшить…
 oversize-grow = Изменение
 oversize-percent = Масштаб
@@ -111,6 +112,9 @@ status-draw-flash-none = Выделите полигоны или объекты
 status-move = Перемещение: тяните выделенное
 status-moving = Перемещение
 status-pending = выделите объекты
+status-picked = выбрано
+status-confirm-right = ПКМ — подтвердить
+status-cancel-esc = Esc — отмена
 status-move-pick = Перемещение: сначала выделите объекты или область
 status-history = История
 
@@ -159,6 +163,7 @@ action-collect = Собрать с платы
 panel-empty-library = Библиотека пуста
 action-add-sample = Добавить футпринт 0603
 action-apply = Применить
+action-pick-objects = Выбрать объекты
 
 panel-expansion = Расширение
 panel-thickness = Трафарет

@@ -20,15 +20,32 @@ impl Shell {
                 Pending::MirrorX => "action-mirror-x",
                 Pending::MirrorY => "action-mirror-y",
                 Pending::Delete => "action-delete",
+                Pending::DrawFlash => "action-draw-flash",
+                Pending::Oversize => "action-oversize",
+            };
+            // The armed command names itself, then says how many objects it
+            // already holds and how the set is finished. Picks may be spread
+            // over the board, so the count is the only feedback that they
+            // landed in the same set.
+            let count = self.selection_count();
+            let picked = if count == 0 {
+                self.localizer.tr("status-pending")
+            } else {
+                format!("{}: {count}", self.localizer.tr("status-picked"))
             };
             ui.label(
+                egui::RichText::new(format!("{}: {picked}", self.localizer.tr(key)))
+                    .size(12.0)
+                    .color(self.theme.accent_strong()),
+            );
+            ui.label(
                 egui::RichText::new(format!(
-                    "{}: {}",
-                    self.localizer.tr(key),
-                    self.localizer.tr("status-pending")
+                    "{} · {}",
+                    self.localizer.tr("status-confirm-right"),
+                    self.localizer.tr("status-cancel-esc")
                 ))
                 .size(12.0)
-                .color(self.theme.accent_strong()),
+                .color(self.theme.text_tertiary()),
             );
         }
         if self.cursor.move_mode {
@@ -57,10 +74,7 @@ impl Shell {
 
     /// How many objects the selection holds, or a hint that there are none.
     fn status_selection(&mut self, ui: &mut egui::Ui) {
-        let count = self
-            .multi_selection
-            .len()
-            .max(usize::from(self.selection.is_some()));
+        let count = self.selection_count();
         let text = if count == 0 {
             self.localizer.tr("status-nothing-selected")
         } else {

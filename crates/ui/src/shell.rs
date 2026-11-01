@@ -83,16 +83,21 @@ impl Shell {
         }
     }
 
-    /// Arms a command for the selection the user is about to make.
+    /// Arms a command for the objects the user is about to pick.
+    ///
+    /// The tool comes first: arming switches to the select tool and clears any
+    /// move in progress, so the next clicks add objects to the command's set
+    /// instead of starting something else.
     pub(crate) fn arm_pending(&mut self, command: Pending) {
         self.cancel_move();
+        self.tool_mode = ToolMode::Select;
         self.pending = Some(command);
     }
 
-    /// Runs a command that was waiting for its selection.
+    /// Runs the command that was waiting for its objects.
     ///
-    /// Called after a click or a rubber band changes the selection, so the
-    /// command/objects order works without a confirmation step.
+    /// Called when the right button confirms the picks, never on a single pick:
+    /// a command that needs several objects must not fire after the first one.
     pub(crate) fn apply_pending(&mut self) {
         let Some(command) = self.pending else {
             return;
@@ -107,7 +112,16 @@ impl Shell {
             Pending::MirrorX => self.edit_selected(EditAction::MirrorX, 0.0),
             Pending::MirrorY => self.edit_selected(EditAction::MirrorY, 0.0),
             Pending::Delete => self.edit_selected(EditAction::Delete, 0.0),
+            Pending::DrawFlash => self.draw_selection_to_flash(),
+            Pending::Oversize => self.apply_oversize(),
         }
+    }
+
+    /// How many objects the selection holds, primary included.
+    pub(crate) fn selection_count(&self) -> usize {
+        self.multi_selection
+            .len()
+            .max(usize::from(self.selection.is_some()))
     }
 
     /// Applies an edit command to the whole selection, as one undo step.

@@ -192,6 +192,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.179 | **done** — oversize and undersize with millimetres and a percentage |
 | 0.0.180 | **done** — the change applies to the dimension once, not to each side |
 | 0.0.181 | **done** — oversize destinations: in place or onto a new layer at the same coordinates |
+| 0.0.182 | **done** — a waiting command collects objects anywhere until the right button confirms |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -227,6 +228,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.179 | **done** — oversize and undersize with millimetres and a percentage |
 | 0.0.180 | **done** — the change applies to the dimension once, not to each side |
 | 0.0.181 | **done** — oversize destinations: in place or onto a new layer at the same coordinates |
+| 0.0.182 | **done** — a waiting command collects objects anywhere until the right button confirms |
 
 ## Stages
 
