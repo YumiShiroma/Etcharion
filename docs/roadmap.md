@@ -163,7 +163,7 @@ When the command comes, the version and the annotated tag change together.
 ## Open work
 
 The consolidated list is [backlog.md](backlog.md). What remains after 0.0.120:
-the interface work #23–#24, #26–#28 and #39–#45, the Tools menu and the aperture
+the interface work #23–#24, #26–#28 and #39–#46, the Tools menu and the aperture
 editor ported from the Python implementation (#29–#37), and the new aperture
 shapes from `~/Documents/for_etcharion/apertures` (#38) (selection filter, View toggles, Shortcuts window,
 layer table editing, the remaining import formats, export and print), #12
