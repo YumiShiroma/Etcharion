@@ -2034,6 +2034,19 @@ The five new model tests cover the name round trip, the reference spellings, the
 bucket and side agreement for all 44, the Gerber extension table and the
 space-free parse. Default tests 357.
 
+## 0.0.122 — Layer types travel beside the version 6 manifest
+
+The project manifest is the Python oracle's interchange format and has no field
+for the 44 layer types, so a type would have been lost on save. It is written to
+`etcharion/layer_types.json` instead, a member the manifest never references;
+the oracle reads the manifest and looks members up through it, so it never opens
+the side-car, and our reader prefers it over the derived default.
+
+Two tests pin the contract: a board saved with `Negative Plane` reads back as
+`Negative Plane`, and the manifest still carries exactly the version 6 fields —
+no `type` under a layer, no top-level `layer_types`, so a project written here
+still opens there. Default tests 359.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2154,6 +2167,7 @@ space-free parse. Default tests 357.
 | 0.0.119 | 350 | 16 | 39 | 698 |
 | 0.0.120 | 352 | 16 | 39 | 710 |
 | 0.0.121 | 357 | 16 | 39 | 710 |
+| 0.0.122 | 359 | 16 | 39 | 710 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
