@@ -2598,6 +2598,15 @@ preview are never blank; opened with a flash selected it seeds from that flash.
 
 Default tests 381.
 
+## 0.0.163 — A opens the aperture editor
+
+The editor had no key of its own. `A` opens it now, from the same table the
+resolver and the Shortcuts window read, so the reference lists it without a second
+edit: `A` is free (the tool letters are V, H, M, C, Shift+M), and the binding only
+fires without a modifier and outside a text field.
+
+Default tests 381.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2759,6 +2768,7 @@ Default tests 381.
 | 0.0.160 | 380 | 15 | 39 | 764 |
 | 0.0.161 | 381 | 15 | 39 | 772 |
 | 0.0.162 | 381 | 15 | 39 | 772 |
+| 0.0.163 | 381 | 16 | 39 | 772 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2775,6 +2785,7 @@ Default tests 381.
 | 0.0.160 | 380 | 15 | 39 | 764 |
 | 0.0.161 | 381 | 15 | 39 | 772 |
 | 0.0.162 | 381 | 15 | 39 | 772 |
+| 0.0.163 | 381 | 16 | 39 | 772 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

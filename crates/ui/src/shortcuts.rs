@@ -59,6 +59,8 @@ pub(crate) enum Shortcut {
     Delete,
     /// Arm the move tool.
     Move,
+    /// Open the aperture editor.
+    ApertureEditor,
     /// Duplicate the selection in place.
     Copy,
     /// Focus the filter field.
@@ -420,6 +422,10 @@ pub(crate) fn shortcuts(
         keys.insert(Shortcut::Redo);
     }
     keys.insert_if(Shortcut::Move, pressed(Key::M) && !command && !shift);
+    keys.insert_if(
+        Shortcut::ApertureEditor,
+        pressed(Key::A) && !command && !shift,
+    );
     keys.insert_if(Shortcut::Copy, pressed(Key::C) && !command && !shift);
     keys.insert_if(Shortcut::Find, pressed(Key::F) && command);
     if pressed(Key::Delete) || pressed(Key::Backspace) {
@@ -612,6 +618,9 @@ impl Shell {
 
     /// Selection commands: move, copy and find.
     fn apply_selection_shortcuts(&mut self, keys: Shortcuts) {
+        if keys.has(Shortcut::ApertureEditor) {
+            self.open_aperture_editor();
+        }
         if keys.has(Shortcut::Move) {
             self.pending = None;
             self.cursor.move_mode = true;
