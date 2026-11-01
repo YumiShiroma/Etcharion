@@ -140,6 +140,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.127 | **done** — two colours per layer in the model, the scene and the side-car |
 | 0.0.128 | **done** — layer table with the 44 types, two colour buttons, add/delete/rename |
 | 0.0.129 | **done** — the layer list is flat, in board order |
+| 0.0.130 | **done** — one row per layer: type left of the name, colours right |
 
 ## Stages
 

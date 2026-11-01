@@ -307,11 +307,10 @@ impl Shell {
         };
         let wanted = match self.mode {
             Mode::Cam => {
-                // The table is flat now: one two-line row per layer, no group
-                // headings, so the estimate is the header, the filter and the
-                // rows.
+                // The table is flat now: one line per layer, no group headings,
+                // so the estimate is the header, the filter and the rows.
                 let rows = self.layers.iter().filter(|layer| filtered(layer)).count();
-                16.0 + 34.0 + 30.0 + rows as f32 * 52.0 + 10.0
+                16.0 + 34.0 + 30.0 + rows as f32 * 26.0 + 10.0
             }
             Mode::Component => {
                 let placed = self.board.components.len().min(8) as f32 * 26.0;

@@ -2155,6 +2155,15 @@ lines.
 
 Default tests 371.
 
+## 0.0.130 — The type selector sits left of the layer name
+
+The row is one line now: visibility dot, the type combo, the name, then the two
+colour buttons on the right. The order is the one the sketch uses — what the
+layer is, then what it is called — and the row height halves, so the height
+estimate follows.
+
+Default tests 371.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2283,6 +2292,7 @@ Default tests 371.
 | 0.0.127 | 368 | 16 | 39 | 710 |
 | 0.0.128 | 371 | 16 | 39 | 720 |
 | 0.0.129 | 371 | 16 | 39 | 720 |
+| 0.0.130 | 371 | 16 | 39 | 720 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

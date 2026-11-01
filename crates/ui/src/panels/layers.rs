@@ -93,7 +93,10 @@ impl Shell {
         });
     }
 
-    /// One layer: visibility, name (or its rename field), type and two colours.
+    /// One layer in a single row: visibility, type, name and two colours.
+    ///
+    /// The type sits left of the name so the stack reads as "what this layer is,
+    /// then what it is called", which is the order the sketch uses.
     fn layer_row_editor(&mut self, ui: &mut egui::Ui, index: usize) {
         let Some(row) = self.layers.get(index) else {
             return;
@@ -109,44 +112,11 @@ impl Shell {
             if crate::properties::visibility_toggle(ui, flash, visible) {
                 self.layers[index].visible = !self.layers[index].visible;
             }
-            let text = egui::RichText::new(&name).size(12.0);
-            let text = if visible {
-                text
-            } else {
-                text.color(egui::Color32::from_gray(120))
-            };
-            if ui.selectable_label(active, text).clicked() {
-                self.active_layer = Some(index);
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut draw = colour32(colours.draw);
-                if ui
-                    .color_edit_button_srgba(&mut draw)
-                    .on_hover_text(self.localizer.tr("layer-draw-colour"))
-                    .changed()
-                {
-                    self.board.layers[index].colors.draw = rgba(draw);
-                    self.rebuild();
-                }
-                let mut flash = colour32(self.board.layers[index].colors.flash);
-                if ui
-                    .color_edit_button_srgba(&mut flash)
-                    .on_hover_text(self.localizer.tr("layer-flash-colour"))
-                    .changed()
-                {
-                    self.board.layers[index].colors.flash = rgba(flash);
-                    self.rebuild();
-                }
-            });
-        });
 
-        ui.horizontal(|ui| {
-            ui.add_space(16.0);
-            let selected = ty.to_string();
             let mut picked = None;
             egui::ComboBox::from_id_salt(("layer-type", index))
-                .selected_text(egui::RichText::new(selected).size(10.0))
-                .width(170.0)
+                .selected_text(egui::RichText::new(ty.to_string()).size(9.5))
+                .width(112.0)
                 .show_ui(ui, |ui| {
                     egui::ScrollArea::vertical()
                         .max_height(320.0)
@@ -172,24 +142,24 @@ impl Shell {
             {
                 self.rebuild();
             }
+
             if self.renaming == Some(index)
                 && let Some(row) = self.layers.get_mut(index)
             {
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut row.name)
-                        .desired_width(140.0)
+                        .desired_width(110.0)
                         .hint_text(self.localizer.tr("action-layer-rename")),
                 );
                 if response.lost_focus() {
                     let name = row.name.clone();
                     self.renaming = None;
-                    let layer = index;
-                    let side = self.board.layers[layer].side;
-                    let kind = self.board.layers[layer].kind();
+                    let side = self.board.layers[index].side;
+                    let kind = self.board.layers[index].kind();
                     if etcharion_ops::set_layer_properties(
                         &mut self.board,
                         &mut self.history,
-                        layer,
+                        index,
                         &name,
                         kind,
                         side,
@@ -199,7 +169,45 @@ impl Shell {
                         self.rebuild();
                     }
                 }
+            } else {
+                let text = egui::RichText::new(&name).size(11.5);
+                let text = if visible {
+                    text
+                } else {
+                    text.color(egui::Color32::from_gray(120))
+                };
+                if ui
+                    .add(
+                        egui::Button::new(text)
+                            .selected(active)
+                            .frame_when_inactive(false),
+                    )
+                    .clicked()
+                {
+                    self.active_layer = Some(index);
+                }
             }
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mut draw = colour32(self.board.layers[index].colors.draw);
+                if ui
+                    .color_edit_button_srgba(&mut draw)
+                    .on_hover_text(self.localizer.tr("layer-draw-colour"))
+                    .changed()
+                {
+                    self.board.layers[index].colors.draw = rgba(draw);
+                    self.rebuild();
+                }
+                let mut flash = colour32(self.board.layers[index].colors.flash);
+                if ui
+                    .color_edit_button_srgba(&mut flash)
+                    .on_hover_text(self.localizer.tr("layer-flash-colour"))
+                    .changed()
+                {
+                    self.board.layers[index].colors.flash = rgba(flash);
+                    self.rebuild();
+                }
+            });
         });
     }
 }
