@@ -131,6 +131,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.118 | **done** — status block taller, layer list shorter; DFM hint and engine footer removed |
 | 0.0.119 | **done** — rotate and mirror pivot on the space origin |
 | 0.0.120 | **done** — Shortcuts window (`Shift+F1`) generated from one binding table |
+| 0.0.121 | **in progress** — `LayerType` (44) replaces the stored `LayerKind`, which is derived |
 
 ## Stages
 

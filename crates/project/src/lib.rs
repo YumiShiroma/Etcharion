@@ -21,6 +21,7 @@ pub use job::{JobError, JobReport, Recipe, Step, StepResult, read_recipe, run as
 use std::io::{Read, Seek, Write};
 use std::path::Path;
 
+use etcharion_model::LayerType;
 use etcharion_model::{Board, LayerKind, LayerSide};
 use serde_json::{Value, json};
 use thiserror::Error;
@@ -120,7 +121,7 @@ fn write_project(
         let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
         let mut board_manifest = Vec::new();
         for (index, layer) in board.layers.iter().enumerate() {
-            let (extension, text) = if layer.kind == LayerKind::Drill {
+            let (extension, text) = if layer.kind() == LayerKind::Drill {
                 ("drl", etcharion_excellon::excellon_text(layer))
             } else {
                 ("gbr", etcharion_gerber::gerber_text(layer, &software))
@@ -129,7 +130,7 @@ fn write_project(
             board_manifest.push(json!({
                 "path": member,
                 "name": layer.name,
-                "kind": kind_name(layer.kind),
+                "kind": kind_name(layer.kind()),
                 "side": side_name(layer.side),
             }));
             board_members.push((member, text.into_bytes()));
@@ -451,7 +452,7 @@ fn read_board_layers<R: Read + Seek>(
         };
         if let Some(mut layer) = parsed {
             layer.name = name;
-            layer.kind = kind;
+            layer.ty = LayerType::default_for(kind, side);
             layer.side = side;
             board.push(layer);
         }
@@ -793,7 +794,7 @@ M02*
 
         let board = parse_sources(&sources);
         assert_eq!(board.layers.len(), 1);
-        assert_eq!(board.layers[0].kind, LayerKind::Drill);
+        assert_eq!(board.layers[0].kind(), LayerKind::Drill);
         assert_eq!(board.layers[0].objects[0].kind, ObjectKind::Flash);
     }
 

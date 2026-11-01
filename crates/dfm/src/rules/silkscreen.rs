@@ -12,7 +12,7 @@ pub(crate) fn check_silkscreen_width(
         return;
     }
     for layer in &board.layers {
-        if layer.kind != LayerKind::Silkscreen {
+        if layer.kind() != LayerKind::Silkscreen {
             continue;
         }
         for object in &layer.objects {
@@ -61,7 +61,7 @@ pub(crate) fn check_silkscreen_over_pad(
     let margin = clearance as f64 / 1e6;
 
     for layer in &board.layers {
-        if layer.kind != LayerKind::Silkscreen {
+        if layer.kind() != LayerKind::Silkscreen {
             continue;
         }
         // A silkscreen layer with no side covers both faces; compare it with the
@@ -77,7 +77,7 @@ pub(crate) fn check_silkscreen_over_pad(
         };
         let mut pads = Vec::new();
         for copper in &board.layers {
-            if copper.kind != LayerKind::Copper || !sides.contains(&copper.side) {
+            if copper.kind() != LayerKind::Copper || !sides.contains(&copper.side) {
                 continue;
             }
             pads.extend(index_layer(copper, margin, &[ObjectKind::Flash]));

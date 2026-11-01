@@ -32,7 +32,7 @@ pub fn select(board: &Board, minimum_nm: i64) -> Vec<TestPoint> {
     let mut seen: std::collections::BTreeSet<(i64, i64)> = std::collections::BTreeSet::new();
 
     for (layer_index, layer) in board.layers.iter().enumerate() {
-        if layer.kind != LayerKind::Copper {
+        if layer.kind() != LayerKind::Copper {
             continue;
         }
         for (object_index, object) in layer.objects.iter().enumerate() {

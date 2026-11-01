@@ -14,7 +14,7 @@ pub(crate) fn check_paste_wall(board: &Board, profile: &Profile, findings: &mut 
         return;
     }
     for layer in &board.layers {
-        if layer.kind != LayerKind::Paste {
+        if layer.kind() != LayerKind::Paste {
             continue;
         }
         let mut count = 0_usize;

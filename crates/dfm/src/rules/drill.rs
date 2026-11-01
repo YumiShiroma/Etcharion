@@ -4,7 +4,7 @@ use crate::*;
 
 pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
     for layer in &board.layers {
-        if layer.kind != LayerKind::Drill {
+        if layer.kind() != LayerKind::Drill {
             continue;
         }
         for object in &layer.objects {
@@ -93,7 +93,7 @@ pub(crate) fn check_aspect(board: &Board, profile: &Profile, findings: &mut Vec<
     let minimum = (thickness as f64 / f64::from(profile.aspect_max)).round() as i64;
 
     for layer in &board.layers {
-        if layer.kind != LayerKind::Drill {
+        if layer.kind() != LayerKind::Drill {
             continue;
         }
         for object in &layer.objects {
@@ -137,7 +137,7 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
 
     let mut pads: BTreeMap<(i64, i64), Vec<(usize, usize)>> = BTreeMap::new();
     for (layer_index, layer) in board.layers.iter().enumerate() {
-        if layer.kind != LayerKind::Copper {
+        if layer.kind() != LayerKind::Copper {
             continue;
         }
         for (object_index, object) in layer.objects.iter().enumerate() {
@@ -153,7 +153,7 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
     }
 
     for layer in &board.layers {
-        if layer.kind != LayerKind::Drill {
+        if layer.kind() != LayerKind::Drill {
             continue;
         }
         for object in &layer.objects {
@@ -219,7 +219,7 @@ pub(crate) fn check_hole_spacing(board: &Board, profile: &Profile, findings: &mu
     }
 
     for layer in &board.layers {
-        if layer.kind != LayerKind::Drill {
+        if layer.kind() != LayerKind::Drill {
             continue;
         }
         let mut holes = Vec::new();

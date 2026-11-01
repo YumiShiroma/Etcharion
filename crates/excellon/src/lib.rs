@@ -405,7 +405,7 @@ M30\n";
         assert_eq!(parsed.stats.hits, 3);
         assert_eq!(parsed.stats.slots, 1);
         assert_eq!(parsed.stats.tools, 2);
-        assert_eq!(parsed.layer.kind, LayerKind::Drill);
+        assert_eq!(parsed.layer.kind(), LayerKind::Drill);
         assert_eq!(parsed.layer.len(), 4);
     }
 

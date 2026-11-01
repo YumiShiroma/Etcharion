@@ -2017,6 +2017,23 @@ instead of carrying its own copy of the key list.
 
 Default tests 352; locale keys 710.
 
+## 0.0.121 — The layer type becomes a real enum, the kind is derived
+
+`Layer` stores `ty: LayerType` now, the board's own word for a layer: 44 variants
+from `Graphic` and `Top` through `Negative Plane`, `Paste Mask Top`, the
+dielectric and stiffener entries, to `PlaceBoundBottom`. The names are the ones
+the reference layer dialog shows and they round-trip through `Display` and
+`FromStr` in both prose and underscore form.
+
+`LayerKind` survives as something derived: `Layer::kind()` maps the type to the
+coarse bucket, so the renderer, DFM, pour, panel, diff and CLI keep their
+meaning. `LayerRow` in the UI does the same. `LayerMetaState` records the exact
+type, so undo restores it and a side change re-derives a type that fits the side.
+
+The five new model tests cover the name round trip, the reference spellings, the
+bucket and side agreement for all 44, the Gerber extension table and the
+space-free parse. Default tests 357.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2136,6 +2153,7 @@ Default tests 352; locale keys 710.
 | 0.0.118 | 350 | 16 | 39 | 698 |
 | 0.0.119 | 350 | 16 | 39 | 698 |
 | 0.0.120 | 352 | 16 | 39 | 710 |
+| 0.0.121 | 357 | 16 | 39 | 710 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

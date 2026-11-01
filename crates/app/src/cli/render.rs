@@ -394,7 +394,7 @@ pub(crate) fn pick(args: &[String]) -> i32 {
             println!(
                 "hit: layer {} ({:?}), object {} ({:?}), D{}, {:.3} x {:.3} mm",
                 layer.name,
-                layer.kind,
+                layer.kind(),
                 hit.object,
                 object.kind,
                 object.aperture,

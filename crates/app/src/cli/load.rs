@@ -24,7 +24,7 @@ pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
             "  {:<48} {:>9} objects  {:?} {:?}",
             layer.name,
             layer.len(),
-            layer.kind,
+            layer.kind(),
             layer.side
         );
     }
@@ -59,7 +59,7 @@ pub(crate) fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
             "  {:<48} {:>9} objects  {:?} {:?}",
             layer.name,
             layer.len(),
-            layer.kind,
+            layer.kind(),
             layer.side
         );
     }
@@ -117,7 +117,7 @@ fn apply_file_function(layer: &mut etcharion_model::Layer) {
         return;
     };
     if let Some((kind, side)) = etcharion_gerber::classify_file_function(&value) {
-        layer.kind = kind;
+        layer.ty = etcharion_model::LayerType::default_for(kind, side);
         layer.side = side;
     }
 }
@@ -296,7 +296,7 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
                 sources.push(SourceFile {
                     member: format!("gerbers/{}", parsed.layer.name),
                     name: parsed.layer.name.clone(),
-                    kind: parsed.layer.kind,
+                    kind: parsed.layer.kind(),
                     side: parsed.layer.side,
                     bytes,
                 });

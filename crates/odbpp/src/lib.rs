@@ -611,7 +611,7 @@ pub fn write(board: &etcharion_model::Board, root: &Path) -> Result<(), OdbError
             matrix,
             "LAYER {{\n    ROW={}\n    CONTEXT=BOARD\n    TYPE={}\n    NAME={}\n    POLARITY={}\n}}\n\n",
             row + 1,
-            odb_type(layer.kind),
+            odb_type(layer.kind()),
             layer.name,
             match layer.polarity {
                 etcharion_model::Polarity::Negative => "NEGATIVE",
@@ -924,7 +924,7 @@ L 0.0 0.0 5.0 0.0 0 P 0\n";
         assert_eq!(parsed.stats.layers, 1);
         assert_eq!(parsed.stats.pads, 1);
         assert_eq!(parsed.stats.lines, 1);
-        assert_eq!(parsed.board.layers[0].kind, LayerKind::Copper);
+        assert_eq!(parsed.board.layers[0].kind(), LayerKind::Copper);
         assert_eq!(parsed.board.layers[0].side, LayerSide::Top);
         assert_eq!(parsed.board.object_count(), 2);
         std::fs::remove_dir_all(&root).ok();

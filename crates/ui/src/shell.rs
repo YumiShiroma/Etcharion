@@ -26,10 +26,10 @@ impl Shell {
                 }
                 LayerRow {
                     name: layer.name.clone(),
-                    kind: layer.kind,
+                    ty: layer.ty,
                     side: layer.side,
                     visible: previous.get(&layer.name).copied().unwrap_or(!matches!(
-                        layer.kind,
+                        layer.kind(),
                         LayerKind::Mechanical | LayerKind::Other
                     )),
                     objects: layer.len(),
@@ -189,7 +189,7 @@ impl Shell {
         let target = self.selection.map(|hit| hit.layer).or_else(|| {
             self.layers
                 .iter()
-                .position(|layer| layer.kind == LayerKind::Copper && layer.visible)
+                .position(|layer| layer.kind() == LayerKind::Copper && layer.visible)
         });
         let Some(layer) = target else {
             return;
@@ -322,7 +322,7 @@ impl Shell {
                 .filter(|kind| {
                     self.layers
                         .iter()
-                        .any(|layer| layer.kind == **kind && filtered(layer))
+                        .any(|layer| layer.kind() == **kind && filtered(layer))
                 })
                 .count();
                 16.0 + 34.0 + 30.0 + groups as f32 * 20.0 + rows as f32 * 28.0 + 10.0
@@ -443,12 +443,12 @@ impl Shell {
         }
         self.layers
             .iter()
-            .position(|layer| layer.kind == LayerKind::Copper && layer.visible)
+            .position(|layer| layer.kind() == LayerKind::Copper && layer.visible)
             .or_else(|| {
                 self.board
                     .layers
                     .iter()
-                    .position(|layer| layer.kind == LayerKind::Copper)
+                    .position(|layer| layer.kind() == LayerKind::Copper)
             })
     }
 }

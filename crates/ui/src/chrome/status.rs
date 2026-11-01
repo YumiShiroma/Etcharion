@@ -67,7 +67,7 @@ impl Shell {
                     .on_hover_text(format!(
                         "{} · {} · {}",
                         layer.name,
-                        layer_kind_name(&self.localizer, layer.kind),
+                        layer_kind_name(&self.localizer, layer.kind()),
                         object_kind_name(&self.localizer, object.kind)
                     ));
                 }

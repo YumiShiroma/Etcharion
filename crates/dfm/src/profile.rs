@@ -97,7 +97,7 @@ impl Profile {
         let multilayer = board
             .layers
             .iter()
-            .filter(|layer| layer.kind == LayerKind::Copper)
+            .filter(|layer| layer.kind() == LayerKind::Copper)
             .count()
             > 2;
         let mut profile = self.clone();

@@ -73,7 +73,7 @@ pub fn envelope_mesh(board: &Board) -> Mesh {
 fn outline_ring(board: &Board) -> Option<Vec<Point>> {
     let mut rings = Vec::new();
     for layer in &board.layers {
-        if layer.kind != LayerKind::Outline {
+        if layer.kind() != LayerKind::Outline {
             continue;
         }
         for object in &layer.objects {

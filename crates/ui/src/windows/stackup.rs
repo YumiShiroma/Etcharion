@@ -51,7 +51,7 @@ impl Shell {
             .layers
             .iter()
             .enumerate()
-            .filter(|(_, layer)| layer.kind == LayerKind::Copper)
+            .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
             .map(|(index, layer)| (index, layer.name.clone()))
             .collect::<Vec<_>>();
 
@@ -138,7 +138,7 @@ impl Shell {
             .layers
             .iter()
             .enumerate()
-            .filter(|(_, layer)| layer.kind == LayerKind::Copper)
+            .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
             .map(|(index, layer)| (index, layer.name.clone()))
             .collect::<Vec<_>>();
         ui.horizontal(|ui| {
@@ -250,7 +250,7 @@ impl Shell {
                         .and_then(|index| self.board.layers.get(index));
                     match layer {
                         Some(layer) => {
-                            let [r, g, b, _] = layer_colour(layer.kind, layer.side);
+                            let [r, g, b, _] = layer_colour(layer.kind(), layer.side);
                             egui::Color32::from_rgb(
                                 (r * 255.0) as u8,
                                 (g * 255.0) as u8,

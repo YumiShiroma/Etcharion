@@ -20,7 +20,7 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
     }
 
     for layer in &board.layers {
-        if layer.kind != LayerKind::SolderMask {
+        if layer.kind() != LayerKind::SolderMask {
             continue;
         }
         let copper = side_copper(board, layer.side, 0.0);
@@ -73,7 +73,7 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
 fn side_copper(board: &Board, side: LayerSide, margin_mm: f64) -> Vec<ShapeItem<'_>> {
     let mut copper = Vec::new();
     for layer in &board.layers {
-        if layer.kind != LayerKind::Copper || layer.side != side {
+        if layer.kind() != LayerKind::Copper || layer.side != side {
             continue;
         }
         copper.extend(index_layer(
@@ -186,7 +186,7 @@ pub(crate) fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Ve
     let limit = limit_nm as f64 / 1e6;
 
     for layer in &board.layers {
-        if layer.kind != LayerKind::SolderMask {
+        if layer.kind() != LayerKind::SolderMask {
             continue;
         }
         let mut candidates = Vec::new();
@@ -288,7 +288,7 @@ pub(crate) fn check_mask_trace_clearance(
     let margin = limit_nm as f64 / 1e6;
 
     for layer in &board.layers {
-        if layer.kind != LayerKind::SolderMask {
+        if layer.kind() != LayerKind::SolderMask {
             continue;
         }
         let copper = side_copper(board, layer.side, margin);

@@ -16,6 +16,7 @@ mod aperture;
 pub mod board;
 pub mod component;
 pub mod geometry;
+pub mod layer_type;
 pub mod library;
 pub mod origins;
 pub mod stackup;
@@ -27,6 +28,7 @@ pub use board::{
 };
 pub use component::{Component, ComponentPin};
 pub use geometry::{BBox, GeometryError, Point};
+pub use layer_type::LayerType;
 pub use library::{Library, LibraryItem, LibraryKind};
 pub use origins::{OriginKind, Origins};
 pub use stackup::{Stackup, StackupIssue, StackupKind, StackupLayer, layer_elevation};

@@ -296,12 +296,12 @@ fn cycling_lists_a_pad_then_the_trace_then_the_mask() {
         ObjectKind::Flash,
         "the copper pad is the first click"
     );
-    assert_eq!(board.layers[hits[0].layer].kind, LayerKind::Copper);
+    assert_eq!(board.layers[hits[0].layer].kind(), LayerKind::Copper);
     assert_eq!(
         board.layers[hits[1].layer].objects[hits[1].object].kind,
         ObjectKind::Trace
     );
-    assert_eq!(board.layers[hits[2].layer].kind, LayerKind::SolderMask);
+    assert_eq!(board.layers[hits[2].layer].kind(), LayerKind::SolderMask);
     assert_eq!(
         index.rank(&board, hits[0]),
         (0, 0, 0),
@@ -474,7 +474,7 @@ fn copper_wins_over_the_mask_opening_above_it() {
     let hit = index
         .pick(&board, point(5_000_000, 5_000_000), 100_000, &[true, true])
         .expect("hit");
-    assert_eq!(board.layers[hit.layer].kind, LayerKind::Copper);
+    assert_eq!(board.layers[hit.layer].kind(), LayerKind::Copper);
 }
 
 #[test]

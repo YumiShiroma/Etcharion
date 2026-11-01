@@ -49,7 +49,7 @@ pub fn compensate(board: &mut Board, offset_nm: i64, scale: f64) -> Result<FilmS
     let mut summary = FilmSummary::default();
 
     for layer in board.layers.iter_mut() {
-        if layer.kind != LayerKind::Copper {
+        if layer.kind() != LayerKind::Copper {
             continue;
         }
         summary.layers += 1;

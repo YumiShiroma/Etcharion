@@ -40,12 +40,12 @@ fn renaming_a_layer_undoes_and_redoes() {
     )
     .unwrap();
     assert_eq!(board.layers[0].name, "Top copper");
-    assert_eq!(board.layers[0].kind, LayerKind::Silkscreen);
+    assert_eq!(board.layers[0].kind(), LayerKind::Silkscreen);
     assert_eq!(board.layers[0].side, LayerSide::Bottom);
 
     history.undo(&mut board);
     assert_eq!(board.layers[0].name, "F.Cu");
-    assert_eq!(board.layers[0].kind, LayerKind::Copper);
+    assert_eq!(board.layers[0].kind(), LayerKind::Copper);
     assert_eq!(board.layers[0].side, LayerSide::Top);
 
     history.redo(&mut board);

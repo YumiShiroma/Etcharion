@@ -115,7 +115,7 @@ pub fn extract(board: &Board) -> Netlist {
     let mut parent: Vec<usize> = Vec::new();
 
     for (layer_index, layer) in board.layers.iter().enumerate() {
-        if layer.kind != LayerKind::Copper {
+        if layer.kind() != LayerKind::Copper {
             continue;
         }
         let mut candidates = Vec::new();
@@ -278,7 +278,7 @@ pub fn extract(board: &Board) -> Netlist {
     );
 
     for layer in &board.layers {
-        if layer.kind != LayerKind::Drill {
+        if layer.kind() != LayerKind::Drill {
             continue;
         }
         for object in &layer.objects {

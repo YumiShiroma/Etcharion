@@ -274,7 +274,7 @@ fn compare_layer(before: &Layer, after: &Layer) -> LayerDiff {
         after: after.len(),
         added,
         removed,
-        retyped: before.kind != after.kind || before.side != after.side,
+        retyped: before.kind() != after.kind() || before.side != after.side,
         before_bounds: bounds(before),
         after_bounds: bounds(after),
         apertures_added,

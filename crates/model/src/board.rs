@@ -302,8 +302,8 @@ struct HoleRange {
 pub struct Layer {
     /// Layer name, usually derived from the file name.
     pub name: String,
-    /// Semantic category.
-    pub kind: LayerKind,
+    /// The board's own word for the layer.
+    pub ty: crate::layer_type::LayerType,
     /// Board side.
     pub side: LayerSide,
     /// File polarity.
@@ -330,12 +330,34 @@ impl Layer {
     /// Creates an empty layer.
     #[must_use]
     pub fn new(name: impl Into<String>, kind: LayerKind, side: LayerSide) -> Self {
+        Self::with_type(
+            name,
+            crate::layer_type::LayerType::default_for(kind, side),
+            side,
+        )
+    }
+
+    /// Creates an empty layer with an explicit type.
+    #[must_use]
+    pub fn with_type(
+        name: impl Into<String>,
+        ty: crate::layer_type::LayerType,
+        side: LayerSide,
+    ) -> Self {
         Self {
             name: name.into(),
-            kind,
+            ty,
             side,
             ..Self::default()
         }
+    }
+
+    /// The coarse bucket this layer belongs to.
+    ///
+    /// Derived from [`Layer::ty`] so the two can never disagree.
+    #[must_use]
+    pub const fn kind(&self) -> LayerKind {
+        self.ty.kind()
     }
 
     /// Appends a primitive and returns it.

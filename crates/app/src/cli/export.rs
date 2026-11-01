@@ -54,7 +54,7 @@ pub(crate) fn write_layers(
         .layers
         .iter()
         .map(|layer| {
-            if layer.kind == etcharion_model::LayerKind::Drill {
+            if layer.kind() == etcharion_model::LayerKind::Drill {
                 "drl"
             } else {
                 "gbr"

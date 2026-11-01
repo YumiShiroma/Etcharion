@@ -10,7 +10,9 @@
 //! bounded, and a session that edits a million-object board heavily will hold
 //! the touched objects twice. That is the trade for a three-line undo.
 
-use etcharion_model::{Board, GraphicObject, Layer, LayerKind, LayerSide, Library, Nm, Point};
+use etcharion_model::{
+    Board, GraphicObject, Layer, LayerKind, LayerSide, LayerType, Library, Nm, Point,
+};
 
 use crate::panel::PanelSpec;
 use thiserror::Error;
@@ -107,8 +109,8 @@ pub struct LibraryEdit {
 pub struct LayerMetaState {
     /// Layer name.
     pub name: String,
-    /// Semantic category.
-    pub kind: LayerKind,
+    /// The board's own word for the layer.
+    pub ty: LayerType,
     /// Board side.
     pub side: LayerSide,
 }
@@ -368,7 +370,7 @@ impl History {
 fn apply_meta(board: &mut Board, index: usize, state: &LayerMetaState) {
     if let Some(layer) = board.layers.get_mut(index) {
         layer.name.clone_from(&state.name);
-        layer.kind = state.kind;
+        layer.ty = state.ty;
         layer.side = state.side;
     }
 }
@@ -807,12 +809,19 @@ pub fn set_layer_properties(
     let layer = board.layers.get(index).ok_or(EditError::NoLayer(index))?;
     let before = LayerMetaState {
         name: layer.name.clone(),
-        kind: layer.kind,
+        ty: layer.ty,
         side: layer.side,
+    };
+    // Keep the exact type when neither the bucket nor the side moved; a side
+    // change maps the type onto the new side, because `Top` cannot stay `Top`
+    // on the bottom of the board.
+    let ty = match layer.ty.side() {
+        Some(current) if current == side && kind == layer.kind() => layer.ty,
+        _ => LayerType::default_for(kind, side),
     };
     let after = LayerMetaState {
         name: trimmed.to_owned(),
-        kind,
+        ty,
         side,
     };
     if before == after {

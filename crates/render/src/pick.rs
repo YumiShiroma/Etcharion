@@ -208,7 +208,7 @@ impl PickIndex {
             // it. A pad on top of a trace is the more useful hit even when the
             // trace has the smaller bounding box.
             let rank = (
-                layer_rank(layer.kind),
+                layer_rank(layer.kind()),
                 side_rank(layer.side),
                 object_rank(object.kind),
             );
@@ -246,7 +246,7 @@ impl PickIndex {
             return (u8::MAX, u8::MAX, u8::MAX);
         };
         (
-            layer_rank(layer.kind),
+            layer_rank(layer.kind()),
             side_rank(layer.side),
             object_rank(object.kind),
         )
@@ -286,7 +286,7 @@ impl PickIndex {
                 continue;
             }
             hits.push((
-                layer_rank(layer.kind),
+                layer_rank(layer.kind()),
                 side_rank(layer.side),
                 object_rank(object.kind),
                 entry.area,

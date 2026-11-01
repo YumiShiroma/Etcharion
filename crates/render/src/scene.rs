@@ -117,9 +117,9 @@ impl Scene {
         let mut bounds: Option<[f32; 4]> = None;
 
         for layer in &board.layers {
-            let colour = layer_colour(layer.kind, layer.side);
+            let colour = layer_colour(layer.kind(), layer.side);
             let mut range = LayerRange {
-                kind: layer.kind,
+                kind: layer.kind(),
                 side: layer.side,
                 segments: scene.segments.len() as u32..0,
                 shapes: scene.shapes.len() as u32..0,

@@ -109,7 +109,7 @@ pub fn compare(board: &Board, netlist: &crate::Netlist, records: &[Record]) -> C
 /// Finds the net under a point.
 fn locate(board: &Board, netlist: &crate::Netlist, point: Point) -> Option<u32> {
     for (layer_index, layer) in board.layers.iter().enumerate() {
-        if layer.kind != LayerKind::Copper {
+        if layer.kind() != LayerKind::Copper {
             continue;
         }
         for (object_index, object) in layer.objects.iter().enumerate() {

@@ -147,7 +147,7 @@ impl Shell {
         ui.separator();
         for layer in &self.layers {
             ui.horizontal(|ui| {
-                let [r, g, b, _] = layer_colour(layer.kind, etcharion_model::LayerSide::None);
+                let [r, g, b, _] = layer_colour(layer.kind(), etcharion_model::LayerSide::None);
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
                 ui.painter().circle_filled(
                     rect.center(),

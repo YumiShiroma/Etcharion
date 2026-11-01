@@ -45,7 +45,7 @@ pub(crate) fn check_outline(board: &Board, findings: &mut Vec<Finding>) {
     if board
         .layers
         .iter()
-        .any(|layer| layer.kind == LayerKind::Outline && !layer.is_empty())
+        .any(|layer| layer.kind() == LayerKind::Outline && !layer.is_empty())
     {
         return;
     }

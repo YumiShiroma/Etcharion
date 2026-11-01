@@ -41,7 +41,7 @@ pub(crate) fn layer_rows(board: &Board, visible: &[bool]) -> Vec<LayerRow> {
             }
             LayerRow {
                 name: layer.name.clone(),
-                kind: layer.kind,
+                ty: layer.ty,
                 side: layer.side,
                 visible: *visible,
                 objects: layer.len(),
@@ -61,7 +61,7 @@ pub(crate) struct LayerRowAction {
 
 /// Draws one layer row: colour dot, name and object count.
 pub(crate) fn layer_row(ui: &mut egui::Ui, row: &LayerRow, active: bool) -> LayerRowAction {
-    let [r, g, b, _] = layer_colour(row.kind, etcharion_model::LayerSide::None);
+    let [r, g, b, _] = layer_colour(row.kind(), etcharion_model::LayerSide::None);
     let colour = egui::Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8);
     let mut action = LayerRowAction {
         toggle: false,

@@ -143,7 +143,7 @@ impl Stackup {
                     let is_copper = board
                         .layers
                         .get(index)
-                        .is_some_and(|layer| layer.kind == LayerKind::Copper);
+                        .is_some_and(|layer| layer.kind() == LayerKind::Copper);
                     if !is_copper {
                         issues.push(StackupIssue::Link {
                             name: row.name.clone(),
@@ -179,7 +179,7 @@ impl Stackup {
             .layers
             .iter()
             .enumerate()
-            .filter(|(_, layer)| layer.kind == LayerKind::Copper)
+            .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
             .map(|(index, layer)| (index, layer.name.as_str()))
             .collect();
 

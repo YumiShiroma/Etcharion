@@ -266,11 +266,18 @@ pub enum Theme {
 /// Everything the shell needs to describe one layer.
 struct LayerRow {
     name: String,
-    kind: LayerKind,
+    ty: etcharion_model::LayerType,
     side: etcharion_model::LayerSide,
     visible: bool,
     objects: usize,
     apertures: Vec<(u32, usize)>,
+}
+
+impl LayerRow {
+    /// The coarse bucket, derived from the type.
+    fn kind(&self) -> LayerKind {
+        self.ty.kind()
+    }
 }
 /// Opens the shell on a board and blocks until the window closes.
 ///

@@ -147,7 +147,7 @@ impl Shell {
             .layers
             .iter()
             .enumerate()
-            .filter(|(_, layer)| layer.kind == LayerKind::Copper)
+            .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
             .map(|(index, layer)| (index, Some(layer.clone())))
             .collect();
         match etcharion_ops::compensate(&mut self.board, offset_nm, scale) {

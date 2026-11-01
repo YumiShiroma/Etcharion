@@ -28,7 +28,7 @@ impl Shell {
                 egui::Grid::new("layers").striped(true).show(ui, |ui| {
                     for layer in &self.layers {
                         ui.label(&layer.name);
-                        ui.label(format!("{:?}", layer.kind));
+                        ui.label(format!("{:?}", layer.kind()));
                         ui.label(format!("{:?}", layer.side));
                         ui.label(format!("{}", layer.objects));
                         ui.end_row();

@@ -231,7 +231,7 @@ impl Shell {
             let Some(centre) = layer.object_points(object).first() else {
                 continue;
             };
-            let [r, g, b, _] = layer_colour(layer.kind, layer.side);
+            let [r, g, b, _] = layer_colour(layer.kind(), layer.side);
             anchors.push(LabelAnchor {
                 position: [
                     centre.x.get() as f32 / 1_000_000.0,

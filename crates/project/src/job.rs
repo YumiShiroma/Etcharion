@@ -195,7 +195,7 @@ pub fn run(board: &mut Board, recipe: &Recipe, dry_run: bool) -> Result<JobRepor
                 let software = "Etcharion,recipe";
                 let mut written = 0;
                 for layer in &board.layers {
-                    let drill = layer.kind == LayerKind::Drill;
+                    let drill = layer.kind() == LayerKind::Drill;
                     let text = if drill {
                         etcharion_excellon::excellon_text(layer)
                     } else {

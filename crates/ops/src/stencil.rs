@@ -64,7 +64,7 @@ pub fn generate_paste(
         .layers
         .iter()
         .enumerate()
-        .filter(|(_, layer)| layer.kind == LayerKind::Copper)
+        .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
         .filter(|(_, layer)| matches!(layer.side, LayerSide::Top | LayerSide::Bottom))
         .map(|(index, layer)| (index, layer.side))
         .collect::<Vec<_>>();
@@ -130,7 +130,9 @@ pub fn generate_paste(
         }
     }
 
-    board.layers.retain(|layer| layer.kind != LayerKind::Paste);
+    board
+        .layers
+        .retain(|layer| layer.kind() != LayerKind::Paste);
     for layer in built {
         board.push(layer);
     }
@@ -248,7 +250,7 @@ mod tests {
         let paste = board
             .layers
             .iter()
-            .find(|layer| layer.kind == LayerKind::Paste)
+            .find(|layer| layer.kind() == LayerKind::Paste)
             .unwrap();
         let aperture = paste.apertures.values().next().unwrap();
         match aperture.shape {
@@ -278,7 +280,7 @@ mod tests {
             board
                 .layers
                 .iter()
-                .filter(|layer| layer.kind == LayerKind::Paste)
+                .filter(|layer| layer.kind() == LayerKind::Paste)
                 .count(),
             1
         );

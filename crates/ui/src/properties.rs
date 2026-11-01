@@ -50,7 +50,7 @@ impl Shell {
             return;
         };
         let mut name_state = layer.name.clone();
-        let mut kind_state = layer.kind;
+        let mut kind_state = layer.kind();
         let mut side_state = layer.side;
         let mut apply = false;
 

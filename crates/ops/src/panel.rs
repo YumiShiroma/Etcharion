@@ -644,7 +644,7 @@ mod tests {
         let copper: usize = panel
             .layers
             .iter()
-            .filter(|layer| layer.kind == LayerKind::Copper && layer.name != "Fiducials")
+            .filter(|layer| layer.kind() == LayerKind::Copper && layer.name != "Fiducials")
             .map(|layer| layer.len())
             .sum();
         assert_eq!(copper, 4);

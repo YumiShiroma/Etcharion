@@ -214,7 +214,7 @@ pub(crate) fn boolean(args: &[String]) -> i32 {
             .board
             .layers
             .iter()
-            .position(|layer| layer.kind == etcharion_model::LayerKind::Copper)
+            .position(|layer| layer.kind() == etcharion_model::LayerKind::Copper)
             .unwrap_or(0)
     });
 
@@ -253,7 +253,7 @@ pub(crate) fn boolean(args: &[String]) -> i32 {
         .sum();
     let holes: usize = compounds.iter().map(|compound| compound.holes.len()).sum();
 
-    println!("layer: {} ({:?})", layer.name, layer.kind);
+    println!("layer: {} ({:?})", layer.name, layer.kind());
     println!("rings in: {source_rings}");
     println!("compounds out: {} ({holes} holes)", compounds.len());
     println!(
@@ -333,7 +333,7 @@ pub(crate) fn boolean_between(args: &[String], op: etcharion_geom::BooleanOp) ->
                 board
                     .layers
                     .iter()
-                    .position(|layer| layer.kind == etcharion_model::LayerKind::Copper)
+                    .position(|layer| layer.kind() == etcharion_model::LayerKind::Copper)
             })
             .or_else(|| board.layers.iter().position(|layer| !layer.is_empty()))
     };
@@ -477,7 +477,7 @@ pub(crate) fn pour(args: &[String]) -> i32 {
             .board
             .layers
             .iter()
-            .position(|layer| layer.kind == etcharion_model::LayerKind::Copper)
+            .position(|layer| layer.kind() == etcharion_model::LayerKind::Copper)
             .unwrap_or(0)
     });
 
@@ -568,18 +568,18 @@ pub(crate) fn project_write(args: &[String]) -> i32 {
     if sources.is_empty() {
         let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
         for (index, layer) in loaded.board.layers.iter().enumerate() {
-            let (extension, bytes) = if layer.kind == etcharion_model::LayerKind::Drill {
+            let (extension, bytes) = if layer.kind() == etcharion_model::LayerKind::Drill {
                 ("drl", etcharion_excellon::excellon_text(layer).into_bytes())
             } else {
                 (
-                    layer_extension(layer.kind, layer.side),
+                    layer_extension(layer.kind(), layer.side),
                     etcharion_gerber::writer::gerber_text(layer, &software).into_bytes(),
                 )
             };
             sources.push(etcharion_project::SourceFile {
                 member: format!("sources/{index}.{extension}"),
                 name: layer.name.clone(),
-                kind: layer.kind,
+                kind: layer.kind(),
                 side: layer.side,
                 bytes,
             });
@@ -622,7 +622,7 @@ pub(crate) fn project_read(args: &[String]) -> i32 {
                     "  {:<48} {:>9} objects  {:?} {:?}",
                     layer.name,
                     layer.len(),
-                    layer.kind,
+                    layer.kind(),
                     layer.side
                 );
             }

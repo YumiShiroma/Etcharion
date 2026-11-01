@@ -332,7 +332,7 @@ fn copper_layers(board: &Board) -> usize {
     board
         .layers
         .iter()
-        .filter(|layer| layer.kind == LayerKind::Copper)
+        .filter(|layer| layer.kind() == LayerKind::Copper)
         .count()
 }
 

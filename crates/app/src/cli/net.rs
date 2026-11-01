@@ -319,7 +319,7 @@ pub(crate) fn accept(args: &[String]) -> i32 {
         .board
         .layers
         .iter()
-        .any(|layer| layer.kind == etcharion_model::LayerKind::Outline);
+        .any(|layer| layer.kind() == etcharion_model::LayerKind::Outline);
     let started = std::time::Instant::now();
     let nets = etcharion_netlist::extract(&loaded.board).net_map();
     let mut report = etcharion_dfm::run_with_nets(&loaded.board, &profile, Some(&nets));

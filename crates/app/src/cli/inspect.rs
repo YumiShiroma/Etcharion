@@ -14,7 +14,7 @@ fn drill_metrics(board: &Board) -> (usize, usize) {
     for layer in board
         .layers
         .iter()
-        .filter(|layer| layer.kind == LayerKind::Drill)
+        .filter(|layer| layer.kind() == LayerKind::Drill)
     {
         for object in &layer.objects {
             tools.insert(object.aperture);
@@ -57,7 +57,7 @@ pub(crate) fn info(args: &[String]) -> i32 {
         .board
         .layers
         .iter()
-        .filter(|layer| layer.kind == etcharion_model::LayerKind::Drill)
+        .filter(|layer| layer.kind() == etcharion_model::LayerKind::Drill)
         .map(|layer| layer.objects.len())
         .sum();
     // Drills are reported separately, as the reference implementation does:
@@ -66,13 +66,13 @@ pub(crate) fn info(args: &[String]) -> i32 {
         .board
         .layers
         .iter()
-        .filter(|layer| layer.kind != etcharion_model::LayerKind::Drill)
+        .filter(|layer| layer.kind() != etcharion_model::LayerKind::Drill)
         .count();
     let artwork_objects: usize = loaded
         .board
         .layers
         .iter()
-        .filter(|layer| layer.kind != etcharion_model::LayerKind::Drill)
+        .filter(|layer| layer.kind() != etcharion_model::LayerKind::Drill)
         .map(|layer| layer.objects.len())
         .sum();
     let bbox = geometry_bounds(&loaded.board);
@@ -136,7 +136,7 @@ pub(crate) fn info(args: &[String]) -> i32 {
             "  {:<32} {:>8}  {:?} {:?}",
             layer.name,
             layer.objects.len(),
-            layer.kind,
+            layer.kind(),
             layer.side
         );
     }
@@ -381,7 +381,7 @@ fn info_json(
             });
             serde_json::json!({
                 "name": layer.name,
-                "kind": format!("{:?}", layer.kind).to_lowercase(),
+                "kind": format!("{:?}", layer.kind()).to_lowercase(),
                 "side": format!("{:?}", layer.side).to_lowercase(),
                 "objects": layer.objects.len(),
                 "bbox_mm": bounds,
@@ -582,7 +582,7 @@ pub(crate) fn check_nets(args: &[String]) -> i32 {
     let mut unconnected = Vec::new();
     let mut copper_objects = 0;
     for (layer_index, layer) in loaded.board.layers.iter().enumerate() {
-        if layer.kind != etcharion_model::LayerKind::Copper {
+        if layer.kind() != etcharion_model::LayerKind::Copper {
             continue;
         }
         for (object_index, _) in layer.objects.iter().enumerate() {
@@ -613,7 +613,7 @@ pub(crate) fn check_nets(args: &[String]) -> i32 {
         .board
         .layers
         .iter()
-        .filter(|layer| layer.kind == etcharion_model::LayerKind::Drill)
+        .filter(|layer| layer.kind() == etcharion_model::LayerKind::Drill)
         .map(|layer| layer.objects.len())
         .sum::<usize>();
 

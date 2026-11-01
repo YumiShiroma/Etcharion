@@ -35,7 +35,7 @@ impl Shell {
         let kind = object_kind_name(&self.localizer, object.kind);
         let hero = format!("{kind} · {dcode}");
         let layer_name = layer.name.clone();
-        let layer_kind = layer_kind_name(&self.localizer, layer.kind);
+        let layer_kind = layer_kind_name(&self.localizer, layer.kind());
         self.inspector_hero(
             ui,
             &layer_name,
@@ -53,7 +53,7 @@ impl Shell {
             (self.localizer.tr("panel-dcode"), dcode),
         ];
         if let Some(aperture) = layer.apertures.get(&object.aperture) {
-            let label = if layer.kind == LayerKind::Drill {
+            let label = if layer.kind() == LayerKind::Drill {
                 self.localizer.tr("panel-tool")
             } else {
                 self.localizer.tr("panel-aperture")

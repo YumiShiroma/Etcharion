@@ -179,7 +179,7 @@ pub fn to_string(board: &Board) -> String {
         text.push_str(&format!(
             "      <Layer name=\"{}\" layerFunction=\"{}\" side=\"{}\"/>\n",
             escape(&layer.name),
-            function_name(layer.kind),
+            function_name(layer.kind()),
             side_name(layer.side)
         ));
     }
@@ -190,7 +190,7 @@ pub fn to_string(board: &Board) -> String {
         let layer_ref = board
             .layers
             .iter()
-            .find(|layer| layer.kind == LayerKind::Copper && layer.side == component.side)
+            .find(|layer| layer.kind() == LayerKind::Copper && layer.side == component.side)
             .map_or("board", |layer| layer.name.as_str());
         text.push_str(&format!(
             "        <Component refDes=\"{}\" part=\"{}\" footprint=\"{}\" layerRef=\"{}\">\n",
@@ -448,7 +448,7 @@ mod tests {
         assert_eq!(parsed.stats.regions, 1);
 
         let layer = &parsed.board.layers[0];
-        assert_eq!(layer.kind, LayerKind::Copper);
+        assert_eq!(layer.kind(), LayerKind::Copper);
         assert_eq!(layer.side, LayerSide::Top);
         assert_eq!(layer.objects.len(), 3);
 
@@ -520,7 +520,7 @@ mod tests {
         assert_eq!(parsed.stats.traces, 1);
         assert_eq!(parsed.stats.regions, 1);
         assert_eq!(parsed.board.object_count(), 3);
-        assert_eq!(parsed.board.layers[0].kind, LayerKind::Copper);
+        assert_eq!(parsed.board.layers[0].kind(), LayerKind::Copper);
         assert_eq!(parsed.board.layers[0].side, LayerSide::Top);
     }
 

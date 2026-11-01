@@ -37,7 +37,7 @@ impl Shell {
                         .layers
                         .iter()
                         .enumerate()
-                        .filter(|(_, layer)| layer.kind == kind)
+                        .filter(|(_, layer)| layer.kind() == kind)
                         .filter(|(_, layer)| {
                             filter.is_empty() || layer.name.to_lowercase().contains(&filter)
                         })

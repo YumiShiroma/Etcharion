@@ -4,7 +4,7 @@ use crate::*;
 
 pub(crate) fn check_trace_width(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
     for layer in &board.layers {
-        if layer.kind != LayerKind::Copper {
+        if layer.kind() != LayerKind::Copper {
             continue;
         }
         for object in &layer.objects {
@@ -51,7 +51,7 @@ pub(crate) fn check_spacing(
     let limit = limit_nm as f64 / 1_000_000.0;
 
     for (layer_index, layer) in board.layers.iter().enumerate() {
-        if layer.kind != LayerKind::Copper {
+        if layer.kind() != LayerKind::Copper {
             continue;
         }
 
@@ -177,7 +177,7 @@ pub(crate) fn check_region_spacing(
     let limit = limit_nm as f64 / 1e6;
 
     for (layer_index, layer) in board.layers.iter().enumerate() {
-        if layer.kind != LayerKind::Copper {
+        if layer.kind() != LayerKind::Copper {
             continue;
         }
 
@@ -345,7 +345,7 @@ pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &
     let Some(outline) = board
         .layers
         .iter()
-        .filter(|layer| layer.kind == LayerKind::Outline)
+        .filter(|layer| layer.kind() == LayerKind::Outline)
         .filter_map(|layer| layer.bounds())
         .reduce(|left, right| left.union(&right))
     else {
@@ -353,7 +353,7 @@ pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &
     };
 
     for layer in &board.layers {
-        if layer.kind != LayerKind::Copper {
+        if layer.kind() != LayerKind::Copper {
             continue;
         }
         for object in &layer.objects {

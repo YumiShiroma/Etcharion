@@ -76,7 +76,7 @@ impl Artwork {
             let Some(layer) = board.layers.get(index) else {
                 continue;
             };
-            if layer.kind != LayerKind::Copper {
+            if layer.kind() != LayerKind::Copper {
                 continue;
             }
             let face = match layer.side {
