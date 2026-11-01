@@ -37,6 +37,9 @@ impl Shell {
                 }
             })
             .collect();
+        // The filter follows the stack: a new layer is pickable until the user
+        // says otherwise, a removed one loses its flag.
+        self.filter.layers.resize(self.layers.len(), true);
     }
 
     /// Rebuilds the scene, the pick index and the GPU buffers after an edit.

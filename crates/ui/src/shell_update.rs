@@ -390,13 +390,7 @@ impl Shell {
                             .max_width(right_width - 18.0)
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
-                                // The checks are the DFM mode's list of issues;
-                                // every other mode wants the filter there.
-                                if self.mode == Mode::Analysis {
-                                    self.table_panel(ui);
-                                } else {
-                                    self.selection_filter_panel(ui);
-                                }
+                                self.data_panel(ui);
                             });
                     });
                 });

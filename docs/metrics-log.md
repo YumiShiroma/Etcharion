@@ -2235,6 +2235,23 @@ appendix tables live with the tools, not beside the inspector.
 
 Default tests 373; locale keys 736.
 
+## 0.0.137 — The filter becomes the reference dock, with checkboxes that gate picking
+
+The bottom-right panel is the reference program's data dock now: a tab strip over
+**Layers, Apertures, Parts, Nets and Findings**, one table each, and a `Show`
+checkbox per row that decides what a click and a rubber band may reach — per
+layer and per aperture, on top of the kind buckets and the hidden-layer rule. The
+layer tab shows the type and the object count; the aperture tab uses the same
+shape line the inspector prints.
+
+Selecting a row that the filter no longer allows drops the frame, so the overlay
+never shows objects a click cannot pick. Parts lists the component table
+read-only until the netlist gives a part a selection meaning; Nets says so
+instead of pretending.
+
+The old kind-checkbox panel is gone: per-layer gating is strictly more precise.
+Default tests 373; locale keys 744.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2370,6 +2387,7 @@ Default tests 373; locale keys 736.
 | 0.0.134 | 372 | 16 | 39 | 728 |
 | 0.0.135 | 372 | 16 | 39 | 728 |
 | 0.0.136 | 373 | 16 | 39 | 736 |
+| 0.0.137 | 373 | 16 | 39 | 744 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -3,39 +3,40 @@
 use crate::*;
 
 impl Shell {
-    /// Right-hand bottom: layer and finding counts for the current mode.
-    pub(crate) fn table_panel(&mut self, ui: &mut egui::Ui) {
-        self.panel_header(
-            ui,
-            if matches!(self.mode, Mode::Analysis) {
-                "panel-dfm-checks"
-            } else {
-                "panel-objects"
-            },
-            &match (&self.dfm, self.mode) {
-                (Some(report), Mode::Analysis) => {
-                    format!(
-                        "{} {}",
-                        report.findings.len(),
-                        self.localizer.tr("tab-findings").to_lowercase()
-                    )
-                }
-                _ => format!("{}", self.layers.len()),
-            },
-        );
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.table_tab, 0, self.localizer.tr("tab-layers"));
-            ui.selectable_value(&mut self.table_tab, 1, self.localizer.tr("tab-apertures"));
-            ui.selectable_value(&mut self.table_tab, 2, self.localizer.tr("tab-findings"));
+    /// The data dock under Info selected: layers, apertures, parts, nets and
+    /// the DFM findings, each row checkable where a row decides what a click may
+    /// reach.
+    ///
+    /// The tab set and the columns follow the reference program's bottom dock;
+    /// the Show checkboxes are the selection filter, so the panel is both the
+    /// data table and the gate.
+    pub(crate) fn data_panel(&mut self, ui: &mut egui::Ui) {
+        self.panel_header(ui, "panel-selection-filter", "");
+        ui.horizontal_wrapped(|ui| {
+            for (index, key) in [
+                (0, "tab-layers"),
+                (1, "tab-apertures"),
+                (2, "tab-parts"),
+                (3, "tab-nets"),
+                (4, "tab-findings"),
+            ] {
+                ui.selectable_value(&mut self.table_tab, index, self.localizer.tr(key));
+            }
         });
         ui.separator();
 
         let mut jump = None;
-        egui::ScrollArea::vertical().show(ui, |ui| match self.table_tab {
-            1 => self.table_apertures(ui),
-            2 => jump = self.table_findings(ui),
-            _ => self.table_layers(ui),
-        });
+        egui::ScrollArea::vertical()
+            .id_salt("data-scroll")
+            .max_height(ui.available_height())
+            .auto_shrink([false, false])
+            .show(ui, |ui| match self.table_tab {
+                1 => self.table_apertures(ui),
+                2 => self.table_parts(ui),
+                3 => self.table_nets(ui),
+                4 => jump = self.table_findings(ui),
+                _ => self.table_layers(ui),
+            });
 
         if let Some((index, position)) = jump {
             self.selected_finding = Some(index);
@@ -44,37 +45,79 @@ impl Shell {
         self.table_footer(ui);
     }
 
-    /// Aperture usage per layer.
+    /// One row per aperture: the Show checkbox is the filter, the shape line is
+    /// the same text the inspector uses.
     fn table_apertures(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        let mut toggle = None;
+        for (layer_index, layer) in self.board.layers.iter().enumerate() {
+            ui.add_space(2.0);
             ui.label(
-                egui::RichText::new("D-CODE")
-                    .size(9.0)
+                egui::RichText::new(&layer.name)
+                    .size(9.5)
                     .color(self.theme.text_tertiary()),
             );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("panel-uses"))
-                        .size(9.0)
-                        .color(self.theme.text_tertiary()),
-                );
-            });
-        });
-        ui.separator();
-        for layer in &self.layers {
-            if layer.apertures.is_empty() {
-                continue;
-            }
-            ui.label(egui::RichText::new(&layer.name).size(10.0).weak());
-            for (code, uses) in &layer.apertures {
+            for (code, aperture) in &layer.apertures {
+                let mut on = self.filter.allows_aperture(layer_index, *code);
+                let uses = self
+                    .layers
+                    .get(layer_index)
+                    .and_then(|row| {
+                        row.apertures
+                            .iter()
+                            .find(|(used, _)| used == code)
+                            .map(|(_, count)| *count)
+                    })
+                    .unwrap_or(0);
                 ui.horizontal(|ui| {
+                    if ui.checkbox(&mut on, "").changed() {
+                        toggle = Some((layer_index, *code, on));
+                    }
                     ui.monospace(format!("D{code}"));
+                    ui.label(
+                        egui::RichText::new(crate::object_info::aperture_name(
+                            &self.localizer,
+                            &aperture.shape,
+                        ))
+                        .size(9.5)
+                        .color(self.theme.text_secondary()),
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.weak(format!("{uses}"))
+                        ui.weak(egui::RichText::new(format!("{uses}")).size(9.5))
                     });
                 });
             }
         }
+        if let Some((layer, code, on)) = toggle {
+            if on {
+                self.filter.apertures_off.remove(&(layer, code));
+            } else {
+                self.filter.apertures_off.insert((layer, code));
+                self.drop_filtered_selection();
+            }
+        }
+    }
+
+    /// Drops a selection the filter no longer allows.
+    fn drop_filtered_selection(&mut self) {
+        let allows = |hit: &Hit| {
+            self.board.layers.get(hit.layer).is_some_and(|layer| {
+                let code = layer
+                    .objects
+                    .get(hit.object)
+                    .map_or(0, |object| object.aperture);
+                self.filter.allows_layer(hit.layer, layer.kind())
+                    && self.filter.allows_aperture(hit.layer, code)
+            })
+        };
+        if self.selection.is_some_and(|hit| !allows(&hit)) {
+            self.selection = None;
+        }
+        let before = self.multi_selection.len();
+        self.multi_selection.retain(allows);
+        if self.selection.is_none() && before != self.multi_selection.len() {
+            self.selection = self.multi_selection.first().copied();
+        }
+        self.refresh_overlay();
     }
 
     /// Findings list; returns the row to jump to.
@@ -128,9 +171,16 @@ impl Shell {
         jump
     }
 
-    /// Layer list.
+    /// One row per layer: the Show checkbox decides whether a click may reach
+    /// it, the rest is the reference program's columns in our vocabulary.
     fn table_layers(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("filter-show").to_uppercase())
+                    .size(9.0)
+                    .color(self.theme.text_tertiary()),
+            );
+            ui.add_space(22.0);
             ui.label(
                 egui::RichText::new(self.localizer.tr("panel-layer").to_uppercase())
                     .size(9.0)
@@ -142,12 +192,24 @@ impl Shell {
                         .size(9.0)
                         .color(self.theme.text_tertiary()),
                 );
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("filter-type").to_uppercase())
+                        .size(9.0)
+                        .color(self.theme.text_tertiary()),
+                );
             });
         });
         ui.separator();
-        for layer in &self.layers {
+        for (index, row) in self.layers.iter().enumerate() {
+            let mut on = self.filter.layers.get(index).copied().unwrap_or(true);
             ui.horizontal(|ui| {
-                let [r, g, b, _] = layer_colour(layer.kind(), etcharion_model::LayerSide::None);
+                if ui.checkbox(&mut on, "").changed() {
+                    if self.filter.layers.len() <= index {
+                        self.filter.layers.resize(index + 1, true);
+                    }
+                    self.filter.layers[index] = on;
+                }
+                let [r, g, b, _] = layer_colour(row.kind(), etcharion_model::LayerSide::None);
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
                 ui.painter().circle_filled(
                     rect.center(),
@@ -157,27 +219,69 @@ impl Shell {
                         (g * 255.0) as u8,
                         (b * 255.0) as u8,
                     )
-                    .gamma_multiply(if layer.visible { 1.0 } else { 0.4 }),
+                    .gamma_multiply(if on { 1.0 } else { 0.4 }),
                 );
-                ui.label(
-                    egui::RichText::new(&layer.name)
-                        .size(10.0)
-                        .color(if layer.visible {
-                            self.theme.text_secondary()
-                        } else {
-                            self.theme.text_tertiary()
-                        }),
-                );
+                ui.label(egui::RichText::new(&row.name).size(10.5).color(if on {
+                    self.theme.text_secondary()
+                } else {
+                    self.theme.text_tertiary()
+                }));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
-                        egui::RichText::new(format!("{}", layer.objects))
+                        egui::RichText::new(format!("{}", row.objects))
                             .size(9.5)
                             .monospace()
                             .color(self.theme.text_tertiary()),
-                    )
+                    );
+                    ui.label(
+                        egui::RichText::new(row.ty.to_string())
+                            .size(9.5)
+                            .color(self.theme.text_tertiary()),
+                    );
                 });
             });
         }
+    }
+
+    /// Components, read-only until the netlist gives parts a selection meaning.
+    fn table_parts(&mut self, ui: &mut egui::Ui) {
+        if self.board.components.is_empty() {
+            ui.weak(self.localizer.tr("panel-no-components"));
+            return;
+        }
+        ui.horizontal(|ui| {
+            for key in [
+                "panel-reference",
+                "panel-value",
+                "panel-footprint",
+                "filter-side",
+            ] {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr(key).to_uppercase())
+                        .size(9.0)
+                        .color(self.theme.text_tertiary()),
+                );
+            }
+        });
+        ui.separator();
+        for component in &self.board.components {
+            ui.horizontal(|ui| {
+                ui.monospace(egui::RichText::new(&component.reference).size(10.0));
+                ui.label(egui::RichText::new(&component.value).size(10.0));
+                ui.weak(egui::RichText::new(&component.footprint).size(9.5));
+                ui.label(
+                    egui::RichText::new(format!("{:?}", component.side))
+                        .size(9.5)
+                        .color(self.theme.text_tertiary()),
+                );
+            });
+        }
+    }
+
+    /// Nets arrive with the netlist; the tab is here so the dock matches the
+    /// reference instead of growing a new tab later.
+    fn table_nets(&mut self, ui: &mut egui::Ui) {
+        ui.weak(self.localizer.tr("status-planned"));
     }
 
     /// Counts under the table.
@@ -191,7 +295,7 @@ impl Shell {
                     self.localizer.tr("tab-apertures").to_lowercase()
                 )
             }
-            2 => match &self.dfm {
+            4 => match &self.dfm {
                 Some(report) => format!(
                     "{} {} · {} {}",
                     report.findings.len(),

@@ -355,10 +355,15 @@ impl Shell {
             .index
             .pick_all(&self.board, point, tolerance, &self.visible_flags());
         hits.retain(|hit| {
-            self.board
-                .layers
-                .get(hit.layer)
-                .is_some_and(|layer| self.filter.allows(layer.kind()))
+            let Some(layer) = self.board.layers.get(hit.layer) else {
+                return false;
+            };
+            let code = layer
+                .objects
+                .get(hit.object)
+                .map_or(0, |object| object.aperture);
+            self.filter.allows_layer(hit.layer, layer.kind())
+                && self.filter.allows_aperture(hit.layer, code)
         });
         hits
     }
@@ -396,7 +401,9 @@ impl Shell {
         let visible = self.visible_flags();
         let mut hits = Vec::new();
         for (index, layer) in self.board.layers.iter().enumerate() {
-            if !visible.get(index).copied().unwrap_or(true) || !self.filter.allows(layer.kind()) {
+            if !visible.get(index).copied().unwrap_or(true)
+                || !self.filter.allows_layer(index, layer.kind())
+            {
                 continue;
             }
             for (object_index, object) in layer.objects.iter().enumerate() {
@@ -407,6 +414,7 @@ impl Shell {
                     && bounds.min().x.get() <= max_x
                     && bounds.max().y.get() >= min_y
                     && bounds.min().y.get() <= max_y
+                    && self.filter.allows_aperture(index, object.aperture)
                 {
                     hits.push(Hit {
                         layer: index,

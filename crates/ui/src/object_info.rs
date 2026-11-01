@@ -264,7 +264,7 @@ pub(crate) fn layer_kind_name(
 }
 
 /// One line that names an aperture shape and its dimensions.
-fn aperture_name(
+pub(crate) fn aperture_name(
     localizer: &etcharion_i18n::Localizer,
     shape: &etcharion_model::ApertureShape,
 ) -> String {

@@ -139,15 +139,23 @@ enum EditAction {
 ///
 /// Picking already skips hidden layers; this is the second gate, so a board can
 /// be worked on with only its copper in reach, or only its mask.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SelectionFilter {
     /// One flag per [`LayerKind`], in the order of [`SelectionFilter::KINDS`].
     pub kinds: [bool; 8],
+    /// One flag per board layer, in board order.
+    pub layers: Vec<bool>,
+    /// Apertures the user switched off, as `(layer, D-code)`.
+    pub apertures_off: std::collections::BTreeSet<(usize, u32)>,
 }
 
 impl Default for SelectionFilter {
     fn default() -> Self {
-        Self { kinds: [true; 8] }
+        Self {
+            kinds: [true; 8],
+            layers: Vec::new(),
+            apertures_off: std::collections::BTreeSet::new(),
+        }
     }
 }
 
@@ -171,6 +179,18 @@ impl SelectionFilter {
             .iter()
             .position(|candidate| *candidate == kind)
             .is_none_or(|index| self.kinds[index])
+    }
+
+    /// Whether a layer as a whole may be picked.
+    #[must_use]
+    pub(crate) fn allows_layer(&self, index: usize, kind: LayerKind) -> bool {
+        self.allows(kind) && self.layers.get(index).copied().unwrap_or(true)
+    }
+
+    /// Whether an aperture on a layer may be picked.
+    #[must_use]
+    pub(crate) fn allows_aperture(&self, layer: usize, code: u32) -> bool {
+        code == 0 || !self.apertures_off.contains(&(layer, code))
     }
 }
 
