@@ -2409,6 +2409,16 @@ the dock is the standard 12 px and nothing shows through.
 
 Default tests 378.
 
+## 0.0.149 — Layers move by dragging their grip
+
+Each row carries a grip on its left; dragging it shows the accent line above the
+row the drop would land on, and releasing moves the layer there through
+`move_layer`, one undo step. The row rects are collected while the table draws, so
+the drop target is the row actually under the pointer rather than a computed
+index.
+
+Default tests 378.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2556,8 +2566,10 @@ Default tests 378.
 | 0.0.146 | 378 | 15 | 39 | 750 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
+| 0.0.149 | 378 | 15 | 39 | 750 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
+| 0.0.149 | 378 | 15 | 39 | 750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

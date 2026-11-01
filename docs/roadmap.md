@@ -159,8 +159,10 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.146 | **done** — the D-code is centred on its pad |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
+| 0.0.149 | **done** — layer rows move by dragging their grip |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
+| 0.0.149 | **done** — layer rows move by dragging their grip |
 
 ## Stages
 

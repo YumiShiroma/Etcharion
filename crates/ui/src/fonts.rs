@@ -23,6 +23,8 @@ pub(crate) const ICON_PLUS: &str = "\u{f067}";
 pub(crate) const ICON_MINUS: &str = "\u{f068}";
 /// A pencil for a "rename" button.
 pub(crate) const ICON_PENCIL: &str = "\u{f040}";
+/// A grip for a row that can be dragged.
+pub(crate) const ICON_GRIP: &str = "\u{f0c9}";
 
 /// The Font Awesome arrow, used by the browser's "up" button.
 pub(crate) fn arrow_up() -> &'static str {
@@ -67,7 +69,7 @@ mod tests {
 
     #[test]
     fn every_icon_comes_from_the_bundled_range() {
-        for icon in [arrow_up(), ICON_PLUS, ICON_MINUS, ICON_PENCIL] {
+        for icon in [arrow_up(), ICON_PLUS, ICON_MINUS, ICON_PENCIL, ICON_GRIP] {
             let code = icon.chars().next().expect("an icon is one character");
             assert!(
                 ('\u{f000}'..='\u{f2ff}').contains(&code),

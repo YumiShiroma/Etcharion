@@ -21,6 +21,7 @@ impl Shell {
         }
         ui.add_space(2.0);
         let filter = self.filters.layer.trim().to_lowercase();
+        let mut rows: Vec<(usize, egui::Rect)> = Vec::new();
         // The list scrolls inside the panel: the rows never grow over the
         // status panel under it.
         egui::ScrollArea::vertical()
@@ -41,10 +42,43 @@ impl Shell {
                     .map(|(index, _)| index)
                     .collect::<Vec<_>>();
                 for index in indices {
-                    self.layer_row_editor(ui, index);
+                    let rect = self.layer_row_editor(ui, index);
+                    rows.push((index, rect));
                     ui.add_space(2.0);
                 }
             });
+
+        // A row is moved by dragging its grip: the drop lands on whichever row
+        // the pointer is over, and the move is one undo step.
+        if let Some(from) = self.cursor.drag_layer {
+            let pointer = ui.ctx().pointer_latest_pos();
+            self.cursor.drop_layer = pointer.and_then(|position| {
+                rows.iter()
+                    .find(|(_, rect)| rect.contains(position))
+                    .map(|(index, _)| *index)
+            });
+            if let Some(index) = self.cursor.drop_layer
+                && let Some((_, rect)) = rows.iter().find(|(row, _)| *row == index)
+            {
+                let y = rect.top() - 2.0;
+                ui.painter().line_segment(
+                    [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+                    egui::Stroke::new(2.0, self.theme.accent()),
+                );
+            }
+            if ui.ctx().input(|input| input.pointer.any_released()) {
+                if let Some(to) = self.cursor.drop_layer
+                    && etcharion_ops::move_layer(&mut self.board, &mut self.history, from, to)
+                        .is_ok()
+                {
+                    self.active_layer = Some(to);
+                    self.rebuild();
+                }
+                self.cursor.drag_layer = None;
+                self.cursor.drop_layer = None;
+            }
+        }
+
         self.layer_properties(ui);
     }
 
@@ -97,9 +131,9 @@ impl Shell {
     ///
     /// The type sits left of the name so the stack reads as "what this layer is,
     /// then what it is called", which is the order the sketch uses.
-    fn layer_row_editor(&mut self, ui: &mut egui::Ui, index: usize) {
+    fn layer_row_editor(&mut self, ui: &mut egui::Ui, index: usize) -> egui::Rect {
         let Some(row) = self.layers.get(index) else {
-            return;
+            return egui::Rect::NOTHING;
         };
         let name = row.name.clone();
         let ty = row.ty;
@@ -108,9 +142,22 @@ impl Shell {
         let colours = self.board.layers[index].colors;
         let flash = colour32(colours.flash);
 
-        ui.horizontal(|ui| {
+        let row_response = ui.horizontal(|ui| {
             if crate::properties::visibility_toggle(ui, flash, visible) {
                 self.layers[index].visible = !self.layers[index].visible;
+            }
+            if ui
+                .add(
+                    egui::Label::new(
+                        egui::RichText::new(fonts::ICON_GRIP)
+                            .size(9.0)
+                            .color(self.theme.text_tertiary()),
+                    )
+                    .sense(egui::Sense::click_and_drag()),
+                )
+                .drag_started()
+            {
+                self.cursor.drag_layer = Some(index);
             }
 
             let mut picked = None;
@@ -188,26 +235,35 @@ impl Shell {
                 }
             }
 
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut draw = colour32(self.board.layers[index].colors.draw);
-                if ui
-                    .color_edit_button_srgba(&mut draw)
-                    .on_hover_text(self.localizer.tr("layer-draw-colour"))
-                    .changed()
-                {
-                    self.board.layers[index].colors.draw = rgba(draw);
-                    self.cursor.colours_dirty = true;
-                }
-                let mut flash = colour32(self.board.layers[index].colors.flash);
-                if ui
-                    .color_edit_button_srgba(&mut flash)
-                    .on_hover_text(self.localizer.tr("layer-flash-colour"))
-                    .changed()
-                {
-                    self.board.layers[index].colors.flash = rgba(flash);
-                    self.cursor.colours_dirty = true;
-                }
-            });
+            self.layer_colour_buttons(ui, index);
+        });
+        row_response.response.rect
+    }
+
+    /// The two colour buttons on the right of a row.
+    ///
+    /// A colour lands on the layer at once; the rebuild waits for the pointer to
+    /// come up, so dragging in the picker does not re-pass the board per frame.
+    fn layer_colour_buttons(&mut self, ui: &mut egui::Ui, index: usize) {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let mut draw = colour32(self.board.layers[index].colors.draw);
+            if ui
+                .color_edit_button_srgba(&mut draw)
+                .on_hover_text(self.localizer.tr("layer-draw-colour"))
+                .changed()
+            {
+                self.board.layers[index].colors.draw = rgba(draw);
+                self.cursor.colours_dirty = true;
+            }
+            let mut flash = colour32(self.board.layers[index].colors.flash);
+            if ui
+                .color_edit_button_srgba(&mut flash)
+                .on_hover_text(self.localizer.tr("layer-flash-colour"))
+                .changed()
+            {
+                self.board.layers[index].colors.flash = rgba(flash);
+                self.cursor.colours_dirty = true;
+            }
         });
     }
 }

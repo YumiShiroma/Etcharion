@@ -24,6 +24,10 @@ pub(crate) struct Cursor {
     pub(crate) move_delta: [f32; 2],
     /// Ask the layer filter to take focus on the next frame.
     pub(crate) focus_filter: bool,
+    /// Layer row being dragged in the layer table.
+    pub(crate) drag_layer: Option<usize>,
+    /// Layer row the dragged row would land on.
+    pub(crate) drop_layer: Option<usize>,
     /// A layer colour changed and the board pass still shows the old one.
     ///
     /// Rebuilding the scene on every picker frame costs a full pass over the
