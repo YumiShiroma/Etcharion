@@ -200,6 +200,11 @@ impl Shell {
     /// rebuilt on every frame because the viewport query is cheap, and the
     /// callback skips the upload when the set did not change.
     fn label_anchors(&mut self) -> Vec<LabelAnchor> {
+        // While a layer row is being dragged the labels cost a viewport query
+        // per frame and mean nothing; the drop matters, the numbers do not.
+        if self.cursor.drag_layer.is_some() {
+            return Vec::new();
+        }
         let scale = self.camera.scale;
         if scale / self.ppp.max(0.01) < 25.0 {
             return Vec::new();

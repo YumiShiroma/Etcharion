@@ -331,6 +331,8 @@ panel-filter = Filter job data…
 action-layer-add = Add a layer
 action-layer-delete = Delete the active layer
 action-layer-rename = Rename the active layer
+action-layers-show-all = Show every layer
+action-layers-hide-all = Hide every layer
 layer-flash-colour = Flash colour
 layer-draw-colour = Draw colour
 

@@ -60,14 +60,16 @@ impl Shell {
             if let Some(index) = self.cursor.drop_layer
                 && let Some((_, rect)) = rows.iter().find(|(row, _)| *row == index)
             {
-                let y = rect.top() - 2.0;
-                ui.painter().line_segment(
-                    [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
-                    egui::Stroke::new(2.0, self.theme.accent()),
+                ui.painter().rect_stroke(
+                    rect.expand(1.0),
+                    egui::CornerRadius::same(3),
+                    egui::Stroke::new(1.5, self.theme.accent()),
+                    egui::StrokeKind::Outside,
                 );
             }
             if ui.ctx().input(|input| input.pointer.any_released()) {
                 if let Some(to) = self.cursor.drop_layer
+                    && to != from
                     && etcharion_ops::move_layer(&mut self.board, &mut self.history, from, to)
                         .is_ok()
                 {
@@ -121,6 +123,24 @@ impl Shell {
                     .clicked()
                 {
                     self.renaming = self.active_layer;
+                }
+                if ui
+                    .small_button(fonts::ICON_EYE)
+                    .on_hover_text(self.localizer.tr("action-layers-show-all"))
+                    .clicked()
+                {
+                    for row in &mut self.layers {
+                        row.visible = true;
+                    }
+                }
+                if ui
+                    .small_button(fonts::ICON_EYE_OFF)
+                    .on_hover_text(self.localizer.tr("action-layers-hide-all"))
+                    .clicked()
+                {
+                    for row in &mut self.layers {
+                        row.visible = false;
+                    }
                 }
                 ui.weak(egui::RichText::new(format!("{}", self.layers.len())).size(10.0));
             });

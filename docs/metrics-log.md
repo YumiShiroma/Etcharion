@@ -2430,6 +2430,19 @@ the row editor inside its size limit.
 
 Default tests 378.
 
+## 0.0.151 — Reordering rows: a frame instead of a line, and three new buttons
+
+The drop target is drawn as an accent frame around the row the layer would land
+on, not a line above it, so the row that moves is the one that lights up. The
+layer header gained two buttons beside add, delete and rename: show every layer
+and hide every layer.
+
+Two costs came out of the drag. D-code labels are not built while a row is
+dragged — a viewport query per frame whose numbers nobody reads mid-gesture — and
+a drop on the row it started from no longer rebuilds the scene at all.
+
+Default tests 378.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2579,10 +2592,12 @@ Default tests 378.
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
 | 0.0.150 | 378 | 15 | 39 | 750 |
+| 0.0.151 | 378 | 15 | 39 | 752 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
 | 0.0.150 | 378 | 15 | 39 | 750 |
+| 0.0.151 | 378 | 15 | 39 | 752 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

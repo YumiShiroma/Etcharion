@@ -25,6 +25,10 @@ pub(crate) const ICON_MINUS: &str = "\u{f068}";
 pub(crate) const ICON_PENCIL: &str = "\u{f040}";
 /// A grip for a row that can be dragged.
 pub(crate) const ICON_GRIP: &str = "\u{f0c9}";
+/// An open eye, for "show everything".
+pub(crate) const ICON_EYE: &str = "\u{f06e}";
+/// A struck-through eye, for "hide everything".
+pub(crate) const ICON_EYE_OFF: &str = "\u{f070}";
 
 /// The Font Awesome arrow, used by the browser's "up" button.
 pub(crate) fn arrow_up() -> &'static str {

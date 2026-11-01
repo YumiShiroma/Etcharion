@@ -331,6 +331,8 @@ panel-filter = Фильтр слоёв…
 action-layer-add = Добавить слой
 action-layer-delete = Удалить активный слой
 action-layer-rename = Переименовать активный слой
+action-layers-show-all = Показать все слои
+action-layers-hide-all = Скрыть все слои
 layer-flash-colour = Цвет флешей
 layer-draw-colour = Цвет трасс
 
