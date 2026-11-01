@@ -2861,6 +2861,26 @@ becomes 1.1.
 
 Default tests 390.
 
+## 0.0.181 — Oversize can put the resized copies on a new layer
+
+The reference's resize dialog asks where the result goes, and this port did not:
+it always changed the selection where it stood. The modal now has a destination —
+**On this layer** (in place, as before) or **New layer** — and a name for the new
+layer, prefilled with a localized default.
+
+On a new layer the resized objects are copies: the source keeps its geometry and
+its size, and the copies land at exactly the source coordinates, so the two
+versions can be compared or hidden independently. The new layer inherits the
+source's type, side and colours and carries only the apertures its objects use;
+the name never collides (`Pads`, `Pads 2`). One commit creates the layer, so undo
+removes it in one step. An empty result — nothing resizable in the selection —
+creates no layer at all.
+
+The dialog's fonts follow the theme's body size now: labels 12, hint 11, and the
+destination is a pair of framed chips rather than a plain combo.
+
+Default tests 393; locale keys 876.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3040,6 +3060,7 @@ Default tests 390.
 | 0.0.178 | 389 | 16 | 39 | 852 |
 | 0.0.179 | 390 | 16 | 39 | 862 |
 | 0.0.180 | 390 | 16 | 39 | 862 |
+| 0.0.181 | 393 | 16 | 39 | 876 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3074,6 +3095,7 @@ Default tests 390.
 | 0.0.178 | 389 | 16 | 39 | 852 |
 | 0.0.179 | 390 | 16 | 39 | 862 |
 | 0.0.180 | 390 | 16 | 39 | 862 |
+| 0.0.181 | 393 | 16 | 39 | 876 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
