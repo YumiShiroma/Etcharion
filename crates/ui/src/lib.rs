@@ -248,6 +248,14 @@ enum ShapeChoice {
     Polygon,
     /// A custom outline drawn point by point.
     Outline,
+    /// A ring with a hole.
+    Donut,
+    /// A thermal relief.
+    Thermal,
+    /// A grid of pads.
+    DPack,
+    /// A rectangle with a cut corner.
+    HomePlate,
 }
 
 /// The tool selected before acting on the canvas.

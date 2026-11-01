@@ -328,6 +328,10 @@ pub(crate) fn aperture_name(
         ApertureShape::Macro { shapes } => {
             format!("{} · {}", localizer.tr("shape-macro"), shapes.len())
         }
-        ApertureShape::Unsupported => localizer.tr("shape-unsupported"),
+        ApertureShape::Donut { .. }
+        | ApertureShape::Thermal { .. }
+        | ApertureShape::DPack { .. }
+        | ApertureShape::HomePlate { .. }
+        | ApertureShape::Unsupported => localizer.tr("shape-unsupported"),
     }
 }

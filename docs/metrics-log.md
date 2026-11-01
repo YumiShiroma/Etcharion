@@ -2690,6 +2690,25 @@ from top to bottom and the preview stands alone on the right.
 
 Default tests 382.
 
+## 0.0.170 — The reference's extra aperture shapes
+
+Four families from `~/Documents/for_etcharion/apertures` are in the model and the
+editor: **donut**, **thermal**, **D-pack** and **home plate**. None of them is a
+Gerber native shape, and two of them — the ring and the thermal — are not even
+simply connected, which a single ring cannot express. They are built as sets of
+simply connected sectors: a ring is 48 annular sectors, a thermal is eight sectors
+per spoke with the gap taken as a length along the outer edge, a D-pack is one
+rectangle per pad, and the home plate is one five-point ring turned by its
+rotation.
+
+The editor grew the fields each needs — thickness; inner diameter, spokes and gap;
+two gaps, columns and rows; the cut — and the preview shows them through the same
+`outline()` the board uses. The Gerber writer already answers a non-native shape
+with the outline macro, so a donut writes and reads back as 48 primitives. A test
+pins the ring counts.
+
+Default tests 383; locale keys 814.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2858,6 +2877,7 @@ Default tests 382.
 | 0.0.167 | 382 | 16 | 39 | 784 |
 | 0.0.168 | 382 | 16 | 39 | 788 |
 | 0.0.169 | 382 | 16 | 39 | 788 |
+| 0.0.170 | 383 | 16 | 39 | 814 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2881,6 +2901,7 @@ Default tests 382.
 | 0.0.167 | 382 | 16 | 39 | 784 |
 | 0.0.168 | 382 | 16 | 39 | 788 |
 | 0.0.169 | 382 | 16 | 39 | 788 |
+| 0.0.170 | 383 | 16 | 39 | 814 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

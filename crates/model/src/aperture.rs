@@ -21,31 +21,11 @@ impl ApertureShape {
                 width,
                 height,
                 rotation,
-            } => {
-                let half_width = width.get() as f64 / 2.0;
-                let half_height = height.get() as f64 / 2.0;
-                Some(vec![rotate_ring(
-                    vec![
-                        Point::new(
-                            Nm::new((-half_width).round() as i64),
-                            Nm::new((-half_height).round() as i64),
-                        ),
-                        Point::new(
-                            Nm::new(half_width.round() as i64),
-                            Nm::new((-half_height).round() as i64),
-                        ),
-                        Point::new(
-                            Nm::new(half_width.round() as i64),
-                            Nm::new(half_height.round() as i64),
-                        ),
-                        Point::new(
-                            Nm::new((-half_width).round() as i64),
-                            Nm::new(half_height.round() as i64),
-                        ),
-                    ],
-                    rotation.get(),
-                )])
-            }
+            } => Some(vec![rectangle_ring_rotated(
+                *width,
+                *height,
+                rotation.get(),
+            )]),
             Self::RoundedRectangle {
                 width,
                 height,
@@ -75,6 +55,35 @@ impl ApertureShape {
                 rotation.get(),
                 (*vertices).max(3) as usize,
             )]),
+            Self::Donut {
+                width,
+                height,
+                thickness,
+                rotation,
+            } => Some(donut_rings(*width, *height, *thickness, rotation.get())),
+            Self::Thermal {
+                outer,
+                inner,
+                spokes,
+                gap,
+                rotation,
+            } => Some(thermal_rings(*outer, *inner, *spokes, *gap, rotation.get())),
+            Self::DPack {
+                width,
+                height,
+                gap_x,
+                gap_y,
+                columns,
+                rows,
+            } => Some(dpack_rings(
+                *width, *height, *gap_x, *gap_y, *columns, *rows,
+            )),
+            Self::HomePlate {
+                width,
+                height,
+                cut,
+                rotation,
+            } => Some(vec![home_plate_ring(*width, *height, *cut, rotation.get())]),
             Self::Outline { points } => {
                 if points.len() < 3 {
                     None
@@ -122,6 +131,185 @@ impl ApertureShape {
 }
 
 /// Builds a regular polygon ring around the origin.
+/// The sectors that make a ring: a donut has no hole, it is the sectors around it.
+fn donut_rings(width: Nm, height: Nm, thickness: Nm, degrees: f64) -> Vec<Ring> {
+    let half_width = width.get() as f64 / 2.0;
+    let half_height = height.get() as f64 / 2.0;
+    let inner_width = (half_width - thickness.get() as f64).max(0.0);
+    let inner_height = (half_height - thickness.get() as f64).max(0.0);
+    annulus_sectors(
+        half_width,
+        half_height,
+        inner_width,
+        inner_height,
+        degrees,
+        48,
+        1.0,
+    )
+}
+
+/// The spoke sectors of a thermal relief.
+fn thermal_rings(outer: Nm, inner: Nm, spokes: u32, gap: Nm, degrees: f64) -> Vec<Ring> {
+    let counts = spokes.max(2);
+    let pitch = std::f64::consts::TAU / f64::from(counts);
+    // The gap is a length along the outer edge; the angle it takes is that
+    // length over the radius.
+    let gap_angle = (gap.get() as f64 / (outer.get() as f64 / 2.0)).min(pitch * 0.8);
+    let span = ((pitch - gap_angle) / pitch).max(0.05);
+    annulus_sectors(
+        outer.get() as f64 / 2.0,
+        outer.get() as f64 / 2.0,
+        inner.get() as f64 / 2.0,
+        inner.get() as f64 / 2.0,
+        degrees,
+        counts as usize * 8,
+        span,
+    )
+}
+
+/// The pads of a D-pack, one ring each.
+fn dpack_rings(width: Nm, height: Nm, gap_x: Nm, gap_y: Nm, columns: u32, rows: u32) -> Vec<Ring> {
+    let columns = columns.max(1);
+    let rows = rows.max(1);
+    let step_x = width.get() + gap_x.get();
+    let step_y = height.get() + gap_y.get();
+    let mut rings = Vec::new();
+    for column in 0..columns {
+        for row in 0..rows {
+            let centre_x = i64::from(column) * step_x - (i64::from(columns) - 1) * step_x / 2;
+            let centre_y = i64::from(row) * step_y - (i64::from(rows) - 1) * step_y / 2;
+            rings.push(rectangle_ring(
+                centre_x,
+                centre_y,
+                width.get(),
+                height.get(),
+            ));
+        }
+    }
+    rings
+}
+
+/// A rectangle with one cut corner.
+fn home_plate_ring(width: Nm, height: Nm, cut: Nm, degrees: f64) -> Ring {
+    let half_width = width.get() as f64 / 2.0;
+    let half_height = height.get() as f64 / 2.0;
+    let cut = (cut.get() as f64).min(half_width.min(half_height));
+    rotate_ring(
+        vec![
+            Point::new(
+                Nm::new((-half_width).round() as i64),
+                Nm::new((-half_height).round() as i64),
+            ),
+            Point::new(
+                Nm::new(half_width.round() as i64),
+                Nm::new((-half_height).round() as i64),
+            ),
+            Point::new(
+                Nm::new(half_width.round() as i64),
+                Nm::new((half_height - cut).round() as i64),
+            ),
+            Point::new(
+                Nm::new((half_width - cut).round() as i64),
+                Nm::new(half_height.round() as i64),
+            ),
+            Point::new(
+                Nm::new((-half_width).round() as i64),
+                Nm::new(half_height.round() as i64),
+            ),
+        ],
+        degrees,
+    )
+}
+
+/// One rectangle ring at a centre, used by the grid aperture.
+fn rectangle_ring(centre_x: i64, centre_y: i64, width: i64, height: i64) -> Ring {
+    let half_width = width / 2;
+    let half_height = height / 2;
+    vec![
+        Point::new(
+            Nm::new(centre_x - half_width),
+            Nm::new(centre_y - half_height),
+        ),
+        Point::new(
+            Nm::new(centre_x + half_width),
+            Nm::new(centre_y - half_height),
+        ),
+        Point::new(
+            Nm::new(centre_x + half_width),
+            Nm::new(centre_y + half_height),
+        ),
+        Point::new(
+            Nm::new(centre_x - half_width),
+            Nm::new(centre_y + half_height),
+        ),
+    ]
+}
+
+/// A rectangle as a ring, rotated about the origin.
+fn rectangle_ring_rotated(width: Nm, height: Nm, degrees: f64) -> Ring {
+    let half_width = width.get() as f64 / 2.0;
+    let half_height = height.get() as f64 / 2.0;
+    rotate_ring(
+        vec![
+            Point::new(
+                Nm::new((-half_width).round() as i64),
+                Nm::new((-half_height).round() as i64),
+            ),
+            Point::new(
+                Nm::new(half_width.round() as i64),
+                Nm::new((-half_height).round() as i64),
+            ),
+            Point::new(
+                Nm::new(half_width.round() as i64),
+                Nm::new(half_height.round() as i64),
+            ),
+            Point::new(
+                Nm::new((-half_width).round() as i64),
+                Nm::new(half_height.round() as i64),
+            ),
+        ],
+        degrees,
+    )
+}
+
+/// A ring of annular sectors: a donut with no hole, drawn as the sectors that
+/// fill it. Each sector is simply connected, which is what a filled polygon is.
+fn annulus_sectors(
+    outer_x: f64,
+    outer_y: f64,
+    inner_x: f64,
+    inner_y: f64,
+    degrees: f64,
+    sectors: usize,
+    span: f64,
+) -> Vec<Ring> {
+    let rotation = degrees.to_radians();
+    let mut rings = Vec::with_capacity(sectors);
+    let step = std::f64::consts::TAU / sectors as f64;
+    for sector in 0..sectors {
+        let start = sector as f64 * step;
+        let end = start + step * span;
+        let steps = 3;
+        let mut ring = Vec::with_capacity(steps * 2 + 2);
+        for index in 0..=steps {
+            let angle = start + (end - start) * index as f64 / steps as f64 + rotation;
+            ring.push(Point::new(
+                Nm::new((outer_x * angle.cos()).round() as i64),
+                Nm::new((outer_y * angle.sin()).round() as i64),
+            ));
+        }
+        for index in (0..=steps).rev() {
+            let angle = start + (end - start) * index as f64 / steps as f64 + rotation;
+            ring.push(Point::new(
+                Nm::new((inner_x * angle.cos()).round() as i64),
+                Nm::new((inner_y * angle.sin()).round() as i64),
+            ));
+        }
+        rings.push(ring);
+    }
+    rings
+}
+
 fn circle_ring(diameter: Nm, rotation_deg: f64, count: usize) -> Ring {
     let radius = diameter.get() as f64 / 2.0;
     let start = rotation_deg.to_radians();
@@ -227,6 +415,18 @@ impl Layer {
                 let half_height = height.get() / 2;
                 (-half_width, -half_height, half_width, half_height)
             }
+            ApertureShape::Donut { .. }
+            | ApertureShape::Thermal { .. }
+            | ApertureShape::DPack { .. }
+            | ApertureShape::HomePlate { .. } => {
+                let rings = aperture.shape.outline()?;
+                let first = rings.first()?.first()?;
+                let mut bounds = (first.x.get(), first.y.get(), first.x.get(), first.y.get());
+                for point in rings.iter().flatten() {
+                    grow(&mut bounds, point.x.get(), point.y.get());
+                }
+                bounds
+            }
             ApertureShape::Outline { points } => {
                 let first = points.first()?;
                 let mut bounds = (first.x.get(), first.y.get(), first.x.get(), first.y.get());
@@ -308,6 +508,50 @@ fn macro_shape_bounds(shape: &MacroShape) -> (i64, i64, i64, i64) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_extra_shapes_reduce_to_rings() {
+        use crate::ApertureShape;
+
+        let donut = ApertureShape::Donut {
+            width: Nm::new(2_000_000),
+            height: Nm::new(2_000_000),
+            thickness: Nm::new(400_000),
+            rotation: crate::Deg::ZERO,
+        };
+        assert_eq!(donut.outline().unwrap().len(), 48, "a ring is 48 sectors");
+
+        let thermal = ApertureShape::Thermal {
+            outer: Nm::new(2_000_000),
+            inner: Nm::new(1_200_000),
+            spokes: 4,
+            gap: Nm::new(300_000),
+            rotation: crate::Deg::ZERO,
+        };
+        assert_eq!(
+            thermal.outline().unwrap().len(),
+            32,
+            "four spokes, eight sectors each"
+        );
+
+        let grid = ApertureShape::DPack {
+            width: Nm::new(500_000),
+            height: Nm::new(400_000),
+            gap_x: Nm::new(200_000),
+            gap_y: Nm::new(200_000),
+            columns: 3,
+            rows: 2,
+        };
+        assert_eq!(grid.outline().unwrap().len(), 6, "3 × 2 pads");
+
+        let plate = ApertureShape::HomePlate {
+            width: Nm::new(2_000_000),
+            height: Nm::new(1_000_000),
+            cut: Nm::new(300_000),
+            rotation: crate::Deg::ZERO,
+        };
+        assert_eq!(plate.outline().unwrap()[0].len(), 5);
+    }
     use super::*;
     use crate::{Aperture, LayerKind, LayerSide, ObjectKind};
 

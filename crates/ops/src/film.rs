@@ -159,6 +159,10 @@ fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShape> {
         ApertureShape::Polygon { .. }
         | ApertureShape::Outline { .. }
         | ApertureShape::Macro { .. }
+        | ApertureShape::Donut { .. }
+        | ApertureShape::Thermal { .. }
+        | ApertureShape::DPack { .. }
+        | ApertureShape::HomePlate { .. }
         | ApertureShape::Unsupported => None,
     }
 }

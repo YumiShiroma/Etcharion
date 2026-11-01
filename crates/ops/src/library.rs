@@ -278,7 +278,11 @@ fn shape_name(shape: &ApertureShape) -> &'static str {
         ApertureShape::Polygon { .. } => "polygon",
         ApertureShape::Outline { .. } => "outline",
         ApertureShape::Macro { .. } => "macro",
-        ApertureShape::Unsupported => "unsupported",
+        ApertureShape::Donut { .. }
+        | ApertureShape::Thermal { .. }
+        | ApertureShape::DPack { .. }
+        | ApertureShape::HomePlate { .. }
+        | ApertureShape::Unsupported => "unsupported",
     }
 }
 
@@ -304,7 +308,12 @@ fn shape_parameters(shape: &ApertureShape) -> Vec<i64> {
             .iter()
             .flat_map(|point| [point.x.get(), point.y.get()])
             .collect(),
-        ApertureShape::Macro { .. } | ApertureShape::Unsupported => Vec::new(),
+        ApertureShape::Macro { .. }
+        | ApertureShape::Donut { .. }
+        | ApertureShape::Thermal { .. }
+        | ApertureShape::DPack { .. }
+        | ApertureShape::HomePlate { .. }
+        | ApertureShape::Unsupported => Vec::new(),
     }
 }
 

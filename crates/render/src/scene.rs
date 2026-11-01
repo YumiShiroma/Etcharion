@@ -328,6 +328,10 @@ fn push_flash(
         ApertureShape::Polygon { .. }
         | ApertureShape::Outline { .. }
         | ApertureShape::Macro { .. }
+        | ApertureShape::Donut { .. }
+        | ApertureShape::Thermal { .. }
+        | ApertureShape::DPack { .. }
+        | ApertureShape::HomePlate { .. }
         | ApertureShape::Unsupported => return,
     };
 

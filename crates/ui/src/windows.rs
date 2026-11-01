@@ -5,6 +5,7 @@
 
 mod about;
 mod aperture_editor;
+mod aperture_params;
 pub(crate) use aperture_editor::ApertureState;
 mod datum;
 mod dfm;

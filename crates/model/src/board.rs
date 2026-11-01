@@ -165,6 +165,56 @@ pub enum ApertureShape {
         /// Shapes, relative to the flash origin.
         shapes: Vec<MacroShape>,
     },
+    /// A ring: a pad with a hole, drawn as an annulus of sectors.
+    Donut {
+        /// Full width.
+        width: Nm,
+        /// Full height.
+        height: Nm,
+        /// Ring thickness.
+        thickness: Nm,
+        /// Counter-clockwise rotation.
+        rotation: Deg,
+    },
+    /// A thermal relief: an annular pad opened by spokes.
+    Thermal {
+        /// Outer diameter.
+        outer: Nm,
+        /// Inner diameter.
+        inner: Nm,
+        /// Number of spokes.
+        spokes: u32,
+        /// Gap between spokes, as a fraction of the pitch in thousandths.
+        gap: Nm,
+        /// Counter-clockwise rotation.
+        rotation: Deg,
+    },
+    /// A grid of pads, the reference program's D-pack.
+    DPack {
+        /// Pad width.
+        width: Nm,
+        /// Pad height.
+        height: Nm,
+        /// Horizontal gap between pads.
+        gap_x: Nm,
+        /// Vertical gap between pads.
+        gap_y: Nm,
+        /// Columns.
+        columns: u32,
+        /// Rows.
+        rows: u32,
+    },
+    /// A rectangle with one cut corner, the reference program's home plate.
+    HomePlate {
+        /// Full width.
+        width: Nm,
+        /// Full height.
+        height: Nm,
+        /// Depth of the cut.
+        cut: Nm,
+        /// Counter-clockwise rotation.
+        rotation: Deg,
+    },
     /// A definition this build does not model.
     Unsupported,
 }
@@ -608,6 +658,20 @@ impl Layer {
             | ApertureShape::RoundedRectangle { width, height, .. }
             | ApertureShape::Obround { width, height, .. } => {
                 (Nm::new(width.get() / 2), Nm::new(height.get() / 2))
+            }
+            ApertureShape::Donut { .. }
+            | ApertureShape::Thermal { .. }
+            | ApertureShape::DPack { .. }
+            | ApertureShape::HomePlate { .. } => {
+                let Some(rings) = aperture.shape.outline() else {
+                    return (Nm::ZERO, Nm::ZERO);
+                };
+                rings
+                    .iter()
+                    .flatten()
+                    .fold((Nm::ZERO, Nm::ZERO), |(x, y), point| {
+                        (x.max(point.x.abs()), y.max(point.y.abs()))
+                    })
             }
             ApertureShape::Outline { points } => {
                 points.iter().fold((Nm::ZERO, Nm::ZERO), |(x, y), point| {

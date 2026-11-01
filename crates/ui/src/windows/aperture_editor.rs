@@ -13,19 +13,19 @@ const GHOST: egui::Color32 = egui::Color32::from_rgb(198, 132, 255);
 
 /// Which rows of the editor differ from the shape that was loaded.
 #[derive(Copy, Clone, Default)]
-struct FieldMarks {
-    shape: bool,
-    width: bool,
-    height: bool,
-    radius: bool,
-    vertices: bool,
-    rotation: bool,
-    outline: bool,
+pub(crate) struct FieldMarks {
+    pub(crate) shape: bool,
+    pub(crate) width: bool,
+    pub(crate) height: bool,
+    pub(crate) radius: bool,
+    pub(crate) vertices: bool,
+    pub(crate) rotation: bool,
+    pub(crate) outline: bool,
 }
 
 impl FieldMarks {
     /// Any change at all, for the preview ghost.
-    fn any(self) -> bool {
+    pub(crate) fn any(self) -> bool {
         self.shape
             || self.width
             || self.height
@@ -81,6 +81,24 @@ pub(crate) struct ApertureState {
     pub(crate) outline: Vec<[f32; 2]>,
     /// Scale applied to the outline with the "Scale" field, in percent.
     pub(crate) outline_scale: f32,
+    /// Ring thickness, millimetres.
+    pub(crate) thickness_mm: f32,
+    /// Inner diameter of a thermal, millimetres.
+    pub(crate) inner_mm: f32,
+    /// Spokes of a thermal.
+    pub(crate) spokes: u32,
+    /// Gap between spokes, millimetres.
+    pub(crate) gap_mm: f32,
+    /// Horizontal gap of a pad grid, millimetres.
+    pub(crate) gap_x_mm: f32,
+    /// Vertical gap of a pad grid, millimetres.
+    pub(crate) gap_y_mm: f32,
+    /// Columns of a pad grid.
+    pub(crate) columns: u32,
+    /// Rows of a pad grid.
+    pub(crate) rows: u32,
+    /// Cut depth of a home plate, millimetres.
+    pub(crate) cut_mm: f32,
     /// The shape as it was loaded, so a changed field can say so.
     pub(crate) original: Option<ApertureShape>,
     /// Where "Save library" writes and "Load library" reads.
@@ -100,6 +118,15 @@ impl Shell {
         self.aperture_state.outline_scale = 100.0;
         if self.aperture_state.library_path.is_empty() {
             self.aperture_state.library_path = "apertures.json".to_owned();
+        }
+        if self.aperture_state.spokes == 0 {
+            self.aperture_state.spokes = 4;
+            self.aperture_state.columns = 3;
+            self.aperture_state.rows = 3;
+            self.aperture_state.gap_mm = 0.25;
+            self.aperture_state.inner_mm = 0.6;
+            self.aperture_state.thickness_mm = 0.2;
+            self.aperture_state.cut_mm = 0.3;
         }
         self.show_aperture_editor = true;
     }
@@ -218,6 +245,60 @@ impl Shell {
                 self.aperture_state.vertices = *vertices;
                 self.aperture_state.rotation = rotation.get() as f32;
             }
+            ApertureShape::Donut {
+                width,
+                height,
+                thickness,
+                rotation,
+            } => {
+                self.aperture_shape = ShapeChoice::Donut;
+                self.aperture_width_mm = mm(*width);
+                self.aperture_height_mm = mm(*height);
+                self.aperture_state.thickness_mm = mm(*thickness);
+                self.aperture_state.rotation = rotation.get() as f32;
+            }
+            ApertureShape::Thermal {
+                outer,
+                inner,
+                spokes,
+                gap,
+                rotation,
+            } => {
+                self.aperture_shape = ShapeChoice::Thermal;
+                self.aperture_width_mm = mm(*outer);
+                self.aperture_state.inner_mm = mm(*inner);
+                self.aperture_state.spokes = *spokes;
+                self.aperture_state.gap_mm = mm(*gap);
+                self.aperture_state.rotation = rotation.get() as f32;
+            }
+            ApertureShape::DPack {
+                width,
+                height,
+                gap_x,
+                gap_y,
+                columns,
+                rows,
+            } => {
+                self.aperture_shape = ShapeChoice::DPack;
+                self.aperture_width_mm = mm(*width);
+                self.aperture_height_mm = mm(*height);
+                self.aperture_state.gap_x_mm = mm(*gap_x);
+                self.aperture_state.gap_y_mm = mm(*gap_y);
+                self.aperture_state.columns = *columns;
+                self.aperture_state.rows = *rows;
+            }
+            ApertureShape::HomePlate {
+                width,
+                height,
+                cut,
+                rotation,
+            } => {
+                self.aperture_shape = ShapeChoice::HomePlate;
+                self.aperture_width_mm = mm(*width);
+                self.aperture_height_mm = mm(*height);
+                self.aperture_state.cut_mm = mm(*cut);
+                self.aperture_state.rotation = rotation.get() as f32;
+            }
             ApertureShape::Outline { points } => {
                 self.aperture_shape = ShapeChoice::Outline;
                 self.aperture_state.outline_scale = 100.0;
@@ -256,6 +337,33 @@ impl Shell {
             ShapeChoice::Polygon => ApertureShape::Polygon {
                 diameter: nm(self.aperture_width_mm),
                 vertices: self.aperture_state.vertices.max(3),
+                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
+            },
+            ShapeChoice::Donut => ApertureShape::Donut {
+                width: nm(self.aperture_width_mm),
+                height: nm(self.aperture_height_mm),
+                thickness: nm(self.aperture_state.thickness_mm),
+                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
+            },
+            ShapeChoice::Thermal => ApertureShape::Thermal {
+                outer: nm(self.aperture_width_mm),
+                inner: nm(self.aperture_state.inner_mm),
+                spokes: self.aperture_state.spokes.max(2),
+                gap: nm(self.aperture_state.gap_mm),
+                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
+            },
+            ShapeChoice::DPack => ApertureShape::DPack {
+                width: nm(self.aperture_width_mm),
+                height: nm(self.aperture_height_mm),
+                gap_x: nm(self.aperture_state.gap_x_mm),
+                gap_y: nm(self.aperture_state.gap_y_mm),
+                columns: self.aperture_state.columns.max(1),
+                rows: self.aperture_state.rows.max(1),
+            },
+            ShapeChoice::HomePlate => ApertureShape::HomePlate {
+                width: nm(self.aperture_width_mm),
+                height: nm(self.aperture_height_mm),
+                cut: nm(self.aperture_state.cut_mm),
                 rotation: Deg::new(f64::from(self.aperture_state.rotation)),
             },
             ShapeChoice::Outline => ApertureShape::Outline {
@@ -350,6 +458,10 @@ impl Shell {
                         ShapeChoice::Rounded,
                         ShapeChoice::Polygon,
                         ShapeChoice::Outline,
+                        ShapeChoice::Donut,
+                        ShapeChoice::Thermal,
+                        ShapeChoice::DPack,
+                        ShapeChoice::HomePlate,
                     ];
                     let labels = choices.map(|choice| self.shape_label(choice));
                     for (choice, label) in choices.into_iter().zip(labels) {
@@ -392,7 +504,7 @@ impl Shell {
     ///
     /// Per field, not per shape: one changed number must not light up the whole
     /// column.
-    fn field_marks(&self) -> FieldMarks {
+    pub(crate) fn field_marks(&self) -> FieldMarks {
         let mut marks = FieldMarks::default();
         let Some(original) = self.aperture_state.original.as_ref() else {
             return marks;
@@ -447,7 +559,12 @@ impl Shell {
                                 || near(point.y.get() as f32 / 1e6, vertex[1])
                         });
             }
-            ApertureShape::Macro { .. } | ApertureShape::Unsupported => {}
+            ApertureShape::Donut { .. }
+            | ApertureShape::Thermal { .. }
+            | ApertureShape::DPack { .. }
+            | ApertureShape::HomePlate { .. }
+            | ApertureShape::Macro { .. }
+            | ApertureShape::Unsupported => {}
         }
         marks.shape =
             std::mem::discriminant(original) != std::mem::discriminant(&self.aperture_shape());
@@ -463,224 +580,11 @@ impl Shell {
             ShapeChoice::Rounded => "shape-rounded",
             ShapeChoice::Polygon => "shape-polygon",
             ShapeChoice::Outline => "shape-outline",
+            ShapeChoice::Donut => "aperture-donut",
+            ShapeChoice::Thermal => "aperture-thermal",
+            ShapeChoice::DPack => "aperture-dpack",
+            ShapeChoice::HomePlate => "aperture-homeplate",
         })
-    }
-
-    /// The parameters the chosen shape takes, one label column wide.
-    fn aperture_parameters(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        let marks = self.field_marks();
-        let warn = self.theme.warn();
-        let quiet = self.theme.text_tertiary();
-        let length =
-            |ui: &mut egui::Ui, label: &str, value: &mut f32, minimum: f32, changed: bool| {
-                let colour = if changed { warn } else { quiet };
-                ui.horizontal(|ui| {
-                    ui.add_sized(
-                        [84.0, 18.0],
-                        egui::Label::new(egui::RichText::new(label).size(10.5).color(colour)),
-                    );
-                    ui.add(
-                        egui::DragValue::new(value)
-                            .speed(0.01)
-                            .range(minimum..=20.0)
-                            .max_decimals(4)
-                            .suffix(" mm"),
-                    );
-                });
-            };
-        match self.aperture_shape {
-            ShapeChoice::Circle | ShapeChoice::Polygon => {
-                let label = self.localizer.tr("panel-diameter");
-                length(ui, &label, &mut self.aperture_width_mm, 0.01, marks.width);
-            }
-            ShapeChoice::Outline => {}
-            _ => {
-                let width = self.localizer.tr("panel-width");
-                length(ui, &width, &mut self.aperture_width_mm, 0.01, marks.width);
-                let height = self.localizer.tr("panel-height");
-                length(
-                    ui,
-                    &height,
-                    &mut self.aperture_height_mm,
-                    0.01,
-                    marks.height,
-                );
-            }
-        }
-        if self.aperture_shape == ShapeChoice::Rounded {
-            let radius = self.localizer.tr("aperture-radius");
-            length(ui, &radius, &mut self.aperture_radius_mm, 0.0, marks.radius);
-        }
-        if self.aperture_shape == ShapeChoice::Polygon {
-            ui.horizontal(|ui| {
-                ui.add_sized(
-                    [84.0, 18.0],
-                    egui::Label::new(
-                        egui::RichText::new(self.localizer.tr("aperture-vertices"))
-                            .size(10.5)
-                            .color(if marks.vertices { warn } else { quiet }),
-                    ),
-                );
-                ui.add(
-                    egui::DragValue::new(&mut self.aperture_state.vertices)
-                        .speed(1.0)
-                        .range(3..=64u32),
-                );
-            });
-        }
-        if matches!(
-            self.aperture_shape,
-            ShapeChoice::Rectangle
-                | ShapeChoice::Obround
-                | ShapeChoice::Rounded
-                | ShapeChoice::Polygon
-        ) {
-            ui.horizontal(|ui| {
-                ui.add_sized(
-                    [84.0, 18.0],
-                    egui::Label::new(
-                        egui::RichText::new(self.localizer.tr("aperture-rotation"))
-                            .size(10.5)
-                            .color(if marks.rotation { warn } else { quiet }),
-                    ),
-                );
-                ui.add(
-                    egui::DragValue::new(&mut self.aperture_state.rotation)
-                        .speed(1.0)
-                        .range(-360.0..=360.0)
-                        .suffix("°"),
-                );
-            });
-        }
-        if self.aperture_shape == ShapeChoice::Outline {
-            self.outline_editor(ui);
-        }
-    }
-
-    /// The vertex table of a custom outline.
-    fn outline_editor(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.add_sized(
-                [84.0, 18.0],
-                egui::Label::new(
-                    egui::RichText::new(self.localizer.tr("aperture-scale"))
-                        .size(10.5)
-                        .color(self.theme.text_tertiary()),
-                ),
-            );
-            let mut scale = self.aperture_state.outline_scale.max(1.0);
-            if ui
-                .add(
-                    egui::DragValue::new(&mut scale)
-                        .speed(1.0)
-                        .range(1.0..=1000.0)
-                        .suffix(" %"),
-                )
-                .changed()
-            {
-                let factor = scale / self.aperture_state.outline_scale.max(1.0);
-                self.aperture_state.outline_scale = scale;
-                for vertex in &mut self.aperture_state.outline {
-                    vertex[0] *= factor;
-                    vertex[1] *= factor;
-                }
-            }
-            if ui
-                .button(self.localizer.tr("aperture-fit"))
-                .on_hover_text(self.localizer.tr("aperture-fit-hint"))
-                .clicked()
-            {
-                self.fit_outline();
-            }
-        });
-
-        ui.add_space(4.0);
-        let mut remove = None;
-        egui::ScrollArea::vertical()
-            .id_salt("outline-vertices")
-            .max_height(150.0)
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                egui::Grid::new("outline-grid")
-                    .num_columns(3)
-                    .spacing([6.0, 2.0])
-                    .striped(true)
-                    .show(ui, |ui| {
-                        for (index, vertex) in self.aperture_state.outline.iter_mut().enumerate() {
-                            ui.add(
-                                egui::DragValue::new(&mut vertex[0])
-                                    .speed(0.01)
-                                    .max_decimals(4),
-                            );
-                            ui.add(
-                                egui::DragValue::new(&mut vertex[1])
-                                    .speed(0.01)
-                                    .max_decimals(4),
-                            );
-                            if ui.small_button("×").clicked() {
-                                remove = Some(index);
-                            }
-                            ui.end_row();
-                        }
-                    });
-            });
-        if let Some(index) = remove
-            && self.aperture_state.outline.len() > 3
-        {
-            self.aperture_state.outline.remove(index);
-        }
-        if ui
-            .button(self.localizer.tr("aperture-add-vertex"))
-            .clicked()
-        {
-            let last = self
-                .aperture_state
-                .outline
-                .last()
-                .copied()
-                .unwrap_or([0.0, 0.0]);
-            self.aperture_state.outline.push([last[0], last[1]]);
-        }
-    }
-
-    /// Fits the outline back onto a standard shape: a circle when it is one, a
-    /// rectangle otherwise, taken from the outline's own bounding box.
-    fn fit_outline(&mut self) {
-        let Some(rings) = ApertureShape::Outline {
-            points: self
-                .aperture_state
-                .outline
-                .iter()
-                .map(|[x, y]| {
-                    Point::new(
-                        Nm::new((f64::from(*x) * 1e6) as i64),
-                        Nm::new((f64::from(*y) * 1e6) as i64),
-                    )
-                })
-                .collect(),
-        }
-        .outline() else {
-            return;
-        };
-        let mut extent = (0i64, 0i64);
-        for ring in &rings {
-            for point in ring {
-                extent.0 = extent.0.max(point.x.get().abs());
-                extent.1 = extent.1.max(point.y.get().abs());
-            }
-        }
-        let width = extent.0 as f32 / 1e6 * 2.0;
-        let height = extent.1 as f32 / 1e6 * 2.0;
-        if (width - height).abs() <= width.max(height) * 0.05 {
-            self.aperture_shape = ShapeChoice::Circle;
-            self.aperture_width_mm = width;
-        } else {
-            self.aperture_shape = ShapeChoice::Rectangle;
-            self.aperture_width_mm = width;
-            self.aperture_height_mm = height;
-        }
     }
 
     /// The dashed grid behind the preview, with a stronger line every 50 px.
@@ -743,8 +647,11 @@ impl Shell {
 
     /// The preview: the same outline the board pass draws, fitted to a square.
     fn aperture_preview(&mut self, ui: &mut egui::Ui) {
-        let side = 210.0;
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
+        // The preview fills the column it is given: a fixed square left the rest
+        // of the panel empty.
+        let available = ui.available_size();
+        let (rect, _) = ui.allocate_exact_size(available, egui::Sense::hover());
+        let side = rect.width().min(rect.height());
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, egui::CornerRadius::same(6), self.theme.field());
         self.preview_grid(&painter, rect);
@@ -773,7 +680,7 @@ impl Shell {
             }
         }
         let half = extent.0.max(extent.1).max(1) as f32;
-        let scale = (side * 0.5 - 14.0) / half;
+        let scale = (side * 0.5 - 24.0) / half;
         let to_screen = |point: &Point| {
             egui::pos2(
                 rect.center().x + point.x.get() as f32 * scale,

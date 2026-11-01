@@ -52,6 +52,10 @@ fn is_native(shape: &ApertureShape) -> bool {
         ApertureShape::RoundedRectangle { .. }
         | ApertureShape::Outline { .. }
         | ApertureShape::Macro { .. }
+        | ApertureShape::Donut { .. }
+        | ApertureShape::Thermal { .. }
+        | ApertureShape::DPack { .. }
+        | ApertureShape::HomePlate { .. }
         | ApertureShape::Unsupported => false,
     }
 }
@@ -213,6 +217,10 @@ fn aperture_definition(aperture: &Aperture) -> Option<String> {
         ApertureShape::RoundedRectangle { .. }
         | ApertureShape::Outline { .. }
         | ApertureShape::Macro { .. }
+        | ApertureShape::Donut { .. }
+        | ApertureShape::Thermal { .. }
+        | ApertureShape::DPack { .. }
+        | ApertureShape::HomePlate { .. }
         | ApertureShape::Unsupported => None,
     }
 }

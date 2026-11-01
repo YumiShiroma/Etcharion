@@ -398,6 +398,10 @@ fn primitive_body(shape: &ApertureShape) -> Option<String> {
         ApertureShape::Polygon { .. }
         | ApertureShape::Outline { .. }
         | ApertureShape::Macro { .. }
+        | ApertureShape::Donut { .. }
+        | ApertureShape::Thermal { .. }
+        | ApertureShape::DPack { .. }
+        | ApertureShape::HomePlate { .. }
         | ApertureShape::Unsupported => None,
     }
 }

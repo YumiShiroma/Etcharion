@@ -348,6 +348,10 @@ fn pad_radius(shape: &etcharion_model::ApertureShape) -> Option<i64> {
         ApertureShape::Polygon { .. }
         | ApertureShape::Outline { .. }
         | ApertureShape::Macro { .. }
+        | ApertureShape::Donut { .. }
+        | ApertureShape::Thermal { .. }
+        | ApertureShape::DPack { .. }
+        | ApertureShape::HomePlate { .. }
         | ApertureShape::Unsupported => None,
     }
 }
