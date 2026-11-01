@@ -410,10 +410,13 @@ pub fn run(board: Board, options: ViewOptions, open: OpenHook) -> Result<(), Str
     }
 
     let native = eframe::NativeOptions {
+        // The window asks for a sensible size and lets the compositor decide
+        // the rest: a client that maximizes itself fights a tiling layout, and
+        // under niri `set_maximized` means "to the edges", not the maximized
+        // column a tiling user gets from `maximize-column`.
         viewport: egui::ViewportBuilder::default()
             .with_title(options.title.clone())
             .with_inner_size([1600.0, 900.0])
-            .with_maximized(true)
             .with_app_id("etcharion"),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options,

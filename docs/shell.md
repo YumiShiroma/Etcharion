@@ -80,6 +80,12 @@ of board between it and the hint. It is
 written to `$XDG_CONFIG_HOME/etcharion/layout.json` on exit and
 read on start, so a collapsed panel stays collapsed.
 
+The window asks for 1600 × 900 and leaves placement to the compositor. It does
+not request a maximized state: under a tiling compositor `set_maximized` means
+"to the edges", not the maximized column a tiling user gets from the maximize
+key, and a client that resizes itself fights the layout it is placed in. A user
+who wants the column maximized says so in the compositor's window rules.
+
 `Layout::visible_rect` is the rectangle the chrome leaves free. The fit command
 uses it; zooming is free to put geometry under the panels. A window resize
 refits the board, because the first frame may be tiled at a different size than

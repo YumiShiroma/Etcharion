@@ -2950,6 +2950,24 @@ file.
 
 Default tests 396; locale keys 886.
 
+## 0.0.186 — The window leaves the maximized state to the compositor
+
+`with_maximized(true)` reached niri as `xdg_toplevel.set_maximized`, which niri
+reads as "maximize the window to the edges" — no gaps, no borders, the window
+painted over the wallpaper. The maximize key (`maximize-column`) gives a
+different state: full width, but the layout gaps, rounded corners and borders
+stay. Two screenshots differed exactly there: one taken after the key, one after
+a plain restart.
+
+The window now asks for 1600 × 900 and nothing else. Under niri the user's
+window rule (`open-maximized true` for `app-id=etcharion`) opens it as a
+maximized column, which is the same state the key produces; on a compositor
+without such a rule the window opens at its requested size.
+
+The change is one field of the viewport builder and has no unit test: the
+window state belongs to the compositor and needs a live Wayland session to
+observe. Default tests 396; locale keys 886.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3134,6 +3152,7 @@ Default tests 396; locale keys 886.
 | 0.0.183 | 394 | 16 | 39 | 886 |
 | 0.0.184 | 394 | 16 | 39 | 886 |
 | 0.0.185 | 396 | 16 | 39 | 886 |
+| 0.0.186 | 396 | 16 | 39 | 886 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3173,6 +3192,7 @@ Default tests 396; locale keys 886.
 | 0.0.183 | 394 | 16 | 39 | 886 |
 | 0.0.184 | 394 | 16 | 39 | 886 |
 | 0.0.185 | 396 | 16 | 39 | 886 |
+| 0.0.186 | 396 | 16 | 39 | 886 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
