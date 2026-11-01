@@ -4,6 +4,7 @@
 //! UI code. Keeping them out of `lib.rs` is what makes the event loop readable;
 //! keeping each panel out of its neighbour is what makes the files readable.
 
+mod coords;
 mod inspector;
 mod layers;
 mod modes;

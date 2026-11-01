@@ -2174,6 +2174,20 @@ widgets are exactly the hazard the font rule exists for.
 range, the layer header and the footprint and stackup "remove" buttons use them,
 and a test fails when an icon falls outside `U+F000–F2FF`. Default tests 372.
 
+## 0.0.132 — Variant A: a Coords panel and a thin status line
+
+The left column now follows the sketch: the layer table on top, a **Coords**
+panel under it, and a thin status line at the bottom. Coords carries the pointer
+readout, the grid scale (`M`), snapping, zoom, units and the space origin — the
+controls that were buried in the status block. The status line answers one
+question, "what will the next click do": the selection count, the armed command
+or move offset, and one line of DFM state.
+
+Heights: 84 px for the line, 236 for Coords, the rest for the layer table, each
+area clipped to its own rect so a long list or a long status cannot paint over
+its neighbour. The status helpers moved to `panels/coords.rs`; the old block is
+gone. Default tests 372, locale keys 726.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2304,6 +2318,7 @@ and a test fails when an icon falls outside `U+F000–F2FF`. Default tests 372.
 | 0.0.129 | 371 | 16 | 39 | 720 |
 | 0.0.130 | 371 | 16 | 39 | 720 |
 | 0.0.131 | 372 | 16 | 39 | 720 |
+| 0.0.132 | 372 | 16 | 39 | 726 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

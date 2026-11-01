@@ -302,6 +302,9 @@ mode-stencil-short = Paste
 panel-dfm-checks = DFM checks
 
 panel-data-layers = Data layers
+panel-coords = Coords
+panel-grid-scale-hint = Grid scale: the grid is drawn and snapped at this step
+status-nothing-selected = Nothing selected
 
 action-more = More
 panel-uses = Uses

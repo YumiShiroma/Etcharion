@@ -256,11 +256,13 @@ impl Shell {
         let stage_height = stage.height().max(1.0);
         let panel_frame = self.panel_frame();
         if !layout.left.collapsed {
-            // The status block is the busiest strip in the interface: pointer,
-            // command, snapping, zoom, units and the origin. It gets the room
-            // the layer list does not need.
-            let status_height = 300.0_f32.min((stage_height - gap - 140.0).max(150.0));
-            let left_height = self.left_height(stage_height, gap, status_height);
+            // The sketch's left column: layers on top, Coords under them, and a
+            // thin status line at the bottom for the armed command.
+            let status_height = 84.0_f32.min((stage_height * 0.2).max(64.0));
+            let coords_height =
+                236.0_f32.min((stage_height - 2.0 * gap - status_height - 140.0).max(140.0));
+            let reserved = status_height + gap + coords_height;
+            let left_height = self.left_height(stage_height, gap, reserved);
             let layers_rect =
                 egui::Rect::from_min_size(stage.left_top(), egui::vec2(left_width, left_height));
             egui::Area::new(egui::Id::new("layers"))
@@ -283,6 +285,24 @@ impl Shell {
                             Mode::Stencil => self.stencil_panel(ui),
                             _ => self.layer_panel(ui),
                         }
+                    });
+                });
+
+            let coords_y = stage.min.y + left_height + gap;
+            let coords_rect = egui::Rect::from_min_size(
+                egui::pos2(stage.min.x, coords_y),
+                egui::vec2(left_width, coords_height),
+            );
+            egui::Area::new(egui::Id::new("coords"))
+                .fixed_pos(egui::pos2(stage.min.x, coords_y))
+                .order(egui::Order::Middle)
+                .show(ctx, |ui| {
+                    ui.set_width(left_width);
+                    ui.set_height(coords_height);
+                    ui.set_clip_rect(coords_rect);
+                    panel_frame.show(ui, |ui| {
+                        ui.set_min_height(coords_height - 16.0);
+                        self.coords_panel(ui);
                     });
                 });
 

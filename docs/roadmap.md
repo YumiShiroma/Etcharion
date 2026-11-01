@@ -142,6 +142,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.129 | **done** — the layer list is flat, in board order |
 | 0.0.130 | **done** — one row per layer: type left of the name, colours right |
 | 0.0.131 | **done** — icons come from the bundled subset; the rename glyph is no longer a box |
+| 0.0.132 | **done** — Coords panel under the layers; the status block becomes a thin command line |
 
 ## Stages
 

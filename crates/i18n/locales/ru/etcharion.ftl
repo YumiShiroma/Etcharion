@@ -302,6 +302,9 @@ mode-stencil-short = Паста
 panel-dfm-checks = Проверки DFM
 
 panel-data-layers = Данные заказа
+panel-coords = Координаты
+panel-grid-scale-hint = Масштаб сетки: по этому шагу рисуется сетка и работает привязка
+status-nothing-selected = Нет выделения
 
 action-more = Ещё
 panel-uses = Использовано
