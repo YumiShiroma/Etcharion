@@ -330,11 +330,12 @@ impl Layer {
     /// Creates an empty layer.
     #[must_use]
     pub fn new(name: impl Into<String>, kind: LayerKind, side: LayerSide) -> Self {
-        Self::with_type(
-            name,
-            crate::layer_type::LayerType::default_for(kind, side),
-            side,
-        )
+        let name = name.into();
+        // The name is the only place a file carries its variant, so the
+        // constructor reads it: a `F_Paste` file that the coarse classifier
+        // calls paste becomes `Paste Mask Top`, not a guessed default.
+        let ty = crate::layer_type::LayerType::from_name(&name, kind, side);
+        Self::with_type(name, ty, side)
     }
 
     /// Creates an empty layer with an explicit type.

@@ -332,18 +332,18 @@ impl LayerType {
             "glue" => Self::Adhesive,
             "drill" => Self::NcPrimary,
             "rout" | "depthrout" => Self::NcPunchRout,
-            "other" => {
-                if tokens.iter().any(|token| token.contains("refdes")) {
-                    if bottom {
-                        Self::RefDesBottom
-                    } else {
-                        Self::RefDesTop
-                    }
+            "other" if tokens.iter().any(|token| token.contains("refdes")) => {
+                if bottom {
+                    Self::RefDesBottom
                 } else {
-                    Self::Graphic
+                    Self::RefDesTop
                 }
             }
-            _ => Self::Graphic,
+            // `Other` is the attribute's way of saying "not fabrication data",
+            // and `Mechanical` says even less: overriding a `F_Courtyard` or
+            // `B_Fab` file with either would lose the type its name carries.
+            "other" | "mechanical" => return None,
+            _ => return None,
         };
         Some((found, side))
     }
@@ -738,6 +738,48 @@ mod tests {
     }
 
     #[test]
+    fn a_layer_reads_its_type_from_its_name() {
+        use crate::board::Layer;
+        let cases = [
+            (
+                "video-F_Cu.gtl",
+                LayerKind::Copper,
+                LayerSide::Top,
+                LayerType::Top,
+            ),
+            (
+                "video-In1_Cu.g1",
+                LayerKind::Copper,
+                LayerSide::Inner,
+                LayerType::Internal,
+            ),
+            (
+                "video-B_Cu.gbl",
+                LayerKind::Copper,
+                LayerSide::Bottom,
+                LayerType::Bottom,
+            ),
+            (
+                "video-F_Paste.gtp",
+                LayerKind::Paste,
+                LayerSide::Top,
+                LayerType::PasteMaskTop,
+            ),
+            (
+                "video-Edge_Cuts.gm1",
+                LayerKind::Outline,
+                LayerSide::None,
+                LayerType::Border,
+            ),
+        ];
+        for (name, kind, side, expected) in cases {
+            let layer = Layer::new(name, kind, side);
+            assert_eq!(layer.ty, expected, "{name}");
+            assert_eq!(layer.kind(), kind, "{name}");
+        }
+    }
+
+    #[test]
     fn file_functions_are_authoritative() {
         assert_eq!(
             LayerType::from_file_function("Soldermask,Top"),
@@ -764,6 +806,12 @@ mod tests {
             Some((LayerType::AssemblyBottom, LayerSide::Bottom))
         );
         assert_eq!(LayerType::from_file_function(""), None);
+        assert_eq!(LayerType::from_file_function("Other,Comment"), None);
+        assert_eq!(LayerType::from_file_function("Mechanical,Top"), None);
+        assert_eq!(
+            LayerType::from_file_function("Other,RefDes,Top"),
+            Some((LayerType::RefDesTop, LayerSide::Top))
+        );
     }
 
     #[test]

@@ -135,6 +135,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.122 | **done** — layer types travel in a side-car member; the v6 manifest stays untouched |
 | 0.0.123 | **done** — importers name the layer type; the X2 file function overrides the name |
 | 0.0.124 | **done** — the icon font is a compiled-in subset; nothing loads from the system |
+| 0.0.125 | **done** — audit: the type is wired into the constructor, the dead classifier is gone |
 
 ## Stages
 
@@ -166,14 +167,14 @@ When the command comes, the version and the annotated tag change together.
 
 ## Open work
 
-The consolidated list is [backlog.md](backlog.md). What remains after 0.0.120:
-the interface work #23–#24, #26–#28 and #39–#47, the Tools menu and the aperture
-editor ported from the Python implementation (#29–#37), and the new aperture
-shapes from `~/Documents/for_etcharion/apertures` (#38) (selection filter, View toggles, Shortcuts window,
-layer table editing, the remaining import formats, export and print), #12
-(stencil and symbol dialogs, a part editor), the parked items in #18, and the
-deferred iced migration in #22 (ADR 0009) — resume it when the interface work
-here is done.
+The consolidated list is [backlog.md](backlog.md). What remains after 0.0.124:
+the CAM window and the panels inside it (#45 with #23, #28, #39), the aperture
+model and editor (#30, #31, #32, #38), the Tools menu and its tools (#29, #33,
+#34, #35, #36), export and import formats (#27, #26), the Stencil and Panel
+modes (#40, #41), Preferences, View toggles and Help (#43, #24, #44), and the
+DFM mode, which is built last (#42). The parked tail is #12 (stencil and symbol
+authoring dialogs, a part editor), #18, and the deferred iced migration in #22
+(ADR 0009) — resume it when the interface work here is done.
 The per-stage notes that used to live here were removed because they described
 work that had since been done; a list that says "unfinished" about finished work
 is worse than no list.

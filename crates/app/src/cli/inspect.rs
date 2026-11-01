@@ -381,6 +381,7 @@ fn info_json(
             });
             serde_json::json!({
                 "name": layer.name,
+                "type": layer.ty.to_string(),
                 "kind": format!("{:?}", layer.kind()).to_lowercase(),
                 "side": format!("{:?}", layer.side).to_lowercase(),
                 "objects": layer.objects.len(),

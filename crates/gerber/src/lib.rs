@@ -94,47 +94,6 @@ pub fn classify(name: &str) -> (LayerKind, LayerSide) {
     (kind, side)
 }
 
-/// Classifies an X2 `.FileFunction` attribute, which is authoritative.
-///
-/// An exporter that writes `%TF.FileFunction,Soldermask,Top*%` states what the
-/// layer is, and the file name may be anything: `board.gbr` carries no meaning
-/// on its own. Returns `None` for a function this build does not know, so the
-/// name-based classification stays in charge rather than guessing.
-#[must_use]
-pub fn classify_file_function(value: &str) -> Option<(LayerKind, LayerSide)> {
-    let tokens: Vec<&str> = value
-        .split(',')
-        .map(str::trim)
-        .filter(|token| !token.is_empty())
-        .collect();
-    let head = tokens.first()?.to_ascii_lowercase();
-    let kind = match head.as_str() {
-        "copper" => LayerKind::Copper,
-        "soldermask" => LayerKind::SolderMask,
-        "legend" | "silkscreen" => LayerKind::Silkscreen,
-        "paste" => LayerKind::Paste,
-        "profile" => LayerKind::Outline,
-        "mechanical" => LayerKind::Mechanical,
-        "drill" => LayerKind::Drill,
-        _ => return None,
-    };
-    let mut side = LayerSide::None;
-    for token in &tokens[1..] {
-        let lowered = token.to_ascii_lowercase();
-        if lowered.contains("top") || lowered.contains("front") {
-            side = LayerSide::Top;
-        } else if lowered.contains("bot") || lowered.contains("back") {
-            side = LayerSide::Bottom;
-        } else if lowered.contains("inn") || lowered.contains("inr") {
-            side = LayerSide::Inner;
-        }
-    }
-    if kind == LayerKind::Outline {
-        side = LayerSide::None;
-    }
-    Some((kind, side))
-}
-
 /// Reports whether a file name looks like Gerber artwork.
 #[must_use]
 pub fn is_gerber(name: &str) -> bool {
@@ -230,32 +189,6 @@ mod tests {
             classify("board-Edge_Cuts.gm1"),
             (LayerKind::Outline, LayerSide::None)
         );
-    }
-
-    #[test]
-    fn x2_file_functions_classify_a_generic_name() {
-        assert_eq!(
-            classify_file_function("Soldermask,Top"),
-            Some((LayerKind::SolderMask, LayerSide::Top))
-        );
-        assert_eq!(
-            classify_file_function("Copper,L1,Top"),
-            Some((LayerKind::Copper, LayerSide::Top))
-        );
-        assert_eq!(
-            classify_file_function("Copper,L2,Inr"),
-            Some((LayerKind::Copper, LayerSide::Inner))
-        );
-        assert_eq!(
-            classify_file_function("Legend,Bot"),
-            Some((LayerKind::Silkscreen, LayerSide::Bottom))
-        );
-        assert_eq!(
-            classify_file_function("Profile,NP"),
-            Some((LayerKind::Outline, LayerSide::None))
-        );
-        assert_eq!(classify_file_function("SomethingElse,Top"), None);
-        assert_eq!(classify_file_function(""), None);
     }
 
     #[test]

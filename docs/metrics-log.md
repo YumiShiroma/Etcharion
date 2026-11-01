@@ -2077,6 +2077,29 @@ string when the system probe failed.
 Two tests keep it honest: the embedded bytes are a non-empty TrueType face and
 the arrow is one character. Default tests 364.
 
+## 0.0.125 — Audit: the layer type is actually wired, and the dead classifier is gone
+
+The audit of 0.0.121–0.0.124 found four holes. `Layer::new` still called
+`LayerType::default_for` — the `from_name` call documented in 0.0.123 never
+reached the constructor, so importers were naming types by bucket after all; it
+calls `from_name` now, with a constructor test over five file names.
+
+The X2 attribute also overrode too much: `Other,Comment` on `F_Courtyard.gbr`
+downgraded the layer to `Graphic`, while the name said `PlaceBoundTop`, and with
+the kind derived the layer changed bucket too. `from_file_function` returns
+`None` for `Other` and `Mechanical`, so only fabrication families override a
+name. On the video fixture every layer now reads correctly: Border, NC Primary,
+Internal for In1/In2, Assembly for Fab, PlaceBound for Courtyard, Graphic for the
+User layers.
+
+`classify_file_function` in the Gerber crate was left dead once the model owned
+classification; it is deleted with its test. `diff` compared the derived kind for
+"retyped" layers, so a layer that stayed copper while moving from Top to Internal
+was not reported; it compares the type. `info --json` exposes the type, which is
+how the fixture above was checked.
+
+Default tests 364.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2200,6 +2223,7 @@ the arrow is one character. Default tests 364.
 | 0.0.122 | 359 | 16 | 39 | 710 |
 | 0.0.123 | 362 | 16 | 39 | 710 |
 | 0.0.124 | 364 | 16 | 39 | 710 |
+| 0.0.125 | 364 | 16 | 39 | 710 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
