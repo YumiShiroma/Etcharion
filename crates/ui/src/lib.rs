@@ -246,6 +246,8 @@ enum ShapeChoice {
     Rounded,
     /// A regular polygon.
     Polygon,
+    /// A custom outline drawn point by point.
+    Outline,
 }
 
 /// The tool selected before acting on the canvas.

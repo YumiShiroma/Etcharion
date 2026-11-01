@@ -2607,6 +2607,21 @@ fires without a modifier and outside a text field.
 
 Default tests 381.
 
+## 0.0.164 — The aperture editor's left column is the reference's
+
+The port had the shapes but not the editor: no custom outline, no scale, no fit,
+and a column of bare widgets. The left side follows the Python dialog now — a
+label column of one width, a custom-outline vertex table with editable X and Y, a
+scale field that multiplies the table, a remove button per row and "Add vertex",
+and "Fit shape", which replaces the outline with the circle or rectangle its
+bounding box describes.
+
+Switching to the custom outline starts from the current width and height instead
+of an empty table, so there is always something to edit. The scale resets to 100 %
+on every opening, which is what keeps a second edit from compounding the first.
+
+Default tests 381; locale keys 780.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2769,6 +2784,7 @@ Default tests 381.
 | 0.0.161 | 381 | 15 | 39 | 772 |
 | 0.0.162 | 381 | 15 | 39 | 772 |
 | 0.0.163 | 381 | 16 | 39 | 772 |
+| 0.0.164 | 381 | 16 | 39 | 780 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2786,6 +2802,7 @@ Default tests 381.
 | 0.0.161 | 381 | 15 | 39 | 772 |
 | 0.0.162 | 381 | 15 | 39 | 772 |
 | 0.0.163 | 381 | 16 | 39 | 772 |
+| 0.0.164 | 381 | 16 | 39 | 780 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

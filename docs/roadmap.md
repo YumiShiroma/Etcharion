@@ -174,6 +174,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.161 | **done** — the aperture editor is ported: D-code, shapes, live preview, apply as one step |
 | 0.0.162 | **done** — the editor opens from Tools and seeds itself when nothing is selected |
 | 0.0.163 | **done** — `A` opens the aperture editor |
+| 0.0.164 | **done** — the editor's left column gains the custom outline, scale and fit |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -191,6 +192,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.161 | **done** — the aperture editor is ported: D-code, shapes, live preview, apply as one step |
 | 0.0.162 | **done** — the editor opens from Tools and seeds itself when nothing is selected |
 | 0.0.163 | **done** — `A` opens the aperture editor |
+| 0.0.164 | **done** — the editor's left column gains the custom outline, scale and fit |
 
 ## Stages
 
