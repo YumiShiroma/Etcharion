@@ -2202,6 +2202,15 @@ do: the selection count, the armed command or the move offset. Heights follow:
 
 Default tests 372; locale keys 728.
 
+## 0.0.134 — The snap hint belongs to the status line
+
+`D45 · edge` and the `1/3` stack position sat under the coordinates in the Coords
+panel, where they read as another coordinate. They answer the same question the
+status line answers — what the next click will act on — so they moved there, next
+to the selection count, and the Coords panel keeps only what it owns.
+
+Default tests 372.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2334,6 +2343,7 @@ Default tests 372; locale keys 728.
 | 0.0.131 | 372 | 16 | 39 | 720 |
 | 0.0.132 | 372 | 16 | 39 | 726 |
 | 0.0.133 | 372 | 16 | 39 | 728 |
+| 0.0.134 | 372 | 16 | 39 | 728 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

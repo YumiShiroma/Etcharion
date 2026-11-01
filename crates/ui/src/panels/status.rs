@@ -8,7 +8,10 @@ impl Shell {
     /// The coordinates and the view controls live in the Coords panel above;
     /// this line answers "what will the next click do".
     pub(crate) fn status_panel(&mut self, ui: &mut egui::Ui) {
-        self.status_selection(ui);
+        ui.horizontal(|ui| {
+            self.status_selection(ui);
+            self.hover_hint(ui);
+        });
         if let Some(pending) = self.pending {
             ui.separator();
             let key = match pending {

@@ -61,46 +61,6 @@ impl Shell {
                     )
                     .on_hover_text(self.localizer.tr("panel-grid-scale-hint"));
                 });
-                if let Some(snap) = self.cursor.snap
-                    && let Some(layer) = self.board.layers.get(snap.hit.layer)
-                    && let Some(object) = layer.objects.get(snap.hit.object)
-                {
-                    let kind = match snap.kind {
-                        SnapKind::Vertex => self.localizer.tr("snap-vertex"),
-                        SnapKind::Edge => self.localizer.tr("snap-edge"),
-                    };
-                    let name = if object.aperture == 0 {
-                        kind
-                    } else {
-                        format!("D{} · {kind}", object.aperture)
-                    };
-                    ui.add_space(6.0);
-                    ui.label(
-                        egui::RichText::new(name)
-                            .size(9.5)
-                            .color(self.theme.accent()),
-                    )
-                    .on_hover_text(format!(
-                        "{} · {} · {}",
-                        layer.name,
-                        layer_kind_name(&self.localizer, layer.kind()),
-                        object_kind_name(&self.localizer, object.kind)
-                    ));
-                }
-                if let Some((position, total)) = self.pick_cycle.position()
-                    && self
-                        .cursor
-                        .raw
-                        .is_some_and(|raw| self.pick_cycle.is_same(raw, *self.camera))
-                {
-                    ui.add_space(6.0);
-                    ui.label(
-                        egui::RichText::new(format!("{position}/{total}"))
-                            .size(9.5)
-                            .monospace()
-                            .color(self.theme.text_secondary()),
-                    );
-                }
             }
             None => {
                 ui.label(
@@ -110,6 +70,53 @@ impl Shell {
                         .color(self.theme.text_tertiary()),
                 );
             }
+        }
+    }
+
+    /// What sits under the pointer: the snap target and the stack position.
+    ///
+    /// This lives in the status line, not under the coordinates: it answers the
+    /// same question the status line does — what the next click will act on.
+    pub(crate) fn hover_hint(&self, ui: &mut egui::Ui) {
+        if let Some(snap) = self.cursor.snap
+            && let Some(layer) = self.board.layers.get(snap.hit.layer)
+            && let Some(object) = layer.objects.get(snap.hit.object)
+        {
+            let kind = match snap.kind {
+                SnapKind::Vertex => self.localizer.tr("snap-vertex"),
+                SnapKind::Edge => self.localizer.tr("snap-edge"),
+            };
+            let name = if object.aperture == 0 {
+                kind
+            } else {
+                format!("D{} · {kind}", object.aperture)
+            };
+            ui.add_space(6.0);
+            ui.label(
+                egui::RichText::new(name)
+                    .size(9.5)
+                    .color(self.theme.accent()),
+            )
+            .on_hover_text(format!(
+                "{} · {} · {}",
+                layer.name,
+                layer_kind_name(&self.localizer, layer.kind()),
+                object_kind_name(&self.localizer, object.kind)
+            ));
+        }
+        if let Some((position, total)) = self.pick_cycle.position()
+            && self
+                .cursor
+                .raw
+                .is_some_and(|raw| self.pick_cycle.is_same(raw, *self.camera))
+        {
+            ui.add_space(6.0);
+            ui.label(
+                egui::RichText::new(format!("{position}/{total}"))
+                    .size(9.5)
+                    .monospace()
+                    .color(self.theme.text_secondary()),
+            );
         }
     }
 }
