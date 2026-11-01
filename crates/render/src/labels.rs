@@ -22,7 +22,10 @@ pub struct LabelAnchor {
 }
 
 /// Text height in points.
-const FONT_POINTS: f32 = 9.0;
+///
+/// 9 points was legible on a dark board and disappeared on a light one; 11 with
+/// the halo below reads on both.
+const FONT_POINTS: f32 = 11.0;
 /// One glyph cell is four units wide, six tall, plus a two unit gap.
 const CELL: f32 = 6.0;
 const HEIGHT: f32 = 6.0;
@@ -108,8 +111,9 @@ pub fn label_segments(
     let unit = FONT_POINTS * ppp / (HEIGHT * scale);
     let advance = CELL * unit;
     let half = 0.35 * ppp / scale;
-    // A dark halo first, then the layer-coloured text: a red D-code on a red pad
-    // is otherwise unreadable.
+    // Text keeps one colour whatever the layer: white glyphs over a near-black
+    // halo. Layer-coloured text vanishes on a pad of its own colour, and a light
+    // theme turns silkscreen labels into smudges.
     let mut halo = Vec::with_capacity(anchors.len() * 48);
     let mut glyphs = Vec::with_capacity(anchors.len() * 48);
     for anchor in anchors {
@@ -140,16 +144,16 @@ pub fn label_segments(
                 halo.push(SegmentInstance {
                     a,
                     b,
-                    half_width: half * 2.2,
+                    half_width: half * 2.4,
                     _pad: 0.0,
-                    colour: [0.02, 0.03, 0.05, 0.85],
+                    colour: [0.02, 0.03, 0.05, 0.92],
                 });
                 glyphs.push(SegmentInstance {
                     a,
                     b,
                     half_width: half,
                     _pad: 0.0,
-                    colour: anchor.colour,
+                    colour: [0.97, 0.98, 1.0, 1.0],
                 });
             }
             x += advance;

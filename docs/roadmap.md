@@ -155,6 +155,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.142 | **done** — a layer colour rebuilds on pointer release, not per picker frame |
 | 0.0.143 | **done** — one D-code label per position, copper wins the tie |
 | 0.0.144 | **done** — labels keep a glyph box apart, not just distinct centres |
+| 0.0.145 | **done** — labels are white on a dark halo at 11 points |
 
 ## Stages
 

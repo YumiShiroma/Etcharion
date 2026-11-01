@@ -2358,6 +2358,16 @@ accepted order still puts copper first, so the pad keeps its code.
 
 Default tests 377.
 
+## 0.0.145 — D-code labels read on any layer colour
+
+The text took the layer's own colour, so a red D-code on a red pad and a silk
+label on a light board both disappeared, and 9 points was a caption size. The
+glyphs are 11 points in one colour — near-white — over a near-black halo drawn
+2.4 stroke widths wide, so the label no longer depends on what is underneath it.
+The anchor still carries its layer colour for the caller that wants it.
+
+Default tests 377.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2501,6 +2511,7 @@ Default tests 377.
 | 0.0.142 | 377 | 15 | 39 | 750 |
 | 0.0.143 | 377 | 15 | 39 | 750 |
 | 0.0.144 | 377 | 15 | 39 | 750 |
+| 0.0.145 | 377 | 15 | 39 | 750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
