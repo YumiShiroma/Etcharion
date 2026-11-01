@@ -2850,6 +2850,17 @@ One commit per layer, `Tools -> Oversize / Undersize…` disabled without a
 selection, and the status line says when the selection had nothing to resize.
 Default tests 390; locale keys 862.
 
+## 0.0.180 — Oversize changes the dimension, not each side
+
+A pad of 0.8 × 1.45 asked to change by −0.05 came out 0.7 × 1.35: the command
+added the change to both sides, so a "per side" reading halved it twice. The
+number is the change of the dimension itself — 0.8 − 0.05 = 0.75 — and the
+percentage scales that same dimension once. The dialog's label and hint say so.
+A test pins the arithmetic: a 0.1 mm trace with +0.1 becomes 0.2, a 1.0 mm circle
+becomes 1.1.
+
+Default tests 390.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3028,6 +3039,7 @@ Default tests 390; locale keys 862.
 | 0.0.177 | 388 | 16 | 39 | 852 |
 | 0.0.178 | 389 | 16 | 39 | 852 |
 | 0.0.179 | 390 | 16 | 39 | 862 |
+| 0.0.180 | 390 | 16 | 39 | 862 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3061,6 +3073,7 @@ Default tests 390; locale keys 862.
 | 0.0.177 | 388 | 16 | 39 | 852 |
 | 0.0.178 | 389 | 16 | 39 | 852 |
 | 0.0.179 | 390 | 16 | 39 | 862 |
+| 0.0.180 | 390 | 16 | 39 | 862 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

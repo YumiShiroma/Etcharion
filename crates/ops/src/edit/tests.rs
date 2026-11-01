@@ -269,13 +269,13 @@ fn oversizing_thickens_a_trace_and_grows_a_pad_with_its_own_aperture() {
     )
     .unwrap();
     assert_eq!(count, 2);
-    assert_eq!(board.layers[0].objects[0].width, Nm::new(300_000));
+    assert_eq!(board.layers[0].objects[0].width, Nm::new(200_000));
     let flash = board.layers[0].objects[1];
     assert_ne!(flash.aperture, 10, "the pad gets an aperture of its own");
     let aperture = board.layers[0].apertures.get(&flash.aperture).unwrap();
     assert!(matches!(
         aperture.shape,
-        etcharion_model::ApertureShape::Circle { diameter } if diameter == Nm::new(1_200_000)
+        etcharion_model::ApertureShape::Circle { diameter } if diameter == Nm::new(1_100_000)
     ));
 
     history.undo(&mut board).unwrap();

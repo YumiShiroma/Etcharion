@@ -11,15 +11,16 @@ use etcharion_model::{Aperture, ApertureShape};
 
 /// The size a shape takes after the command.
 ///
-/// `grow` is added to each side, `percent` scales the original size. Both are
-/// applied, so a dialog that only uses one of them can leave the other neutral.
+/// `grow` is the change of the dimension itself — a pad of 0.8 mm told to grow by
+/// −0.05 mm is 0.75 mm across, not 0.7 — and `percent` scales that original size.
+/// Both are applied, so a dialog that uses one can leave the other neutral.
 #[must_use]
 pub(super) fn resized(shape: &ApertureShape, grow: Nm, percent: f64) -> Option<ApertureShape> {
     let scale = |value: Nm| {
         let scaled = value.get() as f64 * percent / 100.0;
         Nm::new((scaled.round() as i64).max(1))
     };
-    let size = |value: Nm| Nm::new((scale(value).get() + 2 * grow.get()).max(1_000));
+    let size = |value: Nm| Nm::new((scale(value).get() + grow.get()).max(1_000));
     Some(match shape {
         ApertureShape::Circle { diameter } => ApertureShape::Circle {
             diameter: size(*diameter),
@@ -101,7 +102,7 @@ pub fn oversize(
             ObjectKind::Trace | ObjectKind::Arc => {
                 let width = Nm::new(
                     (before.object.width.get() as f64 * percent / 100.0).round() as i64
-                        + 2 * grow.get(),
+                        + grow.get(),
                 );
                 Snapshot {
                     object: GraphicObject {
