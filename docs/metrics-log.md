@@ -2725,6 +2725,21 @@ Both are non-native in Gerber unless the rectangle is plain and unmirrored, so t
 writer falls back to the outline macro as it does for the other extra shapes.
 Default tests 385; locale keys 842.
 
+## 0.0.172 — Opening a project replaces the cached scene too
+
+Changing a layer colour after opening another project brought the previous
+project's board back. `recolour` repaints the shell's cached scene, and
+`install_board` built a fresh scene without storing it: the cache still held the
+board that was open before. The scene is assigned on install now, so a colour
+change repaints what is actually on screen.
+
+The same function also installed its buffers by taking the renderer write lock
+from the interface thread — the deadlock the Edit commands were cured of in
+0.0.111 still lived on the open path. It goes through the paint callback's pending
+slot like every other rebuild.
+
+Default tests 385.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2895,6 +2910,7 @@ Default tests 385; locale keys 842.
 | 0.0.169 | 382 | 16 | 39 | 788 |
 | 0.0.170 | 383 | 16 | 39 | 814 |
 | 0.0.171 | 385 | 16 | 39 | 842 |
+| 0.0.172 | 385 | 16 | 39 | 842 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2920,6 +2936,7 @@ Default tests 385; locale keys 842.
 | 0.0.169 | 382 | 16 | 39 | 788 |
 | 0.0.170 | 383 | 16 | 39 | 814 |
 | 0.0.171 | 385 | 16 | 39 | 842 |
+| 0.0.172 | 385 | 16 | 39 | 842 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

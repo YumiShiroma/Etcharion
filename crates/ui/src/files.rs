@@ -182,11 +182,15 @@ impl Shell {
         self.lit_pixels = gpu.verify(&self.render_state.device, &self.render_state.queue);
         self.bounds = gpu.bounds();
         self.drawn_instances = gpu.drawn_instances();
-        self.render_state
-            .renderer
-            .write()
-            .callback_resources
-            .insert(gpu);
+        // The scene is the shell's now: a colour change repaints it instead of
+        // rebuilding the board, and a scene left over from the previous project
+        // would repaint that project's geometry.
+        self.scene = scene;
+        // The paint callback installs the buffers: taking the renderer lock from
+        // the interface thread is what deadlocked the open path before.
+        if let Ok(mut pending) = self.pending_gpu.lock() {
+            *pending = Some(gpu);
+        }
 
         self.board = shared::SharedBoard::new(board);
         self.index = PickIndex::build(&self.board);
