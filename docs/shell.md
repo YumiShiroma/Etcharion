@@ -73,7 +73,10 @@ icons, compact), both side widths and their vertical split, and the bottom
 margin. The console geometry follows V5 with a larger type scale: a 12 px outer margin,
 12 px gutters, a 44 px top bar, a 50 px toolbar, 300 px on the left and 336 px on
 the right. Panels size to their content and stop at the gaps; an overflowing list
-scrolls instead of covering its neighbour. It is
+scrolls instead of covering its neighbour. The left column has one anchor: the
+hint line owns the bottom of the stage and Coords sits directly on it, so a
+project with three layers does not lift Coords into the middle and leave a strip
+of board between it and the hint. It is
 written to `$XDG_CONFIG_HOME/etcharion/layout.json` on exit and
 read on start, so a collapsed panel stays collapsed.
 

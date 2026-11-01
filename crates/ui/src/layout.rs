@@ -264,6 +264,43 @@ impl Default for Layout {
 ///
 /// The list is capped at ten entries: a longer menu is a file browser, which is
 /// what the open dialog is for.
+/// Smallest height the layer list keeps in a short window.
+const MIN_LAYER_LIST: f32 = 140.0;
+
+/// Where the left column puts its three panels.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) struct LeftStack {
+    /// Height available to the layer list, from the top of the stage.
+    pub(crate) layers: f32,
+    /// Top of the Coords panel.
+    pub(crate) coords_y: f32,
+    /// Top of the hint line.
+    pub(crate) status_y: f32,
+}
+
+/// Places the layer list, Coords and the hint in the left column.
+///
+/// The hint owns the bottom of the stage and Coords sits directly on it: a
+/// short layer list must not lift Coords into the middle of the column and
+/// leave a strip of bare board between the two. The list keeps its content
+/// height above them, capped by what is left.
+pub(crate) fn left_stack(
+    stage: egui::Rect,
+    gap: f32,
+    status_height: f32,
+    coords_height: f32,
+) -> LeftStack {
+    let status_y = stage.max.y - status_height;
+    // In a stage too short for both, the list keeps its minimum and the two
+    // bottom panels overlap rather than vanish.
+    let coords_y = (status_y - gap - coords_height).max(stage.min.y + MIN_LAYER_LIST + gap);
+    LeftStack {
+        layers: (coords_y - gap - stage.min.y).max(0.0),
+        coords_y,
+        status_y,
+    }
+}
+
 pub(crate) fn remember(recent: &mut Vec<String>, path: &str) {
     recent.retain(|entry| entry != path);
     recent.insert(0, path.to_owned());
@@ -428,6 +465,31 @@ mod tests {
         }
         assert_eq!(recent.len(), 5);
         assert_eq!(recent[0], "/19");
+    }
+
+    #[test]
+    fn coords_sits_on_the_hint_however_short_the_layer_list_is() {
+        let stage = egui::Rect::from_min_max(egui::pos2(12.0, 130.0), egui::pos2(312.0, 900.0));
+        let stack = left_stack(stage, CHROME_GAP, 88.0, 168.0);
+        assert_eq!(stack.status_y, 900.0 - 88.0);
+        assert_eq!(
+            stack.coords_y,
+            900.0 - 88.0 - CHROME_GAP - 168.0,
+            "Coords is anchored to the hint, not to the layer list"
+        );
+        assert_eq!(
+            stack.layers,
+            stack.coords_y - CHROME_GAP - stage.min.y,
+            "the list may use everything above Coords"
+        );
+    }
+
+    #[test]
+    fn a_short_stage_keeps_a_minimum_layer_list() {
+        let stage = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(300.0, 260.0));
+        let stack = left_stack(stage, CHROME_GAP, 88.0, 168.0);
+        assert!(stack.layers >= MIN_LAYER_LIST);
+        assert_eq!(stack.coords_y, MIN_LAYER_LIST + CHROME_GAP);
     }
 
     #[test]

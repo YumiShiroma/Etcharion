@@ -262,7 +262,13 @@ impl Shell {
             let coords_height =
                 168.0_f32.min((stage_height - 2.0 * gap - status_height - 140.0).max(120.0));
             let reserved = status_height + gap + coords_height;
-            let left_height = self.left_height(stage_height, gap, reserved);
+            // Coords belongs to the bottom of the column: it sits on the hint,
+            // and the layer list takes what is above it. A tall window with
+            // three layers used to leave a strip of board between them.
+            let stack = layout::left_stack(stage, gap, status_height, coords_height);
+            let left_height = self
+                .left_height(stage_height, gap, reserved)
+                .min(stack.layers);
             let layers_rect =
                 egui::Rect::from_min_size(stage.left_top(), egui::vec2(left_width, left_height));
             egui::Area::new(egui::Id::new("layers"))
@@ -288,7 +294,7 @@ impl Shell {
                     });
                 });
 
-            let coords_y = stage.min.y + left_height + gap;
+            let coords_y = stack.coords_y;
             let coords_rect = egui::Rect::from_min_size(
                 egui::pos2(stage.min.x, coords_y),
                 egui::vec2(left_width, coords_height),
@@ -306,7 +312,7 @@ impl Shell {
                     });
                 });
 
-            let status_y = stage.max.y - status_height;
+            let status_y = stack.status_y;
             let status_rect = egui::Rect::from_min_size(
                 egui::pos2(stage.min.x, status_y),
                 egui::vec2(left_width, status_height),

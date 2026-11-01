@@ -2930,6 +2930,26 @@ four columns, and both eyes still act on every row.
 
 Default tests 394; locale keys 886.
 
+## 0.0.185 — Coords is anchored to the hint line
+
+The left column placed Coords under the layer list: `coords_y` was
+`stage.min.y + left_height + gap`, and `left_height` follows the number of
+layers. A project with three layers therefore put Coords near the top and left a
+strip of bare board between it and the hint line at the bottom, which reads as a
+broken panel rather than a short list.
+
+`layout::left_stack` owns the placement now: the hint keeps the bottom,
+`Coords` sits one gap above it, and the layer list may use everything above
+`Coords` (capped at its own content height, minimum 140 px). Two tests pin the
+arithmetic: the anchored position on a tall stage and the minimum list on a
+stage too short for both.
+
+The window also opens as a maximized column under niri through the user's window
+rule for `app-id=etcharion`; that is machine configuration, not a repository
+file.
+
+Default tests 396; locale keys 886.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3113,6 +3133,7 @@ Default tests 394; locale keys 886.
 | 0.0.182 | 394 | 16 | 39 | 886 |
 | 0.0.183 | 394 | 16 | 39 | 886 |
 | 0.0.184 | 394 | 16 | 39 | 886 |
+| 0.0.185 | 396 | 16 | 39 | 886 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3151,6 +3172,7 @@ Default tests 394; locale keys 886.
 | 0.0.182 | 394 | 16 | 39 | 886 |
 | 0.0.183 | 394 | 16 | 39 | 886 |
 | 0.0.184 | 394 | 16 | 39 | 886 |
+| 0.0.185 | 396 | 16 | 39 | 886 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
