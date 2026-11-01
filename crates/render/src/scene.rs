@@ -258,13 +258,18 @@ fn push_polyline(
 
 /// True for shapes the rounded-box shader can draw directly.
 fn is_box(shape: &ApertureShape) -> bool {
-    matches!(
-        shape,
+    match shape {
         ApertureShape::Circle { .. }
-            | ApertureShape::Rectangle { .. }
-            | ApertureShape::Obround { .. }
-            | ApertureShape::RoundedRectangle { .. }
-    )
+        | ApertureShape::Obround { .. }
+        | ApertureShape::RoundedRectangle { .. } => true,
+        // A chamfered or mirrored rectangle is not a rounded box; the outline
+        // triangles carry it exactly.
+        ApertureShape::Rectangle { corner, mirror, .. } => {
+            *corner == etcharion_model::CornerStyle::Square
+                && *mirror == etcharion_model::Mirror::None
+        }
+        _ => false,
+    }
 }
 
 /// Triangulates every ring of an aperture outline around a flash centre.
@@ -307,12 +312,23 @@ fn push_flash(
             let r = mm(diameter.get()) * 0.5;
             ([r, r], r, 0.0)
         }
-        ApertureShape::Rectangle { width, height, .. } => {
-            ([mm(width.get()) * 0.5, mm(height.get()) * 0.5], 0.0, 0.0)
-        }
-        ApertureShape::Obround { width, height, .. } => {
+        ApertureShape::Rectangle {
+            width,
+            height,
+            rotation,
+            ..
+        } => (
+            [mm(width.get()) * 0.5, mm(height.get()) * 0.5],
+            0.0,
+            rotation.to_radians() as f32,
+        ),
+        ApertureShape::Obround {
+            width,
+            height,
+            rotation,
+        } => {
             let half = [mm(width.get()) * 0.5, mm(height.get()) * 0.5];
-            (half, half[0].min(half[1]), 0.0)
+            (half, half[0].min(half[1]), rotation.to_radians() as f32)
         }
         ApertureShape::RoundedRectangle {
             width,
@@ -526,6 +542,31 @@ mod tests {
             ),
             (segments, shapes, triangles),
             "recolouring must not build geometry"
+        );
+    }
+
+    #[test]
+    fn a_rotated_pad_reaches_the_instance() {
+        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Obround {
+                    width: Nm::new(2_000_000),
+                    height: Nm::new(500_000),
+                    rotation: etcharion_model::Deg::new(90.0),
+                },
+            },
+        );
+        layer.add_object(ObjectKind::Flash, 10, Nm::new(0), &[point(0, 0)], &[]);
+        let mut board = Board::new();
+        board.push(layer);
+        let scene = Scene::build(&board);
+        let expected = 90.0_f32.to_radians();
+        assert!(
+            (scene.shapes[0].rotation - expected).abs() < 1e-4,
+            "the obround's rotation must reach the shader"
         );
     }
 

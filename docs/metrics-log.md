@@ -2822,6 +2822,20 @@ because there is nothing to flash with, and the status line says so.
 Tests cover the three cases: a region, a line with a D-code, and a line without
 one. Default tests 388.
 
+## 0.0.178 — A rotated pad reaches the shader
+
+Changing a flash to a rotated obround drew it upright. The model, the dialog and
+the outline were all right; the renderer was not: `push_flash` built every
+rectangle and obround with rotation zero and dropped the field. It reads the
+rotation now, so a rotated rectangle or stadium comes out rotated on the board and
+in the preview alike.
+
+A rectangle with chamfered corners or a mirror is no longer drawn as a rounded box
+— the box shader cannot cut a corner — so it falls back to the exact outline
+triangles. A test pins the obround's rotation reaching the instance.
+
+Default tests 389.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2998,6 +3012,7 @@ one. Default tests 388.
 | 0.0.175 | 386 | 16 | 39 | 850 |
 | 0.0.176 | 387 | 16 | 39 | 852 |
 | 0.0.177 | 388 | 16 | 39 | 852 |
+| 0.0.178 | 389 | 16 | 39 | 852 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3029,6 +3044,7 @@ one. Default tests 388.
 | 0.0.175 | 386 | 16 | 39 | 850 |
 | 0.0.176 | 387 | 16 | 39 | 852 |
 | 0.0.177 | 388 | 16 | 39 | 852 |
+| 0.0.178 | 389 | 16 | 39 | 852 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
