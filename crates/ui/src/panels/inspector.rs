@@ -340,6 +340,81 @@ impl Shell {
         }
     }
 
+    /// What the inspector says when nothing is selected, in the same table the
+    /// selected object uses.
+    fn empty_inspector(&mut self, ui: &mut egui::Ui) {
+        let (title, hint) = match self.mode {
+            Mode::Analysis => (
+                self.localizer.tr("panel-nothing"),
+                self.localizer.tr("panel-empty-analysis"),
+            ),
+            Mode::Stencil => (
+                self.localizer.tr("panel-nothing"),
+                self.localizer.tr("panel-empty-stencil"),
+            ),
+            Mode::Component => (
+                self.localizer.tr("panel-nothing"),
+                self.localizer.tr("panel-empty-component"),
+            ),
+            _ => (
+                self.localizer.tr("panel-nothing"),
+                self.localizer.tr("panel-empty-cam"),
+            ),
+        };
+        self.inspector_hero(ui, &title, &hint, &[]);
+        ui.add_space(8.0);
+
+        // The same field table the selected object uses, so the panel reads
+        // the same whether something is selected or not.
+        let rows = vec![
+            (
+                self.localizer.tr("panel-layers"),
+                format!("{}", self.layers.len()),
+            ),
+            (
+                self.localizer.tr("panel-objects"),
+                format!("{}", self.objects),
+            ),
+            (
+                self.localizer.tr("tab-findings"),
+                match &self.dfm {
+                    Some(report) => format!("{}", report.findings.len()),
+                    None => "—".to_owned(),
+                },
+            ),
+            (
+                self.localizer.tr("panel-netlist"),
+                match self.nets {
+                    Some(nets) => format!("{nets}"),
+                    None => "—".to_owned(),
+                },
+            ),
+            (
+                self.localizer.tr("mode-component"),
+                format!("{}", self.board.components.len()),
+            ),
+        ];
+        self.field_grid(ui, &rows);
+
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            let button = |text: String| {
+                egui::Button::new(egui::RichText::new(text).size(11.5))
+                    .min_size(egui::vec2(0.0, 26.0))
+                    .corner_radius(5)
+            };
+            if ui
+                .add(button(self.localizer.tr("action-run-dfm")))
+                .clicked()
+            {
+                self.run_dfm();
+            }
+            if ui.add(button(self.localizer.tr("action-fit"))).clicked() {
+                self.fit();
+            }
+        });
+    }
+
     /// CAM selection, the empty summary and film compensation.
     fn cam_inspector(&mut self, ui: &mut egui::Ui) {
         let selected = self.selection.is_some_and(|hit| {
@@ -351,61 +426,7 @@ impl Shell {
         if selected {
             self.selected_object_panel(ui);
         } else {
-            let (title, hint) = match self.mode {
-                Mode::Analysis => (
-                    self.localizer.tr("panel-nothing"),
-                    self.localizer.tr("panel-empty-analysis"),
-                ),
-                Mode::Stencil => (
-                    self.localizer.tr("panel-nothing"),
-                    self.localizer.tr("panel-empty-stencil"),
-                ),
-                Mode::Component => (
-                    self.localizer.tr("panel-nothing"),
-                    self.localizer.tr("panel-empty-component"),
-                ),
-                _ => (
-                    self.localizer.tr("panel-nothing"),
-                    self.localizer.tr("panel-empty-cam"),
-                ),
-            };
-            self.inspector_hero(ui, &title, &hint, &[]);
-
-            egui::Grid::new("empty-summary")
-                .num_columns(2)
-                .spacing([8.0, 3.0])
-                .show(ui, |ui| {
-                    ui.label(self.localizer.tr("panel-layers"));
-                    ui.label(format!("{}", self.layers.len()));
-                    ui.end_row();
-                    ui.label(self.localizer.tr("panel-objects"));
-                    ui.label(format!("{}", self.objects));
-                    ui.end_row();
-                    ui.label(self.localizer.tr("tab-findings"));
-                    ui.label(match &self.dfm {
-                        Some(report) => format!("{}", report.findings.len()),
-                        None => "—".to_owned(),
-                    });
-                    ui.end_row();
-                    ui.label(self.localizer.tr("panel-netlist"));
-                    ui.label(match self.nets {
-                        Some(nets) => format!("{nets}"),
-                        None => "—".to_owned(),
-                    });
-                    ui.end_row();
-                    ui.label(self.localizer.tr("mode-component"));
-                    ui.label(format!("{}", self.board.components.len()));
-                    ui.end_row();
-                });
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                if ui.button(self.localizer.tr("action-run-dfm")).clicked() {
-                    self.run_dfm();
-                }
-                if ui.button(self.localizer.tr("action-fit")).clicked() {
-                    self.fit();
-                }
-            });
+            self.empty_inspector(ui);
         }
 
         if self.mode == Mode::Cam {

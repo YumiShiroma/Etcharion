@@ -164,6 +164,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.151 | **done** — drop frame, show/hide all, cheaper drag |
 | 0.0.152 | **done** — the active layer is framed; the inspector fills its half |
 | 0.0.153 | **done** — painted stripes in the inspector; rows clear the scrollbar |
+| 0.0.154 | **done** — the empty inspector uses the same fields; the picker stops forcing frames |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -171,6 +172,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.151 | **done** — drop frame, show/hide all, cheaper drag |
 | 0.0.152 | **done** — the active layer is framed; the inspector fills its half |
 | 0.0.153 | **done** — painted stripes in the inspector; rows clear the scrollbar |
+| 0.0.154 | **done** — the empty inspector uses the same fields; the picker stops forcing frames |
 
 ## Stages
 

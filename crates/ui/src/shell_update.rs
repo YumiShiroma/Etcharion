@@ -447,14 +447,12 @@ impl Shell {
     fn frame_end(&mut self, ui: &mut egui::Ui) {
         // A colour picker drags its colour every frame; one rebuild when the
         // pointer comes up is one pass over the board instead of sixty.
-        if self.cursor.colours_dirty {
-            if ui.ctx().input(|input| input.pointer.any_down()) {
-                // Keep the frames coming so the release itself is seen.
-                ui.ctx().request_repaint();
-            } else {
-                self.cursor.colours_dirty = false;
-                self.rebuild();
-            }
+        // The release itself produces a frame, so no repaint is requested here:
+        // asking for one every frame while the picker is open was an unbounded
+        // frame rate over a 44 000-object board.
+        if self.cursor.colours_dirty && !ui.ctx().input(|input| input.pointer.any_down()) {
+            self.cursor.colours_dirty = false;
+            self.rebuild();
         }
         self.layout.theme = self.theme.name().to_owned();
         self.layout.mode = self.mode;

@@ -115,7 +115,7 @@ impl Shell {
     ///
     /// The eye runs down the numbers, which is what the panel is read for, and
     /// two pads' widths compare without counting digits.
-    fn field_grid(&self, ui: &mut egui::Ui, rows: &[(String, String)]) {
+    pub(crate) fn field_grid(&self, ui: &mut egui::Ui, rows: &[(String, String)]) {
         // Rows are painted rather than laid out in a grid: a grid sizes its
         // columns to the longest cell, so the stripe stopped mid-panel and the
         // values did not line up with the panel edge.

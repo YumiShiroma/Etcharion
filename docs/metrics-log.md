@@ -2472,6 +2472,20 @@ and the colours no longer touch.
 
 Default tests 378.
 
+## 0.0.154 — The empty inspector matches the busy one, and the picker stops asking for frames
+
+With nothing selected the panel printed its counts as plain text and its two
+actions as bare links, while a selected object got the striped field table. The
+empty state uses the same table now — layers, objects, findings, netlist,
+components — and the two actions are real buttons, so the panel does not change
+dress when the selection goes away.
+
+The colour picker still felt heavy. It was asking for a frame every frame while a
+colour was pending, which is an unbounded frame rate over the board; the release
+input already produces the frame that rebuilds, so the request is gone.
+
+Default tests 378.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2624,6 +2638,7 @@ Default tests 378.
 | 0.0.151 | 378 | 15 | 39 | 754 |
 | 0.0.152 | 378 | 15 | 39 | 754 |
 | 0.0.153 | 378 | 15 | 39 | 754 |
+| 0.0.154 | 378 | 15 | 39 | 754 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2631,6 +2646,7 @@ Default tests 378.
 | 0.0.151 | 378 | 15 | 39 | 754 |
 | 0.0.152 | 378 | 15 | 39 | 754 |
 | 0.0.153 | 378 | 15 | 39 | 754 |
+| 0.0.154 | 378 | 15 | 39 | 754 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
