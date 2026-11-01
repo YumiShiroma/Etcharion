@@ -4,7 +4,7 @@
 //! one, so the two cannot disagree. Every command here is one undo step.
 
 use super::*;
-use etcharion_model::{LayerColors, LayerType};
+use etcharion_model::{Aperture, ApertureShape, LayerColors, LayerType};
 
 /// The editable properties of a layer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -238,4 +238,45 @@ pub fn set_layer_colors(board: &mut Board, index: usize, colors: LayerColors) {
     if let Some(layer) = board.layers.get_mut(index) {
         layer.colors = colors;
     }
+}
+
+/// Replaces the shape of one D-code, with every flash of that code following it.
+///
+/// Apertures are shared: the dialog edits a definition, not one pad, so the whole
+/// layer is recorded for undo rather than the flashes that happen to use it.
+///
+/// # Errors
+///
+/// Returns [`EditError::NoLayer`] when the layer is missing and
+/// [`EditError::NoAperture`] when the D-code is not defined on it.
+pub fn set_aperture_shape(
+    board: &mut Board,
+    history: &mut History,
+    layer_index: usize,
+    code: u32,
+    shape: ApertureShape,
+) -> Result<(), EditError> {
+    let layer = board
+        .layers
+        .get(layer_index)
+        .ok_or(EditError::NoLayer(layer_index))?;
+    if !layer.apertures.contains_key(&code) {
+        return Err(EditError::NoAperture {
+            layer: layer_index,
+            code,
+        });
+    }
+    let before = layer.clone();
+    let mut after = before.clone();
+    after.apertures.insert(code, Aperture { code, shape });
+    board.layers[layer_index] = after.clone();
+    history.push(Commit::layers(
+        "aperture",
+        vec![LayerEdit {
+            index: layer_index,
+            before: Some(before),
+            after: Some(after),
+        }],
+    ));
+    Ok(())
 }

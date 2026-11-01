@@ -202,6 +202,70 @@ fn a_layer_can_be_moved_in_the_stack() {
 }
 
 #[test]
+fn an_aperture_change_reaches_every_flash_and_undoes_in_one_step() {
+    use etcharion_model::{Aperture, ApertureShape};
+
+    let mut board = board();
+    board.layers[0].apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(500_000),
+            },
+        },
+    );
+    board.layers[0].apertures.insert(
+        11,
+        Aperture {
+            code: 11,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(300_000),
+            },
+        },
+    );
+    let mut history = History::new(10);
+
+    set_aperture_shape(
+        &mut board,
+        &mut history,
+        0,
+        10,
+        ApertureShape::Rectangle {
+            width: Nm::new(1_000_000),
+            height: Nm::new(500_000),
+        },
+    )
+    .unwrap();
+    assert!(matches!(
+        board.layers[0].apertures[&10].shape,
+        ApertureShape::Rectangle { .. }
+    ));
+    assert!(matches!(
+        board.layers[0].apertures[&11].shape,
+        ApertureShape::Circle { .. }
+    ));
+
+    history.undo(&mut board).unwrap();
+    assert!(matches!(
+        board.layers[0].apertures[&10].shape,
+        ApertureShape::Circle { .. }
+    ));
+    assert!(
+        set_aperture_shape(
+            &mut board,
+            &mut history,
+            0,
+            99,
+            ApertureShape::Circle {
+                diameter: Nm::new(1)
+            }
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn a_type_change_repaints_a_layer_that_wore_its_old_palette() {
     let mut board = board();
     let mut history = History::new(10);

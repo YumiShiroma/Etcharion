@@ -244,6 +244,8 @@ enum ShapeChoice {
     Obround,
     /// A rectangle with rounded corners.
     Rounded,
+    /// A regular polygon.
+    Polygon,
 }
 
 /// The tool selected before acting on the canvas.
@@ -550,6 +552,7 @@ struct Shell {
     recipes: RecipeBook,
     recipe_name: String,
     show_aperture_editor: bool,
+    aperture_state: windows::ApertureState,
     aperture_name: String,
     aperture_shape: ShapeChoice,
     aperture_width_mm: f32,
@@ -713,6 +716,7 @@ impl Shell {
             recipes: RecipeBook::load(),
             recipe_name: String::new(),
             show_aperture_editor: false,
+            aperture_state: windows::ApertureState::default(),
             aperture_name: "Custom pad".to_owned(),
             aperture_shape: ShapeChoice::Rectangle,
             aperture_width_mm: 1.6,

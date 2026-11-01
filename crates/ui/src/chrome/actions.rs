@@ -25,7 +25,7 @@ impl Shell {
             }
             Tool::BuildPanel => self.build_panel(),
             Tool::Collect => self.collect_library(),
-            Tool::NewAperture => self.show_aperture_editor = true,
+            Tool::NewAperture => self.open_aperture_editor(),
             Tool::NewFootprint => self.show_footprint_editor = true,
             Tool::AddSample => self.add_sample_footprint(),
             Tool::Apply => self.apply_library_item(),

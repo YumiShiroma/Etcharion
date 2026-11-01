@@ -2573,6 +2573,22 @@ widths, and an older `layout.json` loads with the defaults because each field is
 This closes #45: every region of the sketch is in place. Default tests 380;
 locale keys 764.
 
+## 0.0.161 — The aperture editor is ported
+
+The dialog is the Python implementation's editor adapted to this design: a D-code
+combo listing the apertures of the selected layer, the shape family — circle,
+rectangle, obround, rounded rectangle and regular polygon — the parameters that
+family takes, and a preview on the right drawn from the same
+`ApertureShape::outline` the board pass uses, so what is shown is what will be
+drawn.
+
+Opening the editor seeds it from the selected flash. `Apply` replaces the
+aperture definition through `set_aperture_shape`, which records the whole layer
+for undo, because an aperture is shared: every flash of that code follows it in
+one step. `Save` puts the shape in the project library as before.
+
+Default tests 381; locale keys 772.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2732,6 +2748,7 @@ locale keys 764.
 | 0.0.158 | 379 | 15 | 39 | 754 |
 | 0.0.159 | 380 | 15 | 39 | 754 |
 | 0.0.160 | 380 | 15 | 39 | 764 |
+| 0.0.161 | 381 | 15 | 39 | 772 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2746,6 +2763,7 @@ locale keys 764.
 | 0.0.158 | 379 | 15 | 39 | 754 |
 | 0.0.159 | 380 | 15 | 39 | 754 |
 | 0.0.160 | 380 | 15 | 39 | 764 |
+| 0.0.161 | 381 | 15 | 39 | 772 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

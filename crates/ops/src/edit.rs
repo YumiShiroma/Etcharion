@@ -105,8 +105,8 @@ pub struct LibraryEdit {
 mod layer;
 
 pub use layer::{
-    LayerMetaState, add_layer, delete_layer, move_layer, set_layer_colors, set_layer_properties,
-    set_layer_type,
+    LayerMetaState, add_layer, delete_layer, move_layer, set_aperture_shape, set_layer_colors,
+    set_layer_properties, set_layer_type,
 };
 
 /// A layer whose name, kind or side changed.

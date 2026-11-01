@@ -171,6 +171,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.158 | **done** — picking follows the same stack order as the painting |
 | 0.0.159 | **done** — review: Escape closes every window; a type change repaints an untouched palette |
 | 0.0.160 | **done** — the layer table's column menu closes #45 |
+| 0.0.161 | **done** — the aperture editor is ported: D-code, shapes, live preview, apply as one step |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -185,6 +186,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.158 | **done** — picking follows the same stack order as the painting |
 | 0.0.159 | **done** — review: Escape closes every window; a type change repaints an untouched palette |
 | 0.0.160 | **done** — the layer table's column menu closes #45 |
+| 0.0.161 | **done** — the aperture editor is ported: D-code, shapes, live preview, apply as one step |
 
 ## Stages
 
