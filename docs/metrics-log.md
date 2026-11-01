@@ -2457,6 +2457,21 @@ for the dock, the rest for the inspector, and the gap between them is the standa
 
 Default tests 378.
 
+## 0.0.153 — Even stripes, and a row that fits inside the scrollbar
+
+The inspector's field rows were a grid, and a grid sizes its columns to the
+longest cell: the stripe stopped mid-panel and the values did not line up with the
+panel edge. The rows are painted now, one rect per row across the full width, with
+the label on the left and the value on the right, so the striping reads as stripes
+and the numbers as a column.
+
+The layer row used the whole content width, which includes the scrollbar: the two
+colour buttons and the active frame were cut on the right, and the frame looked
+asymmetric. The row is 14 px narrower and its frame is drawn inside, so the scroll
+and the colours no longer touch.
+
+Default tests 378.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2608,12 +2623,14 @@ Default tests 378.
 | 0.0.150 | 378 | 15 | 39 | 750 |
 | 0.0.151 | 378 | 15 | 39 | 754 |
 | 0.0.152 | 378 | 15 | 39 | 754 |
+| 0.0.153 | 378 | 15 | 39 | 754 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
 | 0.0.150 | 378 | 15 | 39 | 750 |
 | 0.0.151 | 378 | 15 | 39 | 754 |
 | 0.0.152 | 378 | 15 | 39 | 754 |
+| 0.0.153 | 378 | 15 | 39 | 754 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

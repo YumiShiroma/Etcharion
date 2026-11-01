@@ -166,8 +166,10 @@ impl Shell {
         // hides, a drag reorders. The interaction is registered before the row's
         // own widgets, so the type combo and the colour buttons keep their
         // clicks and the rest of the row belongs to these three gestures.
-        let row_rect =
-            egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), 18.0));
+        // The scrollbar eats the right edge of the content area: a row that used
+        // the whole width had its colour buttons and its frame cut by it.
+        let width = (ui.available_width() - 14.0).max(140.0);
+        let row_rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 20.0));
         let row_sense = ui.interact(
             row_rect,
             egui::Id::new(("layer-row", index)),
@@ -182,70 +184,73 @@ impl Shell {
         if row_sense.drag_started() {
             self.cursor.drag_layer = Some(index);
         }
+        let row_response = ui.allocate_ui_with_layout(
+            egui::vec2(width, 20.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                if crate::properties::visibility_toggle(ui, flash, visible) {
+                    self.layers[index].visible = !self.layers[index].visible;
+                }
+                ui.label(
+                    egui::RichText::new(fonts::ICON_GRIP)
+                        .size(9.0)
+                        .color(self.theme.text_tertiary()),
+                );
+
+                let mut picked = None;
+                egui::ComboBox::from_id_salt(("layer-type", index))
+                    .selected_text(egui::RichText::new(ty.to_string()).size(9.5))
+                    .width(112.0)
+                    .show_ui(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .max_height(320.0)
+                            .show(ui, |ui| {
+                                for candidate in etcharion_model::LayerType::ALL {
+                                    if ui
+                                        .selectable_label(candidate == ty, candidate.to_string())
+                                        .clicked()
+                                    {
+                                        picked = Some(candidate);
+                                    }
+                                }
+                            });
+                    });
+                if let Some(candidate) = picked
+                    && etcharion_ops::set_layer_type(
+                        &mut self.board,
+                        &mut self.history,
+                        index,
+                        candidate,
+                    )
+                    .is_ok()
+                {
+                    self.rebuild();
+                }
+
+                if !self.layer_rename_field(ui, index) {
+                    let text = egui::RichText::new(&name).size(11.5);
+                    let text = if visible {
+                        text
+                    } else {
+                        text.color(egui::Color32::from_gray(120))
+                    };
+                    // A plain label leaves the clicks to the row interaction; the
+                    // active row is framed, not filled, so the colours and the
+                    // visibility dot keep their contrast.
+                    ui.add(egui::Label::new(text).selectable(false));
+                }
+
+                self.layer_colour_buttons(ui, index);
+            },
+        );
         if active {
             ui.painter().rect_stroke(
-                row_rect.expand(1.0),
+                row_response.response.rect.shrink(0.5),
                 egui::CornerRadius::same(4),
                 egui::Stroke::new(1.0, self.theme.accent_line()),
-                egui::StrokeKind::Outside,
+                egui::StrokeKind::Inside,
             );
         }
-
-        let row_response = ui.horizontal(|ui| {
-            if crate::properties::visibility_toggle(ui, flash, visible) {
-                self.layers[index].visible = !self.layers[index].visible;
-            }
-            ui.label(
-                egui::RichText::new(fonts::ICON_GRIP)
-                    .size(9.0)
-                    .color(self.theme.text_tertiary()),
-            );
-
-            let mut picked = None;
-            egui::ComboBox::from_id_salt(("layer-type", index))
-                .selected_text(egui::RichText::new(ty.to_string()).size(9.5))
-                .width(112.0)
-                .show_ui(ui, |ui| {
-                    egui::ScrollArea::vertical()
-                        .max_height(320.0)
-                        .show(ui, |ui| {
-                            for candidate in etcharion_model::LayerType::ALL {
-                                if ui
-                                    .selectable_label(candidate == ty, candidate.to_string())
-                                    .clicked()
-                                {
-                                    picked = Some(candidate);
-                                }
-                            }
-                        });
-                });
-            if let Some(candidate) = picked
-                && etcharion_ops::set_layer_type(
-                    &mut self.board,
-                    &mut self.history,
-                    index,
-                    candidate,
-                )
-                .is_ok()
-            {
-                self.rebuild();
-            }
-
-            if !self.layer_rename_field(ui, index) {
-                let text = egui::RichText::new(&name).size(11.5);
-                let text = if visible {
-                    text
-                } else {
-                    text.color(egui::Color32::from_gray(120))
-                };
-                // A plain label leaves the clicks to the row interaction; the
-                // active row is framed, not filled, so the colours and the
-                // visibility dot keep their contrast.
-                ui.add(egui::Label::new(text).selectable(false));
-            }
-
-            self.layer_colour_buttons(ui, index);
-        });
         row_response.response.rect
     }
 

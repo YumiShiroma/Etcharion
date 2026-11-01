@@ -116,28 +116,34 @@ impl Shell {
     /// The eye runs down the numbers, which is what the panel is read for, and
     /// two pads' widths compare without counting digits.
     fn field_grid(&self, ui: &mut egui::Ui, rows: &[(String, String)]) {
-        egui::Grid::new("inspector-grid")
-            .num_columns(2)
-            .spacing([12.0, 5.0])
-            .striped(true)
-            .show(ui, |ui| {
-                for (label, value) in rows {
-                    ui.label(
-                        egui::RichText::new(label)
-                            .size(10.5)
-                            .color(self.theme.text_tertiary()),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            egui::RichText::new(value)
-                                .size(11.5)
-                                .monospace()
-                                .color(self.theme.text()),
-                        );
-                    });
-                    ui.end_row();
-                }
-            });
+        // Rows are painted rather than laid out in a grid: a grid sizes its
+        // columns to the longest cell, so the stripe stopped mid-panel and the
+        // values did not line up with the panel edge.
+        let height = 19.0;
+        for (index, (label, value)) in rows.iter().enumerate() {
+            let (rect, _) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width(), height),
+                egui::Sense::hover(),
+            );
+            if index % 2 == 1 {
+                ui.painter().rect_filled(rect, 0.0, self.theme.field());
+            }
+            let padding = 6.0;
+            ui.painter().text(
+                egui::pos2(rect.left() + padding, rect.center().y),
+                egui::Align2::LEFT_CENTER,
+                label,
+                egui::FontId::proportional(10.5),
+                self.theme.text_tertiary(),
+            );
+            ui.painter().text(
+                egui::pos2(rect.right() - padding, rect.center().y),
+                egui::Align2::RIGHT_CENTER,
+                value,
+                egui::FontId::monospace(11.5),
+                self.theme.text(),
+            );
+        }
     }
 
     /// Count, a compact list and a clear button for a rubber-band selection.
