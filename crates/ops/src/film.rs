@@ -135,13 +135,15 @@ fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShape> {
         ApertureShape::Circle { diameter } => Some(ApertureShape::Circle {
             diameter: grown(*diameter)?,
         }),
-        ApertureShape::Rectangle { width, height } => Some(ApertureShape::Rectangle {
+        ApertureShape::Rectangle { width, height, .. } => Some(ApertureShape::Rectangle {
             width: grown(*width)?,
             height: grown(*height)?,
+            rotation: etcharion_model::Deg::ZERO,
         }),
-        ApertureShape::Obround { width, height } => Some(ApertureShape::Obround {
+        ApertureShape::Obround { width, height, .. } => Some(ApertureShape::Obround {
             width: grown(*width)?,
             height: grown(*height)?,
+            rotation: etcharion_model::Deg::ZERO,
         }),
         ApertureShape::RoundedRectangle {
             width,

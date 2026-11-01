@@ -17,6 +17,10 @@ pub(crate) struct ApertureState {
     pub(crate) outline: Vec<[f32; 2]>,
     /// Scale applied to the outline with the "Scale" field, in percent.
     pub(crate) outline_scale: f32,
+    /// The shape as it was loaded, so a changed field can say so.
+    pub(crate) original: Option<ApertureShape>,
+    /// Where "Save library" writes and "Load library" reads.
+    pub(crate) library_path: String,
     /// Vertices of the regular polygon.
     pub(crate) vertices: u32,
     /// Counter-clockwise rotation, degrees.
@@ -30,6 +34,9 @@ impl Shell {
     pub(crate) fn open_aperture_editor(&mut self) {
         self.aperture_state.seeded = false;
         self.aperture_state.outline_scale = 100.0;
+        if self.aperture_state.library_path.is_empty() {
+            self.aperture_state.library_path = "apertures.json".to_owned();
+        }
         self.show_aperture_editor = true;
     }
 
@@ -96,21 +103,32 @@ impl Shell {
     /// Copies an aperture into the dialog fields.
     fn load_aperture(&mut self, aperture: &Aperture) {
         self.aperture_state.code = aperture.code;
+        self.aperture_state.original = Some(aperture.shape.clone());
         let mm = |value: Nm| value.get() as f32 / 1e6;
         match &aperture.shape {
             ApertureShape::Circle { diameter } => {
                 self.aperture_shape = ShapeChoice::Circle;
                 self.aperture_width_mm = mm(*diameter);
             }
-            ApertureShape::Rectangle { width, height } => {
+            ApertureShape::Rectangle {
+                width,
+                height,
+                rotation,
+            } => {
                 self.aperture_shape = ShapeChoice::Rectangle;
                 self.aperture_width_mm = mm(*width);
                 self.aperture_height_mm = mm(*height);
+                self.aperture_state.rotation = rotation.get() as f32;
             }
-            ApertureShape::Obround { width, height } => {
+            ApertureShape::Obround {
+                width,
+                height,
+                rotation,
+            } => {
                 self.aperture_shape = ShapeChoice::Obround;
                 self.aperture_width_mm = mm(*width);
                 self.aperture_height_mm = mm(*height);
+                self.aperture_state.rotation = rotation.get() as f32;
             }
             ApertureShape::RoundedRectangle {
                 width,
@@ -156,10 +174,12 @@ impl Shell {
             ShapeChoice::Rectangle => ApertureShape::Rectangle {
                 width: nm(self.aperture_width_mm),
                 height: nm(self.aperture_height_mm),
+                rotation: etcharion_model::Deg::ZERO,
             },
             ShapeChoice::Obround => ApertureShape::Obround {
                 width: nm(self.aperture_width_mm),
                 height: nm(self.aperture_height_mm),
+                rotation: etcharion_model::Deg::ZERO,
             },
             ShapeChoice::Rounded => ApertureShape::RoundedRectangle {
                 width: nm(self.aperture_width_mm),
@@ -303,15 +323,22 @@ impl Shell {
     /// The parameters the chosen shape takes, one label column wide.
     fn aperture_parameters(&mut self, ui: &mut egui::Ui) {
         ui.add_space(6.0);
+        let current = self.aperture_shape();
+        let changed = self
+            .aperture_state
+            .original
+            .as_ref()
+            .is_some_and(|original| *original != current);
+        let label_colour = if changed {
+            self.theme.warn()
+        } else {
+            self.theme.text_tertiary()
+        };
         let length = |ui: &mut egui::Ui, label: &str, value: &mut f32, minimum: f32| {
             ui.horizontal(|ui| {
                 ui.add_sized(
                     [84.0, 18.0],
-                    egui::Label::new(
-                        egui::RichText::new(label)
-                            .size(10.5)
-                            .color(self.theme.text_tertiary()),
-                    ),
+                    egui::Label::new(egui::RichText::new(label).size(10.5).color(label_colour)),
                 );
                 ui.add(
                     egui::DragValue::new(value)
@@ -358,7 +385,10 @@ impl Shell {
         }
         if matches!(
             self.aperture_shape,
-            ShapeChoice::Rounded | ShapeChoice::Polygon
+            ShapeChoice::Rectangle
+                | ShapeChoice::Obround
+                | ShapeChoice::Rounded
+                | ShapeChoice::Polygon
         ) {
             ui.horizontal(|ui| {
                 ui.add_sized(
@@ -613,7 +643,47 @@ impl Shell {
         ui.add(
             egui::TextEdit::singleline(&mut self.aperture_name)
                 .hint_text(self.localizer.tr("aperture-name"))
-                .desired_width(200.0),
+                .desired_width(210.0),
         );
+
+        // The library as a file, so an aperture can leave the project without
+        // going through the whole project archive.
+        ui.add_space(8.0);
+        ui.label(
+            egui::RichText::new(self.localizer.tr("aperture-library-file"))
+                .size(10.0)
+                .color(self.theme.text_tertiary()),
+        );
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.aperture_state.library_path)
+                    .desired_width(160.0),
+            );
+            if ui.button(self.localizer.tr("action-save")).clicked() {
+                let path = self.aperture_state.library_path.clone();
+                match etcharion_ops::export_apertures_file(&self.board, &path) {
+                    Ok(count) => self.saved = Some(format!("{count} apertures → {path}")),
+                    Err(error) => self.saved = Some(format!("{path}: {error}")),
+                }
+            }
+            if ui.button(self.localizer.tr("action-open")).clicked() {
+                let path = self.aperture_state.library_path.clone();
+                match etcharion_ops::import_apertures_file(
+                    &mut self.board,
+                    &mut self.history,
+                    &path,
+                ) {
+                    Ok(count) => self.saved = Some(format!("{count} apertures ← {path}")),
+                    Err(error) => self.saved = Some(format!("{path}: {error}")),
+                }
+            }
+        });
+        if let Some(note) = &self.saved {
+            ui.label(
+                egui::RichText::new(note)
+                    .size(10.0)
+                    .color(self.theme.text_secondary()),
+            );
+        }
     }
 }

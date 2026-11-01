@@ -307,10 +307,10 @@ fn push_flash(
             let r = mm(diameter.get()) * 0.5;
             ([r, r], r, 0.0)
         }
-        ApertureShape::Rectangle { width, height } => {
+        ApertureShape::Rectangle { width, height, .. } => {
             ([mm(width.get()) * 0.5, mm(height.get()) * 0.5], 0.0, 0.0)
         }
-        ApertureShape::Obround { width, height } => {
+        ApertureShape::Obround { width, height, .. } => {
             let half = [mm(width.get()) * 0.5, mm(height.get()) * 0.5];
             (half, half[0].min(half[1]), 0.0)
         }

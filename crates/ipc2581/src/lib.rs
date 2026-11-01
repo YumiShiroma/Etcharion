@@ -374,7 +374,7 @@ fn primitive_body(shape: &ApertureShape) -> Option<String> {
         ApertureShape::Circle { diameter } => {
             Some(format!("<Circle diameter=\"{}\"/>", mm(diameter.get())))
         }
-        ApertureShape::Rectangle { width, height } => Some(format!(
+        ApertureShape::Rectangle { width, height, .. } => Some(format!(
             "<RectCenter width=\"{}\" height=\"{}\"/>",
             mm(width.get()),
             mm(height.get())
@@ -390,7 +390,7 @@ fn primitive_body(shape: &ApertureShape) -> Option<String> {
             mm(height.get()),
             mm(radius.get())
         )),
-        ApertureShape::Obround { width, height } => Some(format!(
+        ApertureShape::Obround { width, height, .. } => Some(format!(
             "<Oval width=\"{}\" height=\"{}\"/>",
             mm(width.get()),
             mm(height.get())

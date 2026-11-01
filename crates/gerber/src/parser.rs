@@ -279,10 +279,12 @@ impl<'a> Parser<'a> {
                 b'R' => ApertureShape::Rectangle {
                     width: length(&raw, 0, self.scale),
                     height: length(&raw, 1, self.scale),
+                    rotation: etcharion_model::Deg::ZERO,
                 },
                 b'O' => ApertureShape::Obround {
                     width: length(&raw, 0, self.scale),
                     height: length(&raw, 1, self.scale),
+                    rotation: etcharion_model::Deg::ZERO,
                 },
                 b'P' => ApertureShape::Polygon {
                     diameter: length(&raw, 0, self.scale),

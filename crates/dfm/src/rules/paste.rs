@@ -123,6 +123,7 @@ mod tests {
                 shape: etcharion_model::ApertureShape::Rectangle {
                     width: Nm::new(100_000),
                     height: Nm::new(100_000),
+                    rotation: etcharion_model::Deg::ZERO,
                 },
             },
         );

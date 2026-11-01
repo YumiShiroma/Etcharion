@@ -285,7 +285,8 @@ fn shape_name(shape: &ApertureShape) -> &'static str {
 fn shape_parameters(shape: &ApertureShape) -> Vec<i64> {
     match shape {
         ApertureShape::Circle { diameter } => vec![diameter.get()],
-        ApertureShape::Rectangle { width, height } | ApertureShape::Obround { width, height } => {
+        ApertureShape::Rectangle { width, height, .. }
+        | ApertureShape::Obround { width, height, .. } => {
             vec![width.get(), height.get()]
         }
         ApertureShape::RoundedRectangle {
@@ -323,10 +324,12 @@ fn shape_from_payload(payload: &Value) -> Option<ApertureShape> {
         "rectangle" => Some(ApertureShape::Rectangle {
             width: Nm::new(*parameters.first()?),
             height: Nm::new(*parameters.get(1)?),
+            rotation: etcharion_model::Deg::ZERO,
         }),
         "obround" => Some(ApertureShape::Obround {
             width: Nm::new(*parameters.first()?),
             height: Nm::new(*parameters.get(1)?),
+            rotation: etcharion_model::Deg::ZERO,
         }),
         "rounded_rectangle" => Some(ApertureShape::RoundedRectangle {
             width: Nm::new(*parameters.first()?),
@@ -341,6 +344,61 @@ fn shape_from_payload(payload: &Value) -> Option<ApertureShape> {
         }),
         _ => None,
     }
+}
+
+/// Writes the aperture items of the project library to a JSON file.
+///
+/// # Errors
+///
+/// Returns the I/O error, or a serialisation error wrapped in it, when the file
+/// cannot be written.
+pub fn export_apertures_file(board: &Board, path: &str) -> std::io::Result<usize> {
+    let items = board
+        .library
+        .items
+        .iter()
+        .filter(|item| item.kind == LibraryKind::Aperture)
+        .cloned()
+        .collect::<Vec<_>>();
+    let text = serde_json::to_string_pretty(&items)
+        .map_err(|error| std::io::Error::other(error.to_string()))?;
+    std::fs::write(path, text)?;
+    Ok(items.len())
+}
+
+/// Reads aperture items from a JSON file into the project library.
+///
+/// # Errors
+///
+/// Returns the I/O error when the file cannot be read, or a parse error wrapped
+/// in it when the file is not a library list.
+pub struct ApertureFileError(pub String);
+
+impl std::fmt::Display for ApertureFileError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+/// Imports aperture items from a JSON file.
+///
+/// # Errors
+///
+/// Returns [`ApertureFileError`] when the file cannot be read or parsed.
+pub fn import_apertures_file(
+    board: &mut Board,
+    history: &mut History,
+    path: &str,
+) -> Result<usize, ApertureFileError> {
+    let text =
+        std::fs::read_to_string(path).map_err(|error| ApertureFileError(error.to_string()))?;
+    let items = serde_json::from_str::<Vec<LibraryItem>>(&text)
+        .map_err(|error| ApertureFileError(error.to_string()))?;
+    let items = items
+        .into_iter()
+        .filter(|item| item.kind == LibraryKind::Aperture)
+        .collect::<Vec<_>>();
+    Ok(import_library(board, history, items))
 }
 
 #[cfg(test)]

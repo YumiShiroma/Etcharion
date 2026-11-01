@@ -601,10 +601,10 @@ fn symbol_text(shape: &ApertureShape) -> Option<String> {
     let um = |value: i64| format!("{:.1}", value as f64 / 1_000.0);
     match shape {
         ApertureShape::Circle { diameter } => Some(format!("r{}", um(diameter.get()))),
-        ApertureShape::Rectangle { width, height } => {
+        ApertureShape::Rectangle { width, height, .. } => {
             Some(format!("rect{}x{}", um(width.get()), um(height.get())))
         }
-        ApertureShape::Obround { width, height } => {
+        ApertureShape::Obround { width, height, .. } => {
             Some(format!("oval{}x{}", um(width.get()), um(height.get())))
         }
         ApertureShape::RoundedRectangle { width, height, .. } => {

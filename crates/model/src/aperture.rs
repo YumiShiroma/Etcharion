@@ -17,27 +17,34 @@ impl ApertureShape {
     pub fn outline(&self) -> Option<Vec<Ring>> {
         match self {
             Self::Circle { diameter } => Some(vec![circle_ring(*diameter, 0.0, CIRCLE_SEGMENTS)]),
-            Self::Rectangle { width, height } => {
+            Self::Rectangle {
+                width,
+                height,
+                rotation,
+            } => {
                 let half_width = width.get() as f64 / 2.0;
                 let half_height = height.get() as f64 / 2.0;
-                Some(vec![vec![
-                    Point::new(
-                        Nm::new((-half_width).round() as i64),
-                        Nm::new((-half_height).round() as i64),
-                    ),
-                    Point::new(
-                        Nm::new(half_width.round() as i64),
-                        Nm::new((-half_height).round() as i64),
-                    ),
-                    Point::new(
-                        Nm::new(half_width.round() as i64),
-                        Nm::new(half_height.round() as i64),
-                    ),
-                    Point::new(
-                        Nm::new((-half_width).round() as i64),
-                        Nm::new(half_height.round() as i64),
-                    ),
-                ]])
+                Some(vec![rotate_ring(
+                    vec![
+                        Point::new(
+                            Nm::new((-half_width).round() as i64),
+                            Nm::new((-half_height).round() as i64),
+                        ),
+                        Point::new(
+                            Nm::new(half_width.round() as i64),
+                            Nm::new((-half_height).round() as i64),
+                        ),
+                        Point::new(
+                            Nm::new(half_width.round() as i64),
+                            Nm::new(half_height.round() as i64),
+                        ),
+                        Point::new(
+                            Nm::new((-half_width).round() as i64),
+                            Nm::new(half_height.round() as i64),
+                        ),
+                    ],
+                    rotation.get(),
+                )])
             }
             Self::RoundedRectangle {
                 width,
@@ -48,9 +55,16 @@ impl ApertureShape {
                 rounded_rectangle_ring(*width, *height, *radius),
                 rotation.get(),
             )]),
-            Self::Obround { width, height } => {
+            Self::Obround {
+                width,
+                height,
+                rotation,
+            } => {
                 let radius = Nm::new(width.get().min(height.get()) / 2);
-                Some(vec![rounded_rectangle_ring(*width, *height, radius)])
+                Some(vec![rotate_ring(
+                    rounded_rectangle_ring(*width, *height, radius),
+                    rotation.get(),
+                )])
             }
             Self::Polygon {
                 diameter,
@@ -206,9 +220,9 @@ impl Layer {
                 let half = diameter.get() / 2;
                 (-half, -half, half, half)
             }
-            ApertureShape::Rectangle { width, height }
+            ApertureShape::Rectangle { width, height, .. }
             | ApertureShape::RoundedRectangle { width, height, .. }
-            | ApertureShape::Obround { width, height } => {
+            | ApertureShape::Obround { width, height, .. } => {
                 let half_width = width.get() / 2;
                 let half_height = height.get() / 2;
                 (-half_width, -half_height, half_width, half_height)

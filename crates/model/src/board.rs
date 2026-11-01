@@ -117,12 +117,14 @@ pub enum ApertureShape {
         /// Diameter.
         diameter: Nm,
     },
-    /// An axis-aligned rectangle.
+    /// An axis-aligned rectangle, or a rotated one.
     Rectangle {
         /// Full width.
         width: Nm,
         /// Full height.
         height: Nm,
+        /// Counter-clockwise rotation.
+        rotation: Deg,
     },
     /// A rectangle with rounded corners.
     RoundedRectangle {
@@ -135,12 +137,14 @@ pub enum ApertureShape {
         /// Counter-clockwise rotation.
         rotation: Deg,
     },
-    /// A stadium shape.
+    /// A stadium shape, possibly rotated.
     Obround {
         /// Full width.
         width: Nm,
         /// Full height.
         height: Nm,
+        /// Counter-clockwise rotation.
+        rotation: Deg,
     },
     /// A regular polygon.
     Polygon {
@@ -180,7 +184,7 @@ impl ApertureShape {
     pub fn stroke_width(&self) -> Nm {
         match self {
             Self::Circle { diameter } => *diameter,
-            Self::Rectangle { width, height } => {
+            Self::Rectangle { width, height, .. } => {
                 let w = width.get() as f64;
                 let h = height.get() as f64;
                 Nm::new((w.hypot(h) + 0.5) as i64)
@@ -600,9 +604,9 @@ impl Layer {
                 let half = Nm::new(diameter.get() / 2);
                 (half, half)
             }
-            ApertureShape::Rectangle { width, height }
+            ApertureShape::Rectangle { width, height, .. }
             | ApertureShape::RoundedRectangle { width, height, .. }
-            | ApertureShape::Obround { width, height } => {
+            | ApertureShape::Obround { width, height, .. } => {
                 (Nm::new(width.get() / 2), Nm::new(height.get() / 2))
             }
             ApertureShape::Outline { points } => {

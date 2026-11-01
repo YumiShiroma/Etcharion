@@ -2636,6 +2636,22 @@ No behaviour changed in this entry; the work is the record.
 
 Default tests 381.
 
+## 0.0.166 — Rotated rectangles, changed-field marks and library files
+
+Three pieces the previous entry put off are in, because they did not need to wait.
+`Rectangle` and `Obround` carry a rotation now; `outline()` rotates them, and the
+Gerber writer answers a rotated one with the outline macro it already uses for
+rounded rectangles, so the shape survives a write/read round trip — a test writes a
+rectangle rotated 30°, parses it back and finds four corners.
+
+The dialog marks a changed field in the warning colour the moment the assembled
+shape differs from the one it loaded, which is the reference's orange mark by
+another name. And the library travels as a file: `export_apertures_file` writes
+the aperture items as JSON, `import_apertures_file` reads them back as one undo
+step, and the dialog has a path field with Save and Load.
+
+Still in #49: Gerber macro import into the editor. Default tests 382.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2800,6 +2816,7 @@ Default tests 381.
 | 0.0.163 | 381 | 16 | 39 | 772 |
 | 0.0.164 | 381 | 16 | 39 | 780 |
 | 0.0.165 | 381 | 16 | 39 | 780 |
+| 0.0.166 | 382 | 16 | 39 | 782 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2819,6 +2836,7 @@ Default tests 381.
 | 0.0.163 | 381 | 16 | 39 | 772 |
 | 0.0.164 | 381 | 16 | 39 | 780 |
 | 0.0.165 | 381 | 16 | 39 | 780 |
+| 0.0.166 | 382 | 16 | 39 | 782 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

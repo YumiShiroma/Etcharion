@@ -154,13 +154,15 @@ fn grow(shape: &ApertureShape, expansion: i64) -> Option<ApertureShape> {
         ApertureShape::Circle { diameter } => Some(ApertureShape::Circle {
             diameter: grown(*diameter)?,
         }),
-        ApertureShape::Rectangle { width, height } => Some(ApertureShape::Rectangle {
+        ApertureShape::Rectangle { width, height, .. } => Some(ApertureShape::Rectangle {
             width: grown(*width)?,
             height: grown(*height)?,
+            rotation: etcharion_model::Deg::ZERO,
         }),
-        ApertureShape::Obround { width, height } => Some(ApertureShape::Obround {
+        ApertureShape::Obround { width, height, .. } => Some(ApertureShape::Obround {
             width: grown(*width)?,
             height: grown(*height)?,
+            rotation: etcharion_model::Deg::ZERO,
         }),
         ApertureShape::RoundedRectangle {
             width,
@@ -184,8 +186,8 @@ fn grow(shape: &ApertureShape, expansion: i64) -> Option<ApertureShape> {
 fn dimensions(shape: &ApertureShape) -> (i64, i64) {
     match shape {
         ApertureShape::Circle { diameter } => (diameter.get(), diameter.get()),
-        ApertureShape::Rectangle { width, height }
-        | ApertureShape::Obround { width, height }
+        ApertureShape::Rectangle { width, height, .. }
+        | ApertureShape::Obround { width, height, .. }
         | ApertureShape::RoundedRectangle { width, height, .. } => (width.get(), height.get()),
         _ => (0, 0),
     }
@@ -226,6 +228,7 @@ mod tests {
                 shape: ApertureShape::Rectangle {
                     width: Nm::new(300_000),
                     height: Nm::new(300_000),
+                    rotation: etcharion_model::Deg::ZERO,
                 },
             },
         );
@@ -254,7 +257,7 @@ mod tests {
             .unwrap();
         let aperture = paste.apertures.values().next().unwrap();
         match aperture.shape {
-            ApertureShape::Rectangle { width, height } => {
+            ApertureShape::Rectangle { width, height, .. } => {
                 assert_eq!(width.get(), 400_000);
                 assert_eq!(height.get(), 400_000);
             }

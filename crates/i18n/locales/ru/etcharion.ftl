@@ -268,6 +268,7 @@ aperture-radius = Радиус
 aperture-vertices = Вершины
 aperture-rotation = Поворот
 aperture-name = Имя в библиотеке
+aperture-library-file = Файл библиотеки
 aperture-scale = Масштаб
 aperture-fit = Подогнать форму
 aperture-fit-hint = Заменить контур стандартной фигурой по его габаритам

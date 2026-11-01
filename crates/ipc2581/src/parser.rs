@@ -216,6 +216,7 @@ impl State {
                     ApertureShape::Rectangle {
                         width: length_attr(empty, "width", *scale),
                         height: length_attr(empty, "height", *scale),
+                        rotation: etcharion_model::Deg::ZERO,
                     },
                 );
             }
@@ -236,6 +237,7 @@ impl State {
                     ApertureShape::Obround {
                         width: length_attr(empty, "width", *scale),
                         height: length_attr(empty, "height", *scale),
+                        rotation: etcharion_model::Deg::ZERO,
                     },
                 );
             }

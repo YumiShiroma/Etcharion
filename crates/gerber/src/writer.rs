@@ -41,7 +41,11 @@ fn xy(value: Point) -> String {
 fn is_native(shape: &ApertureShape) -> bool {
     match shape {
         ApertureShape::Circle { .. } => true,
-        ApertureShape::Rectangle { .. } | ApertureShape::Obround { .. } => true,
+        // A rotated rectangle or stadium has no native command; the outline
+        // macro below keeps it exact, which is what the reader expects back.
+        ApertureShape::Rectangle { rotation, .. } | ApertureShape::Obround { rotation, .. } => {
+            rotation.get() == 0.0
+        }
         ApertureShape::Polygon { vertices, .. } => *vertices >= 3,
         // Everything else is written as an outline macro, which is valid
         // RS-274X and round-trips through this reader.
@@ -183,13 +187,13 @@ fn aperture_definition(aperture: &Aperture) -> Option<String> {
         ApertureShape::Circle { diameter } => {
             Some(format!("%ADD{}C,{}*%", aperture.code, unit(*diameter)))
         }
-        ApertureShape::Rectangle { width, height } => Some(format!(
+        ApertureShape::Rectangle { width, height, .. } => Some(format!(
             "%ADD{}R,{}X{}*%",
             aperture.code,
             unit(*width),
             unit(*height)
         )),
-        ApertureShape::Obround { width, height } => Some(format!(
+        ApertureShape::Obround { width, height, .. } => Some(format!(
             "%ADD{}O,{}X{}*%",
             aperture.code,
             unit(*width),
@@ -385,6 +389,36 @@ mod tests {
     use crate::parse;
     use etcharion_model::{LayerKind, LayerSide};
     use proptest::prelude::*;
+
+    #[test]
+    fn a_rotated_rectangle_round_trips_through_the_macro() {
+        let mut layer = layer_with(|layer| {
+            layer.apertures.insert(
+                10,
+                Aperture {
+                    code: 10,
+                    shape: ApertureShape::Rectangle {
+                        width: Nm::new(2_000_000),
+                        height: Nm::new(1_000_000),
+                        rotation: etcharion_model::Deg::new(30.0),
+                    },
+                },
+            );
+        });
+        layer.add_object(
+            etcharion_model::ObjectKind::Flash,
+            10,
+            Nm::new(0),
+            &[Point::new(Nm::new(5_000_000), Nm::new(5_000_000))],
+            &[],
+        );
+        let text = gerber_text(&layer, "test");
+        assert!(text.contains("AM"), "a rotated rectangle needs a macro");
+        let parsed = crate::parse("rot.gbr", text.as_bytes()).unwrap();
+        let aperture = parsed.layer.apertures.get(&10).expect("aperture");
+        let points = aperture.shape.outline().expect("outline");
+        assert_eq!(points[0].len(), 4, "four corners survive");
+    }
 
     fn layer_with(objects: impl FnOnce(&mut Layer)) -> Layer {
         let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);

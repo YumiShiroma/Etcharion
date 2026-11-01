@@ -234,6 +234,7 @@ fn an_aperture_change_reaches_every_flash_and_undoes_in_one_step() {
         ApertureShape::Rectangle {
             width: Nm::new(1_000_000),
             height: Nm::new(500_000),
+            rotation: etcharion_model::Deg::ZERO,
         },
     )
     .unwrap();

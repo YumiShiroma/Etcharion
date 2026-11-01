@@ -291,7 +291,7 @@ pub(crate) fn aperture_name(
         ApertureShape::Circle { diameter } => {
             format!("{} Ø{:.3} mm", localizer.tr("shape-circle"), mm(*diameter))
         }
-        ApertureShape::Rectangle { width, height } => format!(
+        ApertureShape::Rectangle { width, height, .. } => format!(
             "{} {:.3} × {:.3} mm",
             localizer.tr("shape-rectangle"),
             mm(*width),
@@ -309,7 +309,7 @@ pub(crate) fn aperture_name(
             mm(*height),
             mm(*radius)
         ),
-        ApertureShape::Obround { width, height } => format!(
+        ApertureShape::Obround { width, height, .. } => format!(
             "{} {:.3} × {:.3} mm",
             localizer.tr("shape-obround"),
             mm(*width),

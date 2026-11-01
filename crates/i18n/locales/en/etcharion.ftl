@@ -268,6 +268,7 @@ aperture-radius = Radius
 aperture-vertices = Vertices
 aperture-rotation = Rotation
 aperture-name = Library name
+aperture-library-file = Library file
 aperture-scale = Scale
 aperture-fit = Fit shape
 aperture-fit-hint = Replace the outline with the standard shape that fits it

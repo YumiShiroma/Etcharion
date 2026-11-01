@@ -75,8 +75,8 @@ fn pad_dimension(shape: &etcharion_model::ApertureShape) -> Option<i64> {
     use etcharion_model::ApertureShape;
     match shape {
         ApertureShape::Circle { diameter } => Some(diameter.get()),
-        ApertureShape::Rectangle { width, height }
-        | ApertureShape::Obround { width, height }
+        ApertureShape::Rectangle { width, height, .. }
+        | ApertureShape::Obround { width, height, .. }
         | ApertureShape::RoundedRectangle { width, height, .. } => {
             Some(width.get().min(height.get()))
         }

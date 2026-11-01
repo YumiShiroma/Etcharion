@@ -226,11 +226,19 @@ fn parse_symbol(text: &str) -> Option<ApertureShape> {
     let text = text.trim();
     if let Some(rest) = text.strip_prefix("rect") {
         let (width, height) = split_pair(rest)?;
-        return Some(ApertureShape::Rectangle { width, height });
+        return Some(ApertureShape::Rectangle {
+            width,
+            height,
+            rotation: etcharion_model::Deg::ZERO,
+        });
     }
     if let Some(rest) = text.strip_prefix("oval") {
         let (width, height) = split_pair(rest)?;
-        return Some(ApertureShape::Obround { width, height });
+        return Some(ApertureShape::Obround {
+            width,
+            height,
+            rotation: etcharion_model::Deg::ZERO,
+        });
     }
     if let Some(rest) = text.strip_prefix('r') {
         return Some(ApertureShape::Circle {
@@ -293,6 +301,7 @@ mod tests {
             Some(ApertureShape::Rectangle {
                 width: Nm::new(1_700_000),
                 height: Nm::new(1_700_000),
+                rotation: etcharion_model::Deg::ZERO,
             })
         );
         assert!(parse_symbol("donut_r3450.0x3350.0").is_none());
