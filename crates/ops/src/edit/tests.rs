@@ -112,6 +112,111 @@ fn a_missing_object_is_an_error() {
 }
 
 #[test]
+fn translate_many_moves_a_mixed_layer_selection_in_one_step() {
+    let mut board = board();
+    board.layers[0].add_object(
+        ObjectKind::Trace,
+        10,
+        Nm::new(100_000),
+        &[
+            Point::new(Nm::new(0), Nm::new(0)),
+            Point::new(Nm::new(1_000_000), Nm::new(0)),
+        ],
+        &[],
+    );
+    let mut top = Layer::new("b", LayerKind::Copper, LayerSide::Bottom);
+    top.add_object(
+        ObjectKind::Trace,
+        10,
+        Nm::new(100_000),
+        &[Point::new(Nm::new(5), Nm::new(5))],
+        &[],
+    );
+    board.push(top);
+    let mut history = History::new(10);
+
+    let moved = translate_many(
+        &mut board,
+        &mut history,
+        &[(0, 0), (0, 1), (1, 0)],
+        Nm::new(10),
+        Nm::new(20),
+    )
+    .unwrap();
+    assert_eq!(moved, 3);
+    for (layer, object) in [(0, 0), (0, 1), (1, 0)] {
+        let points = board.layers[layer].object_points(&board.layers[layer].objects[object]);
+        assert_ne!(points[0], Point::new(Nm::new(0), Nm::new(0)));
+    }
+    assert_eq!(
+        board.layers[1].object_points(&board.layers[1].objects[0])[0],
+        Point::new(Nm::new(15), Nm::new(25))
+    );
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[0])[0],
+        Point::new(Nm::new(0), Nm::new(0))
+    );
+    assert_eq!(
+        board.layers[1].object_points(&board.layers[1].objects[0])[0],
+        Point::new(Nm::new(5), Nm::new(5))
+    );
+}
+
+#[test]
+fn rotate_and_delete_span_layers_in_one_commit() {
+    let mut board = board();
+    let mut top = Layer::new("b", LayerKind::Copper, LayerSide::Bottom);
+    top.add_object(
+        ObjectKind::Trace,
+        10,
+        Nm::new(100_000),
+        &[
+            Point::new(Nm::new(1_000_000), Nm::new(0)),
+            Point::new(Nm::new(2_000_000), Nm::new(0)),
+        ],
+        &[],
+    );
+    board.push(top);
+    let mut history = History::new(10);
+
+    rotate_many(
+        &mut board,
+        &mut history,
+        &[(0, 0), (1, 0)],
+        Point::ORIGIN,
+        90.0,
+    )
+    .unwrap();
+    let rotated = board.layers[1].object_points(&board.layers[1].objects[0])[0];
+    assert_eq!(rotated, Point::new(Nm::new(0), Nm::new(1_000_000)));
+    history.undo(&mut board).unwrap();
+    let restored = board.layers[1].object_points(&board.layers[1].objects[0])[0];
+    assert_eq!(restored, Point::new(Nm::new(1_000_000), Nm::new(0)));
+
+    delete_many(&mut board, &mut history, &[(0, 0), (1, 0)]).unwrap();
+    assert!(
+        board.layers[0]
+            .object_points(&board.layers[0].objects[0])
+            .is_empty(),
+        "top layer object keeps its record but loses its points"
+    );
+    assert!(
+        board.layers[1]
+            .object_points(&board.layers[1].objects[0])
+            .is_empty()
+    );
+    history.undo(&mut board).unwrap();
+    assert_eq!(
+        board.layers[1]
+            .object_points(&board.layers[1].objects[0])
+            .len(),
+        2
+    );
+}
+
+#[test]
 fn duplicate_appends_an_identical_object_and_undo_removes_it() {
     let mut board = board();
     let mut history = History::new(10);

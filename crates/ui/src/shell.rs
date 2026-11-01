@@ -59,46 +59,48 @@ impl Shell {
         self.refresh_overlay();
     }
 
+    /// Applies an edit command to the whole selection, as one undo step.
+    ///
+    /// Commands follow the same order as the tools: the command is chosen
+    /// first and then acts on whatever the selection holds, so a rubber band
+    /// over several layers rotates, mirrors or deletes as one object.
     pub(crate) fn edit_selected(&mut self, action: EditAction, amount: f32) {
-        let Some((layer, object)) = self.selection_targets() else {
+        let targets = self.selection_list();
+        let Some(&(layer, object)) = targets.first() else {
             return;
         };
-        let pivot = self.pivot_of(layer, object);
+        let pivot = self.pivot_of_selection(&targets);
         let step = (f64::from(amount) * 1_000_000.0) as i64;
 
         let result = match action {
-            EditAction::Rotate(degrees) => etcharion_ops::rotate(
+            EditAction::Rotate(degrees) => etcharion_ops::rotate_many(
                 &mut self.board,
                 &mut self.history,
-                layer,
-                &[object],
+                &targets,
                 pivot,
                 degrees,
             ),
-            EditAction::MirrorX => etcharion_ops::mirror(
+            EditAction::MirrorX => etcharion_ops::mirror_many(
                 &mut self.board,
                 &mut self.history,
-                layer,
-                &[object],
+                &targets,
                 pivot,
                 false,
             ),
-            EditAction::MirrorY => etcharion_ops::mirror(
+            EditAction::MirrorY => etcharion_ops::mirror_many(
                 &mut self.board,
                 &mut self.history,
-                layer,
-                &[object],
+                &targets,
                 pivot,
                 true,
             ),
             EditAction::Delete => {
-                etcharion_ops::delete(&mut self.board, &mut self.history, layer, &[object])
+                etcharion_ops::delete_many(&mut self.board, &mut self.history, &targets)
             }
-            EditAction::Nudge(dx, dy) => etcharion_ops::translate(
+            EditAction::Nudge(dx, dy) => etcharion_ops::translate_many(
                 &mut self.board,
                 &mut self.history,
-                layer,
-                &[object],
+                &targets,
                 etcharion_model::Nm::new((f64::from(dx) * 1_000_000.0) as i64),
                 etcharion_model::Nm::new((f64::from(dy) * 1_000_000.0) as i64),
             ),
@@ -113,6 +115,8 @@ impl Shell {
         if result.is_ok() {
             if action == EditAction::Delete {
                 self.selection = None;
+                self.multi_selection.clear();
+                self.refresh_overlay();
             }
             self.rebuild();
         }

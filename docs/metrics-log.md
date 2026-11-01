@@ -1927,6 +1927,25 @@ rather than on the tool, which was the bug: the two gestures could not coexist.
 
 Default tests 348; locale keys 694.
 
+## 0.0.114 — Commands run before the selection, on the whole selection
+
+The Edit commands and the move tool now follow the same order as the rest of
+the editor: pick the command or the tool, then pick or box the objects, then
+act. Move stays armed until Escape or another tool instead of ending after one
+drop, so the same tool can move several things in a row.
+
+A drag with Move armed starts on the selection — the frames follow the pointer
+— and starts anywhere else as a rubber band, so both gestures live on the left
+button without a mode switch. The cursor is `Move` over the selection only,
+which is the hint that there a drag moves and elsewhere it selects.
+
+Every command now applies to the whole selection, across layers:
+`translate_many`, `rotate_many`, `mirror_many` and `delete_many` record one
+commit, so a mixed-layer rubber band is one undo step. The pivot is the centre
+of the union bounds rather than the primary object's centre.
+
+Default tests 350; locale keys 696.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2040,6 +2059,7 @@ Default tests 348; locale keys 694.
 | 0.0.111 | 348 | 16 | 39 | 690 |
 | 0.0.112 | 348 | 16 | 39 | 690 |
 | 0.0.113 | 348 | 16 | 39 | 694 |
+| 0.0.114 | 350 | 16 | 39 | 696 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

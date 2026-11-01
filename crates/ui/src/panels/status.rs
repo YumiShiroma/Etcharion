@@ -17,8 +17,10 @@ impl Shell {
                     self.cursor.move_delta[0],
                     self.cursor.move_delta[1]
                 )
-            } else {
+            } else if self.selection.is_some() || !self.multi_selection.is_empty() {
                 self.localizer.tr("status-move")
+            } else {
+                self.localizer.tr("status-move-pick")
             };
             ui.label(
                 egui::RichText::new(text)

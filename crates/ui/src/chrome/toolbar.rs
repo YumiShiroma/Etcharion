@@ -40,6 +40,8 @@ impl Shell {
                     .clicked()
                 {
                     self.tool_mode = tool;
+                    // Switching the tool ends the move command.
+                    self.cancel_move();
                 }
             }
             ui.separator();

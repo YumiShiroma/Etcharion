@@ -436,25 +436,23 @@ pub fn rotate_point(point: Point, pivot: Point, degrees: f64) -> Point {
     )
 }
 
-/// Applies a pure point transform to a set of objects and records one commit.
-fn transform(
+/// Applies a pure point transform to objects on any layer, as one commit.
+fn transform_targets(
     board: &mut Board,
     history: &mut History,
     label: &str,
-    layer_index: usize,
-    objects: &[usize],
+    targets: &[(usize, usize)],
     apply: impl Fn(Point) -> Point,
 ) -> Result<usize, EditError> {
-    let layer = board
-        .layers
-        .get(layer_index)
-        .ok_or(EditError::NoLayer(layer_index))?;
-
-    let mut changes = Vec::with_capacity(objects.len());
-    for &index in objects {
-        let before = Snapshot::capture(layer, index).ok_or(EditError::NoObject {
+    let mut changes = Vec::with_capacity(targets.len());
+    for &(layer_index, object) in targets {
+        let layer = board
+            .layers
+            .get(layer_index)
+            .ok_or(EditError::NoLayer(layer_index))?;
+        let before = Snapshot::capture(layer, object).ok_or(EditError::NoObject {
             layer: layer_index,
-            object: index,
+            object,
         })?;
         let points = before
             .points
@@ -475,27 +473,41 @@ fn transform(
         };
         changes.push(Change {
             layer: layer_index,
-            object: index,
+            object,
             before,
             after,
         });
     }
 
-    let layer = &mut board.layers[layer_index];
     for change in &changes {
-        change.after.restore(layer, change.object);
+        if let Some(layer) = board.layers.get_mut(change.layer) {
+            change.after.restore(layer, change.object);
+        }
     }
 
     let count = changes.len();
     history.push(Commit {
         label: label.to_owned(),
         changes,
-        base_len: Vec::new(),
-        removed: Vec::new(),
-        added: Vec::new(),
         ..Commit::default()
     });
     Ok(count)
+}
+
+/// Applies a point transform to objects of one layer.
+fn transform(
+    board: &mut Board,
+    history: &mut History,
+    label: &str,
+    layer_index: usize,
+    objects: &[usize],
+    apply: impl Fn(Point) -> Point,
+) -> Result<usize, EditError> {
+    let targets = objects
+        .iter()
+        .map(|&object| (layer_index, object))
+        .collect::<Vec<_>>();
+    transform_targets(board, history, label, &targets, apply)
 }
 
 /// Translates objects by a delta in nanometres.
@@ -568,6 +580,61 @@ pub fn duplicate(
         ..Commit::default()
     });
     Ok(index)
+}
+
+/// Translates objects from any layer, as one undo step.
+///
+/// # Errors
+///
+/// Returns [`EditError`] when a layer or object is missing.
+pub fn translate_many(
+    board: &mut Board,
+    history: &mut History,
+    targets: &[(usize, usize)],
+    dx: Nm,
+    dy: Nm,
+) -> Result<usize, EditError> {
+    transform_targets(board, history, "move", targets, |point| {
+        Point::new(point.x + dx, point.y + dy)
+    })
+}
+
+/// Rotates objects from any layer around a pivot, as one undo step.
+///
+/// # Errors
+///
+/// Returns [`EditError`] when a layer or object is missing.
+pub fn rotate_many(
+    board: &mut Board,
+    history: &mut History,
+    targets: &[(usize, usize)],
+    pivot: Point,
+    degrees: f64,
+) -> Result<usize, EditError> {
+    transform_targets(board, history, "rotate", targets, |point| {
+        rotate_point(point, pivot, degrees)
+    })
+}
+
+/// Mirrors objects from any layer, as one undo step.
+///
+/// # Errors
+///
+/// Returns [`EditError`] when a layer or object is missing.
+pub fn mirror_many(
+    board: &mut Board,
+    history: &mut History,
+    targets: &[(usize, usize)],
+    pivot: Point,
+    horizontal: bool,
+) -> Result<usize, EditError> {
+    transform_targets(board, history, "mirror", targets, |point| {
+        if horizontal {
+            Point::new(point.x, Nm::new(2 * pivot.y.get() - point.y.get()))
+        } else {
+            Point::new(Nm::new(2 * pivot.x.get() - point.x.get()), point.y)
+        }
+    })
 }
 
 /// Rotates objects around a pivot.
@@ -658,6 +725,52 @@ pub fn delete(
         base_len: Vec::new(),
         removed: Vec::new(),
         added: Vec::new(),
+        ..Commit::default()
+    });
+    Ok(count)
+}
+
+/// Deletes objects from any layer, clearing their geometry as one undo step.
+///
+/// # Errors
+///
+/// Returns [`EditError`] when a layer or object is missing.
+pub fn delete_many(
+    board: &mut Board,
+    history: &mut History,
+    targets: &[(usize, usize)],
+) -> Result<usize, EditError> {
+    let mut changes = Vec::with_capacity(targets.len());
+    for &(layer_index, object) in targets {
+        let layer = board
+            .layers
+            .get(layer_index)
+            .ok_or(EditError::NoLayer(layer_index))?;
+        let before = Snapshot::capture(layer, object).ok_or(EditError::NoObject {
+            layer: layer_index,
+            object,
+        })?;
+        let after = Snapshot {
+            object: before.object,
+            points: Vec::new(),
+            holes: Vec::new(),
+        };
+        changes.push(Change {
+            layer: layer_index,
+            object,
+            before,
+            after,
+        });
+    }
+    for change in &changes {
+        if let Some(layer) = board.layers.get_mut(change.layer) {
+            change.after.restore(layer, change.object);
+        }
+    }
+    let count = changes.len();
+    history.push(Commit {
+        label: "delete".to_owned(),
+        changes,
         ..Commit::default()
     });
     Ok(count)

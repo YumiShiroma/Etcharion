@@ -290,6 +290,10 @@ impl Shell {
                 max[1] = max[1].max(high[1]);
             }
             if min[0] <= max[0] {
+                min[0] += shift[0];
+                min[1] += shift[1];
+                max[0] += shift[0];
+                max[1] += shift[1];
                 lines.push(([min[0], min[1]], [max[0], min[1]]));
                 lines.push(([max[0], min[1]], [max[0], max[1]]));
                 lines.push(([max[0], max[1]], [min[0], max[1]]));
@@ -310,7 +314,7 @@ impl Shell {
                     bounds.min().x.get() as f32 / 1_000_000.0,
                     bounds.min().y.get() as f32 / 1_000_000.0,
                 ];
-                let offset = if self.cursor.move_from.is_some() && Some(hit) == self.selection {
+                let offset = if self.cursor.move_from.is_some() {
                     shift
                 } else {
                     [0.0, 0.0]
@@ -341,7 +345,7 @@ impl Shell {
     /// the opening above it. Clicking the same spot again walks the stack in
     /// that order: pad, trace, inner layer, mask. Moving the pointer starts at
     /// the best hit again.
-    fn pick_hits(&self, world: [f32; 2]) -> Vec<Hit> {
+    pub(crate) fn pick_hits(&self, world: [f32; 2]) -> Vec<Hit> {
         let point = Point::new(
             Nm::new((world[0] * 1_000_000.0) as i64),
             Nm::new((world[1] * 1_000_000.0) as i64),
@@ -631,9 +635,14 @@ viewport {:.0} x {:.0}",
 
     /// Drags the selection while the move tool is armed.
     ///
-    /// The preview is the selection frame shifted by the pointer; the board is
-    /// edited once on release, so undo is one step. A finished move leaves the
-    /// tool, so the next drag selects instead of moving again.
+    /// Move is a tool, not a one-shot command: it stays armed until Escape or
+    /// another tool, and the order is the one every command follows here —
+    /// arm the tool first, then pick or box the objects, then drag them. A drag
+    /// that starts off the selection is still a rubber band, so selection and
+    /// movement share the left button.
+    ///
+    /// The preview is the selection frames shifted by the pointer; the board is
+    /// edited once on release, so the whole move is one undo step.
     fn move_tool(&mut self, response: &egui::Response, rect: egui::Rect, ppp: f32) {
         if !self.cursor.move_mode {
             return;
@@ -641,22 +650,13 @@ viewport {:.0} x {:.0}",
         let world_at =
             |shell: &Self, point: egui::Pos2| View::new(*shell.camera, rect, ppp).world(point);
         if response.drag_started_by(egui::PointerButton::Primary) {
-            // Move before Select: pressing on an object moves it even when
-            // nothing was selected first.
             let Some(press) = response.interact_pointer_pos() else {
                 return;
             };
             let from = world_at(self, press);
-            if self.pick_hits(from).is_empty() {
-                // Empty press: the drag is a rubber band, and the tool stays
-                // armed so the new selection can be dragged afterwards.
+            if !self.over_selection(from) {
+                // Off the selection: the drag belongs to the rubber band.
                 return;
-            }
-            if self.selection.is_none() {
-                self.pick_at(from);
-                if self.selection.is_none() {
-                    return;
-                }
             }
             self.cursor.move_from = Some(from);
             self.cursor.move_delta = [0.0, 0.0];
@@ -672,23 +672,19 @@ viewport {:.0} x {:.0}",
             let delta = self.cursor.move_delta;
             self.cursor.move_from = None;
             self.cursor.move_delta = [0.0, 0.0];
-            let mut moved = false;
+            let targets = self.selection_list();
             if delta != [0.0, 0.0]
-                && let Some((layer, object)) = self.selection_targets()
-            {
-                moved = etcharion_ops::translate(
+                && !targets.is_empty()
+                && etcharion_ops::translate_many(
                     &mut self.board,
                     &mut self.history,
-                    layer,
-                    &[object],
+                    &targets,
                     Nm::new((f64::from(delta[0]) * 1e6) as i64),
                     Nm::new((f64::from(delta[1]) * 1e6) as i64),
                 )
-                .is_ok();
-            }
-            if moved {
-                // One-shot, like the Edit menu command: the drop ends the tool.
-                self.cursor.move_mode = false;
+                .is_ok()
+            {
+                // The tool stays armed, so the next drag moves again.
                 self.rebuild();
             } else {
                 self.refresh_overlay();
@@ -811,12 +807,13 @@ viewport {:.0} x {:.0}",
                 self.move_tool(&response, rect, pixels_per_point);
 
                 if self.cursor.move_mode && over_canvas {
-                    ui.ctx()
-                        .set_cursor_icon(if self.cursor.move_from.is_some() {
-                            egui::CursorIcon::Grabbing
-                        } else {
-                            egui::CursorIcon::Move
-                        });
+                    // Grabbing while dragging, Move over the selection, and the
+                    // plain pointer elsewhere: there a drag selects instead.
+                    if self.cursor.move_from.is_some() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                    } else if self.cursor.raw.is_some_and(|raw| self.over_selection(raw)) {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Move);
+                    }
                 }
 
                 self.paint_board(ui, rect);

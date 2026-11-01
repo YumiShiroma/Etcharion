@@ -94,8 +94,9 @@ action-mirror = Отражение
 action-move = Переместить
 action-copy = Копировать
 status-copied = Скопировано
-status-move = Перемещение: тяните выделенное или объект
+status-move = Перемещение: тяните выделенное
 status-moving = Перемещение
+status-move-pick = Перемещение: сначала выделите объекты или область
 status-history = История
 
 action-pour = Залить слой
