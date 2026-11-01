@@ -1946,6 +1946,20 @@ of the union bounds rather than the primary object's centre.
 
 Default tests 350; locale keys 696.
 
+## 0.0.115 — A command chosen without a selection waits for one
+
+Rotate, Mirror, Copy and Delete are commands, so they run the instant they are
+chosen. With nothing selected that instant was the problem: the command returned
+early and the rubber band that followed did nothing. Each of them now arms
+`Pending` instead, the status bar names it, and `pick_at` / `select_area` fire it
+as soon as the click or the box produces a selection. A command chosen with a
+selection already in place still runs immediately, which keeps the fast path.
+
+The pending command survives clicks on empty space, is cancelled by Escape,
+another tool, or arming Move, and never coexists with the move tool.
+
+Default tests 350; locale keys 698.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2060,6 +2074,7 @@ Default tests 350; locale keys 696.
 | 0.0.112 | 348 | 16 | 39 | 690 |
 | 0.0.113 | 348 | 16 | 39 | 694 |
 | 0.0.114 | 350 | 16 | 39 | 696 |
+| 0.0.115 | 350 | 16 | 39 | 698 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

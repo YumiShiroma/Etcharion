@@ -366,6 +366,7 @@ impl Shell {
         self.selection = hits.get(index).copied();
         self.multi_selection.clear();
         self.refresh_overlay();
+        self.apply_pending();
     }
 
     /// Selects every visible object whose bounds intersect the rubber band.
@@ -413,6 +414,7 @@ impl Shell {
         self.selection = hits.first().copied();
         self.multi_selection = hits;
         self.refresh_overlay();
+        self.apply_pending();
     }
 
     /// Leaves the move tool and drops any preview offset.

@@ -82,6 +82,7 @@ impl Shell {
                 .button(format!("{}    M", self.localizer.tr("action-move")))
                 .clicked()
             {
+                self.pending = None;
                 self.cursor.move_mode = true;
                 self.tool_mode = ToolMode::Select;
                 ui.close();

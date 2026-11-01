@@ -59,6 +59,33 @@ impl Shell {
         self.refresh_overlay();
     }
 
+    /// Arms a command for the selection the user is about to make.
+    pub(crate) fn arm_pending(&mut self, command: Pending) {
+        self.cancel_move();
+        self.pending = Some(command);
+    }
+
+    /// Runs a command that was waiting for its selection.
+    ///
+    /// Called after a click or a rubber band changes the selection, so the
+    /// command/objects order works without a confirmation step.
+    pub(crate) fn apply_pending(&mut self) {
+        let Some(command) = self.pending else {
+            return;
+        };
+        if self.selection_list().is_empty() {
+            return;
+        }
+        self.pending = None;
+        match command {
+            Pending::Copy => self.copy_selected(),
+            Pending::Rotate(degrees) => self.edit_selected(EditAction::Rotate(degrees), 0.0),
+            Pending::MirrorX => self.edit_selected(EditAction::MirrorX, 0.0),
+            Pending::MirrorY => self.edit_selected(EditAction::MirrorY, 0.0),
+            Pending::Delete => self.edit_selected(EditAction::Delete, 0.0),
+        }
+    }
+
     /// Applies an edit command to the whole selection, as one undo step.
     ///
     /// Commands follow the same order as the tools: the command is chosen
@@ -67,6 +94,17 @@ impl Shell {
     pub(crate) fn edit_selected(&mut self, action: EditAction, amount: f32) {
         let targets = self.selection_list();
         let Some(&(layer, object)) = targets.first() else {
+            // Command first, objects second: remember it for the next pick.
+            let pending = match action {
+                EditAction::Rotate(degrees) => Some(Pending::Rotate(degrees)),
+                EditAction::MirrorX => Some(Pending::MirrorX),
+                EditAction::MirrorY => Some(Pending::MirrorY),
+                EditAction::Delete => Some(Pending::Delete),
+                EditAction::Nudge(..) | EditAction::Widen(_) => None,
+            };
+            if let Some(pending) = pending {
+                self.arm_pending(pending);
+            }
             return;
         };
         let pivot = self.pivot_of_selection(&targets);
@@ -125,6 +163,7 @@ impl Shell {
     /// Duplicates the selected object in place and selects the copy.
     pub(crate) fn copy_selected(&mut self) {
         let Some((layer, object)) = self.selection_targets() else {
+            self.arm_pending(Pending::Copy);
             return;
         };
         if let Ok(copy) =

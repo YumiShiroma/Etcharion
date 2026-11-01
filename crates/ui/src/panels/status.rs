@@ -6,6 +6,25 @@ impl Shell {
     /// Bottom-left: pointer, DFM state, zoom and engine figures.
     pub(crate) fn status_panel(&mut self, ui: &mut egui::Ui) {
         self.cursor_status(ui);
+        if let Some(pending) = self.pending {
+            ui.separator();
+            let key = match pending {
+                Pending::Copy => "action-copy",
+                Pending::Rotate(_) => "action-rotate",
+                Pending::MirrorX => "action-mirror-x",
+                Pending::MirrorY => "action-mirror-y",
+                Pending::Delete => "action-delete",
+            };
+            ui.label(
+                egui::RichText::new(format!(
+                    "{}: {}",
+                    self.localizer.tr(key),
+                    self.localizer.tr("status-pending")
+                ))
+                .size(10.0)
+                .color(self.theme.accent_strong()),
+            );
+        }
         if self.cursor.move_mode {
             ui.separator();
             // Armed, then live while the pointer drags: the offset is the one

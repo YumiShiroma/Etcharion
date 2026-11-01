@@ -135,6 +135,25 @@ enum EditAction {
     Widen(i8),
 }
 
+/// A command that waits for the selection it will act on.
+///
+/// The order is the same everywhere in the editor: the command comes first, the
+/// objects second. A command chosen with nothing selected is remembered here
+/// and fires as soon as a click or a rubber band produces a selection.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) enum Pending {
+    /// Duplicate the selection in place.
+    Copy,
+    /// Rotate by degrees around the selection centre.
+    Rotate(f64),
+    /// Mirror across the vertical axis.
+    MirrorX,
+    /// Mirror across the horizontal axis.
+    MirrorY,
+    /// Delete the selection.
+    Delete,
+}
+
 /// Which aperture shape the editor builds.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum ShapeChoice {
@@ -357,6 +376,8 @@ struct Shell {
     board: shared::SharedBoard,
     index: PickIndex,
     render_state: egui_wgpu::RenderState,
+    /// A command waiting for the selection it will act on.
+    pending: Option<Pending>,
     /// A rebuilt board waiting for the paint callback to install it.
     pending_gpu: Arc<Mutex<Option<BoardGpu>>>,
     selection: Option<Hit>,
@@ -509,6 +530,7 @@ impl Shell {
             board: shared::SharedBoard::new(board),
             index,
             render_state,
+            pending: None,
             pending_gpu: Arc::new(Mutex::new(None)),
             selection: None,
             pick_cycle: canvas::PickCycle::default(),

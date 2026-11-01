@@ -272,7 +272,9 @@ impl Shell {
             // Escape on a clear view drops the selection; the first press only
             // closes whatever was floating above the board.
             if !floating {
-                if self.cursor.move_mode || self.cursor.move_from.is_some() {
+                if self.pending.is_some() {
+                    self.pending = None;
+                } else if self.cursor.move_mode || self.cursor.move_from.is_some() {
                     self.cancel_move();
                 } else {
                     self.clear_selection();
@@ -359,6 +361,7 @@ impl Shell {
     /// Selection commands: move, copy and find.
     fn apply_selection_shortcuts(&mut self, keys: Shortcuts) {
         if keys.has(Shortcut::Move) {
+            self.pending = None;
             self.cursor.move_mode = true;
             self.tool_mode = ToolMode::Select;
         }

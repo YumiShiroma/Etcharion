@@ -40,7 +40,9 @@ impl Shell {
                     .clicked()
                 {
                     self.tool_mode = tool;
-                    // Switching the tool ends the move command.
+                    // Switching the tool ends the move command and any other
+                    // command that was waiting for its selection.
+                    self.pending = None;
                     self.cancel_move();
                 }
             }
