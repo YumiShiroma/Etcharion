@@ -115,17 +115,37 @@ impl Shell {
             self.localizer.tr("panel-index"),
             format!("#{} / {}", hit.object, layer.objects.len()),
         ));
+        self.field_grid(ui, &rows);
+        self.object_properties(ui);
+    }
+
+    /// The field table: a quiet label column, right-aligned monospaced values.
+    ///
+    /// The eye runs down the numbers, which is what the panel is read for, and
+    /// two pads' widths compare without counting digits.
+    fn field_grid(&self, ui: &mut egui::Ui, rows: &[(String, String)]) {
         egui::Grid::new("inspector-grid")
             .num_columns(2)
-            .spacing([10.0, 3.0])
+            .spacing([12.0, 5.0])
+            .striped(true)
             .show(ui, |ui| {
                 for (label, value) in rows {
-                    ui.label(label);
-                    ui.label(value);
+                    ui.label(
+                        egui::RichText::new(label)
+                            .size(10.5)
+                            .color(self.theme.text_tertiary()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            egui::RichText::new(value)
+                                .size(11.5)
+                                .monospace()
+                                .color(self.theme.text()),
+                        );
+                    });
                     ui.end_row();
                 }
             });
-        self.object_properties(ui);
     }
 
     /// Count, a compact list and a clear button for a rubber-band selection.

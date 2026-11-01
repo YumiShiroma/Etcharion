@@ -2378,6 +2378,27 @@ both axes to the origin.
 
 Default tests 378.
 
+## 0.0.147 — Info selected reads like a table
+
+The field grid printed labels and values at one size and one colour, so a pad's
+width and the layer's name looked alike. Labels are 10.5 points in the tertiary
+colour now and values are 11.5 in the monospace face, right-aligned and striped
+row by row: the eye runs down the numbers, and two widths compare without
+counting digits.
+
+Default tests 378.
+
+## 0.0.147 — Info selected reads like a table
+
+The field grid printed labels and values at one size and one colour, so a pad's
+width and the layer's name looked alike. Labels are 10.5 points in the tertiary
+colour now and values 11.5 in the monospace face, right-aligned and striped row
+by row: the eye runs down the numbers, and two widths compare without counting
+digits. The grid moved into `field_grid` to keep `selected_object_panel` inside
+its size limit.
+
+Default tests 378.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2523,6 +2544,8 @@ Default tests 378.
 | 0.0.144 | 377 | 15 | 39 | 750 |
 | 0.0.145 | 377 | 15 | 39 | 750 |
 | 0.0.146 | 378 | 15 | 39 | 750 |
+| 0.0.147 | 378 | 15 | 39 | 750 |
+| 0.0.147 | 378 | 15 | 39 | 750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -157,6 +157,8 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.144 | **done** — labels keep a glyph box apart, not just distinct centres |
 | 0.0.145 | **done** — labels are white on a dark halo at 11 points |
 | 0.0.146 | **done** — the D-code is centred on its pad |
+| 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
+| 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 
 ## Stages
 
