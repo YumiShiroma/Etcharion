@@ -126,6 +126,10 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.113 | **done** — move arms without a selection and shares the button with a rubber band |
 | 0.0.114 | **done** — commands act on the whole selection; move stays a tool |
 | 0.0.115 | **done** — a command chosen with nothing selected waits for the selection |
+| 0.0.116 | **reverted in 0.0.117** — status readouts moved to a strip at the window bottom |
+| 0.0.117 | **done** — status block back in the left stack; both it and the layer list clip to their panel |
+| 0.0.118 | **done** — status block taller, layer list shorter; DFM hint and engine footer removed |
+| 0.0.119 | **done** — rotate and mirror pivot on the space origin |
 
 ## Stages
 
@@ -157,8 +161,10 @@ When the command comes, the version and the annotated tag change together.
 
 ## Open work
 
-The consolidated list is [backlog.md](backlog.md). What remains after 0.0.115:
-#12 (stencil and symbol dialogs, a part editor), the parked items in #18, and the
+The consolidated list is [backlog.md](backlog.md). What remains after 0.0.119:
+the interface work #23–#28 (selection filter, View toggles, Shortcuts window,
+layer table editing, the remaining import formats, export and print), #12
+(stencil and symbol dialogs, a part editor), the parked items in #18, and the
 deferred iced migration in #22 (ADR 0009) — resume it when the interface work
 here is done.
 The per-stage notes that used to live here were removed because they described
@@ -169,7 +175,10 @@ is worse than no list.
 
 - A stage is not "mostly done". Its acceptance block is met or the version does
   not move.
-- The roadmap is updated in the same commit as the behaviour it describes.
+- The roadmap is updated in the same commit as the behaviour it describes, and
+  so is [metrics-log.md](metrics-log.md): one stage row here, one entry and one
+  table row there. A version that exists in only one of the two files is a docs
+  bug, and 0.0.116–0.0.119 were exactly that until it was fixed.
 - Work discovered inside a stage but outside its scope becomes a follow-up line
   under the next stage, not a silent expansion.
 - Performance acceptance is a measured number on a named machine, recorded in

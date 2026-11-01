@@ -2114,6 +2114,9 @@ Default tests 350; locale keys 698.
 | 0.0.113 | 348 | 16 | 39 | 694 |
 | 0.0.114 | 350 | 16 | 39 | 696 |
 | 0.0.115 | 350 | 16 | 39 | 698 |
+| 0.0.117 | 350 | 16 | 39 | 698 |
+| 0.0.118 | 350 | 16 | 39 | 698 |
+| 0.0.119 | 350 | 16 | 39 | 698 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
