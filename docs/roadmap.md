@@ -134,6 +134,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.121 | **done** — `LayerType` (44) replaces the stored `LayerKind`, which is derived |
 | 0.0.122 | **done** — layer types travel in a side-car member; the v6 manifest stays untouched |
 | 0.0.123 | **done** — importers name the layer type; the X2 file function overrides the name |
+| 0.0.124 | **done** — the icon font is a compiled-in subset; nothing loads from the system |
 
 ## Stages
 

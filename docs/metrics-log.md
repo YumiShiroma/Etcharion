@@ -2064,6 +2064,19 @@ the loader prefers it over the name, which is what the attribute is for:
 
 Six model cases and the file-function table bring the default tests to 362.
 
+## 0.0.124 — The icon font ships with the binary
+
+The UI looked for `SymbolsNerdFont-Regular.ttf` in `/usr/share/fonts`, in the
+OTF directories and in `~/.local/share/fonts`, and silently dropped the icon
+family when none of them existed. A font the program draws with must not depend
+on the machine, so a 175 KB subset of the same face — `U+F000–F2FF` only — is
+compiled in from `crates/ui/assets`, with its MIT licence and the re-subset
+recipe beside it. `arrow_up` always returns the glyph now instead of an empty
+string when the system probe failed.
+
+Two tests keep it honest: the embedded bytes are a non-empty TrueType face and
+the arrow is one character. Default tests 364.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2186,6 +2199,7 @@ Six model cases and the file-function table bring the default tests to 362.
 | 0.0.121 | 357 | 16 | 39 | 710 |
 | 0.0.122 | 359 | 16 | 39 | 710 |
 | 0.0.123 | 362 | 16 | 39 | 710 |
+| 0.0.124 | 364 | 16 | 39 | 710 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

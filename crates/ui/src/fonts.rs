@@ -1,43 +1,29 @@
-//! System font fallbacks.
+//! The bundled icon font.
 //!
-//! egui ships Ubuntu and Hack, which have no glyphs in the Nerd Font
-//! private-use area. Loading Symbols Nerd Font as the last fallback makes the
-//! icon range usable without changing the face of the interface.
-
-use std::sync::atomic::{AtomicBool, Ordering};
+//! egui ships Ubuntu and Hack, which have no glyphs in the Nerd Font private-use
+//! area. The icon range is embedded in the binary from `assets/` rather than
+//! looked up in the system: a program that depends on a font the user happens to
+//! have installed draws different icons on every machine, or none at all.
+//!
+//! The subset carries `U+F000–F2FF` only; `assets/README.md` says how to widen
+//! it.
 
 use eframe::egui;
 
-/// Set when a Nerd Font was loaded.
-static NERD: AtomicBool = AtomicBool::new(false);
+/// The subset face, compiled into the binary.
+const SYMBOLS: &[u8] = include_bytes!("../assets/SymbolsNerdFont-Regular.ttf");
 
-/// The Font Awesome arrow, or an empty string when no Nerd Font is installed.
+/// The Font Awesome arrow, used by the browser's "up" button.
 pub(crate) fn arrow_up() -> &'static str {
-    if NERD.load(Ordering::Relaxed) {
-        "\u{f062}"
-    } else {
-        ""
-    }
+    "\u{f062}"
 }
 
-/// Adds a Nerd Font after the built-in families.
+/// Adds the bundled icon font after the built-in families.
 pub(crate) fn install(ctx: &egui::Context) {
-    let Some(path) = nerd_font() else {
-        return;
-    };
-    let Ok(bytes) = std::fs::read(&path) else {
-        return;
-    };
-    let name = path
-        .file_stem()
-        .and_then(|name| name.to_str())
-        .unwrap_or("nerd")
-        .to_owned();
     use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
-    NERD.store(true, Ordering::Relaxed);
     ctx.add_font(FontInsert {
-        name,
-        data: egui::FontData::from_owned(bytes),
+        name: "SymbolsNerdFont".to_owned(),
+        data: egui::FontData::from_static(SYMBOLS),
         families: vec![
             InsertFontFamily {
                 family: egui::FontFamily::Proportional,
@@ -51,22 +37,20 @@ pub(crate) fn install(ctx: &egui::Context) {
     });
 }
 
-/// The first Nerd Font on this system, if any.
-fn nerd_font() -> Option<std::path::PathBuf> {
-    const CANDIDATES: &[&str] = &[
-        "/usr/share/fonts/TTF/SymbolsNerdFont-Regular.ttf",
-        "/usr/share/fonts/TTF/SymbolsNerdFontMono-Regular.ttf",
-        "/usr/share/fonts/TTF/MesloLGLDZNerdFont-Regular.ttf",
-        "/usr/share/fonts/OTF/SymbolsNerdFont-Regular.otf",
-    ];
-    for candidate in CANDIDATES {
-        let path = std::path::PathBuf::from(candidate);
-        if path.is_file() {
-            return Some(path);
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_icon_font_is_compiled_in() {
+        // 175 KB subset: a truncated or empty asset would be a rendering bug
+        // nobody sees until an icon is drawn.
+        assert!(SYMBOLS.len() > 100_000, "the subset is missing");
+        assert_eq!(&SYMBOLS[..4], b"\x00\x01\x00\x00", "not a TrueType face");
     }
-    let home = std::env::var_os("HOME")?;
-    let path =
-        std::path::PathBuf::from(home).join(".local/share/fonts/SymbolsNerdFont-Regular.ttf");
-    path.is_file().then_some(path)
+
+    #[test]
+    fn the_arrow_is_a_glyph_not_an_empty_string() {
+        assert_eq!(arrow_up().chars().count(), 1);
+    }
 }
