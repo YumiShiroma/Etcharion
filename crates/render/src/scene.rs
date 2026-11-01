@@ -78,6 +78,8 @@ impl RegionVertex {
 /// Draw ranges of one layer.
 #[derive(Clone, Debug, Default)]
 pub struct LayerRange {
+    /// The layer's type, which decides its place in the stack.
+    pub ty: etcharion_model::LayerType,
     /// Semantic kind, so the viewer can filter documentation layers.
     pub kind: LayerKind,
     /// Board side, so copper can be drawn bottom to top.
@@ -122,6 +124,7 @@ impl Scene {
             let flash = linear(layer.colors.flash);
             let draw = linear(layer.colors.draw);
             let mut range = LayerRange {
+                ty: layer.ty,
                 kind: layer.kind(),
                 side: layer.side,
                 segments: scene.segments.len() as u32..0,

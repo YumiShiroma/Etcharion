@@ -267,6 +267,59 @@ impl LayerType {
         }
     }
 
+    /// Where the layer sits in the default render stack.
+    ///
+    /// The numbers follow `default_layer_rendering_order.jpg`: 1 is the top of
+    /// the stack, 25 the bottom, and a lower number paints over a higher one.
+    /// The template is by type, so two layers of one type keep the order the
+    /// importer gave them.
+    #[must_use]
+    pub const fn render_rank(self) -> u16 {
+        match self {
+            Self::OutlineTop => 10,
+            Self::SilkscreenTop => 20,
+            Self::RefDesTop => 25,
+            Self::PasteMaskTop => 30,
+            Self::SoldermaskTop => 40,
+            Self::Top => 50,
+            Self::NegativePlane | Self::PositivePlane => 65,
+            Self::DielectricCore => 60,
+            Self::Internal => 70,
+            Self::DielectricPrePreg => 80,
+            Self::Dielectric => 85,
+            Self::BendArea | Self::FlexArea | Self::RigidArea => 90,
+            Self::Bottom => 110,
+            Self::SoldermaskBottom => 120,
+            Self::PasteMaskBottom => 130,
+            Self::RefDesBottom => 135,
+            Self::SilkscreenBottom => 140,
+            Self::OutlineBottom => 150,
+            Self::Border => 160,
+            Self::Graphic => 170,
+            Self::AssemblyTop => 190,
+            Self::AssemblyBottom => 195,
+            Self::NcPrimary => 210,
+            Self::NcSecondary => 211,
+            Self::NcPunchRout => 212,
+            Self::PlaceBoundTop => 240,
+            Self::PlaceBoundBottom => 250,
+            Self::Insulator
+            | Self::Coverlay
+            | Self::CoverCoating
+            | Self::Stiffener
+            | Self::Adhesive
+            | Self::ConductivePaste
+            | Self::ConductiveCoating
+            | Self::NonConductiveCoat
+            | Self::EmbeddedResistors
+            | Self::EmbeddedCapacitors
+            | Self::ConductiveFilm
+            | Self::ConductiveFoil
+            | Self::BondPly
+            | Self::Temporary => 180,
+        }
+    }
+
     /// The type a Gerber X2 `%TF.FileFunction%` attribute stands for.
     ///
     /// The attribute is authoritative when it is present: a file named

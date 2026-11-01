@@ -331,6 +331,9 @@ fn sanitize(name: &str) -> String {
 #[must_use]
 pub fn parse_sources(sources: &[SourceFile]) -> Board {
     let mut board = Board::new();
+    // The stack follows the default rendering template, whatever order the
+    // files arrived in; the sort is stable, so two layers of one type keep
+    // their import order.
     for source in sources {
         if source.kind == LayerKind::Drill {
             if let Ok(parsed) = etcharion_excellon::parse(&source.member, &source.bytes) {
@@ -342,6 +345,7 @@ pub fn parse_sources(sources: &[SourceFile]) -> Board {
             board.push(parsed.layer);
         }
     }
+    board.layers.sort_by_key(|layer| layer.ty.render_rank());
     board
 }
 
@@ -687,6 +691,48 @@ M02*
             side: LayerSide::Top,
             bytes: GERBER.as_bytes().to_vec(),
         }]
+    }
+
+    #[test]
+    fn imported_layers_follow_the_default_render_order() {
+        // The files arrive mask → bottom → silk, which is not the stack order;
+        // the template puts silk over mask over the bottom copper.
+        let sources = vec![
+            SourceFile {
+                member: "mask.gts".to_owned(),
+                name: "board-F_Mask.gts".to_owned(),
+                kind: LayerKind::SolderMask,
+                side: LayerSide::Top,
+                bytes: GERBER.as_bytes().to_vec(),
+            },
+            SourceFile {
+                member: "bottom.gbl".to_owned(),
+                name: "board-B_Cu.gbl".to_owned(),
+                kind: LayerKind::Copper,
+                side: LayerSide::Bottom,
+                bytes: GERBER.as_bytes().to_vec(),
+            },
+            SourceFile {
+                member: "silk.gto".to_owned(),
+                name: "board-F_Silkscreen.gto".to_owned(),
+                kind: LayerKind::Silkscreen,
+                side: LayerSide::Top,
+                bytes: GERBER.as_bytes().to_vec(),
+            },
+        ];
+        let board = parse_sources(&sources);
+        let ranks = board
+            .layers
+            .iter()
+            .map(|layer| layer.ty.render_rank())
+            .collect::<Vec<_>>();
+        let mut sorted = ranks.clone();
+        sorted.sort_unstable();
+        assert_eq!(ranks, sorted, "the stack is not in template order");
+        assert_eq!(
+            board.layers[0].ty,
+            etcharion_model::LayerType::SilkscreenTop
+        );
     }
 
     #[test]

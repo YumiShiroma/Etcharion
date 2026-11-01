@@ -5,7 +5,7 @@
 //! callback go through the same draw call, so the picture in the window and the
 //! picture in the test are produced by the same code.
 
-use etcharion_model::{LayerKind, LayerSide};
+use etcharion_model::LayerKind;
 use wgpu::RenderPipeline;
 
 use crate::grid::{
@@ -548,14 +548,12 @@ impl BoardGpu {
             pass.draw(0..6, 0..self.grid_count);
         }
 
-        // Draw by what the layer is, not by the order the files happened to
-        // load: fab and courtyard lines belong under the copper, not on top of
-        // every pad, and the outline belongs over everything.
+        // Draw by the type's place in the default stack: the template's rank 1
+        // is the top of the board and paints last, so the order is the rank
+        // reversed. The sort is stable, so two layers of one type keep the order
+        // the importer gave them.
         let mut order = (0..self.layers.len()).collect::<Vec<_>>();
-        order.sort_by_key(|index| {
-            let layer = &self.layers[*index];
-            draw_priority(layer.kind, layer.side)
-        });
+        order.sort_by_key(|index| std::cmp::Reverse(self.layers[*index].ty.render_rank()));
 
         for index in order {
             let layer = &self.layers[index];
@@ -756,29 +754,6 @@ fn overlay_half_width(scale: f32, pixels: f32) -> f32 {
     0.5 * pixels.max(0.25) / scale.max(0.000_1)
 }
 
-/// Back-to-front order for a mixed Gerber set.
-///
-/// Copper is split by side: the bottom layer is under the inner ones, and the
-/// top layer is over them. Drawing all copper at one priority let an inner pour
-/// cover the top copper, which turned the whole board olive.
-fn draw_priority(kind: LayerKind, side: LayerSide) -> (u8, u8) {
-    let copper = match side {
-        LayerSide::Bottom => 0,
-        LayerSide::Inner | LayerSide::None => 1,
-        LayerSide::Top => 2,
-    };
-    let kind = match kind {
-        LayerKind::Mechanical | LayerKind::Other => 0,
-        LayerKind::SolderMask => 1,
-        LayerKind::Paste => 2,
-        LayerKind::Copper => 3,
-        LayerKind::Silkscreen => 4,
-        LayerKind::Drill => 5,
-        LayerKind::Outline => 6,
-    };
-    (kind, if kind == 3 { copper } else { 0 })
-}
-
 fn build_pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
@@ -847,16 +822,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn documentation_is_below_copper_and_silk_is_above() {
-        let bottom = draw_priority(LayerKind::Copper, LayerSide::Bottom);
-        let top = draw_priority(LayerKind::Copper, LayerSide::Top);
-        assert!(draw_priority(LayerKind::Mechanical, LayerSide::None) < bottom);
-        assert!(bottom < top);
-        assert!(top < draw_priority(LayerKind::Silkscreen, LayerSide::None));
-        assert!(
-            draw_priority(LayerKind::Drill, LayerSide::None)
-                < draw_priority(LayerKind::Outline, LayerSide::None)
-        );
+    fn the_stack_follows_the_default_rendering_order() {
+        use etcharion_model::LayerType;
+        // Rank 1 is the top of the template stack: silkscreen over paste over
+        // mask over copper, bottom copper under the inner layers, the border
+        // under the documentation, drills under everything.
+        let silk = LayerType::SilkscreenTop.render_rank();
+        let paste = LayerType::PasteMaskTop.render_rank();
+        let mask = LayerType::SoldermaskTop.render_rank();
+        let top = LayerType::Top.render_rank();
+        let inner = LayerType::Internal.render_rank();
+        let bottom = LayerType::Bottom.render_rank();
+        let border = LayerType::Border.render_rank();
+        let graphic = LayerType::Graphic.render_rank();
+        let drill = LayerType::NcPrimary.render_rank();
+        assert!(silk < paste && paste < mask && mask < top);
+        assert!(top < inner && inner < bottom);
+        assert!(bottom < border && border < graphic && graphic < drill);
     }
 
     #[test]

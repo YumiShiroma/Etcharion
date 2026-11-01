@@ -2309,6 +2309,23 @@ Feature parsing moved to `odbpp/src/features.rs`, which brought the file back
 under its limit, with tests for a surface with an island hole and for a `MISC`
 layer. Default tests 376.
 
+## 0.0.141 — The stack follows the template, and a D-code labels one layer
+
+`LayerType::render_rank` carries the reference template
+(`default_layer_rendering_order.jpg`): rank 1 is the top of the board —
+silkscreen, then paste, then mask, then the top copper, the dielectrics and inner
+layers, the bottom copper and its mask, paste and silk, the border, the
+documentation, the assembly drawings, the drill data and the placement bounds
+last. `order_for_render` sorts the stack by that rank after every import — app
+loader, project sources, ODB++ — stable, so two layers of one type keep the order
+the files arrived in. The board pass draws by the same rank reversed, so the
+previous kind-based priority is gone.
+
+D-code labels now belong to one layer: the first layer in the stack that carries
+a code owns its labels. The map is rebuilt with the layer rows, not per frame.
+
+Default tests 377.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2448,6 +2465,7 @@ layer. Default tests 376.
 | 0.0.138 | 373 | 16 | 39 | 746 |
 | 0.0.139 | 374 | 15 | 39 | 750 |
 | 0.0.140 | 376 | 15 | 39 | 750 |
+| 0.0.141 | 377 | 15 | 39 | 750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

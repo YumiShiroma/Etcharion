@@ -195,6 +195,8 @@ pub(crate) fn read_job(root: &Path) -> Result<Parsed, OdbError> {
         }
     }
 
+    etcharion_model::order_for_render(&mut board);
+
     Ok(Parsed { board, stats })
 }
 

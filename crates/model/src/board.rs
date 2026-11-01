@@ -328,6 +328,17 @@ pub struct Layer {
     object_extents: Vec<Extent>,
 }
 
+/// Sorts the stack into the default rendering order.
+///
+/// The order comes from `LayerType::render_rank`, which follows the reference
+/// template: silkscreen over paste over mask over the top copper, the bottom
+/// copper under the inner layers, the border and the documentation under the
+/// copper, the drill data under everything. The sort is stable, so two layers of
+/// one type keep the order the importer gave them.
+pub fn order_for_render(board: &mut Board) {
+    board.layers.sort_by_key(|layer| layer.ty.render_rank());
+}
+
 impl Layer {
     /// Creates an empty layer.
     #[must_use]

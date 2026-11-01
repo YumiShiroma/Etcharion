@@ -228,6 +228,11 @@ impl Shell {
             let Some(object) = layer.objects.get(hit.object) else {
                 continue;
             };
+            // One code, one layer: the first layer in the stack that carries it
+            // owns its labels.
+            if self.label_layer.get(&object.aperture) != Some(&hit.layer) {
+                continue;
+            }
             let Some(centre) = layer.object_points(object).first() else {
                 continue;
             };

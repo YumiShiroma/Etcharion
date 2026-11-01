@@ -150,6 +150,21 @@ pub(crate) struct Filters {
     pub focus_table: bool,
 }
 
+/// The first layer, in render order, that carries each D-code.
+pub(crate) fn label_layers(board: &Board) -> std::collections::BTreeMap<u32, usize> {
+    let mut first = std::collections::BTreeMap::new();
+    let mut order = (0..board.layers.len()).collect::<Vec<_>>();
+    order.sort_by_key(|index| board.layers[*index].ty.render_rank());
+    for index in order {
+        for object in &board.layers[index].objects {
+            if object.kind == etcharion_model::ObjectKind::Flash && object.aperture != 0 {
+                first.entry(object.aperture).or_insert(index);
+            }
+        }
+    }
+    first
+}
+
 /// What a click or a rubber band is allowed to pick.
 ///
 /// Picking already skips hidden layers; this is the second gate, so a board can
@@ -528,6 +543,8 @@ struct Shell {
     snap_object: bool,
     snap_step_mm: f32,
     filters: Filters,
+    /// The first layer, in render order, that carries each D-code.
+    label_layer: std::collections::BTreeMap<u32, usize>,
     orbit_yaw: f32,
     orbit_pitch: f32,
     orbit_zoom: f32,
@@ -626,6 +643,7 @@ impl Shell {
             lit_pixels,
             bounds,
             viewport: [1600.0, 900.0],
+            label_layer: label_layers(&board),
             board: shared::SharedBoard::new(board),
             index,
             render_state,

@@ -204,6 +204,7 @@ pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
     if let Some(stackup) = stackup {
         board.stackup = stackup;
     }
+    etcharion_model::order_for_render(&mut board);
     let summary = format!(
         "\n{} paths, {} layers, {} objects, {} components",
         paths.len(),
@@ -323,6 +324,7 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
         .to_owned();
 
     board.stackup = etcharion_model::Stackup::auto_build(&board);
+    etcharion_model::order_for_render(&mut board);
 
     Ok(Loaded {
         board,
