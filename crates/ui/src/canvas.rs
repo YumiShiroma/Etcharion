@@ -688,6 +688,11 @@ viewport {:.0} x {:.0}",
                 // A panel or a window over the canvas owns the wheel there: a
                 // scroll in the layer list must not pan the board behind it.
                 let over_canvas = response.hovered();
+                // `dragged_by` reads the context; asking it inside `input`
+                // would take the context lock again and deadlock on the first
+                // drag.
+                let dragging_middle = response.dragged_by(egui::PointerButton::Middle);
+                let dragging_primary = response.dragged_by(egui::PointerButton::Primary);
                 let modifiers = ui.ctx().input(|input| input.modifiers);
                 let pointer_input = ui.ctx().input(|input| {
                     let scroll = if over_canvas {
@@ -699,10 +704,9 @@ viewport {:.0} x {:.0}",
                     // A left drag belongs to the rubber band in Select; only the
                     // Pan tool pans with it. Middle drag and Space always pan.
                     let panning = over_canvas
-                        && (response.dragged_by(egui::PointerButton::Middle)
+                        && (dragging_middle
                             || (input.key_down(egui::Key::Space) && input.pointer.any_down())
-                            || (response.dragged_by(egui::PointerButton::Primary)
-                                && self.tool_mode == ToolMode::Pan));
+                            || (dragging_primary && self.tool_mode == ToolMode::Pan));
                     input::Pointer {
                         dragging: panning,
                         delta: [input.pointer.delta().x, input.pointer.delta().y],

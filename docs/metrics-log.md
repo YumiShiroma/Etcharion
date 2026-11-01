@@ -1895,6 +1895,21 @@ during a frame and leaving the window open no longer trips the timeout.
 
 Default tests 348.
 
+## 0.0.112 — The drag deadlock was a nested context lock
+
+The first real drag took the egui context lock twice. `canvas` asked
+`response.dragged_by` inside an `ctx.input` closure, and `dragged_by` itself
+calls `ctx.input`; `Context::input` takes the context write lock, so the second
+call waited for the first and egui's debug timeout fired after ten seconds. The
+programmatic `select_area` tests never went through `dragged_by`, which is why
+the box selection only crashed under a real mouse.
+
+The two drag states are read before entering `ctx.input` now. Redo, copy, move
+and box selection all go through the same panning expression, so this was the
+common failure after any Edit command that left a drag next.
+
+Default tests 348.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2006,6 +2021,7 @@ Default tests 348.
 | 0.0.109 | 346 | 16 | 39 | 676 |
 | 0.0.110 | 348 | 16 | 39 | 690 |
 | 0.0.111 | 348 | 16 | 39 | 690 |
+| 0.0.112 | 348 | 16 | 39 | 690 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
