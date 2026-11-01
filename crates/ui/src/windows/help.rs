@@ -13,41 +13,19 @@ impl Shell {
             .show(ctx, |ui| {
                 ui.strong(self.localizer.tr("help-shortcuts"));
                 ui.separator();
-                egui::Grid::new("help-keys")
-                    .num_columns(2)
-                    .striped(true)
-                    .spacing([12.0, 3.0])
-                    .show(ui, |ui| {
-                        for (key, description) in [
-                            ("V", "help-select"),
-                            ("H", "help-pan"),
-                            ("F", "help-fit"),
-                            ("Shift+F", "help-fit-window"),
-                            ("Ctrl+P", "help-palette"),
-                            ("Ctrl+O", "help-open"),
-                            ("Ctrl+S", "help-save"),
-                            ("F1", "help-help"),
-                            ("Ctrl+,", "help-preferences"),
-                            ("Ctrl+Z", "help-undo"),
-                            ("Ctrl+U", "help-redo"),
-                            ("Ctrl+F", "help-find"),
-                            ("Tab / Shift+Tab", "help-cycle"),
-                            ("Delete", "help-delete"),
-                            ("M / C", "help-move-copy"),
-                            ("Ctrl+R / Shift+Ctrl+R", "help-rotate"),
-                            ("Ctrl+T / Shift+Ctrl+T", "help-mirror"),
-                            ("Arrows", "help-nudge"),
-                            ("+ / −", "help-widen"),
-                            ("M", "help-measure"),
-                            ("L", "help-labels"),
-                            ("[ / ]", "help-collapse"),
-                            ("Esc", "help-escape"),
-                        ] {
-                            ui.label(egui::RichText::new(key).monospace().size(10.5));
-                            ui.label(self.localizer.tr(description));
-                            ui.end_row();
-                        }
-                    });
+                // The keyboard table lives in its own window and is generated
+                // from the binding table, so it cannot describe keys that no
+                // longer exist.
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(self.localizer.tr("help-shortcuts-hint"));
+                    if ui
+                        .button(format!("{}  Shift+F1", self.localizer.tr("help-shortcuts")))
+                        .clicked()
+                    {
+                        self.show_help = false;
+                        self.show_shortcuts = true;
+                    }
+                });
 
                 ui.add_space(10.0);
                 ui.strong(self.localizer.tr("help-pointer"));

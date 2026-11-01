@@ -387,6 +387,10 @@ impl Shell {
             self.help_window(ctx);
         }
 
+        if self.show_shortcuts {
+            self.shortcuts_window(ctx);
+        }
+
         if self.show_workspaces {
             self.workspaces_window(ctx);
         }

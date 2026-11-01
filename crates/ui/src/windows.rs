@@ -10,6 +10,7 @@ mod dfm;
 mod footprint_editor;
 mod help;
 mod palette;
+mod shortcuts;
 mod stackup;
 mod tables;
 mod workspaces;

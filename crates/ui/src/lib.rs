@@ -422,6 +422,7 @@ struct Shell {
     sources: Vec<etcharion_project::SourceFile>,
     show_about: bool,
     show_help: bool,
+    show_shortcuts: bool,
     show_preferences: bool,
     palette_open: bool,
     palette_focus: bool,
@@ -471,6 +472,31 @@ struct Shell {
 }
 
 impl Shell {
+    /// Builds the board pass for the opened file and reports what it produced.
+    fn build_gpu(
+        render_state: &egui_wgpu::RenderState,
+        board: &Board,
+    ) -> (BoardGpu, (u32, u32), usize, String, [f32; 4]) {
+        let scene = Scene::build(board);
+        let gpu = BoardGpu::new(
+            &render_state.device,
+            &render_state.queue,
+            render_state.target_format,
+            &scene,
+        );
+        let lit_pixels = gpu.verify(&render_state.device, &render_state.queue);
+        let drawn_instances = gpu.drawn_instances();
+        let info = render_state.adapter.get_info();
+        let driver = if info.driver_info.is_empty() {
+            info.driver.clone()
+        } else {
+            info.driver_info.clone()
+        };
+        let adapter = format!("{} [{:?}, {driver}]", info.name, info.backend);
+        let bounds = gpu.bounds();
+        (gpu, lit_pixels, drawn_instances, adapter, bounds)
+    }
+
     fn new(
         cc: &eframe::CreationContext<'_>,
         board: Board,
@@ -483,24 +509,9 @@ impl Shell {
             .wgpu_render_state
             .as_ref()
             .ok_or_else(|| "the wgpu render state is unavailable".to_owned())?;
-        let scene = Scene::build(&board);
-        let gpu = BoardGpu::new(
-            &render_state.device,
-            &render_state.queue,
-            render_state.target_format,
-            &scene,
-        );
-        let lit_pixels = gpu.verify(&render_state.device, &render_state.queue);
+        let (gpu, lit_pixels, drawn_instances, adapter, bounds) =
+            Self::build_gpu(render_state, &board);
         let visible = default_visibility(gpu.layers());
-        let drawn_instances = gpu.drawn_instances();
-        let info = render_state.adapter.get_info();
-        let driver = if info.driver_info.is_empty() {
-            info.driver.clone()
-        } else {
-            info.driver_info.clone()
-        };
-        let adapter = format!("{} [{:?}, {driver}]", info.name, info.backend);
-        let bounds = gpu.bounds();
         let mut camera = Camera::fit(bounds, [1600.0, 900.0]);
         if options.zoom > 0.0 {
             camera.scale *= options.zoom;
@@ -574,6 +585,7 @@ impl Shell {
             show_about: false,
             show_help: false,
             show_preferences: false,
+            show_shortcuts: false,
             palette_open: false,
             palette_focus: false,
             palette_query: String::new(),

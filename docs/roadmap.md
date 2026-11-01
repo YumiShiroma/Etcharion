@@ -130,6 +130,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.117 | **done** — status block back in the left stack; both it and the layer list clip to their panel |
 | 0.0.118 | **done** — status block taller, layer list shorter; DFM hint and engine footer removed |
 | 0.0.119 | **done** — rotate and mirror pivot on the space origin |
+| 0.0.120 | **done** — Shortcuts window (`Shift+F1`) generated from one binding table |
 
 ## Stages
 
@@ -161,8 +162,8 @@ When the command comes, the version and the annotated tag change together.
 
 ## Open work
 
-The consolidated list is [backlog.md](backlog.md). What remains after 0.0.119:
-the interface work #23–#28 (selection filter, View toggles, Shortcuts window,
+The consolidated list is [backlog.md](backlog.md). What remains after 0.0.120:
+the interface work #23, #24, #26–#28 (selection filter, View toggles, Shortcuts window,
 layer table editing, the remaining import formats, export and print), #12
 (stencil and symbol dialogs, a part editor), the parked items in #18, and the
 deferred iced migration in #22 (ADR 0009) — resume it when the interface work

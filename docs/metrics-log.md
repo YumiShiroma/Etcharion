@@ -1999,6 +1999,24 @@ the origin as well.
 
 Default tests 350; locale keys 698.
 
+## 0.0.120 — The shortcut reference is generated from the bindings
+
+`Shift+F1` opens a window of its own with every key, grouped by File, View,
+Tools, Edit and Windows. The rows are `shortcuts::BINDINGS`, the table the
+resolver is tested against, so the reference cannot describe keys that no longer
+work: a test presses every key spec in the table and fails if a row produces the
+wrong binding or more than one.
+
+That test found two real defects on its first run. `Ctrl+F` fired Fit as well as
+Find, because plain `F` had no modifier guard. And `M` armed Measure and Move at
+once; the Edit menu spec gives `M` to Move, so Measure moved to `Shift+M` — the
+only single-letter tool key that had to give way.
+
+The Help window keeps the pointer and mode sections and links to the new window
+instead of carrying its own copy of the key list.
+
+Default tests 352; locale keys 710.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2117,6 +2135,7 @@ Default tests 350; locale keys 698.
 | 0.0.117 | 350 | 16 | 39 | 698 |
 | 0.0.118 | 350 | 16 | 39 | 698 |
 | 0.0.119 | 350 | 16 | 39 | 698 |
+| 0.0.120 | 352 | 16 | 39 | 710 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

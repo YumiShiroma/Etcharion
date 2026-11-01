@@ -19,6 +19,8 @@ pub(crate) enum Shortcut {
     Palette,
     /// Open the help window.
     Help,
+    /// Open the shortcut reference.
+    Shortcuts,
     /// Open the preferences window.
     Preferences,
     /// Start an empty project.
@@ -87,6 +89,232 @@ pub(crate) enum Shortcut {
     Narrow,
 }
 
+/// One row of the shortcut reference.
+///
+/// The reference is generated from this table, not from a literal list in a
+/// window: a binding that changes here changes in the reference, and a test
+/// presses each key spec to prove the table and `shortcuts` agree.
+pub(crate) struct Binding {
+    /// Keys as the user types them, alternatives included.
+    pub keys: &'static [&'static str],
+    /// Localisation key of what the binding does.
+    pub help: &'static str,
+    /// Localisation key of the group it belongs to.
+    pub group: &'static str,
+    /// The binding itself: the reference window does not need it, the test
+    /// that presses each row does.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub shortcut: Shortcut,
+}
+
+/// Every binding, in the order the reference shows it.
+pub(crate) const BINDINGS: &[Binding] = &[
+    Binding {
+        keys: &["Ctrl+N"],
+        help: "action-new-project",
+        group: "shortcut-group-file",
+        shortcut: Shortcut::NewProject,
+    },
+    Binding {
+        keys: &["Ctrl+O"],
+        help: "help-open",
+        group: "shortcut-group-file",
+        shortcut: Shortcut::OpenFile,
+    },
+    Binding {
+        keys: &["Ctrl+S"],
+        help: "help-save",
+        group: "shortcut-group-file",
+        shortcut: Shortcut::Save,
+    },
+    Binding {
+        keys: &["Shift+Ctrl+S"],
+        help: "action-save-as",
+        group: "shortcut-group-file",
+        shortcut: Shortcut::SaveAs,
+    },
+    Binding {
+        keys: &["Ctrl+I"],
+        help: "action-import",
+        group: "shortcut-group-file",
+        shortcut: Shortcut::Import,
+    },
+    Binding {
+        keys: &["Ctrl+,"],
+        help: "help-preferences",
+        group: "shortcut-group-file",
+        shortcut: Shortcut::Preferences,
+    },
+    Binding {
+        keys: &["F"],
+        help: "help-fit",
+        group: "shortcut-group-view",
+        shortcut: Shortcut::Fit,
+    },
+    Binding {
+        keys: &["Shift+F"],
+        help: "help-fit-window",
+        group: "shortcut-group-view",
+        shortcut: Shortcut::FitWindow,
+    },
+    Binding {
+        keys: &["L"],
+        help: "help-labels",
+        group: "shortcut-group-view",
+        shortcut: Shortcut::Labels,
+    },
+    Binding {
+        keys: &["["],
+        help: "help-collapse",
+        group: "shortcut-group-view",
+        shortcut: Shortcut::LeftStack,
+    },
+    Binding {
+        keys: &["]"],
+        help: "help-collapse",
+        group: "shortcut-group-view",
+        shortcut: Shortcut::RightStack,
+    },
+    Binding {
+        keys: &["V"],
+        help: "help-select",
+        group: "shortcut-group-tools",
+        shortcut: Shortcut::SelectTool,
+    },
+    Binding {
+        keys: &["H"],
+        help: "help-pan",
+        group: "shortcut-group-tools",
+        shortcut: Shortcut::PanTool,
+    },
+    Binding {
+        keys: &["Shift+M"],
+        help: "help-measure",
+        group: "shortcut-group-tools",
+        shortcut: Shortcut::Measure,
+    },
+    Binding {
+        keys: &["M"],
+        help: "action-move",
+        group: "shortcut-group-tools",
+        shortcut: Shortcut::Move,
+    },
+    Binding {
+        keys: &["C"],
+        help: "action-copy",
+        group: "shortcut-group-tools",
+        shortcut: Shortcut::Copy,
+    },
+    Binding {
+        keys: &["Ctrl+F"],
+        help: "help-find",
+        group: "shortcut-group-tools",
+        shortcut: Shortcut::Find,
+    },
+    Binding {
+        keys: &["Ctrl+Z"],
+        help: "help-undo",
+        group: "shortcut-group-edit",
+        shortcut: Shortcut::Undo,
+    },
+    Binding {
+        keys: &["Ctrl+U"],
+        help: "help-redo",
+        group: "shortcut-group-edit",
+        shortcut: Shortcut::Redo,
+    },
+    Binding {
+        keys: &["Delete", "Backspace"],
+        help: "help-delete",
+        group: "shortcut-group-edit",
+        shortcut: Shortcut::Delete,
+    },
+    Binding {
+        keys: &["Ctrl+R"],
+        help: "help-rotate",
+        group: "shortcut-group-edit",
+        shortcut: Shortcut::RotateClockwise,
+    },
+    Binding {
+        keys: &["Shift+Ctrl+R"],
+        help: "help-rotate",
+        group: "shortcut-group-edit",
+        shortcut: Shortcut::RotateAnticlockwise,
+    },
+    Binding {
+        keys: &["Ctrl+T"],
+        help: "help-mirror",
+        group: "shortcut-group-edit",
+        shortcut: Shortcut::MirrorX,
+    },
+    Binding {
+        keys: &["Shift+Ctrl+T"],
+        help: "help-mirror",
+        group: "shortcut-group-edit",
+        shortcut: Shortcut::MirrorY,
+    },
+    Binding {
+        keys: &["←"],
+        help: "help-nudge",
+        group: "shortcut-group-edit",
+        shortcut: Shortcut::NudgeLeft,
+    },
+    Binding {
+        keys: &["→"],
+        help: "help-nudge",
+        group: "shortcut-group-edit",
+        shortcut: Shortcut::NudgeRight,
+    },
+    Binding {
+        keys: &["↑"],
+        help: "help-nudge",
+        group: "shortcut-group-edit",
+        shortcut: Shortcut::NudgeUp,
+    },
+    Binding {
+        keys: &["↓"],
+        help: "help-nudge",
+        group: "shortcut-group-edit",
+        shortcut: Shortcut::NudgeDown,
+    },
+    Binding {
+        keys: &["+", "="],
+        help: "help-widen",
+        group: "shortcut-group-edit",
+        shortcut: Shortcut::Widen,
+    },
+    Binding {
+        keys: &["−", "-"],
+        help: "help-widen",
+        group: "shortcut-group-edit",
+        shortcut: Shortcut::Narrow,
+    },
+    Binding {
+        keys: &["Ctrl+P", "Ctrl+K"],
+        help: "help-palette",
+        group: "shortcut-group-windows",
+        shortcut: Shortcut::Palette,
+    },
+    Binding {
+        keys: &["F1"],
+        help: "help-help",
+        group: "shortcut-group-windows",
+        shortcut: Shortcut::Help,
+    },
+    Binding {
+        keys: &["Shift+F1"],
+        help: "help-shortcuts",
+        group: "shortcut-group-windows",
+        shortcut: Shortcut::Shortcuts,
+    },
+    Binding {
+        keys: &["Esc"],
+        help: "help-escape",
+        group: "shortcut-group-windows",
+        shortcut: Shortcut::CloseWindows,
+    },
+];
+
 impl Shortcut {
     const fn bit(self) -> u64 {
         1 << (self as u32)
@@ -138,7 +366,11 @@ pub(crate) fn shortcuts(
         keys.insert(Shortcut::Palette);
     }
     if pressed(Key::F1) {
-        keys.insert(Shortcut::Help);
+        if shift {
+            keys.insert(Shortcut::Shortcuts);
+        } else {
+            keys.insert(Shortcut::Help);
+        }
     }
     if pressed(Key::Escape) {
         keys.insert(Shortcut::CloseWindows);
@@ -161,7 +393,7 @@ pub(crate) fn shortcuts(
         keys.insert(Shortcut::RightStack);
     }
 
-    if pressed(Key::F) {
+    if pressed(Key::F) && !command {
         if shift {
             keys.insert(Shortcut::FitWindow);
         } else {
@@ -171,7 +403,7 @@ pub(crate) fn shortcuts(
     if pressed(Key::L) {
         keys.insert(Shortcut::Labels);
     }
-    if pressed(Key::M) {
+    if pressed(Key::M) && shift {
         keys.insert(Shortcut::Measure);
     }
     if pressed(Key::V) {
@@ -238,6 +470,40 @@ pub(crate) fn shortcuts(
 }
 
 impl Shell {
+    /// Escape: close whatever is floating, then the armed command, then the
+    /// selection.
+    fn close_floating(&mut self) {
+        let floating = self.palette_open
+            || self.show_help
+            || self.show_shortcuts
+            || self.show_workspaces
+            || self.show_aperture_editor
+            || self.show_footprint_editor
+            || self.show_about
+            || self.show_preferences
+            || self.origins_ui.show;
+        self.palette_open = false;
+        self.show_help = false;
+        self.show_shortcuts = false;
+        self.show_workspaces = false;
+        self.show_aperture_editor = false;
+        self.show_footprint_editor = false;
+        self.show_about = false;
+        self.show_preferences = false;
+        if floating {
+            return;
+        }
+        // A clear view: the first press leaves the command, the next drops the
+        // selection.
+        if self.pending.is_some() {
+            self.pending = None;
+        } else if self.cursor.move_mode || self.cursor.move_from.is_some() {
+            self.cancel_move();
+        } else {
+            self.clear_selection();
+        }
+    }
+
     /// Applies the bindings resolved for this frame.
     pub(crate) fn apply_shortcuts(&mut self, keys: Shortcuts, modifiers: egui::Modifiers) {
         if keys.has(Shortcut::Palette) {
@@ -249,37 +515,15 @@ impl Shell {
         if keys.has(Shortcut::Help) {
             self.show_help = true;
         }
+        if keys.has(Shortcut::Shortcuts) {
+            self.show_shortcuts = true;
+        }
         if keys.has(Shortcut::Preferences) {
             self.show_preferences = true;
         }
         self.apply_file_shortcuts(keys);
         if keys.has(Shortcut::CloseWindows) {
-            let floating = self.palette_open
-                || self.show_help
-                || self.show_workspaces
-                || self.show_aperture_editor
-                || self.show_footprint_editor
-                || self.show_about
-                || self.show_preferences
-                || self.origins_ui.show;
-            self.palette_open = false;
-            self.show_help = false;
-            self.show_workspaces = false;
-            self.show_aperture_editor = false;
-            self.show_footprint_editor = false;
-            self.show_about = false;
-            self.show_preferences = false;
-            // Escape on a clear view drops the selection; the first press only
-            // closes whatever was floating above the board.
-            if !floating {
-                if self.pending.is_some() {
-                    self.pending = None;
-                } else if self.cursor.move_mode || self.cursor.move_from.is_some() {
-                    self.cancel_move();
-                } else {
-                    self.clear_selection();
-                }
-            }
+            self.close_floating();
         }
         if keys.has(Shortcut::LeftStack) {
             self.layout.left.collapsed = !self.layout.left.collapsed;
@@ -495,6 +739,64 @@ mod tests {
         assert!(!with(&[Key::X, Key::Y], command()).has(Shortcut::MirrorX));
         assert!(with(&[Key::R], command()).has(Shortcut::RotateClockwise));
         assert!(with(&[Key::T], command()).has(Shortcut::MirrorX));
+    }
+
+    /// Splits a reference row into the keys it presses and its modifiers.
+    fn parse(spec: &str) -> (Vec<egui::Key>, egui::Modifiers) {
+        let mut modifiers = egui::Modifiers::default();
+        let mut pressed = Vec::new();
+        if spec == "+" {
+            return (vec![egui::Key::Plus], modifiers);
+        }
+        for part in spec.split('+') {
+            match part {
+                "Ctrl" => {
+                    modifiers.ctrl = true;
+                    modifiers.command = true;
+                }
+                "Shift" => modifiers.shift = true,
+                "Alt" => modifiers.alt = true,
+                "←" => pressed.push(egui::Key::ArrowLeft),
+                "→" => pressed.push(egui::Key::ArrowRight),
+                "↑" => pressed.push(egui::Key::ArrowUp),
+                "↓" => pressed.push(egui::Key::ArrowDown),
+                other => pressed.push(
+                    egui::Key::from_name(other)
+                        .unwrap_or_else(|| panic!("unknown key in {spec}: {other}")),
+                ),
+            }
+        }
+        (pressed, modifiers)
+    }
+
+    #[test]
+    fn the_reference_table_matches_the_resolver() {
+        for binding in BINDINGS {
+            for spec in binding.keys {
+                let (pressed, modifiers) = parse(spec);
+                let keys = shortcuts(|key| pressed.contains(&key), modifiers, false);
+                assert!(
+                    keys.has(binding.shortcut),
+                    "{spec} does not produce {:?}",
+                    binding.shortcut
+                );
+                assert_eq!(
+                    keys.0.count_ones(),
+                    1,
+                    "{spec} produces more than one binding"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn move_and_measure_no_longer_share_a_key() {
+        assert!(with(&[Key::M], Modifiers::default()).has(Shortcut::Move));
+        assert!(!with(&[Key::M], Modifiers::default()).has(Shortcut::Measure));
+        assert!(with(&[Key::M], shift()).has(Shortcut::Measure));
+        assert!(with(&[Key::F1], shift()).has(Shortcut::Shortcuts));
+        assert!(!with(&[Key::F1], shift()).has(Shortcut::Help));
+        assert!(with(&[Key::F1], Modifiers::default()).has(Shortcut::Help));
     }
 
     #[test]
