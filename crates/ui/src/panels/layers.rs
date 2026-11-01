@@ -11,7 +11,7 @@ impl Shell {
     pub(crate) fn layer_panel(&mut self, ui: &mut egui::Ui) {
         self.layer_header(ui);
         let filter_field = ui.add(
-            egui::TextEdit::singleline(&mut self.layer_filter)
+            egui::TextEdit::singleline(&mut self.filters.layer)
                 .hint_text(self.localizer.tr("panel-filter"))
                 .desired_width(f32::INFINITY),
         );
@@ -20,7 +20,7 @@ impl Shell {
             self.cursor.focus_filter = false;
         }
         ui.add_space(2.0);
-        let filter = self.layer_filter.trim().to_lowercase();
+        let filter = self.filters.layer.trim().to_lowercase();
         // The list scrolls inside the panel: the rows never grow over the
         // status panel under it.
         egui::ScrollArea::vertical()

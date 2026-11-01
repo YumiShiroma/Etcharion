@@ -305,6 +305,7 @@ panel-dfm-checks = DFM checks
 panel-data-layers = Data layers
 panel-coords = Coords
 panel-selection-filter = Selection filter
+panel-search = Search
 filter-show = Show
 filter-type = Type
 filter-side = Side

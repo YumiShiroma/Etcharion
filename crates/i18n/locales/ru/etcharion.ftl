@@ -305,6 +305,7 @@ panel-dfm-checks = Проверки DFM
 panel-data-layers = Данные заказа
 panel-coords = Координаты
 panel-selection-filter = Фильтр выбора
+panel-search = Поиск
 filter-show = Показ
 filter-type = Тип
 filter-side = Сторона

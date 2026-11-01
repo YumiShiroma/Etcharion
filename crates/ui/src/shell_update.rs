@@ -347,12 +347,14 @@ impl Shell {
         let panel_frame = self.panel_frame();
         if !layout.right.collapsed {
             let right_x = screen.max.x - outer - right_width;
-            let table_wanted = self
-                .table_height()
-                .clamp(150.0, (stage_height - gap - 220.0).max(150.0));
+            // The reference dock takes half the column; the inspector gets the
+            // other half and its own estimate only decides the split when the
+            // window is very short.
+            let table_wanted = (stage_height * 0.5).max(180.0);
             let right_height = self
                 .inspector_height()
-                .clamp(180.0, (stage_height - gap - table_wanted).max(180.0));
+                .min(stage_height - gap - table_wanted)
+                .clamp(160.0, (stage_height - gap - 150.0).max(160.0));
             egui::Area::new(egui::Id::new("inspector"))
                 .fixed_pos(egui::pos2(right_x, stage.min.y))
                 .order(egui::Order::Middle)

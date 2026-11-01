@@ -2252,6 +2252,20 @@ instead of pretending.
 The old kind-checkbox panel is gone: per-layer gating is strictly more precise.
 Default tests 373; locale keys 744.
 
+## 0.0.138 — The dock takes half the column and owns Ctrl+F
+
+The data dock was sized by its row count, so it grew and shrank under the pointer
+while the inspector above it moved. It takes half the right column now, with the
+inspector above and its own estimate only breaking a tie in a very short window.
+
+`Ctrl+F` and `Edit -> Find` focus the dock's search field, which filters layers by
+name and type, apertures by layer name, D-code and shape line, and parts by
+reference, value and footprint. The layer panel keeps its own filter for narrowing
+the stack, but Find no longer points there — that is where the selection filter
+lives.
+
+Default tests 373; locale keys 746.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2388,6 +2402,7 @@ Default tests 373; locale keys 744.
 | 0.0.135 | 372 | 16 | 39 | 728 |
 | 0.0.136 | 373 | 16 | 39 | 736 |
 | 0.0.137 | 373 | 16 | 39 | 744 |
+| 0.0.138 | 373 | 16 | 39 | 746 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

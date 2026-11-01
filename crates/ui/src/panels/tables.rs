@@ -12,6 +12,15 @@ impl Shell {
     /// data table and the gate.
     pub(crate) fn data_panel(&mut self, ui: &mut egui::Ui) {
         self.panel_header(ui, "panel-selection-filter", "");
+        let field = ui.add(
+            egui::TextEdit::singleline(&mut self.filters.table)
+                .hint_text(self.localizer.tr("panel-search"))
+                .desired_width(f32::INFINITY),
+        );
+        if self.filters.focus_table {
+            field.request_focus();
+            self.filters.focus_table = false;
+        }
         ui.horizontal_wrapped(|ui| {
             for (index, key) in [
                 (0, "tab-layers"),
@@ -49,14 +58,31 @@ impl Shell {
     /// the same text the inspector uses.
     fn table_apertures(&mut self, ui: &mut egui::Ui) {
         let mut toggle = None;
+        let needle = self.filters.table.trim().to_lowercase();
+        let layer_matches = |name: &str| needle.is_empty() || name.to_lowercase().contains(&needle);
         for (layer_index, layer) in self.board.layers.iter().enumerate() {
+            let rows = layer
+                .apertures
+                .iter()
+                .filter(|(code, aperture)| {
+                    needle.is_empty()
+                        || layer_matches(&layer.name)
+                        || format!("d{code}").contains(&needle)
+                        || crate::object_info::aperture_name(&self.localizer, &aperture.shape)
+                            .to_lowercase()
+                            .contains(&needle)
+                })
+                .collect::<Vec<_>>();
+            if rows.is_empty() {
+                continue;
+            }
             ui.add_space(2.0);
             ui.label(
                 egui::RichText::new(&layer.name)
                     .size(9.5)
                     .color(self.theme.text_tertiary()),
             );
-            for (code, aperture) in &layer.apertures {
+            for (code, aperture) in rows {
                 let mut on = self.filter.allows_aperture(layer_index, *code);
                 let uses = self
                     .layers
@@ -200,7 +226,14 @@ impl Shell {
             });
         });
         ui.separator();
+        let needle = self.filters.table.trim().to_lowercase();
         for (index, row) in self.layers.iter().enumerate() {
+            if !needle.is_empty()
+                && !row.name.to_lowercase().contains(&needle)
+                && !row.ty.to_string().to_lowercase().contains(&needle)
+            {
+                continue;
+            }
             let mut on = self.filter.layers.get(index).copied().unwrap_or(true);
             ui.horizontal(|ui| {
                 if ui.checkbox(&mut on, "").changed() {
@@ -264,7 +297,18 @@ impl Shell {
             }
         });
         ui.separator();
+        let needle = self.filters.table.trim().to_lowercase();
         for component in &self.board.components {
+            if !needle.is_empty() {
+                let haystack = format!(
+                    "{} {} {}",
+                    component.reference, component.value, component.footprint
+                )
+                .to_lowercase();
+                if !haystack.contains(&needle) {
+                    continue;
+                }
+            }
             ui.horizontal(|ui| {
                 ui.monospace(egui::RichText::new(&component.reference).size(10.0));
                 ui.label(egui::RichText::new(&component.value).size(10.0));

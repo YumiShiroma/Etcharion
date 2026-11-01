@@ -148,6 +148,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.135 | **done** — status texts at 12 px; the line grew to hold them |
 | 0.0.136 | **done** — Info selected and the Selection filter on the right; tables open from Tools |
 | 0.0.137 | **done** — the filter becomes the reference data dock; Show boxes gate picking per layer and aperture |
+| 0.0.138 | **done** — the dock takes half the column; Ctrl+F searches it |
 
 ## Stages
 

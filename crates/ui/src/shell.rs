@@ -302,11 +302,11 @@ impl Shell {
     /// Estimated height of the left stack for the current mode and content.
     pub(crate) fn left_height(&self, stage_height: f32, gap: f32, status_height: f32) -> f32 {
         let filtered = |layer: &LayerRow| {
-            self.layer_filter.trim().is_empty()
+            self.filters.layer.trim().is_empty()
                 || layer
                     .name
                     .to_lowercase()
-                    .contains(&self.layer_filter.trim().to_lowercase())
+                    .contains(&self.filters.layer.trim().to_lowercase())
         };
         let wanted = match self.mode {
             Mode::Cam => {
@@ -375,14 +375,6 @@ impl Shell {
         }
     }
     /// Estimated height of the table for the active tab.
-    pub(crate) fn table_height(&self) -> f32 {
-        let rows = match self.table_tab {
-            1 => self.layers.iter().map(|layer| layer.apertures.len()).sum(),
-            2 => self.dfm.as_ref().map_or(0, |report| report.findings.len()),
-            _ => self.layers.len(),
-        };
-        16.0 + 34.0 + 28.0 + 22.0 + rows as f32 * 26.0 + 24.0
-    }
     /// The opaque console frame every panel uses.
     pub(crate) fn panel_frame(&self) -> egui::Frame {
         egui::Frame::NONE

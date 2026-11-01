@@ -135,6 +135,21 @@ enum EditAction {
     Widen(i8),
 }
 
+/// The search fields of the two filter surfaces.
+///
+/// The layer panel narrows the stack; the data dock searches layers, apertures
+/// and parts. One struct keeps them out of the shell's field list, which is the
+/// file's last size pressure.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Filters {
+    /// Filter typed in the layer panel.
+    pub layer: String,
+    /// Search field of the data dock.
+    pub table: String,
+    /// Ask the dock's search field to take focus on the next frame.
+    pub focus_table: bool,
+}
+
 /// What a click or a rubber band is allowed to pick.
 ///
 /// Picking already skips hidden layers; this is the second gate, so a board can
@@ -493,6 +508,7 @@ struct Shell {
     renaming: Option<usize>,
     /// What a click or a rubber band may pick.
     filter: SelectionFilter,
+
     show_preferences: bool,
     palette_open: bool,
     palette_focus: bool,
@@ -507,7 +523,7 @@ struct Shell {
     snap_grid: bool,
     snap_object: bool,
     snap_step_mm: f32,
-    layer_filter: String,
+    filters: Filters,
     orbit_yaw: f32,
     orbit_pitch: f32,
     orbit_zoom: f32,
@@ -669,7 +685,7 @@ impl Shell {
             snap_grid: true,
             snap_object: true,
             snap_step_mm: 1.0,
-            layer_filter: String::new(),
+            filters: Filters::default(),
             orbit_yaw: -0.7,
             orbit_pitch: 0.9,
             orbit_zoom: 1.0,

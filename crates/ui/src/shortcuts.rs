@@ -612,8 +612,10 @@ impl Shell {
         if keys.has(Shortcut::Copy) {
             self.copy_selected();
         }
-        if keys.has(Shortcut::Find) && self.mode != Mode::Analysis {
-            self.cursor.focus_filter = true;
+        if keys.has(Shortcut::Find) {
+            // Find searches the data dock: layers, apertures, parts. The layer
+            // panel keeps its own filter for narrowing the stack.
+            self.filters.focus_table = true;
         }
     }
 

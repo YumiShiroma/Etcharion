@@ -75,7 +75,7 @@ impl Shell {
                 )
                 .clicked()
             {
-                self.cursor.focus_filter = true;
+                self.filters.focus_table = true;
                 ui.close();
             }
             if ui
