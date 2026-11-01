@@ -405,6 +405,12 @@ impl Shell {
                 color: egui::Color32::from_black_alpha(110),
             })
     }
+    /// The status bar frame: the panel surface with a tight vertical margin,
+    /// so a full row of readouts fits a thin strip.
+    pub(crate) fn status_frame(&self) -> egui::Frame {
+        self.panel_frame()
+            .inner_margin(egui::Margin::symmetric(8, 4))
+    }
     /// The top bar frame: the same surface, with symmetric side padding.
     pub(crate) fn topbar_frame(&self) -> egui::Frame {
         self.panel_frame()
