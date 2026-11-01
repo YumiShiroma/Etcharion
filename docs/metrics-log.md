@@ -1985,6 +1985,20 @@ armed command or move offset, snapping, zoom, units and the space origin.
 
 Default tests 350; locale keys 700.
 
+## 0.0.119 — Rotate and mirror turn around the space origin
+
+The transform commands used the centre of the selection as their pivot, so a
+group that was rotated on one side of the board ended up somewhere else
+entirely, and two groups rotated one after another never agreed. The pivot is
+the space origin now, the point `Origins -> Space origin` sets and the status
+block shows: a group keeps its place relative to the board datum, and the same
+command on the same group always lands on the same geometry.
+
+The selection-centre helper is gone; nothing else used it. The Help entries name
+the origin as well.
+
+Default tests 350; locale keys 698.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

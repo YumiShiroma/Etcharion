@@ -37,34 +37,6 @@ impl Shell {
             .any(|hit| self.multi_selection.contains(hit) || Some(*hit) == self.selection)
     }
 
-    /// Centre of the bounds that enclose every selected object.
-    pub(crate) fn pivot_of_selection(&self, targets: &[(usize, usize)]) -> Point {
-        let mut min = (i64::MAX, i64::MAX);
-        let mut max = (i64::MIN, i64::MIN);
-        for &(layer, object) in targets {
-            let Some(bounds) = self
-                .board
-                .layers
-                .get(layer)
-                .and_then(|l| l.objects.get(object).map(|o| l.object_bounds(o)))
-                .flatten()
-            else {
-                continue;
-            };
-            min.0 = min.0.min(bounds.min().x.get());
-            min.1 = min.1.min(bounds.min().y.get());
-            max.0 = max.0.max(bounds.max().x.get());
-            max.1 = max.1.max(bounds.max().y.get());
-        }
-        if min.0 > max.0 {
-            return Point::ORIGIN;
-        }
-        Point::new(
-            Nm::new(min.0 + (max.0 - min.0) / 2),
-            Nm::new(min.1 + (max.1 - min.1) / 2),
-        )
-    }
-
     /// Name, purpose and side of the layer under the selection.
     pub(crate) fn layer_properties(&mut self, ui: &mut egui::Ui) {
         let Some(index) = self

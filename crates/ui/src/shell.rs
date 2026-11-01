@@ -107,7 +107,10 @@ impl Shell {
             }
             return;
         };
-        let pivot = self.pivot_of_selection(&targets);
+        // Rotate and mirror turn around the space origin, the point the user
+        // sets in Origins, not around the selection: a group keeps its place
+        // relative to the board datum when it is rotated or flipped.
+        let pivot = self.board.origins.space();
         let step = (f64::from(amount) * 1_000_000.0) as i64;
 
         let result = match action {
