@@ -2348,6 +2348,16 @@ and the code breaking a tie, so the choice is stable from frame to frame.
 
 Default tests 377.
 
+## 0.0.144 — Labels give way to their neighbours
+
+Exact-centre deduplication left the near misses: a mask opening a few micrometres
+off the pad printed its code under the pad's own, and the pair read as a smear.
+A spot now takes a label only when no accepted label is within a glyph box of it
+— 18 px across, 10 px down, converted to world millimetres by the zoom — and the
+accepted order still puts copper first, so the pad keeps its code.
+
+Default tests 377.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2490,6 +2500,7 @@ Default tests 377.
 | 0.0.141 | 377 | 15 | 39 | 750 |
 | 0.0.142 | 377 | 15 | 39 | 750 |
 | 0.0.143 | 377 | 15 | 39 | 750 |
+| 0.0.144 | 377 | 15 | 39 | 750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

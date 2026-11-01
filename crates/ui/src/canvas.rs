@@ -237,7 +237,11 @@ impl Shell {
         });
         self.labels_drawn += hits.len() as u64;
 
-        let mut placed = std::collections::BTreeSet::new();
+        // Two labels closer than a glyph box read as one smear, so a spot takes
+        // one label and the neighbours give way. The threshold is in world
+        // millimetres, which is a screen distance scaled by the zoom.
+        let near = (18.0 / scale, 10.0 / scale);
+        let mut placed: Vec<[f32; 2]> = Vec::new();
         let mut anchors = Vec::with_capacity(hits.len());
         for hit in hits {
             let Some(layer) = self.board.layers.get(hit.layer) else {
@@ -254,16 +258,19 @@ impl Shell {
             let Some(centre) = layer.object_points(object).first() else {
                 continue;
             };
-            // One label per spot: two codes on one centre print as one smear.
-            if !placed.insert((centre.x.get(), centre.y.get())) {
+            let world = [
+                centre.x.get() as f32 / 1_000_000.0,
+                centre.y.get() as f32 / 1_000_000.0,
+            ];
+            if placed.iter().any(|other| {
+                (other[0] - world[0]).abs() < near.0 && (other[1] - world[1]).abs() < near.1
+            }) {
                 continue;
             }
+            placed.push(world);
             let [r, g, b, _] = layer_colour(layer.kind(), layer.side);
             anchors.push(LabelAnchor {
-                position: [
-                    centre.x.get() as f32 / 1_000_000.0,
-                    centre.y.get() as f32 / 1_000_000.0,
-                ],
+                position: world,
                 code: object.aperture,
                 colour: [r, g, b, 1.0],
             });
