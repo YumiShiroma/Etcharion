@@ -163,7 +163,8 @@ When the command comes, the version and the annotated tag change together.
 ## Open work
 
 The consolidated list is [backlog.md](backlog.md). What remains after 0.0.120:
-the interface work #23, #24, #26–#28 (selection filter, View toggles, Shortcuts window,
+the interface work #23, #24, #26–#28, the Tools menu and the aperture editor
+ported from the Python implementation (#29–#37) (selection filter, View toggles, Shortcuts window,
 layer table editing, the remaining import formats, export and print), #12
 (stencil and symbol dialogs, a part editor), the parked items in #18, and the
 deferred iced migration in #22 (ADR 0009) — resume it when the interface work
