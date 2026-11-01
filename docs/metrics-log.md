@@ -2399,6 +2399,16 @@ its size limit.
 
 Default tests 378.
 
+## 0.0.148 — The inspector loses its card and fills its half
+
+The hero card at the top of Info selected — an icon, the layer name and a kind
+badge — repeated what the field table says two rows later, and the panel stopped
+where its content stopped, leaving a strip of bare board between it and the dock.
+The card is gone and the frame covers the whole half of the column, so the gap to
+the dock is the standard 12 px and nothing shows through.
+
+Default tests 378.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2545,7 +2555,9 @@ Default tests 378.
 | 0.0.145 | 377 | 15 | 39 | 750 |
 | 0.0.146 | 378 | 15 | 39 | 750 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
+| 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
+| 0.0.148 | 378 | 15 | 39 | 750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

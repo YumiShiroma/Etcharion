@@ -33,15 +33,7 @@ impl Shell {
             format!("D{}", object.aperture)
         };
         let kind = object_kind_name(&self.localizer, object.kind);
-        let hero = format!("{kind} · {dcode}");
         let layer_name = layer.name.clone();
-        let layer_kind = layer_kind_name(&self.localizer, layer.kind());
-        self.inspector_hero(
-            ui,
-            &layer_name,
-            &hero,
-            &[(layer_kind, self.theme.text_secondary())],
-        );
 
         let mut rows = vec![
             (self.localizer.tr("panel-layer"), layer_name),

@@ -364,6 +364,9 @@ impl Shell {
                     ui.set_height(right_height);
                     panel_frame.show(ui, |ui| {
                         ui.set_width(right_width - 18.0);
+                        // The frame covers the whole half: a content-sized panel
+                        // left the board showing between it and the dock below.
+                        ui.set_min_height((right_height - 18.0).max(40.0));
                         egui::ScrollArea::vertical()
                             .id_salt("inspector-scroll")
                             .max_height(right_height - 16.0)
