@@ -87,7 +87,9 @@ impl Shell {
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_size([760.0, 470.0])
             .min_size([620.0, 380.0])
-            .resizable(true)
+            .max_height(520.0)
+            .resizable(false)
+            .collapsible(false)
             .show(ctx, |ui| {
                 ui.horizontal_top(|ui| {
                     self.import_formats(ui);
@@ -133,11 +135,19 @@ impl Shell {
                             } else {
                                 self.theme.text_tertiary()
                             });
+                        // The chosen format keeps a frame, not only a fill: the
+                        // row has to say what will be imported after the menu
+                        // closes.
                         let response = ui.add_sized(
                             [178.0, 22.0],
                             egui::Button::new(text)
                                 .selected(selected)
-                                .frame_when_inactive(false),
+                                .frame_when_inactive(selected)
+                                .stroke(if selected {
+                                    egui::Stroke::new(1.0, self.theme.accent_line())
+                                } else {
+                                    egui::Stroke::NONE
+                                }),
                         );
                         if response.clicked() {
                             self.files.import.format = format;
@@ -206,7 +216,7 @@ impl Shell {
                 .corner_radius(egui::CornerRadius::same(6))
                 .inner_margin(egui::Margin::same(6))
                 .show(ui, |ui| {
-                    ui.set_min_height(220.0);
+                    ui.set_height(240.0);
                     ui.set_min_width(500.0);
                     let _ = self
                         .files

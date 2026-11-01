@@ -93,6 +93,7 @@ action-find = Поиск
 action-mirror = Отражение
 action-move = Переместить
 action-copy = Копировать
+action-draw-flash = Перевести во flash
 status-copied = Скопировано
 status-move = Перемещение: тяните выделенное
 status-moving = Перемещение

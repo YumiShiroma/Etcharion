@@ -187,6 +187,32 @@ impl Shell {
         }
     }
 
+    /// Turns the selected traces and regions into flashes of their apertures.
+    ///
+    /// One commit per layer: the command is per layer by nature, and a selection
+    /// that spans layers is rare.
+    pub(crate) fn draw_selection_to_flash(&mut self) {
+        let mut by_layer: std::collections::BTreeMap<usize, Vec<usize>> =
+            std::collections::BTreeMap::new();
+        for (layer, object) in self.selection_list() {
+            by_layer.entry(layer).or_default().push(object);
+        }
+        let mut changed = 0;
+        for (layer, objects) in by_layer {
+            if let Ok(count) =
+                etcharion_ops::draw_to_flash(&mut self.board, &mut self.history, layer, &objects)
+            {
+                changed += count;
+            }
+        }
+        if changed > 0 {
+            self.selection = None;
+            self.multi_selection.clear();
+            self.rebuild();
+            self.saved = Some(format!("{changed} → flash"));
+        }
+    }
+
     /// Duplicates the selected object in place and selects the copy.
     pub(crate) fn copy_selected(&mut self) {
         let Some((layer, object)) = self.selection_targets() else {

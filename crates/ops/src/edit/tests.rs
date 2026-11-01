@@ -202,6 +202,32 @@ fn a_layer_can_be_moved_in_the_stack() {
 }
 
 #[test]
+fn drawing_to_flash_turns_a_trace_into_a_pad_in_one_step() {
+    let mut board = board();
+    board.layers[0].apertures.insert(
+        10,
+        etcharion_model::Aperture {
+            code: 10,
+            shape: etcharion_model::ApertureShape::Circle {
+                diameter: Nm::new(500_000),
+            },
+        },
+    );
+    board.layers[0].objects[0].aperture = 10;
+    let mut history = History::new(10);
+
+    let count = draw_to_flash(&mut board, &mut history, 0, &[0]).unwrap();
+    assert_eq!(count, 1);
+    let object = board.layers[0].objects[0];
+    assert_eq!(object.kind, ObjectKind::Flash);
+    let centre = board.layers[0].object_points(&object)[0];
+    assert_eq!(centre, Point::new(Nm::new(500_000), Nm::new(0)));
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects[0].kind, ObjectKind::Trace);
+}
+
+#[test]
 fn an_aperture_change_reaches_every_flash_and_undoes_in_one_step() {
     use etcharion_model::{Aperture, ApertureShape};
 

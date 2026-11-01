@@ -93,6 +93,7 @@ action-find = Find
 action-mirror = Mirror
 action-move = Move
 action-copy = Copy
+action-draw-flash = Draw to flash
 status-copied = Copied
 status-move = Move: drag the selection
 status-moving = Moving

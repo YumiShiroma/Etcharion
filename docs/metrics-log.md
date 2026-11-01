@@ -2779,6 +2779,19 @@ the panel has a minimum width, so the rows and the frame agree.
 
 Default tests 385.
 
+## 0.0.175 — The chosen import format keeps its frame, and Tools gains Draw to flash
+
+The import list filled the selected row but drew no outline, so after the menu
+closed nothing said which format would be imported. The row carries the accent
+stroke while it is selected.
+
+`Tools -> Draw to flash` turns the selected traces and arcs into flashes of their
+own aperture at the centre of their bounds — one commit per layer, disabled
+without a selection, and a region without a D-code is left alone because it cannot
+be a pad. This is the first of the three #33 tools.
+
+Default tests 386; locale keys 850.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2952,6 +2965,7 @@ Default tests 385.
 | 0.0.172 | 385 | 16 | 39 | 842 |
 | 0.0.173 | 385 | 16 | 39 | 848 |
 | 0.0.174 | 385 | 16 | 39 | 848 |
+| 0.0.175 | 386 | 16 | 39 | 850 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2980,6 +2994,7 @@ Default tests 385.
 | 0.0.172 | 385 | 16 | 39 | 842 |
 | 0.0.173 | 385 | 16 | 39 | 848 |
 | 0.0.174 | 385 | 16 | 39 | 848 |
+| 0.0.175 | 386 | 16 | 39 | 850 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

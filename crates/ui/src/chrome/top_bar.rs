@@ -10,30 +10,7 @@ impl Shell {
             egui::MenuBar::new().ui(ui, |ui| {
                 self.file_menu(ui);
                 self.edit_menu(ui);
-                ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
-                    if ui.button(self.localizer.tr("action-tables")).clicked() {
-                        self.show_tables = true;
-                    }
-                    ui.separator();
-                    if ui.button(self.localizer.tr("action-dfm")).clicked() {
-                        self.run_dfm();
-                    }
-                    if ui.button(self.localizer.tr("action-stackup")).clicked() {
-                        self.show_stackup = true;
-                    }
-                    if ui
-                        .button(self.localizer.tr("action-new-aperture"))
-                        .clicked()
-                    {
-                        self.open_aperture_editor();
-                    }
-                    if ui.button(self.localizer.tr("panel-film")).clicked() {
-                        self.show_film = true;
-                    }
-                    if ui.button(self.localizer.tr("action-workspaces")).clicked() {
-                        self.show_workspaces = true;
-                    }
-                });
+                self.tools_menu(ui);
                 self.view_menu(ui);
 
                 ui.menu_button(self.localizer.tr("menu-help"), |ui| {
@@ -234,5 +211,42 @@ impl Shell {
                     }
                 }
             });
+    }
+
+    /// The Tools menu: tables, the reports, the aperture editor and film.
+    fn tools_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
+            if ui.button(self.localizer.tr("action-tables")).clicked() {
+                self.show_tables = true;
+            }
+            ui.separator();
+            if ui.button(self.localizer.tr("action-dfm")).clicked() {
+                self.run_dfm();
+            }
+            if ui.button(self.localizer.tr("action-stackup")).clicked() {
+                self.show_stackup = true;
+            }
+            if ui
+                .button(self.localizer.tr("action-new-aperture"))
+                .clicked()
+            {
+                self.open_aperture_editor();
+            }
+            if ui
+                .add_enabled(
+                    self.selection.is_some() || !self.multi_selection.is_empty(),
+                    egui::Button::new(self.localizer.tr("action-draw-flash")),
+                )
+                .clicked()
+            {
+                self.draw_selection_to_flash();
+            }
+            if ui.button(self.localizer.tr("panel-film")).clicked() {
+                self.show_film = true;
+            }
+            if ui.button(self.localizer.tr("action-workspaces")).clicked() {
+                self.show_workspaces = true;
+            }
+        });
     }
 }

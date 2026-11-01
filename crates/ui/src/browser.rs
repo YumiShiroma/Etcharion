@@ -94,7 +94,7 @@ impl Browser {
         // blank panel under nine folders.
         egui::ScrollArea::vertical()
             .id_salt("browser-list")
-            .max_height((ui.available_height() - 4.0).max(120.0))
+            .max_height((ui.available_height() - 4.0).clamp(80.0, 260.0))
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 for (name, path) in dirs {
