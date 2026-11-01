@@ -2902,6 +2902,23 @@ entry that can wait carries the same hover hint.
 The picking set moved to `ui/src/picking.rs`, which keeps `canvas.rs` inside its
 file limit. Default tests 394; locale keys 886.
 
+## 0.0.183 — A two-finger tap confirms on the press, not on the click
+
+The confirmation added in 0.0.182 listened for `secondary_clicked()`. egui ends a
+click when the pointer has moved more than the click radius between press and
+release, and a touchpad tap moves the cursor a point or two, so the tap produced
+a press and no click: the command never ran, and the only way to confirm was to
+press the physical button.
+
+The canvas now confirms on the right-button **press** while another tap map sends
+a middle click; the release that belongs to the confirming press is swallowed so
+it cannot pick an object right after the command. The status line and the hover
+hints say "right button or two-finger tap", and the help table calls the touchpad
+gesture by its name. `scene_click` moved to `ui/src/picking.rs` beside the
+picking set, which keeps `canvas.rs` inside its file limit.
+
+Default tests 394; locale keys 886.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3083,6 +3100,7 @@ file limit. Default tests 394; locale keys 886.
 | 0.0.180 | 390 | 16 | 39 | 862 |
 | 0.0.181 | 393 | 16 | 39 | 876 |
 | 0.0.182 | 394 | 16 | 39 | 886 |
+| 0.0.183 | 394 | 16 | 39 | 886 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3119,6 +3137,7 @@ file limit. Default tests 394; locale keys 886.
 | 0.0.180 | 390 | 16 | 39 | 862 |
 | 0.0.181 | 393 | 16 | 39 | 876 |
 | 0.0.182 | 394 | 16 | 39 | 886 |
+| 0.0.183 | 394 | 16 | 39 | 886 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

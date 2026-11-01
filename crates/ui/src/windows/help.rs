@@ -51,7 +51,7 @@ impl Shell {
                     InputProfile::Touchpad => [
                         ("Two-finger scroll", "help-pointer-scroll"),
                         ("Pinch", "help-pointer-pinch"),
-                        ("Right click", "help-pointer-click"),
+                        ("Two-finger tap", "help-pointer-click"),
                         ("Click again", "help-pointer-cycle"),
                         ("Shift + two-finger scroll", "help-pointer-wheel-shift"),
                         ("Left drag", "help-pointer-box"),

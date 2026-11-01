@@ -1,9 +1,10 @@
-//! The set a command collects before the right button confirms it.
+//! Picking objects and confirming a command that waits for them.
 //!
 //! Commands follow one order: the command first, the objects second, the right
 //! button last. While a tool waits, every click and every rubber band adds to
-//! the same set, the picks may sit anywhere on the board, and a click on a
-//! member takes it back out.
+//! the same set, the picks may sit anywhere on the board, a click on a member
+//! takes it back out, and the confirmation is read from the button press so a
+//! touchpad tap survives the cursor drift a click would not.
 
 use crate::*;
 
@@ -23,6 +24,85 @@ pub(crate) fn toggle_hit(primary: &mut Option<Hit>, multi: &mut Vec<Hit>, hit: H
     }
     if let Some(previous) = primary.replace(hit) {
         multi.push(previous);
+    }
+}
+
+impl Shell {
+    /// Handles a click on the scene: origins, measurement and picking.
+    ///
+    /// With a command waiting for objects, the right button confirms the picks
+    /// and the left button adds to them. With nothing waiting, either button is
+    /// a single pick and a left drag is the rubber band.
+    pub(crate) fn scene_click(
+        &mut self,
+        response: &egui::Response,
+        rect: egui::Rect,
+        pixels_per_point: f32,
+        confirm: bool,
+        released: bool,
+    ) {
+        let viewport = self.viewport;
+        // Confirmation on the press, before any pointer position is needed:
+        // the gesture that confirms a command is a button, not a click. A
+        // touchpad tap moves the cursor a few points, which turns the release
+        // into a drag and leaves no click at all.
+        if confirm
+            && self.origins_ui.pending.is_none()
+            && self.pending.is_some()
+            && self.tool_mode == ToolMode::Select
+        {
+            self.apply_pending();
+            // A tap can deliver press and release in one frame; the flag only
+            // matters when the release is still to come.
+            self.cursor.confirm_release = !released;
+            return;
+        }
+        // The release of the confirming press is not a pick.
+        if released && self.cursor.confirm_release {
+            self.cursor.confirm_release = false;
+            return;
+        }
+        let secondary = response.secondary_clicked();
+        let clicked = secondary || response.clicked();
+        if clicked && let Some(pointer) = response.interact_pointer_pos() {
+            let anchor = [
+                (pointer.x - rect.min.x) * pixels_per_point,
+                (pointer.y - rect.min.y) * pixels_per_point,
+            ];
+            let raw = self.camera.screen_to_world(anchor, viewport);
+            let (_, world) = self.snap_point(raw);
+            if let Some(kind) = self.origins_ui.pending.take() {
+                self.board.origins.set(
+                    kind,
+                    Some(Point::new(
+                        Nm::new((world[0] * 1_000_000.0) as i64),
+                        Nm::new((world[1] * 1_000_000.0) as i64),
+                    )),
+                );
+                self.refresh_overlay();
+                return;
+            }
+            if secondary && self.pending.is_some() && self.tool_mode == ToolMode::Select {
+                // The right button is the confirmation the armed command
+                // waits for; it runs on everything picked so far.
+                self.apply_pending();
+                return;
+            }
+            match self.tool_mode {
+                ToolMode::Measure => {
+                    if self.measure.len() >= 2 {
+                        self.measure.clear();
+                    }
+                    self.measure.push(world);
+                }
+                // Picking uses the raw pointer: rounding the click to
+                // the snap grid would move it off a small pad.
+                ToolMode::Select => {
+                    self.pick_at(raw);
+                }
+                ToolMode::Pan => {}
+            }
+        }
     }
 }
 

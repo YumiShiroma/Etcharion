@@ -23,6 +23,9 @@ pub(crate) struct Cursor {
     pub(crate) move_from: Option<[f32; 2]>,
     /// Current move offset in world millimetres.
     pub(crate) move_delta: [f32; 2],
+    /// A right-button press already confirmed an armed command; its release
+    /// must not be read as a pick.
+    pub(crate) confirm_release: bool,
     /// Ask the layer filter to take focus on the next frame.
     pub(crate) focus_filter: bool,
     /// Layer row being dragged in the layer table.
@@ -413,7 +416,7 @@ impl Shell {
         hits
     }
 
-    fn pick_at(&mut self, world: [f32; 2]) {
+    pub(crate) fn pick_at(&mut self, world: [f32; 2]) {
         let hits = self.pick_hits(world);
         let same = self.pick_cycle.is_same(world, *self.camera);
         let index = next_pick_index(same, self.pick_cycle.index, hits.len());
@@ -775,56 +778,6 @@ viewport {:.0} x {:.0}",
         }
     }
 
-    /// Handles a click on the scene: origins, measurement and picking.
-    ///
-    /// With a command waiting for objects, the right button confirms the picks
-    /// and the left button adds to them. With nothing waiting, either button is
-    /// a single pick and a left drag is the rubber band.
-    fn scene_click(&mut self, response: &egui::Response, rect: egui::Rect, pixels_per_point: f32) {
-        let viewport = self.viewport;
-        let secondary = response.secondary_clicked();
-        let clicked = secondary || response.clicked();
-        if clicked && let Some(pointer) = response.interact_pointer_pos() {
-            let anchor = [
-                (pointer.x - rect.min.x) * pixels_per_point,
-                (pointer.y - rect.min.y) * pixels_per_point,
-            ];
-            let raw = self.camera.screen_to_world(anchor, viewport);
-            let (_, world) = self.snap_point(raw);
-            if let Some(kind) = self.origins_ui.pending.take() {
-                self.board.origins.set(
-                    kind,
-                    Some(Point::new(
-                        Nm::new((world[0] * 1_000_000.0) as i64),
-                        Nm::new((world[1] * 1_000_000.0) as i64),
-                    )),
-                );
-                self.refresh_overlay();
-                return;
-            }
-            if secondary && self.pending.is_some() && self.tool_mode == ToolMode::Select {
-                // The right button is the confirmation the armed command
-                // waits for; it runs on everything picked so far.
-                self.apply_pending();
-                return;
-            }
-            match self.tool_mode {
-                ToolMode::Measure => {
-                    if self.measure.len() >= 2 {
-                        self.measure.clear();
-                    }
-                    self.measure.push(world);
-                }
-                // Picking uses the raw pointer: rounding the click to
-                // the snap grid would move it off a small pad.
-                ToolMode::Select => {
-                    self.pick_at(raw);
-                }
-                ToolMode::Pan => {}
-            }
-        }
-    }
-
     /// Draws the board canvas and handles scene input.
     pub(crate) fn canvas(&mut self, ui: &mut egui::Ui, pixels_per_point: f32) {
         egui::CentralPanel::default()
@@ -847,6 +800,21 @@ viewport {:.0} x {:.0}",
                 // A panel or a window over the canvas owns the wheel there: a
                 // scroll in the layer list must not pan the board behind it.
                 let over_canvas = response.hovered();
+                // The confirmation of an armed command is a gesture, not a
+                // click: a touchpad tap is delivered as a right-button press
+                // that may drift a few points, and egui drops a press-and-move
+                // as a drag. The press confirms; a middle tap, which some tap
+                // maps send instead, confirms too.
+                let (confirm, released) = ui.ctx().input(|input| {
+                    (
+                        over_canvas
+                            && (input.pointer.button_pressed(egui::PointerButton::Secondary)
+                                || input.pointer.button_clicked(egui::PointerButton::Middle)),
+                        input
+                            .pointer
+                            .button_released(egui::PointerButton::Secondary),
+                    )
+                });
                 // `dragged_by` reads the context; asking it inside `input`
                 // would take the context lock again and deadlock on the first
                 // drag.
@@ -920,7 +888,7 @@ viewport {:.0} x {:.0}",
                     self.datum_window(ui.ctx());
                 }
 
-                self.scene_click(&response, rect, pixels_per_point);
+                self.scene_click(&response, rect, pixels_per_point, confirm, released);
             });
     }
 }

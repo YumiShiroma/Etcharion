@@ -49,8 +49,16 @@ While a tool waits for objects:
 - a left drag adds a whole area to the same set;
 - the status line names the armed command, counts the picks, and says that the
   right button confirms and `Esc` cancels;
-- the right button runs the command on everything picked so far;
+- the right button runs the command on everything picked so far; on a touchpad
+  a two-finger tap is the same confirmation;
 - `Esc` leaves the tool, keeps the picks, and a second `Esc` clears them.
+
+The confirmation is read from the button **press**, not from a click. A touchpad
+tap moves the cursor a point or two, and egui drops a release that travelled
+further than the click radius; listening for the press makes the gesture survive
+that drift, and a right-button mouse press confirms the same way. The release
+that follows a confirming press is swallowed so it does not pick the object
+under it.
 
 Hints follow the same rule: every entry that can wait for objects carries
 "pick one or more objects anywhere on the board, then confirm with the right
