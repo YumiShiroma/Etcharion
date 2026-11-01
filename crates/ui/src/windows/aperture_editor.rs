@@ -8,6 +8,34 @@
 use crate::*;
 use etcharion_model::{Aperture, ApertureShape, Deg, Nm};
 
+/// The dashed ghost's colour: a violet no layer or accent uses.
+const GHOST: egui::Color32 = egui::Color32::from_rgb(198, 132, 255);
+
+/// Which rows of the editor differ from the shape that was loaded.
+#[derive(Copy, Clone, Default)]
+struct FieldMarks {
+    shape: bool,
+    width: bool,
+    height: bool,
+    radius: bool,
+    vertices: bool,
+    rotation: bool,
+    outline: bool,
+}
+
+impl FieldMarks {
+    /// Any change at all, for the preview ghost.
+    fn any(self) -> bool {
+        self.shape
+            || self.width
+            || self.height
+            || self.radius
+            || self.vertices
+            || self.rotation
+            || self.outline
+    }
+}
+
 /// Splits a closed ring into dash segments in screen space.
 ///
 /// egui has no dashed stroke, and a second colour alone was not enough to tell
@@ -282,10 +310,15 @@ impl Shell {
         });
 
         ui.add_space(4.0);
+        let shape_changed = self.field_marks().shape;
         ui.label(
             egui::RichText::new(self.localizer.tr("aperture-shape"))
                 .size(10.5)
-                .color(self.theme.text_tertiary()),
+                .color(if shape_changed {
+                    self.theme.warn()
+                } else {
+                    self.theme.text_tertiary()
+                }),
         );
         let previous = self.aperture_shape;
         egui::ComboBox::from_id_salt("aperture-shape")
@@ -336,6 +369,72 @@ impl Shell {
         ];
     }
 
+    /// Which fields differ from the shape that was loaded.
+    ///
+    /// Per field, not per shape: one changed number must not light up the whole
+    /// column.
+    fn field_marks(&self) -> FieldMarks {
+        let mut marks = FieldMarks::default();
+        let Some(original) = self.aperture_state.original.as_ref() else {
+            return marks;
+        };
+        let mm = |value: Nm| value.get() as f32 / 1e6;
+        let near = |left: f32, right: f32| (left - right).abs() > 1e-4;
+        match original {
+            ApertureShape::Circle { diameter } => {
+                marks.width = near(mm(*diameter), self.aperture_width_mm);
+            }
+            ApertureShape::Rectangle {
+                width,
+                height,
+                rotation,
+            }
+            | ApertureShape::Obround {
+                width,
+                height,
+                rotation,
+            } => {
+                marks.width = near(mm(*width), self.aperture_width_mm);
+                marks.height = near(mm(*height), self.aperture_height_mm);
+                marks.rotation = near(rotation.get() as f32, self.aperture_state.rotation);
+            }
+            ApertureShape::RoundedRectangle {
+                width,
+                height,
+                radius,
+                rotation,
+            } => {
+                marks.width = near(mm(*width), self.aperture_width_mm);
+                marks.height = near(mm(*height), self.aperture_height_mm);
+                marks.radius = near(mm(*radius), self.aperture_radius_mm);
+                marks.rotation = near(rotation.get() as f32, self.aperture_state.rotation);
+            }
+            ApertureShape::Polygon {
+                diameter,
+                vertices,
+                rotation,
+            } => {
+                marks.width = near(mm(*diameter), self.aperture_width_mm);
+                marks.vertices = *vertices != self.aperture_state.vertices;
+                marks.rotation = near(rotation.get() as f32, self.aperture_state.rotation);
+            }
+            ApertureShape::Outline { points } => {
+                marks.outline = points.len() != self.aperture_state.outline.len()
+                    || points
+                        .iter()
+                        .zip(&self.aperture_state.outline)
+                        .any(|(point, vertex)| {
+                            near(point.x.get() as f32 / 1e6, vertex[0])
+                                || near(point.y.get() as f32 / 1e6, vertex[1])
+                        });
+            }
+            ApertureShape::Macro { .. } | ApertureShape::Unsupported => {}
+        }
+        marks.shape =
+            std::mem::discriminant(original) != std::mem::discriminant(&self.aperture_shape());
+        marks
+    }
+
     /// The localised name of a shape choice.
     fn shape_label(&self, choice: ShapeChoice) -> String {
         self.localizer.tr(match choice {
@@ -351,48 +450,48 @@ impl Shell {
     /// The parameters the chosen shape takes, one label column wide.
     fn aperture_parameters(&mut self, ui: &mut egui::Ui) {
         ui.add_space(6.0);
-        let current = self.aperture_shape();
-        let changed = self
-            .aperture_state
-            .original
-            .as_ref()
-            .is_some_and(|original| *original != current);
-        let label_colour = if changed {
-            self.theme.warn()
-        } else {
-            self.theme.text_tertiary()
-        };
-        let length = |ui: &mut egui::Ui, label: &str, value: &mut f32, minimum: f32| {
-            ui.horizontal(|ui| {
-                ui.add_sized(
-                    [84.0, 18.0],
-                    egui::Label::new(egui::RichText::new(label).size(10.5).color(label_colour)),
-                );
-                ui.add(
-                    egui::DragValue::new(value)
-                        .speed(0.01)
-                        .range(minimum..=20.0)
-                        .max_decimals(4)
-                        .suffix(" mm"),
-                );
-            });
-        };
+        let marks = self.field_marks();
+        let warn = self.theme.warn();
+        let quiet = self.theme.text_tertiary();
+        let length =
+            |ui: &mut egui::Ui, label: &str, value: &mut f32, minimum: f32, changed: bool| {
+                let colour = if changed { warn } else { quiet };
+                ui.horizontal(|ui| {
+                    ui.add_sized(
+                        [84.0, 18.0],
+                        egui::Label::new(egui::RichText::new(label).size(10.5).color(colour)),
+                    );
+                    ui.add(
+                        egui::DragValue::new(value)
+                            .speed(0.01)
+                            .range(minimum..=20.0)
+                            .max_decimals(4)
+                            .suffix(" mm"),
+                    );
+                });
+            };
         match self.aperture_shape {
             ShapeChoice::Circle | ShapeChoice::Polygon => {
                 let label = self.localizer.tr("panel-diameter");
-                length(ui, &label, &mut self.aperture_width_mm, 0.01);
+                length(ui, &label, &mut self.aperture_width_mm, 0.01, marks.width);
             }
             ShapeChoice::Outline => {}
             _ => {
                 let width = self.localizer.tr("panel-width");
-                length(ui, &width, &mut self.aperture_width_mm, 0.01);
+                length(ui, &width, &mut self.aperture_width_mm, 0.01, marks.width);
                 let height = self.localizer.tr("panel-height");
-                length(ui, &height, &mut self.aperture_height_mm, 0.01);
+                length(
+                    ui,
+                    &height,
+                    &mut self.aperture_height_mm,
+                    0.01,
+                    marks.height,
+                );
             }
         }
         if self.aperture_shape == ShapeChoice::Rounded {
             let radius = self.localizer.tr("aperture-radius");
-            length(ui, &radius, &mut self.aperture_radius_mm, 0.0);
+            length(ui, &radius, &mut self.aperture_radius_mm, 0.0, marks.radius);
         }
         if self.aperture_shape == ShapeChoice::Polygon {
             ui.horizontal(|ui| {
@@ -401,7 +500,7 @@ impl Shell {
                     egui::Label::new(
                         egui::RichText::new(self.localizer.tr("aperture-vertices"))
                             .size(10.5)
-                            .color(self.theme.text_tertiary()),
+                            .color(if marks.vertices { warn } else { quiet }),
                     ),
                 );
                 ui.add(
@@ -424,7 +523,7 @@ impl Shell {
                     egui::Label::new(
                         egui::RichText::new(self.localizer.tr("aperture-rotation"))
                             .size(10.5)
-                            .color(self.theme.text_tertiary()),
+                            .color(if marks.rotation { warn } else { quiet }),
                     ),
                 );
                 ui.add(
@@ -565,19 +664,71 @@ impl Shell {
         }
     }
 
-    /// The preview: the same outline the board pass draws, fitted to a square.
-    fn aperture_preview(&mut self, ui: &mut egui::Ui) {
-        let side = 210.0;
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
-        let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, egui::CornerRadius::same(6), self.theme.field());
+    /// The dashed grid behind the preview, with a stronger line every 50 px.
+    fn preview_grid(&self, painter: &egui::Painter, rect: egui::Rect) {
+        // A grid gives the eye a scale: an aperture is judged against the steps,
+        // not against the empty panel.
+        let mut x = rect.left() + 10.0;
+        while x < rect.right() {
+            let major = ((x - rect.left()) / 50.0).fract() < 0.01;
+            painter.line_segment(
+                [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
+                egui::Stroke::new(
+                    0.6,
+                    if major {
+                        self.theme.panel_stroke()
+                    } else {
+                        self.theme.field()
+                    },
+                ),
+            );
+            x += 10.0;
+        }
+        let mut y = rect.top() + 10.0;
+        while y < rect.bottom() {
+            let major = ((y - rect.top()) / 50.0).fract() < 0.01;
+            painter.line_segment(
+                [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+                egui::Stroke::new(
+                    0.6,
+                    if major {
+                        self.theme.panel_stroke()
+                    } else {
+                        self.theme.field()
+                    },
+                ),
+            );
+            y += 10.0;
+        }
+        painter.line_segment(
+            [
+                egui::pos2(rect.center().x, rect.top()),
+                egui::pos2(rect.center().x, rect.bottom()),
+            ],
+            egui::Stroke::new(0.8, self.theme.panel_stroke()),
+        );
+        painter.line_segment(
+            [
+                egui::pos2(rect.left(), rect.center().y),
+                egui::pos2(rect.right(), rect.center().y),
+            ],
+            egui::Stroke::new(0.8, self.theme.panel_stroke()),
+        );
         painter.rect_stroke(
             rect,
             egui::CornerRadius::same(6),
             egui::Stroke::new(1.0, self.theme.panel_stroke()),
             egui::StrokeKind::Inside,
         );
+    }
 
+    /// The preview: the same outline the board pass draws, fitted to a square.
+    fn aperture_preview(&mut self, ui: &mut egui::Ui) {
+        let side = 210.0;
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, egui::CornerRadius::same(6), self.theme.field());
+        self.preview_grid(&painter, rect);
         let edited = self.aperture_shape();
         let Some(rings) = edited.outline() else {
             return;
@@ -611,12 +762,12 @@ impl Shell {
             )
         };
 
-        // The shape as loaded stays visible as a dashed ghost, so an edit is
-        // compared with something and not judged from memory.
+        // The shape as loaded stays visible as a dashed ghost in the violet
+        // nothing else on the canvas uses, so an edit is compared with something.
         for ring in &originals {
             let points = ring.iter().map(to_screen).collect::<Vec<_>>();
             for segment in dashed(&points, 6.0, 4.0) {
-                painter.line_segment(segment, egui::Stroke::new(1.0, self.theme.text_tertiary()));
+                painter.line_segment(segment, egui::Stroke::new(1.4, GHOST));
             }
         }
 
@@ -635,7 +786,7 @@ impl Shell {
         }
         // A vertex the edit moved is marked, so a hand-drawn outline can be
         // checked corner by corner.
-        if self.aperture_shape == ShapeChoice::Outline && !originals.is_empty() {
+        if self.aperture_shape == ShapeChoice::Outline && self.field_marks().any() {
             for ring in &rings {
                 for point in ring {
                     painter.circle_filled(to_screen(point), 2.5, self.theme.accent());
@@ -653,7 +804,7 @@ impl Shell {
             egui::FontId::monospace(10.0),
             self.theme.text_tertiary(),
         );
-        if !originals.is_empty() {
+        if self.field_marks().any() {
             painter.text(
                 egui::pos2(rect.left() + 10.0, rect.top() + 12.0),
                 egui::Align2::LEFT_CENTER,
@@ -730,14 +881,14 @@ impl Shell {
                 egui::TextEdit::singleline(&mut self.aperture_state.library_path)
                     .desired_width(160.0),
             );
-            if ui.button(self.localizer.tr("action-save")).clicked() {
+            if ui.button(self.localizer.tr("aperture-export")).clicked() {
                 let path = self.aperture_state.library_path.clone();
                 match etcharion_ops::export_apertures_file(&self.board, &path) {
                     Ok(count) => self.saved = Some(format!("{count} apertures → {path}")),
                     Err(error) => self.saved = Some(format!("{path}: {error}")),
                 }
             }
-            if ui.button(self.localizer.tr("action-open")).clicked() {
+            if ui.button(self.localizer.tr("aperture-import")).clicked() {
                 let path = self.aperture_state.library_path.clone();
                 match etcharion_ops::import_apertures_file(
                     &mut self.board,

@@ -2663,6 +2663,20 @@ corner can be checked one at a time. A small caption names the dashed line.
 The ghost disappears when the edit matches what was loaded, which is also when the
 labels go back to their quiet colour. Default tests 382; locale keys 784.
 
+## 0.0.168 — The editor marks the field that changed, in a colour that shows
+
+Three complaints from the screen. One changed number lit every label, because the
+mark compared the assembled shape; `field_marks` compares each field with the
+loaded one now, and only that row turns.
+
+The ghost was drawn in the tertiary text colour, which is invisible over a filled
+shape; it is violet — `#C684FF` — and thicker, and the preview owns a grid with a
+stronger line every 50 px and axes through the centre, so an aperture is judged
+against steps rather than an empty panel.
+
+The library buttons said "Save project" and "Open…", which is the file menu's copy:
+they read Export and Import now. Default tests 382; locale keys 788.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2829,6 +2843,7 @@ labels go back to their quiet colour. Default tests 382; locale keys 784.
 | 0.0.165 | 381 | 16 | 39 | 780 |
 | 0.0.166 | 382 | 16 | 39 | 782 |
 | 0.0.167 | 382 | 16 | 39 | 784 |
+| 0.0.168 | 382 | 16 | 39 | 788 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2850,6 +2865,7 @@ labels go back to their quiet colour. Default tests 382; locale keys 784.
 | 0.0.165 | 381 | 16 | 39 | 780 |
 | 0.0.166 | 382 | 16 | 39 | 782 |
 | 0.0.167 | 382 | 16 | 39 | 784 |
+| 0.0.168 | 382 | 16 | 39 | 788 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
