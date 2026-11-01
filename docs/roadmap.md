@@ -177,6 +177,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.164 | **done** — the editor's left column gains the custom outline, scale and fit |
 | 0.0.165 | **done** — the aperture editor is closed; macro and library parity goes to #49 |
 | 0.0.166 | **done** — rotated rectangles, changed-field marks and library files |
+| 0.0.167 | **done** — the preview shows the loaded shape dashed and marks edited vertices |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -197,6 +198,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.164 | **done** — the editor's left column gains the custom outline, scale and fit |
 | 0.0.165 | **done** — the aperture editor is closed; macro and library parity goes to #49 |
 | 0.0.166 | **done** — rotated rectangles, changed-field marks and library files |
+| 0.0.167 | **done** — the preview shows the loaded shape dashed and marks edited vertices |
 
 ## Stages
 

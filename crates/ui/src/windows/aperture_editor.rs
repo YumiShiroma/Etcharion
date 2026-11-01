@@ -8,6 +8,34 @@
 use crate::*;
 use etcharion_model::{Aperture, ApertureShape, Deg, Nm};
 
+/// Splits a closed ring into dash segments in screen space.
+///
+/// egui has no dashed stroke, and a second colour alone was not enough to tell
+/// "as loaded" from "as edited".
+fn dashed(points: &[egui::Pos2], dash: f32, gap: f32) -> Vec<[egui::Pos2; 2]> {
+    let mut segments = Vec::new();
+    if points.len() < 2 {
+        return segments;
+    }
+    let step = dash + gap;
+    for pair in points.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let length = (b - a).length();
+        if length <= f32::EPSILON {
+            continue;
+        }
+        let direction = (b - a) / length;
+        let mut travelled = 0.0;
+        while travelled < length {
+            let start = a + direction * travelled;
+            let finish = a + direction * (travelled + dash).min(length);
+            segments.push([start, finish]);
+            travelled += step;
+        }
+    }
+    segments
+}
+
 /// The parts of the editor that are not already shell fields.
 #[derive(Default)]
 pub(crate) struct ApertureState {
@@ -550,10 +578,24 @@ impl Shell {
             egui::StrokeKind::Inside,
         );
 
-        let Some(rings) = self.aperture_shape().outline() else {
+        let edited = self.aperture_shape();
+        let Some(rings) = edited.outline() else {
             return;
         };
         let mut extent = (0i64, 0i64);
+        let mut originals = Vec::new();
+        if let Some(original) = self.aperture_state.original.as_ref()
+            && *original != edited
+            && let Some(original_rings) = original.outline()
+        {
+            for ring in &original_rings {
+                for point in ring {
+                    extent.0 = extent.0.max(point.x.get().abs());
+                    extent.1 = extent.1.max(point.y.get().abs());
+                }
+            }
+            originals = original_rings;
+        }
         for ring in &rings {
             for point in ring {
                 extent.0 = extent.0.max(point.x.get().abs());
@@ -568,6 +610,16 @@ impl Shell {
                 rect.center().y - point.y.get() as f32 * scale,
             )
         };
+
+        // The shape as loaded stays visible as a dashed ghost, so an edit is
+        // compared with something and not judged from memory.
+        for ring in &originals {
+            let points = ring.iter().map(to_screen).collect::<Vec<_>>();
+            for segment in dashed(&points, 6.0, 4.0) {
+                painter.line_segment(segment, egui::Stroke::new(1.0, self.theme.text_tertiary()));
+            }
+        }
+
         let fill = self.theme.accent_soft();
         let stroke = egui::Stroke::new(1.5, self.theme.accent());
         for ring in &rings {
@@ -581,6 +633,16 @@ impl Shell {
                 painter.add(egui::Shape::closed_line(points, stroke));
             }
         }
+        // A vertex the edit moved is marked, so a hand-drawn outline can be
+        // checked corner by corner.
+        if self.aperture_shape == ShapeChoice::Outline && !originals.is_empty() {
+            for ring in &rings {
+                for point in ring {
+                    painter.circle_filled(to_screen(point), 2.5, self.theme.accent());
+                }
+            }
+        }
+
         painter.text(
             egui::pos2(rect.center().x, rect.bottom() - 12.0),
             egui::Align2::CENTER_CENTER,
@@ -591,6 +653,15 @@ impl Shell {
             egui::FontId::monospace(10.0),
             self.theme.text_tertiary(),
         );
+        if !originals.is_empty() {
+            painter.text(
+                egui::pos2(rect.left() + 10.0, rect.top() + 12.0),
+                egui::Align2::LEFT_CENTER,
+                self.localizer.tr("aperture-original"),
+                egui::FontId::proportional(10.0),
+                self.theme.text_tertiary(),
+            );
+        }
     }
 
     /// Apply to the D-code, save to the library and close.

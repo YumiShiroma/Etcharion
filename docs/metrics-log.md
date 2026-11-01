@@ -2652,6 +2652,17 @@ step, and the dialog has a path field with Save and Load.
 
 Still in #49: Gerber macro import into the editor. Default tests 382.
 
+## 0.0.167 — The preview shows what changed, not only that something did
+
+A warning-coloured label says a field moved; it does not say by how much. The
+preview now draws the shape **as loaded** as a dashed ghost behind the edited one
+— egui has no dashed stroke, so the ring is cut into 6 px dashes with 4 px gaps —
+and marks every vertex of a custom outline with an accent dot, so a hand-drawn
+corner can be checked one at a time. A small caption names the dashed line.
+
+The ghost disappears when the edit matches what was loaded, which is also when the
+labels go back to their quiet colour. Default tests 382; locale keys 784.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2817,6 +2828,7 @@ Still in #49: Gerber macro import into the editor. Default tests 382.
 | 0.0.164 | 381 | 16 | 39 | 780 |
 | 0.0.165 | 381 | 16 | 39 | 780 |
 | 0.0.166 | 382 | 16 | 39 | 782 |
+| 0.0.167 | 382 | 16 | 39 | 784 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2837,6 +2849,7 @@ Still in #49: Gerber macro import into the editor. Default tests 382.
 | 0.0.164 | 381 | 16 | 39 | 780 |
 | 0.0.165 | 381 | 16 | 39 | 780 |
 | 0.0.166 | 382 | 16 | 39 | 782 |
+| 0.0.167 | 382 | 16 | 39 | 784 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
