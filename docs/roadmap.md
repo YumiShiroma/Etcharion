@@ -168,6 +168,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.155 | **done** — empty inspector ends at the fields; film compensation moves to Tools |
 | 0.0.156 | **done** — D-code owners follow the visible layers |
 | 0.0.157 | **done** — a colour repaints the layer without rebuilding the geometry |
+| 0.0.158 | **done** — picking follows the same stack order as the painting |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -179,6 +180,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.155 | **done** — empty inspector ends at the fields; film compensation moves to Tools |
 | 0.0.156 | **done** — D-code owners follow the visible layers |
 | 0.0.157 | **done** — a colour repaints the layer without rebuilding the geometry |
+| 0.0.158 | **done** — picking follows the same stack order as the painting |
 
 ## Stages
 

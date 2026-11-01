@@ -262,7 +262,7 @@ fn a_region_ring_snaps_on_its_closing_edge() {
 }
 
 #[test]
-fn cycling_lists_a_pad_then_the_trace_then_the_mask() {
+fn cycling_follows_the_stack_the_board_is_drawn_in() {
     let board = {
         let aperture = etcharion_model::Aperture {
             code: 10,
@@ -291,21 +291,28 @@ fn cycling_lists_a_pad_then_the_trace_then_the_mask() {
     let index = PickIndex::build(&board);
     let hits = index.pick_all(&board, point(0, 0), 100_000, &[true, true]);
     assert_eq!(hits.len(), 3);
-    assert_eq!(
-        board.layers[hits[0].layer].objects[hits[0].object].kind,
-        ObjectKind::Flash,
-        "the copper pad is the first click"
-    );
-    assert_eq!(board.layers[hits[0].layer].kind(), LayerKind::Copper);
+    // The mask is drawn over the copper, so the mask opening is the first
+    // click; inside the copper layer the pad beats the trace under it.
+    assert_eq!(board.layers[hits[0].layer].kind(), LayerKind::SolderMask);
     assert_eq!(
         board.layers[hits[1].layer].objects[hits[1].object].kind,
+        ObjectKind::Flash,
+        "the copper pad comes before the trace under it"
+    );
+    assert_eq!(
+        board.layers[hits[2].layer].objects[hits[2].object].kind,
         ObjectKind::Trace
     );
-    assert_eq!(board.layers[hits[2].layer].kind(), LayerKind::SolderMask);
+    let ranks = hits
+        .iter()
+        .map(|hit| board.layers[hit.layer].ty.render_rank())
+        .collect::<Vec<_>>();
+    let mut sorted = ranks.clone();
+    sorted.sort_unstable();
+    assert_eq!(ranks, sorted, "the click order is the stack order");
     assert_eq!(
-        index.rank(&board, hits[0]),
-        (0, 0, 0),
-        "the pad ranks above the mask opening"
+        index.rank(&board, hits[0]).0,
+        board.layers[hits[0].layer].ty.render_rank()
     );
 }
 
@@ -429,7 +436,7 @@ fn a_snap_ignores_hidden_layers() {
 }
 
 #[test]
-fn copper_wins_over_the_mask_opening_above_it() {
+fn the_layer_drawn_on_top_is_the_first_click() {
     let mut mask = Layer::new("F.Mask", LayerKind::SolderMask, LayerSide::Top);
     mask.apertures.insert(
         2,
@@ -474,7 +481,9 @@ fn copper_wins_over_the_mask_opening_above_it() {
     let hit = index
         .pick(&board, point(5_000_000, 5_000_000), 100_000, &[true, true])
         .expect("hit");
-    assert_eq!(board.layers[hit.layer].kind(), LayerKind::Copper);
+    // The mask is painted over the copper, so a click takes the mask: the stack
+    // decides the painting and the picking alike.
+    assert_eq!(board.layers[hit.layer].kind(), LayerKind::SolderMask);
 }
 
 #[test]

@@ -2527,6 +2527,19 @@ counts do not.
 The picker applies the colour immediately now, and the deferred-rebuild flag is
 gone with the last reason for it. Default tests 379.
 
+## 0.0.158 — The click follows the stack
+
+Picking ranked by a private list — copper first, then drill, outline, silk, mask,
+paste — so a click on a pad selected the pad even when a mask opening or a silk
+line was painted over it. The stack decides the painting since 0.0.141; it decides
+the click now: `pick`, `pick_all` (the Tab cycle) and the box-selection order use
+`LayerType::render_rank`, with the pad-over-trace rule and the smaller box as the
+tie-breakers.
+
+Two tests carried the old rule and now carry the new one: the mask opening is the
+first hit when it is drawn above the copper, and the cycle lists hits in stack
+order. Default tests 379.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -2683,6 +2696,7 @@ gone with the last reason for it. Default tests 379.
 | 0.0.155 | 378 | 15 | 39 | 754 |
 | 0.0.156 | 378 | 15 | 39 | 754 |
 | 0.0.157 | 379 | 15 | 39 | 754 |
+| 0.0.158 | 379 | 15 | 39 | 754 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -2694,6 +2708,7 @@ gone with the last reason for it. Default tests 379.
 | 0.0.155 | 378 | 15 | 39 | 754 |
 | 0.0.156 | 378 | 15 | 39 | 754 |
 | 0.0.157 | 379 | 15 | 39 | 754 |
+| 0.0.158 | 379 | 15 | 39 | 754 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
