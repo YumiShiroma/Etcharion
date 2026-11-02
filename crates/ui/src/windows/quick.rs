@@ -87,7 +87,7 @@ impl Shell {
     pub(crate) fn begin_quick_part(&mut self) {
         // Only pads can be pins; a trace in the selection is refused here, not
         // after the dialog has claimed it as one.
-        self.quick.pins = self
+        self.ui.quick.pins = self
             .selection_list()
             .into_iter()
             .filter(|(layer, object)| {
@@ -98,25 +98,25 @@ impl Shell {
                     .is_some_and(|object| object.kind == ObjectKind::Flash)
             })
             .collect();
-        if self.quick.pins.is_empty() {
+        if self.ui.quick.pins.is_empty() {
             self.saved = Some(self.localizer.tr("quick-needs-flash"));
             return;
         }
         // The proposal follows the part the user created last: a POT1 is
         // followed by POT2, and a hand-typed R11 by R12.
-        self.quick.reference =
-            proposed_reference(self.quick.last.as_deref(), &self.board.components);
-        self.quick.open = true;
-        self.quick.warning = false;
+        self.ui.quick.reference =
+            proposed_reference(self.ui.quick.last.as_deref(), &self.board.components);
+        self.ui.quick.open = true;
+        self.ui.quick.warning = false;
     }
 
     /// The side, the designator and the pad count.
     pub(crate) fn quick_window(&mut self, ctx: &egui::Context) {
-        if self.quick.warning {
+        if self.ui.quick.warning {
             self.quick_warning(ctx);
             return;
         }
-        let mut open = self.quick.open;
+        let mut open = self.ui.quick.open;
         let mut apply = false;
         let mut cancel = false;
         let quiet = self.theme.text_tertiary();
@@ -131,7 +131,7 @@ impl Shell {
                     egui::RichText::new(format!(
                         "{}: {}",
                         self.localizer.tr("quick-pins"),
-                        self.quick.pins.len()
+                        self.ui.quick.pins.len()
                     ))
                     .size(11.0)
                     .color(quiet),
@@ -156,12 +156,12 @@ impl Shell {
                             ] {
                                 if ui
                                     .selectable_label(
-                                        self.quick.side == side,
+                                        self.ui.quick.side == side,
                                         self.localizer.tr(key),
                                     )
                                     .clicked()
                                 {
-                                    self.quick.side = side;
+                                    self.ui.quick.side = side;
                                 }
                             }
                         });
@@ -176,7 +176,7 @@ impl Shell {
                             ),
                         );
                         ui.add(
-                            egui::TextEdit::singleline(&mut self.quick.reference)
+                            egui::TextEdit::singleline(&mut self.ui.quick.reference)
                                 .hint_text("R11")
                                 .desired_width(200.0),
                         );
@@ -191,7 +191,7 @@ impl Shell {
                             ),
                         );
                         ui.label(
-                            egui::RichText::new(format!("{}", self.quick.pins.len()))
+                            egui::RichText::new(format!("{}", self.ui.quick.pins.len()))
                                 .size(12.0)
                                 .monospace(),
                         );
@@ -205,7 +205,7 @@ impl Shell {
         if cancel {
             open = false;
         }
-        self.quick.open = open && !cancel;
+        self.ui.quick.open = open && !cancel;
     }
 
     /// Apply and Cancel of the quick-part dialog.
@@ -246,7 +246,7 @@ impl Shell {
     fn quick_warning(&mut self, ctx: &egui::Context) {
         let mut open = true;
         let mut close = false;
-        let taken = self.quick.reference.clone();
+        let taken = self.ui.quick.reference.clone();
         egui::Window::new(self.localizer.tr("action-quick-part"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
@@ -277,14 +277,14 @@ impl Shell {
             });
         if close || !open {
             // Closing the warning renames the field instead of losing the part.
-            self.quick.reference = next_free_reference(&taken, &self.board.components);
-            self.quick.warning = false;
+            self.ui.quick.reference = next_free_reference(&taken, &self.board.components);
+            self.ui.quick.warning = false;
         }
     }
 
     /// Creates the component; false keeps the dialog open.
     fn apply_quick_part(&mut self) -> bool {
-        let reference = self.quick.reference.trim().to_owned();
+        let reference = self.ui.quick.reference.trim().to_owned();
         if reference.is_empty() {
             self.saved = Some(self.localizer.tr("quick-empty"));
             return false;
@@ -295,11 +295,11 @@ impl Shell {
             .iter()
             .any(|component| component.reference.eq_ignore_ascii_case(&reference))
         {
-            self.quick.warning = true;
+            self.ui.quick.warning = true;
             return false;
         }
-        let pins = self.quick.pins.clone();
-        let side = self.quick.side;
+        let pins = self.ui.quick.pins.clone();
+        let side = self.ui.quick.side;
         // The first part on a side brings that view layer with it, switched on.
         let first_on_side =
             !self.board.components.iter().any(|component| {
@@ -309,7 +309,7 @@ impl Shell {
             &mut self.board,
             &mut self.history,
             &pins,
-            self.quick.side,
+            self.ui.quick.side,
             &reference,
         ) {
             Ok(_) => {
@@ -320,8 +320,8 @@ impl Shell {
                         self.layout.show_top_parts = true;
                     }
                 }
-                self.quick.last = Some(reference.clone());
-                self.quick.open = false;
+                self.ui.quick.last = Some(reference.clone());
+                self.ui.quick.open = false;
                 self.selection = None;
                 self.multi_selection.clear();
                 // A component changes nothing the scene or the pick index see.

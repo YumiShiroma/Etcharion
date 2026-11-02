@@ -3263,6 +3263,23 @@ layers of the open board.
 
 Default tests 435; locale keys 1050.
 
+## 0.0.206 — Shell state grouped; the part frame stays on its pads
+
+Two pieces of debt. `Shell::new` had grown to 144 lines, one initialiser per
+window added over ten features, which broke the rule that a style-baseline entry
+only moves down. The eight window and tool states live in a `ShellUi` now, built
+by `Default`, so the constructor is back to 137 lines and the baseline is lowered
+with it.
+
+The part angle is placement data, not a drawing instruction: a rectangle that
+turns with the number disagrees with the pads it surrounds, and the number cannot
+be derived from the board anyway — a real placement angle depends on how the
+footprint is packed in tape, which this model does not hold. The frame and the
+crosshair follow the pads again; the angle stays in the table, the inspector and
+the centroids report for the future pick-and-place output.
+
+Default tests 434; locale keys 1050.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3467,6 +3484,7 @@ Default tests 435; locale keys 1050.
 | 0.0.203 | 435 | 16 | 39 | 1050 |
 | 0.0.204 | 435 | 16 | 39 | 1050 |
 | 0.0.205 | 435 | 16 | 39 | 1050 |
+| 0.0.206 | 434 | 16 | 39 | 1050 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3526,6 +3544,7 @@ Default tests 435; locale keys 1050.
 | 0.0.203 | 435 | 16 | 39 | 1050 |
 | 0.0.204 | 435 | 16 | 39 | 1050 |
 | 0.0.205 | 435 | 16 | 39 | 1050 |
+| 0.0.206 | 434 | 16 | 39 | 1050 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

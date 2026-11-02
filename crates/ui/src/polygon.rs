@@ -70,8 +70,8 @@ impl Shell {
             self.saved = Some(self.localizer.tr("polygon-needs-layer"));
             return;
         };
-        let width_mm = self.polygon.width_mm;
-        self.polygon = PolygonUi {
+        let width_mm = self.ui.polygon.width_mm;
+        self.ui.polygon = PolygonUi {
             layer: Some(layer),
             mode,
             points: Vec::new(),
@@ -84,11 +84,11 @@ impl Shell {
 
     /// Leaves the tool without placing anything.
     pub(crate) fn leave_polygon(&mut self) {
-        if self.polygon.layer.is_none() {
+        if self.ui.polygon.layer.is_none() {
             return;
         }
-        let width_mm = self.polygon.width_mm;
-        self.polygon = PolygonUi {
+        let width_mm = self.ui.polygon.width_mm;
+        self.ui.polygon = PolygonUi {
             width_mm,
             ..PolygonUi::default()
         };
@@ -97,26 +97,26 @@ impl Shell {
 
     /// Whether the tool is armed.
     pub(crate) fn polygon_armed(&self) -> bool {
-        self.polygon.layer.is_some()
+        self.ui.polygon.layer.is_some()
     }
 
     /// A left click: adds a vertex or closes the shape.
     pub(crate) fn polygon_click(&mut self, world: [f32; 2], tolerance: f32) {
-        if self.polygon.points.len() >= 3
-            && let Some(first) = self.polygon.points.first()
+        if self.ui.polygon.points.len() >= 3
+            && let Some(first) = self.ui.polygon.points.first()
             && closes_ring(*first, world, tolerance)
         {
             self.place_polygon();
             return;
         }
-        self.polygon.points.push(world);
+        self.ui.polygon.points.push(world);
         self.saved = Some(self.polygon_status());
         self.refresh_overlay();
     }
 
     /// The right button: closes and places the shape.
     pub(crate) fn finish_polygon(&mut self) {
-        if self.polygon.points.len() < 3 {
+        if self.ui.polygon.points.len() < 3 {
             self.saved = Some(self.localizer.tr("polygon-needs-three"));
             return;
         }
@@ -125,11 +125,11 @@ impl Shell {
 
     /// Turns the ring into a filled region or a closed frame.
     fn place_polygon(&mut self) {
-        let Some(layer) = self.polygon.layer else {
+        let Some(layer) = self.ui.polygon.layer else {
             return;
         };
-        let ring = ring_nm(&self.polygon.points);
-        let mode = self.polygon.mode;
+        let ring = ring_nm(&self.ui.polygon.points);
+        let mode = self.ui.polygon.mode;
         let result = match mode {
             PolygonMode::Basic => etcharion_ops::add_regions(
                 &mut self.board,
@@ -139,13 +139,13 @@ impl Shell {
                 "add polygon",
             ),
             PolygonMode::Contour => {
-                let width = Nm::new((f64::from(self.polygon.width_mm) * 1e6).round() as i64);
+                let width = Nm::new((f64::from(self.ui.polygon.width_mm) * 1e6).round() as i64);
                 etcharion_ops::add_polygon(&mut self.board, &mut self.history, layer, &ring, width)
             }
         };
         match result {
             Ok(count) => {
-                self.polygon = PolygonUi::default();
+                self.ui.polygon = PolygonUi::default();
                 self.rebuild();
                 self.saved = Some(format!(
                     "{count} · {}",
@@ -158,10 +158,10 @@ impl Shell {
 
     /// The ring being drawn, including the rubber segment to the cursor.
     pub(crate) fn polygon_preview(&self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
-        if !self.polygon_armed() || self.polygon.points.is_empty() {
+        if !self.polygon_armed() || self.ui.polygon.points.is_empty() {
             return;
         }
-        let mut ring = self.polygon.points.clone();
+        let mut ring = self.ui.polygon.points.clone();
         if let Some(cursor) = self.cursor.world {
             ring.push(cursor);
         }
@@ -173,18 +173,19 @@ impl Shell {
     /// One line for the status panel.
     pub(crate) fn polygon_status(&self) -> String {
         let layer = self
+            .ui
             .polygon
             .layer
             .and_then(|index| self.board.layers.get(index))
             .map_or_else(String::new, |row| row.name.clone());
-        let width = if self.polygon.mode == PolygonMode::Contour {
-            format!(" · {:.2} mm", self.polygon.width_mm)
+        let width = if self.ui.polygon.mode == PolygonMode::Contour {
+            format!(" · {:.2} mm", self.ui.polygon.width_mm)
         } else {
             String::new()
         };
         format!(
             "{} · {} «{layer}»{width} · {}",
-            self.localizer.tr(self.polygon.mode.key()),
+            self.localizer.tr(self.ui.polygon.mode.key()),
             self.localizer.tr("polygon-points"),
             self.localizer.tr("polygon-close")
         )

@@ -92,8 +92,8 @@ impl Shell {
         self.cancel_move();
         self.tool_mode = ToolMode::Select;
         if command == Pending::Align {
-            self.align.reference_object = None;
-            self.align.source_object = None;
+            self.ui.align.reference_object = None;
+            self.ui.align.source_object = None;
         }
         self.pending = Some(command);
     }

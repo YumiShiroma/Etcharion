@@ -477,6 +477,28 @@ pub(crate) enum FileDialog {
     SaveReport,
 }
 
+/// The window and tool states, grouped so `Shell::new` stays one field per
+/// surface instead of one line per dialog.
+#[derive(Default)]
+struct ShellUi {
+    /// The oversize window, its numbers and whether it is open.
+    oversize: windows::OversizeUi,
+    /// The align dialog, the two layers and the picks.
+    align: windows::AlignUi,
+    /// The measure popup of Panel mode.
+    measure_ui: windows::MeasureUi,
+    /// The armed Add flash tool.
+    flash: placement::FlashPlace,
+    /// The Add text tool, its box and its dialog.
+    text: windows::TextUi,
+    /// The Add polygon tool and the rings being drawn.
+    polygon: polygon::PolygonUi,
+    /// The Quick part dialog and its pads.
+    quick: windows::QuickUi,
+    /// The Reports window and its table.
+    reports: windows::ReportsUi,
+}
+
 struct Shell {
     localizer: Localizer,
     open: OpenHook,
@@ -539,22 +561,8 @@ struct Shell {
     show_dfm: bool,
     show_stackup: bool,
     show_film: bool,
-    /// The oversize window, its numbers and whether it is open.
-    oversize: windows::OversizeUi,
-    /// The align dialog, the two layers and the picks.
-    align: windows::AlignUi,
-    /// The measure popup of Panel mode.
-    measure_ui: windows::MeasureUi,
-    /// The armed Add flash tool.
-    flash: placement::FlashPlace,
-    /// The Add text tool, its box and its dialog.
-    text: windows::TextUi,
-    /// The Add polygon tool and the rings being drawn.
-    polygon: polygon::PolygonUi,
-    /// The Quick part dialog and its pads.
-    quick: windows::QuickUi,
-    /// The Reports window and its table.
-    reports: windows::ReportsUi,
+    /// The windows and tools that carry their own state.
+    ui: ShellUi,
     tables_tab: usize,
     saved: Option<String>,
     title: String,
@@ -721,14 +729,7 @@ impl Shell {
             show_dfm: false,
             show_stackup: false,
             show_film: false,
-            oversize: windows::OversizeUi::default(),
-            align: windows::AlignUi::default(),
-            measure_ui: windows::MeasureUi::default(),
-            flash: placement::FlashPlace::default(),
-            text: windows::TextUi::default(),
-            polygon: polygon::PolygonUi::default(),
-            quick: windows::QuickUi::default(),
-            reports: windows::ReportsUi::default(),
+            ui: ShellUi::default(),
             tables_tab: 0,
             saved: None,
             title: options.title.clone(),

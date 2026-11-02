@@ -903,10 +903,10 @@ viewport {:.0} x {:.0}",
                     self.cursor.snap = snap;
                     // The placement preview follows the snapped point; rebuild
                     // it only when that point changes.
-                    if (self.flash.armed() || self.polygon_armed())
-                        && self.flash.preview != Some(world)
+                    if (self.ui.flash.armed() || self.polygon_armed())
+                        && self.ui.flash.preview != Some(world)
                     {
-                        self.flash.preview = Some(world);
+                        self.ui.flash.preview = Some(world);
                         self.refresh_overlay();
                     }
                     if (reaction.zoom - 1.0).abs() > 0.0001 {

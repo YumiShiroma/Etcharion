@@ -45,16 +45,16 @@ fn csv_cell(text: &str) -> String {
 impl Shell {
     /// Opens the window and runs the first tab.
     pub(crate) fn open_reports(&mut self) {
-        self.reports.open = true;
+        self.ui.reports.open = true;
         self.run_report();
     }
 
     /// Builds the table of the active tab.
     pub(crate) fn run_report(&mut self) {
         let board = &self.board;
-        let scope = self.reports.scope;
-        let undefined = self.reports.undefined_only;
-        self.reports.report = match self.reports.tab {
+        let scope = self.ui.reports.scope;
+        let undefined = self.ui.reports.undefined_only;
+        self.ui.reports.report = match self.ui.reports.tab {
             0 => etcharion_ops::d_code_report(board, scope, undefined),
             1 => etcharion_ops::bom_report(board, undefined),
             2 => etcharion_ops::netlist_report(board),
@@ -64,8 +64,8 @@ impl Shell {
         };
         self.saved = Some(format!(
             "{} · {}",
-            self.localizer.tr(TABS[self.reports.tab]),
-            self.reports.report.rows.len()
+            self.localizer.tr(TABS[self.ui.reports.tab]),
+            self.ui.reports.report.rows.len()
         ));
     }
 
@@ -80,7 +80,7 @@ impl Shell {
         } else {
             path.with_extension("csv")
         };
-        let report = &self.reports.report;
+        let report = &self.ui.reports.report;
         let mut text = String::new();
         text.push_str(
             &report
@@ -114,7 +114,7 @@ impl Shell {
 
     /// The window: tabs, scope, the table and the footer.
     pub(crate) fn reports_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.reports.open;
+        let mut open = self.ui.reports.open;
         let quiet = self.theme.text_tertiary();
         egui::Window::new(self.localizer.tr("action-reports"))
             .open(&mut open)
@@ -126,14 +126,14 @@ impl Shell {
                 ui.horizontal_wrapped(|ui| {
                     for (index, key) in TABS.iter().enumerate() {
                         if ui
-                            .selectable_label(self.reports.tab == index, self.localizer.tr(key))
+                            .selectable_label(self.ui.reports.tab == index, self.localizer.tr(key))
                             .clicked()
-                            && self.reports.tab != index
+                            && self.ui.reports.tab != index
                         {
                             // A tab shows its own table at once; leaving the
                             // previous one on screen read as a duplicated layer
                             // list.
-                            self.reports.tab = index;
+                            self.ui.reports.tab = index;
                             self.run_report();
                         }
                     }
@@ -146,6 +146,7 @@ impl Shell {
                             .color(quiet),
                     );
                     let selected = self
+                        .ui
                         .reports
                         .scope
                         .and_then(|index| self.board.layers.get(index))
@@ -158,20 +159,20 @@ impl Shell {
                         .width(180.0)
                         .show_ui(ui, |ui| {
                             ui.selectable_value(
-                                &mut self.reports.scope,
+                                &mut self.ui.reports.scope,
                                 None,
                                 self.localizer.tr("reports-all-layers"),
                             );
                             for (index, layer) in self.board.layers.iter().enumerate() {
                                 ui.selectable_value(
-                                    &mut self.reports.scope,
+                                    &mut self.ui.reports.scope,
                                     Some(index),
                                     layer.name.clone(),
                                 );
                             }
                         });
                     ui.checkbox(
-                        &mut self.reports.undefined_only,
+                        &mut self.ui.reports.undefined_only,
                         self.localizer.tr("reports-undefined"),
                     );
                     if ui.button(self.localizer.tr("reports-run")).clicked() {
@@ -196,16 +197,16 @@ impl Shell {
                         .on_disabled_hover_text(self.localizer.tr("reports-print-later"));
                 });
             });
-        self.reports.open = open;
+        self.ui.reports.open = open;
     }
 
     /// The table, or the reason there is none.
     fn reports_table(&mut self, ui: &mut egui::Ui) {
-        if self.reports.tab == 5 {
+        if self.ui.reports.tab == 5 {
             ui.weak(self.localizer.tr("reports-testpoints-empty"));
             return;
         }
-        let report = &self.reports.report;
+        let report = &self.ui.reports.report;
         if report.headers.is_empty() {
             ui.weak(self.localizer.tr("reports-empty"));
             return;

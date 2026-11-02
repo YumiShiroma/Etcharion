@@ -103,17 +103,17 @@ impl Shell {
     /// Panel mode shows the finished measurement as a popup.
     pub(crate) fn measure_popup(&mut self, ctx: &egui::Context) {
         if measured(&self.measure).is_none() {
-            self.measure_ui.popup = false;
+            self.ui.measure_ui.popup = false;
             return;
         }
-        let mut open = self.measure_ui.popup;
+        let mut open = self.ui.measure_ui.popup;
         egui::Window::new(self.localizer.tr("measure-title"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(300.0)
             .resizable(false)
             .show(ctx, |ui| self.measure_values(ui));
-        self.measure_ui.popup = open;
+        self.ui.measure_ui.popup = open;
     }
 }
 

@@ -491,11 +491,11 @@ impl Shell {
             || self.show_tables
             || self.show_dfm
             || self.show_film
-            || self.oversize.open
-            || self.align.open
-            || self.quick.open
-            || self.quick.warning
-            || self.reports.open
+            || self.ui.oversize.open
+            || self.ui.align.open
+            || self.ui.quick.open
+            || self.ui.quick.warning
+            || self.ui.reports.open
             || self.origins_ui.show;
         self.palette_open = false;
         self.show_help = false;
@@ -509,21 +509,21 @@ impl Shell {
         self.show_tables = false;
         self.show_dfm = false;
         self.show_film = false;
-        self.oversize.open = false;
-        self.align.open = false;
-        self.measure_ui.popup = false;
-        self.text = windows::TextUi::default();
-        self.quick.open = false;
-        self.quick.warning = false;
-        self.reports.open = false;
+        self.ui.oversize.open = false;
+        self.ui.align.open = false;
+        self.ui.measure_ui.popup = false;
+        self.ui.text = windows::TextUi::default();
+        self.ui.quick.open = false;
+        self.ui.quick.warning = false;
+        self.ui.reports.open = false;
         if floating {
             return;
         }
         // A clear view: the first press leaves the command, the next drops the
         // selection.
-        if self.flash.armed() {
+        if self.ui.flash.armed() {
             self.leave_flash_place();
-        } else if self.text.layer.is_some() {
+        } else if self.ui.text.layer.is_some() {
             self.leave_text_tool();
         } else if self.polygon_armed() {
             self.leave_polygon();

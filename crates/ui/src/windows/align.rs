@@ -35,16 +35,16 @@ impl Shell {
         let source = (0..self.board.layers.len())
             .find(|index| *index != reference)
             .unwrap_or(0);
-        self.align.reference = Some(reference);
-        self.align.source = Some(source);
-        self.align.reference_object = None;
-        self.align.source_object = None;
-        self.align.open = true;
+        self.ui.align.reference = Some(reference);
+        self.ui.align.source = Some(source);
+        self.ui.align.reference_object = None;
+        self.ui.align.source_object = None;
+        self.ui.align.open = true;
     }
 
     /// The dialog: reference layer, layer to move, and the start button.
     pub(crate) fn align_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.align.open;
+        let mut open = self.ui.align.open;
         let mut start = false;
         let mut cancel = false;
         let quiet = self.theme.text_tertiary();
@@ -70,9 +70,9 @@ impl Shell {
                             (
                                 "align-reference",
                                 "align-reference",
-                                &mut self.align.reference,
+                                &mut self.ui.align.reference,
                             ),
-                            ("align-source", "align-source", &mut self.align.source),
+                            ("align-source", "align-source", &mut self.ui.align.source),
                         ] {
                             ui.add_sized(
                                 [116.0, 26.0],
@@ -136,11 +136,11 @@ impl Shell {
                 });
             });
         if start {
-            if self.align.reference.is_some()
-                && self.align.source.is_some()
-                && self.align.reference != self.align.source
+            if self.ui.align.reference.is_some()
+                && self.ui.align.source.is_some()
+                && self.ui.align.reference != self.ui.align.source
             {
-                self.align.open = false;
+                self.ui.align.open = false;
                 self.arm_pending(Pending::Align);
                 self.saved = Some(self.align_prompt());
             } else {
@@ -150,15 +150,15 @@ impl Shell {
         if cancel {
             open = false;
         }
-        self.align.open = open && !cancel;
+        self.ui.align.open = open && !cancel;
     }
 
     /// Whether both layers have their object.
     pub(crate) fn align_ready(&self) -> bool {
-        self.align.reference_object.is_some()
-            && self.align.source_object.is_some()
-            && self.align.reference.is_some()
-            && self.align.source.is_some()
+        self.ui.align.reference_object.is_some()
+            && self.ui.align.source_object.is_some()
+            && self.ui.align.reference.is_some()
+            && self.ui.align.source.is_some()
     }
 
     /// What the next click should pick, for the status line.
@@ -168,32 +168,33 @@ impl Shell {
                 .and_then(|index| self.board.layers.get(index))
                 .map_or_else(String::new, |layer| layer.name.clone())
         };
-        if self.align.reference_object.is_none() {
+        if self.ui.align.reference_object.is_none() {
             format!(
                 "{} «{}»",
                 self.localizer.tr("align-step-reference"),
-                name(self.align.reference)
+                name(self.ui.align.reference)
             )
         } else {
             format!(
                 "{} «{}»",
                 self.localizer.tr("align-step-source"),
-                name(self.align.source)
+                name(self.ui.align.source)
             )
         }
     }
 
     /// Collects one pick: the reference object first, the source object second.
     pub(crate) fn align_pick(&mut self, hit: Hit) {
-        let (Some(reference), Some(source)) = (self.align.reference, self.align.source) else {
+        let (Some(reference), Some(source)) = (self.ui.align.reference, self.ui.align.source)
+        else {
             return;
         };
-        if self.align.reference_object.is_none() {
+        if self.ui.align.reference_object.is_none() {
             if hit.layer != reference {
                 self.saved = Some(self.align_wrong_layer(reference));
                 return;
             }
-            self.align.reference_object = Some(hit.object);
+            self.ui.align.reference_object = Some(hit.object);
             self.selection = Some(hit);
             self.multi_selection.clear();
             self.saved = Some(self.align_prompt());
@@ -203,10 +204,10 @@ impl Shell {
             self.saved = Some(self.align_wrong_layer(source));
             return;
         }
-        self.align.source_object = Some(hit.object);
+        self.ui.align.source_object = Some(hit.object);
         let reference_hit = Hit {
             layer: reference,
-            object: self.align.reference_object.unwrap_or(hit.object),
+            object: self.ui.align.reference_object.unwrap_or(hit.object),
         };
         self.selection = Some(hit);
         self.multi_selection = vec![reference_hit];
@@ -226,10 +227,10 @@ impl Shell {
     /// Moves the source layer once both objects are picked.
     pub(crate) fn apply_align(&mut self) {
         let (Some(reference), Some(source), Some(reference_object), Some(source_object)) = (
-            self.align.reference,
-            self.align.source,
-            self.align.reference_object,
-            self.align.source_object,
+            self.ui.align.reference,
+            self.ui.align.source,
+            self.ui.align.reference_object,
+            self.ui.align.source_object,
         ) else {
             self.saved = Some(self.localizer.tr("align-pick-more"));
             return;
@@ -266,8 +267,8 @@ impl Shell {
 
     /// Drops the picks and their frames.
     fn finish_align(&mut self) {
-        self.align.reference_object = None;
-        self.align.source_object = None;
+        self.ui.align.reference_object = None;
+        self.ui.align.source_object = None;
         self.selection = None;
         self.multi_selection.clear();
     }

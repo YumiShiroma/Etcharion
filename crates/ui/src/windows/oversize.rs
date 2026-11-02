@@ -56,7 +56,7 @@ impl Default for OversizeUi {
 
 impl Shell {
     pub(crate) fn oversize_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.oversize.open;
+        let mut open = self.ui.oversize.open;
         let mut apply = false;
         let mut cancel = false;
         egui::Window::new(self.localizer.tr("action-oversize"))
@@ -78,7 +78,7 @@ impl Shell {
                     );
                     ui.add_space(6.0);
                 }
-                let hint = if self.oversize.target == OversizeTarget::NewLayer {
+                let hint = if self.ui.oversize.target == OversizeTarget::NewLayer {
                     self.localizer.tr("oversize-new-layer-hint")
                 } else {
                     self.localizer.tr("oversize-hint")
@@ -132,7 +132,7 @@ impl Shell {
             self.apply_oversize();
             cancel = true;
         }
-        self.oversize.open = open && !cancel;
+        self.ui.oversize.open = open && !cancel;
     }
 
     /// The two numbers, one label column wide.
@@ -151,7 +151,7 @@ impl Shell {
                 label(ui, self.localizer.tr("oversize-grow"));
                 ui.add_sized(
                     [128.0, 24.0],
-                    egui::DragValue::new(&mut self.oversize.grow_mm)
+                    egui::DragValue::new(&mut self.ui.oversize.grow_mm)
                         .speed(0.005)
                         .range(-5.0..=5.0)
                         .min_decimals(3)
@@ -162,7 +162,7 @@ impl Shell {
                 label(ui, self.localizer.tr("oversize-percent"));
                 ui.add_sized(
                     [128.0, 24.0],
-                    egui::DragValue::new(&mut self.oversize.percent)
+                    egui::DragValue::new(&mut self.ui.oversize.percent)
                         .speed(0.5)
                         .range(10.0..=300.0)
                         .min_decimals(1)
@@ -185,7 +185,7 @@ impl Shell {
                 ),
             );
             for target in [OversizeTarget::ThisLayer, OversizeTarget::NewLayer] {
-                let selected = self.oversize.target == target;
+                let selected = self.ui.oversize.target == target;
                 let text = egui::RichText::new(self.localizer.tr(target.key()))
                     .size(12.0)
                     .color(if selected {
@@ -210,11 +210,11 @@ impl Shell {
                     ))
                     .corner_radius(egui::CornerRadius::same(5));
                 if ui.add(button).clicked() {
-                    self.oversize.target = target;
+                    self.ui.oversize.target = target;
                 }
             }
         });
-        if self.oversize.target == OversizeTarget::NewLayer {
+        if self.ui.oversize.target == OversizeTarget::NewLayer {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.add_sized(
@@ -226,7 +226,7 @@ impl Shell {
                     ),
                 );
                 ui.add(
-                    egui::TextEdit::singleline(&mut self.oversize.layer_name)
+                    egui::TextEdit::singleline(&mut self.ui.oversize.layer_name)
                         .hint_text(self.localizer.tr("oversize-default-layer"))
                         .desired_width(200.0),
                 );
@@ -236,9 +236,9 @@ impl Shell {
 
     /// Applies the window's numbers to the selection, one commit per layer.
     pub(crate) fn apply_oversize(&mut self) {
-        let grow = Nm::new((f64::from(self.oversize.grow_mm) * 1e6).round() as i64);
-        let percent = f64::from(self.oversize.percent);
-        let name = match self.oversize.layer_name.trim() {
+        let grow = Nm::new((f64::from(self.ui.oversize.grow_mm) * 1e6).round() as i64);
+        let percent = f64::from(self.ui.oversize.percent);
+        let name = match self.ui.oversize.layer_name.trim() {
             "" => self.localizer.tr("oversize-default-layer"),
             typed => typed.to_owned(),
         };
@@ -250,7 +250,7 @@ impl Shell {
         let mut changed = 0;
         let mut created = Vec::new();
         for (layer, objects) in by_layer {
-            match self.oversize.target {
+            match self.ui.oversize.target {
                 OversizeTarget::ThisLayer => {
                     if let Ok(count) = etcharion_ops::oversize(
                         &mut self.board,

@@ -98,8 +98,8 @@ impl Shell {
                 // Waiting for a box: a click is not a pick and not a box.
                 return;
             }
-            if !secondary && self.flash.armed() {
-                if self.flash.code.is_some() {
+            if !secondary && self.ui.flash.armed() {
+                if self.ui.flash.code.is_some() {
                     self.place_flash(Point::new(
                         Nm::new((world[0] * 1_000_000.0) as i64),
                         Nm::new((world[1] * 1_000_000.0) as i64),
@@ -119,13 +119,13 @@ impl Shell {
                 ToolMode::Measure => {
                     if self.measure.len() >= 2 {
                         self.measure.clear();
-                        self.measure_ui.popup = false;
+                        self.ui.measure_ui.popup = false;
                     }
                     self.measure.push(world);
                     // Panel mode has no inspector half to write into, so the
                     // finished measurement arrives as a popup there.
                     if self.measure.len() == 2 && self.mode == Mode::Panelize {
-                        self.measure_ui.popup = true;
+                        self.ui.measure_ui.popup = true;
                     }
                 }
                 // Picking uses the raw pointer: rounding the click to

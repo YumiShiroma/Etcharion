@@ -442,27 +442,27 @@ impl Shell {
             self.film_window(ctx);
         }
 
-        if self.oversize.open {
+        if self.ui.oversize.open {
             self.oversize_window(ctx);
         }
 
-        if self.align.open {
+        if self.ui.align.open {
             self.align_window(ctx);
         }
 
-        if self.measure_ui.popup {
+        if self.ui.measure_ui.popup {
             self.measure_popup(ctx);
         }
 
-        if self.text.open {
+        if self.ui.text.open {
             self.text_window(ctx);
         }
 
-        if self.quick.open || self.quick.warning {
+        if self.ui.quick.open || self.ui.quick.warning {
             self.quick_window(ctx);
         }
 
-        if self.reports.open {
+        if self.ui.reports.open {
             self.reports_window(ctx);
         }
 

@@ -243,7 +243,7 @@ impl Shell {
                 ui.horizontal(|ui| {
                     ui.label(self.localizer.tr("polygon-width"));
                     ui.add(
-                        egui::DragValue::new(&mut self.polygon.width_mm)
+                        egui::DragValue::new(&mut self.ui.polygon.width_mm)
                             .speed(0.01)
                             .range(0.05..=5.0)
                             .max_decimals(3)
@@ -306,7 +306,7 @@ impl Shell {
                 .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
-                self.oversize.open = true;
+                self.ui.oversize.open = true;
             }
             if ui
                 .button(self.localizer.tr("action-align"))

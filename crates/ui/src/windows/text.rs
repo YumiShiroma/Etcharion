@@ -54,7 +54,7 @@ impl Shell {
             self.saved = Some(self.localizer.tr("text-needs-layer"));
             return;
         };
-        self.text = TextUi {
+        self.ui.text = TextUi {
             layer: Some(layer),
             ..TextUi::default()
         };
@@ -64,15 +64,15 @@ impl Shell {
 
     /// Leaves the tool without touching the board.
     pub(crate) fn leave_text_tool(&mut self) {
-        if self.text.layer.is_none() {
+        if self.ui.text.layer.is_none() {
             return;
         }
-        self.text = TextUi::default();
+        self.ui.text = TextUi::default();
     }
 
     /// The tool is waiting for a box: armed and without a dialog.
     pub(crate) fn text_armed(&self) -> bool {
-        self.text.layer.is_some() && !self.text.open
+        self.ui.text.layer.is_some() && !self.ui.text.open
     }
 
     /// The drag that just ended becomes the text's area and opens the dialog.
@@ -108,15 +108,15 @@ impl Shell {
         }
         // The box suggests a size that fits inside it; the dialog stays
         // authoritative.
-        self.text.size_mm = (height * 0.7).clamp(0.4, 30.0);
-        self.text.area = Some(area);
-        self.text.open = true;
+        self.ui.text.size_mm = (height * 0.7).clamp(0.4, 30.0);
+        self.ui.text.area = Some(area);
+        self.ui.text.open = true;
         self.saved = None;
     }
 
     /// The dialog: face, size, bold, italic, text, then place or cancel.
     pub(crate) fn text_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.text.open;
+        let mut open = self.ui.text.open;
         let mut place = false;
         let mut cancel = false;
         let quiet = self.theme.text_tertiary();
@@ -168,7 +168,7 @@ impl Shell {
         if cancel {
             open = false;
         }
-        self.text.open = open && !cancel;
+        self.ui.text.open = open && !cancel;
     }
 
     /// Face, size, style and the string itself.
@@ -188,7 +188,7 @@ impl Shell {
                 );
                 egui::ComboBox::from_id_salt("text-face")
                     .selected_text(
-                        egui::RichText::new(self.localizer.tr(match self.text.face {
+                        egui::RichText::new(self.localizer.tr(match self.ui.text.face {
                             Face::Proportional => "font-proportional",
                             Face::Monospace => "font-monospace",
                         }))
@@ -201,7 +201,7 @@ impl Shell {
                             (Face::Monospace, "font-monospace"),
                         ] {
                             ui.selectable_value(
-                                &mut self.text.face,
+                                &mut self.ui.text.face,
                                 face,
                                 egui::RichText::new(self.localizer.tr(key)).size(12.0),
                             );
@@ -218,7 +218,7 @@ impl Shell {
                     ),
                 );
                 ui.add(
-                    egui::DragValue::new(&mut self.text.size_mm)
+                    egui::DragValue::new(&mut self.ui.text.size_mm)
                         .speed(0.05)
                         .range(0.2..=50.0)
                         .max_decimals(3)
@@ -235,8 +235,8 @@ impl Shell {
                     ),
                 );
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut self.text.bold, self.localizer.tr("text-bold"));
-                    ui.checkbox(&mut self.text.italic, self.localizer.tr("text-italic"));
+                    ui.checkbox(&mut self.ui.text.bold, self.localizer.tr("text-bold"));
+                    ui.checkbox(&mut self.ui.text.italic, self.localizer.tr("text-italic"));
                 });
                 ui.end_row();
 
@@ -249,7 +249,7 @@ impl Shell {
                     ),
                 );
                 ui.add(
-                    egui::TextEdit::singleline(&mut self.text.text)
+                    egui::TextEdit::singleline(&mut self.ui.text.text)
                         .hint_text(self.localizer.tr("text-content"))
                         .desired_width(268.0),
                 );
@@ -259,20 +259,20 @@ impl Shell {
 
     /// Turns the dialog into regions on the layer; false keeps it open.
     fn place_text(&mut self) -> bool {
-        let (Some(layer), Some(area)) = (self.text.layer, self.text.area) else {
+        let (Some(layer), Some(area)) = (self.ui.text.layer, self.ui.text.area) else {
             return false;
         };
-        let content = self.text.text.trim().to_owned();
+        let content = self.ui.text.text.trim().to_owned();
         if content.is_empty() {
             self.saved = Some(self.localizer.tr("text-empty"));
             return false;
         }
         let shapes = text_rings(
             &content,
-            self.text.face,
-            self.text.size_mm,
-            self.text.bold,
-            self.text.italic,
+            self.ui.text.face,
+            self.ui.text.size_mm,
+            self.ui.text.bold,
+            self.ui.text.italic,
         );
         if shapes.is_empty() {
             self.saved = Some(self.localizer.tr("text-empty"));
@@ -309,7 +309,7 @@ impl Shell {
             "add text",
         ) {
             Ok(count) => {
-                self.text = TextUi::default();
+                self.ui.text = TextUi::default();
                 self.rebuild();
                 self.saved = Some(format!(
                     "{count} · {}",
@@ -329,7 +329,7 @@ impl Shell {
         if !self.text_armed() {
             return None;
         }
-        let layer = self.text.layer?;
+        let layer = self.ui.text.layer?;
         let name = self
             .board
             .layers

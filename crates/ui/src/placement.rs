@@ -43,7 +43,7 @@ impl Shell {
             self.saved = Some(self.localizer.tr("flash-needs-layer"));
             return;
         };
-        self.flash = FlashPlace {
+        self.ui.flash = FlashPlace {
             layer: Some(layer),
             code: None,
             preview: None,
@@ -59,24 +59,24 @@ impl Shell {
 
     /// Leaves the tool without touching the board.
     pub(crate) fn leave_flash_place(&mut self) {
-        if !self.flash.armed() {
+        if !self.ui.flash.armed() {
             return;
         }
-        self.flash = FlashPlace::default();
+        self.ui.flash = FlashPlace::default();
         self.refresh_overlay();
     }
 
     /// Chooses the D-code the next clicks place.
     pub(crate) fn choose_flash_code(&mut self, code: u32) {
-        self.flash.code = Some(code);
-        self.flash.preview = None;
+        self.ui.flash.code = Some(code);
+        self.ui.flash.preview = None;
         self.saved = Some(self.flash_status().unwrap_or_default());
         self.refresh_overlay();
     }
 
     /// Places one pad at `at`, one commit; the tool stays armed.
     pub(crate) fn place_flash(&mut self, at: Point) {
-        let (Some(layer), Some(code)) = (self.flash.layer, self.flash.code) else {
+        let (Some(layer), Some(code)) = (self.ui.flash.layer, self.ui.flash.code) else {
             return;
         };
         match etcharion_ops::place_flash(&mut self.board, &mut self.history, layer, code, at) {
@@ -95,13 +95,13 @@ impl Shell {
 
     /// One line for the status panel while the tool is armed.
     pub(crate) fn flash_status(&self) -> Option<String> {
-        let layer = self.flash.layer?;
+        let layer = self.ui.flash.layer?;
         let name = self
             .board
             .layers
             .get(layer)
             .map_or_else(String::new, |row| row.name.clone());
-        Some(match self.flash.code {
+        Some(match self.ui.flash.code {
             Some(code) => format!(
                 "{} D{code} · {name} · {}",
                 self.localizer.tr("action-add-flash"),
@@ -118,7 +118,7 @@ impl Shell {
     /// Adds the hatched, outlined copy of the chosen aperture under the cursor
     /// to the overlay: the pad is seen before it lands.
     pub(crate) fn flash_preview(&self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
-        let (Some(layer), Some(code)) = (self.flash.layer, self.flash.code) else {
+        let (Some(layer), Some(code)) = (self.ui.flash.layer, self.ui.flash.code) else {
             return;
         };
         let Some(world) = self.cursor.world else {

@@ -116,8 +116,8 @@ impl Shell {
                 }
                 // While Add flash is armed the code is a choice, not a label:
                 // clicking it is how the tool learns what to place.
-                if self.flash.armed() {
-                    let selected = self.flash.code == Some(code);
+                if self.ui.flash.armed() {
+                    let selected = self.ui.flash.code == Some(code);
                     let response = ui.selectable_label(
                         selected,
                         egui::RichText::new(format!("D{code}")).monospace(),
