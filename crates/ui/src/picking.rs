@@ -82,6 +82,19 @@ impl Shell {
                 self.refresh_overlay();
                 return;
             }
+            // An armed Add flash owns the left button: the click places a pad
+            // instead of picking one.
+            if !secondary && self.flash.armed() {
+                if self.flash.code.is_some() {
+                    self.place_flash(Point::new(
+                        Nm::new((world[0] * 1_000_000.0) as i64),
+                        Nm::new((world[1] * 1_000_000.0) as i64),
+                    ));
+                } else {
+                    self.saved = Some(self.localizer.tr("flash-choose-code"));
+                }
+                return;
+            }
             if secondary && self.pending.is_some() && self.tool_mode == ToolMode::Select {
                 // The right button is the confirmation the armed command
                 // waits for; it runs on everything picked so far.

@@ -278,6 +278,46 @@ fn an_alignment_of_coincident_centres_records_nothing() {
 }
 
 #[test]
+fn a_placed_flash_is_appended_and_undoes_in_one_step() {
+    let mut board = board();
+    board.layers[0].apertures.insert(
+        10,
+        etcharion_model::Aperture {
+            code: 10,
+            shape: etcharion_model::ApertureShape::Circle {
+                diameter: Nm::new(500_000),
+            },
+        },
+    );
+    let mut history = History::new(10);
+    let at = Point::new(Nm::new(2_000_000), Nm::new(1_000_000));
+
+    let index = place_flash(&mut board, &mut history, 0, 10, at).unwrap();
+    assert_eq!(index, 1);
+    assert_eq!(board.layers[0].objects.len(), 2);
+    assert_eq!(board.layers[0].objects[1].kind, ObjectKind::Flash);
+    assert_eq!(board.layers[0].objects[1].aperture, 10);
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[1])[0],
+        at
+    );
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects.len(), 1);
+}
+
+#[test]
+fn a_placed_flash_needs_its_d_code_on_the_layer() {
+    let mut board = board();
+    let mut history = History::new(10);
+    assert!(
+        place_flash(&mut board, &mut history, 0, 99, Point::ORIGIN).is_err(),
+        "D99 is not defined on this layer"
+    );
+    assert_eq!(board.layers[0].objects.len(), 1);
+}
+
+#[test]
 fn drawing_to_flash_turns_a_region_into_a_pad_with_its_own_aperture() {
     let mut board = board();
     board.layers[0].add_object(

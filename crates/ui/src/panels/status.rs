@@ -74,6 +74,14 @@ impl Shell {
                     .color(self.theme.accent()),
             );
         }
+        if let Some(text) = self.flash_status() {
+            ui.separator();
+            ui.label(
+                egui::RichText::new(text)
+                    .size(12.0)
+                    .color(self.theme.accent()),
+            );
+        }
         // The last command's report: what the edit did, which file was opened,
         // why a pick was refused. One line, truncated rather than wrapped.
         if let Some(note) = &self.saved {

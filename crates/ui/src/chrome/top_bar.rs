@@ -232,7 +232,17 @@ impl Shell {
                     ToolMode::Measure
                 };
             }
-            for key in ["action-add-flash", "action-add-text", "action-add-polygon"] {
+            if ui
+                .add_enabled(
+                    placement::available(self.mode),
+                    egui::Button::new(self.localizer.tr("action-add-flash")),
+                )
+                .on_hover_text(self.localizer.tr("flash-hint"))
+                .clicked()
+            {
+                self.arm_flash_place();
+            }
+            for key in ["action-add-text", "action-add-polygon"] {
                 ui.add_enabled(false, egui::Button::new(self.localizer.tr(key)))
                     .on_disabled_hover_text(self.localizer.tr("action-not-yet"));
             }

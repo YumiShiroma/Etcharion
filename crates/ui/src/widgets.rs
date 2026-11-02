@@ -200,6 +200,48 @@ pub(crate) fn mode_chips(
     picked
 }
 
+/// A small vector preview of an aperture shape, for a D-code tooltip.
+///
+/// The shape comes from the same `outline()` the board pass uses, so the
+/// picture cannot disagree with what the code places.
+pub(crate) fn aperture_thumb(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    shape: &etcharion_model::ApertureShape,
+) {
+    let side = 76.0;
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, egui::CornerRadius::same(4), theme.field());
+    let Some(rings) = shape.outline() else {
+        return;
+    };
+    let mut half = 0i64;
+    for ring in &rings {
+        for point in ring {
+            half = half.max(point.x.get().abs()).max(point.y.get().abs());
+        }
+    }
+    let scale = (side * 0.5 - 8.0) / half.max(1) as f32;
+    for ring in &rings {
+        let points = ring
+            .iter()
+            .map(|point| {
+                egui::pos2(
+                    rect.center().x + point.x.get() as f32 * scale,
+                    rect.center().y - point.y.get() as f32 * scale,
+                )
+            })
+            .collect::<Vec<_>>();
+        if points.len() >= 3 {
+            painter.add(egui::Shape::closed_line(
+                points,
+                egui::Stroke::new(1.2, theme.accent()),
+            ));
+        }
+    }
+}
+
 /// Draws the CAM ribbon and reports the clicked stage with its mode.
 pub(crate) fn stage_buttons(
     ui: &mut egui::Ui,

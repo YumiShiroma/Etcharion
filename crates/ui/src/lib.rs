@@ -22,6 +22,7 @@ mod canvas;
 mod chrome;
 mod files;
 mod fonts;
+mod hatch;
 mod import;
 mod input;
 mod layout;
@@ -31,6 +32,7 @@ mod paint;
 mod palette;
 mod panels;
 mod picking;
+mod placement;
 mod preferences;
 mod properties;
 mod recipe;
@@ -536,6 +538,8 @@ struct Shell {
     align: windows::AlignUi,
     /// The measure popup of Panel mode.
     measure_ui: windows::MeasureUi,
+    /// The armed Add flash tool.
+    flash: placement::FlashPlace,
     tables_tab: usize,
     saved: Option<String>,
     title: String,
@@ -705,6 +709,7 @@ impl Shell {
             oversize: windows::OversizeUi::default(),
             align: windows::AlignUi::default(),
             measure_ui: windows::MeasureUi::default(),
+            flash: placement::FlashPlace::default(),
             tables_tab: 0,
             saved: None,
             title: options.title.clone(),

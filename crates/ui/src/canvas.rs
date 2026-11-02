@@ -384,6 +384,9 @@ impl Shell {
             lines.push((self.measure[0], self.measure[1]));
         }
 
+        // An armed Add flash follows the cursor as a hatched copy of the pad.
+        self.flash_preview(&mut lines);
+
         self.overlay.lines = std::sync::Arc::new(lines);
         self.overlay.generation = self.overlay.generation.wrapping_add(1);
     }
@@ -860,6 +863,12 @@ viewport {:.0} x {:.0}",
                     self.cursor.raw = Some(raw);
                     self.cursor.world = Some(world);
                     self.cursor.snap = snap;
+                    // The placement preview follows the snapped point; rebuild
+                    // it only when that point changes.
+                    if self.flash.armed() && self.flash.preview != Some(world) {
+                        self.flash.preview = Some(world);
+                        self.refresh_overlay();
+                    }
                     if (reaction.zoom - 1.0).abs() > 0.0001 {
                         let anchor = self.zoom_anchor(pointer, rect, pixels_per_point, viewport);
                         self.camera.zoom_at(anchor, viewport, reaction.zoom);

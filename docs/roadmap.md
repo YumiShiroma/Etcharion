@@ -200,6 +200,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.187 | **done** — Align layers moves one layer onto another by two object picks |
 | 0.0.188 | **done** — the last command's message is back in the status panel |
 | 0.0.189 | **done** — Tools in spec order; Measure reports distance, ΔX and ΔY |
+| 0.0.190 | **done** — Add flash: D-code choice, hatched preview, click places a pad |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -243,6 +244,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.187 | **done** — Align layers moves one layer onto another by two object picks |
 | 0.0.188 | **done** — the last command's message is back in the status panel |
 | 0.0.189 | **done** — Tools in spec order; Measure reports distance, ΔX and ΔY |
+| 0.0.190 | **done** — Add flash: D-code choice, hatched preview, click places a pad |
 
 ## Stages
 

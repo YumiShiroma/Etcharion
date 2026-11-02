@@ -1,0 +1,165 @@
+//! Add flash: choose a D-code, then click pads onto the chosen layer.
+//!
+//! The tool follows the tool-first order — the tool is armed, the D-code is
+//! chosen from the apertures table, and only then does a click place anything.
+//! It stays armed until `Esc`, because a row of pads is one gesture, not one
+//! placement per arming.
+
+use crate::*;
+
+/// The armed placement tool: where the next pad lands and which D-code it uses.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct FlashPlace {
+    /// Layer the pads land on.
+    pub(crate) layer: Option<usize>,
+    /// D-code chosen in the apertures tab.
+    pub(crate) code: Option<u32>,
+    /// Cursor position the preview was built for, so it is rebuilt only when
+    /// the pointer moves.
+    pub(crate) preview: Option<[f32; 2]>,
+}
+
+impl FlashPlace {
+    /// Whether the tool is armed.
+    pub(crate) fn armed(&self) -> bool {
+        self.layer.is_some()
+    }
+}
+
+/// Whether a mode offers the placement tools; Rules mode does not.
+pub(crate) fn available(mode: Mode) -> bool {
+    mode != Mode::Analysis
+}
+
+impl Shell {
+    /// Arms the tool on the selection's layer, or the active one.
+    pub(crate) fn arm_flash_place(&mut self) {
+        let layer = self
+            .selection
+            .map(|hit| hit.layer)
+            .or(self.active_layer)
+            .filter(|index| *index < self.board.layers.len());
+        let Some(layer) = layer else {
+            self.saved = Some(self.localizer.tr("flash-needs-layer"));
+            return;
+        };
+        self.flash = FlashPlace {
+            layer: Some(layer),
+            code: None,
+            preview: None,
+        };
+        // The D-code list is the fourth panel's Apertures tab: show it, and the
+        // right stack if the user had collapsed it.
+        self.table_tab = 1;
+        self.layout.right.collapsed = false;
+        self.tool_mode = ToolMode::Select;
+        self.saved = Some(self.flash_status().unwrap_or_default());
+        self.refresh_overlay();
+    }
+
+    /// Leaves the tool without touching the board.
+    pub(crate) fn leave_flash_place(&mut self) {
+        if !self.flash.armed() {
+            return;
+        }
+        self.flash = FlashPlace::default();
+        self.refresh_overlay();
+    }
+
+    /// Chooses the D-code the next clicks place.
+    pub(crate) fn choose_flash_code(&mut self, code: u32) {
+        self.flash.code = Some(code);
+        self.flash.preview = None;
+        self.saved = Some(self.flash_status().unwrap_or_default());
+        self.refresh_overlay();
+    }
+
+    /// Places one pad at `at`, one commit; the tool stays armed.
+    pub(crate) fn place_flash(&mut self, at: Point) {
+        let (Some(layer), Some(code)) = (self.flash.layer, self.flash.code) else {
+            return;
+        };
+        match etcharion_ops::place_flash(&mut self.board, &mut self.history, layer, code, at) {
+            Ok(_) => {
+                let name = self
+                    .board
+                    .layers
+                    .get(layer)
+                    .map_or_else(String::new, |row| row.name.clone());
+                self.rebuild();
+                self.saved = Some(format!("D{code} · {name}"));
+            }
+            Err(error) => self.saved = Some(format!("add flash: {error}")),
+        }
+    }
+
+    /// One line for the status panel while the tool is armed.
+    pub(crate) fn flash_status(&self) -> Option<String> {
+        let layer = self.flash.layer?;
+        let name = self
+            .board
+            .layers
+            .get(layer)
+            .map_or_else(String::new, |row| row.name.clone());
+        Some(match self.flash.code {
+            Some(code) => format!(
+                "{} D{code} · {name} · {}",
+                self.localizer.tr("action-add-flash"),
+                self.localizer.tr("flash-click")
+            ),
+            None => format!(
+                "{} · {}",
+                self.localizer.tr("action-add-flash"),
+                self.localizer.tr("flash-choose-code")
+            ),
+        })
+    }
+
+    /// Adds the hatched, outlined copy of the chosen aperture under the cursor
+    /// to the overlay: the pad is seen before it lands.
+    pub(crate) fn flash_preview(&self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
+        let (Some(layer), Some(code)) = (self.flash.layer, self.flash.code) else {
+            return;
+        };
+        let Some(world) = self.cursor.world else {
+            return;
+        };
+        let Some(rings) = self
+            .board
+            .layers
+            .get(layer)
+            .and_then(|row| row.apertures.get(&code))
+            .and_then(|aperture| aperture.shape.outline())
+        else {
+            return;
+        };
+        let placed = rings
+            .iter()
+            .map(|ring| {
+                ring.iter()
+                    .map(|point| {
+                        [
+                            point.x.get() as f32 / 1e6 + world[0],
+                            point.y.get() as f32 / 1e6 + world[1],
+                        ]
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        // Six screen points between hatch lines, whatever the zoom.
+        let spacing = (6.0 / self.camera.scale.max(1e-4)).max(0.001);
+        lines.extend(crate::hatch::hatch(
+            &placed,
+            spacing,
+            std::f32::consts::FRAC_PI_4,
+        ));
+        for ring in &placed {
+            for pair in ring.windows(2) {
+                lines.push((pair[0], pair[1]));
+            }
+            if let (Some(first), Some(last)) = (ring.first(), ring.last()) {
+                lines.push((*last, *first));
+            }
+        }
+    }
+}

@@ -3015,6 +3015,24 @@ is tested on a 3-4-5 triangle, an orthogonal pair and an incomplete pair.
 
 Default tests 402; locale keys 928.
 
+## 0.0.190 — Add flash places pads of a chosen D-code
+
+The first of the three placement tools. `Tools -> Add flash` arms the tool on the
+selection's layer (or the active one), opens the Apertures tab of the fourth panel
+and asks for a D-code. While the tool is armed the code is a choice rather than a
+label: clicking it selects it, and hovering shows a vector thumbnail drawn from
+the same `outline()` the board pass uses, so the picture cannot disagree with what
+is placed.
+
+The chosen pad follows the cursor as a hatched copy in the overlay colour, six
+screen points between lines whatever the zoom, with the even-odd rule keeping a
+hole empty. A left click places the pad as one commit through `ops::place_flash`,
+which appends the object and records only that object and the layer's previous
+length — no layer copy per click on a 44 000-object layer. The tool stays armed
+for the next pad, `Esc` leaves it, and Rules mode refuses to arm it. Tests cover
+the hatch (a square, a hole, a rotation, an empty case) and the placement with its
+undo. Default tests 408; locale keys 936.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3203,6 +3221,7 @@ Default tests 402; locale keys 928.
 | 0.0.187 | 398 | 16 | 39 | 908 |
 | 0.0.188 | 398 | 16 | 39 | 908 |
 | 0.0.189 | 402 | 16 | 39 | 928 |
+| 0.0.190 | 408 | 16 | 39 | 936 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3246,6 +3265,7 @@ Default tests 402; locale keys 928.
 | 0.0.187 | 398 | 16 | 39 | 908 |
 | 0.0.188 | 398 | 16 | 39 | 908 |
 | 0.0.189 | 402 | 16 | 39 | 928 |
+| 0.0.190 | 408 | 16 | 39 | 936 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

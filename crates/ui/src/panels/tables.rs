@@ -77,8 +77,10 @@ impl Shell {
     /// per file, but the dock lists a code once and the shape of the first layer
     /// that carries it.
     fn table_apertures(&mut self, ui: &mut egui::Ui, needle: &str) {
-        let mut codes: std::collections::BTreeMap<u32, (String, usize, usize)> =
-            std::collections::BTreeMap::new();
+        let mut codes: std::collections::BTreeMap<
+            u32,
+            (String, etcharion_model::ApertureShape, usize, usize),
+        > = std::collections::BTreeMap::new();
         for (index, layer) in self.board.layers.iter().enumerate() {
             for (code, aperture) in &layer.apertures {
                 let uses = self
@@ -92,13 +94,15 @@ impl Shell {
                     })
                     .unwrap_or(0);
                 let text = crate::object_info::aperture_name(&self.localizer, &aperture.shape);
-                let entry = codes.entry(*code).or_insert_with(|| (text, 0, 0));
-                entry.1 += uses;
-                entry.2 += 1;
+                let entry = codes
+                    .entry(*code)
+                    .or_insert_with(|| (text, aperture.shape.clone(), 0, 0));
+                entry.2 += uses;
+                entry.3 += 1;
             }
         }
         let mut toggle = None;
-        for (code, (shape, uses, layers)) in codes {
+        for (code, (shape, aperture_shape, uses, layers)) in codes {
             if !needle.is_empty()
                 && !format!("d{code}").contains(needle)
                 && !shape.to_lowercase().contains(needle)
@@ -110,7 +114,23 @@ impl Shell {
                 if ui.checkbox(&mut on, "").changed() {
                     toggle = Some((code, on));
                 }
-                ui.monospace(format!("D{code}"));
+                // While Add flash is armed the code is a choice, not a label:
+                // clicking it is how the tool learns what to place.
+                if self.flash.armed() {
+                    let selected = self.flash.code == Some(code);
+                    let response = ui.selectable_label(
+                        selected,
+                        egui::RichText::new(format!("D{code}")).monospace(),
+                    );
+                    if response.clicked() {
+                        self.choose_flash_code(code);
+                    }
+                    response.on_hover_ui(|ui| {
+                        widgets::aperture_thumb(ui, self.theme, &aperture_shape);
+                    });
+                } else {
+                    ui.monospace(format!("D{code}"));
+                }
                 ui.label(
                     egui::RichText::new(shape)
                         .size(9.5)

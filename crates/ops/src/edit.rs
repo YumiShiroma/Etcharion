@@ -110,7 +110,7 @@ mod layer;
 mod oversize;
 
 pub use align::{AlignShift, align_layer};
-pub use flash::draw_to_flash;
+pub use flash::{draw_to_flash, place_flash};
 pub use oversize::{oversize, oversize_to_new_layer};
 
 pub use layer::{

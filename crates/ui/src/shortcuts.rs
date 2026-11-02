@@ -514,7 +514,9 @@ impl Shell {
         }
         // A clear view: the first press leaves the command, the next drops the
         // selection.
-        if self.pending.is_some() {
+        if self.flash.armed() {
+            self.leave_flash_place();
+        } else if self.pending.is_some() {
             self.pending = None;
         } else if self.cursor.move_mode || self.cursor.move_from.is_some() {
             self.cancel_move();

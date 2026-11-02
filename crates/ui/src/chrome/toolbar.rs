@@ -103,6 +103,10 @@ impl Shell {
         if self.tool_mode == ToolMode::Measure && !windows::measure_available(self.mode) {
             self.tool_mode = ToolMode::Select;
         }
+        if !placement::available(self.mode) && self.flash.armed() {
+            // Rules mode has no placement tools: leave the armed one on entry.
+            self.leave_flash_place();
+        }
         let mut mode_tools = vec![ToolMode::Select, ToolMode::Pan];
         if windows::measure_available(self.mode) {
             mode_tools.push(ToolMode::Measure);

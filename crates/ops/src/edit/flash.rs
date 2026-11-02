@@ -126,3 +126,48 @@ pub fn draw_to_flash(
     });
     Ok(count)
 }
+
+/// Places one flash of a D-code that is already defined on the layer.
+///
+/// The pad is appended and the commit records only that object and the layer's
+/// previous length, so placing a pad on a million-object layer copies nothing.
+/// Returns the new object's index.
+///
+/// # Errors
+///
+/// Returns [`EditError::NoLayer`] when the layer is missing and
+/// [`EditError::NoAperture`] when the D-code is not defined on it.
+pub fn place_flash(
+    board: &mut Board,
+    history: &mut History,
+    layer_index: usize,
+    code: u32,
+    at: Point,
+) -> Result<usize, EditError> {
+    let layer = board
+        .layers
+        .get(layer_index)
+        .ok_or(EditError::NoLayer(layer_index))?;
+    if !layer.apertures.contains_key(&code) {
+        return Err(EditError::NoAperture {
+            layer: layer_index,
+            code,
+        });
+    }
+    let base_len = layer.objects.len();
+    let layer = &mut board.layers[layer_index];
+    let object = layer.add_object(ObjectKind::Flash, code, Nm::ZERO, &[at], &[]);
+    let index = layer.objects.len() - 1;
+    history.push(Commit {
+        label: "add flash".to_owned(),
+        base_len: vec![(layer_index, base_len)],
+        added: vec![Added {
+            layer: layer_index,
+            object,
+            points: vec![at],
+            holes: Vec::new(),
+        }],
+        ..Commit::default()
+    });
+    Ok(index)
+}
