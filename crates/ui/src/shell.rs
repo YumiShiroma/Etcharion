@@ -125,6 +125,7 @@ impl Shell {
             Pending::DrawFlash => self.draw_selection_to_flash(),
             Pending::Oversize => self.apply_oversize(),
             Pending::Align => self.apply_align(),
+            Pending::QuickPart => self.begin_quick_part(),
         }
     }
 

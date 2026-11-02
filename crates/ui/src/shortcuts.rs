@@ -510,6 +510,8 @@ impl Shell {
         self.align.open = false;
         self.measure_ui.popup = false;
         self.text = windows::TextUi::default();
+        self.quick.open = false;
+        self.quick.warning = false;
         if floating {
             return;
         }

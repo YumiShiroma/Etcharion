@@ -1,0 +1,314 @@
+//! Quick part: a component built from the pads the user picks.
+//!
+//! The tool follows the pack's order — arm it, pick the pads that stand for the
+//! pins, confirm with the right button — then asks for the side and the
+//! designator. A designator that is already used opens a warning, and closing
+//! the warning renames the field to the next free number, exactly as the
+//! reference does. The tool stays armed after Apply, so a row of parts is a
+//! row of selections, not a row of re-armings.
+
+use crate::*;
+use etcharion_model::{Component, LayerSide};
+
+/// The quick-part dialog and the pads it will use.
+pub(crate) struct QuickUi {
+    /// The dialog is open.
+    pub(crate) open: bool,
+    /// The "designator is taken" warning is open.
+    pub(crate) warning: bool,
+    /// Which side carries the part; remembered between openings.
+    pub(crate) side: LayerSide,
+    /// The designator field.
+    pub(crate) reference: String,
+    /// Picked pads, in pick order.
+    pub(crate) pins: Vec<(usize, usize)>,
+}
+
+impl Default for QuickUi {
+    fn default() -> Self {
+        Self {
+            open: false,
+            warning: false,
+            side: LayerSide::Top,
+            reference: String::new(),
+            pins: Vec::new(),
+        }
+    }
+}
+
+/// The next free designator after `base`: `R11` becomes `R12` when `R11` is
+/// taken, a bare prefix starts at 1.
+pub(crate) fn next_free_reference(base: &str, components: &[Component]) -> String {
+    let base = base.trim();
+    let split = base
+        .char_indices()
+        .rev()
+        .take_while(|(_, character)| character.is_ascii_digit())
+        .last()
+        .map_or(base.len(), |(index, _)| index);
+    let (prefix, digits) = base.split_at(split);
+    let mut number = digits.parse::<u32>().unwrap_or(0);
+    loop {
+        number += 1;
+        let candidate = format!("{prefix}{number}");
+        if !components
+            .iter()
+            .any(|component| component.reference.eq_ignore_ascii_case(&candidate))
+        {
+            return candidate;
+        }
+    }
+}
+
+impl Shell {
+    /// Opens the dialog for the picked pads.
+    pub(crate) fn begin_quick_part(&mut self) {
+        self.quick.pins = self.selection_list();
+        if self.quick.pins.is_empty() {
+            self.saved = Some(self.localizer.tr("quick-needs-flash"));
+            return;
+        }
+        if self.quick.reference.trim().is_empty() {
+            self.quick.reference = next_free_reference("R", &self.board.components);
+        }
+        self.quick.open = true;
+        self.quick.warning = false;
+    }
+
+    /// The side, the designator and the pad count.
+    pub(crate) fn quick_window(&mut self, ctx: &egui::Context) {
+        if self.quick.warning {
+            self.quick_warning(ctx);
+            return;
+        }
+        let mut open = self.quick.open;
+        let mut apply = false;
+        let mut cancel = false;
+        let quiet = self.theme.text_tertiary();
+        egui::Window::new(self.localizer.tr("action-quick-part"))
+            .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .default_width(392.0)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.set_min_width(376.0);
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("quick-hint"))
+                        .size(11.0)
+                        .color(quiet),
+                );
+                ui.add_space(10.0);
+                egui::Grid::new("quick-grid")
+                    .num_columns(2)
+                    .spacing([16.0, 8.0])
+                    .show(ui, |ui| {
+                        ui.add_sized(
+                            [104.0, 24.0],
+                            egui::Label::new(
+                                egui::RichText::new(self.localizer.tr("quick-side"))
+                                    .size(12.0)
+                                    .color(quiet),
+                            ),
+                        );
+                        ui.horizontal(|ui| {
+                            for (side, key) in [
+                                (LayerSide::Top, "layer-side-top"),
+                                (LayerSide::Bottom, "layer-side-bottom"),
+                            ] {
+                                if ui
+                                    .selectable_label(
+                                        self.quick.side == side,
+                                        self.localizer.tr(key),
+                                    )
+                                    .clicked()
+                                {
+                                    self.quick.side = side;
+                                }
+                            }
+                        });
+                        ui.end_row();
+
+                        ui.add_sized(
+                            [104.0, 24.0],
+                            egui::Label::new(
+                                egui::RichText::new(self.localizer.tr("quick-reference"))
+                                    .size(12.0)
+                                    .color(quiet),
+                            ),
+                        );
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.quick.reference)
+                                .hint_text("R11")
+                                .desired_width(200.0),
+                        );
+                        ui.end_row();
+
+                        ui.add_sized(
+                            [104.0, 24.0],
+                            egui::Label::new(
+                                egui::RichText::new(self.localizer.tr("quick-pins"))
+                                    .size(12.0)
+                                    .color(quiet),
+                            ),
+                        );
+                        ui.label(
+                            egui::RichText::new(format!("{}", self.quick.pins.len()))
+                                .size(12.0)
+                                .monospace(),
+                        );
+                        ui.end_row();
+                    });
+                ui.add_space(12.0);
+                ui.separator();
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let button = egui::Button::new(
+                            egui::RichText::new(self.localizer.tr("action-apply")).size(12.0),
+                        )
+                        .min_size(egui::vec2(96.0, 28.0))
+                        .fill(self.theme.accent_soft())
+                        .stroke(egui::Stroke::new(1.0, self.theme.accent_line()));
+                        if ui.add(button).clicked() {
+                            apply = true;
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new(self.localizer.tr("cancel")).size(12.0),
+                                )
+                                .min_size(egui::vec2(86.0, 28.0)),
+                            )
+                            .clicked()
+                        {
+                            cancel = true;
+                        }
+                    });
+                });
+            });
+        if apply && self.apply_quick_part() {
+            cancel = true;
+        }
+        if cancel {
+            open = false;
+        }
+        self.quick.open = open && !cancel;
+    }
+
+    /// The warning that closes into the next free designator.
+    fn quick_warning(&mut self, ctx: &egui::Context) {
+        let mut open = true;
+        let mut close = false;
+        let taken = self.quick.reference.clone();
+        egui::Window::new(self.localizer.tr("action-quick-part"))
+            .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .default_width(320.0)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.label(
+                    egui::RichText::new(format!("{} «{taken}»", self.localizer.tr("quick-taken")))
+                        .size(12.0)
+                        .color(self.theme.warn()),
+                );
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new(self.localizer.tr("action-apply"))
+                                        .size(12.0),
+                                )
+                                .min_size(egui::vec2(86.0, 26.0)),
+                            )
+                            .clicked()
+                        {
+                            close = true;
+                        }
+                    });
+                });
+            });
+        if close || !open {
+            // Closing the warning renames the field instead of losing the part.
+            self.quick.reference = next_free_reference(&taken, &self.board.components);
+            self.quick.warning = false;
+        }
+    }
+
+    /// Creates the component; false keeps the dialog open.
+    fn apply_quick_part(&mut self) -> bool {
+        let reference = self.quick.reference.trim().to_owned();
+        if reference.is_empty() {
+            self.saved = Some(self.localizer.tr("quick-empty"));
+            return false;
+        }
+        if self
+            .board
+            .components
+            .iter()
+            .any(|component| component.reference.eq_ignore_ascii_case(&reference))
+        {
+            self.quick.warning = true;
+            return false;
+        }
+        let pins = self.quick.pins.clone();
+        match etcharion_ops::quick_part(
+            &mut self.board,
+            &mut self.history,
+            &pins,
+            self.quick.side,
+            &reference,
+        ) {
+            Ok(_) => {
+                self.quick.open = false;
+                self.selection = None;
+                self.multi_selection.clear();
+                self.rebuild();
+                self.saved = Some(format!("{reference} · {}", pins.len()));
+                // The tool stays armed for the next part, as the reference does.
+                self.arm_pending(Pending::QuickPart);
+                true
+            }
+            Err(error) => {
+                self.saved = Some(format!("quick part: {error}"));
+                false
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn part(reference: &str) -> Component {
+        Component::new(
+            reference,
+            "",
+            "",
+            LayerSide::Top,
+            etcharion_model::Point::ORIGIN,
+            etcharion_model::Deg::ZERO,
+        )
+    }
+
+    #[test]
+    fn a_taken_designator_moves_to_the_next_number() {
+        let components = vec![part("R11"), part("R12")];
+        assert_eq!(next_free_reference("R11", &components), "R13");
+    }
+
+    #[test]
+    fn a_bare_prefix_starts_at_one() {
+        let components = vec![part("C1")];
+        assert_eq!(next_free_reference("C", &components), "C2");
+        assert_eq!(next_free_reference("", &components), "1");
+    }
+
+    #[test]
+    fn a_gap_in_the_numbers_is_reused() {
+        let components = vec![part("R1"), part("R3")];
+        assert_eq!(next_free_reference("R1", &components), "R2");
+    }
+}

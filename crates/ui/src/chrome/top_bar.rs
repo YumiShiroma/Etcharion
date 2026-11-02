@@ -214,6 +214,59 @@ impl Shell {
     }
 
     /// The Tools menu: tables, the reports, the aperture editor and film.
+    /// The three placement tools of the specification.
+    fn add_menu(&mut self, ui: &mut egui::Ui) {
+        if ui
+            .add_enabled(
+                placement::available(self.mode),
+                egui::Button::new(self.localizer.tr("action-add-flash")),
+            )
+            .on_hover_text(self.localizer.tr("flash-hint"))
+            .clicked()
+        {
+            self.arm_flash_place();
+        }
+        if ui
+            .add_enabled(
+                placement::available(self.mode),
+                egui::Button::new(self.localizer.tr("action-add-text")),
+            )
+            .on_hover_text(self.localizer.tr("text-hint"))
+            .clicked()
+        {
+            self.arm_text_tool();
+        }
+        // The dropdown the specification asks for: basic or contour.
+        ui.add_enabled_ui(placement::available(self.mode), |ui| {
+            ui.menu_button(self.localizer.tr("action-add-polygon"), |ui| {
+                // The width is chosen before drawing: the contour frame
+                // needs it, and the menu is where the tool is chosen.
+                ui.horizontal(|ui| {
+                    ui.label(self.localizer.tr("polygon-width"));
+                    ui.add(
+                        egui::DragValue::new(&mut self.polygon.width_mm)
+                            .speed(0.01)
+                            .range(0.05..=5.0)
+                            .max_decimals(3)
+                            .suffix(" mm"),
+                    );
+                });
+                ui.separator();
+                for mode in [
+                    crate::polygon::PolygonMode::Basic,
+                    crate::polygon::PolygonMode::Contour,
+                ] {
+                    if ui.button(self.localizer.tr(mode.key())).clicked() {
+                        self.arm_polygon(mode);
+                        ui.close();
+                    }
+                }
+            })
+            .response
+            .on_hover_text(self.localizer.tr("polygon-hint"));
+        });
+    }
+
     fn tools_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
             // The paper spec's list, in its order. The tools that are not
@@ -232,55 +285,7 @@ impl Shell {
                     ToolMode::Measure
                 };
             }
-            if ui
-                .add_enabled(
-                    placement::available(self.mode),
-                    egui::Button::new(self.localizer.tr("action-add-flash")),
-                )
-                .on_hover_text(self.localizer.tr("flash-hint"))
-                .clicked()
-            {
-                self.arm_flash_place();
-            }
-            if ui
-                .add_enabled(
-                    placement::available(self.mode),
-                    egui::Button::new(self.localizer.tr("action-add-text")),
-                )
-                .on_hover_text(self.localizer.tr("text-hint"))
-                .clicked()
-            {
-                self.arm_text_tool();
-            }
-            // The dropdown the specification asks for: basic or contour.
-            ui.add_enabled_ui(placement::available(self.mode), |ui| {
-                ui.menu_button(self.localizer.tr("action-add-polygon"), |ui| {
-                    // The width is chosen before drawing: the contour frame
-                    // needs it, and the menu is where the tool is chosen.
-                    ui.horizontal(|ui| {
-                        ui.label(self.localizer.tr("polygon-width"));
-                        ui.add(
-                            egui::DragValue::new(&mut self.polygon.width_mm)
-                                .speed(0.01)
-                                .range(0.05..=5.0)
-                                .max_decimals(3)
-                                .suffix(" mm"),
-                        );
-                    });
-                    ui.separator();
-                    for mode in [
-                        crate::polygon::PolygonMode::Basic,
-                        crate::polygon::PolygonMode::Contour,
-                    ] {
-                        if ui.button(self.localizer.tr(mode.key())).clicked() {
-                            self.arm_polygon(mode);
-                            ui.close();
-                        }
-                    }
-                })
-                .response
-                .on_hover_text(self.localizer.tr("polygon-hint"));
-            });
+            self.add_menu(ui);
             ui.separator();
             // Both tools are enabled without a selection: the tool comes
             // first, the objects second. With nothing picked they arm
@@ -311,10 +316,22 @@ impl Shell {
                 self.open_align();
             }
             ui.separator();
-            for key in ["action-quick-part", "action-reports"] {
-                ui.add_enabled(false, egui::Button::new(self.localizer.tr(key)))
-                    .on_disabled_hover_text(self.localizer.tr("action-not-yet"));
+            if ui
+                .button(self.localizer.tr("action-quick-part"))
+                .on_hover_text(self.localizer.tr("quick-hint"))
+                .clicked()
+            {
+                if self.selection_count() == 0 {
+                    self.arm_pending(Pending::QuickPart);
+                } else {
+                    self.begin_quick_part();
+                }
             }
+            ui.add_enabled(
+                false,
+                egui::Button::new(self.localizer.tr("action-reports")),
+            )
+            .on_disabled_hover_text(self.localizer.tr("action-not-yet"));
             ui.separator();
             if ui.button(self.localizer.tr("action-tables")).clicked() {
                 self.show_tables = true;

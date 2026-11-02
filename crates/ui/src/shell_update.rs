@@ -458,6 +458,10 @@ impl Shell {
             self.text_window(ctx);
         }
 
+        if self.quick.open || self.quick.warning {
+            self.quick_window(ctx);
+        }
+
         if self.show_dfm {
             self.dfm_window(ctx);
         }

@@ -351,6 +351,98 @@ fn added_regions_are_one_commit_and_one_undo() {
 }
 
 #[test]
+fn a_quick_part_collects_the_pads_and_undoes_in_one_step() {
+    let mut board = board();
+    board.layers[0].apertures.insert(
+        10,
+        etcharion_model::Aperture {
+            code: 10,
+            shape: etcharion_model::ApertureShape::Circle {
+                diameter: Nm::new(500_000),
+            },
+        },
+    );
+    board.layers[0].add_object(
+        ObjectKind::Flash,
+        10,
+        Nm::ZERO,
+        &[Point::new(Nm::new(1_000_000), Nm::new(2_000_000))],
+        &[],
+    );
+    board.layers[0].add_object(
+        ObjectKind::Flash,
+        10,
+        Nm::ZERO,
+        &[Point::new(Nm::new(3_000_000), Nm::new(2_000_000))],
+        &[],
+    );
+    let mut history = History::new(10);
+
+    let index = quick_part(
+        &mut board,
+        &mut history,
+        &[(0, 1), (0, 2)],
+        LayerSide::Bottom,
+        "R11",
+    )
+    .unwrap();
+    let component = &board.components[index];
+    assert_eq!(component.reference, "R11");
+    assert_eq!(component.side, LayerSide::Bottom);
+    assert_eq!(component.pins.len(), 2);
+    assert_eq!(
+        component.pins[1].position,
+        Point::new(Nm::new(3_000_000), Nm::new(2_000_000))
+    );
+    assert_eq!(
+        component.position,
+        Point::new(Nm::new(2_000_000), Nm::new(2_000_000)),
+        "the centre of the rectangle around the pads"
+    );
+
+    history.undo(&mut board).unwrap();
+    assert!(board.components.is_empty(), "undo removes the component");
+    assert_eq!(board.layers[0].objects.len(), 3, "the pads stay");
+}
+
+#[test]
+fn a_quick_part_refuses_a_taken_designator_and_a_trace() {
+    let mut board = board();
+    board.layers[0].apertures.insert(
+        10,
+        etcharion_model::Aperture {
+            code: 10,
+            shape: etcharion_model::ApertureShape::Circle {
+                diameter: Nm::new(500_000),
+            },
+        },
+    );
+    board.layers[0].add_object(
+        ObjectKind::Flash,
+        10,
+        Nm::ZERO,
+        &[Point::new(Nm::new(1_000_000), Nm::ZERO)],
+        &[],
+    );
+    let mut history = History::new(10);
+    assert!(
+        quick_part(&mut board, &mut history, &[(0, 0)], LayerSide::Top, "R1").is_err(),
+        "object 0 is the trace, not a pad"
+    );
+    assert!(matches!(
+        quick_part(&mut board, &mut history, &[(0, 1)], LayerSide::Top, ""),
+        Err(EditError::EmptyReference)
+    ));
+    quick_part(&mut board, &mut history, &[(0, 1)], LayerSide::Top, "R1").unwrap();
+    assert!(matches!(
+        quick_part(&mut board, &mut history, &[(0, 1)], LayerSide::Top, "r1"),
+        Err(EditError::DuplicateReference(_))
+    ));
+    let before = board.components.len();
+    assert_eq!(before, 1);
+}
+
+#[test]
 fn a_placed_flash_is_appended_and_undoes_in_one_step() {
     let mut board = board();
     board.layers[0].apertures.insert(

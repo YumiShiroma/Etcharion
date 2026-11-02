@@ -3098,6 +3098,24 @@ a polygon becomes a closed draw and the Python interchange sees no new field.
 `ops::add_polygon` stores the ring without a repeated first point and is tested
 with its undo. Default tests 420; locale keys 984.
 
+## 0.0.195 — Quick part builds a component from the picked pads
+
+The tool follows the pack's order: arm it, click the pads that stand for the
+pins, confirm with the right button, then choose the side and type the
+designator. Picks are restricted to pads, so a trace cannot slip into the pin
+set. A designator already in use opens a warning; closing it renames the field to
+the next free number (`R11` with `R11` and `R12` present becomes `R13`, a gap is
+reused), and Apply creates the part. The side is remembered between openings and
+the tool stays armed after Apply, as the reference does, so a row of parts is a
+row of selections.
+
+The component stores the designator, an empty name, its side, the centre of the
+rectangle around the picked pads and one pin per pad. Components had no undo:
+`Commit` gained a component list with before and after, so quick part and any
+later component command are one reversible step. `ops::quick_part` is tested with
+the pin positions, the rectangle centre, undo, a duplicate designator and a
+non-pad pick. Default tests 425; locale keys 998.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3291,6 +3309,7 @@ with its undo. Default tests 420; locale keys 984.
 | 0.0.192 | 418 | 16 | 39 | 982 |
 | 0.0.193 | 419 | 16 | 39 | 980 |
 | 0.0.194 | 420 | 16 | 39 | 984 |
+| 0.0.195 | 425 | 16 | 39 | 998 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3339,6 +3358,7 @@ with its undo. Default tests 420; locale keys 984.
 | 0.0.192 | 418 | 16 | 39 | 982 |
 | 0.0.193 | 419 | 16 | 39 | 980 |
 | 0.0.194 | 420 | 16 | 39 | 984 |
+| 0.0.195 | 425 | 16 | 39 | 998 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

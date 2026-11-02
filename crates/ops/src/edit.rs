@@ -11,7 +11,8 @@
 //! the touched objects twice. That is the trade for a three-line undo.
 
 use etcharion_model::{
-    Board, GraphicObject, Layer, LayerKind, LayerSide, Library, Nm, ObjectKind, Point,
+    Board, Component, ComponentPin, GraphicObject, Layer, LayerKind, LayerSide, Library, Nm,
+    ObjectKind, Point,
 };
 
 use crate::panel::PanelSpec;
@@ -108,11 +109,13 @@ mod align;
 mod flash;
 mod layer;
 mod oversize;
+mod part;
 mod shapes;
 
 pub use align::{AlignShift, align_layer};
 pub use flash::{draw_to_flash, place_flash};
 pub use oversize::{oversize, oversize_to_new_layer};
+pub use part::quick_part;
 pub use shapes::{add_polygon, add_regions, add_trace};
 
 pub use layer::{
@@ -144,6 +147,15 @@ pub struct PanelEdit {
     pub spec: PanelSpec,
 }
 
+/// The component list before and after one command.
+#[derive(Clone, Debug)]
+pub struct ComponentsEdit {
+    /// Components before the command.
+    pub before: Vec<Component>,
+    /// Components after the command.
+    pub after: Vec<Component>,
+}
+
 /// One undoable step.
 #[derive(Clone, Debug, Default)]
 pub struct Commit {
@@ -165,6 +177,8 @@ pub struct Commit {
     pub removed: Vec<Added>,
     /// Objects appended by a structural change.
     pub added: Vec<Added>,
+    /// Components before and after a placement command.
+    pub components: Option<ComponentsEdit>,
 }
 
 /// The undo and redo stacks.
@@ -189,6 +203,7 @@ impl Commit {
             base_len: Vec::new(),
             removed: Vec::new(),
             added: Vec::new(),
+            components: None,
         }
     }
 
@@ -205,6 +220,7 @@ impl Commit {
             base_len: Vec::new(),
             removed: Vec::new(),
             added: Vec::new(),
+            components: None,
         }
     }
 
@@ -221,6 +237,7 @@ impl Commit {
             base_len: Vec::new(),
             removed: Vec::new(),
             added: Vec::new(),
+            components: None,
         }
     }
 
@@ -237,6 +254,21 @@ impl Commit {
             base_len: Vec::new(),
             removed: Vec::new(),
             added: Vec::new(),
+            components: None,
+        }
+    }
+
+    /// A commit that added or changed components.
+    #[must_use]
+    pub fn components(
+        label: impl Into<String>,
+        before: Vec<Component>,
+        after: Vec<Component>,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            components: Some(ComponentsEdit { before, after }),
+            ..Self::default()
         }
     }
 }
@@ -291,6 +323,9 @@ impl History {
         if let Some(library) = &commit.library {
             board.library = library.before.clone();
         }
+        if let Some(components) = &commit.components {
+            board.components = components.before.clone();
+        }
         for change in commit.changes.iter().rev() {
             if let Some(layer) = board.layers.get_mut(change.layer) {
                 change.before.restore(layer, change.object);
@@ -340,6 +375,9 @@ impl History {
         }
         if let Some(library) = &commit.library {
             board.library = library.after.clone();
+        }
+        if let Some(components) = &commit.components {
+            board.components = components.after.clone();
         }
         for change in &commit.changes {
             if let Some(layer) = board.layers.get_mut(change.layer) {
@@ -427,6 +465,20 @@ pub enum EditError {
         layer: usize,
         /// Aperture code.
         code: u32,
+    },
+    /// A component needs a designator.
+    #[error("a component needs a designator")]
+    EmptyReference,
+    /// Two components cannot share a designator.
+    #[error("another component already uses {0}")]
+    DuplicateReference(String),
+    /// A quick part is built from pads.
+    #[error("object {object} on layer {layer} is not a pad")]
+    NotAFlash {
+        /// Layer index.
+        layer: usize,
+        /// Object index.
+        object: usize,
     },
 }
 

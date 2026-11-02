@@ -19,9 +19,9 @@ pub use edit::{
     Added, AlignShift, Change, Commit, EditError, History, LayerEdit, LayerMeta, LayerMetaState,
     Snapshot, add_layer, add_polygon, add_regions, add_trace, align_layer, delete, delete_layer,
     delete_many, draw_to_flash, duplicate, mirror, mirror_many, move_layer, oversize,
-    oversize_to_new_layer, place_flash, rotate, rotate_many, set_aperture_shape, set_layer_colors,
-    set_layer_properties, set_layer_type, set_object_aperture, set_object_polarity, set_width,
-    translate, translate_many,
+    oversize_to_new_layer, place_flash, quick_part, rotate, rotate_many, set_aperture_shape,
+    set_layer_colors, set_layer_properties, set_layer_type, set_object_aperture,
+    set_object_polarity, set_width, translate, translate_many,
 };
 pub use film::{FilmError, FilmSummary, compensate};
 pub use library::{

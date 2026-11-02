@@ -435,6 +435,19 @@ impl Shell {
             // click on one takes it back out. Alignment is the exception: its
             // two picks are ordered, one per layer.
             if let Some(hit) = picked {
+                // A quick part is built from pads: anything else is refused
+                // with the reason instead of joining the pin set.
+                if self.pending == Some(Pending::QuickPart)
+                    && !self
+                        .board
+                        .layers
+                        .get(hit.layer)
+                        .and_then(|row| row.objects.get(hit.object))
+                        .is_some_and(|object| object.kind == ObjectKind::Flash)
+                {
+                    self.saved = Some(self.localizer.tr("quick-needs-flash"));
+                    return;
+                }
                 if self.pending == Some(Pending::Align) {
                     self.align_pick(hit);
                 } else {

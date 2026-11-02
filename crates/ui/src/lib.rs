@@ -244,6 +244,8 @@ pub(crate) enum Pending {
     Oversize,
     /// Move one layer so the two picks' centres coincide.
     Align,
+    /// Build a component from the picked pads.
+    QuickPart,
 }
 
 /// Which aperture shape the editor builds.
@@ -546,6 +548,8 @@ struct Shell {
     text: windows::TextUi,
     /// The Add polygon tool and the rings being drawn.
     polygon: polygon::PolygonUi,
+    /// The Quick part dialog and its pads.
+    quick: windows::QuickUi,
     tables_tab: usize,
     saved: Option<String>,
     title: String,
@@ -718,6 +722,7 @@ impl Shell {
             flash: placement::FlashPlace::default(),
             text: windows::TextUi::default(),
             polygon: polygon::PolygonUi::default(),
+            quick: windows::QuickUi::default(),
             tables_tab: 0,
             saved: None,
             title: options.title.clone(),
