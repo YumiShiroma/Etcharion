@@ -227,6 +227,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.214 | **done** — DXF export writes the selected layers as a 2D drawing |
 | 0.0.215 | **done** — print rotates, mirrors and tiles the sheet |
 | 0.0.216 | **done** — DXF import: lines, circles, arcs, polylines and solids |
+| 0.0.217 | **done** — NC Mill import: routed slots from `.mill` and `.rout` files |
 
 ## Stages
 

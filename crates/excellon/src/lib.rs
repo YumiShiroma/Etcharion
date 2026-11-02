@@ -56,13 +56,16 @@ pub enum ExcellonError {
     NoUnits(String),
 }
 
-/// Reports whether a file name looks like an Excellon drill file.
+/// Reports whether a file name looks like an Excellon drill or mill file.
+///
+/// Milling shares the dialect: the same header, tools and coordinates, with
+/// `G00`/`M15`/`G01`/`M16` routing the tool instead of stabbing it.
 #[must_use]
 pub fn is_excellon(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     match lower.rsplit_once('.').map(|(_, extension)| extension) {
-        Some("drl" | "xln" | "nc" | "ncd" | "tap" | "drd") => true,
-        _ => lower.contains("drill") && !lower.ends_with(".gbr"),
+        Some("drl" | "xln" | "nc" | "ncd" | "tap" | "drd" | "mill" | "rout") => true,
+        _ => (lower.contains("drill") || lower.contains("mill")) && !lower.ends_with(".gbr"),
     }
 }
 
@@ -397,6 +400,14 @@ M30\n";
             points[0],
             Point::new(Nm::new(2_000_000), Nm::new(1_000_000))
         );
+    }
+
+    #[test]
+    fn a_mill_file_is_excellon_too() {
+        assert!(is_excellon("board.mill"));
+        assert!(is_excellon("board.rout"));
+        assert!(is_excellon("outline-mill.txt"));
+        assert!(!is_excellon("board.gbr"));
     }
 
     #[test]

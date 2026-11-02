@@ -3420,6 +3420,19 @@ Tests read a mixed sample, check the entity kinds and coordinates, scale a
 drawing in inches (5 in becomes 127 mm) and reject an empty file. Default tests
 449; locale keys 1146.
 
+## 0.0.217 — NC Mill import: routing is a drill file that moves
+
+The Excellon reader already knew routing — `G00` positions, `M15` lowers,
+`G01` drags, `M16` lifts, and the drag becomes one capsule rather than two hits —
+but the file-name recogniser did not know a mill file, so `.mill` and `.rout`
+went down the Gerber path (or were not collected from a directory at all). The
+recogniser accepts them now, and the Import dialog offers NC Mill as a supported
+format. A mill file lands as a drill layer of routed slots.
+
+Tested: the extension recogniser (mill, rout, outline-mill.txt, and a Gerber name
+that must not match) beside the existing routed-slot test. Default tests 450;
+locale keys 1146.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3635,6 +3648,7 @@ drawing in inches (5 in becomes 127 mm) and reject an empty file. Default tests
 | 0.0.214 | 444 | 16 | 39 | 1140 |
 | 0.0.215 | 446 | 16 | 39 | 1146 |
 | 0.0.216 | 449 | 16 | 39 | 1146 |
+| 0.0.217 | 450 | 16 | 39 | 1146 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
