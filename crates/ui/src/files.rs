@@ -281,10 +281,13 @@ impl Shell {
                 // list navigates, and the path field follows the folder with
                 // the proposed file name.
                 if chosen.is_none() {
-                    chosen = self
-                        .files
-                        .browser
-                        .show(ui, self.theme, &self.localizer, false);
+                    chosen = self.files.browser.show(
+                        ui,
+                        self.theme,
+                        &self.localizer,
+                        false,
+                        &self.layout.recent,
+                    );
                 }
                 if saving && chosen.is_none() {
                     self.dialog_follow_folder();

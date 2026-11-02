@@ -3433,6 +3433,25 @@ Tested: the extension recogniser (mill, rout, outline-mill.txt, and a Gerber nam
 that must not match) beside the existing routed-slot test. Default tests 450;
 locale keys 1146.
 
+## 0.0.218 — The file browser redesigned
+
+The shared browser — used by Open and by Import — followed the layer table's
+language now instead of a bare list: a header of quiet uppercase columns
+(`Name · Type · Size · Modified`), striped rows with a small colour square for a
+folder or a file, a filled accent row for the selection, and a clickable
+breadcrumb in place of a single dim path. A search field filters by name and the
+**format chips** (All, Gerber, Drill, DXF, Project) cut the folder down to what
+the dialog can take, so a directory of sources no longer shows its README and
+pictures. The five most recent paths sit next to the filter, one click away.
+
+Sizes read in bytes, kilobytes and megabytes; the modified stamp is UTC
+(`YYYY-MM-DD HH:MM`) because the interface has no date crate. The size and date
+formatting, the civil-date conversion and the extension filter are pure and
+tested. The case restrictions of the browser (interface does not depend on the
+parser crates) are respected: the filter keeps its own extension list.
+
+Default tests 453; locale keys 1176.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3649,6 +3668,7 @@ locale keys 1146.
 | 0.0.215 | 446 | 16 | 39 | 1146 |
 | 0.0.216 | 449 | 16 | 39 | 1146 |
 | 0.0.217 | 450 | 16 | 39 | 1146 |
+| 0.0.218 | 453 | 16 | 39 | 1176 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

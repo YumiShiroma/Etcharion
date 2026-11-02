@@ -228,6 +228,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.215 | **done** — print rotates, mirrors and tiles the sheet |
 | 0.0.216 | **done** — DXF import: lines, circles, arcs, polylines and solids |
 | 0.0.217 | **done** — NC Mill import: routed slots from `.mill` and `.rout` files |
+| 0.0.218 | **done** — the file browser: columns, format chips, recents, breadcrumbs |
 
 ## Stages
 

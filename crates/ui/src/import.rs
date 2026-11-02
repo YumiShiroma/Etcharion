@@ -222,13 +222,15 @@ impl Shell {
                 .corner_radius(egui::CornerRadius::same(6))
                 .inner_margin(egui::Margin::same(6))
                 .show(ui, |ui| {
-                    ui.set_height(240.0);
-                    ui.set_min_width(500.0);
-                    let _ = self
-                        .files
-                        .import
-                        .browser
-                        .show(ui, self.theme, &self.localizer, true);
+                    ui.set_height(320.0);
+                    ui.set_min_width(520.0);
+                    let _ = self.files.import.browser.show(
+                        ui,
+                        self.theme,
+                        &self.localizer,
+                        true,
+                        &self.layout.recent,
+                    );
                 });
             if !self.files.import.format.supported() {
                 ui.label(
