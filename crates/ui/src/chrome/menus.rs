@@ -262,6 +262,20 @@ impl Shell {
             }
             ui.separator();
             ui.checkbox(&mut self.layout.show_hud, self.localizer.tr("camera-hud"));
+            if ui
+                .checkbox(
+                    &mut self.layout.show_top_parts,
+                    self.localizer.tr("view-top-parts"),
+                )
+                .changed()
+                | ui.checkbox(
+                    &mut self.layout.show_bottom_parts,
+                    self.localizer.tr("view-bottom-parts"),
+                )
+                .changed()
+            {
+                self.refresh_overlay();
+            }
             ui.checkbox(&mut self.layout.vsync, self.localizer.tr("view-vsync"))
                 .on_hover_text(self.localizer.tr("view-vsync-hint"));
             if ui.button(self.localizer.tr("action-stackup")).clicked() {

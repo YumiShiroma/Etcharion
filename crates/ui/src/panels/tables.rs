@@ -308,48 +308,107 @@ impl Shell {
         }
     }
 
-    /// Components, read-only until the netlist gives parts a selection meaning.
+    /// Components: reference, position, angle and an editable name.
+    ///
+    /// The name starts empty — a quick part knows its pads and its designator,
+    /// not the part number — and is written here or in the Report table. A row
+    /// selects the part, which draws its rectangle and centre crosshair on the
+    /// board.
     fn table_parts(&mut self, ui: &mut egui::Ui, needle: &str) {
         if self.board.components.is_empty() {
             ui.weak(self.localizer.tr("panel-no-components"));
             return;
         }
+        let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
+        let tertiary = self.theme.text_tertiary();
         ui.horizontal(|ui| {
-            for key in [
-                "panel-reference",
-                "panel-value",
-                "panel-footprint",
-                "filter-side",
+            for (key, width) in [
+                ("panel-reference", 64.0),
+                ("panel-coord-x", 58.0),
+                ("panel-coord-y", 58.0),
+                ("panel-angle", 44.0),
+                ("panel-name", 100.0),
             ] {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr(key).to_uppercase())
-                        .size(9.0)
-                        .color(self.theme.text_tertiary()),
+                ui.add_sized(
+                    [width, 12.0],
+                    egui::Label::new(
+                        egui::RichText::new(self.localizer.tr(key).to_uppercase())
+                            .size(9.0)
+                            .color(tertiary),
+                    ),
                 );
             }
         });
         ui.separator();
-        for component in &self.board.components {
-            if !needle.is_empty() {
-                let haystack = format!(
-                    "{} {} {}",
-                    component.reference, component.value, component.footprint
-                )
-                .to_lowercase();
-                if !haystack.contains(needle) {
-                    continue;
-                }
+        let hint = self.localizer.tr("panel-name");
+        let mut select = None;
+        let mut rename = None;
+        for index in 0..self.board.components.len() {
+            let component = &self.board.components[index];
+            let reference = component.reference.clone();
+            let value = component.value.clone();
+            let footprint = component.footprint.clone();
+            if !needle.is_empty()
+                && !format!("{reference} {value} {footprint}")
+                    .to_lowercase()
+                    .contains(needle)
+            {
+                continue;
             }
+            let x = component.position.x.get() as f64 / 1e6 * scale;
+            let y = component.position.y.get() as f64 / 1e6 * scale;
+            let angle = component.rotation.get();
+            let selected = self.component_selection == Some(index);
+            let mut name = value.clone();
             ui.horizontal(|ui| {
-                ui.monospace(egui::RichText::new(&component.reference).size(10.0));
-                ui.label(egui::RichText::new(&component.value).size(10.0));
-                ui.weak(egui::RichText::new(&component.footprint).size(9.5));
-                ui.label(
-                    egui::RichText::new(format!("{:?}", component.side))
-                        .size(9.5)
-                        .color(self.theme.text_tertiary()),
+                if ui
+                    .selectable_label(
+                        selected,
+                        egui::RichText::new(&reference).monospace().size(10.0),
+                    )
+                    .clicked()
+                {
+                    select = Some(index);
+                }
+                for value in [x, y] {
+                    ui.add_sized(
+                        [58.0, 18.0],
+                        egui::Label::new(
+                            egui::RichText::new(format!("{value:.3}"))
+                                .size(10.0)
+                                .monospace(),
+                        ),
+                    );
+                }
+                ui.add_sized(
+                    [44.0, 18.0],
+                    egui::Label::new(
+                        egui::RichText::new(format!("{angle:.1}"))
+                            .size(10.0)
+                            .monospace(),
+                    ),
                 );
+                let edit = ui.add_sized(
+                    [100.0, 18.0],
+                    egui::TextEdit::singleline(&mut name).hint_text(&hint),
+                );
+                if edit.lost_focus() && name != value {
+                    rename = Some((index, name.clone()));
+                }
             });
+        }
+        if let Some(index) = select {
+            self.component_selection = Some(index);
+            self.refresh_overlay();
+        }
+        if let Some((index, name)) = rename {
+            let before = self.board.components.clone();
+            self.board.components[index].value = name;
+            self.history.push(etcharion_ops::Commit::components(
+                "part name",
+                before,
+                self.board.components.clone(),
+            ));
         }
     }
 

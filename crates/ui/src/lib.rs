@@ -31,6 +31,7 @@ mod origins_ui;
 mod paint;
 mod palette;
 mod panels;
+mod parts_view;
 mod picking;
 mod placement;
 mod polygon;

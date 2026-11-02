@@ -3129,6 +3129,24 @@ raises the warning and renames the field to the next free number.
 
 Default tests 426; locale keys 998.
 
+## 0.0.197 — Parts on the board and a parts table with names
+
+A component had a position and pins but nothing on the canvas, so a quick part
+was invisible once applied. Parts now draw as the rectangle around their pins
+(with a margin) and a crosshair on the component position. Two view layers in
+View — **Top parts** and **Bottom parts** — decide which side is drawn; they are
+view state, not file layers, so nothing new reaches the Gerber writer.
+
+The Parts tab shows the order the specification asks for: `Reference | Coord X |
+Coord Y | Angle | Name`, in the current unit. The name is the component's value,
+empty after a quick part and typed here; the edit is one component commit, so it
+undoes. Clicking a reference selects the part and draws its rectangle and
+crosshair even when its side's layer is off, which is how a part is found on a
+busy board.
+
+`parts_view` keeps the bounds arithmetic pure and tested. Default tests 427;
+locale keys 1010.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3324,6 +3342,7 @@ Default tests 426; locale keys 998.
 | 0.0.194 | 420 | 16 | 39 | 984 |
 | 0.0.195 | 425 | 16 | 39 | 998 |
 | 0.0.196 | 426 | 16 | 39 | 998 |
+| 0.0.197 | 427 | 16 | 39 | 1010 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3374,6 +3393,7 @@ Default tests 426; locale keys 998.
 | 0.0.194 | 420 | 16 | 39 | 984 |
 | 0.0.195 | 425 | 16 | 39 | 998 |
 | 0.0.196 | 426 | 16 | 39 | 998 |
+| 0.0.197 | 427 | 16 | 39 | 1010 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

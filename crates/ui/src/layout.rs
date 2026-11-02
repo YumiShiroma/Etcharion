@@ -222,6 +222,12 @@ pub struct Layout {
     /// Layer table: show the object count.
     #[serde(default)]
     pub layer_objects: bool,
+    /// Draw the rectangles of parts on the top side.
+    #[serde(default = "yes")]
+    pub show_top_parts: bool,
+    /// Draw the rectangles of parts on the bottom side.
+    #[serde(default = "yes")]
+    pub show_bottom_parts: bool,
 }
 
 impl Default for Layout {
@@ -256,6 +262,8 @@ impl Default for Layout {
             layer_colours: true,
             layer_side: false,
             layer_objects: false,
+            show_top_parts: true,
+            show_bottom_parts: true,
         }
     }
 }
