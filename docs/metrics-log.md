@@ -3053,6 +3053,21 @@ that only advances the pen, size scaling, the italic lean and the bold copy.
 `ops::add_regions` carries the one-commit placement. Default tests 416; locale
 keys 964.
 
+## 0.0.192 — Add polygon draws basic rings and contours with holes
+
+The last of the three placement tools, and the dropdown the specification names:
+`Tools -> Add polygon` offers **basic** and **contour**. Basic collects points
+and places one filled ring when it closes — a click on the first point or the
+right button. Contour closes the outer ring the same way and then draws holes
+inside it: each further closed ring becomes a hole, and the right button places
+the whole shape. The rings being drawn are shown in the overlay, including the
+rubber segment to the cursor; the finished polygon is one region object with its
+holes in one commit.
+
+`closes_ring` and the millimetre-to-nanometre conversion are pure and tested.
+Rules mode refuses the tool like the other placement tools. Default tests 418;
+locale keys 982.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3243,6 +3258,7 @@ keys 964.
 | 0.0.189 | 402 | 16 | 39 | 928 |
 | 0.0.190 | 408 | 16 | 39 | 936 |
 | 0.0.191 | 416 | 16 | 39 | 964 |
+| 0.0.192 | 418 | 16 | 39 | 982 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3288,6 +3304,7 @@ keys 964.
 | 0.0.189 | 402 | 16 | 39 | 928 |
 | 0.0.190 | 408 | 16 | 39 | 936 |
 | 0.0.191 | 416 | 16 | 39 | 964 |
+| 0.0.192 | 418 | 16 | 39 | 982 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

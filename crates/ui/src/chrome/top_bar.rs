@@ -252,11 +252,22 @@ impl Shell {
             {
                 self.arm_text_tool();
             }
-            ui.add_enabled(
-                false,
-                egui::Button::new(self.localizer.tr("action-add-polygon")),
-            )
-            .on_disabled_hover_text(self.localizer.tr("action-not-yet"));
+            // The dropdown the specification asks for: basic or contour.
+            ui.add_enabled_ui(placement::available(self.mode), |ui| {
+                ui.menu_button(self.localizer.tr("action-add-polygon"), |ui| {
+                    for mode in [
+                        crate::polygon::PolygonMode::Basic,
+                        crate::polygon::PolygonMode::Contour,
+                    ] {
+                        if ui.button(self.localizer.tr(mode.key())).clicked() {
+                            self.arm_polygon(mode);
+                            ui.close();
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(self.localizer.tr("polygon-hint"));
+            });
             ui.separator();
             // Both tools are enabled without a selection: the tool comes
             // first, the objects second. With nothing picked they arm

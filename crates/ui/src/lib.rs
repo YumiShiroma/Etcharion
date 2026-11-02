@@ -33,6 +33,7 @@ mod palette;
 mod panels;
 mod picking;
 mod placement;
+mod polygon;
 mod preferences;
 mod properties;
 mod recipe;
@@ -543,6 +544,8 @@ struct Shell {
     flash: placement::FlashPlace,
     /// The Add text tool, its box and its dialog.
     text: windows::TextUi,
+    /// The Add polygon tool and the rings being drawn.
+    polygon: polygon::PolygonUi,
     tables_tab: usize,
     saved: Option<String>,
     title: String,
@@ -714,6 +717,7 @@ impl Shell {
             measure_ui: windows::MeasureUi::default(),
             flash: placement::FlashPlace::default(),
             text: windows::TextUi::default(),
+            polygon: polygon::PolygonUi::default(),
             tables_tab: 0,
             saved: None,
             title: options.title.clone(),

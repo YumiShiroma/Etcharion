@@ -84,6 +84,16 @@ impl Shell {
             }
             // An armed Add flash owns the left button: the click places a pad
             // instead of picking one.
+            if self.polygon_armed() {
+                if secondary {
+                    self.finish_polygon();
+                } else {
+                    // A click closes the ring when it lands on its first point.
+                    let tolerance = 8.0 / self.camera.scale.max(1e-4);
+                    self.polygon_click(world, tolerance);
+                }
+                return;
+            }
             if self.text_armed() {
                 // Waiting for a box: a click is not a pick and not a box.
                 return;

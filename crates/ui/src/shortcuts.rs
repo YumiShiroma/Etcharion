@@ -519,6 +519,8 @@ impl Shell {
             self.leave_flash_place();
         } else if self.text.layer.is_some() {
             self.leave_text_tool();
+        } else if self.polygon_armed() {
+            self.leave_polygon();
         } else if self.pending.is_some() {
             self.pending = None;
         } else if self.cursor.move_mode || self.cursor.move_from.is_some() {

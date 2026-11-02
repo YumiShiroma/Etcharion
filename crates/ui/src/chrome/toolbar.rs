@@ -107,6 +107,7 @@ impl Shell {
             // Rules mode has no placement tools: leave the armed one on entry.
             self.leave_flash_place();
             self.leave_text_tool();
+            self.leave_polygon();
         }
         let mut mode_tools = vec![ToolMode::Select, ToolMode::Pan];
         if windows::measure_available(self.mode) {

@@ -386,6 +386,7 @@ impl Shell {
 
         // An armed Add flash follows the cursor as a hatched copy of the pad.
         self.flash_preview(&mut lines);
+        self.polygon_preview(&mut lines);
 
         self.overlay.lines = std::sync::Arc::new(lines);
         self.overlay.generation = self.overlay.generation.wrapping_add(1);
@@ -871,7 +872,9 @@ viewport {:.0} x {:.0}",
                     self.cursor.snap = snap;
                     // The placement preview follows the snapped point; rebuild
                     // it only when that point changes.
-                    if self.flash.armed() && self.flash.preview != Some(world) {
+                    if (self.flash.armed() || self.polygon_armed())
+                        && self.flash.preview != Some(world)
+                    {
                         self.flash.preview = Some(world);
                         self.refresh_overlay();
                     }
