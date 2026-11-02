@@ -91,6 +91,10 @@ impl Shell {
     pub(crate) fn arm_pending(&mut self, command: Pending) {
         self.cancel_move();
         self.tool_mode = ToolMode::Select;
+        if command == Pending::Align {
+            self.align.reference_object = None;
+            self.align.source_object = None;
+        }
         self.pending = Some(command);
     }
 
@@ -102,7 +106,13 @@ impl Shell {
         let Some(command) = self.pending else {
             return;
         };
-        if self.selection_list().is_empty() {
+        // Alignment counts its own picks: one object per layer, and the right
+        // button only confirms when both are there.
+        if command == Pending::Align && !self.align_ready() {
+            self.saved = Some(self.localizer.tr("align-pick-more"));
+            return;
+        }
+        if self.selection_list().is_empty() && command != Pending::Align {
             return;
         }
         self.pending = None;
@@ -114,6 +124,7 @@ impl Shell {
             Pending::Delete => self.edit_selected(EditAction::Delete, 0.0),
             Pending::DrawFlash => self.draw_selection_to_flash(),
             Pending::Oversize => self.apply_oversize(),
+            Pending::Align => self.apply_align(),
         }
     }
 

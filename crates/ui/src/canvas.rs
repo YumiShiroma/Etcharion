@@ -428,9 +428,14 @@ impl Shell {
         if self.pending.is_some() {
             // A waiting command collects objects instead of replacing them:
             // the picks may sit in different corners of the board, and a second
-            // click on one takes it back out.
+            // click on one takes it back out. Alignment is the exception: its
+            // two picks are ordered, one per layer.
             if let Some(hit) = picked {
-                toggle_hit(&mut self.selection, &mut self.multi_selection, hit);
+                if self.pending == Some(Pending::Align) {
+                    self.align_pick(hit);
+                } else {
+                    toggle_hit(&mut self.selection, &mut self.multi_selection, hit);
+                }
             }
         } else {
             self.selection = picked;

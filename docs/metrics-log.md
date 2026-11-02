@@ -2968,6 +2968,23 @@ The change is one field of the viewport builder and has no unit test: the
 window state belongs to the compositor and needs a live Wayland session to
 observe. Default tests 396; locale keys 886.
 
+## 0.0.187 — Align layers moves one layer onto another
+
+The third #33 tool: two layers are chosen in a dialog — the reference that keeps
+its place and the layer to move — then one object is picked on each, and the
+right button confirms. The moved layer is translated so the two picked objects'
+bounding-box centres coincide. Translation only: a rotation would also have to
+rotate every aperture in the table, and scaling would change the dimensions the
+user is correcting rather than their placement.
+
+`ops::align_layer` measures both centres, builds the shift and hands the whole
+layer to `translate_many`, so the move is one commit and undo restores every
+object. Coincident centres record nothing. The tool uses the pick set from
+0.0.182: the first click is accepted only on the reference layer and the second
+only on the source, the status line names the layer it waits for, and `Esc`
+leaves the tool. Tests cover the shift, the untouched reference layer, undo and
+the coincident-centre case. Default tests 398; locale keys 908.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3153,6 +3170,7 @@ observe. Default tests 396; locale keys 886.
 | 0.0.184 | 394 | 16 | 39 | 886 |
 | 0.0.185 | 396 | 16 | 39 | 886 |
 | 0.0.186 | 396 | 16 | 39 | 886 |
+| 0.0.187 | 398 | 16 | 39 | 908 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3193,6 +3211,7 @@ observe. Default tests 396; locale keys 886.
 | 0.0.184 | 394 | 16 | 39 | 886 |
 | 0.0.185 | 396 | 16 | 39 | 886 |
 | 0.0.186 | 396 | 16 | 39 | 886 |
+| 0.0.187 | 398 | 16 | 39 | 908 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -197,6 +197,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.184 | **done** — the layer header's column menu sits at the edge; show and hide read in order |
 | 0.0.185 | **done** — Coords is anchored above the hint line instead of under the layer list |
 | 0.0.186 | **done** — the window no longer forces a maximized state; the compositor decides |
+| 0.0.187 | **done** — Align layers moves one layer onto another by two object picks |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -237,6 +238,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.184 | **done** — the layer header's column menu sits at the edge; show and hide read in order |
 | 0.0.185 | **done** — Coords is anchored above the hint line instead of under the layer list |
 | 0.0.186 | **done** — the window no longer forces a maximized state; the compositor decides |
+| 0.0.187 | **done** — Align layers moves one layer onto another by two object picks |
 
 ## Stages
 

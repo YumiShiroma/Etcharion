@@ -253,6 +253,13 @@ impl Shell {
             {
                 self.oversize.open = true;
             }
+            if ui
+                .button(self.localizer.tr("action-align"))
+                .on_hover_text(self.localizer.tr("hint-tool-pick"))
+                .clicked()
+            {
+                self.open_align();
+            }
             if ui.button(self.localizer.tr("panel-film")).clicked() {
                 self.show_film = true;
             }

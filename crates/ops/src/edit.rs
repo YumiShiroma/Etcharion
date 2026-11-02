@@ -104,10 +104,12 @@ pub struct LibraryEdit {
     pub after: Library,
 }
 
+mod align;
 mod flash;
 mod layer;
 mod oversize;
 
+pub use align::{AlignShift, align_layer};
 pub use flash::draw_to_flash;
 pub use oversize::{oversize, oversize_to_new_layer};
 

@@ -4,8 +4,10 @@
 //! together made a thousand-line file that was edited for every dialog.
 
 mod about;
+mod align;
 mod aperture_editor;
 mod aperture_params;
+pub(crate) use align::AlignUi;
 mod oversize;
 pub(crate) use aperture_editor::ApertureState;
 pub(crate) use oversize::OversizeUi;

@@ -202,6 +202,82 @@ fn a_layer_can_be_moved_in_the_stack() {
 }
 
 #[test]
+fn aligning_a_layer_moves_it_by_the_centres_and_undoes_in_one_step() {
+    let mut board = board();
+    let mut history = History::new(10);
+    // The layer that stays: the trace sits at the centre of (0..1 mm, 0).
+    // The layer that moves: one pad at (10 mm, 5 mm).
+    let mut source = Layer::new("B", LayerKind::Copper, LayerSide::Top);
+    source.apertures.insert(
+        10,
+        etcharion_model::Aperture {
+            code: 10,
+            shape: etcharion_model::ApertureShape::Circle {
+                diameter: Nm::new(500_000),
+            },
+        },
+    );
+    source.add_object(
+        ObjectKind::Flash,
+        10,
+        Nm::ZERO,
+        &[Point::new(Nm::new(10_000_000), Nm::new(5_000_000))],
+        &[],
+    );
+    board.push(source);
+
+    let shift = align_layer(&mut board, &mut history, 1, 0, 0, 0)
+        .unwrap()
+        .expect("the two centres differ");
+    assert_eq!(shift.dx, Nm::new(-9_500_000));
+    assert_eq!(shift.dy, Nm::new(-5_000_000));
+    let pad = board.layers[1].object_points(&board.layers[1].objects[0])[0];
+    assert_eq!(
+        pad,
+        Point::new(Nm::new(500_000), Nm::new(0)),
+        "the pad's centre lands on the reference object's centre"
+    );
+    assert_eq!(
+        board.layers[1].object_points(&board.layers[1].objects[0])[0].x,
+        Nm::new(500_000)
+    );
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[0])[0],
+        Point::new(Nm::new(0), Nm::new(0)),
+        "the reference layer never moves"
+    );
+
+    history.undo(&mut board).unwrap();
+    let back = board.layers[1].object_points(&board.layers[1].objects[0])[0];
+    assert_eq!(back, Point::new(Nm::new(10_000_000), Nm::new(5_000_000)));
+}
+
+#[test]
+fn an_alignment_of_coincident_centres_records_nothing() {
+    let mut board = board();
+    let mut source = Layer::new("B", LayerKind::Copper, LayerSide::Top);
+    // The trace's bounds centre is (0.5 mm, 0); this region shares it.
+    source.add_object(
+        ObjectKind::Region,
+        0,
+        Nm::ZERO,
+        &[
+            Point::new(Nm::new(250_000), Nm::new(-250_000)),
+            Point::new(Nm::new(750_000), Nm::new(-250_000)),
+            Point::new(Nm::new(750_000), Nm::new(250_000)),
+            Point::new(Nm::new(250_000), Nm::new(250_000)),
+        ],
+        &[],
+    );
+    board.push(source);
+    let mut history = History::new(10);
+
+    let shift = align_layer(&mut board, &mut history, 1, 0, 0, 0).unwrap();
+    assert!(shift.is_none(), "coincident centres move nothing");
+    assert!(history.undo(&mut board).is_none(), "nothing was recorded");
+}
+
+#[test]
 fn drawing_to_flash_turns_a_region_into_a_pad_with_its_own_aperture() {
     let mut board = board();
     board.layers[0].add_object(

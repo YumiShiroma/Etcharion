@@ -238,6 +238,8 @@ pub(crate) enum Pending {
     DrawFlash,
     /// Apply the oversize dialog's numbers to the picked objects.
     Oversize,
+    /// Move one layer so the two picks' centres coincide.
+    Align,
 }
 
 /// Which aperture shape the editor builds.
@@ -530,6 +532,8 @@ struct Shell {
     show_film: bool,
     /// The oversize window, its numbers and whether it is open.
     oversize: windows::OversizeUi,
+    /// The align dialog, the two layers and the picks.
+    align: windows::AlignUi,
     tables_tab: usize,
     saved: Option<String>,
     title: String,
@@ -697,6 +701,7 @@ impl Shell {
             show_stackup: false,
             show_film: false,
             oversize: windows::OversizeUi::default(),
+            align: windows::AlignUi::default(),
             tables_tab: 0,
             saved: None,
             title: options.title.clone(),

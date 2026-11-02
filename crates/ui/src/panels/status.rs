@@ -22,13 +22,17 @@ impl Shell {
                 Pending::Delete => "action-delete",
                 Pending::DrawFlash => "action-draw-flash",
                 Pending::Oversize => "action-oversize",
+                Pending::Align => "action-align",
             };
             // The armed command names itself, then says how many objects it
             // already holds and how the set is finished. Picks may be spread
             // over the board, so the count is the only feedback that they
             // landed in the same set.
             let count = self.selection_count();
-            let picked = if count == 0 {
+            let picked = if pending == Pending::Align {
+                // Alignment asks for one object per layer, in order.
+                self.align_prompt()
+            } else if count == 0 {
                 self.localizer.tr("status-pending")
             } else {
                 format!("{}: {count}", self.localizer.tr("status-picked"))

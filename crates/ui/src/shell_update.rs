@@ -446,6 +446,10 @@ impl Shell {
             self.oversize_window(ctx);
         }
 
+        if self.align.open {
+            self.align_window(ctx);
+        }
+
         if self.show_dfm {
             self.dfm_window(ctx);
         }
