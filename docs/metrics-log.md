@@ -3147,6 +3147,26 @@ busy board.
 `parts_view` keeps the bounds arithmetic pure and tested. Default tests 427;
 locale keys 1010.
 
+## 0.0.198 — Part focus, a filled highlight and a grid-aligned parts table
+
+Three refinements from use. Selecting a part in the Parts tab centres the view on
+it, so the highlight is where the eye already is. The highlight is now a filled
+accent rectangle with a border, painted over the board with the UI painter —
+the board pass carries lines, not translucent areas — and the rectangle is the
+**pad bounds**, not the pin centres: a quick part stores them in an `outline`
+property (nanometres) when it is created, and an imported part without the
+property keeps the pins-plus-margin fallback.
+
+The Parts tab lays its header and rows in one `Grid` with fixed cell widths, so
+each value sits under its own column instead of drifting with the text length.
+
+The layer panel gained two rows, **Top parts** and **Bottom parts**, with their
+visibility dots and counts: they control the same view layers as the View menu.
+They are not file layers — nothing is added to Gerber — but a user looking for
+"where are my parts" now finds them where the other layers are.
+
+Default tests 428; locale keys 1010.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3343,6 +3363,7 @@ locale keys 1010.
 | 0.0.195 | 425 | 16 | 39 | 998 |
 | 0.0.196 | 426 | 16 | 39 | 998 |
 | 0.0.197 | 427 | 16 | 39 | 1010 |
+| 0.0.198 | 428 | 16 | 39 | 1010 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3394,6 +3415,7 @@ locale keys 1010.
 | 0.0.195 | 425 | 16 | 39 | 998 |
 | 0.0.196 | 426 | 16 | 39 | 998 |
 | 0.0.197 | 427 | 16 | 39 | 1010 |
+| 0.0.198 | 428 | 16 | 39 | 1010 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

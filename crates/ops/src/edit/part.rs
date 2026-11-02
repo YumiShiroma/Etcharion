@@ -78,6 +78,15 @@ pub fn quick_part(
         Point::ORIGIN
     };
 
+    let mut properties = std::collections::BTreeMap::new();
+    if min.0 <= max.0 {
+        // The rectangle of the pads, which is what the board draws: the pins
+        // alone would be centres without a size.
+        properties.insert(
+            "outline".to_owned(),
+            format!("{},{},{},{}", min.0, min.1, max.0, max.1),
+        );
+    }
     let component = Component {
         reference: reference.to_owned(),
         value: String::new(),
@@ -86,7 +95,7 @@ pub fn quick_part(
         position,
         rotation: etcharion_model::Deg::ZERO,
         pins: component_pins,
-        properties: std::collections::BTreeMap::new(),
+        properties,
     };
     let before = board.components.clone();
     let index = board.components.len();

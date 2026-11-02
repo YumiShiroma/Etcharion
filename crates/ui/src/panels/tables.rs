@@ -312,8 +312,8 @@ impl Shell {
     ///
     /// The name starts empty — a quick part knows its pads and its designator,
     /// not the part number — and is written here or in the Report table. A row
-    /// selects the part, which draws its rectangle and centre crosshair on the
-    /// board.
+    /// selects the part, lights its rectangle on the board and centres the view
+    /// on it.
     fn table_parts(&mut self, ui: &mut egui::Ui, needle: &str) {
         if self.board.components.is_empty() {
             ui.weak(self.localizer.tr("panel-no-components"));
@@ -321,84 +321,87 @@ impl Shell {
         }
         let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
         let tertiary = self.theme.text_tertiary();
-        ui.horizontal(|ui| {
-            for (key, width) in [
-                ("panel-reference", 64.0),
-                ("panel-coord-x", 58.0),
-                ("panel-coord-y", 58.0),
-                ("panel-angle", 44.0),
-                ("panel-name", 100.0),
-            ] {
-                ui.add_sized(
-                    [width, 12.0],
-                    egui::Label::new(
-                        egui::RichText::new(self.localizer.tr(key).to_uppercase())
-                            .size(9.0)
-                            .color(tertiary),
-                    ),
-                );
-            }
-        });
-        ui.separator();
         let hint = self.localizer.tr("panel-name");
         let mut select = None;
         let mut rename = None;
-        for index in 0..self.board.components.len() {
-            let component = &self.board.components[index];
-            let reference = component.reference.clone();
-            let value = component.value.clone();
-            let footprint = component.footprint.clone();
-            if !needle.is_empty()
-                && !format!("{reference} {value} {footprint}")
-                    .to_lowercase()
-                    .contains(needle)
-            {
-                continue;
-            }
-            let x = component.position.x.get() as f64 / 1e6 * scale;
-            let y = component.position.y.get() as f64 / 1e6 * scale;
-            let angle = component.rotation.get();
-            let selected = self.component_selection == Some(index);
-            let mut name = value.clone();
-            ui.horizontal(|ui| {
-                if ui
-                    .selectable_label(
-                        selected,
-                        egui::RichText::new(&reference).monospace().size(10.0),
-                    )
-                    .clicked()
-                {
-                    select = Some(index);
-                }
-                for value in [x, y] {
+        // One grid for header and rows: fixed cell sizes keep every value under
+        // its own column instead of floating with the text width.
+        egui::Grid::new("parts-grid")
+            .num_columns(5)
+            .spacing([8.0, 3.0])
+            .show(ui, |ui| {
+                for (key, width) in [
+                    ("panel-reference", 64.0),
+                    ("panel-coord-x", 62.0),
+                    ("panel-coord-y", 62.0),
+                    ("panel-angle", 44.0),
+                    ("panel-name", 100.0),
+                ] {
                     ui.add_sized(
-                        [58.0, 18.0],
+                        [width, 12.0],
                         egui::Label::new(
-                            egui::RichText::new(format!("{value:.3}"))
+                            egui::RichText::new(self.localizer.tr(key).to_uppercase())
+                                .size(9.0)
+                                .color(tertiary),
+                        ),
+                    );
+                }
+                ui.end_row();
+
+                for index in 0..self.board.components.len() {
+                    let component = &self.board.components[index];
+                    let reference = component.reference.clone();
+                    let value = component.value.clone();
+                    let footprint = component.footprint.clone();
+                    if !needle.is_empty()
+                        && !format!("{reference} {value} {footprint}")
+                            .to_lowercase()
+                            .contains(needle)
+                    {
+                        continue;
+                    }
+                    let x = component.position.x.get() as f64 / 1e6 * scale;
+                    let y = component.position.y.get() as f64 / 1e6 * scale;
+                    let angle = component.rotation.get();
+                    let selected = self.component_selection == Some(index);
+                    let mut name = value.clone();
+                    let button =
+                        egui::Button::new(egui::RichText::new(&reference).monospace().size(10.0))
+                            .selected(selected);
+                    if ui.add_sized([64.0, 18.0], button).clicked() {
+                        select = Some(index);
+                    }
+                    for value in [x, y] {
+                        ui.add_sized(
+                            [62.0, 18.0],
+                            egui::Label::new(
+                                egui::RichText::new(format!("{value:.3}"))
+                                    .size(10.0)
+                                    .monospace(),
+                            ),
+                        );
+                    }
+                    ui.add_sized(
+                        [44.0, 18.0],
+                        egui::Label::new(
+                            egui::RichText::new(format!("{angle:.1}"))
                                 .size(10.0)
                                 .monospace(),
                         ),
                     );
-                }
-                ui.add_sized(
-                    [44.0, 18.0],
-                    egui::Label::new(
-                        egui::RichText::new(format!("{angle:.1}"))
-                            .size(10.0)
-                            .monospace(),
-                    ),
-                );
-                let edit = ui.add_sized(
-                    [100.0, 18.0],
-                    egui::TextEdit::singleline(&mut name).hint_text(&hint),
-                );
-                if edit.lost_focus() && name != value {
-                    rename = Some((index, name.clone()));
+                    let edit = ui.add_sized(
+                        [100.0, 18.0],
+                        egui::TextEdit::singleline(&mut name).hint_text(&hint),
+                    );
+                    if edit.lost_focus() && name != value {
+                        rename = Some((index, name.clone()));
+                    }
+                    ui.end_row();
                 }
             });
-        }
         if let Some(index) = select {
             self.component_selection = Some(index);
+            self.focus_part(index);
             self.refresh_overlay();
         }
         if let Some((index, name)) = rename {

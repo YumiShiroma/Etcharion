@@ -15,7 +15,18 @@ const MARGIN: f64 = 0.4;
 const CROSS: f64 = 0.6;
 
 /// Bounds of a part in world millimetres, or `None` when it has no position.
+///
+/// A quick part stores the rectangle of its pads in `outline` (nanometres,
+/// `minx,miny,maxx,maxy`), so the frame follows the pads that were picked; an
+/// imported part has no such property and falls back to its pins plus a margin.
 pub(crate) fn part_bounds(component: &Component) -> Option<([f32; 2], [f32; 2])> {
+    if let Some((low, high)) = component
+        .properties
+        .get("outline")
+        .and_then(|text| stored_outline(text))
+    {
+        return Some((low, high));
+    }
     let mut min = (f64::MAX, f64::MAX);
     let mut max = (f64::MIN, f64::MIN);
     for pin in &component.pins {
@@ -59,7 +70,79 @@ pub(crate) fn push_part(lines: &mut Vec<([f32; 2], [f32; 2])>, component: &Compo
     ));
 }
 
+/// Parses the stored pad rectangle, in nanometres.
+fn stored_outline(text: &str) -> Option<([f32; 2], [f32; 2])> {
+    let parts = text
+        .split(',')
+        .map(str::trim)
+        .map(str::parse::<f64>)
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let [min_x, min_y, max_x, max_y] = parts.as_slice() else {
+        return None;
+    };
+    Some((
+        [(*min_x / 1e6) as f32, (*min_y / 1e6) as f32],
+        [(*max_x / 1e6) as f32, (*max_y / 1e6) as f32],
+    ))
+}
+
 impl Shell {
+    /// Centres the view on a part.
+    pub(crate) fn focus_part(&mut self, index: usize) {
+        let Some(component) = self.board.components.get(index) else {
+            return;
+        };
+        self.camera.centre = [
+            component.position.x.get() as f32 / 1e6,
+            component.position.y.get() as f32 / 1e6,
+        ];
+    }
+
+    /// The selected part's rectangle filled with the accent colour, drawn over
+    /// the board in screen space: the overlay pass carries lines only.
+    pub(crate) fn paint_part_fill(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        pixels_per_point: f32,
+    ) {
+        let Some(index) = self.component_selection else {
+            return;
+        };
+        let Some(component) = self.board.components.get(index) else {
+            return;
+        };
+        let Some((low, high)) = part_bounds(component) else {
+            return;
+        };
+        let viewport = [
+            rect.width() * pixels_per_point,
+            rect.height() * pixels_per_point,
+        ];
+        let scale = self.camera.scale;
+        let centre = self.camera.centre;
+        let to_screen = |x: f32, y: f32| {
+            egui::pos2(
+                rect.min.x + ((x - centre[0]) * scale + viewport[0] * 0.5) / pixels_per_point,
+                rect.min.y + (viewport[1] * 0.5 - (y - centre[1]) * scale) / pixels_per_point,
+            )
+        };
+        let screen =
+            egui::Rect::from_two_pos(to_screen(low[0], low[1]), to_screen(high[0], high[1]));
+        painter.rect_filled(
+            screen,
+            egui::CornerRadius::same(3),
+            self.theme.accent().gamma_multiply(0.3),
+        );
+        painter.rect_stroke(
+            screen,
+            egui::CornerRadius::same(3),
+            egui::Stroke::new(1.5, self.theme.accent()),
+            egui::StrokeKind::Inside,
+        );
+    }
+
     /// The selected part, drawn where it sits.
     pub(crate) fn selected_part_preview(&self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
         let Some(index) = self.component_selection else {
@@ -88,6 +171,33 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The `outline` property a quick part writes from its pads.
+    fn outline_property(low: [f64; 2], high: [f64; 2]) -> String {
+        format!("{},{},{},{}", low[0], low[1], high[0], high[1])
+    }
+
+    #[test]
+    fn a_stored_outline_wins_over_the_pin_margin() {
+        let mut component = Component::new(
+            "U1",
+            "",
+            "",
+            LayerSide::Top,
+            etcharion_model::Point::ORIGIN,
+            etcharion_model::Deg::ZERO,
+        );
+        component.properties.insert(
+            "outline".to_owned(),
+            outline_property([-2e6, -1e6], [2e6, 1e6]),
+        );
+        let (low, high) = part_bounds(&component).unwrap();
+        assert!(
+            (low[0] + 2.0).abs() < 1e-4,
+            "the pad rectangle is used as is"
+        );
+        assert!((high[1] - 1.0).abs() < 1e-4);
+    }
 
     #[test]
     fn a_part_rectangle_surrounds_its_pins() {

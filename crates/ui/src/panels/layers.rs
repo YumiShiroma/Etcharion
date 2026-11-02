@@ -20,6 +20,7 @@ impl Shell {
             self.cursor.focus_filter = false;
         }
         ui.add_space(2.0);
+        self.part_layers(ui);
         let filter = self.filters.layer.trim().to_lowercase();
         let mut rows: Vec<(usize, egui::Rect)> = Vec::new();
         // The list scrolls inside the panel: the rows never grow over the
@@ -82,6 +83,62 @@ impl Shell {
         }
 
         self.layer_properties(ui);
+    }
+
+    /// The two part layers: a view of the components, toggled like a layer.
+    ///
+    /// They are not file layers — nothing is written to Gerber — but a user who
+    /// looks for "where are my parts" finds them where every other layer is.
+    fn part_layers(&mut self, ui: &mut egui::Ui) {
+        let accent = self.theme.accent();
+        for (key, top) in [("view-top-parts", true), ("view-bottom-parts", false)] {
+            let mut visible = if top {
+                self.layout.show_top_parts
+            } else {
+                self.layout.show_bottom_parts
+            };
+            let count = self
+                .board
+                .components
+                .iter()
+                .filter(|component| (component.side == etcharion_model::LayerSide::Bottom) != top)
+                .count();
+            ui.horizontal(|ui| {
+                if crate::properties::visibility_toggle(ui, accent, visible) {
+                    visible = !visible;
+                }
+                ui.add_sized(
+                    [9.0, 18.0],
+                    egui::Label::new(
+                        egui::RichText::new(fonts::ICON_GRIP)
+                            .size(9.0)
+                            .color(self.theme.text_tertiary()),
+                    ),
+                );
+                ui.label(
+                    egui::RichText::new(self.localizer.tr(key))
+                        .size(11.0)
+                        .color(if visible {
+                            self.theme.text()
+                        } else {
+                            egui::Color32::from_gray(120)
+                        }),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.weak(
+                        egui::RichText::new(format!("{count}"))
+                            .size(9.5)
+                            .monospace(),
+                    );
+                });
+            });
+            if top {
+                self.layout.show_top_parts = visible;
+            } else {
+                self.layout.show_bottom_parts = visible;
+            }
+        }
+        ui.separator();
     }
 
     /// The panel header: the name, the count and the row actions.
