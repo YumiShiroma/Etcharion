@@ -450,6 +450,10 @@ impl Shell {
             self.align_window(ctx);
         }
 
+        if self.measure_ui.popup {
+            self.measure_popup(ctx);
+        }
+
         if self.show_dfm {
             self.dfm_window(ctx);
         }

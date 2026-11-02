@@ -11,41 +11,7 @@ impl Shell {
     pub(crate) fn toolbar(&mut self, ui: &mut egui::Ui) {
         let wide = ui.available_width() > 1180.0;
         ui.horizontal_centered(|ui| {
-            for tool in [ToolMode::Select, ToolMode::Pan, ToolMode::Measure] {
-                let active = self.tool_mode == tool;
-                if ui
-                    .add(
-                        egui::Button::new(
-                            egui::RichText::new(self.localizer.tr(tool.key()))
-                                .size(11.0)
-                                .color(if active {
-                                    self.theme.accent_strong()
-                                } else {
-                                    self.theme.text_secondary()
-                                }),
-                        )
-                        .fill(if active {
-                            self.theme.accent_soft()
-                        } else {
-                            egui::Color32::TRANSPARENT
-                        })
-                        .stroke(if active {
-                            egui::Stroke::new(1.0, self.theme.accent_line())
-                        } else {
-                            egui::Stroke::NONE
-                        })
-                        .corner_radius(4)
-                        .min_size(egui::vec2(0.0, 28.0)),
-                    )
-                    .clicked()
-                {
-                    self.tool_mode = tool;
-                    // Switching the tool ends the move command and any other
-                    // command that was waiting for its selection.
-                    self.pending = None;
-                    self.cancel_move();
-                }
-            }
+            self.tool_mode_chips(ui);
             ui.separator();
             if self.mode == Mode::Cam {
                 let states = [0, 1, 2, 3, 4].map(|index| self.stage_state(index));
@@ -127,6 +93,55 @@ impl Shell {
                 });
             }
         });
+    }
+
+    /// The Select / Pan / Measure chips of the current mode.
+    ///
+    /// Rules mode has no measure tool, so the chip is not drawn there and a
+    /// measure armed in another mode falls back to Select on the way in.
+    fn tool_mode_chips(&mut self, ui: &mut egui::Ui) {
+        if self.tool_mode == ToolMode::Measure && !windows::measure_available(self.mode) {
+            self.tool_mode = ToolMode::Select;
+        }
+        let mut mode_tools = vec![ToolMode::Select, ToolMode::Pan];
+        if windows::measure_available(self.mode) {
+            mode_tools.push(ToolMode::Measure);
+        }
+        for tool in mode_tools {
+            let active = self.tool_mode == tool;
+            if ui
+                .add(
+                    egui::Button::new(
+                        egui::RichText::new(self.localizer.tr(tool.key()))
+                            .size(11.0)
+                            .color(if active {
+                                self.theme.accent_strong()
+                            } else {
+                                self.theme.text_secondary()
+                            }),
+                    )
+                    .fill(if active {
+                        self.theme.accent_soft()
+                    } else {
+                        egui::Color32::TRANSPARENT
+                    })
+                    .stroke(if active {
+                        egui::Stroke::new(1.0, self.theme.accent_line())
+                    } else {
+                        egui::Stroke::NONE
+                    })
+                    .corner_radius(4)
+                    .min_size(egui::vec2(0.0, 28.0)),
+                )
+                .clicked()
+            {
+                self.tool_mode = tool;
+                // Switching the tool ends the move command and any other
+                // command that was waiting for its selection.
+                self.pending = None;
+                self.cancel_move();
+            }
+        }
     }
 
     pub(crate) fn tools_for(mode: Mode) -> &'static [Tool] {

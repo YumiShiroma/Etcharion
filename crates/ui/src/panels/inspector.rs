@@ -14,6 +14,9 @@ impl Shell {
             },
             &format!("{:?}", self.mode).to_uppercase(),
         );
+        // The third panel carries the measurement in every mode that has the
+        // tool: a distance is read next to the object, not in a status strip.
+        self.measure_readout(ui);
 
         if self.mode == Mode::Component && self.component_selection.is_some() {
             self.component_inspector(ui);

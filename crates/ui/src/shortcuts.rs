@@ -508,6 +508,7 @@ impl Shell {
         self.show_film = false;
         self.oversize.open = false;
         self.align.open = false;
+        self.measure_ui.popup = false;
         if floating {
             return;
         }
@@ -558,7 +559,7 @@ impl Shell {
         if keys.has(Shortcut::Labels) {
             self.show_labels = !self.show_labels;
         }
-        if keys.has(Shortcut::Measure) {
+        if keys.has(Shortcut::Measure) && windows::measure_available(self.mode) {
             self.tool_mode = if self.tool_mode == ToolMode::Measure {
                 ToolMode::Select
             } else {

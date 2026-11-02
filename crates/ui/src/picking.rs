@@ -92,8 +92,14 @@ impl Shell {
                 ToolMode::Measure => {
                     if self.measure.len() >= 2 {
                         self.measure.clear();
+                        self.measure_ui.popup = false;
                     }
                     self.measure.push(world);
+                    // Panel mode has no inspector half to write into, so the
+                    // finished measurement arrives as a popup there.
+                    if self.measure.len() == 2 && self.mode == Mode::Panelize {
+                        self.measure_ui.popup = true;
+                    }
                 }
                 // Picking uses the raw pointer: rounding the click to
                 // the snap grid would move it off a small pad.

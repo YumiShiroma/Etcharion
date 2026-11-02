@@ -2998,6 +2998,23 @@ and the armed-command rows, with the full text on hover. It is the line the alig
 tool's prompts already use, so a pick that lands on the wrong layer now says why.
 Default tests 398; locale keys 908.
 
+## 0.0.189 — The Tools menu follows the spec, and Measure reports
+
+The menu was the port's history, not the paper's list: Measure was only a toolbar
+chip, two View actions sat between the tools, and five spec entries did not exist
+at all, silently. The menu now follows the reference order — Measure, the three
+placement tools, Draw to flash, Oversize, Align, Quick part, Reports — and every
+entry that is not built yet is listed and disabled with the reason on hover.
+Stackup and Workspaces moved to View, where the other window toggles live.
+
+Measure finished: the third panel (Info Selected in CAM) shows the distance and
+ΔX/ΔY in the current unit, Panel mode raises the same numbers as a popup, and
+Rules mode has neither the chip, the `Shift+M` binding, nor the palette entry,
+because the tool does not work there. The arithmetic is a pure `measured()` and
+is tested on a 3-4-5 triangle, an orthogonal pair and an incomplete pair.
+
+Default tests 402; locale keys 928.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3185,6 +3202,7 @@ Default tests 398; locale keys 908.
 | 0.0.186 | 396 | 16 | 39 | 886 |
 | 0.0.187 | 398 | 16 | 39 | 908 |
 | 0.0.188 | 398 | 16 | 39 | 908 |
+| 0.0.189 | 402 | 16 | 39 | 928 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3227,6 +3245,7 @@ Default tests 398; locale keys 908.
 | 0.0.186 | 396 | 16 | 39 | 886 |
 | 0.0.187 | 398 | 16 | 39 | 908 |
 | 0.0.188 | 398 | 16 | 39 | 908 |
+| 0.0.189 | 402 | 16 | 39 | 928 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

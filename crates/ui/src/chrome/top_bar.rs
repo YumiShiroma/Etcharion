@@ -216,22 +216,27 @@ impl Shell {
     /// The Tools menu: tables, the reports, the aperture editor and film.
     fn tools_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
-            if ui.button(self.localizer.tr("action-tables")).clicked() {
-                self.show_tables = true;
-            }
-            ui.separator();
-            if ui.button(self.localizer.tr("action-dfm")).clicked() {
-                self.run_dfm();
-            }
-            if ui.button(self.localizer.tr("action-stackup")).clicked() {
-                self.show_stackup = true;
-            }
+            // The paper spec's list, in its order. The tools that are not
+            // built yet stay visible but disabled, with the reason on hover, so
+            // the menu never silently lacks an entry.
             if ui
-                .button(self.localizer.tr("action-new-aperture"))
+                .add_enabled(
+                    windows::measure_available(self.mode),
+                    egui::Button::new(self.localizer.tr("panel-measure")),
+                )
                 .clicked()
             {
-                self.open_aperture_editor();
+                self.tool_mode = if self.tool_mode == ToolMode::Measure {
+                    ToolMode::Select
+                } else {
+                    ToolMode::Measure
+                };
             }
+            for key in ["action-add-flash", "action-add-text", "action-add-polygon"] {
+                ui.add_enabled(false, egui::Button::new(self.localizer.tr(key)))
+                    .on_disabled_hover_text(self.localizer.tr("action-not-yet"));
+            }
+            ui.separator();
             // Both tools are enabled without a selection: the tool comes
             // first, the objects second. With nothing picked they arm
             // themselves and wait for a right-button confirmation.
@@ -260,11 +265,27 @@ impl Shell {
             {
                 self.open_align();
             }
+            ui.separator();
+            for key in ["action-quick-part", "action-reports"] {
+                ui.add_enabled(false, egui::Button::new(self.localizer.tr(key)))
+                    .on_disabled_hover_text(self.localizer.tr("action-not-yet"));
+            }
+            ui.separator();
+            if ui.button(self.localizer.tr("action-tables")).clicked() {
+                self.show_tables = true;
+            }
+            if ui
+                .button(self.localizer.tr("action-new-aperture"))
+                .clicked()
+            {
+                self.open_aperture_editor();
+            }
+            ui.separator();
+            if ui.button(self.localizer.tr("action-dfm")).clicked() {
+                self.run_dfm();
+            }
             if ui.button(self.localizer.tr("panel-film")).clicked() {
                 self.show_film = true;
-            }
-            if ui.button(self.localizer.tr("action-workspaces")).clicked() {
-                self.show_workspaces = true;
             }
         });
     }

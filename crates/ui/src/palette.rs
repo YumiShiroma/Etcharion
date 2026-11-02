@@ -109,6 +109,9 @@ impl Shell {
                 PaletteAction::Workspaces,
             ),
         ]);
+        if !windows::measure_available(self.mode) {
+            entries.retain(|(_, _, action)| *action != PaletteAction::Measure);
+        }
         entries
     }
 

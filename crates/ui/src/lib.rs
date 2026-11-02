@@ -534,6 +534,8 @@ struct Shell {
     oversize: windows::OversizeUi,
     /// The align dialog, the two layers and the picks.
     align: windows::AlignUi,
+    /// The measure popup of Panel mode.
+    measure_ui: windows::MeasureUi,
     tables_tab: usize,
     saved: Option<String>,
     title: String,
@@ -702,6 +704,7 @@ impl Shell {
             show_film: false,
             oversize: windows::OversizeUi::default(),
             align: windows::AlignUi::default(),
+            measure_ui: windows::MeasureUi::default(),
             tables_tab: 0,
             saved: None,
             title: options.title.clone(),
