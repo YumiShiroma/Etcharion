@@ -120,10 +120,10 @@ fn layer_content(layer: &Layer, map: &impl Fn(Point) -> (f32, f32)) -> String {
                         let (x, y) = map(point);
                         let _ = write!(
                             out,
-                            "{} {:.3} {:.3} ",
-                            if index == 0 { "m" } else { "l" },
+                            "{:.3} {:.3} {} ",
                             x,
-                            y
+                            y,
+                            if index == 0 { "m" } else { "l" }
                         );
                     }
                     out.push_str("h f*\n");
@@ -139,10 +139,10 @@ fn layer_content(layer: &Layer, map: &impl Fn(Point) -> (f32, f32)) -> String {
                     let (x, y) = map(*point);
                     let _ = write!(
                         out,
-                        "{} {:.3} {:.3} ",
-                        if index == 0 { "m" } else { "l" },
+                        "{:.3} {:.3} {} ",
                         x,
-                        y
+                        y,
+                        if index == 0 { "m" } else { "l" }
                     );
                 }
                 out.push_str("S\n");
@@ -157,10 +157,10 @@ fn layer_content(layer: &Layer, map: &impl Fn(Point) -> (f32, f32)) -> String {
                     let (x, y) = map(*point);
                     let _ = write!(
                         out,
-                        "{} {:.3} {:.3} ",
-                        if index == 0 { "m" } else { "l" },
+                        "{:.3} {:.3} {} ",
                         x,
-                        y
+                        y,
+                        if index == 0 { "m" } else { "l" }
                     );
                 }
                 out.push_str("h S\n");
@@ -174,10 +174,10 @@ fn layer_content(layer: &Layer, map: &impl Fn(Point) -> (f32, f32)) -> String {
                     let (x, y) = map(*point);
                     let _ = write!(
                         out,
-                        "{} {:.3} {:.3} ",
-                        if index == 0 { "m" } else { "l" },
+                        "{:.3} {:.3} {} ",
                         x,
-                        y
+                        y,
+                        if index == 0 { "m" } else { "l" }
                     );
                 }
                 out.push_str("h ");
@@ -189,10 +189,10 @@ fn layer_content(layer: &Layer, map: &impl Fn(Point) -> (f32, f32)) -> String {
                         let (x, y) = map(*point);
                         let _ = write!(
                             out,
-                            "{} {:.3} {:.3} ",
-                            if index == 0 { "m" } else { "l" },
+                            "{:.3} {:.3} {} ",
                             x,
-                            y
+                            y,
+                            if index == 0 { "m" } else { "l" }
                         );
                     }
                     out.push_str("h ");
@@ -293,6 +293,15 @@ mod tests {
         assert!(text.contains("startxref"));
         assert!(text.trim_end().ends_with("%%EOF"));
         assert!(text.contains(" S"), "the trace is stroked");
+        // PDF wants the operands before the operator: "x y m", never "m x y".
+        let path_ok = text
+            .lines()
+            .filter(|line| line.ends_with(" m ") || line.trim_end().ends_with(" m"))
+            .all(|line| {
+                line.trim_start()
+                    .starts_with(|c: char| c.is_ascii_digit() || c == '-')
+            });
+        assert!(path_ok, "path operators follow their operands");
     }
 
     #[test]

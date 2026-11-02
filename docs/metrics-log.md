@@ -3314,6 +3314,17 @@ disabled with the reason rather than pretending. The dialog goes through a
 Tests write a PDF and check its header, catalog, page count, xref and the stroke
 operator, and that monochrome is black. Default tests 437; locale keys 1098.
 
+## 0.0.209 — The printed PDF has content again
+
+The plot wrote its paths as `m x y` and `l x y`; PDF wants the operands first,
+`x y m`. Every path command was therefore invalid and viewers drew nothing — the
+sheet came out white. The operators are in the right order now, and the sheet was
+checked by rendering a test plot with `pdftoppm`: a trace, a circular flash and a
+region with a hole all appear where the board puts them.
+
+A test now rejects a path operator that precedes its coordinates. Default tests
+437; locale keys 1098.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3521,6 +3532,7 @@ operator, and that monochrome is black. Default tests 437; locale keys 1098.
 | 0.0.206 | 434 | 16 | 39 | 1050 |
 | 0.0.207 | 434 | 16 | 39 | 1078 |
 | 0.0.208 | 437 | 16 | 39 | 1098 |
+| 0.0.209 | 437 | 16 | 39 | 1098 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3583,6 +3595,7 @@ operator, and that monochrome is black. Default tests 437; locale keys 1098.
 | 0.0.206 | 434 | 16 | 39 | 1050 |
 | 0.0.207 | 434 | 16 | 39 | 1078 |
 | 0.0.208 | 437 | 16 | 39 | 1098 |
+| 0.0.209 | 437 | 16 | 39 | 1098 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
