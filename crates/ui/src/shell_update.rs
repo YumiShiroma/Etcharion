@@ -454,6 +454,10 @@ impl Shell {
             self.measure_popup(ctx);
         }
 
+        if self.text.open {
+            self.text_window(ctx);
+        }
+
         if self.show_dfm {
             self.dfm_window(ctx);
         }

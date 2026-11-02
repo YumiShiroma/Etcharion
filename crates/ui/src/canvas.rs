@@ -629,7 +629,13 @@ impl Shell {
                     .interact_pointer_pos()
                     .or_else(|| ui.ctx().pointer_latest_pos())
                     .unwrap_or(start);
-                self.select_area(start, end, rect, pixels_per_point);
+                if self.text_armed() {
+                    // The Add text tool owns the drag: the box is the text's
+                    // area, not a selection.
+                    self.begin_text_box(start, end, rect, pixels_per_point);
+                } else {
+                    self.select_area(start, end, rect, pixels_per_point);
+                }
             }
         }
     }

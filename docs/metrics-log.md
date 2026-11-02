@@ -3033,6 +3033,26 @@ for the next pad, `Esc` leaves it, and Rules mode refuses to arm it. Tests cover
 the hatch (a square, a hole, a rotation, an empty case) and the placement with its
 undo. Default tests 408; locale keys 936.
 
+## 0.0.191 — Add text places a drawn string as filled contours
+
+`Tools -> Add text` arms on the selection's layer, and a drag draws the text's
+area; the dialog that follows offers the two faces the interface already ships
+(proportional Ubuntu Light and monospace Hack, both read out of egui's own font
+table), a millimetre size, bold, italic and the string. Apply places the text as
+filled region objects — the glyph outlines from `ab_glyph`, holes kept as holes —
+in one commit, so a word is one undo step and exports as Gerber regions without
+any font at the other end.
+
+The bundled faces have no bold or oblique weight: bold draws the outline twice
+with a small offset, italic is a shear. Both are stated here because they are
+approximations, not faces. After placement the text is ordinary geometry and
+moves with the selection, which is what the specification asks for.
+
+`text_outline` is pure and tested: an H without holes, an o with one, a space
+that only advances the pen, size scaling, the italic lean and the bold copy.
+`ops::add_regions` carries the one-commit placement. Default tests 416; locale
+keys 964.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3222,6 +3242,7 @@ undo. Default tests 408; locale keys 936.
 | 0.0.188 | 398 | 16 | 39 | 908 |
 | 0.0.189 | 402 | 16 | 39 | 928 |
 | 0.0.190 | 408 | 16 | 39 | 936 |
+| 0.0.191 | 416 | 16 | 39 | 964 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3266,6 +3287,7 @@ undo. Default tests 408; locale keys 936.
 | 0.0.188 | 398 | 16 | 39 | 908 |
 | 0.0.189 | 402 | 16 | 39 | 928 |
 | 0.0.190 | 408 | 16 | 39 | 936 |
+| 0.0.191 | 416 | 16 | 39 | 964 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

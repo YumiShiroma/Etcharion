@@ -84,6 +84,10 @@ impl Shell {
             }
             // An armed Add flash owns the left button: the click places a pad
             // instead of picking one.
+            if self.text_armed() {
+                // Waiting for a box: a click is not a pick and not a box.
+                return;
+            }
             if !secondary && self.flash.armed() {
                 if self.flash.code.is_some() {
                     self.place_flash(Point::new(

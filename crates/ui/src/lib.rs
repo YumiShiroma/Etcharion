@@ -41,6 +41,7 @@ mod shared;
 mod shell;
 mod shell_update;
 mod shortcuts;
+mod text_outline;
 mod theme;
 mod view;
 mod widgets;
@@ -540,6 +541,8 @@ struct Shell {
     measure_ui: windows::MeasureUi,
     /// The armed Add flash tool.
     flash: placement::FlashPlace,
+    /// The Add text tool, its box and its dialog.
+    text: windows::TextUi,
     tables_tab: usize,
     saved: Option<String>,
     title: String,
@@ -710,6 +713,7 @@ impl Shell {
             align: windows::AlignUi::default(),
             measure_ui: windows::MeasureUi::default(),
             flash: placement::FlashPlace::default(),
+            text: windows::TextUi::default(),
             tables_tab: 0,
             saved: None,
             title: options.title.clone(),

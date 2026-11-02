@@ -108,10 +108,12 @@ mod align;
 mod flash;
 mod layer;
 mod oversize;
+mod shapes;
 
 pub use align::{AlignShift, align_layer};
 pub use flash::{draw_to_flash, place_flash};
 pub use oversize::{oversize, oversize_to_new_layer};
+pub use shapes::add_regions;
 
 pub use layer::{
     LayerMetaState, add_layer, delete_layer, move_layer, set_aperture_shape, set_layer_colors,

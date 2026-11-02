@@ -74,6 +74,14 @@ impl Shell {
                     .color(self.theme.accent()),
             );
         }
+        if let Some(text) = self.text_status() {
+            ui.separator();
+            ui.label(
+                egui::RichText::new(text)
+                    .size(12.0)
+                    .color(self.theme.accent()),
+            );
+        }
         if let Some(text) = self.flash_status() {
             ui.separator();
             ui.label(

@@ -509,6 +509,7 @@ impl Shell {
         self.oversize.open = false;
         self.align.open = false;
         self.measure_ui.popup = false;
+        self.text = windows::TextUi::default();
         if floating {
             return;
         }
@@ -516,6 +517,8 @@ impl Shell {
         // selection.
         if self.flash.armed() {
             self.leave_flash_place();
+        } else if self.text.layer.is_some() {
+            self.leave_text_tool();
         } else if self.pending.is_some() {
             self.pending = None;
         } else if self.cursor.move_mode || self.cursor.move_from.is_some() {

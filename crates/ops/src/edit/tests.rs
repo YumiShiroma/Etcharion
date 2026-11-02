@@ -278,6 +278,35 @@ fn an_alignment_of_coincident_centres_records_nothing() {
 }
 
 #[test]
+fn added_regions_are_one_commit_and_one_undo() {
+    let mut board = board();
+    let mut history = History::new(10);
+    let square = vec![
+        Point::new(Nm::new(0), Nm::new(0)),
+        Point::new(Nm::new(1_000_000), Nm::new(0)),
+        Point::new(Nm::new(1_000_000), Nm::new(1_000_000)),
+        Point::new(Nm::new(0), Nm::new(1_000_000)),
+    ];
+    let hole = vec![
+        Point::new(Nm::new(300_000), Nm::new(300_000)),
+        Point::new(Nm::new(300_000), Nm::new(700_000)),
+        Point::new(Nm::new(700_000), Nm::new(700_000)),
+        Point::new(Nm::new(700_000), Nm::new(300_000)),
+    ];
+    let shapes = vec![(square, vec![hole])];
+
+    let count = add_regions(&mut board, &mut history, 0, &shapes, "add text").unwrap();
+    assert_eq!(count, 1);
+    assert_eq!(board.layers[0].objects.len(), 2);
+    let object = board.layers[0].objects[1];
+    assert_eq!(object.kind, ObjectKind::Region);
+    assert_eq!(board.layers[0].object_holes(&object).count(), 1);
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects.len(), 1);
+}
+
+#[test]
 fn a_placed_flash_is_appended_and_undoes_in_one_step() {
     let mut board = board();
     board.layers[0].apertures.insert(

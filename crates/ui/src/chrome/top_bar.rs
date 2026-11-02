@@ -242,10 +242,21 @@ impl Shell {
             {
                 self.arm_flash_place();
             }
-            for key in ["action-add-text", "action-add-polygon"] {
-                ui.add_enabled(false, egui::Button::new(self.localizer.tr(key)))
-                    .on_disabled_hover_text(self.localizer.tr("action-not-yet"));
+            if ui
+                .add_enabled(
+                    placement::available(self.mode),
+                    egui::Button::new(self.localizer.tr("action-add-text")),
+                )
+                .on_hover_text(self.localizer.tr("text-hint"))
+                .clicked()
+            {
+                self.arm_text_tool();
             }
+            ui.add_enabled(
+                false,
+                egui::Button::new(self.localizer.tr("action-add-polygon")),
+            )
+            .on_disabled_hover_text(self.localizer.tr("action-not-yet"));
             ui.separator();
             // Both tools are enabled without a selection: the tool comes
             // first, the objects second. With nothing picked they arm
