@@ -7,13 +7,13 @@
 use super::*;
 
 /// The only extension a project is written to.
-const PROJECT_EXTENSION: &str = "etchio";
+pub(crate) const PROJECT_EXTENSION: &str = "etchio";
 
 /// True when a path names a project file rather than a source.
 ///
 /// A Gerber directory, an ODB++ archive and an IPC-2581 file are inputs: they
 /// are read and never written back, so they cannot become the save target.
-fn is_project_file(path: &std::path::Path) -> bool {
+pub(crate) fn is_project_file(path: &std::path::Path) -> bool {
     path.extension()
         .and_then(|value| value.to_str())
         .is_some_and(|extension| extension.eq_ignore_ascii_case(PROJECT_EXTENSION))
@@ -29,6 +29,45 @@ fn project_path(path: &std::path::Path) -> std::path::PathBuf {
         path.set_extension(PROJECT_EXTENSION);
     }
     path
+}
+
+/// The nearest folder that exists, starting at `path` and walking up.
+fn existing_ancestor(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    let mut current = Some(path);
+    while let Some(folder) = current {
+        if folder.is_dir() {
+            return Some(folder.to_path_buf());
+        }
+        current = folder.parent();
+    }
+    None
+}
+
+/// The file a save card writes: `dir`, the typed stem and the fixed extension.
+///
+/// The stem is one name, not a path: a slash would silently create a folder,
+/// so it becomes a dash. A typed extension is dropped rather than doubled.
+pub(crate) fn save_target(
+    dir: &std::path::Path,
+    name: &str,
+    extension: &str,
+) -> std::path::PathBuf {
+    let mut stem = name.trim().to_owned();
+    if let Some((without, typed)) = stem.rsplit_once('.')
+        && typed.eq_ignore_ascii_case(extension)
+    {
+        stem = without.to_owned();
+    }
+    let stem: String = stem
+        .chars()
+        .map(|character| match character {
+            '/' | '\\' => '-',
+            other => other,
+        })
+        .collect();
+    let stem = stem.trim();
+    let stem = if stem.is_empty() { "board" } else { stem };
+    dir.join(format!("{stem}.{extension}"))
 }
 
 /// The file name a first save would use, taken from the board part of the
@@ -64,13 +103,46 @@ pub(crate) struct Files {
     path: String,
     /// The project file this board was opened from, once it has one.
     save_path: Option<std::path::PathBuf>,
-    /// Directory shown in the open dialog.
-    browser: crate::browser::Browser,
+    /// Directory shown in the open dialog and in the save card.
+    pub(crate) browser: crate::browser::Browser,
     /// The import dialog's state.
     pub(crate) import: crate::import::ImportState,
+    /// Folder and stem shown in the save card.
+    pub(crate) save_dir: Option<std::path::PathBuf>,
+    /// Name typed into the save card, without the extension.
+    pub(crate) save_name: String,
+    /// The inline new-folder field, when it is open.
+    pub(crate) new_folder: Option<String>,
+    /// Whether the name field should take the keyboard on the next frame.
+    pub(crate) save_focus: bool,
 }
 
 impl Files {
+    /// Fills the save card from the path that `Save` would overwrite.
+    pub(crate) fn set_save_origin(&mut self, path: &std::path::Path) {
+        self.save_dir = path.parent().map(std::path::Path::to_path_buf);
+        self.save_name = path
+            .file_stem()
+            .map_or_else(String::new, |stem| stem.to_string_lossy().to_string());
+        self.browser.dir = self
+            .save_dir
+            .as_deref()
+            .filter(|folder| folder.is_dir())
+            .map(std::path::Path::to_path_buf)
+            .or_else(|| self.save_dir.as_deref().and_then(existing_ancestor));
+        self.browser.selection.clear();
+        self.browser.clear_search();
+        self.new_folder = None;
+        self.save_focus = true;
+    }
+
+    /// The file the save card will write.
+    pub(crate) fn target(&self, report: bool) -> std::path::PathBuf {
+        let extension = if report { "csv" } else { PROJECT_EXTENSION };
+        let dir = self.save_dir.clone().unwrap_or_default();
+        save_target(&dir, &self.save_name, extension)
+    }
+
     /// Dialog state for a board that came from `origin`, if the command line
     /// named one.
     pub(crate) fn new(origin: Option<&std::path::Path>) -> Self {
@@ -114,27 +186,28 @@ impl Shell {
     /// Opens a dialog, pre-filled with the most useful path.
     pub(crate) fn start_dialog(&mut self, dialog: FileDialog) {
         self.files.path = match dialog {
-            FileDialog::Save => self.current_save_path().display().to_string(),
-            FileDialog::SaveReport => self.report_save_path().display().to_string(),
+            FileDialog::Save | FileDialog::SaveReport | FileDialog::None => String::new(),
             FileDialog::Import => String::new(),
-            FileDialog::Open | FileDialog::None => {
-                self.layout.recent.first().cloned().unwrap_or_default()
-            }
+            FileDialog::Open => self.layout.recent.first().cloned().unwrap_or_default(),
         };
-        // A save dialog starts in the folder of the file it proposes, so the
-        // browser is where the file will land.
-        if matches!(dialog, FileDialog::Save | FileDialog::SaveReport) {
-            self.files.browser.dir = std::path::Path::new(&self.files.path)
-                .parent()
-                .map(std::path::Path::to_path_buf);
-        }
-        if dialog == FileDialog::Import {
-            self.files.import.path.clear();
-            self.files.import.browser.home();
-        }
-        if dialog == FileDialog::Open {
-            let path = self.files.path.clone();
-            self.files.browser.point_at(&path);
+        match dialog {
+            FileDialog::Save => {
+                let path = self.current_save_path();
+                self.files.set_save_origin(&path);
+            }
+            FileDialog::SaveReport => {
+                let path = self.report_save_path();
+                self.files.set_save_origin(&path);
+            }
+            FileDialog::Import => {
+                self.files.import.path.clear();
+                self.files.import.browser.home();
+            }
+            FileDialog::Open => {
+                let path = self.files.path.clone();
+                self.files.browser.point_at(&path);
+            }
+            FileDialog::None => {}
         }
         self.files.dialog = dialog;
     }
@@ -256,20 +329,27 @@ impl Shell {
         self.saved = Some(self.localizer.tr("status-new-project"));
     }
 
-    /// The file dialog: a path field, the recent list, or both.
+    /// The open dialog: a path field and the browser.
+    ///
+    /// Saving has its own card in `windows/save.rs`: it needs a name apart from
+    /// the folder, a filter and an overwrite warning, which this dialog has no
+    /// room for.
     pub(crate) fn file_window(&mut self, ctx: &egui::Context) {
-        if self.files.dialog == FileDialog::None {
-            return;
+        match self.files.dialog {
+            FileDialog::None => return,
+            FileDialog::Import => {
+                self.import_window(ctx);
+                return;
+            }
+            FileDialog::Save | FileDialog::SaveReport => {
+                self.save_window(ctx);
+                return;
+            }
+            FileDialog::Open => {}
         }
-        if self.files.dialog == FileDialog::Import {
-            self.import_window(ctx);
-            return;
-        }
-        let saving = matches!(self.files.dialog, FileDialog::Save | FileDialog::SaveReport);
         let mut open = true;
         let mut chosen: Option<std::path::PathBuf> = None;
-        let title = if saving { "save-title" } else { "open-title" };
-        egui::Window::new(self.localizer.tr(title))
+        egui::Window::new(self.localizer.tr("open-title"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(520.0)
@@ -277,9 +357,6 @@ impl Shell {
                 ui.label(self.localizer.tr("open-path"));
                 chosen = self.dialog_field(ui);
                 ui.separator();
-                // The browser is the answer to "where do I save": the folder
-                // list navigates, and the path field follows the folder with
-                // the proposed file name.
                 if chosen.is_none() {
                     chosen = self.files.browser.show(
                         ui,
@@ -290,45 +367,17 @@ impl Shell {
                         false,
                     );
                 }
-                if saving && chosen.is_none() {
-                    self.dialog_follow_folder();
-                }
-                if !saving && chosen.is_none() {
+                if chosen.is_none() {
                     chosen = self.dialog_recent(ui);
                 }
             });
         match chosen {
-            Some(path) if self.files.dialog == FileDialog::SaveReport => {
-                self.save_report_to(path);
-                self.files.dialog = FileDialog::None;
-            }
-            Some(path) if saving => {
-                self.save_to(path);
-                self.files.dialog = FileDialog::None;
-            }
             Some(path) => {
                 self.open_board(path);
                 self.files.dialog = FileDialog::None;
             }
             None if !open => self.files.dialog = FileDialog::None,
             None => {}
-        }
-    }
-
-    /// Keeps the save path in the folder the browser is looking at.
-    fn dialog_follow_folder(&mut self) {
-        let Some(dir) = self.files.browser.dir.clone() else {
-            return;
-        };
-        let name = std::path::Path::new(&self.files.path)
-            .file_name()
-            .map_or_else(
-                || "report.csv".to_owned(),
-                |name| name.to_string_lossy().to_string(),
-            );
-        let candidate = dir.join(name).display().to_string();
-        if candidate != self.files.path {
-            self.files.path = candidate;
         }
     }
 
@@ -437,6 +486,36 @@ mod tests {
         assert_eq!(
             project_path(Path::new("/tmp/a.b/out")),
             PathBuf::from("/tmp/a.b/out.etchio")
+        );
+    }
+
+    #[test]
+    fn a_save_target_has_one_extension_and_no_slashes() {
+        use std::path::{Path, PathBuf};
+        let dir = Path::new("/tmp/projects");
+        assert_eq!(
+            save_target(dir, "board", "etchio"),
+            PathBuf::from("/tmp/projects/board.etchio")
+        );
+        assert_eq!(
+            save_target(dir, "board.etchio", "etchio"),
+            PathBuf::from("/tmp/projects/board.etchio")
+        );
+        assert_eq!(
+            save_target(dir, "BOARD.ETCHIO", "etchio"),
+            PathBuf::from("/tmp/projects/BOARD.etchio")
+        );
+        assert_eq!(
+            save_target(dir, "a/b", "etchio"),
+            PathBuf::from("/tmp/projects/a-b.etchio")
+        );
+        assert_eq!(
+            save_target(dir, "   ", "etchio"),
+            PathBuf::from("/tmp/projects/board.etchio")
+        );
+        assert_eq!(
+            save_target(dir, "report", "csv"),
+            PathBuf::from("/tmp/projects/report.csv")
         );
     }
 

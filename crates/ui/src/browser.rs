@@ -2,9 +2,9 @@
 //!
 //! A native picker would mean another dependency and a different look per
 //! platform. The list follows the layer table's language: a header of quiet
-//! labels, striped rows, a filled accent row for the selection, format chips
-//! that cut the folder down to what the dialog can import, and the recent paths
-//! one click away.
+//! labels, striped rows and a filled accent row for the selection. The open and
+//! import dialogs filter by name; the save card keeps folders and existing
+//! `.etchio` files, and chooses a folder with one click.
 
 use super::*;
 
@@ -16,6 +16,17 @@ struct Entry {
     folder: bool,
     size: u64,
     modified: Option<std::time::SystemTime>,
+}
+
+/// What a click in the save browser asked for.
+#[derive(Clone, Debug)]
+pub(crate) enum SaveChoice {
+    /// A folder was chosen as the destination.
+    Folder(std::path::PathBuf),
+    /// An existing `.etchio` file was clicked.
+    Project(std::path::PathBuf),
+    /// A folder was opened, so the destination follows it.
+    Navigate(std::path::PathBuf),
 }
 
 /// Browsing state for one dialog.
@@ -30,6 +41,11 @@ pub(crate) struct Browser {
 }
 
 impl Browser {
+    /// Empties the name filter.
+    pub(crate) fn clear_search(&mut self) {
+        self.query.clear();
+    }
+
     /// Points at the home directory.
     pub(crate) fn home(&mut self) {
         self.dir = std::env::var_os("HOME")
@@ -59,7 +75,10 @@ impl Browser {
         allow_folder: bool,
     ) -> Option<std::path::PathBuf> {
         let dir = self.dir.clone()?;
-        self.breadcrumb(ui, theme, localizer, &dir, allow_folder);
+        let folder_label = allow_folder.then(|| localizer.tr("import-use-folder"));
+        if self.breadcrumb(ui, theme, localizer, &dir, folder_label.as_deref()) {
+            self.selection = vec![dir.clone()];
+        }
         self.search_row(ui, localizer);
         self.recent_row(ui, theme, localizer, recent);
         let entries = self.entries(&dir);
@@ -83,7 +102,8 @@ impl Browser {
             .show(ui, |ui| {
                 self.header(ui, theme, localizer);
                 for entry in entries {
-                    if self.row(ui, theme, localizer, &entry) {
+                    let selected = !entry.folder && self.selection.contains(&entry.path);
+                    if self.row(ui, theme, localizer, &entry, selected).clicked() {
                         if entry.folder {
                             self.dir = Some(entry.path.clone());
                         } else if multi {
@@ -109,15 +129,77 @@ impl Browser {
         picked
     }
 
-    /// Up button and clickable path segments.
-    fn breadcrumb(
+    /// Draws the save list: folders and existing projects only.
+    ///
+    /// A single click chooses a folder as the destination; a double click opens
+    /// it. A project row fills the name instead of starting a write.
+    pub(crate) fn show_save(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: Theme,
+        localizer: &etcharion_i18n::Localizer,
+        selected: &std::path::Path,
+        target: &std::path::Path,
+    ) -> Option<SaveChoice> {
+        let dir = self.dir.clone()?;
+        self.search_row(ui, localizer);
+        let entries = self
+            .entries(&dir)
+            .into_iter()
+            .filter(|entry| entry.folder || crate::files::is_project_file(&entry.path))
+            .collect::<Vec<_>>();
+        let folders = entries.iter().filter(|entry| entry.folder).count();
+        let files = entries.len() - folders;
+        ui.label(
+            egui::RichText::new(format!(
+                "{}: {folders} · {}: {files}",
+                localizer.tr("browser-folders"),
+                localizer.tr("browser-files")
+            ))
+            .size(9.5)
+            .color(theme.text_tertiary()),
+        );
+        let mut choice = None;
+        egui::ScrollArea::vertical()
+            .id_salt("save-browser-list")
+            .max_height((ui.available_height() - 4.0).clamp(80.0, 220.0))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                self.header(ui, theme, localizer);
+                for entry in entries {
+                    let highlighted = if entry.folder {
+                        entry.path == selected
+                    } else {
+                        entry.path == target
+                    };
+                    let response = self.row(ui, theme, localizer, &entry, highlighted);
+                    if entry.folder {
+                        if response.double_clicked() {
+                            self.dir = Some(entry.path.clone());
+                            choice = Some(SaveChoice::Navigate(entry.path.clone()));
+                        } else if response.clicked() {
+                            choice = Some(SaveChoice::Folder(entry.path.clone()));
+                        }
+                    } else if response.clicked() {
+                        choice = Some(SaveChoice::Project(entry.path.clone()));
+                    }
+                }
+            });
+        choice
+    }
+
+    /// Up button, clickable path segments and one trailing action.
+    ///
+    /// Returns whether the trailing button was clicked.
+    pub(crate) fn breadcrumb(
         &mut self,
         ui: &mut egui::Ui,
         theme: Theme,
         localizer: &etcharion_i18n::Localizer,
         dir: &std::path::Path,
-        allow_folder: bool,
-    ) {
+        trailing: Option<&str>,
+    ) -> bool {
+        let mut trailing_clicked = false;
         ui.horizontal(|ui| {
             let arrow = crate::fonts::arrow_up();
             let up = if arrow.is_empty() {
@@ -133,11 +215,9 @@ impl Browser {
             {
                 self.dir = Some(parent.to_path_buf());
             }
-            if allow_folder {
+            if let Some(label) = trailing {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(localizer.tr("import-use-folder")).clicked() {
-                        self.selection = vec![dir.to_path_buf()];
-                    }
+                    trailing_clicked = ui.button(label).clicked();
                 });
             }
         });
@@ -165,16 +245,19 @@ impl Browser {
                 {
                     jump = Some(ancestor.to_path_buf());
                 }
-                ui.label(
-                    egui::RichText::new("/")
-                        .size(10.0)
-                        .color(theme.text_tertiary()),
-                );
+                if ancestor != dir && ancestor.parent().is_some() {
+                    ui.label(
+                        egui::RichText::new("/")
+                            .size(10.0)
+                            .color(theme.text_tertiary()),
+                    );
+                }
             }
         });
         if let Some(path) = jump {
             self.dir = Some(path);
         }
+        trailing_clicked
     }
 
     /// The name filter.
@@ -260,11 +343,11 @@ impl Browser {
         theme: Theme,
         localizer: &etcharion_i18n::Localizer,
         entry: &Entry,
-    ) -> bool {
+        selected: bool,
+    ) -> egui::Response {
         let width = (ui.available_width() - 2.0).max(200.0);
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, 20.0), egui::Sense::click());
-        let selected = !entry.folder && self.selection.contains(&entry.path);
         let painter = ui.painter_at(rect);
         if selected {
             painter.rect_filled(rect, egui::CornerRadius::same(3), theme.accent_soft());
@@ -338,7 +421,7 @@ impl Browser {
                 theme.text_tertiary(),
             );
         }
-        response.clicked()
+        response
     }
 
     /// The entries of a folder, folders first, filtered and sorted.

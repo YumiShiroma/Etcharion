@@ -3491,6 +3491,26 @@ longer loses digits.
 
 Default tests 456; locale keys 1166.
 
+## 0.0.222 — Save and Export: a name apart from the folder, a format apart from the layers
+
+The save dialog reused the open dialog's single path field, listed every file in
+the folder and confirmed with "Choose". It is a card of its own now: the table
+keeps folders and `.etchio` files, a single click chooses the destination and a
+double click opens it, the name has its own field with a fixed `.etchio` (or
+`.csv` for a report), recent projects are one click away, and the full target
+with an overwrite warning sits above Cancel / Save. A folder can be created
+inline. Enter in the name field saves; Esc closes the card.
+
+The export dialog showed five text links, dead PADS/NC Mill buttons and 36 flat
+checkboxes. Formats are cards with the shape of their output (folder or file),
+including one "coming later" card instead of disabled controls. Layers are
+grouped by kind with an all/partial/none header, counts and a name search; whole
+board formats explain what they carry. The destination has a Browse picker on
+the shared browser, a per-format hint and a summary of the file count; Export
+is disabled until there is something to write.
+
+Default tests 461; locale keys 1240.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3711,6 +3731,7 @@ Default tests 456; locale keys 1166.
 | 0.0.219 | 453 | 16 | 39 | 1176 |
 | 0.0.220 | 452 | 16 | 39 | 1166 |
 | 0.0.221 | 456 | 16 | 39 | 1166 |
+| 0.0.222 | 461 | 16 | 39 | 1240 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

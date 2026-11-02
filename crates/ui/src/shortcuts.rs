@@ -496,6 +496,8 @@ impl Shell {
             || self.ui.quick.open
             || self.ui.quick.warning
             || self.ui.reports.open
+            || self.ui.export.open
+            || self.files.dialog != FileDialog::None
             || self.origins_ui.show;
         self.palette_open = false;
         self.show_help = false;
@@ -516,6 +518,10 @@ impl Shell {
         self.ui.quick.open = false;
         self.ui.quick.warning = false;
         self.ui.reports.open = false;
+        self.ui.export.open = false;
+        if self.files.dialog != FileDialog::None {
+            self.files.dialog = FileDialog::None;
+        }
         if floating {
             return;
         }

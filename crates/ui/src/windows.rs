@@ -12,6 +12,7 @@ mod measure;
 mod print;
 mod quick;
 mod reports;
+mod save;
 mod text;
 pub(crate) use align::AlignUi;
 pub(crate) use export::ExportUi;

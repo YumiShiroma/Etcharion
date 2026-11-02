@@ -1,0 +1,278 @@
+//! The save card: destination folder, file name and the overwrite warning.
+//!
+//! The open dialog can afford one path field, because opening a folder is the
+//! action. Saving is two answers — where and what — so the folder is chosen in
+//! the table and the name in a field of its own. The card serves a project
+//! (`.etchio`) and a report (`.csv`); only the extension and the title change.
+
+use crate::*;
+
+impl Shell {
+    /// The save dialog for a project or a report.
+    pub(crate) fn save_window(&mut self, ctx: &egui::Context) {
+        let report = self.files.dialog == FileDialog::SaveReport;
+        let mut open = true;
+        let mut close = false;
+        let mut save = false;
+        let title = self.localizer.tr(if report {
+            "save-report-title"
+        } else {
+            "save-title"
+        });
+        let subtitle = self.localizer.tr(if report {
+            "save-report-subtitle"
+        } else {
+            "save-subtitle"
+        });
+        let quiet = self.theme.text_tertiary();
+        egui::Window::new(title)
+            .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .default_width(660.0)
+            .min_width(600.0)
+            .resizable(false)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                ui.label(egui::RichText::new(subtitle).size(9.5).color(quiet));
+                ui.add_space(2.0);
+                self.save_folder_row(ui);
+                let selected = self.files.save_dir.clone().unwrap_or_default();
+                let target = self.files.target(report);
+                if let Some(choice) = self.files.browser.show_save(
+                    ui,
+                    self.theme,
+                    &self.localizer,
+                    &selected,
+                    &target,
+                ) {
+                    match choice {
+                        crate::browser::SaveChoice::Folder(folder) => {
+                            self.files.save_dir = Some(folder);
+                        }
+                        crate::browser::SaveChoice::Project(project) => {
+                            self.files.save_dir =
+                                project.parent().map(std::path::Path::to_path_buf);
+                            self.files.save_name =
+                                project.file_stem().map_or_else(String::new, |stem| {
+                                    stem.to_string_lossy().to_string()
+                                });
+                        }
+                        crate::browser::SaveChoice::Navigate(folder) => {
+                            self.files.save_dir = Some(folder);
+                        }
+                    }
+                }
+                ui.add_space(6.0);
+                if self.save_name_row(ui, report) {
+                    save = true;
+                }
+                self.save_recent_row(ui);
+                self.save_summary_row(ui, report);
+                ui.add_space(6.0);
+                ui.separator();
+                let hint = self.localizer.tr("save-hint");
+                let cancel = self.localizer.tr("cancel");
+                let action = self.localizer.tr("reports-save");
+                let can_save = !self.files.save_name.trim().is_empty();
+                let theme = self.theme;
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(hint).size(9.5).color(quiet));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let button = egui::Button::new(
+                            egui::RichText::new(action)
+                                .strong()
+                                .color(theme.accent_strong()),
+                        )
+                        .fill(theme.accent_soft())
+                        .stroke(egui::Stroke::new(1.0, theme.accent_line()));
+                        if ui.add_enabled(can_save, button).clicked() {
+                            save = true;
+                        }
+                        if ui.button(cancel).clicked() {
+                            close = true;
+                        }
+                    });
+                });
+            });
+        if save {
+            let path = self.files.target(report);
+            if report {
+                self.save_report_to(path);
+            } else {
+                self.save_to(path);
+            }
+            self.files.dialog = FileDialog::None;
+        } else if !open || close {
+            self.files.dialog = FileDialog::None;
+        }
+    }
+
+    /// Breadcrumb, the new-folder action and its inline name field.
+    fn save_folder_row(&mut self, ui: &mut egui::Ui) {
+        let Some(dir) = self.files.browser.dir.clone() else {
+            return;
+        };
+        let label = self.localizer.tr("save-new-folder");
+        let before = dir.clone();
+        if self
+            .files
+            .browser
+            .breadcrumb(ui, self.theme, &self.localizer, &dir, Some(&label))
+        {
+            self.files.new_folder = Some(String::new());
+        }
+        // A breadcrumb jump changes the visible folder, so the destination
+        // follows it; a single click on a child row leaves the browser where it
+        // is and only moves `save_dir`.
+        let now = self.files.browser.dir.clone();
+        if now.as_ref() != Some(&before) {
+            self.files.save_dir = now;
+        }
+        let Some(mut name) = self.files.new_folder.clone() else {
+            return;
+        };
+        let hint = self.localizer.tr("save-folder-name");
+        let create = self.localizer.tr("save-create");
+        let cancel = self.localizer.tr("cancel");
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut name)
+                    .hint_text(hint)
+                    .desired_width(200.0),
+            );
+            let made = ui.button(create).clicked();
+            let stopped = ui.button(cancel).clicked();
+            if stopped {
+                self.files.new_folder = None;
+            } else if made && !name.trim().is_empty() {
+                let target = self
+                    .files
+                    .browser
+                    .dir
+                    .clone()
+                    .unwrap_or_else(|| dir.clone())
+                    .join(name.trim());
+                match std::fs::create_dir_all(&target) {
+                    Ok(()) => {
+                        self.files.browser.dir = Some(target.clone());
+                        self.files.save_dir = Some(target);
+                        self.files.new_folder = None;
+                    }
+                    Err(error) => {
+                        self.saved = Some(format!("{}: {error}", target.display()));
+                        self.files.new_folder = Some(name.clone());
+                    }
+                }
+            } else {
+                self.files.new_folder = Some(name.clone());
+            }
+        });
+    }
+
+    /// The name field, its fixed extension and Enter-to-save.
+    fn save_name_row(&mut self, ui: &mut egui::Ui, report: bool) -> bool {
+        let label = self.localizer.tr("save-name");
+        let quiet = self.theme.text_tertiary();
+        let extension = if report { ".csv" } else { ".etchio" };
+        let theme = self.theme;
+        let mut save = false;
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(label).size(9.5).color(quiet));
+            let response = ui.add(
+                egui::TextEdit::singleline(&mut self.files.save_name)
+                    .desired_width(330.0)
+                    .hint_text(self.localizer.tr("save-name-hint")),
+            );
+            if std::mem::take(&mut self.files.save_focus) {
+                response.request_focus();
+            }
+            if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+                save = true;
+            }
+            egui::Frame::NONE
+                .fill(theme.accent_soft())
+                .stroke(egui::Stroke::new(1.0, theme.accent_line()))
+                .corner_radius(egui::CornerRadius::same(3))
+                .inner_margin(egui::Margin::symmetric(6, 2))
+                .show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new(extension)
+                            .size(10.0)
+                            .color(theme.accent_strong()),
+                    );
+                });
+        });
+        save
+    }
+
+    /// Recent projects, one click away; a click fills the name and folder.
+    fn save_recent_row(&mut self, ui: &mut egui::Ui) {
+        let recent = self
+            .layout
+            .recent
+            .iter()
+            .filter_map(|entry| {
+                let path = std::path::PathBuf::from(entry);
+                crate::files::is_project_file(&path).then_some(path)
+            })
+            .take(4)
+            .collect::<Vec<_>>();
+        if recent.is_empty() {
+            return;
+        }
+        let quiet = self.theme.text_tertiary();
+        let label = self.localizer.tr("save-recent-projects");
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new(label).size(9.0).color(quiet));
+            for path in recent {
+                let name = path.file_name().map_or_else(
+                    || path.display().to_string(),
+                    |name| name.to_string_lossy().to_string(),
+                );
+                let button = egui::Button::new(egui::RichText::new(name).size(10.0))
+                    .frame(false)
+                    .corner_radius(egui::CornerRadius::same(10));
+                if ui
+                    .add(button)
+                    .on_hover_text(path.display().to_string())
+                    .clicked()
+                {
+                    self.files.save_dir = path.parent().map(std::path::Path::to_path_buf);
+                    self.files.browser.dir = self.files.save_dir.clone();
+                    self.files.save_name = path
+                        .file_stem()
+                        .map_or_else(String::new, |stem| stem.to_string_lossy().to_string());
+                }
+            }
+        });
+    }
+
+    /// The full target path and, when it exists, the overwrite warning.
+    fn save_summary_row(&mut self, ui: &mut egui::Ui, report: bool) {
+        let target = self.files.target(report);
+        let quiet = self.theme.text_tertiary();
+        let secondary = self.theme.text_secondary();
+        let label = self.localizer.tr("save-target");
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(label).size(9.5).color(quiet));
+            let path = ui.add(
+                egui::Label::new(
+                    egui::RichText::new(target.display().to_string())
+                        .size(10.0)
+                        .monospace()
+                        .color(secondary),
+                )
+                .truncate(),
+            );
+            path.on_hover_text(target.display().to_string());
+        });
+        if target.exists() {
+            let warning = self.localizer.tr("save-overwrite");
+            ui.label(
+                egui::RichText::new(warning)
+                    .size(9.5)
+                    .color(self.theme.danger()),
+            );
+        }
+    }
+}
