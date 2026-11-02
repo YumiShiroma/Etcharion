@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::drill::DrillTool;
 use crate::geometry::{BBox, Point};
 use crate::units::{Deg, Nm};
 
@@ -420,6 +421,11 @@ pub struct Layer {
     pub polarity: Polarity,
     /// Apertures by D-code.
     pub apertures: BTreeMap<u32, Aperture>,
+    /// Drill and mill tools by code: plating and hole class.
+    ///
+    /// Excellon files may mix plated and non-plated tools, so this is per tool
+    /// rather than per layer. Other layers leave it empty.
+    pub drill_tools: BTreeMap<u32, DrillTool>,
     /// X2 file attributes such as `.FileFunction`, keyed with the leading dot.
     pub attributes: BTreeMap<String, String>,
     /// Interned X2 object attribute sets. Object ids index this pool; zero

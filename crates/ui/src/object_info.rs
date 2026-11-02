@@ -5,6 +5,7 @@
 //! rules (a region has no D-code, a flash has no stroke width).
 
 use super::*;
+use etcharion_model::{DrillKind, HoleKind, Plating};
 
 impl Shell {
     /// Draws the multi-selection summary, the hero and the field grid.
@@ -51,6 +52,9 @@ impl Shell {
                 self.localizer.tr("panel-aperture")
             };
             rows.push((label, aperture_name(&self.localizer, &aperture.shape)));
+        }
+        if layer.kind() == LayerKind::Drill {
+            rows.extend(drill_object_rows(&self.localizer, layer, object));
         }
         if matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
             rows.push((
@@ -263,6 +267,70 @@ pub(crate) fn object_kind_name(localizer: &etcharion_i18n::Localizer, kind: Obje
         ObjectKind::Region => "object-region",
         ObjectKind::Polygon => "object-polygon",
         ObjectKind::Arc => "object-arc",
+    })
+}
+
+/// Plating, hole class, tool type and slot length for one drill object.
+fn drill_object_rows(
+    localizer: &etcharion_i18n::Localizer,
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+) -> Vec<(String, String)> {
+    let tool = layer
+        .drill_tools
+        .get(&object.aperture)
+        .copied()
+        .unwrap_or_default();
+    let mut rows = vec![
+        (
+            localizer.tr("panel-tool-type"),
+            drill_kind_name(localizer, tool.kind),
+        ),
+        (
+            localizer.tr("panel-plating"),
+            plating_name(localizer, tool.plating),
+        ),
+        (
+            localizer.tr("panel-hole-type"),
+            hole_kind_name(localizer, tool.hole),
+        ),
+    ];
+    if matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
+        let points = layer.object_points(object);
+        let length = points
+            .windows(2)
+            .map(|pair| {
+                let dx = (pair[0].x.get() - pair[1].x.get()) as f64;
+                let dy = (pair[0].y.get() - pair[1].y.get()) as f64;
+                (dx * dx + dy * dy).sqrt() / 1e6
+            })
+            .sum::<f64>();
+        rows.push((localizer.tr("panel-length"), format!("{length:.3} mm")));
+    }
+    rows
+}
+
+pub(crate) fn plating_name(localizer: &etcharion_i18n::Localizer, plating: Plating) -> String {
+    localizer.tr(match plating {
+        Plating::Plated => "plating-plated",
+        Plating::NonPlated => "plating-non-plated",
+        Plating::Unknown => "plating-unknown",
+    })
+}
+
+pub(crate) fn hole_kind_name(localizer: &etcharion_i18n::Localizer, hole: HoleKind) -> String {
+    localizer.tr(match hole {
+        HoleKind::Via => "hole-via",
+        HoleKind::Component => "hole-component",
+        HoleKind::Through => "hole-through",
+        HoleKind::Unknown => "hole-unknown",
+    })
+}
+
+pub(crate) fn drill_kind_name(localizer: &etcharion_i18n::Localizer, kind: DrillKind) -> String {
+    localizer.tr(match kind {
+        DrillKind::Drill => "tool-drill",
+        DrillKind::Mill => "tool-mill",
     })
 }
 

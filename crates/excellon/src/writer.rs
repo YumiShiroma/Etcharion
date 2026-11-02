@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use etcharion_model::{ApertureShape, Layer, ObjectKind};
+use etcharion_model::{ApertureShape, DrillTool, HoleKind, Layer, ObjectKind, Plating};
 
 const NM_PER_MM: i64 = 1_000_000;
 const DIGITS: usize = 3;
@@ -45,6 +45,16 @@ pub fn excellon_text(layer: &Layer) -> String {
 
     let mut text = String::from("M48\nMETRIC,TZ\nG90\n");
     for (index, diameter) in unique.iter().enumerate() {
+        // Keep the plating hint next to the tool: an Excellon header may mix
+        // plated and non-plated tools, and a project reopen must not lose it.
+        if let Some((code, _)) = tool_of.iter().find(|(_, tool)| **tool == index as u32 + 1)
+            && let Some(info) = layer.drill_tools.get(code)
+        {
+            let hint = tool_comment(info);
+            if !hint.is_empty() {
+                text.push_str(&format!("; #@! TA.AperFunction,{hint}\n"));
+            }
+        }
         text.push_str(&format!("T{}C{}\n", index + 1, length(*diameter)));
     }
     text.push_str("%\nG05\n");
@@ -83,10 +93,35 @@ pub fn excellon_text(layer: &Layer) -> String {
     text
 }
 
+/// The `TA.AperFunction` hint for one tool, empty when nothing is known.
+fn tool_comment(tool: &DrillTool) -> String {
+    let mut parts = Vec::new();
+    match tool.plating {
+        Plating::Plated => {
+            parts.push("Plated");
+            parts.push("PTH");
+        }
+        Plating::NonPlated => {
+            parts.push("NonPlated");
+            parts.push("NPTH");
+        }
+        Plating::Unknown => {}
+    }
+    match tool.hole {
+        HoleKind::Via => parts.push("ViaDrill"),
+        HoleKind::Component => parts.push("ComponentDrill"),
+        HoleKind::Through => parts.push("ThroughDrill"),
+        HoleKind::Unknown => {}
+    }
+    parts.join(",")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use etcharion_model::{Aperture, LayerKind, LayerSide, Nm, Point};
+    use etcharion_model::{
+        Aperture, DrillKind, DrillTool, HoleKind, LayerKind, LayerSide, Nm, Plating, Point,
+    };
     use proptest::prelude::*;
 
     fn drill_layer() -> Layer {
@@ -134,6 +169,45 @@ mod tests {
             &[],
         );
         layer
+    }
+
+    #[test]
+    fn plating_survives_a_round_trip() {
+        let mut layer = drill_layer();
+        layer.drill_tools.insert(
+            1,
+            DrillTool {
+                plating: Plating::Plated,
+                kind: DrillKind::Drill,
+                hole: HoleKind::Via,
+            },
+        );
+        layer.drill_tools.insert(
+            2,
+            DrillTool {
+                plating: Plating::NonPlated,
+                kind: DrillKind::Drill,
+                hole: HoleKind::Component,
+            },
+        );
+        let text = excellon_text(&layer);
+        assert!(text.contains("TA.AperFunction,Plated,PTH,ViaDrill"));
+        assert!(text.contains("TA.AperFunction,NonPlated,NPTH,ComponentDrill"));
+        let parsed = crate::parse("drill", text.as_bytes()).expect("round trip");
+        let via = parsed
+            .layer
+            .drill_tools
+            .values()
+            .find(|tool| tool.hole == HoleKind::Via)
+            .expect("via tool");
+        assert_eq!(via.plating, Plating::Plated);
+        let mounting = parsed
+            .layer
+            .drill_tools
+            .values()
+            .find(|tool| tool.hole == HoleKind::Component)
+            .expect("component tool");
+        assert_eq!(mounting.plating, Plating::NonPlated);
     }
 
     proptest! {

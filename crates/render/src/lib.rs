@@ -16,9 +16,11 @@ mod bench;
 mod board_gpu;
 mod error;
 mod grid;
+mod holes;
 mod labels;
 mod pick;
 mod probe;
+mod regions;
 mod scene;
 
 pub use adapter::{

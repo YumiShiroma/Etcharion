@@ -13,7 +13,9 @@
 
 use std::ops::Range;
 
-use etcharion_model::{ApertureShape, Board, LayerKind, LayerSide, ObjectKind, Point};
+use etcharion_model::{ApertureShape, Board, Layer, LayerKind, LayerSide, ObjectKind, Point};
+
+use crate::holes::{HoleIndex, push_cut_flash};
 
 /// Nanometres in one millimetre, as a float for geometry maths.
 const NM_PER_MM: f32 = 1_000_000.0;
@@ -75,6 +77,20 @@ impl RegionVertex {
     pub const SIZE: u64 = std::mem::size_of::<Self>() as u64;
 }
 
+/// A cut pad and the solid pad that replaces it when the drill is hidden.
+///
+/// The visibility flags are per board layer, so a copper range can choose
+/// between the two at draw time without rebuilding the scene.
+#[derive(Clone, Debug, Default)]
+pub struct GatedRange {
+    /// The drill layer that produced the hole.
+    pub gate: usize,
+    /// Triangles to draw while the drill layer is visible.
+    pub cut: Range<u32>,
+    /// Triangles to draw while the drill layer is hidden.
+    pub fallback: Range<u32>,
+}
+
 /// Draw ranges of one layer.
 #[derive(Clone, Debug, Default)]
 pub struct LayerRange {
@@ -90,6 +106,8 @@ pub struct LayerRange {
     pub shapes: Range<u32>,
     /// Region vertex range.
     pub triangles: Range<u32>,
+    /// Pads whose hole follows a drill layer's visibility.
+    pub gated: Vec<GatedRange>,
 }
 
 /// The whole board as GPU-ready buffers.
@@ -135,6 +153,13 @@ impl Scene {
         {
             triangle.colour = draw;
         }
+        for gated in &range.gated {
+            for range in [&gated.cut, &gated.fallback] {
+                for triangle in &mut self.triangles[range.start as usize..range.end as usize] {
+                    triangle.colour = draw;
+                }
+            }
+        }
     }
 
     /// Builds the scene from a board.
@@ -142,6 +167,10 @@ impl Scene {
     pub fn build(board: &Board) -> Self {
         let mut scene = Self::default();
         let mut bounds: Option<[f32; 4]> = None;
+        // Every drill hit and slot, so a pad can carry a real hole instead of a
+        // dark disc painted over it. The drill layer itself still draws under
+        // the copper and shows through the cut.
+        let holes = HoleIndex::build(board);
 
         for layer in &board.layers {
             // A pad and the trace that reaches it are both copper; the layer
@@ -155,6 +184,7 @@ impl Scene {
                 segments: scene.segments.len() as u32..0,
                 shapes: scene.shapes.len() as u32..0,
                 triangles: scene.triangles.len() as u32..0,
+                gated: Vec::new(),
             };
 
             for object in &layer.objects {
@@ -186,22 +216,16 @@ impl Scene {
                         );
                     }
                     ObjectKind::Flash => {
-                        let aperture = layer.apertures.get(&object.aperture);
-                        match aperture.map(|aperture| &aperture.shape) {
-                            Some(shape) if is_box(shape) => {
-                                push_flash(&mut scene.shapes, points[0], shape, flash, &mut bounds);
-                            }
-                            Some(shape) => {
-                                push_outline_flash(
-                                    &mut scene.triangles,
-                                    points[0],
-                                    shape,
-                                    flash,
-                                    &mut bounds,
-                                );
-                            }
-                            None => {}
-                        }
+                        push_flash_object(
+                            &mut scene,
+                            &mut range,
+                            layer,
+                            object,
+                            points[0],
+                            &holes,
+                            flash,
+                            &mut bounds,
+                        );
                     }
                     ObjectKind::Region => {
                         let holes = layer.object_holes(object).collect::<Vec<_>>();
@@ -226,6 +250,70 @@ impl Scene {
     #[must_use]
     pub fn primitive_count(&self) -> usize {
         self.segments.len() + self.shapes.len() + self.triangles.len()
+    }
+}
+
+/// Top copper and top mask draw after the drill pass, so their flashes must be
+/// cut; everything else is covered by the disc.
+fn is_cut_layer(layer: &Layer) -> bool {
+    matches!(
+        layer.ty,
+        etcharion_model::LayerType::Top | etcharion_model::LayerType::SoldermaskTop
+    )
+}
+
+/// Adds one flash, cutting the drills out of it when it covers a hole.
+#[allow(clippy::too_many_arguments)]
+fn push_flash_object(
+    scene: &mut Scene,
+    range: &mut LayerRange,
+    layer: &Layer,
+    object: &etcharion_model::GraphicObject,
+    point: Point,
+    holes: &HoleIndex,
+    colour: [f32; 4],
+    bounds: &mut Option<[f32; 4]>,
+) {
+    let Some(shape) = layer
+        .apertures
+        .get(&object.aperture)
+        .map(|aperture| &aperture.shape)
+    else {
+        return;
+    };
+    // A drill under a top pad is cut out of the pad, so the copper reads as a
+    // ring. Other copper and mask layers are drawn before the drill pass and
+    // are covered by its disc; cutting them would multiply the geometry of a
+    // million-object board for no visible gain.
+    if is_cut_layer(layer) {
+        let candidates = holes.query_object(layer, object);
+        if !candidates.is_empty() {
+            let cut_start = scene.triangles.len() as u32;
+            if push_cut_flash(
+                &mut scene.triangles,
+                point,
+                shape,
+                colour,
+                bounds,
+                &candidates,
+            ) {
+                let cut_end = scene.triangles.len() as u32;
+                let fallback_start = scene.triangles.len() as u32;
+                push_outline_flash(&mut scene.triangles, point, shape, colour, bounds);
+                let fallback_end = scene.triangles.len() as u32;
+                range.gated.push(GatedRange {
+                    gate: candidates[0].layer,
+                    cut: cut_start..cut_end,
+                    fallback: fallback_start..fallback_end,
+                });
+                return;
+            }
+        }
+    }
+    if is_box(shape) {
+        push_flash(&mut scene.shapes, point, shape, colour, bounds);
+    } else {
+        push_outline_flash(&mut scene.triangles, point, shape, colour, bounds);
     }
 }
 
@@ -376,7 +464,7 @@ fn push_flash(
     });
 }
 
-fn push_polygon_triangles(
+pub(crate) fn push_polygon_triangles(
     out: &mut Vec<RegionVertex>,
     points: &[Point],
     colour: [f32; 4],
@@ -409,7 +497,7 @@ fn push_polygon_triangles(
     }
 }
 
-fn push_region(
+pub(crate) fn push_region(
     out: &mut Vec<RegionVertex>,
     points: &[Point],
     holes: &[&[Point]],
@@ -693,6 +781,198 @@ mod tests {
         let scene = Scene::build(&board);
         assert_eq!(scene.triangles.len(), 6);
         assert_eq!(scene.failed_regions, 0);
+    }
+
+    #[test]
+    fn a_drilled_pad_becomes_a_ring() {
+        let mut copper = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        copper.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(2_000_000),
+                },
+            },
+        );
+        copper.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(0, 0)], &[]);
+        let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        drill.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(800_000),
+                },
+            },
+        );
+        drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(0, 0)], &[]);
+        let mut board = Board::new();
+        board.push(copper);
+        board.push(drill);
+
+        let scene = Scene::build(&board);
+        let copper = scene
+            .layers
+            .iter()
+            .find(|layer| layer.kind == LayerKind::Copper)
+            .expect("copper range");
+        assert!(
+            copper.shapes.is_empty(),
+            "a drilled pad is triangulated, not instanced"
+        );
+        let triangles =
+            &scene.triangles[copper.triangles.start as usize..copper.triangles.end as usize];
+        assert!(!triangles.is_empty());
+        let has_hole_vertex = triangles.iter().any(|vertex| {
+            let radius = vertex.position[0].hypot(vertex.position[1]);
+            (radius - 0.4).abs() < 0.02
+        });
+        assert!(has_hole_vertex, "the drill boundary must be in the pad");
+        let drill = scene
+            .layers
+            .iter()
+            .find(|layer| layer.kind == LayerKind::Drill)
+            .expect("drill range");
+        assert_eq!(drill.shapes.len(), 1, "the drill still draws its disc");
+    }
+
+    #[test]
+    fn a_slotted_pad_gets_a_capsule_hole() {
+        let mut copper = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        copper.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Rectangle {
+                    width: Nm::new(3_000_000),
+                    height: Nm::new(1_200_000),
+                    rotation: etcharion_model::Deg::new(0.0),
+                    corner: etcharion_model::CornerStyle::Square,
+                    mirror: etcharion_model::Mirror::None,
+                    corner_size: Nm::ZERO,
+                },
+            },
+        );
+        copper.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(0, 0)], &[]);
+        let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        drill.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(600_000),
+                },
+            },
+        );
+        drill.add_object(
+            ObjectKind::Trace,
+            1,
+            Nm::new(600_000),
+            &[point(-800_000, 0), point(800_000, 0)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(copper);
+        board.push(drill);
+
+        let scene = Scene::build(&board);
+        let copper = scene
+            .layers
+            .iter()
+            .find(|layer| layer.kind == LayerKind::Copper)
+            .expect("copper range");
+        assert!(copper.shapes.is_empty());
+        let triangles =
+            &scene.triangles[copper.triangles.start as usize..copper.triangles.end as usize];
+        let slot_end = triangles
+            .iter()
+            .any(|vertex| vertex.position[0] > 1.0 && vertex.position[1].abs() < 0.32);
+        assert!(slot_end, "the slot's cap must be cut from the pad");
+    }
+
+    #[test]
+    fn an_npth_opening_disappears_under_the_hole() {
+        let mut mask = Layer::new("F.Mask", LayerKind::SolderMask, LayerSide::Top);
+        mask.apertures.insert(
+            12,
+            Aperture {
+                code: 12,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(3_200_000),
+                },
+            },
+        );
+        mask.add_object(ObjectKind::Flash, 12, Nm::ZERO, &[point(0, 0)], &[]);
+        let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        drill.apertures.insert(
+            2,
+            Aperture {
+                code: 2,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(3_200_000),
+                },
+            },
+        );
+        drill.add_object(ObjectKind::Flash, 2, Nm::ZERO, &[point(0, 0)], &[]);
+        let mut board = Board::new();
+        board.push(mask);
+        board.push(drill);
+
+        let scene = Scene::build(&board);
+        let mask = scene
+            .layers
+            .iter()
+            .find(|layer| layer.kind == LayerKind::SolderMask)
+            .expect("mask range");
+        assert!(mask.shapes.is_empty());
+        assert_eq!(mask.gated.len(), 1);
+        assert!(mask.gated[0].cut.is_empty(), "the opening is the hole");
+        assert!(!mask.gated[0].fallback.is_empty());
+        let drill = scene
+            .layers
+            .iter()
+            .find(|layer| layer.kind == LayerKind::Drill)
+            .expect("drill range");
+        assert_eq!(drill.shapes.len(), 1);
+    }
+
+    #[test]
+    fn a_pad_without_a_drill_stays_instanced() {
+        let mut copper = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        copper.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(2_000_000),
+                },
+            },
+        );
+        copper.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(0, 0)], &[]);
+        let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        drill.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(800_000),
+                },
+            },
+        );
+        drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(8_000_000, 0)], &[]);
+        let mut board = Board::new();
+        board.push(copper);
+        board.push(drill);
+
+        let scene = Scene::build(&board);
+        let copper = scene
+            .layers
+            .iter()
+            .find(|layer| layer.kind == LayerKind::Copper)
+            .expect("copper range");
+        assert_eq!(copper.shapes.len(), 1);
+        assert!(copper.gated.is_empty());
     }
 
     #[test]

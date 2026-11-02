@@ -16,7 +16,8 @@ pub use writer::excellon_text;
 use std::collections::BTreeMap;
 
 use etcharion_model::{
-    Aperture, ApertureShape, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
+    Aperture, ApertureShape, DrillKind, DrillTool, HoleKind, Layer, LayerKind, LayerSide, Nm,
+    ObjectKind, Plating, Point,
 };
 use thiserror::Error;
 
@@ -89,24 +90,36 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
     };
 
     let mut tools: BTreeMap<u32, Nm> = BTreeMap::new();
+    let mut tool_info: BTreeMap<u32, DrillTool> = BTreeMap::new();
+    let file_kind = file_drill_kind(name);
+    let mut pending_tool = DrillTool {
+        kind: file_kind,
+        ..DrillTool::default()
+    };
+    let mut default_plating = Plating::Unknown;
+    let mut lines = text.lines();
+    parse_header(
+        &mut lines,
+        &mut header,
+        &mut tools,
+        &mut tool_info,
+        &mut pending_tool,
+        &mut default_plating,
+    );
+
     let mut current_tool = 0u32;
     let mut routing = false;
     let mut route_from: Option<Point> = None;
     let mut layer = Layer::new(name, LayerKind::Drill, LayerSide::None);
     let mut stats = DrillStats::default();
-    let mut in_header = true;
     let mut tool_diameter = Nm::ZERO;
 
-    for raw in text.lines() {
+    for raw in lines {
         let line = raw.trim();
-        if line.is_empty() || line.starts_with(';') {
+        if line.is_empty() {
             continue;
         }
-
-        if in_header {
-            if header_line(line, &mut tools, &mut header) {
-                in_header = false;
-            }
+        if line.starts_with(';') {
             continue;
         }
 
@@ -126,42 +139,17 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
             continue;
         }
 
-        // Routed slots: `G00` positions the tool, `M15` lowers it, `G01` drags
-        // it, `M16` lifts it. Ignoring the routing state turns one slot into a
-        // hit at each end, which is what this parser did before.
-        if line.starts_with("M15") {
-            // The tool is already at the start of the slot: `G00` moved it there
-            // before the tool went down, so the position is kept.
-            routing = true;
-            continue;
-        }
-        if line.starts_with("M16") {
-            routing = false;
-            route_from = None;
-            continue;
-        }
-        if line.starts_with("G00") {
-            // A rapid move: it changes where the tool is, not what it cuts.
-            route_from = parse_xy(line, header.scale, header.decimals);
-            continue;
-        }
-        if routing && line.starts_with("G01") {
-            let Some(point) = parse_xy(line, header.scale, header.decimals) else {
-                continue;
-            };
-            if current_tool == 0 || tool_diameter == Nm::ZERO {
-                continue;
-            }
-            let start = route_from.unwrap_or(point);
-            push_slot(
-                &mut layer,
-                current_tool,
-                tool_diameter,
-                start,
-                point,
-                &mut stats,
-            );
-            route_from = Some(point);
+        if routing_line(
+            line,
+            &mut routing,
+            &mut route_from,
+            current_tool,
+            tool_diameter,
+            &mut layer,
+            &mut stats,
+            header.scale,
+            header.decimals,
+        ) {
             continue;
         }
 
@@ -202,7 +190,98 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
     }
 
     stats.tools = layer.apertures.len();
+    finish_tools(&mut layer, tool_info, default_plating, file_kind);
     Ok(Parsed { layer, stats })
+}
+
+/// Handles one routed-slot line; true when the line was consumed.
+///
+/// `G00` positions the tool, `M15` lowers it, `G01` drags it and `M16` lifts
+/// it. Ignoring the routing state would turn one slot into a hit at each end.
+#[allow(clippy::too_many_arguments)]
+fn routing_line(
+    line: &str,
+    routing: &mut bool,
+    route_from: &mut Option<Point>,
+    current_tool: u32,
+    tool_diameter: Nm,
+    layer: &mut Layer,
+    stats: &mut DrillStats,
+    scale: i64,
+    decimals: u32,
+) -> bool {
+    if line.starts_with("M15") {
+        // The tool is already at the start of the slot: `G00` moved it there
+        // before the tool went down, so the position is kept.
+        *routing = true;
+        return true;
+    }
+    if line.starts_with("M16") {
+        *routing = false;
+        *route_from = None;
+        return true;
+    }
+    if line.starts_with("G00") {
+        // A rapid move: it changes where the tool is, not what it cuts.
+        *route_from = parse_xy(line, scale, decimals);
+        return true;
+    }
+    if *routing && line.starts_with("G01") {
+        let Some(point) = parse_xy(line, scale, decimals) else {
+            return true;
+        };
+        if current_tool == 0 || tool_diameter == Nm::ZERO {
+            return true;
+        }
+        let start = route_from.unwrap_or(point);
+        push_slot(layer, current_tool, tool_diameter, start, point, stats);
+        *route_from = Some(point);
+        return true;
+    }
+    false
+}
+
+/// Reads the header lines up to the `%`/`M95` terminator.
+fn parse_header(
+    lines: &mut std::str::Lines<'_>,
+    header: &mut Header,
+    tools: &mut BTreeMap<u32, Nm>,
+    tool_info: &mut BTreeMap<u32, DrillTool>,
+    pending: &mut DrillTool,
+    default_plating: &mut Plating,
+) {
+    for raw in lines.by_ref() {
+        let line = raw.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(comment) = line.strip_prefix(';') {
+            file_attribute(comment, default_plating);
+            tool_attribute(comment, pending);
+            continue;
+        }
+        if header_line(line, tools, tool_info, pending, *default_plating, header) {
+            return;
+        }
+    }
+}
+
+/// Copies the tool metadata onto the layer and fills the tools the file did
+/// not annotate with the file-wide plating hint.
+fn finish_tools(
+    layer: &mut Layer,
+    tool_info: BTreeMap<u32, DrillTool>,
+    default_plating: Plating,
+    file_kind: DrillKind,
+) {
+    layer.drill_tools = tool_info;
+    for code in layer.apertures.keys().copied().collect::<Vec<_>>() {
+        layer.drill_tools.entry(code).or_insert(DrillTool {
+            plating: default_plating,
+            kind: file_kind,
+            hole: HoleKind::Unknown,
+        });
+    }
 }
 
 /// Unit declaration and zero-suppression state read from the header.
@@ -213,7 +292,14 @@ struct Header {
 }
 
 /// Reads one header line; returns true when the header ended.
-fn header_line(line: &str, tools: &mut BTreeMap<u32, Nm>, header: &mut Header) -> bool {
+fn header_line(
+    line: &str,
+    tools: &mut BTreeMap<u32, Nm>,
+    tool_info: &mut BTreeMap<u32, DrillTool>,
+    pending: &mut DrillTool,
+    default_plating: Plating,
+    header: &mut Header,
+) -> bool {
     if line == "%" || line.starts_with("M95") {
         return true;
     }
@@ -233,8 +319,64 @@ fn header_line(line: &str, tools: &mut BTreeMap<u32, Nm>, header: &mut Header) -
         && let Some((code, body)) = split_tool(rest)
     {
         tools.insert(code, body);
+        let kind = pending.kind;
+        let mut info = *pending;
+        if info.plating == Plating::Unknown {
+            info.plating = default_plating;
+        }
+        tool_info.insert(code, info);
+        *pending = DrillTool {
+            kind,
+            ..DrillTool::default()
+        };
     }
     false
+}
+
+/// Whether the file is a routed mill rather than a drill file.
+fn file_drill_kind(name: &str) -> DrillKind {
+    let lower = name.to_ascii_lowercase();
+    let extension = lower
+        .rsplit_once('.')
+        .map_or("", |(_, extension)| extension);
+    if matches!(extension, "mill" | "rout") || lower.contains("mill") || lower.contains("rout") {
+        DrillKind::Mill
+    } else {
+        DrillKind::Drill
+    }
+}
+
+/// Reads `TF.FileFunction` for a file-wide plating hint.
+fn file_attribute(comment: &str, default: &mut Plating) {
+    if !comment.contains("TF.FileFunction") {
+        return;
+    }
+    if comment.contains("MixedPlating") {
+        *default = Plating::Unknown;
+    } else if comment.contains("NonPlated") || comment.contains("NPTH") {
+        *default = Plating::NonPlated;
+    } else if comment.contains("Plated") || comment.contains("PTH") {
+        *default = Plating::Plated;
+    }
+}
+
+/// Reads `TA.AperFunction`: plating and the hole class of the next tool.
+fn tool_attribute(comment: &str, tool: &mut DrillTool) {
+    if !comment.contains("TA.AperFunction") {
+        return;
+    }
+    for token in comment.split(',') {
+        match token.trim() {
+            "Plated" => tool.plating = Plating::Plated,
+            "NonPlated" => tool.plating = Plating::NonPlated,
+            "PTH" if tool.plating == Plating::Unknown => tool.plating = Plating::Plated,
+            "NPTH" if tool.plating == Plating::Unknown => tool.plating = Plating::NonPlated,
+            "ViaDrill" => tool.hole = HoleKind::Via,
+            "ComponentDrill" => tool.hole = HoleKind::Component,
+            "ThroughDrill" => tool.hole = HoleKind::Through,
+            _ => {}
+        }
+    }
 }
 
 /// Applies an in-body unit change (`M71` metric, `M72` inch).
@@ -400,6 +542,45 @@ M30\n";
             points[0],
             Point::new(Nm::new(2_000_000), Nm::new(1_000_000))
         );
+    }
+
+    #[test]
+    fn plating_and_hole_class_come_from_the_tool_attributes() {
+        let text = "M48\nMETRIC\n\
+; #@! TA.AperFunction,Plated,PTH,ViaDrill\n\
+T1C0.400\n\
+; #@! TA.AperFunction,NonPlated,NPTH,ComponentDrill\n\
+T2C3.200\n\
+%\n\
+T1\nX1.0Y1.0\nT2\nX10.0Y1.0\nM30\n";
+        let parsed = parse("mixed.drl", text.as_bytes()).unwrap();
+        let via = parsed.layer.drill_tools.get(&1).copied().unwrap();
+        assert_eq!(via.plating, Plating::Plated);
+        assert_eq!(via.kind, DrillKind::Drill);
+        assert_eq!(via.hole, HoleKind::Via);
+        let mounting = parsed.layer.drill_tools.get(&2).copied().unwrap();
+        assert_eq!(mounting.plating, Plating::NonPlated);
+        assert_eq!(mounting.hole, HoleKind::Component);
+    }
+
+    #[test]
+    fn a_file_level_plating_hint_fills_the_tools_without_one() {
+        let text = "M48\nMETRIC\n\
+; #@! TF.FileFunction,NonPlated,1,2,NPTH\n\
+T1C3.200\n\
+%\n\
+T1\nX1.0Y1.0\nM30\n";
+        let parsed = parse("holes.drl", text.as_bytes()).unwrap();
+        let tool = parsed.layer.drill_tools.get(&1).copied().unwrap();
+        assert_eq!(tool.plating, Plating::NonPlated);
+    }
+
+    #[test]
+    fn a_rout_file_marks_its_tools_as_mills() {
+        let text = "M48\nMETRIC\nT1C0.800\n%\nT1\nX1.0Y1.0\nM30\n";
+        let parsed = parse("outline.rout", text.as_bytes()).unwrap();
+        let tool = parsed.layer.drill_tools.get(&1).copied().unwrap();
+        assert_eq!(tool.kind, DrillKind::Mill);
     }
 
     #[test]

@@ -144,19 +144,38 @@ pub fn centroid_report(board: &Board) -> Report {
     report
 }
 
-/// Drill tools of every NC layer: diameter and hits.
+/// Drill tools of every NC layer: diameter, hits, slots and plating.
 #[must_use]
 pub fn nc_tools_report(board: &Board) -> Report {
-    let mut report = Report::new(&["Layer", "Tool", "Diameter (mm)", "Hits"]);
+    let mut report = Report::new(&[
+        "Layer",
+        "Tool",
+        "Diameter (mm)",
+        "Hits",
+        "Slots",
+        "Plated",
+        "Hole",
+        "Type",
+    ]);
     for row in board
         .layers
         .iter()
         .filter(|row| row.kind() == LayerKind::Drill)
     {
         let mut hits: BTreeMap<u32, usize> = BTreeMap::new();
+        let mut slots: BTreeMap<u32, usize> = BTreeMap::new();
         for object in &row.objects {
-            if object.aperture != 0 {
-                *hits.entry(object.aperture).or_default() += 1;
+            if object.aperture == 0 {
+                continue;
+            }
+            match object.kind {
+                etcharion_model::ObjectKind::Flash => {
+                    *hits.entry(object.aperture).or_default() += 1;
+                }
+                etcharion_model::ObjectKind::Trace | etcharion_model::ObjectKind::Arc => {
+                    *slots.entry(object.aperture).or_default() += 1;
+                }
+                _ => {}
             }
         }
         for (code, aperture) in &row.apertures {
@@ -164,15 +183,47 @@ pub fn nc_tools_report(board: &Board) -> Report {
                 ApertureShape::Circle { diameter } => mm(*diameter),
                 _ => shape_text(&aperture.shape),
             };
+            let tool = row.drill_tools.get(code).copied().unwrap_or_default();
             report.rows.push(vec![
                 row.name.clone(),
                 format!("T{code}"),
                 diameter,
                 hits.get(code).copied().unwrap_or(0).to_string(),
+                slots.get(code).copied().unwrap_or(0).to_string(),
+                plating_text(tool.plating).to_owned(),
+                hole_text(tool.hole).to_owned(),
+                drill_kind_text(tool.kind).to_owned(),
             ]);
         }
     }
     report
+}
+
+/// PTH, NPTH, or a dash when the file does not say.
+fn plating_text(plating: etcharion_model::Plating) -> &'static str {
+    match plating {
+        etcharion_model::Plating::Plated => "PTH",
+        etcharion_model::Plating::NonPlated => "NPTH",
+        etcharion_model::Plating::Unknown => "—",
+    }
+}
+
+/// Via, component or through.
+fn hole_text(hole: etcharion_model::HoleKind) -> &'static str {
+    match hole {
+        etcharion_model::HoleKind::Via => "via",
+        etcharion_model::HoleKind::Component => "component",
+        etcharion_model::HoleKind::Through => "through",
+        etcharion_model::HoleKind::Unknown => "—",
+    }
+}
+
+/// Drill or mill.
+fn drill_kind_text(kind: etcharion_model::DrillKind) -> &'static str {
+    match kind {
+        etcharion_model::DrillKind::Drill => "drill",
+        etcharion_model::DrillKind::Mill => "mill",
+    }
 }
 
 /// The layers a report covers: one index or every layer in stack order.
@@ -359,5 +410,8 @@ mod tests {
         assert_eq!(report.rows.len(), 1);
         assert_eq!(report.rows[0][2], "0.300");
         assert_eq!(report.rows[0][3], "1");
+        assert_eq!(report.rows[0][4], "0");
+        assert_eq!(report.rows[0][5], "—");
+        assert_eq!(report.rows[0][7], "drill");
     }
 }

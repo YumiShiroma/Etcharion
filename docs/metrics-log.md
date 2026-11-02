@@ -3511,6 +3511,31 @@ is disabled until there is something to write.
 
 Default tests 461; locale keys 1240.
 
+## 0.0.223 — Drill display: pad holes, per-tool plating and the tool dock
+
+The drill layer sat under the copper, so a through-hole pad was a solid pad and
+the one thing the screen had to show — the annulus — could not be judged. The
+drill pass now draws between the top copper and the top mask, so its disc
+punches through both sides. The scene indexes every hit and slot and cuts the
+hole out of the top copper and top mask flashes: a pad becomes a real ring, an
+NPTH opening that is exactly the drill disappears, and a slot cuts a capsule.
+Everything below the drill pass is covered by the disc, so only two layers are
+cut. A solid fallback is kept beside every cut pad, so hiding the drill layer
+restores the pad and its `Show` toggle still hides the holes without rebuilding
+a million-object scene.
+
+Region vertices are uploaded in 96 MB chunks now instead of one buffer, so the
+Jetson board's 17 million triangle vertices no longer hit wgpu's 256 MB
+per-buffer limit.
+
+Excellon tools carry plating, hole class and the mill flag now. The reader takes
+them from `TA.AperFunction` and `TF.FileFunction`, the writer puts the comments
+back, the inspector shows tool type, plating, hole class and slot length, and
+the dock has a Drill tab with diameter, hits and slots per tool. The NC-tools
+report gained the slots, plating, hole class and type columns.
+
+Default tests 474; locale keys 1274.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3732,6 +3757,7 @@ Default tests 461; locale keys 1240.
 | 0.0.220 | 452 | 16 | 39 | 1166 |
 | 0.0.221 | 456 | 16 | 39 | 1166 |
 | 0.0.222 | 461 | 16 | 39 | 1240 |
+| 0.0.223 | 474 | 16 | 39 | 1274 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

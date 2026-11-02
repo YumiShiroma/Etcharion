@@ -15,6 +15,7 @@
 mod aperture;
 pub mod board;
 pub mod component;
+pub mod drill;
 pub mod geometry;
 pub mod layer_type;
 pub mod library;
@@ -28,6 +29,7 @@ pub use board::{
     order_for_render,
 };
 pub use component::{Component, ComponentPin};
+pub use drill::{DrillKind, DrillTool, HoleKind, Plating};
 pub use geometry::{BBox, GeometryError, Point};
 pub use layer_type::{LayerColors, LayerType};
 pub use library::{Library, LibraryItem, LibraryKind};

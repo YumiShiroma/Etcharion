@@ -12,7 +12,8 @@ use crate::grid::{
     CursorMark, GridSpec, cursor_instances, push_grid, push_origin, upload_segments,
 };
 use crate::labels::{LabelAnchor, label_segments};
-use crate::scene::{LayerRange, RegionVertex, Scene, SegmentInstance, ShapeInstance};
+use crate::regions::{RegionChunk, upload_regions};
+use crate::scene::{GatedRange, LayerRange, RegionVertex, Scene, SegmentInstance, ShapeInstance};
 
 const SEGMENT_SHADER: &str = include_str!("../shaders/segment.wgsl");
 const SHAPE_SHADER: &str = include_str!("../shaders/shape.wgsl");
@@ -138,7 +139,9 @@ pub struct BoardGpu {
     camera_buffer: wgpu::Buffer,
     segment_buffer: Option<wgpu::Buffer>,
     shape_buffer: Option<wgpu::Buffer>,
-    triangle_buffer: Option<wgpu::Buffer>,
+    /// Region vertices, split so a million-object board stays under the
+    /// per-buffer limit.
+    triangle_chunks: Vec<RegionChunk>,
     overlay_buffer: Option<wgpu::Buffer>,
     overlay_count: u32,
     overlay_generation: u64,
@@ -286,12 +289,7 @@ impl BoardGpu {
             bytemuck::cast_slice(&scene.segments),
         );
         let shape_buffer = upload(device, queue, "shapes", bytemuck::cast_slice(&scene.shapes));
-        let triangle_buffer = upload(
-            device,
-            queue,
-            "regions",
-            bytemuck::cast_slice(&scene.triangles),
-        );
+        let triangle_chunks = upload_regions(device, queue, &scene.triangles);
         Self {
             segments,
             shapes,
@@ -300,7 +298,7 @@ impl BoardGpu {
             camera_buffer,
             segment_buffer,
             shape_buffer,
-            triangle_buffer,
+            triangle_chunks,
             overlay_buffer: None,
             overlay_count: 0,
             overlay_generation: 0,
@@ -553,20 +551,14 @@ impl BoardGpu {
         // reversed. The sort is stable, so two layers of one type keep the order
         // the importer gave them.
         let mut order = (0..self.layers.len()).collect::<Vec<_>>();
-        order.sort_by_key(|index| std::cmp::Reverse(self.layers[*index].ty.render_rank()));
+        order.sort_by_key(|index| std::cmp::Reverse(draw_rank(&self.layers[*index])));
 
         for index in order {
             let layer = &self.layers[index];
             if !visible.get(index).copied().unwrap_or(true) {
                 continue;
             }
-            if let Some(buffer) = self.triangle_buffer.as_ref()
-                && !layer.triangles.is_empty()
-            {
-                pass.set_pipeline(&self.regions);
-                pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(layer.triangles.clone(), 0..1);
-            }
+            self.draw_regions(pass, layer.triangles.clone());
             if let Some(buffer) = self.segment_buffer.as_ref()
                 && !layer.segments.is_empty()
             {
@@ -580,6 +572,9 @@ impl BoardGpu {
                 pass.set_pipeline(&self.shapes);
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..6, layer.shapes.clone());
+            }
+            for gated in &layer.gated {
+                self.draw_regions(pass, gated_range(gated, visible).clone());
             }
         }
 
@@ -605,6 +600,23 @@ impl BoardGpu {
             pass.set_pipeline(&self.segments);
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..6, 0..self.cursor_count);
+        }
+    }
+
+    /// Draws a global region-vertex range, crossing chunk boundaries.
+    fn draw_regions(&self, pass: &mut wgpu::RenderPass<'_>, range: std::ops::Range<u32>) {
+        if range.is_empty() {
+            return;
+        }
+        pass.set_pipeline(&self.regions);
+        for chunk in &self.triangle_chunks {
+            let start = range.start.max(chunk.start);
+            let end = range.end.min(chunk.end);
+            if start >= end {
+                continue;
+            }
+            pass.set_vertex_buffer(0, chunk.buffer.slice(..));
+            pass.draw((start - chunk.start)..(end - chunk.start), 0..1);
         }
     }
 
@@ -739,6 +751,29 @@ pub const CLEAR: wgpu::Color = wgpu::Color {
     a: 1.0,
 };
 
+/// Where a layer draws, with drills lifted above both copper sides.
+///
+/// The template keeps drill data under the board (rank 210), but a hole that
+/// is under the top pad cannot be seen. Drawing the drill pass at 45 puts it
+/// after the top copper (50) and before the top mask (40): the disc punches
+/// through both sides, while the top pads are the only ones cut.
+fn draw_rank(layer: &LayerRange) -> u16 {
+    if layer.kind == LayerKind::Drill {
+        45
+    } else {
+        layer.ty.render_rank()
+    }
+}
+
+/// The cut pad while the drill is visible, the solid pad while it is hidden.
+fn gated_range<'a>(gated: &'a GatedRange, visible: &[bool]) -> &'a std::ops::Range<u32> {
+    if visible.get(gated.gate).copied().unwrap_or(true) {
+        &gated.cut
+    } else {
+        &gated.fallback
+    }
+}
+
 /// Builds the visibility vector for a default view.
 ///
 /// A Gerber viewer shows what the files contain. Hiding documentation layers by
@@ -839,6 +874,43 @@ mod tests {
         assert!(silk < paste && paste < mask && mask < top);
         assert!(top < inner && inner < bottom);
         assert!(bottom < border && border < graphic && graphic < drill);
+    }
+
+    #[test]
+    fn the_drill_pass_sits_between_top_copper_and_top_mask() {
+        let top = LayerRange {
+            kind: LayerKind::Copper,
+            ty: etcharion_model::LayerType::Top,
+            ..LayerRange::default()
+        };
+        let mask = LayerRange {
+            kind: LayerKind::SolderMask,
+            ty: etcharion_model::LayerType::SoldermaskTop,
+            ..LayerRange::default()
+        };
+        let drill = LayerRange {
+            kind: LayerKind::Drill,
+            ty: etcharion_model::LayerType::NcPrimary,
+            ..LayerRange::default()
+        };
+        assert!(draw_rank(&drill) < draw_rank(&top));
+        assert!(draw_rank(&mask) < draw_rank(&drill));
+    }
+
+    #[test]
+    fn a_cut_pad_follows_the_drill_visibility() {
+        let gated = GatedRange {
+            gate: 1,
+            cut: 0..6,
+            fallback: 6..12,
+        };
+        assert_eq!(gated_range(&gated, &[true, true]), &(0..6));
+        assert_eq!(gated_range(&gated, &[true, false]), &(6..12));
+        assert_eq!(
+            gated_range(&gated, &[]),
+            &(0..6),
+            "a caller without flags sees the hole"
+        );
     }
 
     #[test]
