@@ -252,15 +252,55 @@ impl Shell {
             ui.add(
                 egui::DragValue::new(&mut self.ui.print.scale)
                     .speed(1.0)
-                    .range(10.0..=400.0)
+                    .range(1.0..=400.0)
                     .suffix(" %"),
             );
+            if ui.button(self.localizer.tr("print-fit")).clicked() {
+                self.fit_print_scale();
+            }
             ui.label(
                 egui::RichText::new(self.localizer.tr("print-scale-hint"))
                     .size(9.0)
                     .color(self.theme.text_tertiary()),
             );
         });
+    }
+
+    /// Sets the scale so the selection fills the margin box, in percent.
+    fn fit_print_scale(&mut self) {
+        let page = if self.ui.print.landscape {
+            (A4.1, A4.0)
+        } else {
+            A4
+        };
+        let Some(bounds) = self.preview_union() else {
+            return;
+        };
+        let width = ((bounds.max().x.get() - bounds.min().x.get()) as f32 / 1e6).max(0.001);
+        let height = ((bounds.max().y.get() - bounds.min().y.get()) as f32 / 1e6).max(0.001);
+        let fit = ((page.0 - 2.0 * MARGIN) / (width * PT_PER_MM))
+            .min((page.1 - 2.0 * MARGIN) / (height * PT_PER_MM))
+            * 100.0;
+        self.ui.print.scale = (fit * 10.0).floor() / 10.0;
+    }
+
+    /// Union of the selected layers' bounds, or the whole board's.
+    fn preview_union(&self) -> Option<BBox> {
+        let selected = self.selected_print_layers();
+        let indices: Vec<usize> = if selected.is_empty() {
+            (0..self.board.layers.len()).collect()
+        } else {
+            selected
+        };
+        indices
+            .iter()
+            .filter_map(|index| {
+                self.board
+                    .layers
+                    .get(*index)
+                    .and_then(|layer| layer.bounds())
+            })
+            .reduce(|acc, bounds| acc.union(&bounds))
     }
 
     /// The sheet as the PDF will hold it.
@@ -309,13 +349,10 @@ impl Shell {
             if width <= 0.0 || height <= 0.0 {
                 continue;
             }
-            let fit = ((page.0 - 2.0 * MARGIN) / (width * PT_PER_MM))
-                .min((page.1 - 2.0 * MARGIN) / (height * PT_PER_MM))
-                * self.ui.print.scale
-                / 100.0;
+            let scale = self.ui.print.scale / 100.0;
             let plot = egui::vec2(
-                width * PT_PER_MM * fit * factor,
-                height * PT_PER_MM * fit * factor,
+                width * PT_PER_MM * scale * factor,
+                height * PT_PER_MM * scale * factor,
             );
             let origin = match self.ui.print.placement {
                 PrintPlacement::Centre => margin_rect.center() - plot * 0.5,

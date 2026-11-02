@@ -3356,6 +3356,17 @@ instead of being skipped.
 Not yet in this dialog, from the reference: tile, rotate, mirror, NC tool colours,
 a real printer job and header text. Default tests 440; locale keys 1136.
 
+## 0.0.212 — Print scale: 100 % is the real size
+
+The dialog called its scale "percent of the fit", so 100 % meant "as large as the
+page allows" — the opposite of what a CAM sheet means. 100 % is now the real size:
+millimetres become points one for one, and a **Fit to sheet** button computes the
+percentage that fills the margin box, rounded down to a tenth (a 100 mm board on
+A4 lands near 95 %). The hint says so, the range starts at 1 %, and the preview
+uses the same arithmetic as the writer.
+
+Default tests 440; locale keys 1138.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3566,6 +3577,7 @@ a real printer job and header text. Default tests 440; locale keys 1136.
 | 0.0.209 | 437 | 16 | 39 | 1098 |
 | 0.0.210 | 438 | 16 | 39 | 1110 |
 | 0.0.211 | 440 | 16 | 39 | 1136 |
+| 0.0.212 | 440 | 16 | 39 | 1138 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3631,6 +3643,7 @@ a real printer job and header text. Default tests 440; locale keys 1136.
 | 0.0.209 | 437 | 16 | 39 | 1098 |
 | 0.0.210 | 438 | 16 | 39 | 1110 |
 | 0.0.211 | 440 | 16 | 39 | 1136 |
+| 0.0.212 | 440 | 16 | 39 | 1138 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

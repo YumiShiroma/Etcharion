@@ -69,9 +69,9 @@ pub(crate) fn write_pdf(board: &Board, options: &PrintOptions) -> Result<usize, 
         // still has a page, it is just a line on it.
         let width = ((bounds.max().x.get() - bounds.min().x.get()) as f32 / 1e6).max(0.001);
         let height = ((bounds.max().y.get() - bounds.min().y.get()) as f32 / 1e6).max(0.001);
-        let fit = ((page.0 - 2.0 * MARGIN) / (width * PT_PER_MM))
-            .min((page.1 - 2.0 * MARGIN) / (height * PT_PER_MM));
-        let scale = fit * options.scale / 100.0;
+        // 100 % is the real size: millimetres become points one for one. The
+        // dialog's "fit to sheet" computes the percentage instead.
+        let scale = options.scale / 100.0;
         let (origin_x, origin_y) = placement_origin(
             options.placement,
             page,

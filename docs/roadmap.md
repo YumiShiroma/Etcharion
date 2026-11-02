@@ -222,6 +222,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.209 | **done** — the PDF writes path operators after their operands |
 | 0.0.210 | **done** — the print sheet centres the plot or puts it in a chosen corner |
 | 0.0.211 | **done** — the print dialog redesigned: layer table, preview, orientation, scale |
+| 0.0.212 | **done** — print scale 100 % is the real size; Fit to sheet computes the percentage |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -287,6 +288,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.209 | **done** — the PDF writes path operators after their operands |
 | 0.0.210 | **done** — the print sheet centres the plot or puts it in a chosen corner |
 | 0.0.211 | **done** — the print dialog redesigned: layer table, preview, orientation, scale |
+| 0.0.212 | **done** — print scale 100 % is the real size; Fit to sheet computes the percentage |
 
 ## Stages
 
