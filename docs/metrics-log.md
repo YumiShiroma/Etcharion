@@ -3116,6 +3116,19 @@ later component command are one reversible step. `ops::quick_part` is tested wit
 the pin positions, the rectangle centre, undo, a duplicate designator and a
 non-pad pick. Default tests 425; locale keys 998.
 
+## 0.0.196 — Quick part proposes the next number after the last part
+
+A part created as `POT1` was proposed as `POT1` again on the next opening: the
+field kept its text and the next free number was only computed once, so Apply
+either duplicated the designator or the user had to retype it every time.
+
+The dialog now remembers the designator the last part was created with and
+proposes the next free number of the same prefix — `POT1` is followed by `POT2`,
+a hand-typed `R11` by `R12` — and `R1` before anything exists. A duplicate still
+raises the warning and renames the field to the next free number.
+
+Default tests 426; locale keys 998.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3310,6 +3323,7 @@ non-pad pick. Default tests 425; locale keys 998.
 | 0.0.193 | 419 | 16 | 39 | 980 |
 | 0.0.194 | 420 | 16 | 39 | 984 |
 | 0.0.195 | 425 | 16 | 39 | 998 |
+| 0.0.196 | 426 | 16 | 39 | 998 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3359,6 +3373,7 @@ non-pad pick. Default tests 425; locale keys 998.
 | 0.0.193 | 419 | 16 | 39 | 980 |
 | 0.0.194 | 420 | 16 | 39 | 984 |
 | 0.0.195 | 425 | 16 | 39 | 998 |
+| 0.0.196 | 426 | 16 | 39 | 998 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

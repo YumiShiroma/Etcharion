@@ -22,6 +22,9 @@ pub(crate) struct QuickUi {
     pub(crate) reference: String,
     /// Picked pads, in pick order.
     pub(crate) pins: Vec<(usize, usize)>,
+    /// The designator the last part was created with: the next dialog proposes
+    /// the next free number of the same prefix.
+    pub(crate) last: Option<String>,
 }
 
 impl Default for QuickUi {
@@ -32,8 +35,15 @@ impl Default for QuickUi {
             side: LayerSide::Top,
             reference: String::new(),
             pins: Vec::new(),
+            last: None,
         }
     }
+}
+
+/// The designator a fresh dialog proposes: the next free number after the last
+/// part, `R1` when nothing has been created yet.
+pub(crate) fn proposed_reference(last: Option<&str>, components: &[Component]) -> String {
+    next_free_reference(last.unwrap_or("R"), components)
 }
 
 /// The next free designator after `base`: `R11` becomes `R12` when `R11` is
@@ -68,9 +78,10 @@ impl Shell {
             self.saved = Some(self.localizer.tr("quick-needs-flash"));
             return;
         }
-        if self.quick.reference.trim().is_empty() {
-            self.quick.reference = next_free_reference("R", &self.board.components);
-        }
+        // The proposal follows the part the user created last: a POT1 is
+        // followed by POT2, and a hand-typed R11 by R12.
+        self.quick.reference =
+            proposed_reference(self.quick.last.as_deref(), &self.board.components);
         self.quick.open = true;
         self.quick.warning = false;
     }
@@ -261,6 +272,7 @@ impl Shell {
             &reference,
         ) {
             Ok(_) => {
+                self.quick.last = Some(reference.clone());
                 self.quick.open = false;
                 self.selection = None;
                 self.multi_selection.clear();
@@ -304,6 +316,20 @@ mod tests {
         let components = vec![part("C1")];
         assert_eq!(next_free_reference("C", &components), "C2");
         assert_eq!(next_free_reference("", &components), "1");
+    }
+
+    #[test]
+    fn the_dialog_proposes_the_next_number_of_the_last_part() {
+        let components = vec![part("POT1")];
+        assert_eq!(proposed_reference(Some("POT1"), &components), "POT2");
+        let mut components = components;
+        components.push(part("POT2"));
+        assert_eq!(proposed_reference(Some("POT2"), &components), "POT3");
+        assert_eq!(
+            proposed_reference(None, &components),
+            "R1",
+            "before any part the proposal starts at R1"
+        );
     }
 
     #[test]
