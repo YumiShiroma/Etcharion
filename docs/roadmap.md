@@ -203,6 +203,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.190 | **done** — Add flash: D-code choice, hatched preview, click places a pad |
 | 0.0.191 | **done** — Add text: box, font dialog, filled contours on the layer |
 | 0.0.192 | **done** — Add polygon: basic rings and contours with holes |
+| 0.0.193 | **done** — the contour polygon is an unfilled frame, not a region |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -249,6 +250,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.190 | **done** — Add flash: D-code choice, hatched preview, click places a pad |
 | 0.0.191 | **done** — Add text: box, font dialog, filled contours on the layer |
 | 0.0.192 | **done** — Add polygon: basic rings and contours with holes |
+| 0.0.193 | **done** — the contour polygon is an unfilled frame, not a region |
 
 ## Stages
 

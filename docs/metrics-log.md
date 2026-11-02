@@ -3068,6 +3068,18 @@ holes in one commit.
 Rules mode refuses the tool like the other placement tools. Default tests 418;
 locale keys 982.
 
+## 0.0.193 — The contour polygon is an unfilled frame
+
+0.0.192 read "contour" as an outer ring with holes. A screenshot of two drawings —
+a filled rectangle and the same area drawn point by point — showed what the
+specification means: **basic** fills the ring, **contour** strokes it. The
+contour now places one closed trace along the clicked points with a 0.2 mm width,
+so it reads as an unfilled frame instead of a filled region, and the hole flow is
+gone: one ring, closed by a click on its first point or the right button.
+
+`ops::add_trace` carries the frame as one commit; the status line names the mode
+and the closing gesture. Default tests 419; locale keys 980.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3259,6 +3271,7 @@ locale keys 982.
 | 0.0.190 | 408 | 16 | 39 | 936 |
 | 0.0.191 | 416 | 16 | 39 | 964 |
 | 0.0.192 | 418 | 16 | 39 | 982 |
+| 0.0.193 | 419 | 16 | 39 | 980 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3305,6 +3318,7 @@ locale keys 982.
 | 0.0.190 | 408 | 16 | 39 | 936 |
 | 0.0.191 | 416 | 16 | 39 | 964 |
 | 0.0.192 | 418 | 16 | 39 | 982 |
+| 0.0.193 | 419 | 16 | 39 | 980 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

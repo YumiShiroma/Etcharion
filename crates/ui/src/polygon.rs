@@ -1,19 +1,22 @@
-//! Add polygon: basic and contour drawing.
+//! Add polygon: a filled ring (basic) or an unfilled frame (contour).
 //!
-//! Basic mode draws one ring and places it filled. Contour mode draws the outer
-//! ring first and then holes inside it: a ring closes when its first point is
-//! clicked again, and the right button places what has been closed so far.
-//! Both land as one region object with its holes, in one commit.
+//! Both modes collect points the same way — a click adds a vertex, a click on
+//! the first point or the right button closes the shape — and differ in what
+//! they place: basic fills the ring as a region, contour strokes it as a closed
+//! trace, which is the frame the specification calls contour geometry.
 
 use crate::*;
+
+/// Default stroke width of a contour frame, nanometres.
+const CONTOUR_WIDTH: i64 = 200_000;
 
 /// Which drawing flow the tool follows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum PolygonMode {
-    /// One ring, placed when it closes.
+    /// A filled ring.
     #[default]
     Basic,
-    /// An outer ring and any number of holes.
+    /// An unfilled frame: a closed trace along the points.
     Contour,
 }
 
@@ -27,19 +30,15 @@ impl PolygonMode {
     }
 }
 
-/// The polygon tool's state: its layer, its mode and the rings being drawn.
+/// The polygon tool's state: its layer, its mode and the ring being drawn.
 #[derive(Default)]
 pub(crate) struct PolygonUi {
-    /// Layer the region lands on.
+    /// Layer the shape lands on.
     pub(crate) layer: Option<usize>,
     /// Basic or contour.
     pub(crate) mode: PolygonMode,
     /// The ring being drawn, in world millimetres.
     pub(crate) points: Vec<[f32; 2]>,
-    /// The closed outer ring of a contour.
-    pub(crate) outer: Option<Vec<[f32; 2]>>,
-    /// Closed holes of a contour.
-    pub(crate) holes: Vec<Vec<[f32; 2]>>,
 }
 
 /// Whether a click closes the ring: it lands on the first point.
@@ -64,7 +63,7 @@ impl Shell {
         self.polygon = PolygonUi {
             layer: Some(layer),
             mode,
-            ..PolygonUi::default()
+            points: Vec::new(),
         };
         self.tool_mode = ToolMode::Select;
         self.saved = Some(self.polygon_status());
@@ -85,13 +84,13 @@ impl Shell {
         self.polygon.layer.is_some()
     }
 
-    /// A left click: adds a vertex or closes the ring.
+    /// A left click: adds a vertex or closes the shape.
     pub(crate) fn polygon_click(&mut self, world: [f32; 2], tolerance: f32) {
         if self.polygon.points.len() >= 3
             && let Some(first) = self.polygon.points.first()
             && closes_ring(*first, world, tolerance)
         {
-            self.close_ring();
+            self.place_polygon();
             return;
         }
         self.polygon.points.push(world);
@@ -99,60 +98,45 @@ impl Shell {
         self.refresh_overlay();
     }
 
-    /// Closes the ring being drawn; places it in basic mode.
-    fn close_ring(&mut self) {
+    /// The right button: closes and places the shape.
+    pub(crate) fn finish_polygon(&mut self) {
         if self.polygon.points.len() < 3 {
             self.saved = Some(self.localizer.tr("polygon-needs-three"));
             return;
         }
-        let ring = std::mem::take(&mut self.polygon.points);
-        if self.polygon.mode == PolygonMode::Basic || self.polygon.outer.is_none() {
-            self.polygon.outer = Some(ring);
-        } else {
-            self.polygon.holes.push(ring);
-        }
-        if self.polygon.mode == PolygonMode::Basic {
-            self.place_polygon();
-            return;
-        }
-        self.saved = Some(self.polygon_status());
-        self.refresh_overlay();
+        self.place_polygon();
     }
 
-    /// The right button: places what has been closed so far.
-    pub(crate) fn finish_polygon(&mut self) {
-        if self.polygon.points.len() >= 3 {
-            let ring = std::mem::take(&mut self.polygon.points);
-            if self.polygon.mode == PolygonMode::Basic || self.polygon.outer.is_none() {
-                self.polygon.outer = Some(ring);
-            } else {
-                self.polygon.holes.push(ring);
-            }
-        }
-        if self.polygon.outer.is_some() {
-            self.place_polygon();
-        } else {
-            self.saved = Some(self.localizer.tr("polygon-needs-three"));
-        }
-    }
-
-    /// Turns the rings into one filled region with holes.
+    /// Turns the ring into a filled region or a closed frame.
     fn place_polygon(&mut self) {
-        let (Some(layer), Some(outer)) = (self.polygon.layer, self.polygon.outer.take()) else {
+        let Some(layer) = self.polygon.layer else {
             return;
         };
-        let holes = std::mem::take(&mut self.polygon.holes);
-        let shape = (
-            ring_nm(&outer),
-            holes.iter().map(|hole| ring_nm(hole)).collect(),
-        );
-        match etcharion_ops::add_regions(
-            &mut self.board,
-            &mut self.history,
-            layer,
-            &[shape],
-            "add polygon",
-        ) {
+        let ring = ring_nm(&self.polygon.points);
+        let mode = self.polygon.mode;
+        let result = match mode {
+            PolygonMode::Basic => etcharion_ops::add_regions(
+                &mut self.board,
+                &mut self.history,
+                layer,
+                &[(ring, Vec::new())],
+                "add polygon",
+            ),
+            PolygonMode::Contour => {
+                let mut closed = ring;
+                if let Some(first) = closed.first().copied() {
+                    closed.push(first);
+                }
+                etcharion_ops::add_trace(
+                    &mut self.board,
+                    &mut self.history,
+                    layer,
+                    &closed,
+                    Nm::new(CONTOUR_WIDTH),
+                )
+            }
+        };
+        match result {
             Ok(count) => {
                 self.polygon = PolygonUi::default();
                 self.rebuild();
@@ -165,33 +149,17 @@ impl Shell {
         }
     }
 
-    /// The lines of the rings being drawn, including the rubber segment to the
-    /// cursor.
+    /// The ring being drawn, including the rubber segment to the cursor.
     pub(crate) fn polygon_preview(&self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
-        if !self.polygon_armed() {
+        if !self.polygon_armed() || self.polygon.points.is_empty() {
             return;
         }
-        let mut rings = Vec::new();
-        if let Some(outer) = &self.polygon.outer {
-            rings.push((outer.clone(), true));
-            for hole in &self.polygon.holes {
-                rings.push((hole.clone(), true));
-            }
+        let mut ring = self.polygon.points.clone();
+        if let Some(cursor) = self.cursor.world {
+            ring.push(cursor);
         }
-        if !self.polygon.points.is_empty() {
-            let mut open = self.polygon.points.clone();
-            if let Some(cursor) = self.cursor.world {
-                open.push(cursor);
-            }
-            rings.push((open, false));
-        }
-        for (ring, closed) in rings {
-            for pair in ring.windows(2) {
-                lines.push((pair[0], pair[1]));
-            }
-            if closed && let (Some(first), Some(last)) = (ring.first(), ring.last()) {
-                lines.push((*last, *first));
-            }
+        for pair in ring.windows(2) {
+            lines.push((pair[0], pair[1]));
         }
     }
 
@@ -202,16 +170,11 @@ impl Shell {
             .layer
             .and_then(|index| self.board.layers.get(index))
             .map_or_else(String::new, |row| row.name.clone());
-        let step = if self.polygon.outer.is_some() {
-            self.localizer.tr("polygon-place")
-        } else {
-            self.localizer.tr("polygon-close")
-        };
         format!(
             "{} · {} «{layer}» · {}",
             self.localizer.tr(self.polygon.mode.key()),
             self.localizer.tr("polygon-points"),
-            step
+            self.localizer.tr("polygon-close")
         )
     }
 }

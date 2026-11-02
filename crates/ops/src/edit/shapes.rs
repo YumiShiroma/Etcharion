@@ -50,3 +50,42 @@ pub fn add_regions(
     });
     Ok(count)
 }
+
+/// Appends a stroked polyline in one commit.
+///
+/// The contour drawing mode places a closed frame this way: a line along the
+/// points instead of a filled region.
+///
+/// # Errors
+///
+/// Returns [`EditError::NoLayer`] when the layer is missing.
+pub fn add_trace(
+    board: &mut Board,
+    history: &mut History,
+    layer_index: usize,
+    points: &[Point],
+    width: Nm,
+) -> Result<usize, EditError> {
+    let layer = board
+        .layers
+        .get(layer_index)
+        .ok_or(EditError::NoLayer(layer_index))?;
+    if points.len() < 2 {
+        return Ok(0);
+    }
+    let base_len = layer.objects.len();
+    let layer = &mut board.layers[layer_index];
+    let object = layer.add_object(ObjectKind::Trace, 0, width, points, &[]);
+    history.push(Commit {
+        label: "add polygon".to_owned(),
+        base_len: vec![(layer_index, base_len)],
+        added: vec![Added {
+            layer: layer_index,
+            object,
+            points: points.to_vec(),
+            holes: Vec::new(),
+        }],
+        ..Commit::default()
+    });
+    Ok(1)
+}
