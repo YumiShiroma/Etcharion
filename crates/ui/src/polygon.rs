@@ -3,12 +3,9 @@
 //! Both modes collect points the same way — a click adds a vertex, a click on
 //! the first point or the right button closes the shape — and differ in what
 //! they place: basic fills the ring as a region, contour strokes it as a closed
-//! trace, which is the frame the specification calls contour geometry.
+//! polygon with the width chosen in the menu before drawing.
 
 use crate::*;
-
-/// Default stroke width of a contour frame, nanometres.
-const CONTOUR_WIDTH: i64 = 200_000;
 
 /// Which drawing flow the tool follows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -31,7 +28,6 @@ impl PolygonMode {
 }
 
 /// The polygon tool's state: its layer, its mode and the ring being drawn.
-#[derive(Default)]
 pub(crate) struct PolygonUi {
     /// Layer the shape lands on.
     pub(crate) layer: Option<usize>,
@@ -39,6 +35,20 @@ pub(crate) struct PolygonUi {
     pub(crate) mode: PolygonMode,
     /// The ring being drawn, in world millimetres.
     pub(crate) points: Vec<[f32; 2]>,
+    /// Stroke width of a contour frame, millimetres. Chosen before drawing and
+    /// remembered between runs.
+    pub(crate) width_mm: f32,
+}
+
+impl Default for PolygonUi {
+    fn default() -> Self {
+        Self {
+            layer: None,
+            mode: PolygonMode::default(),
+            points: Vec::new(),
+            width_mm: 0.2,
+        }
+    }
 }
 
 /// Whether a click closes the ring: it lands on the first point.
@@ -60,10 +70,12 @@ impl Shell {
             self.saved = Some(self.localizer.tr("polygon-needs-layer"));
             return;
         };
+        let width_mm = self.polygon.width_mm;
         self.polygon = PolygonUi {
             layer: Some(layer),
             mode,
             points: Vec::new(),
+            width_mm,
         };
         self.tool_mode = ToolMode::Select;
         self.saved = Some(self.polygon_status());
@@ -75,7 +87,11 @@ impl Shell {
         if self.polygon.layer.is_none() {
             return;
         }
-        self.polygon = PolygonUi::default();
+        let width_mm = self.polygon.width_mm;
+        self.polygon = PolygonUi {
+            width_mm,
+            ..PolygonUi::default()
+        };
         self.refresh_overlay();
     }
 
@@ -123,17 +139,8 @@ impl Shell {
                 "add polygon",
             ),
             PolygonMode::Contour => {
-                let mut closed = ring;
-                if let Some(first) = closed.first().copied() {
-                    closed.push(first);
-                }
-                etcharion_ops::add_trace(
-                    &mut self.board,
-                    &mut self.history,
-                    layer,
-                    &closed,
-                    Nm::new(CONTOUR_WIDTH),
-                )
+                let width = Nm::new((f64::from(self.polygon.width_mm) * 1e6).round() as i64);
+                etcharion_ops::add_polygon(&mut self.board, &mut self.history, layer, &ring, width)
             }
         };
         match result {
@@ -170,8 +177,13 @@ impl Shell {
             .layer
             .and_then(|index| self.board.layers.get(index))
             .map_or_else(String::new, |row| row.name.clone());
+        let width = if self.polygon.mode == PolygonMode::Contour {
+            format!(" · {:.2} mm", self.polygon.width_mm)
+        } else {
+            String::new()
+        };
         format!(
-            "{} · {} «{layer}» · {}",
+            "{} · {} «{layer}»{width} · {}",
             self.localizer.tr(self.polygon.mode.key()),
             self.localizer.tr("polygon-points"),
             self.localizer.tr("polygon-close")

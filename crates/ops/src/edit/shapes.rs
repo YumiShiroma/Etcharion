@@ -89,3 +89,41 @@ pub fn add_trace(
     });
     Ok(1)
 }
+
+/// Appends one closed stroked polygon in a single commit.
+///
+/// The ring is stored without a repeated first point; every reader closes it.
+///
+/// # Errors
+///
+/// Returns [`EditError::NoLayer`] when the layer is missing.
+pub fn add_polygon(
+    board: &mut Board,
+    history: &mut History,
+    layer_index: usize,
+    ring: &[Point],
+    width: Nm,
+) -> Result<usize, EditError> {
+    let layer = board
+        .layers
+        .get(layer_index)
+        .ok_or(EditError::NoLayer(layer_index))?;
+    if ring.len() < 3 {
+        return Ok(0);
+    }
+    let base_len = layer.objects.len();
+    let layer = &mut board.layers[layer_index];
+    let object = layer.add_object(ObjectKind::Polygon, 0, width, ring, &[]);
+    history.push(Commit {
+        label: "add polygon".to_owned(),
+        base_len: vec![(layer_index, base_len)],
+        added: vec![Added {
+            layer: layer_index,
+            object,
+            points: ring.to_vec(),
+            holes: Vec::new(),
+        }],
+        ..Commit::default()
+    });
+    Ok(1)
+}

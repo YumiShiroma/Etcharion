@@ -102,7 +102,7 @@ fn measure(
             object: index,
         })?;
         let object = match before.object.kind {
-            ObjectKind::Trace | ObjectKind::Arc => {
+            ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Polygon => {
                 let width = (before.object.width.get() as f64 * percent / 100.0).round() as i64
                     + grow.get();
                 GraphicObject {

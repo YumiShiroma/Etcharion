@@ -272,26 +272,10 @@ pub fn to_string(board: &Board) -> String {
                     ));
                 }
                 ObjectKind::Trace | ObjectKind::Arc => {
-                    let points = layer.object_points(object);
-                    if points.len() < 2 {
-                        continue;
-                    }
-                    let width_id = widths.get(&object.width.get()).copied().unwrap_or(0);
-                    text.push_str("          <Polyline>\n");
-                    text.push_str(&format!("            <LineDescRef id=\"l{width_id}\"/>\n"));
-                    text.push_str(&format!(
-                        "            <PolyBegin x=\"{}\" y=\"{}\"/>\n",
-                        mm(points[0].x.get()),
-                        mm(points[0].y.get())
-                    ));
-                    for point in &points[1..] {
-                        text.push_str(&format!(
-                            "            <PolyStepSegment x=\"{}\" y=\"{}\"/>\n",
-                            mm(point.x.get()),
-                            mm(point.y.get())
-                        ));
-                    }
-                    text.push_str("          </Polyline>\n");
+                    write_trace_feature(&mut text, layer, object, &widths);
+                }
+                ObjectKind::Polygon => {
+                    write_polygon_feature(&mut text, layer, object, &widths);
                 }
                 ObjectKind::Region => {
                     let points = layer.object_points(object);
@@ -345,6 +329,64 @@ fn escape(value: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+}
+
+/// Writes a trace as an IPC-2581 polyline with its line width.
+fn write_trace_feature(
+    text: &mut String,
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+    widths: &BTreeMap<i64, usize>,
+) {
+    let points = layer.object_points(object);
+    if points.len() < 2 {
+        return;
+    }
+    let width_id = widths.get(&object.width.get()).copied().unwrap_or(0);
+    text.push_str("          <Polyline>\n");
+    text.push_str(&format!("            <LineDescRef id=\"l{width_id}\"/>\n"));
+    text.push_str(&format!(
+        "            <PolyBegin x=\"{}\" y=\"{}\"/>\n",
+        mm(points[0].x.get()),
+        mm(points[0].y.get())
+    ));
+    for point in &points[1..] {
+        text.push_str(&format!(
+            "            <PolyStepSegment x=\"{}\" y=\"{}\"/>\n",
+            mm(point.x.get()),
+            mm(point.y.get())
+        ));
+    }
+    text.push_str("          </Polyline>\n");
+}
+
+/// Writes a closed stroked polygon as an IPC-2581 polygon with a line width.
+fn write_polygon_feature(
+    text: &mut String,
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+    widths: &BTreeMap<i64, usize>,
+) {
+    let points = layer.object_points(object);
+    if points.len() < 3 {
+        return;
+    }
+    let width_id = widths.get(&object.width.get()).copied().unwrap_or(0);
+    text.push_str("          <Polygon>\n");
+    text.push_str(&format!("            <LineDescRef id=\"l{width_id}\"/>\n"));
+    for point in points {
+        text.push_str(&format!(
+            "            <PolyStepSegment x=\"{}\" y=\"{}\"/>\n",
+            mm(point.x.get()),
+            mm(point.y.get())
+        ));
+    }
+    text.push_str(&format!(
+        "            <PolyStepSegment x=\"{}\" y=\"{}\"/>\n",
+        mm(points[0].x.get()),
+        mm(points[0].y.get())
+    ));
+    text.push_str("          </Polygon>\n");
 }
 
 fn function_name(kind: LayerKind) -> &'static str {

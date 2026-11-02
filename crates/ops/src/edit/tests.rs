@@ -278,6 +278,31 @@ fn an_alignment_of_coincident_centres_records_nothing() {
 }
 
 #[test]
+fn an_added_polygon_keeps_its_ring_and_width() {
+    let mut board = board();
+    let mut history = History::new(10);
+    let ring = [
+        Point::new(Nm::new(0), Nm::new(0)),
+        Point::new(Nm::new(1_000_000), Nm::new(0)),
+        Point::new(Nm::new(1_000_000), Nm::new(1_000_000)),
+        Point::new(Nm::new(0), Nm::new(1_000_000)),
+    ];
+    let count = add_polygon(&mut board, &mut history, 0, &ring, Nm::new(200_000)).unwrap();
+    assert_eq!(count, 1);
+    let object = board.layers[0].objects[1];
+    assert_eq!(object.kind, ObjectKind::Polygon);
+    assert_eq!(object.width, Nm::new(200_000));
+    assert_eq!(
+        board.layers[0].object_points(&object).len(),
+        4,
+        "the ring is stored without a repeated first point"
+    );
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects.len(), 1);
+}
+
+#[test]
 fn an_added_trace_is_one_commit_and_one_undo() {
     let mut board = board();
     let mut history = History::new(10);

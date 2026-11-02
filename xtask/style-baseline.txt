@@ -7,11 +7,11 @@ crates/app/src/cli/render.rs	fn	edit	229
 crates/app/src/cli/render.rs	fn	pick	122
 crates/dfm/src/rules/copper.rs	fn	check_region_spacing	172
 crates/excellon/src/lib.rs	fn	parse	128
-crates/ipc2581/src/lib.rs	fn	to_string	152
+crates/ipc2581/src/lib.rs	fn	to_string	136
 crates/ipc2581/src/parser.rs	fn	empty	125
 crates/ipc2581/src/parser.rs	fn	end	126
 crates/netlist/src/lib.rs	fn	extract	229
-crates/odbpp/src/lib.rs	fn	write	193
+crates/odbpp/src/lib.rs	fn	write	182
 crates/project/src/job.rs	depth	run	8
 crates/render/src/board_gpu.rs	fn	new	164
 crates/ui/src/lib.rs	fn	new	142

@@ -3080,6 +3080,24 @@ gone: one ring, closed by a click on its first point or the right button.
 `ops::add_trace` carries the frame as one commit; the status line names the mode
 and the closing gesture. Default tests 419; locale keys 980.
 
+## 0.0.194 — The contour is a polygon object with a width chosen first
+
+Two corrections from use. The width is now picked **before** drawing: the
+`Tools -> Add polygon` dropdown carries a millimetre field (0.2 mm by default,
+remembered between runs), because a frame whose thickness is fixed after the
+fact is not a decision the user made. And the contour is no longer a trace: the
+model gained `ObjectKind::Polygon`, a closed stroked ring with a width, so the
+inspector calls it a contour and every reader closes the ring explicitly.
+
+The new kind reaches the renderer (a closed polyline), the picker (the closing
+edge is hittable), Gerber (a draw closed back to the first point), ODB++ and
+IPC-2581 (a line feature per edge), the diff key, the width command and the
+object label. The saved project is unchanged: a layer still writes as Gerber, so
+a polygon becomes a closed draw and the Python interchange sees no new field.
+
+`ops::add_polygon` stores the ring without a repeated first point and is tested
+with its undo. Default tests 420; locale keys 984.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3272,6 +3290,7 @@ and the closing gesture. Default tests 419; locale keys 980.
 | 0.0.191 | 416 | 16 | 39 | 964 |
 | 0.0.192 | 418 | 16 | 39 | 982 |
 | 0.0.193 | 419 | 16 | 39 | 980 |
+| 0.0.194 | 420 | 16 | 39 | 984 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3319,6 +3338,7 @@ and the closing gesture. Default tests 419; locale keys 980.
 | 0.0.191 | 416 | 16 | 39 | 964 |
 | 0.0.192 | 418 | 16 | 39 | 982 |
 | 0.0.193 | 419 | 16 | 39 | 980 |
+| 0.0.194 | 420 | 16 | 39 | 984 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -283,6 +283,22 @@ fn write_trace(object: &GraphicObject, code: u32, layer: &Layer) -> String {
     text
 }
 
+/// A closed stroked polygon: the same draw as a trace, with the ring closed.
+fn write_polygon(object: &GraphicObject, code: u32, layer: &Layer) -> String {
+    let points = layer.object_points(object);
+    if points.len() < 3 {
+        return String::new();
+    }
+    let mut text = object_attributes(object, layer);
+    text.push_str(&format!("D{code}*\n{}D02*\n", xy(points[0])));
+    for point in &points[1..] {
+        text.push_str(&format!("{}D01*\n", xy(*point)));
+    }
+    text.push_str(&format!("{}D01*\n", xy(points[0])));
+    text.push_str(reset_attributes(object, layer));
+    text
+}
+
 fn contour(points: &[Point]) -> String {
     if points.len() < 3 {
         return String::new();
@@ -367,6 +383,12 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
                 let code = registry.circle_code(object.width);
                 if object.len >= 2 {
                     operations.push_str(&write_trace(object, code, layer));
+                }
+            }
+            ObjectKind::Polygon => {
+                let code = registry.circle_code(object.width);
+                if object.len >= 3 {
+                    operations.push_str(&write_polygon(object, code, layer));
                 }
             }
             ObjectKind::Region => {

@@ -255,6 +255,19 @@ impl Shell {
             // The dropdown the specification asks for: basic or contour.
             ui.add_enabled_ui(placement::available(self.mode), |ui| {
                 ui.menu_button(self.localizer.tr("action-add-polygon"), |ui| {
+                    // The width is chosen before drawing: the contour frame
+                    // needs it, and the menu is where the tool is chosen.
+                    ui.horizontal(|ui| {
+                        ui.label(self.localizer.tr("polygon-width"));
+                        ui.add(
+                            egui::DragValue::new(&mut self.polygon.width_mm)
+                                .speed(0.01)
+                                .range(0.05..=5.0)
+                                .max_decimals(3)
+                                .suffix(" mm"),
+                        );
+                    });
+                    ui.separator();
                     for mode in [
                         crate::polygon::PolygonMode::Basic,
                         crate::polygon::PolygonMode::Contour,

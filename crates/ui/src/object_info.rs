@@ -261,6 +261,7 @@ pub(crate) fn object_kind_name(localizer: &etcharion_i18n::Localizer, kind: Obje
         ObjectKind::Flash => "object-flash",
         ObjectKind::Trace => "object-trace",
         ObjectKind::Region => "object-region",
+        ObjectKind::Polygon => "object-polygon",
         ObjectKind::Arc => "object-arc",
     })
 }

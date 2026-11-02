@@ -186,6 +186,7 @@ impl ObjectKey {
                 ObjectKind::Arc => 1,
                 ObjectKind::Region => 2,
                 ObjectKind::Flash => 3,
+                ObjectKind::Polygon => 4,
             },
             aperture: object.aperture,
             width: object.width.get(),

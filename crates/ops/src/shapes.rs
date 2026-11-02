@@ -10,7 +10,8 @@ use etcharion_model::{GraphicObject, Layer, ObjectKind, Point, Ring};
 
 /// Returns the rings of one object, positioned in board coordinates.
 ///
-/// Returns an empty vector for traces, arcs and any aperture without an outline.
+/// Returns an empty vector for traces, arcs, stroked polygons and any
+/// aperture without an outline.
 #[must_use]
 pub fn object_rings(layer: &Layer, object: &GraphicObject) -> Vec<Ring> {
     match object.kind {
@@ -21,6 +22,7 @@ pub fn object_rings(layer: &Layer, object: &GraphicObject) -> Vec<Ring> {
             }
             vec![points.to_vec()]
         }
+        ObjectKind::Polygon => Vec::new(),
         ObjectKind::Flash => {
             let Some(centre) = layer.object_points(object).first().copied() else {
                 return Vec::new();

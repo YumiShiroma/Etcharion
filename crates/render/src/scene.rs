@@ -171,6 +171,20 @@ impl Scene {
                     ObjectKind::Trace | ObjectKind::Arc => {
                         push_polyline(&mut scene.segments, points, object.width, draw, &mut bounds);
                     }
+                    ObjectKind::Polygon => {
+                        // The ring is stored without a repeated first point.
+                        let mut closed = points.to_vec();
+                        if let Some(first) = closed.first().copied() {
+                            closed.push(first);
+                        }
+                        push_polyline(
+                            &mut scene.segments,
+                            &closed,
+                            object.width,
+                            draw,
+                            &mut bounds,
+                        );
+                    }
                     ObjectKind::Flash => {
                         let aperture = layer.apertures.get(&object.aperture);
                         match aperture.map(|aperture| &aperture.shape) {

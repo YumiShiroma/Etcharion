@@ -387,7 +387,7 @@ fn object_rank(kind: ObjectKind) -> u8 {
     match kind {
         ObjectKind::Flash => 0,
         ObjectKind::Region => 1,
-        ObjectKind::Trace | ObjectKind::Arc => 2,
+        ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Polygon => 2,
     }
 }
 
@@ -410,6 +410,15 @@ fn hits_object(
                 .windows(2)
                 .any(|pair| distance_to_segment(point, pair[0], pair[1]) <= max)
                 || (points.len() == 1 && distance(point, points[0]) <= max)
+        }
+        ObjectKind::Polygon => {
+            // A frame is picked like a trace, plus its closing edge.
+            let max = object.width.get() / 2 + tolerance;
+            points
+                .windows(2)
+                .any(|pair| distance_to_segment(point, pair[0], pair[1]) <= max)
+                || (points.len() >= 3
+                    && distance_to_segment(point, points[points.len() - 1], points[0]) <= max)
         }
         ObjectKind::Region => {
             point_in_polygon(point, points)

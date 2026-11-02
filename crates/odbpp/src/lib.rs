@@ -456,21 +456,10 @@ pub fn write(board: &etcharion_model::Board, root: &Path) -> Result<(), OdbError
                     );
                 }
                 ObjectKind::Trace | ObjectKind::Arc => {
-                    let points = layer.object_points(object);
-                    if points.len() < 2 {
-                        continue;
-                    }
-                    let Some(index) = codes.get(&object.aperture) else {
-                        continue;
-                    };
-                    let _ = writeln!(
-                        text,
-                        "L {} {} {} {} {index} P 0",
-                        mm_text(points[0].x.get()),
-                        mm_text(points[0].y.get()),
-                        mm_text(points[1].x.get()),
-                        mm_text(points[1].y.get())
-                    );
+                    write_trace_feature(&mut text, layer, object, &codes);
+                }
+                ObjectKind::Polygon => {
+                    write_polygon_feature(&mut text, layer, object, &codes);
                 }
                 ObjectKind::Region => {}
             }
@@ -581,6 +570,67 @@ pub fn write(board: &etcharion_model::Board, root: &Path) -> Result<(), OdbError
     }
 
     Ok(())
+}
+
+/// Writes a trace as one line feature.
+fn write_trace_feature(
+    text: &mut String,
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+    codes: &BTreeMap<u32, usize>,
+) {
+    use std::fmt::Write as _;
+    let points = layer.object_points(object);
+    if points.len() < 2 {
+        return;
+    }
+    let Some(index) = codes.get(&object.aperture) else {
+        return;
+    };
+    let _ = writeln!(
+        text,
+        "L {} {} {} {} {index} P 0",
+        mm_text(points[0].x.get()),
+        mm_text(points[0].y.get()),
+        mm_text(points[1].x.get()),
+        mm_text(points[1].y.get())
+    );
+}
+
+/// Writes a closed stroked polygon as one line feature per edge.
+fn write_polygon_feature(
+    text: &mut String,
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+    codes: &BTreeMap<u32, usize>,
+) {
+    use std::fmt::Write as _;
+    let points = layer.object_points(object);
+    if points.len() < 3 {
+        return;
+    }
+    let Some(index) = codes.get(&object.aperture) else {
+        return;
+    };
+    for pair in points.windows(2) {
+        let _ = writeln!(
+            text,
+            "L {} {} {} {} {index} P 0",
+            mm_text(pair[0].x.get()),
+            mm_text(pair[0].y.get()),
+            mm_text(pair[1].x.get()),
+            mm_text(pair[1].y.get())
+        );
+    }
+    let last = points[points.len() - 1];
+    let _ = writeln!(
+        text,
+        "L {} {} {} {} {index} P 0",
+        mm_text(last.x.get()),
+        mm_text(last.y.get()),
+        mm_text(points[0].x.get()),
+        mm_text(points[0].y.get())
+    );
 }
 
 fn odb_type(kind: etcharion_model::LayerKind) -> &'static str {

@@ -70,6 +70,8 @@ pub enum ObjectKind {
     Arc,
     /// A filled region with optional holes.
     Region,
+    /// A closed stroked polygon: an unfilled ring with a stroke width.
+    Polygon,
     /// An aperture flash.
     Flash,
 }
