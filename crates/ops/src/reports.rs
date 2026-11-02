@@ -1,0 +1,363 @@
+//! Report tables: D-codes, BOM, netlist, part centroids and NC tools.
+//!
+//! A report is data: fixed headers and rows of text. The interface localises the
+//! tab and column names it owns, while the cells say what the board says — a
+//! Gerber shape keeps its technical name in every language.
+
+use etcharion_model::{ApertureShape, Board, LayerKind, Nm, ObjectKind};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// One report: its headers and its rows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Report {
+    /// Column titles.
+    pub headers: Vec<String>,
+    /// Cells, one vector per row.
+    pub rows: Vec<Vec<String>>,
+}
+
+impl Report {
+    fn new(headers: &[&str]) -> Self {
+        Self {
+            headers: headers.iter().map(|header| (*header).to_owned()).collect(),
+            rows: Vec::new(),
+        }
+    }
+}
+
+/// D-codes of the scope: shape, angle, flashes, draws and the total.
+///
+/// `undefined_only` keeps the apertures without a standard shape (macros the
+/// evaluator could not build and unsupported commands), which is the list a CAM
+/// engineer cleans up first.
+#[must_use]
+pub fn d_code_report(board: &Board, layer: Option<usize>, undefined_only: bool) -> Report {
+    let mut report = Report::new(&[
+        "Layer", "D-code", "Shape", "Angle", "Flashes", "Draws", "Total",
+    ]);
+    for index in scope(board, layer) {
+        let row = &board.layers[index];
+        let mut counts: BTreeMap<u32, (usize, usize)> = BTreeMap::new();
+        for object in &row.objects {
+            if object.aperture == 0 {
+                continue;
+            }
+            let entry = counts.entry(object.aperture).or_default();
+            if object.kind == ObjectKind::Flash {
+                entry.0 += 1;
+            } else {
+                entry.1 += 1;
+            }
+        }
+        for (code, aperture) in &row.apertures {
+            let (flashes, draws) = counts.get(code).copied().unwrap_or_default();
+            let shape = &aperture.shape;
+            if undefined_only
+                && !matches!(
+                    shape,
+                    ApertureShape::Macro { .. } | ApertureShape::Unsupported
+                )
+            {
+                continue;
+            }
+            report.rows.push(vec![
+                row.name.clone(),
+                format!("D{code}"),
+                shape_text(shape),
+                format!("{:.1}", shape_rotation(shape)),
+                flashes.to_string(),
+                draws.to_string(),
+                (flashes + draws).to_string(),
+            ]);
+        }
+    }
+    report
+}
+
+/// Bill of materials: parts grouped by value and footprint.
+#[must_use]
+pub fn bom_report(board: &Board, undefined_only: bool) -> Report {
+    let mut report = Report::new(&["Value", "Footprint", "Qty", "References"]);
+    let mut groups: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    for component in &board.components {
+        if undefined_only && component.value.trim().is_empty() {
+            continue;
+        }
+        groups
+            .entry((component.value.clone(), component.footprint.clone()))
+            .or_default()
+            .push(component.reference.clone());
+    }
+    for ((value, footprint), references) in groups {
+        let mut references = references;
+        references.sort();
+        report.rows.push(vec![
+            value,
+            footprint,
+            references.len().to_string(),
+            references.join(", "),
+        ]);
+    }
+    report
+}
+
+/// Nets named by component pins, with the pins that carry them.
+#[must_use]
+pub fn netlist_report(board: &Board) -> Report {
+    let mut report = Report::new(&["Net", "Pins", "References"]);
+    let mut nets: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for component in &board.components {
+        for pin in &component.pins {
+            if let Some(net) = &pin.net {
+                nets.entry(net.clone())
+                    .or_default()
+                    .insert(format!("{}.{}", component.reference, pin.number));
+            }
+        }
+    }
+    for (net, pins) in nets {
+        report.rows.push(vec![
+            net,
+            pins.len().to_string(),
+            pins.into_iter().collect::<Vec<_>>().join(", "),
+        ]);
+    }
+    report
+}
+
+/// Part centroids: where each part sits and which way it faces.
+#[must_use]
+pub fn centroid_report(board: &Board) -> Report {
+    let mut report = Report::new(&["Reference", "X (mm)", "Y (mm)", "Angle", "Side", "Name"]);
+    let mut components = board.components.iter().collect::<Vec<_>>();
+    components.sort_by(|left, right| left.reference.cmp(&right.reference));
+    for component in components {
+        report.rows.push(vec![
+            component.reference.clone(),
+            mm(component.position.x),
+            mm(component.position.y),
+            format!("{:.1}", component.rotation.get()),
+            format!("{:?}", component.side),
+            component.value.clone(),
+        ]);
+    }
+    report
+}
+
+/// Drill tools of every NC layer: diameter and hits.
+#[must_use]
+pub fn nc_tools_report(board: &Board) -> Report {
+    let mut report = Report::new(&["Layer", "Tool", "Diameter (mm)", "Hits"]);
+    for row in board
+        .layers
+        .iter()
+        .filter(|row| row.kind() == LayerKind::Drill)
+    {
+        let mut hits: BTreeMap<u32, usize> = BTreeMap::new();
+        for object in &row.objects {
+            if object.aperture != 0 {
+                *hits.entry(object.aperture).or_default() += 1;
+            }
+        }
+        for (code, aperture) in &row.apertures {
+            let diameter = match &aperture.shape {
+                ApertureShape::Circle { diameter } => mm(*diameter),
+                _ => shape_text(&aperture.shape),
+            };
+            report.rows.push(vec![
+                row.name.clone(),
+                format!("T{code}"),
+                diameter,
+                hits.get(code).copied().unwrap_or(0).to_string(),
+            ]);
+        }
+    }
+    report
+}
+
+/// The layers a report covers: one index or every layer in stack order.
+fn scope(board: &Board, layer: Option<usize>) -> Vec<usize> {
+    match layer {
+        Some(index) if index < board.layers.len() => vec![index],
+        Some(_) => Vec::new(),
+        None => (0..board.layers.len()).collect(),
+    }
+}
+
+/// The technical name of a shape, with its size.
+pub(crate) fn shape_text(shape: &ApertureShape) -> String {
+    match shape {
+        ApertureShape::Circle { diameter } => format!("circle {}", mm(*diameter)),
+        ApertureShape::Rectangle { width, height, .. } => {
+            format!("rect {}x{}", mm(*width), mm(*height))
+        }
+        ApertureShape::Obround { width, height, .. } => {
+            format!("obround {}x{}", mm(*width), mm(*height))
+        }
+        ApertureShape::RoundedRectangle { width, height, .. } => {
+            format!("rounded {}x{}", mm(*width), mm(*height))
+        }
+        ApertureShape::Polygon {
+            diameter, vertices, ..
+        } => format!("polygon n={vertices} {}", mm(*diameter)),
+        ApertureShape::Outline { points } => format!("outline {} pts", points.len()),
+        ApertureShape::Donut { width, height, .. } => {
+            format!("donut {}x{}", mm(*width), mm(*height))
+        }
+        ApertureShape::Thermal { outer, spokes, .. } => {
+            format!("thermal {} spokes={spokes}", mm(*outer))
+        }
+        ApertureShape::DPack { width, height, .. } => {
+            format!("dpack {}x{}", mm(*width), mm(*height))
+        }
+        ApertureShape::HomePlate { width, height, .. } => {
+            format!("home plate {}x{}", mm(*width), mm(*height))
+        }
+        ApertureShape::Macro { shapes } => format!("macro {} shapes", shapes.len()),
+        ApertureShape::Unsupported => "unsupported".to_owned(),
+    }
+}
+
+/// The aperture's rotation, zero when the shape has none.
+fn shape_rotation(shape: &ApertureShape) -> f64 {
+    match shape {
+        ApertureShape::Rectangle { rotation, .. }
+        | ApertureShape::Obround { rotation, .. }
+        | ApertureShape::RoundedRectangle { rotation, .. }
+        | ApertureShape::Polygon { rotation, .. }
+        | ApertureShape::Donut { rotation, .. }
+        | ApertureShape::Thermal { rotation, .. }
+        | ApertureShape::DPack { rotation, .. }
+        | ApertureShape::HomePlate { rotation, .. } => rotation.get(),
+        _ => 0.0,
+    }
+}
+
+fn mm(value: Nm) -> String {
+    format!("{:.3}", value.get() as f64 / 1e6)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{Aperture, Component, ComponentPin, Deg, Layer, LayerSide, Point};
+
+    fn board() -> Board {
+        let mut layer = Layer::new("top", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(500_000),
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(1_000_000), Nm::ZERO)],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            10,
+            Nm::new(100_000),
+            &[
+                Point::new(Nm::ZERO, Nm::ZERO),
+                Point::new(Nm::new(2_000_000), Nm::ZERO),
+            ],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        board
+    }
+
+    #[test]
+    fn the_d_code_report_counts_flashes_and_draws() {
+        let board = board();
+        let report = d_code_report(&board, None, false);
+        assert_eq!(report.rows.len(), 1);
+        let row = &report.rows[0];
+        assert_eq!(row[0], "top");
+        assert_eq!(row[1], "D10");
+        assert_eq!(row[2], "circle 0.500");
+        assert_eq!(row[4], "1", "flashes");
+        assert_eq!(row[5], "1", "draws");
+        assert_eq!(row[6], "2", "total");
+    }
+
+    #[test]
+    fn the_undefined_filter_keeps_only_shapeless_apertures() {
+        let mut board = board();
+        board.layers[0].apertures.insert(
+            11,
+            Aperture {
+                code: 11,
+                shape: ApertureShape::Unsupported,
+            },
+        );
+        assert_eq!(d_code_report(&board, None, false).rows.len(), 2);
+        let undefined = d_code_report(&board, None, true);
+        assert_eq!(undefined.rows.len(), 1);
+        assert_eq!(undefined.rows[0][1], "D11");
+    }
+
+    #[test]
+    fn the_bom_groups_by_value_and_footprint() {
+        let mut board = board();
+        let mut first = Component::new(
+            "R1",
+            "10k",
+            "R0402",
+            LayerSide::Top,
+            Point::ORIGIN,
+            Deg::ZERO,
+        );
+        first.pins.push(ComponentPin::new("1", Point::ORIGIN));
+        let mut second = Component::new(
+            "R2",
+            "10k",
+            "R0402",
+            LayerSide::Top,
+            Point::ORIGIN,
+            Deg::ZERO,
+        );
+        second.pins.push(ComponentPin::new("1", Point::ORIGIN));
+        board.components.push(first);
+        board.components.push(second);
+        let report = bom_report(&board, false);
+        assert_eq!(report.rows.len(), 1);
+        assert_eq!(report.rows[0][2], "2");
+        assert_eq!(report.rows[0][3], "R1, R2");
+    }
+
+    #[test]
+    fn drill_tools_list_their_diameter_and_hits() {
+        let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        drill.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(300_000),
+                },
+            },
+        );
+        drill.add_object(
+            ObjectKind::Flash,
+            1,
+            Nm::ZERO,
+            &[Point::new(Nm::ZERO, Nm::ZERO)],
+            &[],
+        );
+        let mut board = board();
+        board.push(drill);
+        let report = nc_tools_report(&board);
+        assert_eq!(report.rows.len(), 1);
+        assert_eq!(report.rows[0][2], "0.300");
+        assert_eq!(report.rows[0][3], "1");
+    }
+}

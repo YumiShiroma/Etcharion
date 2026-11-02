@@ -495,6 +495,7 @@ impl Shell {
             || self.align.open
             || self.quick.open
             || self.quick.warning
+            || self.reports.open
             || self.origins_ui.show;
         self.palette_open = false;
         self.show_help = false;
@@ -514,6 +515,7 @@ impl Shell {
         self.text = windows::TextUi::default();
         self.quick.open = false;
         self.quick.warning = false;
+        self.reports.open = false;
         if floating {
             return;
         }

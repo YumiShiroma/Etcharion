@@ -551,6 +551,8 @@ struct Shell {
     polygon: polygon::PolygonUi,
     /// The Quick part dialog and its pads.
     quick: windows::QuickUi,
+    /// The Reports window and its table.
+    reports: windows::ReportsUi,
     tables_tab: usize,
     saved: Option<String>,
     title: String,
@@ -724,6 +726,7 @@ impl Shell {
             text: windows::TextUi::default(),
             polygon: polygon::PolygonUi::default(),
             quick: windows::QuickUi::default(),
+            reports: windows::ReportsUi::default(),
             tables_tab: 0,
             saved: None,
             title: options.title.clone(),

@@ -3219,6 +3219,25 @@ comment sits on the right function again.
 
 Default tests 430; locale keys 1016.
 
+## 0.0.203 — The Reports window with five working tabs
+
+`Tools -> Reports` opens the reference window: six tabs, a layer scope
+(`All layers` or one layer), `Undefined only`, `Run`, `Save` and `Print`. Five
+tabs are computed from the board — **D-codes** (shape, angle, flashes, draws,
+total per layer), **BOM** (parts grouped by value and footprint with their
+references), **Netlist** (nets named by pins, with the pins that carry them),
+**Part centroids** (reference, position, angle, side, name) and **NC tools**
+(drill layers with their diameters and hits). `Undefined only` keeps apertures
+without a standard shape and parts without a value.
+
+`Save` writes the table as CSV to a typed path, quoting only the cells that need
+it. **Test points** has no extractor yet and says so instead of showing an empty
+table; **Print** is disabled with the reason, because the print dialog arrives
+with #27. The calculations live in `ops::reports` and are tested on a small
+board: flash and draw counts, the undefined filter, BOM grouping and drill tools.
+
+Default tests 435; locale keys 1050.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3420,6 +3439,7 @@ Default tests 430; locale keys 1016.
 | 0.0.200 | 429 | 16 | 39 | 1012 |
 | 0.0.201 | 429 | 16 | 39 | 1012 |
 | 0.0.202 | 430 | 16 | 39 | 1016 |
+| 0.0.203 | 435 | 16 | 39 | 1050 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3476,6 +3496,7 @@ Default tests 430; locale keys 1016.
 | 0.0.200 | 429 | 16 | 39 | 1012 |
 | 0.0.201 | 429 | 16 | 39 | 1012 |
 | 0.0.202 | 430 | 16 | 39 | 1016 |
+| 0.0.203 | 435 | 16 | 39 | 1050 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

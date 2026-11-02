@@ -12,6 +12,7 @@ pub mod film;
 pub mod library;
 pub mod panel;
 pub mod pour;
+pub mod reports;
 pub mod shapes;
 pub mod stencil;
 
@@ -31,6 +32,9 @@ pub use library::{
 };
 pub use panel::{PanelError, PanelSpec, PanelSummary, panelize};
 pub use pour::{PourError, PourSummary, pour_layer};
+pub use reports::{
+    Report, bom_report, centroid_report, d_code_report, nc_tools_report, netlist_report,
+};
 pub use shapes::object_rings;
 pub use stencil::{
     MIN_AREA_RATIO, MIN_ASPECT_RATIO, StencilError, StencilSummary, area_ratio, aspect_ratio,

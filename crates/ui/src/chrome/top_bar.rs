@@ -327,11 +327,9 @@ impl Shell {
                     self.begin_quick_part();
                 }
             }
-            ui.add_enabled(
-                false,
-                egui::Button::new(self.localizer.tr("action-reports")),
-            )
-            .on_disabled_hover_text(self.localizer.tr("action-not-yet"));
+            if ui.button(self.localizer.tr("action-reports")).clicked() {
+                self.open_reports();
+            }
             ui.separator();
             if ui.button(self.localizer.tr("action-tables")).clicked() {
                 self.show_tables = true;

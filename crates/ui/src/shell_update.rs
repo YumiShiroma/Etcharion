@@ -462,6 +462,10 @@ impl Shell {
             self.quick_window(ctx);
         }
 
+        if self.reports.open {
+            self.reports_window(ctx);
+        }
+
         if self.show_dfm {
             self.dfm_window(ctx);
         }
