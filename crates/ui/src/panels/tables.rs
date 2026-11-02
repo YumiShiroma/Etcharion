@@ -311,21 +311,15 @@ impl Shell {
     /// Components: reference, position, angle and an editable name.
     ///
     /// The name starts empty — a quick part knows its pads and its designator,
-    /// not the part number — and is written here or in the Report table. A row
-    /// selects the part, lights its rectangle on the board and centres the view
-    /// on it.
+    /// not the part number — and is written here or in the Report table. The
+    /// designator and the angle are edited in place: a typo is a correction, not
+    /// a reason to delete and rebuild the part.
     fn table_parts(&mut self, ui: &mut egui::Ui, needle: &str) {
         if self.board.components.is_empty() {
             ui.weak(self.localizer.tr("panel-no-components"));
             return;
         }
-        let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
         let tertiary = self.theme.text_tertiary();
-        let hint = self.localizer.tr("panel-name");
-        let mut select = None;
-        let mut rename = None;
-        // One grid for header and rows: fixed cell sizes keep every value under
-        // its own column instead of floating with the text width.
         egui::Grid::new("parts-grid")
             .num_columns(5)
             .spacing([8.0, 3.0])
@@ -349,66 +343,123 @@ impl Shell {
                 ui.end_row();
 
                 for index in 0..self.board.components.len() {
-                    let component = &self.board.components[index];
-                    let reference = component.reference.clone();
-                    let value = component.value.clone();
-                    let footprint = component.footprint.clone();
-                    if !needle.is_empty()
-                        && !format!("{reference} {value} {footprint}")
-                            .to_lowercase()
-                            .contains(needle)
-                    {
+                    if !self.part_matches(index, needle) {
                         continue;
                     }
-                    let x = component.position.x.get() as f64 / 1e6 * scale;
-                    let y = component.position.y.get() as f64 / 1e6 * scale;
-                    let angle = component.rotation.get();
-                    let selected = self.component_selection == Some(index);
-                    let mut name = value.clone();
-                    let button =
-                        egui::Button::new(egui::RichText::new(&reference).monospace().size(10.0))
-                            .selected(selected);
-                    if ui.add_sized([64.0, 18.0], button).clicked() {
-                        select = Some(index);
-                    }
-                    for value in [x, y] {
-                        ui.add_sized(
-                            [62.0, 18.0],
-                            egui::Label::new(
-                                egui::RichText::new(format!("{value:.3}"))
-                                    .size(10.0)
-                                    .monospace(),
-                            ),
-                        );
-                    }
-                    ui.add_sized(
-                        [44.0, 18.0],
-                        egui::Label::new(
-                            egui::RichText::new(format!("{angle:.1}"))
-                                .size(10.0)
-                                .monospace(),
-                        ),
-                    );
-                    let edit = ui.add_sized(
-                        [100.0, 18.0],
-                        egui::TextEdit::singleline(&mut name).hint_text(&hint),
-                    );
-                    if edit.lost_focus() && name != value {
-                        rename = Some((index, name.clone()));
-                    }
+                    let row = self.part_row(ui, index);
+                    self.apply_part_row(index, row);
                     ui.end_row();
                 }
             });
-        if let Some(index) = select {
+    }
+
+    /// Whether a component is under the table's search.
+    fn part_matches(&self, index: usize, needle: &str) -> bool {
+        if needle.is_empty() {
+            return true;
+        }
+        let component = &self.board.components[index];
+        format!(
+            "{} {} {}",
+            component.reference, component.value, component.footprint
+        )
+        .to_lowercase()
+        .contains(needle)
+    }
+
+    /// One row's cells; returns what the user changed, if anything.
+    fn part_row(&mut self, ui: &mut egui::Ui, index: usize) -> PartRow {
+        let component = &self.board.components[index];
+        let reference = component.reference.clone();
+        let value = component.value.clone();
+        let x =
+            component.position.x.get() as f64 / 1e6 * if self.units_mil { 1.0 / 25.4 } else { 1.0 };
+        let y =
+            component.position.y.get() as f64 / 1e6 * if self.units_mil { 1.0 / 25.4 } else { 1.0 };
+        let angle = component.rotation.get();
+        let hint = self.localizer.tr("panel-name");
+
+        let mut row = PartRow::default();
+        let mut reference_text = reference.clone();
+        let edit = ui.add_sized(
+            [64.0, 18.0],
+            egui::TextEdit::singleline(&mut reference_text).font(egui::TextStyle::Monospace),
+        );
+        if edit.gained_focus() {
+            row.select = true;
+        }
+        if edit.lost_focus() && reference_text != reference {
+            row.reference = Some(reference_text);
+        }
+        for value in [x, y] {
+            ui.add_sized(
+                [62.0, 18.0],
+                egui::Label::new(
+                    egui::RichText::new(format!("{value:.3}"))
+                        .size(10.0)
+                        .monospace(),
+                ),
+            );
+        }
+        let mut degrees = angle;
+        let angle_edit = ui.add_sized(
+            [44.0, 18.0],
+            egui::DragValue::new(&mut degrees)
+                .speed(1.0)
+                .range(-360.0..=360.0)
+                .max_decimals(1)
+                .suffix("°"),
+        );
+        if (angle_edit.drag_stopped() || (angle_edit.lost_focus() && angle_edit.changed()))
+            && (degrees - angle).abs() > 1e-6
+        {
+            row.angle = Some(degrees);
+        }
+        let mut name = value.clone();
+        let name_edit = ui.add_sized(
+            [100.0, 18.0],
+            egui::TextEdit::singleline(&mut name).hint_text(&hint),
+        );
+        if name_edit.lost_focus() && name != value {
+            row.name = Some(name);
+        }
+        row
+    }
+
+    /// Writes one row's edits as component commits.
+    fn apply_part_row(&mut self, index: usize, row: PartRow) {
+        if row.select {
             self.component_selection = Some(index);
             self.focus_part(index);
             self.refresh_overlay();
         }
-        if let Some((index, name)) = rename {
+        if let Some(name) = row.name {
             let before = self.board.components.clone();
             self.board.components[index].value = name;
             self.history.push(etcharion_ops::Commit::components(
                 "part name",
+                before,
+                self.board.components.clone(),
+            ));
+        }
+        if let Some(text) = row.reference {
+            if windows::reference_available(&self.board.components, index, &text) {
+                let before = self.board.components.clone();
+                self.board.components[index].reference = text.trim().to_owned();
+                self.history.push(etcharion_ops::Commit::components(
+                    "part designator",
+                    before,
+                    self.board.components.clone(),
+                ));
+            } else {
+                self.saved = Some(self.localizer.tr("part-reference-taken"));
+            }
+        }
+        if let Some(degrees) = row.angle {
+            let before = self.board.components.clone();
+            self.board.components[index].rotation = etcharion_model::Deg::new(degrees);
+            self.history.push(etcharion_ops::Commit::components(
+                "part angle",
                 before,
                 self.board.components.clone(),
             ));
@@ -465,4 +516,17 @@ impl Shell {
                 .color(self.theme.text_tertiary()),
         );
     }
+}
+
+/// What one editable row of the parts table changed.
+#[derive(Default)]
+struct PartRow {
+    /// The user focused the designator, which selects the part.
+    select: bool,
+    /// A new designator.
+    reference: Option<String>,
+    /// A new name.
+    name: Option<String>,
+    /// A new angle in degrees.
+    angle: Option<f64>,
 }

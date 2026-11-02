@@ -434,6 +434,7 @@ panel-coord-x = Коорд. X
 panel-coord-y = Коорд. Y
 panel-angle = Угол
 panel-name = Наименование
+part-reference-taken = Этот десигнатор занят
 panel-value = Номинал
 panel-footprint = Корпус
 action-select-all = Все

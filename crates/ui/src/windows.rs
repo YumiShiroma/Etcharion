@@ -12,7 +12,7 @@ mod quick;
 mod text;
 pub(crate) use align::AlignUi;
 pub(crate) use measure::{MeasureUi, available as measure_available};
-pub(crate) use quick::QuickUi;
+pub(crate) use quick::{QuickUi, reference_available};
 pub(crate) use text::TextUi;
 mod oversize;
 pub(crate) use aperture_editor::ApertureState;

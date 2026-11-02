@@ -434,6 +434,7 @@ panel-coord-x = Coord X
 panel-coord-y = Coord Y
 panel-angle = Angle
 panel-name = Name
+part-reference-taken = This designator is taken
 panel-value = Value
 panel-footprint = Footprint
 action-select-all = All

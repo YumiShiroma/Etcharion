@@ -3177,6 +3177,18 @@ no parts has no part layers.
 
 Default tests 428; locale keys 1010.
 
+## 0.0.200 — A part's designator and angle are editable in the table
+
+The Parts table could edit only the name. A designator typed wrong, or an angle
+that came out as 0, forced the user to delete the part and build it again. Both
+cells are editors now: the designator is a text field whose focus also selects
+the part (highlight and centring), and the angle is a drag value in degrees,
+-360 to 360. Each edit is one component commit and undoes; an empty or duplicated
+designator is refused with a status message and the field falls back to the old
+value. The name keeps its own editor.
+
+Default tests 429; locale keys 1012.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3375,6 +3387,7 @@ Default tests 428; locale keys 1010.
 | 0.0.197 | 427 | 16 | 39 | 1010 |
 | 0.0.198 | 428 | 16 | 39 | 1010 |
 | 0.0.199 | 428 | 16 | 39 | 1010 |
+| 0.0.200 | 429 | 16 | 39 | 1012 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3428,6 +3441,7 @@ Default tests 428; locale keys 1010.
 | 0.0.197 | 427 | 16 | 39 | 1010 |
 | 0.0.198 | 428 | 16 | 39 | 1010 |
 | 0.0.199 | 428 | 16 | 39 | 1010 |
+| 0.0.200 | 429 | 16 | 39 | 1012 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

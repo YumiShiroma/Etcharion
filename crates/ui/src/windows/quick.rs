@@ -40,6 +40,18 @@ impl Default for QuickUi {
     }
 }
 
+/// Whether a designator can be given to the component at `index`.
+///
+/// Empty is refused, and so is a designator another component already wears;
+/// the component keeps its own name when it is edited and saved unchanged.
+pub(crate) fn reference_available(components: &[Component], index: usize, text: &str) -> bool {
+    let text = text.trim();
+    !text.is_empty()
+        && !components.iter().enumerate().any(|(other, component)| {
+            other != index && component.reference.eq_ignore_ascii_case(text)
+        })
+}
+
 /// The designator a fresh dialog proposes: the next free number after the last
 /// part, `R1` when nothing has been created yet.
 pub(crate) fn proposed_reference(last: Option<&str>, components: &[Component]) -> String {
@@ -343,6 +355,15 @@ mod tests {
             "R1",
             "before any part the proposal starts at R1"
         );
+    }
+
+    #[test]
+    fn a_designator_is_free_when_only_its_own_part_wears_it() {
+        let components = vec![part("R1"), part("C2")];
+        assert!(reference_available(&components, 0, "R1"));
+        assert!(reference_available(&components, 0, "R5"));
+        assert!(!reference_available(&components, 0, "c2"));
+        assert!(!reference_available(&components, 1, "  "));
     }
 
     #[test]
