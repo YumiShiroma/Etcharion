@@ -128,8 +128,13 @@ impl Shell {
                         if ui
                             .selectable_label(self.reports.tab == index, self.localizer.tr(key))
                             .clicked()
+                            && self.reports.tab != index
                         {
+                            // A tab shows its own table at once; leaving the
+                            // previous one on screen read as a duplicated layer
+                            // list.
                             self.reports.tab = index;
+                            self.run_report();
                         }
                     }
                 });

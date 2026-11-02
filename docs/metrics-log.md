@@ -3252,6 +3252,17 @@ text field before.
 
 Default tests 435; locale keys 1050.
 
+## 0.0.205 — A report tab builds its own table when opened
+
+Switching tabs left the previous table on screen until Run was pressed, so BOM,
+Netlist, Part centroids and NC tools showed the D-codes table — whose first
+column is the layer name, which reads as "the layer list duplicated". A tab now
+runs its report when it is opened, so BOM of a board without components is
+empty, the netlist lists the nets its pins name, and NC tools lists the drill
+layers of the open board.
+
+Default tests 435; locale keys 1050.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3455,6 +3466,7 @@ Default tests 435; locale keys 1050.
 | 0.0.202 | 430 | 16 | 39 | 1016 |
 | 0.0.203 | 435 | 16 | 39 | 1050 |
 | 0.0.204 | 435 | 16 | 39 | 1050 |
+| 0.0.205 | 435 | 16 | 39 | 1050 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3513,6 +3525,7 @@ Default tests 435; locale keys 1050.
 | 0.0.202 | 430 | 16 | 39 | 1016 |
 | 0.0.203 | 435 | 16 | 39 | 1050 |
 | 0.0.204 | 435 | 16 | 39 | 1050 |
+| 0.0.205 | 435 | 16 | 39 | 1050 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
