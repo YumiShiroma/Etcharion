@@ -23,6 +23,12 @@ pub(crate) struct PrintOptions {
     pub scale: f32,
     /// One page per selected layer.
     pub separate: bool,
+    /// Rotation in degrees: 0, 90, 180 or 270, counter-clockwise.
+    pub rotate: u16,
+    /// Mirror the plot horizontally.
+    pub mirror: bool,
+    /// Split the plot across as many sheets as it takes.
+    pub tile: bool,
     /// Where the PDF goes.
     pub path: std::path::PathBuf,
 }
@@ -65,34 +71,70 @@ pub(crate) fn write_pdf(board: &Board, options: &PrintOptions) -> Result<usize, 
         else {
             continue;
         };
-        // A line has no height and a point has neither: a degenerate extent
-        // still has a page, it is just a line on it.
         let width = ((bounds.max().x.get() - bounds.min().x.get()) as f32 / 1e6).max(0.001);
         let height = ((bounds.max().y.get() - bounds.min().y.get()) as f32 / 1e6).max(0.001);
-        // 100 % is the real size: millimetres become points one for one. The
-        // dialog's "fit to sheet" computes the percentage instead.
-        let scale = options.scale / 100.0;
-        let (origin_x, origin_y) = placement_origin(
-            options.placement,
-            page,
-            width * PT_PER_MM * scale,
-            height * PT_PER_MM * scale,
-        );
-        let map = |point: Point| {
-            let x = (point.x.get() as f32 / 1e6 - bounds.min().x.get() as f32 / 1e6)
-                * PT_PER_MM
-                * scale;
-            let y = (point.y.get() as f32 / 1e6 - bounds.min().y.get() as f32 / 1e6)
-                * PT_PER_MM
-                * scale;
-            (origin_x + x, origin_y + y)
+        let (plot_width, plot_height) = if options.rotate % 180 == 90 {
+            (height, width)
+        } else {
+            (width, height)
         };
-        let mut content = String::from("1 J 1 j\n");
-        for layer in group {
-            content.push_str(&colour_operators(layer, options.colour));
-            content.push_str(&layer_content(layer, scale, &map));
+        let scale = options.scale / 100.0;
+        let page_points = (
+            plot_width * PT_PER_MM * scale,
+            plot_height * PT_PER_MM * scale,
+        );
+        if options.tile {
+            // The sheet covers a fixed piece of the plot; every piece gets a
+            // page and the geometry is clipped to the margin box.
+            let usable = |page: f32| (page - 2.0 * MARGIN) / (PT_PER_MM * scale);
+            let tile_width = usable(page.0).max(0.001);
+            let tile_height = usable(page.1).max(0.001);
+            let cols = (plot_width / tile_width).ceil().max(1.0) as usize;
+            let rows = (plot_height / tile_height).ceil().max(1.0) as usize;
+            for row in 0..rows {
+                for col in 0..cols {
+                    let ox = col as f32 * tile_width;
+                    let oy = row as f32 * tile_height;
+                    let map = |point: Point| {
+                        let (x, y) =
+                            transform_point(point, &bounds, options.rotate, options.mirror);
+                        (
+                            MARGIN + (x - ox) * PT_PER_MM * scale,
+                            MARGIN + (y - oy) * PT_PER_MM * scale,
+                        )
+                    };
+                    let mut content = format!(
+                        "q {:.3} {:.3} {:.3} {:.3} re W n\n1 J 1 j\n",
+                        MARGIN,
+                        MARGIN,
+                        page.0 - 2.0 * MARGIN,
+                        page.1 - 2.0 * MARGIN
+                    );
+                    for layer in group {
+                        content.push_str(&colour_operators(layer, options.colour));
+                        content.push_str(&layer_content(layer, scale, &map));
+                    }
+                    content.push_str("Q\n");
+                    pages.push((content, page));
+                }
+            }
+        } else {
+            let (origin_x, origin_y) =
+                placement_origin(options.placement, page, page_points.0, page_points.1);
+            let map = |point: Point| {
+                let (x, y) = transform_point(point, &bounds, options.rotate, options.mirror);
+                (
+                    origin_x + x * PT_PER_MM * scale,
+                    origin_y + y * PT_PER_MM * scale,
+                )
+            };
+            let mut content = String::from("1 J 1 j\n");
+            for layer in group {
+                content.push_str(&colour_operators(layer, options.colour));
+                content.push_str(&layer_content(layer, scale, &map));
+            }
+            pages.push((content, page));
         }
-        pages.push((content, page));
     }
     if pages.is_empty() {
         return Err("the selected layers are empty".to_owned());
@@ -139,6 +181,26 @@ fn placement_origin(
         P::BottomLeft => (left, bottom),
         P::TopRight => (right, top),
         P::BottomRight => (right, bottom),
+    }
+}
+
+/// A board point in the plot's own millimetres after rotation and mirroring.
+fn transform_point(
+    point: Point,
+    bounds: &etcharion_model::BBox,
+    rotate: u16,
+    mirror: bool,
+) -> (f32, f32) {
+    let width = (bounds.max().x.get() - bounds.min().x.get()) as f32 / 1e6;
+    let height = (bounds.max().y.get() - bounds.min().y.get()) as f32 / 1e6;
+    let x = (point.x.get() - bounds.min().x.get()) as f32 / 1e6;
+    let y = (point.y.get() - bounds.min().y.get()) as f32 / 1e6;
+    let x = if mirror { width - x } else { x };
+    match rotate % 360 {
+        90 => (height - y, x),
+        180 => (width - x, height - y),
+        270 => (y, width - x),
+        _ => (x, y),
     }
 }
 
@@ -346,6 +408,9 @@ mod tests {
             landscape: false,
             scale: 100.0,
             separate: false,
+            rotate: 0,
+            mirror: false,
+            tile: false,
             path,
         }
     }
@@ -455,6 +520,59 @@ mod tests {
         write_pdf(&board, &options).unwrap();
         let text = std::fs::read_to_string(&options.path).unwrap();
         assert!(text.contains(" f*"), "the aperture outline is filled");
+    }
+
+    #[test]
+    fn rotation_and_mirror_turn_the_plot() {
+        use etcharion_model::{BBox, Nm};
+        let bounds = BBox::new(
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Point::new(Nm::new(10_000_000), Nm::new(4_000_000)),
+        )
+        .unwrap();
+        let corner = Point::new(Nm::ZERO, Nm::ZERO);
+        assert_eq!(transform_point(corner, &bounds, 90, false), (4.0, 0.0));
+        assert_eq!(
+            transform_point(
+                Point::new(Nm::new(10_000_000), Nm::ZERO),
+                &bounds,
+                90,
+                false
+            ),
+            (4.0, 10.0),
+            "the width and the height swap"
+        );
+        assert_eq!(
+            transform_point(Point::new(Nm::new(2_000_000), Nm::ZERO), &bounds, 0, true),
+            (8.0, 0.0),
+            "mirroring flips the horizontal axis"
+        );
+    }
+
+    #[test]
+    fn a_wide_plot_is_tiled_across_sheets() {
+        let dir = std::env::temp_dir().join("etcharion-print-test");
+        let _ = std::fs::create_dir_all(&dir);
+        let mut wide = Layer::new("wide", LayerKind::Copper, LayerSide::Top);
+        wide.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[
+                Point::new(Nm::ZERO, Nm::ZERO),
+                Point::new(Nm::new(300_000_000), Nm::ZERO),
+            ],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(wide);
+        let mut options = options(vec![0], dir.join("tiled.pdf"));
+        options.tile = true;
+        let pages = write_pdf(&board, &options).unwrap();
+        assert!(pages >= 2, "300 mm does not fit on one A4 sheet");
+        let text = std::fs::read_to_string(&options.path).unwrap();
+        assert!(text.contains(&format!("/Count {pages}")));
+        assert!(text.contains(" re W n"), "each tile clips to the margin");
     }
 
     #[test]

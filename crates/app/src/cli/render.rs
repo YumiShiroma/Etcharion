@@ -257,6 +257,9 @@ fn print_hook() -> etcharion_ui::PrintHook {
                 landscape: options.landscape,
                 scale: options.scale,
                 separate: options.separate,
+                rotate: options.rotate,
+                mirror: options.mirror,
+                tile: options.tile,
                 path: options.path.clone(),
             };
             crate::print::write_pdf(board, &ours)

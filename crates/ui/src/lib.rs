@@ -528,6 +528,12 @@ pub struct PrintOptions {
     pub scale: f32,
     /// One page per selected layer instead of one page for all.
     pub separate: bool,
+    /// Rotation in degrees: 0, 90, 180 or 270, counter-clockwise.
+    pub rotate: u16,
+    /// Mirror the plot horizontally.
+    pub mirror: bool,
+    /// Split the plot across as many sheets as it takes.
+    pub tile: bool,
     /// Where the PDF goes.
     pub path: std::path::PathBuf,
 }

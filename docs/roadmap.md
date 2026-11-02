@@ -225,6 +225,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.212 | **done** — print scale 100 % is the real size; Fit to sheet computes the percentage |
 | 0.0.213 | **done** — audit fixes: NC Drill export, fit clamp, PDF stroke scale, nets tab |
 | 0.0.214 | **done** — DXF export writes the selected layers as a 2D drawing |
+| 0.0.215 | **done** — print rotates, mirrors and tiles the sheet |
 
 ## Stages
 

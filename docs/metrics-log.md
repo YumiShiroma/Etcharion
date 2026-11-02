@@ -3392,6 +3392,19 @@ writer invented from memory would produce files that PADS rejects.
 Tests cover the header, units, layer-name sanitising, the line/polyline split and
 the empty selection. Default tests 444; locale keys 1140.
 
+## 0.0.215 — Print sheet tools: rotate, mirror and tile
+
+The dialog's sheet row now has the reference's tools: **Rotate 90°** (a button
+that cycles 0/90/180/270), **Mirror** and **Tile**. Rotation and mirroring are a
+point transform before the scale, so the writer and the preview agree: 90° swaps
+the plot's width and height, mirroring flips the horizontal axis around the
+bounds. Tile splits the plot into the pieces an A4 page holds at the chosen
+scale, gives each piece a page and clips it to the margin box with a PDF `W n`
+path; the preview prints the column × row count.
+
+Tests cover the transform (90° and mirror) and a 300 mm plot tiled across two
+sheets with the clip in place. Default tests 446; locale keys 1146.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3605,6 +3618,7 @@ the empty selection. Default tests 444; locale keys 1140.
 | 0.0.212 | 440 | 16 | 39 | 1138 |
 | 0.0.213 | 440 | 16 | 39 | 1140 |
 | 0.0.214 | 444 | 16 | 39 | 1140 |
+| 0.0.215 | 446 | 16 | 39 | 1146 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

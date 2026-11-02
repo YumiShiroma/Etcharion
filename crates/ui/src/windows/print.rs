@@ -24,6 +24,12 @@ pub(crate) struct PrintUi {
     pub(crate) scale: f32,
     /// One page per layer.
     pub(crate) separate: bool,
+    /// Rotation in degrees, counter-clockwise.
+    pub(crate) rotate: u16,
+    /// Mirror the plot horizontally.
+    pub(crate) mirror: bool,
+    /// Split across sheets.
+    pub(crate) tile: bool,
     /// Where the PDF goes.
     pub(crate) path: String,
 }
@@ -38,6 +44,9 @@ impl Default for PrintUi {
             landscape: false,
             scale: 100.0,
             separate: false,
+            rotate: 0,
+            mirror: false,
+            tile: false,
             path: String::new(),
         }
     }
@@ -206,6 +215,13 @@ impl Shell {
 
     /// Placement buttons, like the reference's sheet tools.
     fn print_position(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(self.localizer.tr("print-rotate")).clicked() {
+                self.ui.print.rotate = (self.ui.print.rotate + 90) % 360;
+            }
+            ui.checkbox(&mut self.ui.print.mirror, self.localizer.tr("print-mirror"));
+            ui.checkbox(&mut self.ui.print.tile, self.localizer.tr("print-tile"));
+        });
         ui.label(
             egui::RichText::new(self.localizer.tr("print-placement"))
                 .size(10.0)
@@ -346,8 +362,11 @@ impl Shell {
         for (colour, bounds) in plots.iter().take(1) {
             let width = (bounds.max().x.get() - bounds.min().x.get()) as f32 / 1e6;
             let height = (bounds.max().y.get() - bounds.min().y.get()) as f32 / 1e6;
-            let width = width.max(0.001);
-            let height = height.max(0.001);
+            let (width, height) = if self.ui.print.rotate % 180 == 90 {
+                (height.max(0.001), width.max(0.001))
+            } else {
+                (width.max(0.001), height.max(0.001))
+            };
             let scale = self.ui.print.scale / 100.0;
             let plot = egui::vec2(
                 width * PT_PER_MM * scale * factor,
@@ -361,6 +380,31 @@ impl Shell {
                 PrintPlacement::BottomRight => margin_rect.right_bottom() - plot,
             };
             painter.rect_filled(egui::Rect::from_min_size(origin, plot), 0.0, *colour);
+        }
+        if self.ui.print.tile {
+            let scale = self.ui.print.scale / 100.0;
+            let plot_w = plots.first().map_or(0.0, |(_, bounds)| {
+                ((bounds.max().x.get() - bounds.min().x.get()) as f32 / 1e6).max(0.001)
+            });
+            let plot_h = plots.first().map_or(0.0, |(_, bounds)| {
+                ((bounds.max().y.get() - bounds.min().y.get()) as f32 / 1e6).max(0.001)
+            });
+            let (plot_w, plot_h) = if self.ui.print.rotate % 180 == 90 {
+                (plot_h, plot_w)
+            } else {
+                (plot_w, plot_h)
+            };
+            let usable_w = (page.0 - 2.0 * MARGIN) / (PT_PER_MM * scale);
+            let usable_h = (page.1 - 2.0 * MARGIN) / (PT_PER_MM * scale);
+            let cols = (plot_w / usable_w).ceil().max(1.0) as usize;
+            let rows = (plot_h / usable_h).ceil().max(1.0) as usize;
+            painter.text(
+                margin_rect.right_bottom() - egui::vec2(6.0, 6.0),
+                egui::Align2::RIGHT_BOTTOM,
+                format!("{} × {} {}", cols, rows, self.localizer.tr("print-pages")),
+                egui::FontId::proportional(11.0),
+                self.theme.background(),
+            );
         }
         painter.text(
             page_rect.center_bottom() + egui::vec2(0.0, 12.0),
@@ -444,6 +488,9 @@ impl Shell {
             landscape: self.ui.print.landscape,
             scale: self.ui.print.scale,
             separate: self.ui.print.separate,
+            rotate: self.ui.print.rotate,
+            mirror: self.ui.print.mirror,
+            tile: self.ui.print.tile,
             path: std::path::PathBuf::from(&self.ui.print.path),
         };
         let print = std::sync::Arc::clone(&self.hooks.print);
