@@ -8,82 +8,6 @@
 
 use super::*;
 
-/// Which files the list keeps.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum FileFilter {
-    /// Everything.
-    #[default]
-    All,
-    /// Gerber artwork.
-    Gerber,
-    /// Excellon drill and mill.
-    Drill,
-    /// DXF drawings.
-    Dxf,
-    /// A saved project.
-    Project,
-}
-
-impl FileFilter {
-    /// Every chip, in the dialog's order.
-    const ALL: [Self; 5] = [
-        Self::All,
-        Self::Gerber,
-        Self::Drill,
-        Self::Dxf,
-        Self::Project,
-    ];
-
-    /// Translation key for the chip.
-    fn key(self) -> &'static str {
-        match self {
-            Self::All => "filter-all",
-            Self::Gerber => "filter-gerber",
-            Self::Drill => "filter-drill",
-            Self::Dxf => "filter-dxf",
-            Self::Project => "filter-project",
-        }
-    }
-
-    /// Whether a file belongs to the filter.
-    ///
-    /// The interface keeps its own extension lists: it may not depend on the
-    /// parser crates, and a browser filter is presentation, not parsing.
-    fn accepts(self, path: &std::path::Path) -> bool {
-        let name = path
-            .file_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().to_lowercase());
-        let extension = name.rsplit_once('.').map_or("", |(_, extension)| extension);
-        match self {
-            Self::All => true,
-            Self::Gerber => matches!(
-                extension,
-                "gbr"
-                    | "ger"
-                    | "gtl"
-                    | "gbl"
-                    | "gts"
-                    | "gbs"
-                    | "gto"
-                    | "gbo"
-                    | "gtp"
-                    | "gbp"
-                    | "gm1"
-                    | "gm2"
-                    | "gko"
-                    | "pho"
-                    | "art"
-            ),
-            Self::Drill => matches!(
-                extension,
-                "drl" | "xln" | "nc" | "ncd" | "tap" | "drd" | "mill" | "rout"
-            ),
-            Self::Dxf => extension == "dxf",
-            Self::Project => extension == "etchio",
-        }
-    }
-}
-
 /// One directory entry as the list shows it.
 #[derive(Clone)]
 struct Entry {
@@ -103,8 +27,6 @@ pub(crate) struct Browser {
     pub(crate) selection: Vec<std::path::PathBuf>,
     /// Name filter.
     query: String,
-    /// Format filter.
-    filter: FileFilter,
 }
 
 impl Browser {
@@ -138,7 +60,7 @@ impl Browser {
     ) -> Option<std::path::PathBuf> {
         let dir = self.dir.clone()?;
         self.breadcrumb(ui, theme, localizer, &dir, allow_folder);
-        self.filter_row(ui, localizer);
+        self.search_row(ui, localizer);
         self.recent_row(ui, theme, localizer, recent);
         let entries = self.entries(&dir);
         let folders = entries.iter().filter(|entry| entry.folder).count();
@@ -211,69 +133,58 @@ impl Browser {
             {
                 self.dir = Some(parent.to_path_buf());
             }
-            let mut jump = None;
-            ui.horizontal_wrapped(|ui| {
-                let ancestors = dir.ancestors().collect::<Vec<_>>();
-                for ancestor in ancestors.into_iter().rev() {
-                    let name = ancestor
-                        .file_name()
-                        .map_or_else(|| "/".to_owned(), |name| name.to_string_lossy().to_string());
-                    if ui
-                        .selectable_label(
-                            ancestor == dir,
-                            egui::RichText::new(name)
-                                .size(10.0)
-                                .color(if ancestor == dir {
-                                    theme.text()
-                                } else {
-                                    theme.text_tertiary()
-                                }),
-                        )
-                        .clicked()
-                    {
-                        jump = Some(ancestor.to_path_buf());
+            if allow_folder {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(localizer.tr("import-use-folder")).clicked() {
+                        self.selection = vec![dir.to_path_buf()];
                     }
-                    ui.label(
-                        egui::RichText::new("/")
-                            .size(10.0)
-                            .color(theme.text_tertiary()),
-                    );
-                }
-            });
-            if allow_folder
-                && ui
-                    .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.button(localizer.tr("import-use-folder")).clicked()
-                    })
-                    .inner
-            {
-                self.selection = vec![dir.to_path_buf()];
-            }
-            if let Some(path) = jump {
-                self.dir = Some(path);
+                });
             }
         });
+        // The path gets a row of its own: a long one used to run under the
+        // folder button.
+        let mut jump = None;
+        ui.horizontal_wrapped(|ui| {
+            let ancestors = dir.ancestors().collect::<Vec<_>>();
+            for ancestor in ancestors.into_iter().rev() {
+                let name = ancestor
+                    .file_name()
+                    .map_or_else(|| "/".to_owned(), |name| name.to_string_lossy().to_string());
+                if ui
+                    .selectable_label(
+                        ancestor == dir,
+                        egui::RichText::new(name)
+                            .size(10.0)
+                            .color(if ancestor == dir {
+                                theme.text()
+                            } else {
+                                theme.text_tertiary()
+                            }),
+                    )
+                    .clicked()
+                {
+                    jump = Some(ancestor.to_path_buf());
+                }
+                ui.label(
+                    egui::RichText::new("/")
+                        .size(10.0)
+                        .color(theme.text_tertiary()),
+                );
+            }
+        });
+        if let Some(path) = jump {
+            self.dir = Some(path);
+        }
     }
 
-    /// Search field and format chips.
-    fn filter_row(&mut self, ui: &mut egui::Ui, localizer: &etcharion_i18n::Localizer) {
+    /// The name filter.
+    fn search_row(&mut self, ui: &mut egui::Ui, localizer: &etcharion_i18n::Localizer) {
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.query)
                     .hint_text(localizer.tr("browser-filter"))
                     .desired_width((ui.available_width() - 8.0).max(120.0)),
             );
-        });
-        ui.horizontal_wrapped(|ui| {
-            for filter in FileFilter::ALL {
-                let selected = self.filter == filter;
-                if ui
-                    .selectable_label(selected, localizer.tr(filter.key()))
-                    .clicked()
-                {
-                    self.filter = filter;
-                }
-            }
         });
     }
 
@@ -446,9 +357,6 @@ impl Browser {
                 }
                 let path = entry.path();
                 let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
-                if !folder && !self.filter.accepts(&path) {
-                    continue;
-                }
                 let metadata = entry.metadata().ok();
                 let item = Entry {
                     name,
@@ -531,16 +439,5 @@ mod tests {
     fn a_timestamp_is_a_utc_date() {
         let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
         assert_eq!(stamp(time), "2023-11-14 22:13");
-    }
-
-    #[test]
-    fn the_format_filter_knows_the_extensions() {
-        use std::path::Path;
-        assert!(FileFilter::Gerber.accepts(Path::new("a.gtl")));
-        assert!(FileFilter::Drill.accepts(Path::new("a.drl")));
-        assert!(FileFilter::Drill.accepts(Path::new("a.mill")));
-        assert!(FileFilter::Dxf.accepts(Path::new("a.DXF")));
-        assert!(FileFilter::Project.accepts(Path::new("a.etchio")));
-        assert!(!FileFilter::Gerber.accepts(Path::new("a.dxf")));
     }
 }

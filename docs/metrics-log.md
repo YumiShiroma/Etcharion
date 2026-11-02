@@ -3463,6 +3463,17 @@ avoids plural agreement: "Folders: 16 · Files: 1".
 
 Default tests 453; locale keys 1176.
 
+## 0.0.220 — Browser: no format chips, path on its own row
+
+The import dialog already chooses the format on the left, so the browser's format
+chips duplicated that decision and shrank the list; they are gone, and the search
+field is the only filter. The breadcrumbs moved to a row of their own: a long
+path used to run under the "Use this folder" button, which sat in the same row.
+The action row is now the up arrow and the folder button, and the path below it
+wraps.
+
+Default tests 452; locale keys 1166.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3681,6 +3692,7 @@ Default tests 453; locale keys 1176.
 | 0.0.217 | 450 | 16 | 39 | 1146 |
 | 0.0.218 | 453 | 16 | 39 | 1176 |
 | 0.0.219 | 453 | 16 | 39 | 1176 |
+| 0.0.220 | 452 | 16 | 39 | 1166 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
