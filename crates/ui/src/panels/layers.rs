@@ -87,22 +87,33 @@ impl Shell {
 
     /// The two part layers: a view of the components, toggled like a layer.
     ///
-    /// They are not file layers — nothing is written to Gerber — but a user who
-    /// looks for "where are my parts" finds them where every other layer is.
+    /// A side gets its row only when it has parts: the list never opens with
+    /// two empty rows for a board that may never carry a component, and the
+    /// layer appears the moment the first part lands on that side. They are not
+    /// file layers — nothing is written to Gerber.
     fn part_layers(&mut self, ui: &mut egui::Ui) {
-        let accent = self.theme.accent();
-        for (key, top) in [("view-top-parts", true), ("view-bottom-parts", false)] {
-            let mut visible = if top {
-                self.layout.show_top_parts
-            } else {
-                self.layout.show_bottom_parts
-            };
+        let counts = [("view-top-parts", true), ("view-bottom-parts", false)].map(|(key, top)| {
             let count = self
                 .board
                 .components
                 .iter()
                 .filter(|component| (component.side == etcharion_model::LayerSide::Bottom) != top)
                 .count();
+            (key, top, count)
+        });
+        if counts.iter().all(|(_, _, count)| *count == 0) {
+            return;
+        }
+        let accent = self.theme.accent();
+        for (key, top, count) in counts {
+            if count == 0 {
+                continue;
+            }
+            let mut visible = if top {
+                self.layout.show_top_parts
+            } else {
+                self.layout.show_bottom_parts
+            };
             ui.horizontal(|ui| {
                 if crate::properties::visibility_toggle(ui, accent, visible) {
                     visible = !visible;

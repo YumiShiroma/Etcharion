@@ -3167,6 +3167,16 @@ They are not file layers — nothing is added to Gerber — but a user looking f
 
 Default tests 428; locale keys 1010.
 
+## 0.0.199 — Part layers appear with their first part
+
+0.0.198 listed Top parts and Bottom parts unconditionally, so a board that would
+never carry a component opened with two empty rows. The rows are now created per
+side when the side gains its first part, and the first quick part switches that
+side's view layer on, so the new layer shows its rectangle at once. A board with
+no parts has no part layers.
+
+Default tests 428; locale keys 1010.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3364,6 +3374,7 @@ Default tests 428; locale keys 1010.
 | 0.0.196 | 426 | 16 | 39 | 998 |
 | 0.0.197 | 427 | 16 | 39 | 1010 |
 | 0.0.198 | 428 | 16 | 39 | 1010 |
+| 0.0.199 | 428 | 16 | 39 | 1010 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3416,6 +3427,7 @@ Default tests 428; locale keys 1010.
 | 0.0.196 | 426 | 16 | 39 | 998 |
 | 0.0.197 | 427 | 16 | 39 | 1010 |
 | 0.0.198 | 428 | 16 | 39 | 1010 |
+| 0.0.199 | 428 | 16 | 39 | 1010 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

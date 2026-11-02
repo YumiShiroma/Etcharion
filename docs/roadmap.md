@@ -209,6 +209,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.196 | **done** — Quick part proposes the next number after the last part |
 | 0.0.197 | **done** — parts draw as rectangles with crosshairs; the Parts table has names |
 | 0.0.198 | **done** — part focus, filled highlight, pad-sized frames and aligned columns |
+| 0.0.199 | **done** — the part layers exist only once their side has a part |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -261,6 +262,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.196 | **done** — Quick part proposes the next number after the last part |
 | 0.0.197 | **done** — parts draw as rectangles with crosshairs; the Parts table has names |
 | 0.0.198 | **done** — part focus, filled highlight, pad-sized frames and aligned columns |
+| 0.0.199 | **done** — the part layers exist only once their side has a part |
 
 ## Stages
 

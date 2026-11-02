@@ -264,6 +264,12 @@ impl Shell {
             return false;
         }
         let pins = self.quick.pins.clone();
+        let side = self.quick.side;
+        // The first part on a side brings that view layer with it, switched on.
+        let first_on_side =
+            !self.board.components.iter().any(|component| {
+                (component.side == LayerSide::Bottom) == (side == LayerSide::Bottom)
+            });
         match etcharion_ops::quick_part(
             &mut self.board,
             &mut self.history,
@@ -272,6 +278,13 @@ impl Shell {
             &reference,
         ) {
             Ok(_) => {
+                if first_on_side {
+                    if side == LayerSide::Bottom {
+                        self.layout.show_bottom_parts = true;
+                    } else {
+                        self.layout.show_top_parts = true;
+                    }
+                }
                 self.quick.last = Some(reference.clone());
                 self.quick.open = false;
                 self.selection = None;
