@@ -74,6 +74,19 @@ impl Shell {
                     .color(self.theme.accent()),
             );
         }
+        // The last command's report: what the edit did, which file was opened,
+        // why a pick was refused. One line, truncated rather than wrapped.
+        if let Some(note) = &self.saved {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(note)
+                        .size(11.0)
+                        .color(self.theme.text_secondary()),
+                )
+                .truncate(),
+            )
+            .on_hover_text(note);
+        }
     }
 
     /// How many objects the selection holds, or a hint that there are none.

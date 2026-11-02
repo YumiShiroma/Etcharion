@@ -2985,6 +2985,19 @@ only on the source, the status line names the layer it waits for, and `Esc`
 leaves the tool. Tests cover the shift, the untouched reference layer, undo and
 the coincident-centre case. Default tests 398; locale keys 908.
 
+## 0.0.188 — The last command's message is back in the status panel
+
+0.0.118 dropped the engine footer from the status block, and the last status line
+went with the frame time and the adapter. Since then about twenty commands set
+`Shell::saved` — the result of Draw to flash, oversize, open and save, the
+aperture library files — and only the aperture editor ever read it: the main
+window wrote the reports and showed none of them.
+
+The status panel shows the last message as one truncated line under the selection
+and the armed-command rows, with the full text on hover. It is the line the align
+tool's prompts already use, so a pick that lands on the wrong layer now says why.
+Default tests 398; locale keys 908.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3171,6 +3184,7 @@ the coincident-centre case. Default tests 398; locale keys 908.
 | 0.0.185 | 396 | 16 | 39 | 886 |
 | 0.0.186 | 396 | 16 | 39 | 886 |
 | 0.0.187 | 398 | 16 | 39 | 908 |
+| 0.0.188 | 398 | 16 | 39 | 908 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3212,6 +3226,7 @@ the coincident-centre case. Default tests 398; locale keys 908.
 | 0.0.185 | 396 | 16 | 39 | 886 |
 | 0.0.186 | 396 | 16 | 39 | 886 |
 | 0.0.187 | 398 | 16 | 39 | 908 |
+| 0.0.188 | 398 | 16 | 39 | 908 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
