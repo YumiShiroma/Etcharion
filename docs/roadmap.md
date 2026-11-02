@@ -214,6 +214,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.201 | **done** — Escape and a click on bare board clear a highlighted part |
 | 0.0.202 | **done** — review fixes: working table editors, part toggles, Quick part guards |
 | 0.0.203 | **done** — Reports with five computed tabs, layer scope, CSV save |
+| 0.0.204 | **done** — the report's Save opens the file dialog with a folder browser |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -271,6 +272,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.201 | **done** — Escape and a click on bare board clear a highlighted part |
 | 0.0.202 | **done** — review fixes: working table editors, part toggles, Quick part guards |
 | 0.0.203 | **done** — Reports with five computed tabs, layer scope, CSV save |
+| 0.0.204 | **done** — the report's Save opens the file dialog with a folder browser |
 
 ## Stages
 

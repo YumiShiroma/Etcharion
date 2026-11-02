@@ -3238,6 +3238,20 @@ board: flash and draw counts, the undefined filter, BOM grouping and drill tools
 
 Default tests 435; locale keys 1050.
 
+## 0.0.204 — The report's Save asks where to put the file
+
+Save in the Reports window wrote `report.csv` into the working directory without
+asking, so the user could not see or choose the destination. It opens the app's
+file dialog now: a path field and the folder browser, seeded beside the project
+(or in the working directory for a board opened from sources), with the file
+name following the folder the browser is looking at. The chosen path gets a
+`.csv` extension when it lacks one, and the status line names the file written.
+
+The same dialog gained the folder browser for the project save, which only had a
+text field before.
+
+Default tests 435; locale keys 1050.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3440,6 +3454,7 @@ Default tests 435; locale keys 1050.
 | 0.0.201 | 429 | 16 | 39 | 1012 |
 | 0.0.202 | 430 | 16 | 39 | 1016 |
 | 0.0.203 | 435 | 16 | 39 | 1050 |
+| 0.0.204 | 435 | 16 | 39 | 1050 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3497,6 +3512,7 @@ Default tests 435; locale keys 1050.
 | 0.0.201 | 429 | 16 | 39 | 1012 |
 | 0.0.202 | 430 | 16 | 39 | 1016 |
 | 0.0.203 | 435 | 16 | 39 | 1050 |
+| 0.0.204 | 435 | 16 | 39 | 1050 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

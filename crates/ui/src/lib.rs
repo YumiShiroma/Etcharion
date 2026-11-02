@@ -473,6 +473,8 @@ pub(crate) enum FileDialog {
     Import,
     /// Choose where to write the project.
     Save,
+    /// Choose where to write a report.
+    SaveReport,
 }
 
 struct Shell {

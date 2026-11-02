@@ -9,6 +9,7 @@ use etcharion_ops::Report;
 use crate::*;
 
 /// The Reports window and the table it last built.
+#[derive(Default)]
 pub(crate) struct ReportsUi {
     /// Whether the window is open.
     pub(crate) open: bool,
@@ -18,23 +19,8 @@ pub(crate) struct ReportsUi {
     pub(crate) scope: Option<usize>,
     /// Keep only entries without a definition.
     pub(crate) undefined_only: bool,
-    /// Where Save writes.
-    pub(crate) path: String,
     /// The table `Run` produced.
     pub(crate) report: Report,
-}
-
-impl Default for ReportsUi {
-    fn default() -> Self {
-        Self {
-            open: false,
-            tab: 0,
-            scope: None,
-            undefined_only: false,
-            path: "report.csv".to_owned(),
-            report: Report::default(),
-        }
-    }
 }
 
 /// The tabs, in the reference's order.
@@ -83,9 +69,17 @@ impl Shell {
         ));
     }
 
-    /// Writes the current table as CSV.
-    fn save_report(&mut self) {
-        let path = self.reports.path.clone();
+    /// Writes the current table as CSV to the chosen path.
+    pub(crate) fn save_report_to(&mut self, path: std::path::PathBuf) {
+        // A report is always a CSV file, whatever the dialog was handed.
+        let path = if path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("csv"))
+        {
+            path
+        } else {
+            path.with_extension("csv")
+        };
         let report = &self.reports.report;
         let mut text = String::new();
         text.push_str(
@@ -109,11 +103,12 @@ impl Shell {
         match std::fs::write(&path, text) {
             Ok(()) => {
                 self.saved = Some(format!(
-                    "{} · {path}",
-                    self.localizer.tr("status-report-saved")
+                    "{} · {}",
+                    self.localizer.tr("status-report-saved"),
+                    path.display()
                 ));
             }
-            Err(error) => self.saved = Some(format!("{path}: {error}")),
+            Err(error) => self.saved = Some(format!("{}: {error}", path.display())),
         }
     }
 
@@ -188,14 +183,9 @@ impl Shell {
                     });
                 ui.separator();
                 ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new(self.localizer.tr("reports-path"))
-                            .size(10.0)
-                            .color(quiet),
-                    );
-                    ui.add(egui::TextEdit::singleline(&mut self.reports.path).desired_width(220.0));
                     if ui.button(self.localizer.tr("reports-save")).clicked() {
-                        self.save_report();
+                        // Save asks where to put the file, like the project does.
+                        self.start_dialog(FileDialog::SaveReport);
                     }
                     ui.add_enabled(false, egui::Button::new(self.localizer.tr("reports-print")))
                         .on_disabled_hover_text(self.localizer.tr("reports-print-later"));

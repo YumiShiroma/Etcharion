@@ -115,11 +115,19 @@ impl Shell {
     pub(crate) fn start_dialog(&mut self, dialog: FileDialog) {
         self.files.path = match dialog {
             FileDialog::Save => self.current_save_path().display().to_string(),
+            FileDialog::SaveReport => self.report_save_path().display().to_string(),
             FileDialog::Import => String::new(),
             FileDialog::Open | FileDialog::None => {
                 self.layout.recent.first().cloned().unwrap_or_default()
             }
         };
+        // A save dialog starts in the folder of the file it proposes, so the
+        // browser is where the file will land.
+        if matches!(dialog, FileDialog::Save | FileDialog::SaveReport) {
+            self.files.browser.dir = std::path::Path::new(&self.files.path)
+                .parent()
+                .map(std::path::Path::to_path_buf);
+        }
         if dialog == FileDialog::Import {
             self.files.import.path.clear();
             self.files.import.browser.home();
@@ -257,7 +265,7 @@ impl Shell {
             self.import_window(ctx);
             return;
         }
-        let saving = self.files.dialog == FileDialog::Save;
+        let saving = matches!(self.files.dialog, FileDialog::Save | FileDialog::SaveReport);
         let mut open = true;
         let mut chosen: Option<std::path::PathBuf> = None;
         let title = if saving { "save-title" } else { "open-title" };
@@ -268,20 +276,28 @@ impl Shell {
             .show(ctx, |ui| {
                 ui.label(self.localizer.tr("open-path"));
                 chosen = self.dialog_field(ui);
-                if !saving {
-                    ui.separator();
-                    if chosen.is_none() {
-                        chosen = self
-                            .files
-                            .browser
-                            .show(ui, self.theme, &self.localizer, false);
-                    }
-                    if chosen.is_none() {
-                        chosen = self.dialog_recent(ui);
-                    }
+                ui.separator();
+                // The browser is the answer to "where do I save": the folder
+                // list navigates, and the path field follows the folder with
+                // the proposed file name.
+                if chosen.is_none() {
+                    chosen = self
+                        .files
+                        .browser
+                        .show(ui, self.theme, &self.localizer, false);
+                }
+                if saving && chosen.is_none() {
+                    self.dialog_follow_folder();
+                }
+                if !saving && chosen.is_none() {
+                    chosen = self.dialog_recent(ui);
                 }
             });
         match chosen {
+            Some(path) if self.files.dialog == FileDialog::SaveReport => {
+                self.save_report_to(path);
+                self.files.dialog = FileDialog::None;
+            }
             Some(path) if saving => {
                 self.save_to(path);
                 self.files.dialog = FileDialog::None;
@@ -293,6 +309,37 @@ impl Shell {
             None if !open => self.files.dialog = FileDialog::None,
             None => {}
         }
+    }
+
+    /// Keeps the save path in the folder the browser is looking at.
+    fn dialog_follow_folder(&mut self) {
+        let Some(dir) = self.files.browser.dir.clone() else {
+            return;
+        };
+        let name = std::path::Path::new(&self.files.path)
+            .file_name()
+            .map_or_else(
+                || "report.csv".to_owned(),
+                |name| name.to_string_lossy().to_string(),
+            );
+        let candidate = dir.join(name).display().to_string();
+        if candidate != self.files.path {
+            self.files.path = candidate;
+        }
+    }
+
+    /// Where a report save starts: beside the project, or in the working
+    /// directory for a board opened from sources.
+    pub(crate) fn report_save_path(&self) -> std::path::PathBuf {
+        let base = self
+            .files
+            .save_path
+            .as_ref()
+            .and_then(|path| path.parent())
+            .map(std::path::Path::to_path_buf)
+            .or_else(|| std::env::current_dir().ok())
+            .unwrap_or_default();
+        base.join("report.csv")
     }
 
     /// The path field with its confirm button; reports the chosen path.
