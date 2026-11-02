@@ -180,6 +180,7 @@ pub(crate) fn view(args: &[String]) -> i32 {
         })
     });
     let export = export_hook();
+    let print = print_hook();
     match etcharion_ui::run(
         loaded.board,
         etcharion_ui::ViewOptions {
@@ -195,6 +196,7 @@ pub(crate) fn view(args: &[String]) -> i32 {
         },
         open,
         export,
+        print,
     ) {
         Ok(()) => 0,
         Err(message) => {
@@ -224,6 +226,20 @@ fn export_hook() -> etcharion_ui::ExportHook {
                     .map(|()| 1)
                     .map_err(|error| error.to_string()),
             }
+        },
+    )
+}
+
+/// Writes the selected layers as a PDF through the application's plotter.
+fn print_hook() -> etcharion_ui::PrintHook {
+    std::sync::Arc::new(
+        |board: &etcharion_model::Board, options: &etcharion_ui::PrintOptions| {
+            let ours = crate::print::PrintOptions {
+                layers: options.layers.clone(),
+                colour: options.colour,
+                path: options.path.clone(),
+            };
+            crate::print::write_pdf(board, &ours)
         },
     )
 }

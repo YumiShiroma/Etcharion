@@ -397,6 +397,7 @@ pub fn run(
     options: ViewOptions,
     open: OpenHook,
     export: ExportHook,
+    print: PrintHook,
 ) -> Result<(), String> {
     let localizer = Localizer::new(&options.language).map_err(|error| error.to_string())?;
 
@@ -442,7 +443,7 @@ pub fn run(
         native,
         Box::new(move |cc| {
             fonts::install(&cc.egui_ctx);
-            let app = Shell::new(cc, board, localizer, &options, open, export)
+            let app = Shell::new(cc, board, localizer, &options, open, export, print)
                 .map_err(|error| error.to_string())?;
             Ok(Box::new(app))
         }),
@@ -468,6 +469,20 @@ pub enum ExportFormat {
 pub type ExportHook = Arc<
     dyn Fn(&Board, &[usize], ExportFormat, &std::path::Path) -> Result<usize, String> + Send + Sync,
 >;
+
+/// What the print dialog asks for.
+#[derive(Clone, Debug)]
+pub struct PrintOptions {
+    /// Layers to plot, in draw order.
+    pub layers: Vec<usize>,
+    /// Colour from the layer palette, or black.
+    pub colour: bool,
+    /// Where the PDF goes.
+    pub path: std::path::PathBuf,
+}
+
+/// Writes the selected layers as a PDF.
+pub type PrintHook = Arc<dyn Fn(&Board, &PrintOptions) -> Result<usize, String> + Send + Sync>;
 
 /// A board opened through the application loader.
 pub struct OpenedBoard {
@@ -501,6 +516,15 @@ pub(crate) enum FileDialog {
     SaveReport,
 }
 
+/// The writers the interface calls, kept together so the constructor stays one
+/// line per group.
+struct Hooks {
+    /// Writes the board in the chosen export format.
+    export: ExportHook,
+    /// Writes the selected layers as a PDF.
+    print: PrintHook,
+}
+
 /// The window and tool states, grouped so `Shell::new` stays one field per
 /// surface instead of one line per dialog.
 #[derive(Default)]
@@ -523,6 +547,8 @@ struct ShellUi {
     reports: windows::ReportsUi,
     /// The export dialog.
     export: windows::ExportUi,
+    /// The print dialog.
+    print: windows::PrintUi,
 }
 
 struct Shell {
@@ -589,8 +615,8 @@ struct Shell {
     show_film: bool,
     /// The windows and tools that carry their own state.
     ui: ShellUi,
-    /// Writes the board in the chosen export format.
-    export: ExportHook,
+    /// The writers the interface calls: export and print.
+    hooks: Hooks,
 
     tables_tab: usize,
     saved: Option<String>,
@@ -679,6 +705,13 @@ impl Shell {
         (gpu, scene, lit_pixels, drawn_instances, adapter, bounds)
     }
 
+    /// The layout for this board, with its origins adopted from the saved data.
+    fn initial_layout(board: &mut Board, options: &ViewOptions) -> Layout {
+        let layout = Layout::load_for(options.path.as_deref());
+        origins_ui::OriginsUi::adopt_layout(board, &layout);
+        layout
+    }
+
     /// The camera the shell opens with: the board fitted, then the requested
     /// zoom factor.
     fn initial_camera(bounds: [f32; 4], zoom: f32) -> Camera {
@@ -696,6 +729,7 @@ impl Shell {
         options: &ViewOptions,
         open: OpenHook,
         export: ExportHook,
+        print: PrintHook,
     ) -> Result<Self, String> {
         let render_state = cc
             .wgpu_render_state
@@ -707,14 +741,13 @@ impl Shell {
         let camera = Self::initial_camera(bounds, options.zoom);
         let index = PickIndex::build(&board);
         let (layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
-        let layout = Layout::load_for(options.path.as_deref());
-        origins_ui::OriginsUi::adopt_layout(&mut board, &layout);
+        let layout = Self::initial_layout(&mut board, options);
         render_state.renderer.write().callback_resources.insert(gpu);
         let render_state: egui_wgpu::RenderState = (*render_state).clone();
         Ok(Self {
             localizer,
             open,
-            export,
+            hooks: Hooks { export, print },
             active_layer: None,
             files: Files::new(options.path.as_deref()),
             layers,

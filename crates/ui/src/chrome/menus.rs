@@ -203,13 +203,10 @@ impl Shell {
                 self.open_export();
                 ui.close();
             }
-            let print = ui
-                .add_enabled(
-                    false,
-                    egui::Button::new(format!("{}    Ctrl+P", self.localizer.tr("action-print"))),
-                )
-                .on_disabled_hover_text(self.localizer.tr("status-planned"));
-            let _ = print;
+            if ui.button(self.localizer.tr("action-print")).clicked() {
+                self.open_print();
+                ui.close();
+            }
             ui.separator();
             if ui.button(self.localizer.tr("action-quit")).clicked() {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);

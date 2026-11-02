@@ -470,6 +470,10 @@ impl Shell {
             self.export_window(ctx);
         }
 
+        if self.ui.print.open {
+            self.print_window(ctx);
+        }
+
         if self.show_dfm {
             self.dfm_window(ctx);
         }

@@ -3296,6 +3296,24 @@ folder. Print stays disabled; it is the next slice of #27.
 
 Default tests 434; locale keys 1078.
 
+## 0.0.208 — Print: the chosen layers as a vector PDF
+
+`File -> Print` opens the sheet dialog: every layer listed and **none checked**,
+because the sheet is what the user chooses, a colour switch, and a PDF
+destination beside the project. The plotter is a small PDF writer in the
+application — one A4 page, paths only, no fonts, no compression — so a sheet
+opens in any viewer and its content can be read with a text editor. Flashes are
+filled aperture outlines, traces and polygons are stroked with their width, and
+regions are filled with the even-odd rule so holes stay holes. Monochrome plots
+black; colour takes the layer palette.
+
+A printer job needs a spooler this build does not have, so the printer row is
+disabled with the reason rather than pretending. The dialog goes through a
+`PrintHook`, like export, so the interface still knows no writers.
+
+Tests write a PDF and check its header, catalog, page count, xref and the stroke
+operator, and that monochrome is black. Default tests 437; locale keys 1098.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3502,6 +3520,7 @@ Default tests 434; locale keys 1078.
 | 0.0.205 | 435 | 16 | 39 | 1050 |
 | 0.0.206 | 434 | 16 | 39 | 1050 |
 | 0.0.207 | 434 | 16 | 39 | 1078 |
+| 0.0.208 | 437 | 16 | 39 | 1098 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3563,6 +3582,7 @@ Default tests 434; locale keys 1078.
 | 0.0.205 | 435 | 16 | 39 | 1050 |
 | 0.0.206 | 434 | 16 | 39 | 1050 |
 | 0.0.207 | 434 | 16 | 39 | 1078 |
+| 0.0.208 | 437 | 16 | 39 | 1098 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

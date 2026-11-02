@@ -159,7 +159,7 @@ impl Shell {
             self.saved = Some(format!("{}: {error}", path.display()));
             return;
         }
-        let export = std::sync::Arc::clone(&self.export);
+        let export = std::sync::Arc::clone(&self.hooks.export);
         match export(&self.board, &layers, format, &path) {
             Ok(count) => {
                 self.saved = Some(format!(
