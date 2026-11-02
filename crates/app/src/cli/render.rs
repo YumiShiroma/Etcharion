@@ -238,6 +238,9 @@ fn print_hook() -> etcharion_ui::PrintHook {
                 layers: options.layers.clone(),
                 colour: options.colour,
                 placement: options.placement,
+                landscape: options.landscape,
+                scale: options.scale,
+                separate: options.separate,
                 path: options.path.clone(),
             };
             crate::print::write_pdf(board, &ours)

@@ -3336,6 +3336,26 @@ the middle.
 
 Default tests 438; locale keys 1110.
 
+## 0.0.211 — The print dialog redesigned after the reference
+
+The dialog is now two columns like the reference: the sheet on the left, a live
+preview on the right. The left column lists every layer with a checkbox, its
+order number, its name and a colour swatch, plus Select all / Clear all and a
+black-and-white switch. Placement is a row of buttons (centre or one of the four
+corners), the sheet has portrait/landscape and a scale in percent of the fit
+(100 % fills the page), and a layer can get a page of its own. The preview draws
+the page, the dashed margin and the plot where it will land, with the caption
+`A4, 210 × 297 mm` and a page count when the selection takes several sheets.
+
+The PDF writer follows: landscape swaps the media box, the scale multiplies the
+fit, and `separate` writes one page per layer, each fitted to its own bounds.
+Multi-page output is a page tree of `Kids`, tested for `/Count 2` and the
+landscape media box. A degenerate layer (a line with no height) still gets a page
+instead of being skipped.
+
+Not yet in this dialog, from the reference: tile, rotate, mirror, NC tool colours,
+a real printer job and header text. Default tests 440; locale keys 1136.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3545,6 +3565,7 @@ Default tests 438; locale keys 1110.
 | 0.0.208 | 437 | 16 | 39 | 1098 |
 | 0.0.209 | 437 | 16 | 39 | 1098 |
 | 0.0.210 | 438 | 16 | 39 | 1110 |
+| 0.0.211 | 440 | 16 | 39 | 1136 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3609,6 +3630,7 @@ Default tests 438; locale keys 1110.
 | 0.0.208 | 437 | 16 | 39 | 1098 |
 | 0.0.209 | 437 | 16 | 39 | 1098 |
 | 0.0.210 | 438 | 16 | 39 | 1110 |
+| 0.0.211 | 440 | 16 | 39 | 1136 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -518,6 +518,12 @@ pub struct PrintOptions {
     pub colour: bool,
     /// Where the plot sits on the sheet.
     pub placement: PrintPlacement,
+    /// Landscape instead of portrait.
+    pub landscape: bool,
+    /// Percentage of the fit-to-page scale.
+    pub scale: f32,
+    /// One page per selected layer instead of one page for all.
+    pub separate: bool,
     /// Where the PDF goes.
     pub path: std::path::PathBuf,
 }
