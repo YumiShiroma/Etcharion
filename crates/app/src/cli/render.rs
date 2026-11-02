@@ -225,6 +225,7 @@ fn export_hook() -> etcharion_ui::ExportHook {
                 etcharion_ui::ExportFormat::Ipc => etcharion_ipc2581::write(board, path)
                     .map(|()| 1)
                     .map_err(|error| error.to_string()),
+                etcharion_ui::ExportFormat::Dxf => crate::dxf::write_dxf(board, layers, path),
                 etcharion_ui::ExportFormat::NcDrill => {
                     let drills = layers
                         .iter()

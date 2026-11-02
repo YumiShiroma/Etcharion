@@ -3376,6 +3376,22 @@ copy is gone.
 
 Default tests 440; locale keys 1140.
 
+## 0.0.214 — DXF export: the selected layers as a 2D drawing
+
+The DXF row in the export dialog was disabled because no writer existed. The
+writer targets **DXF R12**, the dialect every CAM and CAD package reads: a header
+with `AC1009` and millimetres as the unit, then `LINE` per trace segment,
+`CIRCLE`-equivalent closed `POLYLINE` for aperture outlines, and closed polylines
+for polygons and regions, holes included. Layer names keep the board's names with
+spaces turned into underscores and cut to the 31-character R12 limit. The dialog
+enables its layer checkboxes for DXF, as for Gerber, and proposes `board.dxf`.
+
+PADS ASCII stays disabled: the repository holds no specification for it, and a
+writer invented from memory would produce files that PADS rejects.
+
+Tests cover the header, units, layer-name sanitising, the line/polyline split and
+the empty selection. Default tests 444; locale keys 1140.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3588,6 +3604,7 @@ Default tests 440; locale keys 1140.
 | 0.0.211 | 440 | 16 | 39 | 1136 |
 | 0.0.212 | 440 | 16 | 39 | 1138 |
 | 0.0.213 | 440 | 16 | 39 | 1140 |
+| 0.0.214 | 444 | 16 | 39 | 1140 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

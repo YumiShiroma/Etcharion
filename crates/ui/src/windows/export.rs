@@ -12,7 +12,7 @@ use crate::*;
 pub(crate) struct ExportUi {
     /// Whether the dialog is open.
     pub(crate) open: bool,
-    /// 0 Gerber, 1 ODB++, 2 IPC-2581, 3 NC Drill.
+    /// 0 Gerber, 1 ODB++, 2 IPC-2581, 3 NC Drill, 4 DXF.
     pub(crate) format: usize,
     /// Per-layer selection, in board order.
     pub(crate) selected: Vec<bool>,
@@ -44,6 +44,7 @@ impl Shell {
             0 => base.join("export"),
             1 => base.join("odb"),
             2 => base.join("board.ipc2581"),
+            4 => base.join("board.dxf"),
             _ => base.join("export"),
         }
         .display()
@@ -71,6 +72,7 @@ impl Shell {
                     (1, "export-odb"),
                     (2, "export-ipc"),
                     (3, "export-ncdrill"),
+                    (4, "export-dxf"),
                 ] {
                     if ui
                         .selectable_label(self.ui.export.format == index, self.localizer.tr(key))
@@ -80,7 +82,7 @@ impl Shell {
                         self.ui.export.path = self.default_export_path();
                     }
                 }
-                for key in ["export-pads", "export-ncmill", "export-dxf"] {
+                for key in ["export-pads", "export-ncmill"] {
                     ui.add_enabled(false, egui::Button::new(self.localizer.tr(key)))
                         .on_disabled_hover_text(self.localizer.tr("action-not-yet"));
                 }
@@ -90,8 +92,10 @@ impl Shell {
                         .size(10.0)
                         .color(quiet),
                 );
-                let gerber = self.ui.export.format == 0;
-                if !gerber {
+                // Gerber and DXF take a layer selection; the others carry the
+                // whole board or every drill layer.
+                let per_layer = matches!(self.ui.export.format, 0 | 4);
+                if !per_layer {
                     ui.weak(self.localizer.tr("export-whole-board"));
                 }
                 egui::ScrollArea::vertical()
@@ -105,7 +109,7 @@ impl Shell {
                             }
                             let mut on = self.ui.export.selected[index];
                             if ui
-                                .add_enabled(gerber, egui::Checkbox::new(&mut on, &layer.name))
+                                .add_enabled(per_layer, egui::Checkbox::new(&mut on, &layer.name))
                                 .changed()
                             {
                                 self.ui.export.selected[index] = on;
@@ -139,7 +143,8 @@ impl Shell {
             0 => ExportFormat::Gerber,
             1 => ExportFormat::Odb,
             2 => ExportFormat::Ipc,
-            _ => ExportFormat::NcDrill,
+            3 => ExportFormat::NcDrill,
+            _ => ExportFormat::Dxf,
         };
         let layers = self
             .ui
@@ -157,7 +162,11 @@ impl Shell {
         } else {
             layers
         };
-        if matches!(format, ExportFormat::Gerber | ExportFormat::NcDrill) && layers.is_empty() {
+        if matches!(
+            format,
+            ExportFormat::Gerber | ExportFormat::NcDrill | ExportFormat::Dxf
+        ) && layers.is_empty()
+        {
             self.saved = Some(self.localizer.tr("export-nothing"));
             return;
         }

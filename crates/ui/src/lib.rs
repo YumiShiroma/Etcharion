@@ -462,6 +462,8 @@ pub enum ExportFormat {
     Ipc,
     /// Every drill layer as Excellon.
     NcDrill,
+    /// The selected layers as one 2D DXF drawing.
+    Dxf,
 }
 
 /// Writes a board to a path.
