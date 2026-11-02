@@ -49,25 +49,52 @@ pub(crate) fn part_bounds(component: &Component) -> Option<([f32; 2], [f32; 2])>
     ))
 }
 
+/// Rotates a point around a centre, degrees counter-clockwise.
+fn rotate(point: [f32; 2], centre: [f32; 2], degrees: f64) -> [f32; 2] {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let dx = f64::from(point[0] - centre[0]);
+    let dy = f64::from(point[1] - centre[1]);
+    [
+        (f64::from(centre[0]) + dx * cos - dy * sin) as f32,
+        (f64::from(centre[1]) + dx * sin + dy * cos) as f32,
+    ]
+}
+
+/// The four corners of a part's rectangle, turned by the component angle.
+pub(crate) fn part_corners(component: &Component) -> Option<[[f32; 2]; 4]> {
+    let (low, high) = part_bounds(component)?;
+    let centre = [
+        component.position.x.get() as f32 / 1e6,
+        component.position.y.get() as f32 / 1e6,
+    ];
+    let degrees = component.rotation.get();
+    let corners = [low, [high[0], low[1]], high, [low[0], high[1]]];
+    Some(corners.map(|corner| rotate(corner, centre, degrees)))
+}
+
 /// Appends the rectangle and the centre crosshair of one part.
 pub(crate) fn push_part(lines: &mut Vec<([f32; 2], [f32; 2])>, component: &Component) {
-    let Some((low, high)) = part_bounds(component) else {
+    let Some(corners) = part_corners(component) else {
         return;
     };
-    lines.push((low, [high[0], low[1]]));
-    lines.push(([high[0], low[1]], high));
-    lines.push((high, [low[0], high[1]]));
-    lines.push(([low[0], high[1]], low));
-    let x = component.position.x.get() as f64 / 1e6;
-    let y = component.position.y.get() as f64 / 1e6;
-    lines.push((
-        [(x - CROSS) as f32, y as f32],
-        [(x + CROSS) as f32, y as f32],
-    ));
-    lines.push((
-        [x as f32, (y - CROSS) as f32],
-        [x as f32, (y + CROSS) as f32],
-    ));
+    for index in 0..4 {
+        lines.push((corners[index], corners[(index + 1) % 4]));
+    }
+    let centre = [
+        component.position.x.get() as f32 / 1e6,
+        component.position.y.get() as f32 / 1e6,
+    ];
+    let degrees = component.rotation.get();
+    let horizontal = [
+        rotate([centre[0] - CROSS as f32, centre[1]], centre, degrees),
+        rotate([centre[0] + CROSS as f32, centre[1]], centre, degrees),
+    ];
+    let vertical = [
+        rotate([centre[0], centre[1] - CROSS as f32], centre, degrees),
+        rotate([centre[0], centre[1] + CROSS as f32], centre, degrees),
+    ];
+    lines.push((horizontal[0], horizontal[1]));
+    lines.push((vertical[0], vertical[1]));
 }
 
 /// Parses the stored pad rectangle, in nanometres.
@@ -113,7 +140,15 @@ impl Shell {
         let Some(component) = self.board.components.get(index) else {
             return;
         };
-        let Some((low, high)) = part_bounds(component) else {
+        // A hidden side keeps its selected part invisible too.
+        let visible = match component.side {
+            LayerSide::Bottom => self.layout.show_bottom_parts,
+            _ => self.layout.show_top_parts,
+        };
+        if !visible {
+            return;
+        }
+        let Some(corners) = part_corners(component) else {
             return;
         };
         let viewport = [
@@ -128,19 +163,12 @@ impl Shell {
                 rect.min.y + (viewport[1] * 0.5 - (y - centre[1]) * scale) / pixels_per_point,
             )
         };
-        let screen =
-            egui::Rect::from_two_pos(to_screen(low[0], low[1]), to_screen(high[0], high[1]));
-        painter.rect_filled(
-            screen,
-            egui::CornerRadius::same(3),
+        let screen = corners.map(|corner| to_screen(corner[0], corner[1]));
+        painter.add(egui::Shape::convex_polygon(
+            screen.to_vec(),
             self.theme.accent().gamma_multiply(0.3),
-        );
-        painter.rect_stroke(
-            screen,
-            egui::CornerRadius::same(3),
             egui::Stroke::new(1.5, self.theme.accent()),
-            egui::StrokeKind::Inside,
-        );
+        ));
     }
 
     /// The selected part, drawn where it sits.
@@ -175,6 +203,27 @@ mod tests {
     /// The `outline` property a quick part writes from its pads.
     fn outline_property(low: [f64; 2], high: [f64; 2]) -> String {
         format!("{},{},{},{}", low[0], low[1], high[0], high[1])
+    }
+
+    #[test]
+    fn an_angle_turns_the_rectangle() {
+        let mut component = Component::new(
+            "R1",
+            "",
+            "",
+            LayerSide::Top,
+            etcharion_model::Point::ORIGIN,
+            etcharion_model::Deg::new(90.0),
+        );
+        component.properties.insert(
+            "outline".to_owned(),
+            outline_property([-2e6, -1e6], [2e6, 1e6]),
+        );
+        let corners = part_corners(&component).unwrap();
+        // The 4x2 box turned by 90 degrees is 2x4: the first corner moves from
+        // (-2,-1) to (1,-2).
+        assert!((corners[0][0] - 1.0).abs() < 1e-4);
+        assert!((corners[0][1] + 2.0).abs() < 1e-4);
     }
 
     #[test]

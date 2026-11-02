@@ -85,7 +85,19 @@ pub(crate) fn next_free_reference(base: &str, components: &[Component]) -> Strin
 impl Shell {
     /// Opens the dialog for the picked pads.
     pub(crate) fn begin_quick_part(&mut self) {
-        self.quick.pins = self.selection_list();
+        // Only pads can be pins; a trace in the selection is refused here, not
+        // after the dialog has claimed it as one.
+        self.quick.pins = self
+            .selection_list()
+            .into_iter()
+            .filter(|(layer, object)| {
+                self.board
+                    .layers
+                    .get(*layer)
+                    .and_then(|row| row.objects.get(*object))
+                    .is_some_and(|object| object.kind == ObjectKind::Flash)
+            })
+            .collect();
         if self.quick.pins.is_empty() {
             self.saved = Some(self.localizer.tr("quick-needs-flash"));
             return;
@@ -116,9 +128,13 @@ impl Shell {
             .show(ctx, |ui| {
                 ui.set_min_width(376.0);
                 ui.label(
-                    egui::RichText::new(self.localizer.tr("quick-hint"))
-                        .size(11.0)
-                        .color(quiet),
+                    egui::RichText::new(format!(
+                        "{}: {}",
+                        self.localizer.tr("quick-pins"),
+                        self.quick.pins.len()
+                    ))
+                    .size(11.0)
+                    .color(quiet),
                 );
                 ui.add_space(10.0);
                 egui::Grid::new("quick-grid")
@@ -181,33 +197,7 @@ impl Shell {
                         );
                         ui.end_row();
                     });
-                ui.add_space(12.0);
-                ui.separator();
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let button = egui::Button::new(
-                            egui::RichText::new(self.localizer.tr("action-apply")).size(12.0),
-                        )
-                        .min_size(egui::vec2(96.0, 28.0))
-                        .fill(self.theme.accent_soft())
-                        .stroke(egui::Stroke::new(1.0, self.theme.accent_line()));
-                        if ui.add(button).clicked() {
-                            apply = true;
-                        }
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new(self.localizer.tr("cancel")).size(12.0),
-                                )
-                                .min_size(egui::vec2(86.0, 28.0)),
-                            )
-                            .clicked()
-                        {
-                            cancel = true;
-                        }
-                    });
-                });
+                (apply, cancel) = self.quick_buttons(ui);
             });
         if apply && self.apply_quick_part() {
             cancel = true;
@@ -216,6 +206,40 @@ impl Shell {
             open = false;
         }
         self.quick.open = open && !cancel;
+    }
+
+    /// Apply and Cancel of the quick-part dialog.
+    fn quick_buttons(&mut self, ui: &mut egui::Ui) -> (bool, bool) {
+        let mut apply = false;
+        let mut cancel = false;
+        ui.add_space(12.0);
+        ui.separator();
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let button = egui::Button::new(
+                    egui::RichText::new(self.localizer.tr("action-apply")).size(12.0),
+                )
+                .min_size(egui::vec2(96.0, 28.0))
+                .fill(self.theme.accent_soft())
+                .stroke(egui::Stroke::new(1.0, self.theme.accent_line()));
+                if ui.add(button).clicked() {
+                    apply = true;
+                }
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(self.localizer.tr("cancel")).size(12.0),
+                        )
+                        .min_size(egui::vec2(86.0, 28.0)),
+                    )
+                    .clicked()
+                {
+                    cancel = true;
+                }
+            });
+        });
+        (apply, cancel)
     }
 
     /// The warning that closes into the next free designator.
@@ -240,8 +264,7 @@ impl Shell {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    egui::RichText::new(self.localizer.tr("action-apply"))
-                                        .size(12.0),
+                                    egui::RichText::new(self.localizer.tr("action-ok")).size(12.0),
                                 )
                                 .min_size(egui::vec2(86.0, 26.0)),
                             )
@@ -301,7 +324,8 @@ impl Shell {
                 self.quick.open = false;
                 self.selection = None;
                 self.multi_selection.clear();
-                self.rebuild();
+                // A component changes nothing the scene or the pick index see.
+                self.refresh_overlay();
                 self.saved = Some(format!("{reference} · {}", pins.len()));
                 // The tool stays armed for the next part, as the reference does.
                 self.arm_pending(Pending::QuickPart);

@@ -143,10 +143,18 @@ impl Shell {
                     );
                 });
             });
+            let was = if top {
+                self.layout.show_top_parts
+            } else {
+                self.layout.show_bottom_parts
+            };
             if top {
                 self.layout.show_top_parts = visible;
             } else {
                 self.layout.show_bottom_parts = visible;
+            }
+            if was != visible {
+                self.refresh_overlay();
             }
         }
         ui.separator();

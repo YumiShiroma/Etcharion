@@ -310,10 +310,10 @@ impl Shell {
 
     /// Components: reference, position, angle and an editable name.
     ///
-    /// The name starts empty — a quick part knows its pads and its designator,
-    /// not the part number — and is written here or in the Report table. The
-    /// designator and the angle are edited in place: a typo is a correction, not
-    /// a reason to delete and rebuild the part.
+    /// A cell being edited keeps its buffer in egui's temporary data: egui's
+    /// TextEdit stores only the cursor, so a per-frame copy would swallow every
+    /// keystroke. The buffer is seeded when the cell gains focus and committed
+    /// when it loses it.
     fn table_parts(&mut self, ui: &mut egui::Ui, needle: &str) {
         if self.board.components.is_empty() {
             ui.weak(self.localizer.tr("panel-no-components"));
@@ -346,8 +346,7 @@ impl Shell {
                     if !self.part_matches(index, needle) {
                         continue;
                     }
-                    let row = self.part_row(ui, index);
-                    self.apply_part_row(index, row);
+                    self.part_row(ui, index);
                     ui.end_row();
                 }
             });
@@ -367,30 +366,18 @@ impl Shell {
         .contains(needle)
     }
 
-    /// One row's cells; returns what the user changed, if anything.
-    fn part_row(&mut self, ui: &mut egui::Ui, index: usize) -> PartRow {
+    /// One row: the designator, the position, the angle and the name.
+    fn part_row(&mut self, ui: &mut egui::Ui, index: usize) {
         let component = &self.board.components[index];
         let reference = component.reference.clone();
         let value = component.value.clone();
-        let x =
-            component.position.x.get() as f64 / 1e6 * if self.units_mil { 1.0 / 25.4 } else { 1.0 };
-        let y =
-            component.position.y.get() as f64 / 1e6 * if self.units_mil { 1.0 / 25.4 } else { 1.0 };
+        let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
+        let x = component.position.x.get() as f64 / 1e6 * scale;
+        let y = component.position.y.get() as f64 / 1e6 * scale;
         let angle = component.rotation.get();
         let hint = self.localizer.tr("panel-name");
 
-        let mut row = PartRow::default();
-        let mut reference_text = reference.clone();
-        let edit = ui.add_sized(
-            [64.0, 18.0],
-            egui::TextEdit::singleline(&mut reference_text).font(egui::TextStyle::Monospace),
-        );
-        if edit.gained_focus() {
-            row.select = true;
-        }
-        if edit.lost_focus() && reference_text != reference {
-            row.reference = Some(reference_text);
-        }
+        self.part_cell_reference(ui, index, &reference);
         for value in [x, y] {
             ui.add_sized(
                 [62.0, 18.0],
@@ -401,8 +388,63 @@ impl Shell {
                 ),
             );
         }
-        let mut degrees = angle;
-        let angle_edit = ui.add_sized(
+        self.part_cell_angle(ui, index, angle);
+        self.part_cell_name(ui, index, &value, &hint);
+    }
+
+    /// The editable designator; focusing it selects the part.
+    fn part_cell_reference(&mut self, ui: &mut egui::Ui, index: usize, current: &str) {
+        let mut edit = Self::part_edit(ui);
+        let active = edit
+            .as_ref()
+            .is_some_and(|edit| edit.index == index && edit.field == PartField::Reference);
+        let mut text = if active {
+            edit.as_ref()
+                .map_or_else(String::new, |edit| edit.text.clone())
+        } else {
+            current.to_owned()
+        };
+        let response = ui.add_sized(
+            [64.0, 18.0],
+            egui::TextEdit::singleline(&mut text).font(egui::TextStyle::Monospace),
+        );
+        if response.gained_focus() && !active {
+            edit = Some(PartEdit::new(
+                index,
+                PartField::Reference,
+                current,
+                0.0,
+                &self.board.components,
+            ));
+            self.component_selection = Some(index);
+            self.focus_part(index);
+            self.refresh_overlay();
+        }
+        if active {
+            if let Some(edit) = edit.as_mut() {
+                edit.text = text;
+            }
+            if response.lost_focus()
+                && let Some(edit) = edit.take()
+            {
+                self.commit_part_reference(edit);
+            }
+        }
+        Self::store_part_edit(ui, &edit);
+    }
+
+    /// The editable angle in degrees.
+    fn part_cell_angle(&mut self, ui: &mut egui::Ui, index: usize, current: f64) {
+        let mut edit = Self::part_edit(ui);
+        let active = edit
+            .as_ref()
+            .is_some_and(|edit| edit.index == index && edit.field == PartField::Angle);
+        let mut degrees = if active {
+            edit.as_ref().map_or(current, |edit| edit.angle)
+        } else {
+            current
+        };
+        let response = ui.add_sized(
             [44.0, 18.0],
             egui::DragValue::new(&mut degrees)
                 .speed(1.0)
@@ -410,60 +452,128 @@ impl Shell {
                 .max_decimals(1)
                 .suffix("°"),
         );
-        if (angle_edit.drag_stopped() || (angle_edit.lost_focus() && angle_edit.changed()))
-            && (degrees - angle).abs() > 1e-6
-        {
-            row.angle = Some(degrees);
-        }
-        let mut name = value.clone();
-        let name_edit = ui.add_sized(
-            [100.0, 18.0],
-            egui::TextEdit::singleline(&mut name).hint_text(&hint),
-        );
-        if name_edit.lost_focus() && name != value {
-            row.name = Some(name);
-        }
-        row
-    }
-
-    /// Writes one row's edits as component commits.
-    fn apply_part_row(&mut self, index: usize, row: PartRow) {
-        if row.select {
-            self.component_selection = Some(index);
-            self.focus_part(index);
-            self.refresh_overlay();
-        }
-        if let Some(name) = row.name {
-            let before = self.board.components.clone();
-            self.board.components[index].value = name;
-            self.history.push(etcharion_ops::Commit::components(
-                "part name",
-                before,
-                self.board.components.clone(),
+        if response.gained_focus() && !active {
+            edit = Some(PartEdit::new(
+                index,
+                PartField::Angle,
+                "",
+                current,
+                &self.board.components,
             ));
         }
-        if let Some(text) = row.reference {
-            if windows::reference_available(&self.board.components, index, &text) {
-                let before = self.board.components.clone();
-                self.board.components[index].reference = text.trim().to_owned();
-                self.history.push(etcharion_ops::Commit::components(
-                    "part designator",
-                    before,
-                    self.board.components.clone(),
-                ));
-            } else {
-                self.saved = Some(self.localizer.tr("part-reference-taken"));
+        if active {
+            if let Some(edit) = edit.as_mut() {
+                edit.angle = degrees;
+            }
+            if (response.drag_stopped() || response.lost_focus())
+                && let Some(edit) = edit.take()
+            {
+                self.commit_part_angle(edit);
             }
         }
-        if let Some(degrees) = row.angle {
-            let before = self.board.components.clone();
-            self.board.components[index].rotation = etcharion_model::Deg::new(degrees);
-            self.history.push(etcharion_ops::Commit::components(
-                "part angle",
-                before,
-                self.board.components.clone(),
+        Self::store_part_edit(ui, &edit);
+    }
+
+    /// The editable name; empty after a quick part.
+    fn part_cell_name(&mut self, ui: &mut egui::Ui, index: usize, current: &str, hint: &str) {
+        let mut edit = Self::part_edit(ui);
+        let active = edit
+            .as_ref()
+            .is_some_and(|edit| edit.index == index && edit.field == PartField::Name);
+        let mut text = if active {
+            edit.as_ref()
+                .map_or_else(String::new, |edit| edit.text.clone())
+        } else {
+            current.to_owned()
+        };
+        let response = ui.add_sized(
+            [100.0, 18.0],
+            egui::TextEdit::singleline(&mut text).hint_text(hint),
+        );
+        if response.gained_focus() && !active {
+            edit = Some(PartEdit::new(
+                index,
+                PartField::Name,
+                current,
+                0.0,
+                &self.board.components,
             ));
         }
+        if active {
+            if let Some(edit) = edit.as_mut() {
+                edit.text = text;
+            }
+            if response.lost_focus()
+                && let Some(edit) = edit.take()
+            {
+                self.commit_part_name(edit);
+            }
+        }
+        Self::store_part_edit(ui, &edit);
+    }
+
+    /// Writes a designator, refusing an empty or taken one.
+    fn commit_part_reference(&mut self, edit: PartEdit) {
+        let text = edit.text.trim().to_owned();
+        if !windows::reference_available(&self.board.components, edit.index, &text) {
+            self.saved = Some(self.localizer.tr(if text.is_empty() {
+                "part-reference-empty"
+            } else {
+                "part-reference-taken"
+            }));
+            return;
+        }
+        self.board.components[edit.index].reference = text;
+        self.history.push(etcharion_ops::Commit::components(
+            "part designator",
+            edit.before,
+            self.board.components.clone(),
+        ));
+    }
+
+    /// Writes the name when it differs from the component's.
+    fn commit_part_name(&mut self, edit: PartEdit) {
+        if edit.text == self.board.components[edit.index].value {
+            return;
+        }
+        self.board.components[edit.index].value = edit.text;
+        self.history.push(etcharion_ops::Commit::components(
+            "part name",
+            edit.before,
+            self.board.components.clone(),
+        ));
+    }
+
+    /// Writes the angle when it moved.
+    fn commit_part_angle(&mut self, edit: PartEdit) {
+        let current = self.board.components[edit.index].rotation.get();
+        if (edit.angle - current).abs() < 1e-6 {
+            return;
+        }
+        self.board.components[edit.index].rotation = etcharion_model::Deg::new(edit.angle);
+        self.history.push(etcharion_ops::Commit::components(
+            "part angle",
+            edit.before,
+            self.board.components.clone(),
+        ));
+        self.refresh_overlay();
+    }
+
+    /// The cell being edited, if any.
+    fn part_edit(ui: &egui::Ui) -> Option<PartEdit> {
+        ui.data(|data| data.get_temp(egui::Id::new(PART_EDIT)))
+    }
+
+    /// Keeps the cell buffer between frames.
+    fn store_part_edit(ui: &mut egui::Ui, edit: &Option<PartEdit>) {
+        let id = egui::Id::new(PART_EDIT);
+        ui.data_mut(|data| {
+            if let Some(edit) = edit {
+                data.insert_temp(id, edit.clone());
+            } else {
+                data.remove_temp::<PartEdit>(id);
+            }
+        });
     }
 
     /// Nets arrive with the netlist; the tab is here so the dock matches the
@@ -518,15 +628,54 @@ impl Shell {
     }
 }
 
-/// What one editable row of the parts table changed.
-#[derive(Default)]
-struct PartRow {
-    /// The user focused the designator, which selects the part.
-    select: bool,
-    /// A new designator.
-    reference: Option<String>,
-    /// A new name.
-    name: Option<String>,
-    /// A new angle in degrees.
-    angle: Option<f64>,
+/// The id the parts table keeps its edit buffer under.
+const PART_EDIT: &str = "part-edit";
+
+/// Which cell of the parts table is being edited.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PartField {
+    Reference,
+    Name,
+    Angle,
+}
+
+/// One cell's edit buffer, kept outside the frame so typing survives.
+#[derive(Clone)]
+struct PartEdit {
+    index: usize,
+    field: PartField,
+    text: String,
+    angle: f64,
+    /// The component list when the edit began, for one undo step.
+    before: Vec<etcharion_model::Component>,
+}
+
+impl Default for PartEdit {
+    fn default() -> Self {
+        Self {
+            index: 0,
+            field: PartField::Reference,
+            text: String::new(),
+            angle: 0.0,
+            before: Vec::new(),
+        }
+    }
+}
+
+impl PartEdit {
+    fn new(
+        index: usize,
+        field: PartField,
+        text: &str,
+        angle: f64,
+        components: &[etcharion_model::Component],
+    ) -> Self {
+        Self {
+            index,
+            field,
+            text: text.to_owned(),
+            angle,
+            before: components.to_vec(),
+        }
+    }
 }

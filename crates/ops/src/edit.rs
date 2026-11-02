@@ -480,6 +480,9 @@ pub enum EditError {
         /// Object index.
         object: usize,
     },
+    /// A quick part needs at least one pad.
+    #[error("a quick part needs at least one pad")]
+    NoPads,
 }
 
 /// Rotates a point around a pivot by an angle in degrees.

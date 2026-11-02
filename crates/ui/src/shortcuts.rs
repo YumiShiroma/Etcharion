@@ -493,6 +493,8 @@ impl Shell {
             || self.show_film
             || self.oversize.open
             || self.align.open
+            || self.quick.open
+            || self.quick.warning
             || self.origins_ui.show;
         self.palette_open = false;
         self.show_help = false;

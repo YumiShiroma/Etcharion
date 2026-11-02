@@ -3198,6 +3198,27 @@ and a click on bare board does the same.
 
 Default tests 429; locale keys 1012.
 
+## 0.0.202 — Review fixes for the parts table and the part view
+
+An intermediate review of 0.0.190–0.0.201 found the editors added in 0.0.200
+inert: egui stores no text in a TextEdit and no value in a DragValue, so the
+per-frame clones swallowed every keystroke and every drag, and the commit hooks
+never fired. The cells now keep their buffer in egui's temporary data, seeded on
+focus and committed on its loss; the angle drags against that buffer and commits
+on release. An empty designator gets its own message instead of "taken".
+
+Also fixed from the review: the part rows in the layer panel now refresh the
+overlay when toggled (they changed a flag nothing redrew); Quick part creates a
+component with `refresh_overlay` instead of a full scene/GPU/pick rebuild; the
+dialog refuses non-pad picks before opening instead of failing with an internal
+error on Apply; the dialog counts as a floating window, so the first `Esc` only
+closes it; an empty pin list returns `EditError::NoPads` rather than claiming
+object 0 is not a pad; the part rectangle and crosshair follow the component
+angle; the selected part's fill hides with its side; and the Tools-menu doc
+comment sits on the right function again.
+
+Default tests 430; locale keys 1016.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3398,6 +3419,7 @@ Default tests 429; locale keys 1012.
 | 0.0.199 | 428 | 16 | 39 | 1010 |
 | 0.0.200 | 429 | 16 | 39 | 1012 |
 | 0.0.201 | 429 | 16 | 39 | 1012 |
+| 0.0.202 | 430 | 16 | 39 | 1016 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3453,6 +3475,7 @@ Default tests 429; locale keys 1012.
 | 0.0.199 | 428 | 16 | 39 | 1010 |
 | 0.0.200 | 429 | 16 | 39 | 1012 |
 | 0.0.201 | 429 | 16 | 39 | 1012 |
+| 0.0.202 | 430 | 16 | 39 | 1016 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

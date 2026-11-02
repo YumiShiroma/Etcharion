@@ -213,7 +213,6 @@ impl Shell {
             });
     }
 
-    /// The Tools menu: tables, the reports, the aperture editor and film.
     /// The three placement tools of the specification.
     fn add_menu(&mut self, ui: &mut egui::Ui) {
         if ui
@@ -267,6 +266,7 @@ impl Shell {
         });
     }
 
+    /// The Tools menu: the tools, the tables and the reports.
     fn tools_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
             // The paper spec's list, in its order. The tools that are not
