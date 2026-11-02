@@ -74,8 +74,17 @@ impl Expr {
 /// removed. Comment lines start with `0`.
 #[must_use]
 pub fn parse_macro(body: &[u8]) -> MacroDef {
+    // Exporters hard-wrap macro blocks, sometimes in the middle of a number.
+    // Every primitive ends with `*`, so the line breaks carry no meaning and
+    // are removed before the body is split.
+    let mut joined = Vec::with_capacity(body.len());
+    joined.extend(
+        body.iter()
+            .copied()
+            .filter(|byte| !matches!(byte, b'\r' | b'\n')),
+    );
     let mut primitives = Vec::new();
-    for line in body.split(|&byte| byte == b'*').skip(1) {
+    for line in joined.split(|&byte| byte == b'*').skip(1) {
         let line = trim(line);
         if line.is_empty() || line.first() == Some(&b'0') {
             continue;
@@ -144,6 +153,17 @@ pub fn evaluate(def: &MacroDef, params: &[f64], scale: i64) -> Vec<MacroShape> {
                 for index in 0..count {
                     points.push(point(value(1 + index * 2), value(2 + index * 2)));
                 }
+                // The outline turns around the macro origin; KiCad writes a
+                // free polygon's angle as the last parameter. Some exporters
+                // repeat the first vertex before the angle, so the angle is
+                // taken from the tail rather than from `count`.
+                if primitive.params.len() > 1 + count * 2 {
+                    let rotation = primitive
+                        .params
+                        .last()
+                        .map_or(0.0, |expr| expr.eval(params));
+                    rotate_point_ring(&mut points, rotation);
+                }
                 shapes.push(MacroShape::Polygon { points });
             }
             5 => {
@@ -165,9 +185,14 @@ pub fn evaluate(def: &MacroDef, params: &[f64], scale: i64) -> Vec<MacroShape> {
                 let dx = end.0 - start.0;
                 let dy = end.1 - start.1;
                 let length_units = dx.hypot(dy);
-                let angle = dy.atan2(dx).to_degrees() + value(5);
+                let rotation = value(5);
+                // A vector line turns around the macro origin, so its centre
+                // moves with the line.
+                let (centre_x, centre_y) =
+                    rotate_point((start.0 + end.0) / 2.0, (start.1 + end.1) / 2.0, rotation);
+                let angle = dy.atan2(dx).to_degrees() + rotation;
                 shapes.push(MacroShape::Rectangle {
-                    centre: point((start.0 + end.0) / 2.0, (start.1 + end.1) / 2.0),
+                    centre: point(centre_x, centre_y),
                     width: length(length_units),
                     height: length(width),
                     rotation: Deg::new(angle),
@@ -186,6 +211,31 @@ pub fn evaluate(def: &MacroDef, params: &[f64], scale: i64) -> Vec<MacroShape> {
     }
 
     shapes
+}
+
+/// Turns a point around the macro origin, in degrees.
+fn rotate_point(x: f64, y: f64, degrees: f64) -> (f64, f64) {
+    if degrees == 0.0 {
+        return (x, y);
+    }
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    (x * cos - y * sin, x * sin + y * cos)
+}
+
+/// Turns a point ring around the macro origin.
+fn rotate_point_ring(points: &mut [Point], degrees: f64) {
+    if degrees == 0.0 {
+        return;
+    }
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    for point in points {
+        let x = point.x.get() as f64;
+        let y = point.y.get() as f64;
+        *point = Point::new(
+            Nm::new((x * cos - y * sin).round() as i64),
+            Nm::new((x * sin + y * cos).round() as i64),
+        );
+    }
 }
 
 fn regular_polygon(centre: Point, diameter: Nm, count: usize, rotation: Deg) -> Vec<Point> {
@@ -389,6 +439,65 @@ mod tests {
     #[test]
     fn division_by_zero_is_not_a_panic() {
         assert_eq!(parse_expr(b"1/0").eval(&[]), 0.0);
+    }
+
+    #[test]
+    fn an_outline_turns_around_the_macro_origin() {
+        // A diamond pointing right; 90 degrees puts it at the top.
+        let body = b"Poly*4,1,4,1,0,0,1,-1,0,0,-1,90*";
+        let definition = parse_macro(body);
+        let shapes = evaluate(&definition, &[], 1_000_000);
+        let MacroShape::Polygon { points } = &shapes[0] else {
+            panic!("expected a polygon, got {shapes:?}");
+        };
+        assert_eq!(points[0], Point::new(Nm::new(0), Nm::new(1_000_000)));
+        assert_eq!(points[1], Point::new(Nm::new(-1_000_000), Nm::new(0)));
+    }
+
+    #[test]
+    fn a_free_polygon_angle_is_the_last_parameter() {
+        // KiCad repeats the first vertex before the angle, so the angle sits
+        // one pair past the declared vertex count.
+        let body = b"Free*4,1,4,1,0,0,1,-1,0,0,-1,1,0,90*";
+        let definition = parse_macro(body);
+        let shapes = evaluate(&definition, &[], 1_000_000);
+        let MacroShape::Polygon { points } = &shapes[0] else {
+            panic!("expected a polygon, got {shapes:?}");
+        };
+        assert_eq!(points[0], Point::new(Nm::new(0), Nm::new(1_000_000)));
+        assert_eq!(points[1], Point::new(Nm::new(-1_000_000), Nm::new(0)));
+    }
+
+    #[test]
+    fn a_hard_wrapped_outline_keeps_every_point() {
+        let body = b"Poly*4,1,4,1,\n0,0,1,-1,\n0,0,-1,0*";
+        let definition = parse_macro(body);
+        let shapes = evaluate(&definition, &[], 1_000_000);
+        let MacroShape::Polygon { points } = &shapes[0] else {
+            panic!("expected a polygon, got {shapes:?}");
+        };
+        assert_eq!(points.len(), 4);
+        assert_eq!(points[3], Point::new(Nm::new(0), Nm::new(-1_000_000)));
+    }
+
+    #[test]
+    fn a_vector_line_turns_around_the_macro_origin() {
+        let body = b"Line*20,1,0.1,1,0,3,0,90*";
+        let definition = parse_macro(body);
+        let shapes = evaluate(&definition, &[], 1_000_000);
+        let MacroShape::Rectangle {
+            centre,
+            rotation,
+            width,
+            ..
+        } = &shapes[0]
+        else {
+            panic!("expected a rectangle, got {shapes:?}");
+        };
+        // The centre (2, 0) moves to (0, 2), the direction turns with it.
+        assert_eq!(*centre, Point::new(Nm::new(0), Nm::new(2_000_000)));
+        assert_eq!(rotation.get(), 90.0);
+        assert_eq!(width.get(), 2_000_000);
     }
 
     #[test]

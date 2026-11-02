@@ -3474,6 +3474,23 @@ wraps.
 
 Default tests 452; locale keys 1166.
 
+## 0.0.221 — Paste: free polygons turn with their aperture
+
+The paste ring on the H5 spacer came out as a scatter of identical curved
+slivers. The four openings are one `FreePoly0` macro flashed at four angles, and
+the macro evaluator read an outline primitive's points but never its rotation
+parameter, so every flash kept the authored orientation. Outline primitives now
+turn around the macro origin; the angle is the primitive's last parameter (KiCad
+repeats the first vertex before it, so the declared vertex count is not where
+the angle starts). Vector lines turn both their centre and direction around the
+origin as the spec asks.
+
+The parser also removes line breaks inside a macro block before splitting
+primitives, so an exporter that hard-wraps a long free polygon mid-token no
+longer loses digits.
+
+Default tests 456; locale keys 1166.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3693,6 +3710,7 @@ Default tests 452; locale keys 1166.
 | 0.0.218 | 453 | 16 | 39 | 1176 |
 | 0.0.219 | 453 | 16 | 39 | 1176 |
 | 0.0.220 | 452 | 16 | 39 | 1166 |
+| 0.0.221 | 456 | 16 | 39 | 1166 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

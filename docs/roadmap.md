@@ -231,6 +231,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.218 | **done** — the file browser: columns, format chips, recents, breadcrumbs |
 | 0.0.219 | **done** — browser fixes: one folder button, columns that fit |
 | 0.0.220 | **done** — browser: format chips dropped, the path gets its own row |
+| 0.0.221 | **done** — paste: macro outlines honour their rotation |
 
 ## Stages
 
