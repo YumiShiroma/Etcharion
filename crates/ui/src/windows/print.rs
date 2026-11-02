@@ -20,7 +20,7 @@ pub(crate) struct PrintUi {
     pub(crate) placement: PrintPlacement,
     /// Landscape page.
     pub(crate) landscape: bool,
-    /// Percentage of the fit scale.
+    /// Percent of real size: 100 % plots millimetres as points.
     pub(crate) scale: f32,
     /// One page per layer.
     pub(crate) separate: bool,
@@ -252,7 +252,7 @@ impl Shell {
             ui.add(
                 egui::DragValue::new(&mut self.ui.print.scale)
                     .speed(1.0)
-                    .range(1.0..=400.0)
+                    .range(1.0..=5000.0)
                     .suffix(" %"),
             );
             if ui.button(self.localizer.tr("print-fit")).clicked() {
@@ -281,7 +281,7 @@ impl Shell {
         let fit = ((page.0 - 2.0 * MARGIN) / (width * PT_PER_MM))
             .min((page.1 - 2.0 * MARGIN) / (height * PT_PER_MM))
             * 100.0;
-        self.ui.print.scale = (fit * 10.0).floor() / 10.0;
+        self.ui.print.scale = ((fit * 10.0).floor() / 10.0).clamp(1.0, 5000.0);
     }
 
     /// Union of the selected layers' bounds, or the whole board's.
@@ -346,9 +346,8 @@ impl Shell {
         for (colour, bounds) in plots.iter().take(1) {
             let width = (bounds.max().x.get() - bounds.min().x.get()) as f32 / 1e6;
             let height = (bounds.max().y.get() - bounds.min().y.get()) as f32 / 1e6;
-            if width <= 0.0 || height <= 0.0 {
-                continue;
-            }
+            let width = width.max(0.001);
+            let height = height.max(0.001);
             let scale = self.ui.print.scale / 100.0;
             let plot = egui::vec2(
                 width * PT_PER_MM * scale * factor,

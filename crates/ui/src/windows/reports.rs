@@ -35,7 +35,7 @@ const TABS: [&str; 6] = [
 
 /// Escapes one CSV cell.
 fn csv_cell(text: &str) -> String {
-    if text.contains([',', '"', '\n']) {
+    if text.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", text.replace('"', "\"\""))
     } else {
         text.to_owned()

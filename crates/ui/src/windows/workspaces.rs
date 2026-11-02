@@ -51,7 +51,12 @@ impl Shell {
                     for workspace in &self.workspaces.workspaces {
                         ui.horizontal(|ui| {
                             ui.label(egui::RichText::new(&workspace.name).strong());
-                            ui.weak(format!("{:?} · {:?}", workspace.mode, workspace.theme));
+                            ui.weak(format!(
+                                "{} · {}",
+                                self.localizer.tr(workspace.mode.key()),
+                                self.localizer
+                                    .tr(&format!("theme-{}", workspace.theme.name()))
+                            ));
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {

@@ -48,7 +48,7 @@ impl Shell {
                     match self.table_tab {
                         1 => self.table_apertures(ui, &needle),
                         2 => self.table_parts(ui, &needle),
-                        3 => self.table_nets(ui),
+                        3 => self.table_nets(ui, &needle),
                         4 => jump = self.table_findings(ui),
                         _ => self.table_layers(ui, &needle),
                     }
@@ -63,6 +63,9 @@ impl Shell {
                     ui.add_space(6.0);
                     self.section_header(ui, "tab-parts");
                     self.table_parts(ui, &needle);
+                    ui.add_space(6.0);
+                    self.section_header(ui, "tab-nets");
+                    self.table_nets(ui, &needle);
                 }
             });
 
@@ -576,10 +579,38 @@ impl Shell {
         });
     }
 
-    /// Nets arrive with the netlist; the tab is here so the dock matches the
-    /// reference instead of growing a new tab later.
-    fn table_nets(&mut self, ui: &mut egui::Ui) {
-        ui.weak(self.localizer.tr("status-planned"));
+    /// Nets named by the component pins, with their pins and references.
+    fn table_nets(&mut self, ui: &mut egui::Ui, needle: &str) {
+        let report = etcharion_ops::netlist_report(&self.board);
+        if report.rows.is_empty() {
+            ui.weak(self.localizer.tr("panel-no-nets"));
+            return;
+        }
+        egui::Grid::new("nets-grid")
+            .num_columns(3)
+            .spacing([10.0, 2.0])
+            .striped(true)
+            .show(ui, |ui| {
+                for header in &report.headers {
+                    ui.label(
+                        egui::RichText::new(header.to_uppercase())
+                            .size(9.0)
+                            .color(self.theme.text_tertiary()),
+                    );
+                }
+                ui.end_row();
+                for row in &report.rows {
+                    if !needle.is_empty()
+                        && !row.iter().any(|cell| cell.to_lowercase().contains(needle))
+                    {
+                        continue;
+                    }
+                    for cell in row {
+                        ui.label(egui::RichText::new(cell).size(10.0).monospace());
+                    }
+                    ui.end_row();
+                }
+            });
     }
 
     /// A small heading over a search-results section.
@@ -604,6 +635,11 @@ impl Shell {
                     self.localizer.tr("tab-apertures").to_lowercase()
                 )
             }
+            3 => format!(
+                "{} {}",
+                etcharion_ops::netlist_report(&self.board).rows.len(),
+                self.localizer.tr("tab-nets").to_lowercase()
+            ),
             4 => match &self.dfm {
                 Some(report) => format!(
                     "{} {} · {} {}",

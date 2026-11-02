@@ -460,6 +460,8 @@ pub enum ExportFormat {
     Odb,
     /// The whole board as IPC-2581.
     Ipc,
+    /// Every drill layer as Excellon.
+    NcDrill,
 }
 
 /// Writes a board to a path.

@@ -12,7 +12,7 @@ use crate::*;
 pub(crate) struct ExportUi {
     /// Whether the dialog is open.
     pub(crate) open: bool,
-    /// 0 Gerber, 1 ODB++, 2 IPC-2581.
+    /// 0 Gerber, 1 ODB++, 2 IPC-2581, 3 NC Drill.
     pub(crate) format: usize,
     /// Per-layer selection, in board order.
     pub(crate) selected: Vec<bool>,
@@ -43,7 +43,8 @@ impl Shell {
         match self.ui.export.format {
             0 => base.join("export"),
             1 => base.join("odb"),
-            _ => base.join("board.ipc2581"),
+            2 => base.join("board.ipc2581"),
+            _ => base.join("export"),
         }
         .display()
         .to_string()
@@ -65,7 +66,12 @@ impl Shell {
                         .size(10.0)
                         .color(quiet),
                 );
-                for (index, key) in [(0, "export-gerber"), (1, "export-odb"), (2, "export-ipc")] {
+                for (index, key) in [
+                    (0, "export-gerber"),
+                    (1, "export-odb"),
+                    (2, "export-ipc"),
+                    (3, "export-ncdrill"),
+                ] {
                     if ui
                         .selectable_label(self.ui.export.format == index, self.localizer.tr(key))
                         .clicked()
@@ -74,12 +80,7 @@ impl Shell {
                         self.ui.export.path = self.default_export_path();
                     }
                 }
-                for key in [
-                    "export-pads",
-                    "export-ncdrill",
-                    "export-ncmill",
-                    "export-dxf",
-                ] {
+                for key in ["export-pads", "export-ncmill", "export-dxf"] {
                     ui.add_enabled(false, egui::Button::new(self.localizer.tr(key)))
                         .on_disabled_hover_text(self.localizer.tr("action-not-yet"));
                 }
@@ -137,7 +138,8 @@ impl Shell {
         let format = match self.ui.export.format {
             0 => ExportFormat::Gerber,
             1 => ExportFormat::Odb,
-            _ => ExportFormat::Ipc,
+            2 => ExportFormat::Ipc,
+            _ => ExportFormat::NcDrill,
         };
         let layers = self
             .ui
@@ -148,13 +150,22 @@ impl Shell {
             .filter(|(_, on)| **on)
             .map(|(index, _)| index)
             .collect::<Vec<_>>();
-        if format == ExportFormat::Gerber && layers.is_empty() {
+        // NC Drill writes every drill layer of the board, like the whole-board
+        // formats: its checkboxes are disabled anyway.
+        let layers = if format == ExportFormat::NcDrill {
+            (0..self.board.layers.len()).collect::<Vec<_>>()
+        } else {
+            layers
+        };
+        if matches!(format, ExportFormat::Gerber | ExportFormat::NcDrill) && layers.is_empty() {
             self.saved = Some(self.localizer.tr("export-nothing"));
             return;
         }
         let path = std::path::PathBuf::from(&self.ui.export.path);
-        if matches!(format, ExportFormat::Gerber | ExportFormat::Odb)
-            && let Err(error) = std::fs::create_dir_all(&path)
+        if matches!(
+            format,
+            ExportFormat::Gerber | ExportFormat::Odb | ExportFormat::NcDrill
+        ) && let Err(error) = std::fs::create_dir_all(&path)
         {
             self.saved = Some(format!("{}: {error}", path.display()));
             return;

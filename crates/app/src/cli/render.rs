@@ -225,6 +225,21 @@ fn export_hook() -> etcharion_ui::ExportHook {
                 etcharion_ui::ExportFormat::Ipc => etcharion_ipc2581::write(board, path)
                     .map(|()| 1)
                     .map_err(|error| error.to_string()),
+                etcharion_ui::ExportFormat::NcDrill => {
+                    let drills = layers
+                        .iter()
+                        .copied()
+                        .filter(|index| {
+                            board.layers.get(*index).is_some_and(|layer| {
+                                layer.kind() == etcharion_model::LayerKind::Drill
+                            })
+                        })
+                        .collect::<Vec<_>>();
+                    if drills.is_empty() {
+                        return Err("no drill layers on this board".to_owned());
+                    }
+                    crate::cli::export::write_selected(board, path, "etcharion", &drills)
+                }
             }
         },
     )

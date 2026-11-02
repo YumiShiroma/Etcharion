@@ -138,15 +138,41 @@ mod tests {
         assert_eq!(localizer.tr("status-ready"), "Готово");
     }
 
+    /// The message keys of a Fluent source, in file order of appearance.
+    fn keys(source: &str) -> std::collections::BTreeSet<&str> {
+        source
+            .lines()
+            .filter_map(|line| {
+                let line = line.trim();
+                if line.is_empty() || line.starts_with('#') || line.starts_with('-') {
+                    return None;
+                }
+                line.split_once('=').map(|(key, _)| key.trim())
+            })
+            .filter(|key| !key.is_empty() && !key.contains(char::is_whitespace))
+            .collect()
+    }
+
     #[test]
     fn every_locale_defines_the_same_keys() {
-        let reference = Localizer::new("en").unwrap();
+        let english = keys(EN);
+        let russian = keys(RU);
+        assert!(!english.is_empty() && !russian.is_empty());
+        let missing_in_ru: Vec<_> = english.difference(&russian).collect();
+        let missing_in_en: Vec<_> = russian.difference(&english).collect();
+        assert!(
+            missing_in_ru.is_empty(),
+            "ru is missing {:?}",
+            missing_in_ru
+        );
+        assert!(
+            missing_in_en.is_empty(),
+            "en is missing {:?}",
+            missing_in_en
+        );
         for locale in AVAILABLE {
             let localizer = Localizer::new(locale).unwrap();
-            for key in ["app-title", "app-subtitle", "status-ready", "menu-file"] {
-                assert!(localizer.has(key), "{locale} is missing `{key}`");
-                assert!(reference.has(key), "en is missing `{key}`");
-            }
+            assert!(localizer.has("app-title"), "{locale} has no app-title");
         }
     }
 

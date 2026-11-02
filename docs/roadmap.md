@@ -223,72 +223,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.210 | **done** — the print sheet centres the plot or puts it in a chosen corner |
 | 0.0.211 | **done** — the print dialog redesigned: layer table, preview, orientation, scale |
 | 0.0.212 | **done** — print scale 100 % is the real size; Fit to sheet computes the percentage |
-| 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
-| 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
-| 0.0.149 | **done** — layer rows move by dragging their grip |
-| 0.0.150 | **done** — the whole row selects, double-clicks and drags |
-| 0.0.151 | **done** — drop frame, show/hide all, cheaper drag |
-| 0.0.152 | **done** — the active layer is framed; the inspector fills its half |
-| 0.0.153 | **done** — painted stripes in the inspector; rows clear the scrollbar |
-| 0.0.154 | **done** — the empty inspector uses the same fields; the picker stops forcing frames |
-| 0.0.155 | **done** — empty inspector ends at the fields; film compensation moves to Tools |
-| 0.0.156 | **done** — D-code owners follow the visible layers |
-| 0.0.157 | **done** — a colour repaints the layer without rebuilding the geometry |
-| 0.0.158 | **done** — picking follows the same stack order as the painting |
-| 0.0.159 | **done** — review: Escape closes every window; a type change repaints an untouched palette |
-| 0.0.160 | **done** — the layer table's column menu closes #45 |
-| 0.0.161 | **done** — the aperture editor is ported: D-code, shapes, live preview, apply as one step |
-| 0.0.162 | **done** — the editor opens from Tools and seeds itself when nothing is selected |
-| 0.0.163 | **done** — `A` opens the aperture editor |
-| 0.0.164 | **done** — the editor's left column gains the custom outline, scale and fit |
-| 0.0.165 | **done** — the aperture editor is closed; macro and library parity goes to #49 |
-| 0.0.166 | **done** — rotated rectangles, changed-field marks and library files |
-| 0.0.167 | **done** — the preview shows the loaded shape dashed and marks edited vertices |
-| 0.0.168 | **done** — per-field marks, a violet ghost and a grid behind the preview |
-| 0.0.169 | **done** — the dashed ghost closes; the editor's left column is filled |
-| 0.0.170 | **done** — donut, thermal, D-pack and home plate in the model and the editor |
-| 0.0.171 | **done** — rectangle corners and mirroring, five home-plate variants |
-| 0.0.172 | **done** — opening a project replaces the cached scene; no renderer lock |
-| 0.0.173 | **done** — shape fields wired, thermal/donut/home plate redrawn, import dialog dressed |
-| 0.0.174 | **done** — thermal and home plate deferred to #50; the import list fills its panel |
-| 0.0.175 | **done** — the chosen format keeps a frame; Draw to flash lands |
-| 0.0.176 | **done** — Draw to flash builds an aperture from a region's outline |
-| 0.0.177 | **done** — Draw to flash also converts a line that already has a D-code |
-| 0.0.178 | **done** — the renderer honours a pad's rotation; chamfered rectangles use the outline |
-| 0.0.179 | **done** — oversize and undersize with millimetres and a percentage |
-| 0.0.180 | **done** — the change applies to the dimension once, not to each side |
-| 0.0.181 | **done** — oversize destinations: in place or onto a new layer at the same coordinates |
-| 0.0.182 | **done** — a waiting command collects objects anywhere until the right button confirms |
-| 0.0.183 | **done** — confirmation reads the right-button press, so a two-finger tap works |
-| 0.0.184 | **done** — the layer header's column menu sits at the edge; show and hide read in order |
-| 0.0.185 | **done** — Coords is anchored above the hint line instead of under the layer list |
-| 0.0.186 | **done** — the window no longer forces a maximized state; the compositor decides |
-| 0.0.187 | **done** — Align layers moves one layer onto another by two object picks |
-| 0.0.188 | **done** — the last command's message is back in the status panel |
-| 0.0.189 | **done** — Tools in spec order; Measure reports distance, ΔX and ΔY |
-| 0.0.190 | **done** — Add flash: D-code choice, hatched preview, click places a pad |
-| 0.0.191 | **done** — Add text: box, font dialog, filled contours on the layer |
-| 0.0.192 | **done** — Add polygon: basic rings and contours with holes |
-| 0.0.193 | **done** — the contour polygon is an unfilled frame, not a region |
-| 0.0.194 | **done** — the contour is a stroked polygon object; its width is chosen first |
-| 0.0.195 | **done** — Quick part builds a component from the picked pads |
-| 0.0.196 | **done** — Quick part proposes the next number after the last part |
-| 0.0.197 | **done** — parts draw as rectangles with crosshairs; the Parts table has names |
-| 0.0.198 | **done** — part focus, filled highlight, pad-sized frames and aligned columns |
-| 0.0.199 | **done** — the part layers exist only once their side has a part |
-| 0.0.200 | **done** — a part's designator and angle are edited in the table |
-| 0.0.201 | **done** — Escape and a click on bare board clear a highlighted part |
-| 0.0.202 | **done** — review fixes: working table editors, part toggles, Quick part guards |
-| 0.0.203 | **done** — Reports with five computed tabs, layer scope, CSV save |
-| 0.0.204 | **done** — the report's Save opens the file dialog with a folder browser |
-| 0.0.205 | **done** — a report tab builds its own table when opened |
-| 0.0.206 | **done** — Shell window state grouped; the part frame follows its pads |
-| 0.0.207 | **done** — Export writes Gerber by selected layers, ODB++ and IPC-2581 |
-| 0.0.208 | **done** — Print plots the chosen layers into a vector PDF |
-| 0.0.209 | **done** — the PDF writes path operators after their operands |
-| 0.0.210 | **done** — the print sheet centres the plot or puts it in a chosen corner |
-| 0.0.211 | **done** — the print dialog redesigned: layer table, preview, orientation, scale |
-| 0.0.212 | **done** — print scale 100 % is the real size; Fit to sheet computes the percentage |
+| 0.0.213 | **done** — audit fixes: NC Drill export, fit clamp, PDF stroke scale, nets tab |
 
 ## Stages
 

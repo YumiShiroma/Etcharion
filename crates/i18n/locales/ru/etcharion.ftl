@@ -192,7 +192,7 @@ reports-undefined = Только неопределённые
 reports-run = Построить
 reports-save = Сохранить
 reports-print = Печать
-reports-print-later = Печать появится вместе с окном экспорта
+reports-print-later = Печать листа отчёта пока не реализована
 reports-path = Файл
 reports-empty = Для этого охвата отчёт пуст
 reports-testpoints-empty = Тестовые точки пока не извлекаются
@@ -542,6 +542,7 @@ job-running-nets = Извлечение нет-листа…
 
 panel-placed = На плате
 panel-no-components = В источнике нет компонентов
+panel-no-nets = У выводов пока нет имён сетей
 panel-library = Библиотека
 panel-side = Сторона
 panel-rotation = Поворот

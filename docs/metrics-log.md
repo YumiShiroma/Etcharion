@@ -2388,17 +2388,6 @@ counting digits.
 
 Default tests 378.
 
-## 0.0.147 — Info selected reads like a table
-
-The field grid printed labels and values at one size and one colour, so a pad's
-width and the layer's name looked alike. Labels are 10.5 points in the tertiary
-colour now and values 11.5 in the monospace face, right-aligned and striped row
-by row: the eye runs down the numbers, and two widths compare without counting
-digits. The grid moved into `field_grid` to keep `selected_object_panel` inside
-its size limit.
-
-Default tests 378.
-
 ## 0.0.148 — The inspector loses its card and fills its half
 
 The hero card at the top of Info selected — an icon, the layer name and a kind
@@ -3367,6 +3356,26 @@ uses the same arithmetic as the writer.
 
 Default tests 440; locale keys 1138.
 
+## 0.0.213 — Audit fixes across export, print, nets and the locale test
+
+A full audit of the recent work found nine defects. **NC Drill export** was wired
+in the app but had no format row, so it could not be chosen; it is a fourth
+format now and writes every drill layer, failing when the board has none instead
+of reporting "0 exported". **Fit to sheet** computed a percentage the scale field
+silently clamped to 400 %, so a small board could not be fitted at all; the range
+now reaches 5000 %. **PDF strokes** ignored the print scale, turning traces into
+hairlines at large percentages and into blobs below 100 %. The **Nets tab** is a
+real table with its own footer count and it takes part in the panel search. The
+**CSV writer** quotes a carriage return. The **locale test** compared four
+hard-coded keys; it now compares every key of both files. The workspace subtitle
+shows localised words instead of Rust `Debug` text. The PDF operand-order
+regression test came back with the rewritten print test.
+
+The roadmap and the metrics log each carried a duplicated block of 66 rows; one
+copy is gone.
+
+Default tests 440; locale keys 1140.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3578,72 +3587,7 @@ Default tests 440; locale keys 1138.
 | 0.0.210 | 438 | 16 | 39 | 1110 |
 | 0.0.211 | 440 | 16 | 39 | 1136 |
 | 0.0.212 | 440 | 16 | 39 | 1138 |
-| 0.0.147 | 378 | 15 | 39 | 750 |
-| 0.0.148 | 378 | 15 | 39 | 750 |
-| 0.0.149 | 378 | 15 | 39 | 750 |
-| 0.0.150 | 378 | 15 | 39 | 750 |
-| 0.0.151 | 378 | 15 | 39 | 754 |
-| 0.0.152 | 378 | 15 | 39 | 754 |
-| 0.0.153 | 378 | 15 | 39 | 754 |
-| 0.0.154 | 378 | 15 | 39 | 754 |
-| 0.0.155 | 378 | 15 | 39 | 754 |
-| 0.0.156 | 378 | 15 | 39 | 754 |
-| 0.0.157 | 379 | 15 | 39 | 754 |
-| 0.0.158 | 379 | 15 | 39 | 754 |
-| 0.0.159 | 380 | 15 | 39 | 754 |
-| 0.0.160 | 380 | 15 | 39 | 764 |
-| 0.0.161 | 381 | 15 | 39 | 772 |
-| 0.0.162 | 381 | 15 | 39 | 772 |
-| 0.0.163 | 381 | 16 | 39 | 772 |
-| 0.0.164 | 381 | 16 | 39 | 780 |
-| 0.0.165 | 381 | 16 | 39 | 780 |
-| 0.0.166 | 382 | 16 | 39 | 782 |
-| 0.0.167 | 382 | 16 | 39 | 784 |
-| 0.0.168 | 382 | 16 | 39 | 788 |
-| 0.0.169 | 382 | 16 | 39 | 788 |
-| 0.0.170 | 383 | 16 | 39 | 814 |
-| 0.0.171 | 385 | 16 | 39 | 842 |
-| 0.0.172 | 385 | 16 | 39 | 842 |
-| 0.0.173 | 385 | 16 | 39 | 848 |
-| 0.0.174 | 385 | 16 | 39 | 848 |
-| 0.0.175 | 386 | 16 | 39 | 850 |
-| 0.0.176 | 387 | 16 | 39 | 852 |
-| 0.0.177 | 388 | 16 | 39 | 852 |
-| 0.0.178 | 389 | 16 | 39 | 852 |
-| 0.0.179 | 390 | 16 | 39 | 862 |
-| 0.0.180 | 390 | 16 | 39 | 862 |
-| 0.0.181 | 393 | 16 | 39 | 876 |
-| 0.0.182 | 394 | 16 | 39 | 886 |
-| 0.0.183 | 394 | 16 | 39 | 886 |
-| 0.0.184 | 394 | 16 | 39 | 886 |
-| 0.0.185 | 396 | 16 | 39 | 886 |
-| 0.0.186 | 396 | 16 | 39 | 886 |
-| 0.0.187 | 398 | 16 | 39 | 908 |
-| 0.0.188 | 398 | 16 | 39 | 908 |
-| 0.0.189 | 402 | 16 | 39 | 928 |
-| 0.0.190 | 408 | 16 | 39 | 936 |
-| 0.0.191 | 416 | 16 | 39 | 964 |
-| 0.0.192 | 418 | 16 | 39 | 982 |
-| 0.0.193 | 419 | 16 | 39 | 980 |
-| 0.0.194 | 420 | 16 | 39 | 984 |
-| 0.0.195 | 425 | 16 | 39 | 998 |
-| 0.0.196 | 426 | 16 | 39 | 998 |
-| 0.0.197 | 427 | 16 | 39 | 1010 |
-| 0.0.198 | 428 | 16 | 39 | 1010 |
-| 0.0.199 | 428 | 16 | 39 | 1010 |
-| 0.0.200 | 429 | 16 | 39 | 1012 |
-| 0.0.201 | 429 | 16 | 39 | 1012 |
-| 0.0.202 | 430 | 16 | 39 | 1016 |
-| 0.0.203 | 435 | 16 | 39 | 1050 |
-| 0.0.204 | 435 | 16 | 39 | 1050 |
-| 0.0.205 | 435 | 16 | 39 | 1050 |
-| 0.0.206 | 434 | 16 | 39 | 1050 |
-| 0.0.207 | 434 | 16 | 39 | 1078 |
-| 0.0.208 | 437 | 16 | 39 | 1098 |
-| 0.0.209 | 437 | 16 | 39 | 1098 |
-| 0.0.210 | 438 | 16 | 39 | 1110 |
-| 0.0.211 | 440 | 16 | 39 | 1136 |
-| 0.0.212 | 440 | 16 | 39 | 1138 |
+| 0.0.213 | 440 | 16 | 39 | 1140 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

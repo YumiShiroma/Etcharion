@@ -192,7 +192,7 @@ reports-undefined = Undefined only
 reports-run = Run
 reports-save = Save
 reports-print = Print
-reports-print-later = Printing arrives with the export dialog
+reports-print-later = Printing the report sheet is not implemented yet
 reports-path = File
 reports-empty = Nothing to report for this scope
 reports-testpoints-empty = Test points are not extracted yet
@@ -542,6 +542,7 @@ job-running-nets = Extracting netlist…
 
 panel-placed = Placed
 panel-no-components = No components in the source
+panel-no-nets = No nets named by the pins yet
 panel-library = Library
 panel-side = Side
 panel-rotation = Rotation

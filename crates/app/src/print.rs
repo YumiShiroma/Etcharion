@@ -19,7 +19,7 @@ pub(crate) struct PrintOptions {
     pub placement: etcharion_ui::PrintPlacement,
     /// Landscape page.
     pub landscape: bool,
-    /// Percentage of the fit-to-page scale.
+    /// Percent of real size: 100 % plots millimetres as points.
     pub scale: f32,
     /// One page per selected layer.
     pub separate: bool,
@@ -90,7 +90,7 @@ pub(crate) fn write_pdf(board: &Board, options: &PrintOptions) -> Result<usize, 
         let mut content = String::from("1 J 1 j\n");
         for layer in group {
             content.push_str(&colour_operators(layer, options.colour));
-            content.push_str(&layer_content(layer, &map));
+            content.push_str(&layer_content(layer, scale, &map));
         }
         pages.push((content, page));
     }
@@ -143,7 +143,7 @@ fn placement_origin(
 }
 
 /// The path operators of one layer.
-fn layer_content(layer: &Layer, map: &impl Fn(Point) -> (f32, f32)) -> String {
+fn layer_content(layer: &Layer, scale: f32, map: &impl Fn(Point) -> (f32, f32)) -> String {
     let mut out = String::new();
     for object in &layer.objects {
         match object.kind {
@@ -180,7 +180,11 @@ fn layer_content(layer: &Layer, map: &impl Fn(Point) -> (f32, f32)) -> String {
                 if points.len() < 2 {
                     continue;
                 }
-                let _ = writeln!(out, "{:.3} w", object.width.get() as f32 / 1e6 * PT_PER_MM);
+                let _ = writeln!(
+                    out,
+                    "{:.3} w",
+                    object.width.get() as f32 / 1e6 * PT_PER_MM * scale
+                );
                 for (index, point) in points.iter().enumerate() {
                     let (x, y) = map(*point);
                     let _ = write!(
@@ -198,7 +202,11 @@ fn layer_content(layer: &Layer, map: &impl Fn(Point) -> (f32, f32)) -> String {
                 if points.len() < 3 {
                     continue;
                 }
-                let _ = writeln!(out, "{:.3} w", object.width.get() as f32 / 1e6 * PT_PER_MM);
+                let _ = writeln!(
+                    out,
+                    "{:.3} w",
+                    object.width.get() as f32 / 1e6 * PT_PER_MM * scale
+                );
                 for (index, point) in points.iter().enumerate() {
                     let (x, y) = map(*point);
                     let _ = write!(
@@ -356,6 +364,15 @@ mod tests {
         assert!(text.contains("startxref"));
         assert!(text.trim_end().ends_with("%%EOF"));
         assert!(text.contains(" S"), "the trace is stroked");
+        // PDF wants the operands before the operator: "x y m", never "m x y".
+        let path_ok = text
+            .lines()
+            .filter(|line| line.trim_end().ends_with(" m"))
+            .all(|line| {
+                line.trim_start()
+                    .starts_with(|c: char| c.is_ascii_digit() || c == '-')
+            });
+        assert!(path_ok, "path operators follow their operands");
     }
 
     #[test]
