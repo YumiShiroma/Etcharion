@@ -460,6 +460,10 @@ impl Shell {
         } else {
             self.selection = picked;
             self.multi_selection.clear();
+            // A click on bare board clears the part highlight with the rest.
+            if picked.is_none() {
+                self.component_selection = None;
+            }
         }
         self.refresh_overlay();
     }
@@ -535,12 +539,20 @@ impl Shell {
     }
 
     /// Drops the selection and its overlay.
+    ///
+    /// A highlighted part is part of the selection: `Esc` after picking a row
+    /// in the Parts table must leave the board as clean as after clicking it
+    /// away.
     pub(crate) fn clear_selection(&mut self) {
-        if self.selection.is_none() && self.multi_selection.is_empty() {
+        if self.selection.is_none()
+            && self.multi_selection.is_empty()
+            && self.component_selection.is_none()
+        {
             return;
         }
         self.selection = None;
         self.multi_selection.clear();
+        self.component_selection = None;
         self.drag_select = None;
         self.pick_cycle = PickCycle::default();
         self.refresh_overlay();

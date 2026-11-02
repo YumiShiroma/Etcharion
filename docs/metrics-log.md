@@ -3189,6 +3189,15 @@ value. The name keeps its own editor.
 
 Default tests 429; locale keys 1012.
 
+## 0.0.201 — Escape clears a highlighted part
+
+Selecting a row in the Parts table highlights the part and centres the view, but
+nothing removed the highlight: `Esc` cleared the object selection and left the
+part lit. The part is part of the selection now, so `Esc` drops it with the rest,
+and a click on bare board does the same.
+
+Default tests 429; locale keys 1012.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3388,6 +3397,7 @@ Default tests 429; locale keys 1012.
 | 0.0.198 | 428 | 16 | 39 | 1010 |
 | 0.0.199 | 428 | 16 | 39 | 1010 |
 | 0.0.200 | 429 | 16 | 39 | 1012 |
+| 0.0.201 | 429 | 16 | 39 | 1012 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3442,6 +3452,7 @@ Default tests 429; locale keys 1012.
 | 0.0.198 | 428 | 16 | 39 | 1010 |
 | 0.0.199 | 428 | 16 | 39 | 1010 |
 | 0.0.200 | 429 | 16 | 39 | 1012 |
+| 0.0.201 | 429 | 16 | 39 | 1012 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
