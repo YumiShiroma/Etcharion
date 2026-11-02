@@ -287,6 +287,7 @@ impl Shell {
                         &self.localizer,
                         false,
                         &self.layout.recent,
+                        false,
                     );
                 }
                 if saving && chosen.is_none() {

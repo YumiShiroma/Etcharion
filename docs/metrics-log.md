@@ -3452,6 +3452,17 @@ parser crates) are respected: the filter keeps its own extension list.
 
 Default tests 453; locale keys 1176.
 
+## 0.0.219 — Browser fix: one folder button, columns that fit
+
+The redesigned browser pushed the folder action into its own row *and* left the
+old one on top, so the dialog showed "Use this folder" twice; the button lives in
+the breadcrumb row now, exactly once, where the folder it acts on is named. The
+`Modified` column started at 84 % of the width and the date was clipped by the
+frame; columns sit at 50/66/76 % and every date reads in full. The count line
+avoids plural agreement: "Folders: 16 · Files: 1".
+
+Default tests 453; locale keys 1176.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3669,6 +3680,7 @@ Default tests 453; locale keys 1176.
 | 0.0.216 | 449 | 16 | 39 | 1146 |
 | 0.0.217 | 450 | 16 | 39 | 1146 |
 | 0.0.218 | 453 | 16 | 39 | 1176 |
+| 0.0.219 | 453 | 16 | 39 | 1176 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -198,24 +198,17 @@ impl Shell {
                     .size(9.5)
                     .color(self.theme.text_tertiary()),
             );
-            ui.horizontal(|ui| {
-                if ui.button(self.localizer.tr("import-use-folder")).clicked()
-                    && let Some(dir) = self.files.import.browser.dir.clone()
-                {
-                    self.files.import.browser.selection = vec![dir];
-                }
-                let count = self.files.import.browser.selection.len();
-                if count > 0 {
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{}: {count}",
-                            self.localizer.tr("import-selected")
-                        ))
-                        .size(9.5)
-                        .color(self.theme.text_secondary()),
-                    );
-                }
-            });
+            let count = self.files.import.browser.selection.len();
+            if count > 0 {
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{}: {count}",
+                        self.localizer.tr("import-selected")
+                    ))
+                    .size(9.5)
+                    .color(self.theme.text_secondary()),
+                );
+            }
             egui::Frame::NONE
                 .fill(self.theme.field())
                 .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
@@ -230,6 +223,7 @@ impl Shell {
                         &self.localizer,
                         true,
                         &self.layout.recent,
+                        true,
                     );
                 });
             if !self.files.import.format.supported() {

@@ -134,9 +134,10 @@ impl Browser {
         localizer: &etcharion_i18n::Localizer,
         multi: bool,
         recent: &[String],
+        allow_folder: bool,
     ) -> Option<std::path::PathBuf> {
         let dir = self.dir.clone()?;
-        self.breadcrumb(ui, theme, localizer, &dir);
+        self.breadcrumb(ui, theme, localizer, &dir, allow_folder);
         self.filter_row(ui, localizer);
         self.recent_row(ui, theme, localizer, recent);
         let entries = self.entries(&dir);
@@ -144,10 +145,8 @@ impl Browser {
         let files = entries.len() - folders;
         ui.label(
             egui::RichText::new(format!(
-                "{} {} · {} {}",
-                folders,
+                "{}: {folders} · {}: {files}",
                 localizer.tr("browser-folders"),
-                files,
                 localizer.tr("browser-files")
             ))
             .size(9.5)
@@ -195,6 +194,7 @@ impl Browser {
         theme: Theme,
         localizer: &etcharion_i18n::Localizer,
         dir: &std::path::Path,
+        allow_folder: bool,
     ) {
         ui.horizontal(|ui| {
             let arrow = crate::fonts::arrow_up();
@@ -240,6 +240,15 @@ impl Browser {
                     );
                 }
             });
+            if allow_folder
+                && ui
+                    .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.button(localizer.tr("import-use-folder")).clicked()
+                    })
+                    .inner
+            {
+                self.selection = vec![dir.to_path_buf()];
+            }
             if let Some(path) = jump {
                 self.dir = Some(path);
             }
@@ -314,9 +323,9 @@ impl Browser {
         let painter = ui.painter();
         let cells = [
             ("browser-column-name", rect.left() + 8.0),
-            ("browser-column-type", rect.left() + width * 0.52),
-            ("browser-column-size", rect.left() + width * 0.70),
-            ("browser-column-modified", rect.left() + width * 0.84),
+            ("browser-column-type", rect.left() + width * 0.50),
+            ("browser-column-size", rect.left() + width * 0.66),
+            ("browser-column-modified", rect.left() + width * 0.76),
         ];
         for (key, x) in cells {
             painter.text(
@@ -370,7 +379,12 @@ impl Browser {
                 theme.text_secondary()
             },
         );
-        painter.text(
+        // A long name must not run into the type column.
+        let name_rect = egui::Rect::from_min_max(
+            egui::pos2(rect.left() + 22.0, rect.top()),
+            egui::pos2(rect.left() + width * 0.49, rect.bottom()),
+        );
+        painter.with_clip_rect(name_rect).text(
             egui::pos2(rect.left() + 22.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
             &entry.name,
@@ -386,7 +400,7 @@ impl Browser {
             )
         };
         painter.text(
-            egui::pos2(rect.left() + width * 0.52, rect.center().y),
+            egui::pos2(rect.left() + width * 0.50, rect.center().y),
             egui::Align2::LEFT_CENTER,
             kind,
             egui::FontId::proportional(9.5),
@@ -398,7 +412,7 @@ impl Browser {
             size_text(entry.size)
         };
         painter.text(
-            egui::pos2(rect.left() + width * 0.70, rect.center().y),
+            egui::pos2(rect.left() + width * 0.66, rect.center().y),
             egui::Align2::LEFT_CENTER,
             size,
             egui::FontId::monospace(9.5),
@@ -406,7 +420,7 @@ impl Browser {
         );
         if let Some(modified) = entry.modified {
             painter.text(
-                egui::pos2(rect.left() + width * 0.84, rect.center().y),
+                egui::pos2(rect.left() + width * 0.76, rect.center().y),
                 egui::Align2::LEFT_CENTER,
                 stamp(modified),
                 egui::FontId::monospace(9.5),
