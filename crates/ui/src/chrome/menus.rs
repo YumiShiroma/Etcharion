@@ -199,20 +199,10 @@ impl Shell {
                 self.start_dialog(FileDialog::Import);
                 ui.close();
             }
-            ui.menu_button(self.localizer.tr("action-export"), |ui| {
-                for format in [
-                    "Gerber X2",
-                    "ODB++",
-                    "IPC-2581",
-                    "PADS ASCII",
-                    "NC Drill",
-                    "NC Mill",
-                    "DXF",
-                ] {
-                    ui.add_enabled(false, egui::Button::new(format))
-                        .on_disabled_hover_text(self.localizer.tr("status-planned"));
-                }
-            });
+            if ui.button(self.localizer.tr("action-export")).clicked() {
+                self.open_export();
+                ui.close();
+            }
             let print = ui
                 .add_enabled(
                     false,

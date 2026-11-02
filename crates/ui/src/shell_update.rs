@@ -466,6 +466,10 @@ impl Shell {
             self.reports_window(ctx);
         }
 
+        if self.ui.export.open {
+            self.export_window(ctx);
+        }
+
         if self.show_dfm {
             self.dfm_window(ctx);
         }

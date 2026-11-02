@@ -392,7 +392,12 @@ impl LayerRow {
 ///
 /// Returns a message when the wgpu render state is unavailable, the localisation
 /// bundle cannot be loaded, or the window cannot be created.
-pub fn run(board: Board, options: ViewOptions, open: OpenHook) -> Result<(), String> {
+pub fn run(
+    board: Board,
+    options: ViewOptions,
+    open: OpenHook,
+    export: ExportHook,
+) -> Result<(), String> {
     let localizer = Localizer::new(&options.language).map_err(|error| error.to_string())?;
 
     let mut wgpu_options = egui_wgpu::WgpuConfiguration::default();
@@ -437,13 +442,32 @@ pub fn run(board: Board, options: ViewOptions, open: OpenHook) -> Result<(), Str
         native,
         Box::new(move |cc| {
             fonts::install(&cc.egui_ctx);
-            let app = Shell::new(cc, board, localizer, &options, open)
+            let app = Shell::new(cc, board, localizer, &options, open, export)
                 .map_err(|error| error.to_string())?;
             Ok(Box::new(app))
         }),
     )
     .map_err(|error| error.to_string())
 }
+
+/// A format the export dialog can write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExportFormat {
+    /// One Gerber or Excellon file per selected layer.
+    Gerber,
+    /// The whole board as an ODB++ job.
+    Odb,
+    /// The whole board as IPC-2581.
+    Ipc,
+}
+
+/// Writes a board to a path.
+///
+/// The writers live in the application, which owns the parser crates; the
+/// interface only chooses the format and the layers.
+pub type ExportHook = Arc<
+    dyn Fn(&Board, &[usize], ExportFormat, &std::path::Path) -> Result<usize, String> + Send + Sync,
+>;
 
 /// A board opened through the application loader.
 pub struct OpenedBoard {
@@ -497,6 +521,8 @@ struct ShellUi {
     quick: windows::QuickUi,
     /// The Reports window and its table.
     reports: windows::ReportsUi,
+    /// The export dialog.
+    export: windows::ExportUi,
 }
 
 struct Shell {
@@ -563,6 +589,9 @@ struct Shell {
     show_film: bool,
     /// The windows and tools that carry their own state.
     ui: ShellUi,
+    /// Writes the board in the chosen export format.
+    export: ExportHook,
+
     tables_tab: usize,
     saved: Option<String>,
     title: String,
@@ -650,12 +679,23 @@ impl Shell {
         (gpu, scene, lit_pixels, drawn_instances, adapter, bounds)
     }
 
+    /// The camera the shell opens with: the board fitted, then the requested
+    /// zoom factor.
+    fn initial_camera(bounds: [f32; 4], zoom: f32) -> Camera {
+        let mut camera = Camera::fit(bounds, [1600.0, 900.0]);
+        if zoom > 0.0 {
+            camera.scale *= zoom;
+        }
+        camera
+    }
+
     fn new(
         cc: &eframe::CreationContext<'_>,
         mut board: Board,
         localizer: Localizer,
         options: &ViewOptions,
         open: OpenHook,
+        export: ExportHook,
     ) -> Result<Self, String> {
         let render_state = cc
             .wgpu_render_state
@@ -664,10 +704,7 @@ impl Shell {
         let (gpu, scene, lit_pixels, drawn_instances, adapter, bounds) =
             Self::build_gpu(render_state, &board);
         let visible = default_visibility(gpu.layers());
-        let mut camera = Camera::fit(bounds, [1600.0, 900.0]);
-        if options.zoom > 0.0 {
-            camera.scale *= options.zoom;
-        }
+        let camera = Self::initial_camera(bounds, options.zoom);
         let index = PickIndex::build(&board);
         let (layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
         let layout = Layout::load_for(options.path.as_deref());
@@ -677,6 +714,7 @@ impl Shell {
         Ok(Self {
             localizer,
             open,
+            export,
             active_layer: None,
             files: Files::new(options.path.as_deref()),
             layers,

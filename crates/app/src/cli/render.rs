@@ -179,6 +179,7 @@ pub(crate) fn view(args: &[String]) -> i32 {
             sources: loaded.sources,
         })
     });
+    let export = export_hook();
     match etcharion_ui::run(
         loaded.board,
         etcharion_ui::ViewOptions {
@@ -193,6 +194,7 @@ pub(crate) fn view(args: &[String]) -> i32 {
             path: Some(path.clone()),
         },
         open,
+        export,
     ) {
         Ok(()) => 0,
         Err(message) => {
@@ -200,6 +202,30 @@ pub(crate) fn view(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+/// Writes a board in the format the export dialog chose, through the writers
+/// the application owns.
+fn export_hook() -> etcharion_ui::ExportHook {
+    std::sync::Arc::new(
+        |board: &etcharion_model::Board,
+         layers: &[usize],
+         format: etcharion_ui::ExportFormat,
+         path: &std::path::Path|
+         -> Result<usize, String> {
+            match format {
+                etcharion_ui::ExportFormat::Gerber => {
+                    crate::cli::export::write_selected(board, path, "etcharion", layers)
+                }
+                etcharion_ui::ExportFormat::Odb => etcharion_odbpp::write(board, path)
+                    .map(|()| board.layers.len())
+                    .map_err(|error| error.to_string()),
+                etcharion_ui::ExportFormat::Ipc => etcharion_ipc2581::write(board, path)
+                    .map(|()| 1)
+                    .map_err(|error| error.to_string()),
+            }
+        },
+    )
 }
 
 pub(crate) fn bench(args: &[String]) -> i32 {

@@ -3280,6 +3280,22 @@ the centroids report for the future pick-and-place output.
 
 Default tests 434; locale keys 1050.
 
+## 0.0.207 — Export: three formats the application can actually write
+
+`File -> Export` opens a dialog with a format list, a layer checklist and a
+destination. Gerber X2 writes one Gerber or Excellon file per selected layer
+(the app's naming rule, which never collapses two layers onto one file); ODB++
+and IPC-2581 write the whole board and say so instead of offering a layer list
+that would be ignored. PADS ASCII, NC Drill, NC Mill and DXF are listed and
+disabled with the reason — no writer exists for them yet.
+
+The interface does not reach the parsers: `ExportHook` is passed in from the app,
+which owns gerber, odbpp and ipc2581, so the architecture edges stay as they are.
+The destination is seeded beside the project and a directory format creates its
+folder. Print stays disabled; it is the next slice of #27.
+
+Default tests 434; locale keys 1078.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3485,6 +3501,7 @@ Default tests 434; locale keys 1050.
 | 0.0.204 | 435 | 16 | 39 | 1050 |
 | 0.0.205 | 435 | 16 | 39 | 1050 |
 | 0.0.206 | 434 | 16 | 39 | 1050 |
+| 0.0.207 | 434 | 16 | 39 | 1078 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3545,6 +3562,7 @@ Default tests 434; locale keys 1050.
 | 0.0.204 | 435 | 16 | 39 | 1050 |
 | 0.0.205 | 435 | 16 | 39 | 1050 |
 | 0.0.206 | 434 | 16 | 39 | 1050 |
+| 0.0.207 | 434 | 16 | 39 | 1078 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

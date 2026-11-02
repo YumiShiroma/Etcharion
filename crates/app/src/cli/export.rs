@@ -50,8 +50,25 @@ pub(crate) fn write_layers(
     output: &std::path::Path,
     software: &str,
 ) -> Result<usize, String> {
-    let extensions = board
-        .layers
+    let all = (0..board.layers.len()).collect::<Vec<_>>();
+    write_selected(board, output, software, &all)
+}
+
+/// Writes the selected layers as Gerber or Excellon.
+///
+/// The naming rules are the ones `write_layers` uses; the subset is resolved
+/// first, so a collision is only reported among the files actually written.
+pub(crate) fn write_selected(
+    board: &etcharion_model::Board,
+    output: &std::path::Path,
+    software: &str,
+    selected: &[usize],
+) -> Result<usize, String> {
+    let layers = selected
+        .iter()
+        .filter_map(|index| board.layers.get(*index))
+        .collect::<Vec<_>>();
+    let extensions = layers
         .iter()
         .map(|layer| {
             if layer.kind() == etcharion_model::LayerKind::Drill {
@@ -61,16 +78,14 @@ pub(crate) fn write_layers(
             }
         })
         .collect::<Vec<_>>();
-    let mut names = board
-        .layers
+    let mut names = layers
         .iter()
         .zip(&extensions)
         .map(|(layer, extension)| output_name(&layer.name, extension))
         .collect::<Vec<_>>();
     let unique = names.iter().collect::<std::collections::BTreeSet<_>>();
     if unique.len() != names.len() {
-        names = board
-            .layers
+        names = layers
             .iter()
             .zip(&extensions)
             .map(|(layer, extension)| appended_name(&layer.name, extension))
@@ -79,7 +94,7 @@ pub(crate) fn write_layers(
 
     let mut seen = std::collections::BTreeSet::new();
     let mut written = 0;
-    for ((layer, extension), name) in board.layers.iter().zip(&extensions).zip(names) {
+    for ((layer, extension), name) in layers.iter().zip(&extensions).zip(names) {
         if !seen.insert(name.clone()) {
             return Err(format!(
                 "two layers map to {}; rename one before exporting",
