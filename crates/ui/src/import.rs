@@ -60,7 +60,7 @@ impl Format {
     fn supported(self) -> bool {
         matches!(
             self,
-            Self::Automatic | Self::Gerber | Self::Odb | Self::Ipc | Self::NcDrill
+            Self::Automatic | Self::Gerber | Self::Odb | Self::Ipc | Self::NcDrill | Self::Dxf
         )
     }
 }

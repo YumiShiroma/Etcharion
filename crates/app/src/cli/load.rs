@@ -88,6 +88,29 @@ pub(crate) fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
     })
 }
 
+/// Reads a 2D DXF drawing.
+fn load_dxf(path: &Path) -> Result<Loaded, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let board = crate::dxf::read_dxf(&text)?;
+    Ok(Loaded {
+        summary: format!(
+            "\n{} layers, {} objects",
+            board.layers.len(),
+            board.object_count()
+        ),
+        board_name: path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or("drawing")
+            .to_owned(),
+        board,
+        sources: Vec::new(),
+        unknown_macros: 0,
+        unsupported: 0,
+    })
+}
+
 /// Reads an `.etchio` archive through the project loader.
 fn load_project(path: &Path) -> Result<Loaded, String> {
     let project = etcharion_project::read(path).map_err(|error| format!("project: {error}"))?;
@@ -238,6 +261,12 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
     }
     if etcharion_ipc2581::is_ipc2581(path) {
         return load_ipc2581(path);
+    }
+    if path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("dxf"))
+    {
+        return load_dxf(path);
     }
 
     let files = inputs(path)?;

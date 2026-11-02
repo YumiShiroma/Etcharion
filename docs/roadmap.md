@@ -226,6 +226,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.213 | **done** — audit fixes: NC Drill export, fit clamp, PDF stroke scale, nets tab |
 | 0.0.214 | **done** — DXF export writes the selected layers as a 2D drawing |
 | 0.0.215 | **done** — print rotates, mirrors and tiles the sheet |
+| 0.0.216 | **done** — DXF import: lines, circles, arcs, polylines and solids |
 
 ## Stages
 

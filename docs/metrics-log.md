@@ -3405,6 +3405,21 @@ path; the preview prints the column × row count.
 Tests cover the transform (90° and mirror) and a 300 mm plot tiled across two
 sheets with the clip in place. Default tests 446; locale keys 1146.
 
+## 0.0.216 — DXF import: a drawing becomes a board
+
+`File -> Open` and the Import dialog accept `.dxf` now. The reader takes the
+ASCII pair stream, reads `$INSUNITS` (inches, feet, millimetres, centimetres,
+metres, millimetres otherwise) and walks the ENTITIES section: `LINE` becomes a
+trace, `CIRCLE` a filled 32-sided region, `ARC` a sampled polyline, `LWPOLYLINE`
+a trace or a region by its closed flag, and `SOLID` a region. Each DXF layer
+becomes a board layer with its own name; `TEXT`, dimensions, inserts and splines
+are skipped, because a CAM import needs shapes. A file without entities is an
+error rather than an empty board.
+
+Tests read a mixed sample, check the entity kinds and coordinates, scale a
+drawing in inches (5 in becomes 127 mm) and reject an empty file. Default tests
+449; locale keys 1146.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3619,6 +3634,7 @@ sheets with the clip in place. Default tests 446; locale keys 1146.
 | 0.0.213 | 440 | 16 | 39 | 1140 |
 | 0.0.214 | 444 | 16 | 39 | 1140 |
 | 0.0.215 | 446 | 16 | 39 | 1146 |
+| 0.0.216 | 449 | 16 | 39 | 1146 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
