@@ -220,6 +220,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.207 | **done** — Export writes Gerber by selected layers, ODB++ and IPC-2581 |
 | 0.0.208 | **done** — Print plots the chosen layers into a vector PDF |
 | 0.0.209 | **done** — the PDF writes path operators after their operands |
+| 0.0.210 | **done** — the print sheet centres the plot or puts it in a chosen corner |
 | 0.0.147 | **done** — Info selected gets a quiet label column and right-aligned values |
 | 0.0.148 | **done** — the inspector loses its card and fills its half of the column |
 | 0.0.149 | **done** — layer rows move by dragging their grip |
@@ -283,6 +284,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.207 | **done** — Export writes Gerber by selected layers, ODB++ and IPC-2581 |
 | 0.0.208 | **done** — Print plots the chosen layers into a vector PDF |
 | 0.0.209 | **done** — the PDF writes path operators after their operands |
+| 0.0.210 | **done** — the print sheet centres the plot or puts it in a chosen corner |
 
 ## Stages
 

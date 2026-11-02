@@ -15,6 +15,8 @@ pub(crate) struct PrintUi {
     pub(crate) selected: Vec<bool>,
     /// Colour from the layer palette, or black.
     pub(crate) colour: bool,
+    /// Where the plot sits on the sheet.
+    pub(crate) placement: PrintPlacement,
     /// Where the PDF goes.
     pub(crate) path: String,
 }
@@ -82,7 +84,29 @@ impl Shell {
                         }
                     });
                 ui.separator();
-                ui.checkbox(&mut self.ui.print.colour, self.localizer.tr("print-colour"));
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.ui.print.colour, self.localizer.tr("print-colour"));
+                    ui.add_space(12.0);
+                    ui.label(
+                        egui::RichText::new(self.localizer.tr("print-placement"))
+                            .size(10.0)
+                            .color(quiet),
+                    );
+                    egui::ComboBox::from_id_salt("print-placement")
+                        .selected_text(egui::RichText::new(
+                            self.localizer.tr(self.ui.print.placement.key()),
+                        ))
+                        .width(140.0)
+                        .show_ui(ui, |ui| {
+                            for placement in PrintPlacement::ALL {
+                                ui.selectable_value(
+                                    &mut self.ui.print.placement,
+                                    placement,
+                                    self.localizer.tr(placement.key()),
+                                );
+                            }
+                        });
+                });
                 ui.horizontal(|ui| {
                     ui.label(
                         egui::RichText::new(self.localizer.tr("print-file"))
@@ -138,6 +162,7 @@ impl Shell {
         let options = PrintOptions {
             layers,
             colour: self.ui.print.colour,
+            placement: self.ui.print.placement,
             path: std::path::PathBuf::from(&self.ui.print.path),
         };
         let print = std::sync::Arc::clone(&self.hooks.print);

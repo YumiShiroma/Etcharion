@@ -15,6 +15,8 @@ pub(crate) struct PrintOptions {
     pub layers: Vec<usize>,
     /// Colour from the layer palette, or black.
     pub colour: bool,
+    /// Where the plot sits on the sheet.
+    pub placement: etcharion_ui::PrintPlacement,
     /// Where the PDF goes.
     pub path: std::path::PathBuf,
 }
@@ -53,12 +55,17 @@ pub(crate) fn write_pdf(board: &Board, options: &PrintOptions) -> Result<usize, 
     let height = (bounds.max().y.get() - bounds.min().y.get()) as f32 / 1e6;
     let scale = ((PAGE.0 - 2.0 * MARGIN) / (width * PT_PER_MM))
         .min((PAGE.1 - 2.0 * MARGIN) / (height * PT_PER_MM));
+    let (origin_x, origin_y) = placement_origin(
+        options.placement,
+        width * PT_PER_MM * scale,
+        height * PT_PER_MM * scale,
+    );
     let map = |point: Point| {
         let x =
             (point.x.get() as f32 / 1e6 - bounds.min().x.get() as f32 / 1e6) * PT_PER_MM * scale;
         let y =
             (point.y.get() as f32 / 1e6 - bounds.min().y.get() as f32 / 1e6) * PT_PER_MM * scale;
-        (MARGIN + x, MARGIN + y)
+        (origin_x + x, origin_y + y)
     };
 
     let mut content = String::from("1 J 1 j\n");
@@ -94,6 +101,26 @@ pub(crate) fn write_pdf(board: &Board, options: &PrintOptions) -> Result<usize, 
     std::fs::write(&options.path, pdf)
         .map_err(|error| format!("{}: {error}", options.path.display()))?;
     Ok(layers.len())
+}
+
+/// The lower-left corner of the plot for a placement, inside the margin box.
+fn placement_origin(
+    placement: etcharion_ui::PrintPlacement,
+    width: f32,
+    height: f32,
+) -> (f32, f32) {
+    use etcharion_ui::PrintPlacement as P;
+    let left = MARGIN;
+    let right = PAGE.0 - MARGIN - width;
+    let bottom = MARGIN;
+    let top = PAGE.1 - MARGIN - height;
+    match placement {
+        P::Centre => ((left + right) * 0.5, (bottom + top) * 0.5),
+        P::TopLeft => (left, top),
+        P::BottomLeft => (left, bottom),
+        P::TopRight => (right, top),
+        P::BottomRight => (right, bottom),
+    }
 }
 
 /// The path operators of one layer.
@@ -282,6 +309,7 @@ mod tests {
         let options = PrintOptions {
             layers: vec![0],
             colour: true,
+            placement: etcharion_ui::PrintPlacement::Centre,
             path: path.clone(),
         };
         let count = write_pdf(&board(), &options).unwrap();
@@ -311,6 +339,7 @@ mod tests {
         let mono = PrintOptions {
             layers: vec![0],
             colour: false,
+            placement: etcharion_ui::PrintPlacement::Centre,
             path: dir.join("mono.pdf"),
         };
         write_pdf(&board(), &mono).unwrap();
@@ -319,10 +348,27 @@ mod tests {
     }
 
     #[test]
+    fn a_placement_puts_the_plot_in_its_corner() {
+        use etcharion_ui::PrintPlacement as P;
+        let centre = placement_origin(P::Centre, 100.0, 100.0);
+        assert!((centre.0 - (PAGE.0 - 100.0) * 0.5).abs() < 1e-3);
+        assert!((centre.1 - (PAGE.1 - 100.0) * 0.5).abs() < 1e-3);
+        assert_eq!(
+            placement_origin(P::BottomLeft, 100.0, 100.0),
+            (MARGIN, MARGIN)
+        );
+        assert_eq!(
+            placement_origin(P::TopRight, 100.0, 100.0),
+            (PAGE.0 - MARGIN - 100.0, PAGE.1 - MARGIN - 100.0)
+        );
+    }
+
+    #[test]
     fn nothing_selected_is_an_error() {
         let options = PrintOptions {
             layers: Vec::new(),
             colour: false,
+            placement: etcharion_ui::PrintPlacement::Centre,
             path: std::env::temp_dir().join("none.pdf"),
         };
         assert!(write_pdf(&board(), &options).is_err());

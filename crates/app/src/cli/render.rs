@@ -237,6 +237,7 @@ fn print_hook() -> etcharion_ui::PrintHook {
             let ours = crate::print::PrintOptions {
                 layers: options.layers.clone(),
                 colour: options.colour,
+                placement: options.placement,
                 path: options.path.clone(),
             };
             crate::print::write_pdf(board, &ours)

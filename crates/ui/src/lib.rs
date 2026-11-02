@@ -470,6 +470,45 @@ pub type ExportHook = Arc<
     dyn Fn(&Board, &[usize], ExportFormat, &std::path::Path) -> Result<usize, String> + Send + Sync,
 >;
 
+/// Where the plot sits on the sheet.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PrintPlacement {
+    /// In the middle of the page.
+    #[default]
+    Centre,
+    /// Top left of the margin box.
+    TopLeft,
+    /// Bottom left of the margin box.
+    BottomLeft,
+    /// Top right of the margin box.
+    TopRight,
+    /// Bottom right of the margin box.
+    BottomRight,
+}
+
+impl PrintPlacement {
+    /// Every choice, in the dialog's order.
+    pub const ALL: [Self; 5] = [
+        Self::Centre,
+        Self::TopLeft,
+        Self::BottomLeft,
+        Self::TopRight,
+        Self::BottomRight,
+    ];
+
+    /// Translation key for the label.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Centre => "placement-centre",
+            Self::TopLeft => "placement-top-left",
+            Self::BottomLeft => "placement-bottom-left",
+            Self::TopRight => "placement-top-right",
+            Self::BottomRight => "placement-bottom-right",
+        }
+    }
+}
+
 /// What the print dialog asks for.
 #[derive(Clone, Debug)]
 pub struct PrintOptions {
@@ -477,6 +516,8 @@ pub struct PrintOptions {
     pub layers: Vec<usize>,
     /// Colour from the layer palette, or black.
     pub colour: bool,
+    /// Where the plot sits on the sheet.
+    pub placement: PrintPlacement,
     /// Where the PDF goes.
     pub path: std::path::PathBuf,
 }

@@ -3325,6 +3325,17 @@ region with a hole all appear where the board puts them.
 A test now rejects a path operator that precedes its coordinates. Default tests
 437; locale keys 1098.
 
+## 0.0.210 — The print sheet places the plot where the user asks
+
+The plot was pinned to the bottom-left margin whatever the board was, because its
+origin was the margin corner and nothing else. The dialog gained **Placement**:
+centre (the new default) or one of the four corners of the margin box. The
+placement arithmetic is a pure function of the page, the margin and the scaled
+size and is tested for the centre and two corners; a rendered sheet now sits in
+the middle.
+
+Default tests 438; locale keys 1110.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3533,6 +3544,7 @@ A test now rejects a path operator that precedes its coordinates. Default tests
 | 0.0.207 | 434 | 16 | 39 | 1078 |
 | 0.0.208 | 437 | 16 | 39 | 1098 |
 | 0.0.209 | 437 | 16 | 39 | 1098 |
+| 0.0.210 | 438 | 16 | 39 | 1110 |
 | 0.0.147 | 378 | 15 | 39 | 750 |
 | 0.0.148 | 378 | 15 | 39 | 750 |
 | 0.0.149 | 378 | 15 | 39 | 750 |
@@ -3596,6 +3608,7 @@ A test now rejects a path operator that precedes its coordinates. Default tests
 | 0.0.207 | 434 | 16 | 39 | 1078 |
 | 0.0.208 | 437 | 16 | 39 | 1098 |
 | 0.0.209 | 437 | 16 | 39 | 1098 |
+| 0.0.210 | 438 | 16 | 39 | 1110 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
