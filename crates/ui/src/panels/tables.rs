@@ -190,8 +190,9 @@ impl Shell {
     }
 
     /// Findings list; returns the row to jump to.    /// Findings list; returns the row to jump to.
-    fn table_findings(&mut self, ui: &mut egui::Ui) -> Option<(usize, [i64; 2])> {
+    pub(crate) fn table_findings(&mut self, ui: &mut egui::Ui) -> Option<(usize, [i64; 2])> {
         let mut jump = None;
+        let mut shown = 0usize;
         match self.dfm.as_ref() {
             Some(report) if !report.findings.is_empty() => {
                 ui.horizontal(|ui| {
@@ -220,6 +221,13 @@ impl Shell {
                 });
                 ui.separator();
                 for (index, finding) in report.findings.iter().enumerate() {
+                    if self
+                        .dfm_filter
+                        .is_some_and(|severity| finding.severity != severity)
+                    {
+                        continue;
+                    }
+                    shown += 1;
                     if widgets::finding_row(
                         ui,
                         finding,
@@ -228,6 +236,9 @@ impl Shell {
                     ) {
                         jump = Some((index, finding.position_nm));
                     }
+                }
+                if shown == 0 {
+                    ui.weak(self.localizer.tr("dfm-filter-empty"));
                 }
             }
             Some(_) => {

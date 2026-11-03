@@ -3558,6 +3558,22 @@ legacy oracle path were brought up to date.
 
 Default tests 477; locale keys 1274.
 
+## 0.0.225 — DFM mode shell: issue list and repair tools
+
+The Analysis workspace is DFM now, in the mode chips and in the inspector's
+eyebrow. Its left panel owns the profile run and the issue list: All, Errors,
+Warnings and Info chips filter the findings, and a row selects the finding and
+centres the camera. The floating DFM window opens only outside the mode, so the
+list is not duplicated on top of the board.
+
+The toolbar keeps the repair shell next to Run: Move, Delete, Pour, Undo, Redo,
+Fit and the existing Add menu, which is enabled in DFM because copper, mask and
+silk repairs use the same placement tools as CAM. The issue list reuses the
+finding rows from the dock; the severity filter is shared with the Findings tab.
+Profile creation and the net/via-specific repair tools remain for the next slice.
+
+Default tests 478; locale keys 1286.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3781,6 +3797,7 @@ Default tests 477; locale keys 1274.
 | 0.0.222 | 461 | 16 | 39 | 1240 |
 | 0.0.223 | 474 | 16 | 39 | 1274 |
 | 0.0.224 | 477 | 16 | 39 | 1274 |
+| 0.0.225 | 478 | 16 | 39 | 1286 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

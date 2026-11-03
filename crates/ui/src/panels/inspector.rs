@@ -12,7 +12,7 @@ impl Shell {
                 Mode::Analysis => "action-dfm",
                 _ => "panel-inspector",
             },
-            &format!("{:?}", self.mode).to_uppercase(),
+            &self.localizer.tr(self.mode.key()).to_uppercase(),
         );
         // The third panel carries the measurement in every mode that has the
         // tool: a distance is read next to the object, not in a status strip.

@@ -23,7 +23,13 @@ const STAGES: [(&str, Mode); 5] = [
 pub(crate) fn is_primary(tool: Tool) -> bool {
     matches!(
         tool,
-        Tool::Fit | Tool::Dfm | Tool::Undo | Tool::Redo | Tool::BuildPanel
+        Tool::Fit
+            | Tool::Dfm
+            | Tool::Undo
+            | Tool::Redo
+            | Tool::BuildPanel
+            | Tool::Move
+            | Tool::Delete
     )
 }
 
@@ -353,7 +359,7 @@ mod tests {
         harness.run();
         assert_eq!(*harness.state(), Mode::Cam);
 
-        harness.get_by_label("Rules").click();
+        harness.get_by_label("DFM").click();
         harness.run();
         assert_eq!(*harness.state(), Mode::Analysis);
 

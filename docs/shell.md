@@ -7,7 +7,7 @@ the interface — a deliberate choice, and the reason `F` has to decide what
 
 ## Modes
 
-Six workspaces, each with its own toolbar: `CAM`, `Panelize`, `Analysis`,
+Six workspaces, each with its own toolbar: `CAM`, `Panelize`, `DFM`,
 `Aperture`, `Component`, `Stencil`. 2D and 3D are a toggle, not a mode.
 
 In Component mode a placed component's pins are selectable and the selected pin's

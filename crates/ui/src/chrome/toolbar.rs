@@ -173,6 +173,11 @@ impl Shell {
             Mode::Analysis => &[
                 Tool::Dfm,
                 Tool::ExtractNets,
+                Tool::Move,
+                Tool::Delete,
+                Tool::Pour,
+                Tool::Undo,
+                Tool::Redo,
                 Tool::Fit,
                 Tool::FitWindow,
                 Tool::Tables,
@@ -188,6 +193,7 @@ impl Shell {
             Tool::Undo => self.history.depth() > 0,
             Tool::Redo => self.history.redo_depth() > 0,
             Tool::Apply => self.library_selection.is_some(),
+            Tool::Delete => self.selection.is_some() || !self.multi_selection.is_empty(),
             _ => true,
         }
     }
@@ -197,6 +203,7 @@ impl Shell {
             Tool::Labels => self.show_labels,
             Tool::Dfm => self.job == Some(JobKind::Dfm),
             Tool::ExtractNets => self.job == Some(JobKind::Nets),
+            Tool::Move => self.cursor.move_mode,
             _ => false,
         }
     }

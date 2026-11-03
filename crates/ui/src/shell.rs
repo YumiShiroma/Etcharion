@@ -282,7 +282,9 @@ impl Shell {
 
     /// Runs the default DFM profile and opens the findings list.
     pub(crate) fn run_dfm(&mut self) {
-        self.show_dfm = true;
+        // DFM mode has the issue list in its own panel; the floating window is
+        // for CAM and the other modes.
+        self.show_dfm = self.mode != Mode::Analysis;
         self.start_job(JobKind::Dfm);
     }
 

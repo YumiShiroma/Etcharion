@@ -334,6 +334,10 @@ enum Tool {
     SaveRecipe,
     /// Extract connectivity.
     ExtractNets,
+    /// Drag the selection.
+    Move,
+    /// Delete the selection.
+    Delete,
 }
 impl Tool {
     fn key(self) -> &'static str {
@@ -356,6 +360,8 @@ impl Tool {
             Self::GeneratePaste => "action-generate-paste",
             Self::SaveRecipe => "action-save-recipe",
             Self::ExtractNets => "action-extract-netlist",
+            Self::Move => "action-move",
+            Self::Delete => "action-delete",
         }
     }
 }
@@ -651,6 +657,8 @@ struct Shell {
     fit_target: egui::Rect,
     table_tab: usize,
     selected_finding: Option<usize>,
+    /// Severity filter of the DFM issue list; `None` shows everything.
+    dfm_filter: Option<etcharion_dfm::Severity>,
     profile: String,
     nets: Option<usize>,
     panel_spec: etcharion_ops::PanelSpec,
@@ -741,7 +749,7 @@ impl Shell {
     fn build_gpu(
         render_state: &egui_wgpu::RenderState,
         board: &Board,
-    ) -> (BoardGpu, Scene, (u32, u32), usize, String, [f32; 4]) {
+    ) -> (BoardGpu, Scene, (u32, u32), usize, String) {
         let scene = Scene::build(board);
         let gpu = BoardGpu::new(
             &render_state.device,
@@ -758,8 +766,7 @@ impl Shell {
             info.driver_info.clone()
         };
         let adapter = format!("{} [{:?}, {driver}]", info.name, info.backend);
-        let bounds = gpu.bounds();
-        (gpu, scene, lit_pixels, drawn_instances, adapter, bounds)
+        (gpu, scene, lit_pixels, drawn_instances, adapter)
     }
 
     /// The layout for this board, with its origins adopted from the saved data.
@@ -792,11 +799,10 @@ impl Shell {
             .wgpu_render_state
             .as_ref()
             .ok_or_else(|| "the wgpu render state is unavailable".to_owned())?;
-        let (gpu, scene, lit_pixels, drawn_instances, adapter, bounds) =
+        let (gpu, scene, lit_pixels, drawn_instances, adapter) =
             Self::build_gpu(render_state, &board);
         let visible = default_visibility(gpu.layers());
-        let camera = Self::initial_camera(bounds, options.zoom);
-        let index = PickIndex::build(&board);
+        let camera = Self::initial_camera(gpu.bounds(), options.zoom);
         let (layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
         let layout = Self::initial_layout(&mut board, options);
         render_state.renderer.write().callback_resources.insert(gpu);
@@ -815,11 +821,11 @@ impl Shell {
             objects,
             drawn_instances,
             lit_pixels,
-            bounds,
+            bounds: scene.bounds,
             scene,
             viewport: [1600.0, 900.0],
+            index: PickIndex::build(&board),
             board: shared::SharedBoard::new(board),
-            index,
             render_state,
             pending: None,
             pending_gpu: Arc::new(Mutex::new(None)),
@@ -838,6 +844,7 @@ impl Shell {
             fit_target: egui::Rect::NOTHING,
             table_tab: 0,
             selected_finding: None,
+            dfm_filter: None,
             profile: "jlcpcb".to_owned(),
             nets: None,
             panel_spec: etcharion_ops::PanelSpec::default(),

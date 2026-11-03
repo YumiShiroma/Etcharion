@@ -26,9 +26,11 @@ impl FlashPlace {
     }
 }
 
-/// Whether a mode offers the placement tools; Rules mode does not.
+/// Whether a mode offers the placement tools.
+///
+/// DFM repairs copper, mask and silk, so it keeps the same Add menu as CAM.
 pub(crate) fn available(mode: Mode) -> bool {
-    mode != Mode::Analysis
+    matches!(mode, Mode::Cam | Mode::Analysis)
 }
 
 impl Shell {
@@ -161,5 +163,18 @@ impl Shell {
                 lines.push((*last, *first));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dfm_keeps_the_placement_tools_cam_has() {
+        assert!(available(Mode::Cam));
+        assert!(available(Mode::Analysis));
+        assert!(!available(Mode::Aperture));
+        assert!(!available(Mode::Component));
     }
 }

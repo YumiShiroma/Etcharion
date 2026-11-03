@@ -3,60 +3,92 @@
 use crate::*;
 
 impl Shell {
-    /// Left panel in Analysis mode: profile, checks and connectivity.
+    /// Left panel in DFM mode: profile, issue list and connectivity.
     pub(crate) fn analysis_panel(&mut self, ui: &mut egui::Ui) {
-        ui.strong(self.localizer.tr("mode-analysis"));
-        ui.separator();
+        egui::ScrollArea::vertical()
+            .id_salt("dfm-left")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.strong(self.localizer.tr("mode-analysis"));
+                ui.separator();
 
-        ui.label(self.localizer.tr("panel-profile"));
-        ui.horizontal(|ui| {
-            for id in etcharion_dfm::Profile::available() {
-                if ui.selectable_label(self.profile == *id, *id).clicked() {
-                    self.profile = (*id).to_owned();
+                ui.label(self.localizer.tr("panel-profile"));
+                ui.horizontal_wrapped(|ui| {
+                    for id in etcharion_dfm::Profile::available() {
+                        if ui.selectable_label(self.profile == *id, *id).clicked() {
+                            self.profile = (*id).to_owned();
+                        }
+                    }
+                });
+
+                if ui.button(self.localizer.tr("action-run-dfm")).clicked() {
+                    self.run_dfm();
                 }
-            }
-        });
+                if self.job == Some(JobKind::Dfm) {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(self.localizer.tr("job-running-dfm"));
+                    });
+                }
 
-        if ui.button(self.localizer.tr("action-run-dfm")).clicked() {
-            self.run_dfm();
-        }
-        if self.job == Some(JobKind::Dfm) {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(self.localizer.tr("job-running-dfm"));
+                let counts = self.dfm.as_ref().map(|report| {
+                    (
+                        report.count(etcharion_dfm::Severity::Error),
+                        report.count(etcharion_dfm::Severity::Warning),
+                        report.count(etcharion_dfm::Severity::Info),
+                    )
+                });
+                if let Some((errors, warnings, info)) = counts {
+                    ui.label(format!(
+                        "{errors} errors · {warnings} warnings · {info} info"
+                    ));
+                    ui.separator();
+                    ui.label(self.localizer.tr("dfm-issues"));
+                    ui.horizontal_wrapped(|ui| {
+                        for (severity, key) in [
+                            (None, "dfm-all"),
+                            (Some(etcharion_dfm::Severity::Error), "dfm-errors"),
+                            (Some(etcharion_dfm::Severity::Warning), "dfm-warnings"),
+                            (Some(etcharion_dfm::Severity::Info), "dfm-info"),
+                        ] {
+                            if ui
+                                .selectable_label(
+                                    self.dfm_filter == severity,
+                                    self.localizer.tr(key),
+                                )
+                                .clicked()
+                            {
+                                self.dfm_filter = severity;
+                            }
+                        }
+                    });
+                    if let Some((index, position)) = self.table_findings(ui) {
+                        self.selected_finding = Some(index);
+                        self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
+                    }
+                } else {
+                    ui.weak(self.localizer.tr("panel-run-dfm"));
+                }
+
+                ui.separator();
+                ui.label(self.localizer.tr("panel-netlist"));
+                match self.nets {
+                    Some(count) => ui.label(format!("{count} nets")),
+                    None => ui.weak("—".to_owned()),
+                };
+                if ui
+                    .button(self.localizer.tr("action-extract-netlist"))
+                    .clicked()
+                {
+                    self.extract_nets();
+                }
+                if self.job == Some(JobKind::Nets) {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(self.localizer.tr("job-running-nets"));
+                    });
+                }
             });
-        }
-
-        if let Some(report) = &self.dfm {
-            ui.separator();
-            ui.label(format!(
-                "{} errors · {} warnings · {} info",
-                report.count(etcharion_dfm::Severity::Error),
-                report.count(etcharion_dfm::Severity::Warning),
-                report.count(etcharion_dfm::Severity::Info)
-            ));
-        } else {
-            ui.weak(self.localizer.tr("panel-run-dfm"));
-        }
-
-        ui.separator();
-        ui.label(self.localizer.tr("panel-netlist"));
-        match self.nets {
-            Some(count) => ui.label(format!("{count} nets")),
-            None => ui.weak("—".to_owned()),
-        };
-        if ui
-            .button(self.localizer.tr("action-extract-netlist"))
-            .clicked()
-        {
-            self.extract_nets();
-        }
-        if self.job == Some(JobKind::Nets) {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(self.localizer.tr("job-running-nets"));
-            });
-        }
     }
 
     /// Left panel in Panelize mode: the specification and the build button.

@@ -32,6 +32,12 @@ impl Shell {
             Tool::GeneratePaste => self.build_paste(),
             Tool::SaveRecipe => self.save_stencil_recipe(),
             Tool::ExtractNets => self.extract_nets(),
+            Tool::Move => {
+                self.pending = None;
+                self.cursor.move_mode = true;
+                self.tool_mode = ToolMode::Select;
+            }
+            Tool::Delete => self.edit_selected(EditAction::Delete, 0.0),
         }
     }
 
