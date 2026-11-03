@@ -256,6 +256,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.243 | **done** — Info panel: the reference field order, with derived pad type |
 | 0.0.244 | **done** — DFM repair: connect between segments, cut opens closed rings |
 | 0.0.245 | **done** — DFM repair: Connect arms as a command and warns about shorts |
+| 0.0.246 | **done** — DFM repair: cut a filled region along a line |
 
 ## Stages
 

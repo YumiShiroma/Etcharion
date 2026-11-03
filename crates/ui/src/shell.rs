@@ -53,6 +53,7 @@ impl Shell {
             &self.scene,
         );
         self.bounds = gpu.bounds();
+        self.objects = self.board.object_count();
         self.index = PickIndex::build(&self.board);
         self.rebuild_layers();
         if let Ok(mut pending) = self.pending_gpu.lock() {

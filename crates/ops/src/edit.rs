@@ -119,7 +119,7 @@ mod shapes;
 mod via;
 
 pub use align::{AlignShift, align_layer};
-pub use cut::cut_trace;
+pub use cut::{cut_region, cut_trace};
 pub use error::EditError;
 pub use flash::{draw_to_flash, place_flash};
 pub use net::set_net;

@@ -3892,6 +3892,24 @@ another net`. The count is recomputed when the width changes.
 
 Default tests 500; locale keys 1478.
 
+## 0.0.246 — Cutting a filled region along a line
+
+A region is an area, not a path, so a cut cannot split its outline: the tool
+takes two clicks that define a line, strokes that line to the gap width and
+subtracts the stroke from the region with the geometry kernel. The result is
+one object per remaining piece; the first keeps the object index and the rest
+are appended, so undo restores the first and truncates the others. A cut that
+leaves the region in one piece is refused.
+
+The line is extended past the region's own diagonal, so two clicks inside the
+region still cut it edge to edge. Selecting a region before pressing Cut fixes
+the target, and both clicks then define only the line; clicking a region with
+the tool already armed starts the same two-click flow. The dialog shows the
+layer, the line length and the gap, and the preview draws the removed band with
+its ends.
+
+Default tests 502; locale keys 1486.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4136,6 +4154,7 @@ Default tests 500; locale keys 1478.
 | 0.0.243 | 496 | 16 | 39 | 1476 |
 | 0.0.244 | 500 | 16 | 39 | 1476 |
 | 0.0.245 | 500 | 16 | 39 | 1478 |
+| 0.0.246 | 502 | 16 | 39 | 1486 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

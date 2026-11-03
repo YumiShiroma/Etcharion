@@ -122,11 +122,16 @@ impl Shell {
             return;
         }
         ui.separator();
+        let prompt = if self.ui.cut.pending.is_some() {
+            "cut-region-second"
+        } else {
+            "cut-armed"
+        };
         ui.label(
             egui::RichText::new(format!(
                 "{}: {}",
                 self.localizer.tr("action-cut"),
-                self.localizer.tr("cut-armed")
+                self.localizer.tr(prompt)
             ))
             .size(12.0)
             .color(self.theme.accent_strong()),

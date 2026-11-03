@@ -552,6 +552,8 @@ impl Shell {
             self.leave_locate();
         } else if self.ui.cut.armed {
             self.ui.cut.armed = false;
+            self.ui.cut.pending = None;
+            self.ui.cut.region_ready = false;
             self.refresh_overlay();
         } else if self.pending.is_some() {
             self.pending = None;

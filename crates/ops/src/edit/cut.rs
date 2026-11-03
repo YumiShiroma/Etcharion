@@ -106,6 +106,156 @@ pub fn cut_trace(
     Ok(2)
 }
 
+/// Cuts a filled region along a line, leaving a gap as wide as `gap`.
+///
+/// The cut is a stroke of that width between `from` and `to`, extended past
+/// both ends so it reaches the outline even when the clicks land inside the
+/// region. The first piece keeps the object index and the rest are appended, so
+/// undo restores the first and truncates the others.
+///
+/// # Errors
+///
+/// Returns [`EditError::NoLayer`], [`EditError::NoObject`] or
+/// [`EditError::InvalidCut`] when the object is not a region or the line does
+/// not divide it into at least two pieces.
+pub fn cut_region(
+    board: &mut Board,
+    history: &mut History,
+    layer_index: usize,
+    object_index: usize,
+    from: Point,
+    to: Point,
+    gap: Nm,
+) -> Result<usize, EditError> {
+    if gap.get() <= 0 {
+        return Err(EditError::InvalidCut);
+    }
+    let layer = board
+        .layers
+        .get(layer_index)
+        .ok_or(EditError::NoLayer(layer_index))?;
+    let before = Snapshot::capture(layer, object_index).ok_or(EditError::NoObject {
+        layer: layer_index,
+        object: object_index,
+    })?;
+    if before.object.kind != ObjectKind::Region || before.points.len() < 3 {
+        return Err(EditError::InvalidCut);
+    }
+    let subject = region_rings(&before)?;
+    let clip = cut_clip(&before.points, from, to, gap)?;
+    let parts =
+        etcharion_geom::boolean::boolean(&subject, &clip, etcharion_geom::BooleanOp::Subtract)
+            .map_err(|_| EditError::InvalidCut)?;
+    if parts.len() < 2 {
+        // The line did not cross the region, or the gap swallowed an end.
+        return Err(EditError::InvalidCut);
+    }
+
+    let base_len = layer.objects.len();
+    let first = &parts[0];
+    let after = Snapshot {
+        object: before.object,
+        points: first.outer.clone(),
+        holes: first.holes.clone(),
+    };
+    let layer = &mut board.layers[layer_index];
+    after.restore(layer, object_index);
+    let mut added = Vec::with_capacity(parts.len() - 1);
+    for part in &parts[1..] {
+        let object = layer.add_object_with_polarity(
+            ObjectKind::Region,
+            0,
+            Nm::ZERO,
+            &part.outer,
+            &part.holes.iter().map(Vec::as_slice).collect::<Vec<_>>(),
+            before.object.clear,
+        );
+        let index = layer.objects.len() - 1;
+        layer.assign_attributes(index, before.object.attributes);
+        added.push(Added {
+            layer: layer_index,
+            object,
+            points: part.outer.clone(),
+            holes: part.holes.clone(),
+        });
+    }
+    history.push(Commit {
+        label: "cut region".to_owned(),
+        changes: vec![Change {
+            layer: layer_index,
+            object: object_index,
+            before,
+            after,
+        }],
+        base_len: vec![(layer_index, base_len)],
+        added,
+        ..Commit::default()
+    });
+    Ok(parts.len())
+}
+
+/// The region's outline and holes as one ring set the kernel can subtract from.
+fn region_rings(before: &Snapshot) -> Result<Vec<Vec<Point>>, EditError> {
+    let refused = |_: etcharion_geom::GeomError| EditError::InvalidCut;
+    let compound = if before.holes.is_empty() {
+        etcharion_geom::boolean::union_all(std::slice::from_ref(&before.points)).map_err(refused)?
+    } else {
+        etcharion_geom::boolean::boolean(
+            std::slice::from_ref(&before.points),
+            &before.holes,
+            etcharion_geom::BooleanOp::Subtract,
+        )
+        .map_err(refused)?
+    };
+    if compound.is_empty() {
+        return Err(EditError::InvalidCut);
+    }
+    Ok(compound
+        .iter()
+        .flat_map(|part| std::iter::once(part.outer.clone()).chain(part.holes.iter().cloned()))
+        .collect())
+}
+
+/// The stroke the cut removes, extended past the region on both sides.
+fn cut_clip(
+    points: &[Point],
+    from: Point,
+    to: Point,
+    gap: Nm,
+) -> Result<Vec<Vec<Point>>, EditError> {
+    let dx = (to.x.get() - from.x.get()) as f64;
+    let dy = (to.y.get() - from.y.get()) as f64;
+    let length = dx.hypot(dy);
+    if length < 1.0 {
+        return Err(EditError::InvalidCut);
+    }
+    // The slit must leave the region on both sides whichever way it runs, so
+    // the extension is the region's own diagonal plus the gap: a click inside
+    // the region then still produces a cut that crosses it.
+    let mut min = [i64::MAX; 2];
+    let mut max = [i64::MIN; 2];
+    for point in points {
+        min[0] = min[0].min(point.x.get());
+        min[1] = min[1].min(point.y.get());
+        max[0] = max[0].max(point.x.get());
+        max[1] = max[1].max(point.y.get());
+    }
+    let diagonal = ((max[0] - min[0]) as f64).hypot((max[1] - min[1]) as f64);
+    let reach = gap.get() as f64 + diagonal;
+    let (ux, uy) = (dx / length, dy / length);
+    let start = Point::new(
+        Nm::new((from.x.get() as f64 - ux * reach).round() as i64),
+        Nm::new((from.y.get() as f64 - uy * reach).round() as i64),
+    );
+    let end = Point::new(
+        Nm::new((to.x.get() as f64 + ux * reach).round() as i64),
+        Nm::new((to.y.get() as f64 + uy * reach).round() as i64),
+    );
+    let slit =
+        etcharion_geom::boolean::stroke(&[start, end], gap).map_err(|_| EditError::InvalidCut)?;
+    Ok(slit.into_iter().map(|part| part.outer).collect())
+}
+
 /// Opens a closed ring around a gap centred on `cut`.
 ///
 /// The path starts just after the gap, runs on through the seam and stops just
@@ -325,6 +475,83 @@ mod tests {
         let points = board.layers[0].object_points(&board.layers[0].objects[0]);
         assert_eq!(points.len(), 5);
         assert_eq!(points.first(), points.last(), "undo closes the ring again");
+    }
+
+    #[test]
+    fn a_region_is_cut_in_two_and_undoes() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Region,
+            0,
+            Nm::ZERO,
+            &[
+                Point::new(Nm::ZERO, Nm::ZERO),
+                Point::new(Nm::new(10_000_000), Nm::ZERO),
+                Point::new(Nm::new(10_000_000), Nm::new(10_000_000)),
+                Point::new(Nm::ZERO, Nm::new(10_000_000)),
+            ],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let mut history = History::new(4);
+        let parts = cut_region(
+            &mut board,
+            &mut history,
+            0,
+            0,
+            Point::new(Nm::new(5_000_000), Nm::new(1_000_000)),
+            Point::new(Nm::new(5_000_000), Nm::new(9_000_000)),
+            Nm::new(500_000),
+        )
+        .expect("cut");
+        assert_eq!(parts, 2);
+        assert_eq!(board.layers[0].objects.len(), 2, "one region becomes two");
+        let left = board.layers[0].object_bounds_geometry(&board.layers[0].objects[0]);
+        let right = board.layers[0].object_bounds_geometry(&board.layers[0].objects[1]);
+        let (left, right) = (left.expect("left"), right.expect("right"));
+        assert!(
+            left.max().x.get() <= 4_760_000,
+            "the gap starts before the line"
+        );
+        assert!(right.min().x.get() >= 5_240_000, "and ends after it");
+
+        history.undo(&mut board).expect("undo");
+        assert_eq!(board.layers[0].objects.len(), 1);
+        let points = board.layers[0].object_points(&board.layers[0].objects[0]);
+        assert_eq!(points.len(), 4, "the square is whole again");
+    }
+
+    #[test]
+    fn a_cut_outside_the_region_is_refused() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Region,
+            0,
+            Nm::ZERO,
+            &[
+                Point::new(Nm::ZERO, Nm::ZERO),
+                Point::new(Nm::new(10_000_000), Nm::ZERO),
+                Point::new(Nm::new(10_000_000), Nm::new(10_000_000)),
+                Point::new(Nm::ZERO, Nm::new(10_000_000)),
+            ],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let mut history = History::new(2);
+        assert!(matches!(
+            cut_region(
+                &mut board,
+                &mut history,
+                0,
+                0,
+                Point::new(Nm::new(20_000_000), Nm::new(20_000_000)),
+                Point::new(Nm::new(21_000_000), Nm::new(21_000_000)),
+                Nm::new(200_000),
+            ),
+            Err(EditError::InvalidCut)
+        ));
     }
 
     #[test]
