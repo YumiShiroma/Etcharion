@@ -5,7 +5,10 @@ use crate::*;
 use etcharion_render::SnapKind;
 
 impl Shell {
-    /// Pointer readout: position, unit and the object the cursor is snapped to.
+    /// Pointer readout: the two coordinates and the unit they are read in.
+    ///
+    /// The grid step lives in the Snap row of the panel: printing it here as
+    /// well made the same number appear twice in one card.
     pub(crate) fn cursor_status(&mut self, ui: &mut egui::Ui) {
         let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
         let unit = if self.units_mil { "mil" } else { "mm" };
@@ -15,51 +18,26 @@ impl Shell {
 
         match cursor_relative {
             Some([x, y]) => {
+                let value = |ui: &mut egui::Ui, number: f32| {
+                    ui.label(
+                        egui::RichText::new(format!("{number:.4}"))
+                            .size(13.0)
+                            .monospace()
+                            .color(self.theme.text()),
+                    );
+                };
                 ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new("X")
-                            .size(9.5)
-                            .color(self.theme.text_tertiary()),
-                    );
-                    ui.label(
-                        egui::RichText::new(format!("{:.4}", x * scale))
-                            .size(13.0)
-                            .monospace()
-                            .color(self.theme.text()),
-                    );
-                    ui.add_space(8.0);
-                    ui.label(
-                        egui::RichText::new("Y")
-                            .size(9.5)
-                            .color(self.theme.text_tertiary()),
-                    );
-                    ui.label(
-                        egui::RichText::new(format!("{:.4}", y * scale))
-                            .size(13.0)
-                            .monospace()
-                            .color(self.theme.text()),
-                    );
+                    self.coords_text(ui, "X");
+                    value(ui, x * scale);
+                    ui.add_space(12.0);
+                    self.coords_text(ui, "Y");
+                    value(ui, y * scale);
+                    ui.add_space(6.0);
                     ui.label(
                         egui::RichText::new(unit)
-                            .size(9.0)
+                            .size(9.5)
                             .color(self.theme.text_tertiary()),
                     );
-                    // The grid step belongs next to the coordinates: it is the
-                    // unit the same numbers are snapped to.
-                    ui.add_space(10.0);
-                    ui.label(
-                        egui::RichText::new(self.localizer.tr("panel-grid-step"))
-                            .size(9.0)
-                            .color(self.theme.text_tertiary()),
-                    );
-                    ui.add(
-                        egui::DragValue::new(&mut self.snap_step_mm)
-                            .speed(0.001)
-                            .range(0.000_1..=99_999.999_9)
-                            .max_decimals(4)
-                            .suffix(" mm"),
-                    )
-                    .on_hover_text(self.localizer.tr("panel-grid-scale-hint"));
                 });
             }
             None => {

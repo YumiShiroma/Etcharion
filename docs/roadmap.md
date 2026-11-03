@@ -248,6 +248,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.235 | **done** — DFM repair: cut a trace at the clicked point |
 | 0.0.236 | **done** — DFM: the analysis mode renamed to DFM in the code |
 | 0.0.237 | **done** — DFM: console panels, rule grouping and a pinned finding card |
+| 0.0.238 | **done** — Coords: one aligned card in every mode |
 
 ## Stages
 

@@ -3769,6 +3769,21 @@ is what a Coords revision would follow, not a DFM-only design.
 
 Default tests 493; locale keys 1452.
 
+## 0.0.238 — One Coords design in every mode
+
+The Coords card is drawn by one function for every mode, so a change here is a
+change everywhere or nowhere. It now reads as a grid: the two coordinates in
+large mono figures, then three rows — Snap, Zoom, Units — each starting in the
+same label column so the chips and sliders line up. The grid step moved out of
+the coordinate line and into the Snap row it belongs to; the same number used
+to be printed twice in one card. The zoom percentage is right-aligned, so the
+slider keeps its full width instead of shrinking with the digits.
+
+The card was checked side by side in CAM and DFM after the change: same rows,
+same spacing, same numbers.
+
+Default tests 493; locale keys 1452.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4005,6 +4020,7 @@ Default tests 493; locale keys 1452.
 | 0.0.235 | 492 | 16 | 39 | 1440 |
 | 0.0.236 | 492 | 16 | 39 | 1440 |
 | 0.0.237 | 493 | 16 | 39 | 1452 |
+| 0.0.238 | 493 | 16 | 39 | 1452 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
