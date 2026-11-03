@@ -40,7 +40,16 @@ impl Shell {
             Tool::Delete => self.edit_selected(EditAction::Delete, 0.0),
             Tool::Net => self.open_net_repair(),
             Tool::Via => self.open_via_repair(),
-            Tool::Connect => self.open_connect_repair(),
+            Tool::Connect => {
+                if self.selected_hits().len() == 2 {
+                    self.open_connect_repair();
+                } else {
+                    // Two objects, one command: arm the pick set and let the
+                    // right button confirm it like every other command.
+                    self.pending = Some(Pending::Connect);
+                    self.saved = Some(self.localizer.tr("connect-two"));
+                }
+            }
             Tool::Cut => self.open_cut_repair(),
             Tool::Checklist => {
                 self.layout.right.collapsed = false;

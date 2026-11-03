@@ -3878,6 +3878,20 @@ split, and that is recorded in the backlog.
 
 Default tests 500; locale keys 1476.
 
+## 0.0.245 — Connect is a command, and it warns about what it touches
+
+Connect needed two objects in the selection, but a plain click replaces the
+selection, so the second object could only be added by arming some other
+command first. It now arms itself: press Connect, pick two objects, confirm with
+the right button, and the dialog opens on the pair.
+
+The dialog also counts the other objects on the layer that the proposed trace
+would touch — the ends excluded, everything else within both strokes' half
+widths — and says so in the warning colour: `3 objects touched — may short
+another net`. The count is recomputed when the width changes.
+
+Default tests 500; locale keys 1478.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4121,6 +4135,7 @@ Default tests 500; locale keys 1476.
 | 0.0.242 | 496 | 16 | 39 | 1470 |
 | 0.0.243 | 496 | 16 | 39 | 1476 |
 | 0.0.244 | 500 | 16 | 39 | 1476 |
+| 0.0.245 | 500 | 16 | 39 | 1478 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

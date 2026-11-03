@@ -24,6 +24,7 @@ impl Shell {
                 Pending::Oversize => "action-oversize",
                 Pending::Align => "action-align",
                 Pending::QuickPart => "action-quick-part",
+                Pending::Connect => "action-connect",
             };
             // The armed command names itself, then says how many objects it
             // already holds and how the set is finished. Picks may be spread

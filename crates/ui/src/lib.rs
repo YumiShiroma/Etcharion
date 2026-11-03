@@ -250,6 +250,8 @@ pub(crate) enum Pending {
     Align,
     /// Build a component from the picked pads.
     QuickPart,
+    /// Collect exactly two objects and connect them with a trace.
+    Connect,
 }
 
 /// Which aperture shape the editor builds.

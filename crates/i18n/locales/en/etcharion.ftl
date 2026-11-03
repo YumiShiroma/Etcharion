@@ -228,6 +228,7 @@ connect-copper = Connect works on copper
 connect-layer = Layer
 connect-width = Width
 connect-hint = A trace joins the two objects; DFM re-checks the nets
+connect-crossing = objects touched — may short another net
 connect-done = Trace added
 via-layers = Layers
 via-through-hint = The drill is through the board

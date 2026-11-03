@@ -15,6 +15,10 @@ pub(crate) struct ConnectUi {
     pub(crate) from: [i64; 2],
     /// End in nanometres.
     pub(crate) to: [i64; 2],
+    /// The two objects the dialog was opened for.
+    pub(crate) pair: (Option<Hit>, Option<Hit>),
+    /// Objects the proposed trace would touch on its way, besides the two ends.
+    pub(crate) crossings: usize,
 }
 
 impl Default for ConnectUi {
@@ -25,6 +29,8 @@ impl Default for ConnectUi {
             width_mm: 0.25,
             from: [0, 0],
             to: [0, 0],
+            pair: (None, None),
+            crossings: 0,
         }
     }
 }
@@ -66,6 +72,15 @@ impl Shell {
         self.ui.connect.layer = hits[0].layer;
         self.ui.connect.from = [from.x.get(), from.y.get()];
         self.ui.connect.to = [to.x.get(), to.y.get()];
+        self.ui.connect.pair = (Some(hits[0]), Some(hits[1]));
+        self.ui.connect.crossings = connect_crossings(
+            &self.board,
+            hits[0].layer,
+            self.ui.connect.from,
+            self.ui.connect.to,
+            self.ui.connect.width_mm,
+            [hits[0].object, hits[1].object],
+        );
         self.ui.connect.open = true;
     }
 
@@ -77,6 +92,7 @@ impl Shell {
         let mut open = true;
         let mut apply = false;
         let mut cancel = false;
+        let mut recount = false;
         let title = self.localizer.tr("connect-title");
         let width_label = self.localizer.tr("connect-width");
         let layer_label = self.localizer.tr("connect-layer");
@@ -101,14 +117,30 @@ impl Shell {
                 });
                 ui.horizontal(|ui| {
                     ui.label(width_label);
-                    ui.add(
-                        egui::DragValue::new(&mut self.ui.connect.width_mm)
-                            .speed(0.01)
-                            .range(0.05..=5.0)
-                            .max_decimals(3)
-                            .suffix(" mm"),
-                    );
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut self.ui.connect.width_mm)
+                                .speed(0.01)
+                                .range(0.05..=5.0)
+                                .max_decimals(3)
+                                .suffix(" mm"),
+                        )
+                        .changed()
+                    {
+                        recount = true;
+                    }
                 });
+                if self.ui.connect.crossings > 0 {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} {}",
+                            self.ui.connect.crossings,
+                            self.localizer.tr("connect-crossing")
+                        ))
+                        .size(9.5)
+                        .color(self.theme.warn()),
+                    );
+                }
                 ui.label(
                     egui::RichText::new(hint)
                         .size(9.5)
@@ -127,6 +159,18 @@ impl Shell {
                 });
             });
         self.ui.connect.open = open && !cancel;
+        if recount
+            && let (Some(first), Some(second)) = (self.ui.connect.pair.0, self.ui.connect.pair.1)
+        {
+            self.ui.connect.crossings = connect_crossings(
+                &self.board,
+                self.ui.connect.layer,
+                self.ui.connect.from,
+                self.ui.connect.to,
+                self.ui.connect.width_mm,
+                [first.object, second.object],
+            );
+        }
         if apply {
             let width = Nm::new((self.ui.connect.width_mm as f64 * 1e6).round() as i64);
             let points = [
@@ -155,6 +199,45 @@ impl Shell {
             }
         }
     }
+}
+
+/// How many other objects the proposed trace would touch.
+///
+/// The ends are excluded: the trace is supposed to meet them. Anything else on
+/// the layer within the two strokes' half-widths is a possible short, and the
+/// dialog says so before the trace is added.
+fn connect_crossings(
+    board: &etcharion_model::Board,
+    layer_index: usize,
+    from: [i64; 2],
+    to: [i64; 2],
+    width_mm: f32,
+    skip: [usize; 2],
+) -> usize {
+    let Some(layer) = board.layers.get(layer_index) else {
+        return 0;
+    };
+    let start = Point::new(Nm::new(from[0]), Nm::new(from[1]));
+    let end = Point::new(Nm::new(to[0]), Nm::new(to[1]));
+    let half = width_mm as f64 / 2.0 * 1e6;
+    let mut count = 0usize;
+    for (index, object) in layer.objects.iter().enumerate() {
+        if skip.contains(&index) {
+            continue;
+        }
+        let points = layer.object_points(object);
+        let other = object.width.get() as f64 / 2.0;
+        let touches = segments(points).into_iter().any(|segment| {
+            let (left, right) = closest_on_segments((start, end), segment);
+            let dx = (left.x.get() - right.x.get()) as f64;
+            let dy = (left.y.get() - right.y.get()) as f64;
+            dx.hypot(dy) <= half + other
+        });
+        if touches {
+            count += 1;
+        }
+    }
+    count
 }
 
 /// The closest pair of points between two polylines, interiors included.

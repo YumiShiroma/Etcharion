@@ -126,6 +126,7 @@ impl Shell {
             Pending::Oversize => self.apply_oversize(),
             Pending::Align => self.apply_align(),
             Pending::QuickPart => self.begin_quick_part(),
+            Pending::Connect => self.open_connect_repair(),
         }
     }
 

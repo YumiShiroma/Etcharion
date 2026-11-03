@@ -228,6 +228,7 @@ connect-copper = Соединение работает по меди
 connect-layer = Слой
 connect-width = Ширина
 connect-hint = Проводник соединяет объекты; DFM пересчитает сети
+connect-crossing = объектов затронуто — возможен short
 connect-done = Проводник добавлен
 via-layers = Слои
 via-through-hint = Сверло сквозное
