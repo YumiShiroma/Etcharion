@@ -43,7 +43,9 @@ either fixed or deliberately accepted, and the acceptance is written down.
 7. **Repair** with the DFM toolbar: `Net`, `Connect`, `Cut`, `Via`, `Draw trace`,
    `Move`, `Delete`, `Undo`, `Redo`. Draw trace arms on the active copper layer,
    takes a click per vertex and commits with the right button or Enter; the
-   width sits in the status line.
+   width sits in the status line. While drawing, the segment under the pointer
+   is dashed, a ring marks the snapped point and its length is printed beside
+   it, so you can see whether the next click is on the grid.
 8. **Re-run** after a batch of repairs; fixing copper changes spacing, so the
    report is only meaningful after the fixes. The checklist marks itself
    `The board changed after this run` until the next run; a run requested while

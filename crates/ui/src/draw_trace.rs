@@ -140,17 +140,87 @@ impl Shell {
         )
     }
 
-    /// The trace so far and the rubber line to the pointer.
-    pub(crate) fn trace_preview(&self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
+    /// The trace so far and the rubber band to the snapped pointer, drawn over
+    /// the board in the accent colour.
+    ///
+    /// The committed segments are solid and the segment under the pointer is
+    /// dashed, so it is obvious which part is already a click and which is the
+    /// one being aimed. A ring marks the snapped position and the length is
+    /// printed beside it: that is what makes "am I on the grid?" answerable.
+    pub(crate) fn paint_trace_preview(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        pixels_per_point: f32,
+    ) {
         if !self.trace_armed() {
             return;
         }
+        let view = crate::view::View::new(*self.camera, rect, pixels_per_point);
+        let to_point = |world: [f32; 2]| {
+            let [x, y] = view.pixels(world);
+            egui::pos2(
+                rect.min.x + x / pixels_per_point,
+                rect.min.y + y / pixels_per_point,
+            )
+        };
+        let colour = self.theme.accent();
         let points = &self.ui.trace.points;
         for pair in points.windows(2) {
-            lines.push((pair[0], pair[1]));
+            painter.line_segment(
+                [to_point(pair[0]), to_point(pair[1])],
+                egui::Stroke::new(2.5, colour),
+            );
         }
-        if let (Some(last), Some(cursor)) = (points.last(), self.cursor.world) {
-            lines.push((*last, cursor));
+        for point in points {
+            painter.circle_filled(to_point(*point), 3.0, colour);
         }
+        let Some(cursor) = self.cursor.world else {
+            return;
+        };
+        let target = to_point(cursor);
+        painter.circle_stroke(target, 5.5, egui::Stroke::new(1.6, colour));
+        let Some(last) = points.last() else {
+            return;
+        };
+        let from = to_point(*last);
+        dashed_line(painter, from, target, colour);
+        let dx = f64::from(cursor[0] - last[0]);
+        let dy = f64::from(cursor[1] - last[1]);
+        let text = format!("{:.3} mm", dx.hypot(dy));
+        let middle = from + (target - from) * 0.5 + egui::vec2(0.0, -16.0);
+        let width = text.len() as f32 * 6.6 + 10.0;
+        painter.rect_filled(
+            egui::Rect::from_center_size(middle, egui::vec2(width, 18.0)),
+            4.0,
+            egui::Color32::from_black_alpha(200),
+        );
+        painter.text(
+            middle,
+            egui::Align2::CENTER_CENTER,
+            text,
+            egui::FontId::monospace(10.5),
+            colour,
+        );
+    }
+}
+
+/// A dashed segment, so the aimed part reads differently from a committed one.
+fn dashed_line(painter: &egui::Painter, from: egui::Pos2, to: egui::Pos2, colour: egui::Color32) {
+    let delta = to - from;
+    let length = delta.length();
+    if length < 1.0 {
+        return;
+    }
+    let direction = delta / length;
+    let (on, off) = (9.0_f32, 6.0_f32);
+    let mut at = 0.0_f32;
+    while at < length {
+        let end = (at + on).min(length);
+        painter.line_segment(
+            [from + direction * at, from + direction * end],
+            egui::Stroke::new(2.0, colour),
+        );
+        at += on + off;
     }
 }

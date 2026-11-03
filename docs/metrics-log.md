@@ -4075,6 +4075,21 @@ trace it replaced; a new width gets its own code.
 
 Default tests 514; locale keys 1504.
 
+## 0.0.257 — The trace being drawn shows where the pointer will land
+
+Drawing a trace by eye was guesswork: the overlay drew a thin line in the same
+colour as the selection, the snapped point was only the cursor crosshair, and
+with the first point down it was hard to tell whether the next one sat on the
+grid. The preview is now painted over the board in the accent colour: committed
+segments solid with a node at every click, the segment under the pointer dashed,
+a ring on the snapped point and the length of that segment printed beside it.
+
+The preview moved out of the GPU overlay (one colour, one width) into the egui
+painter, which is what allows the dashes and the label. The snap marker follows
+the grid or object snap exactly as the click will.
+
+Default tests 514; locale keys 1504.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4330,6 +4345,7 @@ Default tests 514; locale keys 1504.
 | 0.0.254 | 512 | 16 | 39 | 1504 |
 | 0.0.255 | 513 | 16 | 39 | 1504 |
 | 0.0.256 | 514 | 16 | 39 | 1504 |
+| 0.0.257 | 514 | 16 | 39 | 1504 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

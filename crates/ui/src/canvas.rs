@@ -388,7 +388,6 @@ impl Shell {
         self.flash_preview(&mut lines);
         self.polygon_preview(&mut lines);
         self.cut_preview(&mut lines);
-        self.trace_preview(&mut lines);
         // Parts sit on their sides as rectangles with a centre crosshair.
         self.parts_preview(&mut lines);
         self.selected_part_preview(&mut lines);
@@ -762,6 +761,7 @@ viewport {:.0} x {:.0}",
         // painter: the board pass carries lines, not translucent areas.
         self.paint_part_fill(&ui.painter_at(rect), rect, self.ppp);
         self.paint_finding_marks(&ui.painter_at(rect), rect, self.ppp);
+        self.paint_trace_preview(&ui.painter_at(rect), rect, self.ppp);
     }
 
     pub(crate) fn visible_flags(&self) -> Vec<bool> {
