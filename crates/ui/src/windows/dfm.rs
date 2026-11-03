@@ -17,6 +17,10 @@ pub(crate) struct DfmUi {
     pub(crate) waiver_reason: String,
     /// Rule whose findings are unfolded in the checklist.
     pub(crate) open_rule: Option<String>,
+    /// Board the loaded waivers belong to; empty until a board is open.
+    pub(crate) board: String,
+    /// Whether the waiver file has been read this session.
+    pub(crate) book_loaded: bool,
 }
 
 impl Shell {

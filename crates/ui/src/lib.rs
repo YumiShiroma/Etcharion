@@ -47,6 +47,7 @@ mod shortcuts;
 mod text_outline;
 mod theme;
 mod view;
+mod waiver_book;
 mod widgets;
 mod windows;
 mod workspace;
@@ -652,6 +653,8 @@ struct ShellUi {
     /// Measured width of the DFM icon row, so it can be centred; zero until
     /// the first frame measures it.
     dfm_toolbar_w: f32,
+    /// Waivers saved beside the layout, grouped by board.
+    waiver_book: waiver_book::WaiverBook,
 }
 
 struct Shell {

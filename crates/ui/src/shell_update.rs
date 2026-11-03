@@ -8,6 +8,7 @@ use super::*;
 impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.frame_start(ui);
+        self.sync_waivers();
 
         let ctx = ui.ctx().clone();
         let screen = ctx.content_rect();

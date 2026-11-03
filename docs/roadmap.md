@@ -249,6 +249,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.236 | **done** — DFM: the analysis mode renamed to DFM in the code |
 | 0.0.237 | **done** — DFM: console panels, rule grouping and a pinned finding card |
 | 0.0.238 | **done** — Coords: one aligned card in every mode |
+| 0.0.239 | **done** — DFM: waivers saved per board and cleared from the checklist |
 
 ## Stages
 

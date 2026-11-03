@@ -291,6 +291,46 @@ impl Shell {
         hits
     }
 
+    /// The name waivers are filed under: the board part of the window title.
+    pub(crate) fn board_key(&self) -> String {
+        self.title
+            .split_once("— ")
+            .map_or_else(|| "board".to_owned(), |(_, name)| name.trim().to_owned())
+    }
+
+    /// Reloads the saved waivers when the open board changes.
+    ///
+    /// Waivers belong to a board, so switching boards must not carry one board's
+    /// decisions into another; the report on screen is re-marked at the same
+    /// time so a waiver that does not apply stops looking accepted.
+    pub(crate) fn sync_waivers(&mut self) {
+        if !std::mem::take(&mut self.ui.dfm.book_loaded) {
+            self.ui.waiver_book = waiver_book::WaiverBook::load();
+        }
+        let key = self.board_key();
+        if self.ui.dfm.board == key {
+            return;
+        }
+        self.ui.dfm.board = key.clone();
+        self.ui.dfm.waivers = self.ui.waiver_book.for_board(&key);
+        if let Some(report) = &mut self.dfm {
+            report.waived.clear();
+            report.apply_waivers(&self.ui.dfm.waivers);
+        }
+    }
+
+    /// Forgets the waivers accepted on this board.
+    pub(crate) fn clear_waivers(&mut self) {
+        let board = self.ui.dfm.board.clone();
+        self.ui.dfm.waivers.clear();
+        self.ui.waiver_book.clear_board(&board);
+        if let Some(report) = &mut self.dfm {
+            report.waived.clear();
+        }
+        self.ui.dfm.waiver_open = false;
+        self.saved = Some(self.localizer.tr("dfm-waivers-cleared"));
+    }
+
     /// Selects the top layer of one kind and makes it visible and pickable.
     pub(crate) fn focus_layer_kind(&mut self, kind: LayerKind) {
         let index = self

@@ -248,6 +248,34 @@ impl Shell {
             self.localizer.tr("dfm-warnings"),
             self.localizer.tr("dfm-info"),
         ));
+        let waived = self
+            .dfm
+            .as_ref()
+            .map_or(0, etcharion_dfm::Report::waived_count);
+        let mut clear = false;
+        if waived > 0 {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(format!("{waived} {}", self.localizer.tr("dfm-waived")))
+                        .size(10.0)
+                        .color(self.theme.ok()),
+                );
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(self.localizer.tr("dfm-clear-waivers")).size(10.0),
+                        )
+                        .frame(false),
+                    )
+                    .clicked()
+                {
+                    clear = true;
+                }
+            });
+        }
+        if clear {
+            self.clear_waivers();
+        }
         ui.separator();
         ui.label(self.localizer.tr("dfm-issues"));
         let search = ui.add(
@@ -375,6 +403,8 @@ impl Shell {
                 reason: Some(self.ui.dfm.waiver_reason.trim().to_owned()),
             };
             self.ui.dfm.waivers.push(waiver.clone());
+            let board = self.ui.dfm.board.clone();
+            self.ui.waiver_book.record(&board, waiver.clone());
             if let Some(report) = &mut self.dfm {
                 report.apply_waivers(&[waiver]);
             }

@@ -3784,6 +3784,23 @@ same spacing, same numbers.
 
 Default tests 493; locale keys 1452.
 
+## 0.0.239 — Waivers survive a restart
+
+Accepting a finding used to last for the session: close the window and the next
+run reported it again. Waivers are now written to
+`~/.config/etcharion/dfm-waivers.json`, grouped by board name — the part of the
+window title after the dash — so one board's accepted clearance cannot silence
+the same rule on another board that happens to have a finding at the same place.
+The file is read once per session, applied after every run, and the checklist
+shows `1 Waived` with a Clear waivers link that forgets the board's entries and
+rewrites the file.
+
+Board identity is the title, so renaming or moving a board loses its waivers;
+that is honest, since the geometry is what a waiver is about and the title is
+the only stable name the window has today.
+
+Default tests 495; locale keys 1456.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4021,6 +4038,7 @@ Default tests 493; locale keys 1452.
 | 0.0.236 | 492 | 16 | 39 | 1440 |
 | 0.0.237 | 493 | 16 | 39 | 1452 |
 | 0.0.238 | 493 | 16 | 39 | 1452 |
+| 0.0.239 | 495 | 16 | 39 | 1456 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
