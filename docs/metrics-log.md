@@ -3947,6 +3947,22 @@ it is the edge every copper-to-edge finding is measured against.
 
 Default tests 506; locale keys 1486.
 
+## 0.0.249 — Nets cross layers only through plated holes, and only in copper
+
+The extractor already joined copper through drill hits across layers, but it
+joined through every hit and only checked the hit against each object's
+bounding box. A non-plated mounting hole therefore connected the copper on both
+sides, and a hole in the corner of a bent trace — inside its box, off its
+copper — invented a connection that did not exist.
+
+A hit now joins only plated tools (unknown plating still joins: a file that
+omits the attribute means plated), and the hit must land in the real shape: a
+polygon test for pads and pours, the stroke width for traces and arcs. Three
+tests cover a plated via joining two layers, a non-plated hole leaving them
+apart, and a hole in a bent trace's box staying unconnected.
+
+Default tests 509; locale keys 1486.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4194,6 +4210,7 @@ Default tests 506; locale keys 1486.
 | 0.0.246 | 502 | 16 | 39 | 1486 |
 | 0.0.247 | 504 | 16 | 39 | 1486 |
 | 0.0.248 | 506 | 16 | 39 | 1486 |
+| 0.0.249 | 509 | 16 | 39 | 1486 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

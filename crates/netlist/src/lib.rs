@@ -17,7 +17,7 @@ pub use ipc356::{Comparison, Record, compare, parse as parse_ipc356};
 
 use std::collections::BTreeMap;
 
-use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point};
+use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Plating, Point};
 use rstar::{AABB, RTree, RTreeObject};
 
 /// One extracted net.
@@ -242,6 +242,40 @@ pub fn extract(board: &Board) -> Netlist {
         }
     }
 
+    join_drills(board, &entries, &mut parent);
+
+    // Group by root, then order deterministically.
+    let mut groups: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let root = find(&mut parent, index);
+        groups.entry(root).or_default().push(*entry);
+    }
+
+    let mut nets: Vec<Net> = groups
+        .into_values()
+        .filter(|objects| objects.len() > 1)
+        .map(|mut objects| {
+            objects.sort_unstable();
+            Net { id: 0, objects }
+        })
+        .collect();
+
+    nets.sort_by(|left, right| {
+        right
+            .objects
+            .len()
+            .cmp(&left.objects.len())
+            .then_with(|| left.objects.cmp(&right.objects))
+    });
+    for (index, net) in nets.iter_mut().enumerate() {
+        net.id = index as u32;
+    }
+
+    Netlist { nets }
+}
+
+/// Joins copper through plated drill hits, across layers.
+fn join_drills(board: &Board, entries: &[(usize, usize)], parent: &mut [usize]) {
     // A plated drill joins every copper object it lands in, across layers. The
     // index keeps this linear: a scan over every object per hole was quadratic
     // and took 141 s on the sample board.
@@ -282,6 +316,16 @@ pub fn extract(board: &Board) -> Netlist {
             continue;
         }
         for object in &layer.objects {
+            // A non-plated hole is bare laminate: copper on both sides does not
+            // meet through it. Unknown plating keeps joining, because that is
+            // what a shop that omitted the attribute means.
+            let plated = layer
+                .drill_tools
+                .get(&object.aperture)
+                .is_none_or(|tool| tool.plating != Plating::NonPlated);
+            if !plated {
+                continue;
+            }
             let Some(hit) = layer.object_points(object).first().copied() else {
                 continue;
             };
@@ -298,46 +342,18 @@ pub fn extract(board: &Board) -> Netlist {
                 let Some(bounds) = copper.object_bounds_geometry(copper_object) else {
                     continue;
                 };
-                if !bounds.contains(hit) {
+                // The box is the cheap reject; the shape decides.
+                if !bounds.contains(hit) || !hole_lands_in(copper, copper_object, hit) {
                     continue;
                 }
                 if let Some(first) = joined {
-                    union(&mut parent, first, candidate.index);
+                    union(parent, first, candidate.index);
                 } else {
                     joined = Some(candidate.index);
                 }
             }
         }
     }
-
-    // Group by root, then order deterministically.
-    let mut groups: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
-    for (index, entry) in entries.iter().enumerate() {
-        let root = find(&mut parent, index);
-        groups.entry(root).or_default().push(*entry);
-    }
-
-    let mut nets: Vec<Net> = groups
-        .into_values()
-        .filter(|objects| objects.len() > 1)
-        .map(|mut objects| {
-            objects.sort_unstable();
-            Net { id: 0, objects }
-        })
-        .collect();
-
-    nets.sort_by(|left, right| {
-        right
-            .objects
-            .len()
-            .cmp(&left.objects.len())
-            .then_with(|| left.objects.cmp(&right.objects))
-    });
-    for (index, net) in nets.iter_mut().enumerate() {
-        net.id = index as u32;
-    }
-
-    Netlist { nets }
 }
 
 fn find(parent: &mut [usize], mut index: usize) -> usize {
@@ -385,6 +401,44 @@ fn point_in_polygon(point: Point, ring: &[Point]) -> bool {
         previous = *current;
     }
     inside
+}
+
+/// Whether a drill hit really lands in copper, not merely inside its box.
+///
+/// A bounding box says yes for a hole in the corner of a bent trace or inside a
+/// pour cutout, and joining there invents a connection that the copper does not
+/// have.
+fn hole_lands_in(
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+    hit: Point,
+) -> bool {
+    match object.kind {
+        ObjectKind::Region => {
+            let Some(outer) = rings(layer, object).into_iter().next() else {
+                return false;
+            };
+            point_in_polygon(hit, &outer)
+                && !layer
+                    .object_holes(object)
+                    .any(|hole| point_in_polygon(hit, hole))
+        }
+        ObjectKind::Flash => rings(layer, object)
+            .iter()
+            .any(|ring| point_in_polygon(hit, ring)),
+        ObjectKind::Trace | ObjectKind::Arc => {
+            let points = layer.object_points(object);
+            let half = object.width.get() / 2;
+            match points.len() {
+                0 => false,
+                1 => point_segment(hit, points[0], points[0]) <= half,
+                _ => points
+                    .windows(2)
+                    .any(|pair| point_segment(hit, pair[0], pair[1]) <= half),
+            }
+        }
+        _ => false,
+    }
 }
 
 fn rings(
@@ -559,5 +613,125 @@ mod tests {
         let netlist = extract(&board);
         assert_eq!(netlist.nets.len(), 1);
         assert_eq!(netlist.nets[0].objects.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod connectivity_tests {
+    use super::*;
+    use etcharion_model::{Aperture, ApertureShape, DrillTool, HoleKind, LayerSide};
+
+    fn copper(name: &str, side: LayerSide) -> etcharion_model::Layer {
+        etcharion_model::Layer::new(name, LayerKind::Copper, side)
+    }
+
+    fn drill(plating: Plating) -> etcharion_model::Layer {
+        let mut layer = etcharion_model::Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        layer.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(300_000),
+                },
+            },
+        );
+        layer.drill_tools.insert(
+            1,
+            DrillTool {
+                plating,
+                kind: etcharion_model::DrillKind::Drill,
+                hole: HoleKind::Via,
+            },
+        );
+        layer
+    }
+
+    fn trace() -> [Point; 2] {
+        [
+            Point::new(Nm::new(0), Nm::new(0)),
+            Point::new(Nm::new(10_000_000), Nm::new(0)),
+        ]
+    }
+
+    #[test]
+    fn a_plated_hole_joins_copper_across_layers() {
+        let mut top = copper("F.Cu", LayerSide::Top);
+        top.add_object(ObjectKind::Trace, 0, Nm::new(200_000), &trace(), &[]);
+        let mut bottom = copper("B.Cu", LayerSide::Bottom);
+        bottom.add_object(ObjectKind::Trace, 0, Nm::new(200_000), &trace(), &[]);
+        let mut holes = drill(Plating::Plated);
+        holes.add_object(
+            ObjectKind::Flash,
+            1,
+            Nm::ZERO,
+            &[Point::new(Nm::new(5_000_000), Nm::ZERO)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(top);
+        board.push(bottom);
+        board.push(holes);
+
+        let nets = extract(&board);
+        assert_eq!(nets.nets.len(), 1, "one net through the barrel");
+        assert_eq!(nets.nets[0].objects.len(), 2);
+    }
+
+    #[test]
+    fn a_non_plated_hole_does_not_join_anything() {
+        let mut top = copper("F.Cu", LayerSide::Top);
+        top.add_object(ObjectKind::Trace, 0, Nm::new(200_000), &trace(), &[]);
+        let mut bottom = copper("B.Cu", LayerSide::Bottom);
+        bottom.add_object(ObjectKind::Trace, 0, Nm::new(200_000), &trace(), &[]);
+        let mut holes = drill(Plating::NonPlated);
+        holes.add_object(
+            ObjectKind::Flash,
+            1,
+            Nm::ZERO,
+            &[Point::new(Nm::new(5_000_000), Nm::ZERO)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(top);
+        board.push(bottom);
+        board.push(holes);
+
+        let nets = extract(&board);
+        assert!(nets.nets.is_empty(), "bare laminate is not a connection");
+    }
+
+    #[test]
+    fn a_hole_in_the_corner_of_a_bent_trace_is_not_copper() {
+        let mut top = copper("F.Cu", LayerSide::Top);
+        top.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(10_000_000), Nm::new(0)),
+                Point::new(Nm::new(10_000_000), Nm::new(10_000_000)),
+            ],
+            &[],
+        );
+        let mut bottom = copper("B.Cu", LayerSide::Bottom);
+        bottom.add_object(ObjectKind::Trace, 0, Nm::new(200_000), &trace(), &[]);
+        let mut holes = drill(Plating::Plated);
+        // Inside the bent trace's bounding box, far from its copper.
+        holes.add_object(
+            ObjectKind::Flash,
+            1,
+            Nm::ZERO,
+            &[Point::new(Nm::new(2_000_000), Nm::new(2_000_000))],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(top);
+        board.push(bottom);
+        board.push(holes);
+
+        let nets = extract(&board);
+        assert!(nets.nets.is_empty(), "the box is not the copper");
     }
 }
