@@ -639,12 +639,23 @@ impl Shell {
         if keys.has(Shortcut::MirrorY) {
             self.edit_selected(EditAction::MirrorY, 0.0);
         }
+        // While a finding is located, the left and right arrows walk the list
+        // instead of nudging: the board is a report at that point, not a drawing.
+        let walking = self.ui.dfm.locate.is_some() && self.mode == Mode::Dfm;
         let nudge = if modifiers.shift { 1.0 } else { 0.1 };
         if keys.has(Shortcut::NudgeLeft) {
-            self.edit_selected(EditAction::Nudge(-nudge, 0.0), 0.0);
+            if walking {
+                self.step_finding(-1);
+            } else {
+                self.edit_selected(EditAction::Nudge(-nudge, 0.0), 0.0);
+            }
         }
         if keys.has(Shortcut::NudgeRight) {
-            self.edit_selected(EditAction::Nudge(nudge, 0.0), 0.0);
+            if walking {
+                self.step_finding(1);
+            } else {
+                self.edit_selected(EditAction::Nudge(nudge, 0.0), 0.0);
+            }
         }
         if keys.has(Shortcut::NudgeUp) {
             self.edit_selected(EditAction::Nudge(0.0, nudge), 0.0);

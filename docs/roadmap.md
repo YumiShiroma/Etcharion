@@ -252,6 +252,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.239 | **done** — DFM: waivers saved per board and cleared from the checklist |
 | 0.0.240 | **done** — DFM: the left column fills its space and follows the console language |
 | 0.0.241 | **done** — DFM: locate a finding with layer isolation, arrows and stepping |
+| 0.0.242 | **done** — DFM: edge pointers for off-screen sites and arrow-key walking |
 
 ## Stages
 

@@ -3833,6 +3833,20 @@ its size at every zoom.
 
 Default tests 495; locale keys 1470.
 
+## 0.0.242 — Edge pointers and keyboard walking
+
+A rule's other sites no longer disappear when the camera is close: a finding
+outside the stage gets an arrow on the stage border, turned towards it and in
+its severity colour, so the direction is visible even though the distance is
+not. The border is the stage, not the window: markers under the panels would
+never be seen.
+
+Left and right arrows walk the filtered list while a finding is focused, the
+same way the card's chevrons do; nudging returns as soon as the focus is left.
+The board is a report at that point, not a drawing.
+
+Default tests 496; locale keys 1470.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4073,6 +4087,7 @@ Default tests 495; locale keys 1470.
 | 0.0.239 | 495 | 16 | 39 | 1456 |
 | 0.0.240 | 495 | 16 | 39 | 1462 |
 | 0.0.241 | 495 | 16 | 39 | 1470 |
+| 0.0.242 | 496 | 16 | 39 | 1470 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
