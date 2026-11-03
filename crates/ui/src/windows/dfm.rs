@@ -15,6 +15,8 @@ pub(crate) struct DfmUi {
     pub(crate) waiver_open: bool,
     /// Reason typed for the next waiver.
     pub(crate) waiver_reason: String,
+    /// Rule whose findings are unfolded in the checklist.
+    pub(crate) open_rule: Option<String>,
 }
 
 impl Shell {

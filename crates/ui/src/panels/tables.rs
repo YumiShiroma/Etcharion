@@ -189,73 +189,83 @@ impl Shell {
         self.refresh_overlay();
     }
 
-    /// Findings list; returns the row to jump to.    /// Findings list; returns the row to jump to.
+    /// Findings list, grouped by rule; returns the finding to jump to.
+    ///
+    /// The severity filter and the search narrow the set first, then the set is
+    /// folded into one row per rule. Opening a rule shows its findings, and
+    /// clicking one selects it, so the list answers "what is wrong" before
+    /// "where exactly".
     pub(crate) fn table_findings(&mut self, ui: &mut egui::Ui) -> Option<(usize, [i64; 2])> {
         let mut jump = None;
-        let mut shown = 0usize;
         let needle = self.ui.dfm.search.trim().to_lowercase();
-        match self.dfm.as_ref() {
-            Some(report) if !report.findings.is_empty() => {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new("STATE")
-                            .size(9.0)
-                            .color(self.theme.text_tertiary()),
-                    );
-                    ui.label(
-                        egui::RichText::new(self.localizer.tr("panel-rule").to_uppercase())
-                            .size(9.0)
-                            .color(self.theme.text_tertiary()),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            egui::RichText::new(self.localizer.tr("panel-limit").to_uppercase())
-                                .size(9.0)
-                                .color(self.theme.text_tertiary()),
-                        );
-                        ui.label(
-                            egui::RichText::new(self.localizer.tr("panel-measured").to_uppercase())
-                                .size(9.0)
-                                .color(self.theme.text_tertiary()),
-                        );
-                    });
-                });
-                ui.separator();
-                for (index, finding) in report.findings.iter().enumerate() {
-                    if self
-                        .dfm_filter
-                        .is_some_and(|severity| finding.severity != severity)
-                    {
-                        continue;
-                    }
-                    if !needle.is_empty() {
-                        let haystack =
-                            format!("{} {} {}", finding.rule, finding.layer, finding.message)
-                                .to_lowercase();
-                        if !haystack.contains(&needle) {
-                            continue;
-                        }
-                    }
-                    shown += 1;
-                    if widgets::finding_row(
-                        ui,
-                        finding,
-                        self.selected_finding == Some(index),
-                        report.is_waived(index),
-                        &self.theme,
-                    ) {
-                        jump = Some((index, finding.position_nm));
-                    }
-                }
-                if shown == 0 {
-                    ui.weak(self.localizer.tr("dfm-filter-empty"));
-                }
+        let Some(report) = self.dfm.as_ref() else {
+            ui.weak(self.localizer.tr("panel-run-dfm"));
+            return None;
+        };
+        if report.findings.is_empty() {
+            ui.weak(self.localizer.tr("status-clean"));
+            return None;
+        }
+        let filter = self.dfm_filter;
+        let included: Vec<usize> = report
+            .findings
+            .iter()
+            .enumerate()
+            .filter(|(_, finding)| filter.is_none_or(|severity| finding.severity == severity))
+            .filter(|(_, finding)| {
+                needle.is_empty()
+                    || format!("{} {} {}", finding.rule, finding.layer, finding.message)
+                        .to_lowercase()
+                        .contains(&needle)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        if included.is_empty() {
+            ui.weak(self.localizer.tr("dfm-filter-empty"));
+            return None;
+        }
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("panel-rule").to_uppercase())
+                    .size(9.0)
+                    .color(self.theme.text_tertiary()),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("panel-limit").to_uppercase())
+                        .size(9.0)
+                        .color(self.theme.text_tertiary()),
+                );
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("panel-measured").to_uppercase())
+                        .size(9.0)
+                        .color(self.theme.text_tertiary()),
+                );
+            });
+        });
+        ui.separator();
+        let groups = widgets::group_findings(report, &included);
+        for group in &groups {
+            let open = self.ui.dfm.open_rule.as_deref() == Some(group.rule.as_str());
+            if widgets::finding_group_row(ui, group, open, &self.theme) {
+                self.ui.dfm.open_rule = if open { None } else { Some(group.rule.clone()) };
             }
-            Some(_) => {
-                ui.weak(self.localizer.tr("status-clean"));
+            if !open {
+                continue;
             }
-            None => {
-                ui.weak(self.localizer.tr("panel-run-dfm"));
+            for &index in &group.members {
+                let Some(finding) = report.findings.get(index) else {
+                    continue;
+                };
+                if widgets::finding_instance_row(
+                    ui,
+                    finding,
+                    self.selected_finding == Some(index),
+                    report.is_waived(index),
+                    &self.theme,
+                ) {
+                    jump = Some((index, finding.position_nm));
+                }
             }
         }
         jump

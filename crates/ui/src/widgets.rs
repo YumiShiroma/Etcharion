@@ -57,49 +57,135 @@ pub(crate) fn layer_rows(board: &Board, visible: &[bool]) -> Vec<LayerRow> {
         .collect()
 }
 
-/// Draws one DFM finding row: severity chip, rule, count and measurements.
+/// Colour a severity is drawn in.
+pub(crate) fn severity_colour(theme: &Theme, severity: etcharion_dfm::Severity) -> egui::Color32 {
+    match severity {
+        etcharion_dfm::Severity::Error => theme.danger(),
+        etcharion_dfm::Severity::Warning => theme.warn(),
+        etcharion_dfm::Severity::Info => theme.text_secondary(),
+    }
+}
+
+/// One rule with every finding filed under it.
 ///
-/// Returns whether the row was clicked. The row is a pure function of the
-/// finding and the theme, so the Error Explorer's numbers can be checked without
-/// a GPU.
-pub(crate) fn finding_row(
+/// A clearance rule already reports one finding per layer with a count, and a
+/// board can still produce dozens of such findings for the same rule; the
+/// checklist folds them into one row so the list stays a list of problems, not
+/// a list of instances.
+pub(crate) struct FindingGroup {
+    /// Rule identifier, dotted.
+    pub(crate) rule: String,
+    /// Severity of the rule.
+    pub(crate) severity: etcharion_dfm::Severity,
+    /// Sum of the members' counts.
+    pub(crate) count: usize,
+    /// Worst measurement among the members, in nanometres.
+    pub(crate) measured_nm: i64,
+    /// Limit of the worst member.
+    pub(crate) limit_nm: i64,
+    /// Finding indexes, in report order.
+    pub(crate) members: Vec<usize>,
+}
+
+/// Folds the included findings into one group per rule, keeping report order.
+pub(crate) fn group_findings(
+    report: &etcharion_dfm::Report,
+    included: &[usize],
+) -> Vec<FindingGroup> {
+    let mut groups: Vec<FindingGroup> = Vec::new();
+    for &index in included {
+        let Some(finding) = report.findings.get(index) else {
+            continue;
+        };
+        if let Some(group) = groups.iter_mut().find(|group| group.rule == finding.rule) {
+            group.count += finding.count;
+            group.members.push(index);
+            if finding.measured_nm < group.measured_nm {
+                group.measured_nm = finding.measured_nm;
+                group.limit_nm = finding.limit_nm;
+            }
+        } else {
+            groups.push(FindingGroup {
+                rule: finding.rule.clone(),
+                severity: finding.severity,
+                count: finding.count,
+                measured_nm: finding.measured_nm,
+                limit_nm: finding.limit_nm,
+                members: vec![index],
+            });
+        }
+    }
+    groups
+}
+
+/// Draws a rule group header; returns whether it was clicked.
+pub(crate) fn finding_group_row(
+    ui: &mut egui::Ui,
+    group: &FindingGroup,
+    open: bool,
+    theme: &Theme,
+) -> bool {
+    let colour = severity_colour(theme, group.severity);
+    let mut toggled = false;
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
+        ui.painter().circle_filled(rect.center(), 3.0, colour);
+        let caret = if open {
+            crate::fonts::ICON_CHEVRON_DOWN
+        } else {
+            crate::fonts::ICON_CHEVRON_RIGHT
+        };
+        let text = egui::RichText::new(format!("{caret}  {}", group.rule)).size(11.0);
+        if ui.add(egui::Button::new(text).frame(false)).clicked() {
+            toggled = true;
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(
+                egui::RichText::new(format!("{:.3}", group.limit_nm as f64 / 1e6))
+                    .size(9.5)
+                    .monospace()
+                    .color(theme.text_tertiary()),
+            );
+            ui.label(
+                egui::RichText::new(format!("{:.3}", group.measured_nm as f64 / 1e6))
+                    .size(9.5)
+                    .monospace()
+                    .color(colour),
+            );
+            ui.label(
+                egui::RichText::new(format!("×{}", group.count))
+                    .size(9.5)
+                    .color(theme.text_tertiary()),
+            );
+        });
+    });
+    toggled
+}
+
+/// Draws one finding inside an open group; returns whether it was clicked.
+pub(crate) fn finding_instance_row(
     ui: &mut egui::Ui,
     finding: &etcharion_dfm::Finding,
     selected: bool,
     waived: bool,
     theme: &Theme,
 ) -> bool {
-    let colour = match finding.severity {
-        etcharion_dfm::Severity::Error => theme.danger(),
-        etcharion_dfm::Severity::Warning => theme.warn(),
-        etcharion_dfm::Severity::Info => theme.text_secondary(),
-    };
+    let colour = severity_colour(theme, finding.severity);
     let mut clicked = false;
     ui.horizontal(|ui| {
-        let label = egui::RichText::new(format!("{:?}", finding.severity))
-            .size(8.5)
-            .color(if selected {
-                theme.accent_strong()
-            } else {
-                colour
-            });
-        clicked = ui
-            .add(
-                egui::Button::new(label)
-                    .fill(colour.gamma_multiply(0.14))
-                    .stroke(egui::Stroke::NONE)
-                    .corner_radius(egui::CornerRadius::same(3))
-                    .min_size(egui::vec2(0.0, 16.0)),
+        ui.add_space(14.0);
+        let label = if finding.layer.is_empty() {
+            format!(
+                "{:.3}, {:.3}",
+                finding.position_nm[0] as f64 / 1e6,
+                finding.position_nm[1] as f64 / 1e6
             )
+        } else {
+            finding.layer.clone()
+        };
+        clicked = ui
+            .selectable_label(selected, egui::RichText::new(label).size(10.0))
             .clicked();
-        ui.label(egui::RichText::new(&finding.rule).size(10.0));
-        if finding.count > 1 {
-            ui.label(
-                egui::RichText::new(format!("×{}", finding.count))
-                    .size(9.5)
-                    .color(theme.text_tertiary()),
-            );
-        }
         if waived {
             ui.label(egui::RichText::new("✓").size(10.0).color(theme.ok()));
         }
@@ -108,7 +194,7 @@ pub(crate) fn finding_row(
                 egui::RichText::new(format!("{:.3}", finding.limit_nm as f64 / 1e6))
                     .size(9.5)
                     .monospace()
-                    .color(theme.text_secondary()),
+                    .color(theme.text_tertiary()),
             );
             ui.label(
                 egui::RichText::new(format!("{:.3}", finding.measured_nm as f64 / 1e6))
@@ -521,26 +607,24 @@ mod tests {
 
     #[cfg(feature = "snapshots")]
     #[test]
-    fn the_dark_finding_row_snapshot_matches() {
-        let finding = etcharion_dfm::Finding {
+    fn the_dark_rule_group_snapshot_matches() {
+        let group = FindingGroup {
             rule: "copper.spacing".to_owned(),
             severity: etcharion_dfm::Severity::Error,
-            layer: "F.Cu".to_owned(),
             count: 12,
             measured_nm: 90_000,
             limit_nm: 100_000,
-            position_nm: [1_000_000, 2_000_000],
-            message: "copper is closer than the profile allows".to_owned(),
+            members: vec![0],
         };
         let mut harness = Harness::builder()
             .with_size(egui::vec2(430.0, 32.0))
             .with_theme(egui::Theme::Dark)
             .wgpu()
             .build_ui(move |ui| {
-                finding_row(ui, &finding, false, false, &Theme::Dark);
+                finding_group_row(ui, &group, true, &Theme::Dark);
             });
         harness.run();
-        harness.snapshot("finding_row_dark");
+        harness.snapshot("finding_group_dark");
     }
 
     #[test]
@@ -556,5 +640,43 @@ mod tests {
         assert!(item_matches(&item, "round"));
         assert!(item_matches(&item, "sm"));
         assert!(!item_matches(&item, "bga"));
+    }
+}
+
+#[cfg(test)]
+mod grouping_tests {
+    use super::*;
+
+    fn finding(rule: &str, count: usize, measured_nm: i64) -> etcharion_dfm::Finding {
+        etcharion_dfm::Finding {
+            rule: rule.to_owned(),
+            severity: etcharion_dfm::Severity::Error,
+            layer: "F.Cu".to_owned(),
+            count,
+            measured_nm,
+            limit_nm: 90_000,
+            position_nm: [0, 0],
+            message: String::new(),
+        }
+    }
+
+    #[test]
+    fn findings_fold_into_one_group_per_rule() {
+        let report = etcharion_dfm::Report {
+            profile: "jlcpcb".to_owned(),
+            findings: vec![
+                finding("copper.spacing", 3, 16_000),
+                finding("copper.spacing", 29, 12_000),
+                finding("via.aspect_ratio", 1, 9_000),
+            ],
+            waived: Vec::new(),
+        };
+        let groups = group_findings(&report, &[0, 1, 2]);
+        assert_eq!(groups.len(), 2, "two rules, not three findings");
+        assert_eq!(groups[0].rule, "copper.spacing");
+        assert_eq!(groups[0].count, 32, "counts add up");
+        assert_eq!(groups[0].measured_nm, 12_000, "the worst gap wins");
+        assert_eq!(groups[0].members, vec![0, 1]);
+        assert_eq!(groups[1].rule, "via.aspect_ratio");
     }
 }

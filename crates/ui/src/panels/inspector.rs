@@ -36,12 +36,9 @@ impl Shell {
             return;
         }
         if matches!(self.mode, Mode::Dfm) {
+            // The checklist pins its card to the bottom of the panel, so it
+            // draws the card itself instead of stacking it in the scroll.
             self.dfm_checklist(ui);
-            if self.selected_finding.is_some() {
-                ui.separator();
-                self.finding_inspector(ui);
-                self.dfm_waiver_controls(ui);
-            }
             return;
         }
         self.cam_inspector(ui);
@@ -284,7 +281,7 @@ impl Shell {
     }
 
     /// One DFM finding.
-    fn finding_inspector(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn finding_inspector(&mut self, ui: &mut egui::Ui) {
         if matches!(self.mode, Mode::Dfm)
             && let Some(finding) = self
                 .dfm

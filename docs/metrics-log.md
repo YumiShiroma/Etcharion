@@ -3747,6 +3747,28 @@ and panel widths load and the next save writes `"dfm"`.
 
 Default tests 492; locale keys 1440.
 
+## 0.0.237 — The DFM panels follow the console layout
+
+The left column now leads with the command: the profile chips with their
+edit links sit above one primary Run button that carries the last run's error
+and warning counts, the resolved limits are printed under it, and the netlist
+is a prerequisite row with the count and an Extract link. The DFM panel title
+carries the selected profile's name, so the column answers "what will run and
+against what" before the user touches anything.
+
+The checklist folds findings into one row per rule with the sum of their counts
+and the worst measurement, then unfolds a rule into its findings when clicked.
+The selected finding's card is pinned to the bottom of the panel and its list
+scrolls above it, so choosing a row no longer moves the panel under the pointer.
+The severity filters carry their counts, and the card gains a Go to action next
+to Waive.
+
+Coords is untouched and shared with every other mode: the panel language of the
+new column (section labels, one primary action, link-styled secondary actions)
+is what a Coords revision would follow, not a DFM-only design.
+
+Default tests 493; locale keys 1452.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3982,6 +4004,7 @@ Default tests 492; locale keys 1440.
 | 0.0.234 | 489 | 16 | 39 | 1440 |
 | 0.0.235 | 492 | 16 | 39 | 1440 |
 | 0.0.236 | 492 | 16 | 39 | 1440 |
+| 0.0.237 | 493 | 16 | 39 | 1452 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

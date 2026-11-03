@@ -31,6 +31,10 @@ pub(crate) const ICON_COLUMNS: &str = "\u{f0db}";
 pub(crate) const ICON_EYE: &str = "\u{f06e}";
 /// A struck-through eye, for "hide everything".
 pub(crate) const ICON_EYE_OFF: &str = "\u{f070}";
+/// A chevron pointing right, for a closed group.
+pub(crate) const ICON_CHEVRON_RIGHT: &str = "\u{f054}";
+/// A chevron pointing down, for an open group.
+pub(crate) const ICON_CHEVRON_DOWN: &str = "\u{f078}";
 
 /// The Font Awesome arrow, used by the browser's "up" button.
 pub(crate) fn arrow_up() -> &'static str {
@@ -76,7 +80,15 @@ mod tests {
 
     #[test]
     fn every_icon_comes_from_the_bundled_range() {
-        for icon in [arrow_up(), ICON_PLUS, ICON_MINUS, ICON_PENCIL, ICON_GRIP] {
+        for icon in [
+            arrow_up(),
+            ICON_PLUS,
+            ICON_MINUS,
+            ICON_PENCIL,
+            ICON_GRIP,
+            ICON_CHEVRON_RIGHT,
+            ICON_CHEVRON_DOWN,
+        ] {
             let code = icon.chars().next().expect("an icon is one character");
             assert!(
                 ('\u{f000}'..='\u{f2ff}').contains(&code),

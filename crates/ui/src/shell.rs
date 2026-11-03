@@ -404,6 +404,7 @@ impl Shell {
         match result {
             Some(Ok(JobResult::Dfm(mut report))) => {
                 report.apply_waivers(&self.ui.dfm.waivers);
+                self.ui.dfm.open_rule = report.findings.first().map(|first| first.rule.clone());
                 self.dfm = Some(report);
                 self.selected_finding = Some(0);
                 self.finish_job();

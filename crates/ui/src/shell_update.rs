@@ -394,14 +394,21 @@ impl Shell {
                         // The frame covers the whole half: a content-sized panel
                         // left the board showing between it and the dock below.
                         ui.set_min_height((right_height - 18.0).max(40.0));
-                        egui::ScrollArea::vertical()
-                            .id_salt("inspector-scroll")
-                            .max_height(right_height - 16.0)
-                            .max_width(right_width - 18.0)
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                self.inspector_panel(ui);
-                            });
+                        if checklist {
+                            // The checklist scrolls its list only: the selected
+                            // finding stays pinned to the bottom of the panel.
+                            ui.set_height((right_height - 18.0).max(40.0));
+                            self.inspector_panel(ui);
+                        } else {
+                            egui::ScrollArea::vertical()
+                                .id_salt("inspector-scroll")
+                                .max_height(right_height - 16.0)
+                                .max_width(right_width - 18.0)
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    self.inspector_panel(ui);
+                                });
+                        }
                     });
                 });
 

@@ -4,39 +4,73 @@ use crate::*;
 
 impl Shell {
     /// Left panel in DFM mode: profile, run and connectivity.
+    ///
+    /// The command comes first: one primary button, the profile above it and
+    /// the netlist below, because the netlist is a prerequisite rather than a
+    /// peer of the profile.
     pub(crate) fn dfm_panel(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical()
             .id_salt("dfm-left")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.strong(self.localizer.tr("mode-dfm"));
+                let profile = self.current_profile();
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new(self.localizer.tr("mode-dfm").to_uppercase())
+                            .size(11.0)
+                            .strong()
+                            .color(self.theme.accent_strong()),
+                    );
+                    if let Some(profile) = &profile {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(
+                                egui::RichText::new(&profile.name)
+                                    .size(10.0)
+                                    .color(self.theme.text_tertiary()),
+                            );
+                        });
+                    }
+                });
                 ui.separator();
 
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("panel-profile").to_uppercase())
+                        .size(9.0)
+                        .color(self.theme.text_tertiary()),
+                );
                 self.dfm_profile_controls(ui);
-                ui.separator();
-                ui.label(self.localizer.tr("panel-netlist"));
-                match self.nets {
-                    Some(count) => ui.label(format!("{count} nets")),
-                    None => ui.weak("—".to_owned()),
-                };
-                if ui
-                    .button(self.localizer.tr("action-extract-netlist"))
-                    .clicked()
-                {
-                    self.extract_nets();
+                self.dfm_run_button(ui);
+                if let Some(profile) = &profile {
+                    let resolved = profile.resolve(&self.board);
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} {:.2} mm · {} {:.3} mm · {:.0}:1",
+                            self.localizer.tr("dfm-spacing"),
+                            resolved.spacing_nm as f64 / 1e6,
+                            self.localizer.tr("dfm-annular"),
+                            resolved.annular_nm as f64 / 1e6,
+                            resolved.aspect_max
+                        ))
+                        .size(10.0)
+                        .color(self.theme.text_tertiary()),
+                    );
                 }
-                if self.job == Some(JobKind::Nets) {
+
+                ui.add_space(12.0);
+                ui.separator();
+                self.dfm_netlist_row(ui);
+
+                if self.job == Some(JobKind::Dfm) {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label(self.localizer.tr("job-running-nets"));
+                        ui.label(self.localizer.tr("job-running-dfm"));
                     });
                 }
             });
     }
 
-    /// Profile chips and the run controls of DFM mode.
+    /// Profile chips and the actions that edit them.
     fn dfm_profile_controls(&mut self, ui: &mut egui::Ui) {
-        ui.label(self.localizer.tr("panel-profile"));
         let custom = self
             .ui
             .profiles
@@ -62,41 +96,140 @@ impl Shell {
         });
         let custom_selected = custom.iter().any(|(id, _)| *id == self.profile);
         ui.horizontal(|ui| {
-            if ui.button(self.localizer.tr("dfm-profile-new")).clicked() {
+            let link = |ui: &mut egui::Ui, text: String, enabled: bool| {
+                ui.add_enabled(
+                    enabled,
+                    egui::Button::new(egui::RichText::new(text).size(11.0)).frame(false),
+                )
+                .clicked()
+            };
+            if link(ui, self.localizer.tr("dfm-profile-new"), true) {
                 self.new_profile();
             }
-            if ui
-                .add_enabled(
-                    custom_selected,
-                    egui::Button::new(self.localizer.tr("dfm-profile-edit")),
-                )
-                .clicked()
-            {
+            if link(ui, self.localizer.tr("dfm-profile-edit"), custom_selected) {
                 self.edit_profile();
             }
-            if ui
-                .add_enabled(
-                    custom_selected,
-                    egui::Button::new(self.localizer.tr("action-delete")),
-                )
-                .clicked()
-            {
+            if link(ui, self.localizer.tr("action-delete"), custom_selected) {
                 self.delete_profile();
             }
         });
+    }
 
-        if ui.button(self.localizer.tr("action-run-dfm")).clicked() {
-            self.run_dfm();
-        }
-        if self.job == Some(JobKind::Dfm) {
+    /// The one primary action, with the last run's counts beside it.
+    fn dfm_run_button(&mut self, ui: &mut egui::Ui) {
+        let counts = self.dfm.as_ref().map(|report| {
+            (
+                report.count(etcharion_dfm::Severity::Error),
+                report.count(etcharion_dfm::Severity::Warning),
+            )
+        });
+        let width = ui.available_width();
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            let button = egui::Button::new(
+                egui::RichText::new(self.localizer.tr("action-run-dfm"))
+                    .size(11.5)
+                    .color(self.theme.accent_strong()),
+            )
+            .fill(self.theme.accent_soft())
+            .stroke(egui::Stroke::new(1.0, self.theme.accent_line()))
+            .min_size(egui::vec2((width - 108.0).max(120.0), 30.0));
+            if ui.add(button).clicked() {
+                self.run_dfm();
+            }
+            if let Some((errors, warnings)) = counts {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{warnings} {}",
+                            self.localizer.tr("dfm-warn-short")
+                        ))
+                        .size(10.0)
+                        .color(self.theme.warn()),
+                    );
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{errors} {}",
+                            self.localizer.tr("dfm-err-short")
+                        ))
+                        .size(10.0)
+                        .color(self.theme.danger()),
+                    );
+                });
+            }
+        });
+    }
+
+    /// The netlist as the prerequisite it is, not as another toolbar row.
+    fn dfm_netlist_row(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            egui::RichText::new(self.localizer.tr("panel-netlist").to_uppercase())
+                .size(9.0)
+                .color(self.theme.text_tertiary()),
+        );
+        ui.horizontal(|ui| {
+            match self.nets {
+                Some(count) => {
+                    ui.label(
+                        egui::RichText::new(format!("{count}"))
+                            .size(16.0)
+                            .monospace()
+                            .color(self.theme.text()),
+                    );
+                    ui.label(
+                        egui::RichText::new(self.localizer.tr("dfm-nets"))
+                            .size(10.0)
+                            .color(self.theme.text_secondary()),
+                    );
+                }
+                None => {
+                    ui.label(
+                        egui::RichText::new("—")
+                            .size(14.0)
+                            .color(self.theme.text_tertiary()),
+                    );
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(self.localizer.tr("action-extract-netlist"))
+                                .size(11.0),
+                        )
+                        .frame(false),
+                    )
+                    .clicked()
+                {
+                    self.extract_nets();
+                }
+            });
+        });
+        let hint = if self.nets.is_some() {
+            "dfm-nets-hint"
+        } else {
+            "dfm-nets-needed"
+        };
+        ui.label(
+            egui::RichText::new(self.localizer.tr(hint))
+                .size(10.0)
+                .color(self.theme.text_tertiary()),
+        );
+        if self.job == Some(JobKind::Nets) {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(self.localizer.tr("job-running-dfm"));
+                ui.label(self.localizer.tr("job-running-nets"));
             });
         }
     }
 
     /// The Checklist panel on the right of DFM mode.
+    ///
+    /// Findings are grouped by rule: a run on a real board produces thousands
+    /// of rows and most of them are the same rule repeated, so one row per rule
+    /// with its count and its worst measurement is the only list that can be
+    /// read. The selected finding's card is pinned to the bottom, so choosing a
+    /// row does not move the list under the pointer.
     pub(crate) fn dfm_checklist(&mut self, ui: &mut egui::Ui) {
         let counts = self.dfm.as_ref().map(|report| {
             (
@@ -110,7 +243,10 @@ impl Shell {
             return;
         };
         ui.label(format!(
-            "{errors} errors · {warnings} warnings · {info} info"
+            "{errors} {} · {warnings} {} · {info} {}",
+            self.localizer.tr("dfm-errors"),
+            self.localizer.tr("dfm-warnings"),
+            self.localizer.tr("dfm-info"),
         ));
         ui.separator();
         ui.label(self.localizer.tr("dfm-issues"));
@@ -123,24 +259,43 @@ impl Shell {
             search.request_focus();
         }
         ui.horizontal_wrapped(|ui| {
-            for (severity, key) in [
-                (None, "dfm-all"),
-                (Some(etcharion_dfm::Severity::Error), "dfm-errors"),
-                (Some(etcharion_dfm::Severity::Warning), "dfm-warnings"),
-                (Some(etcharion_dfm::Severity::Info), "dfm-info"),
+            for (severity, key, count) in [
+                (None, "dfm-all", errors + warnings + info),
+                (Some(etcharion_dfm::Severity::Error), "dfm-errors", errors),
+                (
+                    Some(etcharion_dfm::Severity::Warning),
+                    "dfm-warnings",
+                    warnings,
+                ),
+                (Some(etcharion_dfm::Severity::Info), "dfm-info", info),
             ] {
+                let text = format!("{} {count}", self.localizer.tr(key));
                 if ui
-                    .selectable_label(self.dfm_filter == severity, self.localizer.tr(key))
+                    .selectable_label(self.dfm_filter == severity, text)
                     .clicked()
                 {
                     self.dfm_filter = severity;
                 }
             }
         });
-        if let Some((index, position)) = self.table_findings(ui) {
-            self.selected_finding = Some(index);
-            self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
+        if self.selected_finding.is_some() {
+            egui::Panel::bottom("dfm-finding-card")
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    ui.separator();
+                    self.finding_inspector(ui);
+                    self.dfm_waiver_controls(ui);
+                });
         }
+        egui::ScrollArea::vertical()
+            .id_salt("dfm-findings")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if let Some((index, position)) = self.table_findings(ui) {
+                    self.selected_finding = Some(index);
+                    self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
+                }
+            });
     }
 
     /// Waive the selected finding, with a reason, and keep it out of the counts.
@@ -156,23 +311,43 @@ impl Shell {
         else {
             return;
         };
-        if self
+        let waived = self
             .dfm
             .as_ref()
-            .is_some_and(|report| report.is_waived(index))
-        {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("dfm-waived"))
-                    .size(9.5)
-                    .color(self.theme.ok()),
-            );
-            return;
-        }
-        if !self.ui.dfm.waiver_open {
-            if ui.button(self.localizer.tr("dfm-waive")).clicked() {
-                self.ui.dfm.waiver_open = true;
-                self.ui.dfm.waiver_reason.clear();
+            .is_some_and(|report| report.is_waived(index));
+        let mut open_reason = false;
+        ui.horizontal(|ui| {
+            if ui
+                .add(egui::Button::new(
+                    egui::RichText::new(self.localizer.tr("dfm-go-to")).size(11.0),
+                ))
+                .clicked()
+            {
+                self.camera.centre = [
+                    finding.position_nm[0] as f32 / 1e6,
+                    finding.position_nm[1] as f32 / 1e6,
+                ];
+                self.camera.scale = self.camera.scale.max(40.0);
             }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if waived {
+                    ui.label(
+                        egui::RichText::new(self.localizer.tr("dfm-waived"))
+                            .size(10.0)
+                            .color(self.theme.ok()),
+                    );
+                } else if !self.ui.dfm.waiver_open
+                    && ui.button(self.localizer.tr("dfm-waive")).clicked()
+                {
+                    open_reason = true;
+                }
+            });
+        });
+        if open_reason {
+            self.ui.dfm.waiver_open = true;
+            self.ui.dfm.waiver_reason.clear();
+        }
+        if waived || !self.ui.dfm.waiver_open {
             return;
         }
         ui.label(self.localizer.tr("dfm-waiver-reason"));
