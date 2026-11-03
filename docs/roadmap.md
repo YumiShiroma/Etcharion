@@ -254,6 +254,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.241 | **done** — DFM: locate a finding with layer isolation, arrows and stepping |
 | 0.0.242 | **done** — DFM: edge pointers for off-screen sites and arrow-key walking |
 | 0.0.243 | **done** — Info panel: the reference field order, with derived pad type |
+| 0.0.244 | **done** — DFM repair: connect between segments, cut opens closed rings |
 
 ## Stages
 

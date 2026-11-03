@@ -38,6 +38,32 @@ pub fn cut_trace(
     let Some((segment, cut)) = nearest_segment(&before.points, at) else {
         return Err(EditError::InvalidCut);
     };
+    // A closed ring is opened, not split: cutting it once leaves one path that
+    // starts after the gap and ends before it, all the way round the seam.
+    if before.points.len() >= 3 && before.points.first() == before.points.last() {
+        let opened =
+            open_ring(&before.points, segment, cut, gap.get()).ok_or(EditError::InvalidCut)?;
+        let base_len = layer.objects.len();
+        let after = Snapshot {
+            object: before.object,
+            points: opened,
+            holes: Vec::new(),
+        };
+        let layer = &mut board.layers[layer_index];
+        after.restore(layer, object_index);
+        history.push(Commit {
+            label: "open ring".to_owned(),
+            changes: vec![Change {
+                layer: layer_index,
+                object: object_index,
+                before,
+                after,
+            }],
+            base_len: vec![(layer_index, base_len)],
+            ..Commit::default()
+        });
+        return Ok(1);
+    }
     let (first, second) =
         split_points(&before.points, segment, cut, gap.get()).ok_or(EditError::InvalidCut)?;
 
@@ -78,6 +104,52 @@ pub fn cut_trace(
         ..Commit::default()
     });
     Ok(2)
+}
+
+/// Opens a closed ring around a gap centred on `cut`.
+///
+/// The path starts just after the gap, runs on through the seam and stops just
+/// before it, so the ring loses exactly the gap and nothing else.
+fn open_ring(points: &[Point], segment: usize, cut: Point, gap: i64) -> Option<Vec<Point>> {
+    let a = points[segment];
+    let b = *points.get(segment + 1)?;
+    let dx = (b.x.get() - a.x.get()) as f64;
+    let dy = (b.y.get() - a.y.get()) as f64;
+    let length = dx.hypot(dy);
+    if length < 1.0 {
+        return None;
+    }
+    let (ux, uy) = (dx / length, dy / length);
+    let half = gap as f64 / 2.0;
+    let clamp = |point: Point| {
+        let along = ((point.x.get() - a.x.get()) as f64 * ux
+            + (point.y.get() - a.y.get()) as f64 * uy)
+            .clamp(0.0, length);
+        Point::new(
+            Nm::new((a.x.get() as f64 + ux * along).round() as i64),
+            Nm::new((a.y.get() as f64 + uy * along).round() as i64),
+        )
+    };
+    let left = clamp(Point::new(
+        Nm::new((cut.x.get() as f64 - ux * half).round() as i64),
+        Nm::new((cut.y.get() as f64 - uy * half).round() as i64),
+    ));
+    let right = clamp(Point::new(
+        Nm::new((cut.x.get() as f64 + ux * half).round() as i64),
+        Nm::new((cut.y.get() as f64 + uy * half).round() as i64),
+    ));
+
+    // The ring repeats its first point at the end; walk the unique vertices only.
+    let unique = points.len() - 1;
+    let mut opened = vec![right];
+    for point in &points[segment + 1..unique] {
+        push_unique(&mut opened, *point);
+    }
+    for point in &points[..=segment] {
+        push_unique(&mut opened, *point);
+    }
+    push_unique(&mut opened, left);
+    (opened.len() >= 2).then_some(opened)
 }
 
 /// Nearest point on a polyline and the segment it belongs to.
@@ -204,6 +276,55 @@ mod tests {
         assert_eq!(points.len(), 2);
         history.redo(&mut board).expect("redo");
         assert_eq!(board.layers[0].objects.len(), 2);
+    }
+
+    #[test]
+    fn a_closed_ring_is_opened_at_the_cut_and_undoes() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[
+                Point::new(Nm::ZERO, Nm::ZERO),
+                Point::new(Nm::new(10_000_000), Nm::ZERO),
+                Point::new(Nm::new(10_000_000), Nm::new(10_000_000)),
+                Point::new(Nm::ZERO, Nm::new(10_000_000)),
+                Point::new(Nm::ZERO, Nm::ZERO),
+            ],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let mut history = History::new(4);
+        cut_trace(
+            &mut board,
+            &mut history,
+            0,
+            0,
+            Point::new(Nm::new(5_000_000), Nm::ZERO),
+            Nm::new(500_000),
+        )
+        .expect("cut");
+        assert_eq!(
+            board.layers[0].objects.len(),
+            1,
+            "a ring opens, it does not split"
+        );
+        let points = board.layers[0].object_points(&board.layers[0].objects[0]);
+        assert_eq!(
+            points.len(),
+            6,
+            "the gap ends, four corners, then round the seam"
+        );
+        assert_ne!(points.first(), points.last(), "the ring no longer closes");
+        assert_eq!(points.first().map(|point| point.x.get()), Some(5_250_000));
+        assert_eq!(points.last().map(|point| point.x.get()), Some(4_750_000));
+
+        history.undo(&mut board).expect("undo");
+        let points = board.layers[0].object_points(&board.layers[0].objects[0]);
+        assert_eq!(points.len(), 5);
+        assert_eq!(points.first(), points.last(), "undo closes the ring again");
     }
 
     #[test]

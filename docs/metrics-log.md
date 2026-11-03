@@ -3861,6 +3861,23 @@ size it used to repeat now lives in its own Size row.
 
 Default tests 496; locale keys 1476.
 
+## 0.0.244 — Connecting between vertices and opening closed rings
+
+Connect used to join the nearest *vertices* of the two objects, so two traces
+running parallel a tenth of a millimetre apart were joined by a diagonal from
+one end to the other. It now finds the closest points between the segments
+themselves, interiors included, and starts the trace there; a single-point
+object such as a pad's centre is treated as a degenerate segment. Three unit
+tests cover parallel traces, crossing traces and a pad against a trace.
+
+Cut now recognises a closed polyline: cutting it once opens the ring instead of
+splitting it, so the path starts after the gap, runs round the seam and stops
+before it, and the object stays one trace. Undo closes it again. A filled
+region is still refused: splitting an area needs a boolean cut, not a path
+split, and that is recorded in the backlog.
+
+Default tests 500; locale keys 1476.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4103,6 +4120,7 @@ Default tests 496; locale keys 1476.
 | 0.0.241 | 495 | 16 | 39 | 1470 |
 | 0.0.242 | 496 | 16 | 39 | 1470 |
 | 0.0.243 | 496 | 16 | 39 | 1476 |
+| 0.0.244 | 500 | 16 | 39 | 1476 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

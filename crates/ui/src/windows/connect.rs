@@ -62,7 +62,7 @@ impl Shell {
         let (Some(from), Some(to)) = (points(&hits[0]), points(&hits[1])) else {
             return;
         };
-        let (from, to) = nearest_pair(&from, &to).unwrap_or((from[0], to[0]));
+        let (from, to) = nearest_between(&from, &to).unwrap_or((from[0], to[0]));
         self.ui.connect.layer = hits[0].layer;
         self.ui.connect.from = [from.x.get(), from.y.get()];
         self.ui.connect.to = [to.x.get(), to.y.get()];
@@ -157,20 +157,132 @@ impl Shell {
     }
 }
 
-/// The closest pair of points between two rings or polylines.
-fn nearest_pair(a: &[Point], b: &[Point]) -> Option<(Point, Point)> {
-    let mut best = f64::MAX;
-    let mut pair = None;
-    for left in a {
-        for right in b {
-            let dx = (left.x.get() - right.x.get()) as f64;
-            let dy = (left.y.get() - right.y.get()) as f64;
+/// The closest pair of points between two polylines, interiors included.
+///
+/// Vertices alone were not enough: two traces that run parallel a hair apart
+/// have their nearest points in the middle of a segment, and joining their end
+/// vertices instead drew a diagonal across the board. Single-point objects (a
+/// flash's centre) are handled as a degenerate segment.
+fn nearest_between(a: &[Point], b: &[Point]) -> Option<(Point, Point)> {
+    let mut best: Option<(Point, Point, f64)> = None;
+    for left in segments(a) {
+        for right in segments(b) {
+            let (from, to) = closest_on_segments(left, right);
+            let dx = (from.x.get() - to.x.get()) as f64;
+            let dy = (from.y.get() - to.y.get()) as f64;
             let distance = dx * dx + dy * dy;
-            if distance < best {
-                best = distance;
-                pair = Some((*left, *right));
+            if best.is_none_or(|(_, _, current)| distance < current) {
+                best = Some((from, to, distance));
             }
         }
     }
-    pair
+    best.map(|(from, to, _)| (from, to))
+}
+
+/// Every segment of a polyline; a lone point becomes a zero-length one.
+fn segments(points: &[Point]) -> Vec<(Point, Point)> {
+    match points.len() {
+        0 => Vec::new(),
+        1 => vec![(points[0], points[0])],
+        _ => points.windows(2).map(|pair| (pair[0], pair[1])).collect(),
+    }
+}
+
+/// Closest points between two segments, clamped to both.
+fn closest_on_segments(a: (Point, Point), b: (Point, Point)) -> (Point, Point) {
+    let (a0, a1) = a;
+    let (b0, b1) = b;
+    let d1 = [
+        (a1.x.get() - a0.x.get()) as f64,
+        (a1.y.get() - a0.y.get()) as f64,
+    ];
+    let d2 = [
+        (b1.x.get() - b0.x.get()) as f64,
+        (b1.y.get() - b0.y.get()) as f64,
+    ];
+    let r = [
+        (a0.x.get() - b0.x.get()) as f64,
+        (a0.y.get() - b0.y.get()) as f64,
+    ];
+    let at = |base: Point, d: [f64; 2], t: f64| {
+        Point::new(
+            Nm::new(base.x.get() + (d[0] * t).round() as i64),
+            Nm::new(base.y.get() + (d[1] * t).round() as i64),
+        )
+    };
+    let length1 = d1[0] * d1[0] + d1[1] * d1[1];
+    let length2 = d2[0] * d2[0] + d2[1] * d2[1];
+    let (s, t) = if length1 <= 1.0 && length2 <= 1.0 {
+        (0.0, 0.0)
+    } else if length1 <= 1.0 {
+        (
+            0.0,
+            ((d2[0] * r[0] + d2[1] * r[1]) / length2).clamp(0.0, 1.0),
+        )
+    } else {
+        let c = d1[0] * r[0] + d1[1] * r[1];
+        if length2 <= 1.0 {
+            ((-c / length1).clamp(0.0, 1.0), 0.0)
+        } else {
+            let b = d1[0] * d2[0] + d1[1] * d2[1];
+            let f = d2[0] * r[0] + d2[1] * r[1];
+            let denominator = length1 * length2 - b * b;
+            let s = if denominator.abs() > 1e-9 {
+                ((b * f - c * length2) / denominator).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let t = (b * s + f) / length2;
+            if t < 0.0 {
+                ((-c / length1).clamp(0.0, 1.0), 0.0)
+            } else if t > 1.0 {
+                (((b - c) / length1).clamp(0.0, 1.0), 1.0)
+            } else {
+                (s, t)
+            }
+        }
+    };
+    (at(a0, d1, s), at(b0, d2, t))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn point(x: f32, y: f32) -> Point {
+        Point::new(Nm::new((x * 1e6) as i64), Nm::new((y * 1e6) as i64))
+    }
+
+    #[test]
+    fn parallel_traces_join_in_the_middle_of_their_segments() {
+        let left = [point(0.0, 0.0), point(10.0, 0.0)];
+        let right = [point(4.0, 2.0), point(6.0, 2.0)];
+        let (from, to) = nearest_between(&left, &right).expect("a pair");
+        assert_eq!(from.y.get(), 0, "the join starts on the first trace");
+        assert_eq!(to.y.get(), 2_000_000);
+        let x = from.x.get() as f64 / 1e6;
+        assert!(
+            (4.0..=6.0).contains(&x),
+            "the join is under the second trace"
+        );
+    }
+
+    #[test]
+    fn crossing_segments_meet_at_the_crossing() {
+        let horizontal = [point(0.0, 0.0), point(10.0, 0.0)];
+        let vertical = [point(5.0, -5.0), point(5.0, 5.0)];
+        let (from, to) = nearest_between(&horizontal, &vertical).expect("a pair");
+        assert_eq!((from.x.get(), from.y.get()), (5_000_000, 0));
+        assert_eq!((to.x.get(), to.y.get()), (5_000_000, 0));
+    }
+
+    #[test]
+    fn a_flash_centre_joins_the_nearest_point_of_a_trace() {
+        let trace = [point(0.0, 0.0), point(10.0, 0.0)];
+        let pad = [point(3.0, 4.0)];
+        let (from, to) = nearest_between(&trace, &pad).expect("a pair");
+        assert_eq!(to.x.get(), 3_000_000);
+        assert_eq!(to.y.get(), 4_000_000);
+        assert_eq!((from.x.get(), from.y.get()), (3_000_000, 0));
+    }
 }
