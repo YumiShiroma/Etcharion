@@ -257,16 +257,20 @@ impl Shell {
                 .show(ui, |ui| {
                     ui.label(self.localizer.tr("panel-instances"));
                     ui.label(format!("{}", summary.instances));
+                    ui.end_row();
                     ui.label(self.localizer.tr("panel-fiducial"));
                     ui.label(format!("{}", summary.fiducials));
+                    ui.end_row();
                     ui.label(self.localizer.tr("panel-vscore"));
                     ui.label(format!("{}", summary.seams));
+                    ui.end_row();
                     ui.label(self.localizer.tr("panel-size"));
                     ui.label(format!(
                         "{:.2} × {:.2} mm",
                         summary.width_nm as f64 / 1e6,
                         summary.height_nm as f64 / 1e6
                     ));
+                    ui.end_row();
                 });
             if let Some(report) = &self.dfm {
                 ui.separator();
@@ -313,16 +317,20 @@ impl Shell {
                 .show(ui, |ui| {
                     ui.label(self.localizer.tr("panel-rule"));
                     ui.label(&finding.rule);
+                    ui.end_row();
                     ui.label(self.localizer.tr("panel-layer"));
                     ui.label(if finding.layer.is_empty() {
                         "—"
                     } else {
                         &finding.layer
                     });
+                    ui.end_row();
                     ui.label(self.localizer.tr("panel-measured"));
                     ui.label(format!("{:.4} mm", finding.measured_nm as f64 / 1e6));
+                    ui.end_row();
                     ui.label(self.localizer.tr("panel-limit"));
                     ui.label(format!("{:.4} mm", finding.limit_nm as f64 / 1e6));
+                    ui.end_row();
                 });
             ui.separator();
             ui.label(&finding.message);

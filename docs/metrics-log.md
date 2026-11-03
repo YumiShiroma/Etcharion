@@ -3701,6 +3701,23 @@ handler.
 
 Default tests 489; locale keys 1440.
 
+## 0.0.234 — A finding grid without row breaks widened the checklist
+
+Running DFM on the video board stretched the right-hand checklist and slid it
+left, with the finding card on screen showing "Rule … Layer … Measured …
+Limit" as one long line. The card used an `egui::Grid` that never called
+`end_row`; egui does not wrap cells by itself, so all eight cells were laid out
+in a single row about 570 points wide inside a 450-point panel. The panel is an
+Area: it grew to its content, then egui constrained it to the screen and moved
+it left, which is the jump that was reported. The same omission was in the
+panelization summary grid.
+
+Both grids now break their rows, so the cards are two columns and the panel
+stays in its column: measured 467 points before and after a DFM run on the
+video board, where the same steps used to end at 578.
+
+Default tests 489; locale keys 1440.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3933,6 +3950,7 @@ Default tests 489; locale keys 1440.
 | 0.0.231 | 487 | 16 | 39 | 1400 |
 | 0.0.232 | 487 | 16 | 39 | 1440 |
 | 0.0.233 | 489 | 16 | 39 | 1440 |
+| 0.0.234 | 489 | 16 | 39 | 1440 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
