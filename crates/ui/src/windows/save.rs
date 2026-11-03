@@ -135,12 +135,14 @@ impl Shell {
         let create = self.localizer.tr("save-create");
         let cancel = self.localizer.tr("cancel");
         ui.horizontal(|ui| {
-            ui.add(
+            let field = ui.add(
                 egui::TextEdit::singleline(&mut name)
                     .hint_text(hint)
                     .desired_width(200.0),
             );
-            let made = ui.button(create).clicked();
+            let entered =
+                field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+            let made = ui.button(create).clicked() || entered;
             let stopped = ui.button(cancel).clicked();
             if stopped {
                 self.files.new_folder = None;
@@ -186,7 +188,10 @@ impl Shell {
             if std::mem::take(&mut self.files.save_focus) {
                 response.request_focus();
             }
-            if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+            if response.lost_focus()
+                && ui.input(|input| input.key_pressed(egui::Key::Enter))
+                && !self.files.save_name.trim().is_empty()
+            {
                 save = true;
             }
             egui::Frame::NONE

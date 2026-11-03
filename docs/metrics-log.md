@@ -3515,7 +3515,7 @@ Default tests 461; locale keys 1240.
 
 The drill layer sat under the copper, so a through-hole pad was a solid pad and
 the one thing the screen had to show — the annulus — could not be judged. The
-drill pass now draws between the top copper and the top mask, so its disc
+drill pass now draws between the inner copper and the top copper, so its disc
 punches through both sides. The scene indexes every hit and slot and cuts the
 hole out of the top copper and top mask flashes: a pad becomes a real ring, an
 NPTH opening that is exactly the drill disappears, and a slot cuts a capsule.
@@ -3535,6 +3535,28 @@ the dock has a Drill tab with diameter, hits and slots per tool. The NC-tools
 report gained the slots, plating, hole class and type columns.
 
 Default tests 474; locale keys 1274.
+
+## 0.0.224 — Review fixes: three triangle streams, dialog guards and docs
+
+The scene kept region triangles, outline flashes and the cut-pad fallbacks in
+one buffer. Recolouring therefore painted every flash with the draw colour, and
+the gated cut and fallback were both inside the normal layer range, so they were
+drawn twice. The three streams are separate now (`triangles`, `flash_triangles`,
+`gated_triangles`), each with its own ranges and GPU chunks: a flash follows the
+flash colour, a region the draw colour, and a gated pad draws exactly one of its
+two states. The drill pass moved from rank 45 to 60, between the inner and top
+copper, so the cut ring shows the disc and the top mask is cut above it.
+
+The Open dialog no longer lists recents twice. The export layer table refills a
+stale selection when a board is opened while the dialog is up. A report save
+creates its parent folder. Excellon mill detection looks at the file name, not
+the whole path, so a folder called `mill` no longer changes a drill file. Enter
+in an empty save name no longer saves, and Enter in the new-folder field creates
+it. The bottom Dock's Drill tab moved to `panels/drill.rs`, taking `tables.rs`
+from 997 lines to 736. README, CHANGELOG, backlog #23, the shell order and the
+legacy oracle path were brought up to date.
+
+Default tests 477; locale keys 1274.
 
 ## Test and build health
 
@@ -3758,6 +3780,7 @@ Default tests 474; locale keys 1274.
 | 0.0.221 | 456 | 16 | 39 | 1166 |
 | 0.0.222 | 461 | 16 | 39 | 1240 |
 | 0.0.223 | 474 | 16 | 39 | 1274 |
+| 0.0.224 | 477 | 16 | 39 | 1274 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

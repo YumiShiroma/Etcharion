@@ -336,10 +336,11 @@ fn header_line(
 /// Whether the file is a routed mill rather than a drill file.
 fn file_drill_kind(name: &str) -> DrillKind {
     let lower = name.to_ascii_lowercase();
-    let extension = lower
-        .rsplit_once('.')
-        .map_or("", |(_, extension)| extension);
-    if matches!(extension, "mill" | "rout") || lower.contains("mill") || lower.contains("rout") {
+    // The path may contain a folder called `mill`; only the file itself says
+    // what the tool does.
+    let file = lower.rsplit(['/', '\\']).next().unwrap_or(&lower);
+    let extension = file.rsplit_once('.').map_or("", |(_, extension)| extension);
+    if matches!(extension, "mill" | "rout") || file.contains("mill") || file.contains("rout") {
         DrillKind::Mill
     } else {
         DrillKind::Drill
@@ -573,6 +574,14 @@ T1\nX1.0Y1.0\nM30\n";
         let parsed = parse("holes.drl", text.as_bytes()).unwrap();
         let tool = parsed.layer.drill_tools.get(&1).copied().unwrap();
         assert_eq!(tool.plating, Plating::NonPlated);
+    }
+
+    #[test]
+    fn a_mill_folder_does_not_turn_a_drill_file_into_a_mill() {
+        let text = "M48\nMETRIC\nT1C0.800\n%\nT1\nX1.0Y1.0\nM30\n";
+        let parsed = parse("/tmp/mill/board.drl", text.as_bytes()).unwrap();
+        let tool = parsed.layer.drill_tools.get(&1).copied().unwrap();
+        assert_eq!(tool.kind, DrillKind::Drill);
     }
 
     #[test]

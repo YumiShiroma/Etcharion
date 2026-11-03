@@ -84,9 +84,19 @@ impl Artwork {
                 LayerSide::Bottom => &mut artwork.bottom,
                 LayerSide::Inner | LayerSide::None => continue,
             };
-            let triangles =
+            let regions =
                 &scene.triangles[range.triangles.start as usize..range.triangles.end as usize];
-            for [a, b, c] in triangles.as_chunks::<3>().0 {
+            let flashes = &scene.flash_triangles
+                [range.flash_triangles.start as usize..range.flash_triangles.end as usize];
+            for [a, b, c] in regions.as_chunks::<3>().0 {
+                face.triangles.push(CopperTriangle {
+                    a: a.position,
+                    b: b.position,
+                    c: c.position,
+                    colour: a.colour,
+                });
+            }
+            for [a, b, c] in flashes.as_chunks::<3>().0 {
                 face.triangles.push(CopperTriangle {
                     a: a.position,
                     b: b.position,

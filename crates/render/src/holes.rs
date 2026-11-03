@@ -1,10 +1,10 @@
 //! Drill holes, and the pads they cut.
 //!
-//! The drill layers draw under the copper, so a pad must carry a real hole for
-//! the drill to show. Flashes near a drill are triangulated with the hole as an
-//! inner ring; everything else stays on the cheaper instanced path. A hole as
-//! large as the opening removes it outright, which is what an NPTH mask opening
-//! needs.
+//! The drill pass draws above the inner copper and below the top copper, so a
+//! top pad must carry a real hole for the drill to show. Flashes near a drill
+//! are triangulated with the hole as an inner ring; everything else stays on
+//! the cheaper instanced path. A hole as large as the opening removes it
+//! outright, which is what an NPTH mask opening needs.
 
 use etcharion_model::{ApertureShape, Board, GraphicObject, Layer, LayerKind, ObjectKind, Point};
 
@@ -82,25 +82,24 @@ impl DrillHole {
     /// The boundary to subtract from a pad.
     fn ring(&self) -> Vec<Point> {
         match self.shape {
-            HoleShape::Circle { centre, diameter } => {
-                let radius = diameter.get() as f64 / 2.0;
-                (0..32)
-                    .map(|index| {
-                        let angle = std::f64::consts::TAU * f64::from(index) / 32.0;
-                        Point::new(
-                            etcharion_model::Nm::new(
-                                centre.x.get() + (radius * angle.cos()).round() as i64,
-                            ),
-                            etcharion_model::Nm::new(
-                                centre.y.get() + (radius * angle.sin()).round() as i64,
-                            ),
-                        )
-                    })
-                    .collect()
-            }
+            HoleShape::Circle { centre, diameter } => circle_ring(centre, diameter.get()),
             HoleShape::Slot { a, b, diameter } => slot_ring(a, b, diameter.get()),
         }
     }
+}
+
+/// The boundary of a round hole.
+fn circle_ring(centre: Point, diameter: i64) -> Vec<Point> {
+    let radius = diameter as f64 / 2.0;
+    (0..32)
+        .map(|index| {
+            let angle = std::f64::consts::TAU * f64::from(index) / 32.0;
+            Point::new(
+                etcharion_model::Nm::new(centre.x.get() + (radius * angle.cos()).round() as i64),
+                etcharion_model::Nm::new(centre.y.get() + (radius * angle.sin()).round() as i64),
+            )
+        })
+        .collect()
 }
 
 /// The boundary of a routed slot: two sides and two semicircular caps.
@@ -111,7 +110,7 @@ fn slot_ring(a: Point, b: Point, diameter: i64) -> Vec<Point> {
     let (dx, dy) = (bx - ax, by - ay);
     let length = dx.hypot(dy);
     if length < 1.0 {
-        return DrillHole::circle(0, a, etcharion_model::Nm::new(diameter)).ring();
+        return circle_ring(a, diameter);
     }
     let (ux, uy) = (dx / length, dy / length);
     let (nx, ny) = (-uy, ux);
@@ -144,7 +143,7 @@ fn slot_ring(a: Point, b: Point, diameter: i64) -> Vec<Point> {
 }
 
 /// Drill holes bucketed by a coarse grid, so a pad asks about its own cells.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct HoleIndex {
     /// Cell size, in millimetres.
     cell: f32,
@@ -159,7 +158,8 @@ impl HoleIndex {
     pub(crate) fn build(board: &Board) -> Self {
         let mut index = Self {
             cell: 2.0,
-            ..Self::default()
+            cells: std::collections::BTreeMap::new(),
+            holes: Vec::new(),
         };
         for (layer_index, layer) in board.layers.iter().enumerate() {
             if layer.kind() != LayerKind::Drill {
@@ -285,13 +285,14 @@ pub(crate) fn push_cut_flash(
         let inside = holes
             .iter()
             .copied()
-            .filter(|hole| {
+            .filter_map(|hole| {
                 let hole_ring = hole.ring();
                 hole_ring
                     .iter()
                     .all(|point| point_in_ring(&absolute, *point))
+                    .then_some(hole_ring)
             })
-            .collect::<Vec<_>>();
+            .collect::<Vec<Vec<Point>>>();
         prepared.push((absolute, inside, covered));
     }
     if prepared
@@ -310,11 +311,7 @@ pub(crate) fn push_cut_flash(
             push_polygon_triangles(triangles, &absolute, colour, bounds);
             continue;
         }
-        let hole_rings = inside
-            .iter()
-            .map(|hole| hole.ring())
-            .collect::<Vec<Vec<Point>>>();
-        let refs = hole_rings.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        let refs = inside.iter().map(Vec::as_slice).collect::<Vec<_>>();
         if !push_region(triangles, &absolute, &refs, colour, bounds) {
             push_polygon_triangles(triangles, &absolute, colour, bounds);
         }

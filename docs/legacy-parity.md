@@ -6,14 +6,15 @@
 > `standards/` and `conformance/`; see `conformance/README.md`.
 
 The Rust port was accepted against the Python implementation, not against
-expectations. That implementation lives in `/home/ann/Projects/openCAM`
-and is **read only**: this project never commits, tags or branches there.
+expectations. That implementation lives in the `openCAM` checkout named by
+`ETCHARION_ORACLE` (by default `../openCAM`) and is **read only**: this project
+never commits, tags or branches there.
 
 ## Oracle
 
 | Field | Value |
 |---|---|
-| Repository | `/home/ann/Projects/openCAM` |
+| Repository | `ETCHARION_ORACLE`, default `../openCAM` |
 | Commit | `449d622` (`feat(ui): component placement and pin-net editor`) |
 | License | GPL-3.0-or-later |
 | Runtime | Python 3.12, pinned in `oracle/requirements.txt` |

@@ -139,9 +139,8 @@ pub struct BoardGpu {
     camera_buffer: wgpu::Buffer,
     segment_buffer: Option<wgpu::Buffer>,
     shape_buffer: Option<wgpu::Buffer>,
-    /// Region vertices, split so a million-object board stays under the
-    /// per-buffer limit.
-    triangle_chunks: Vec<RegionChunk>,
+    /// Region, outline-flash and gated vertices, each split into chunks.
+    triangle_chunks: TriangleChunks,
     overlay_buffer: Option<wgpu::Buffer>,
     overlay_count: u32,
     overlay_generation: u64,
@@ -289,7 +288,7 @@ impl BoardGpu {
             bytemuck::cast_slice(&scene.segments),
         );
         let shape_buffer = upload(device, queue, "shapes", bytemuck::cast_slice(&scene.shapes));
-        let triangle_chunks = upload_regions(device, queue, &scene.triangles);
+        let triangle_chunks = upload_triangle_chunks(device, queue, scene);
         Self {
             segments,
             shapes,
@@ -558,7 +557,12 @@ impl BoardGpu {
             if !visible.get(index).copied().unwrap_or(true) {
                 continue;
             }
-            self.draw_regions(pass, layer.triangles.clone());
+            self.draw_regions(pass, &self.triangle_chunks.regions, layer.triangles.clone());
+            self.draw_regions(
+                pass,
+                &self.triangle_chunks.flashes,
+                layer.flash_triangles.clone(),
+            );
             if let Some(buffer) = self.segment_buffer.as_ref()
                 && !layer.segments.is_empty()
             {
@@ -574,7 +578,11 @@ impl BoardGpu {
                 pass.draw(0..6, layer.shapes.clone());
             }
             for gated in &layer.gated {
-                self.draw_regions(pass, gated_range(gated, visible).clone());
+                self.draw_regions(
+                    pass,
+                    &self.triangle_chunks.gated,
+                    gated_range(gated, visible).clone(),
+                );
             }
         }
 
@@ -604,19 +612,22 @@ impl BoardGpu {
     }
 
     /// Draws a global region-vertex range, crossing chunk boundaries.
-    fn draw_regions(&self, pass: &mut wgpu::RenderPass<'_>, range: std::ops::Range<u32>) {
+    fn draw_regions(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        chunks: &[RegionChunk],
+        range: std::ops::Range<u32>,
+    ) {
         if range.is_empty() {
             return;
         }
         pass.set_pipeline(&self.regions);
-        for chunk in &self.triangle_chunks {
-            let start = range.start.max(chunk.start);
-            let end = range.end.min(chunk.end);
-            if start >= end {
+        for chunk in chunks {
+            let Some(local) = crate::regions::chunk_range(&range, chunk.start, chunk.end) else {
                 continue;
-            }
+            };
             pass.set_vertex_buffer(0, chunk.buffer.slice(..));
-            pass.draw((start - chunk.start)..(end - chunk.start), 0..1);
+            pass.draw(local, 0..1);
         }
     }
 
@@ -751,17 +762,41 @@ pub const CLEAR: wgpu::Color = wgpu::Color {
     a: 1.0,
 };
 
-/// Where a layer draws, with drills lifted above both copper sides.
+/// Where a layer draws, with drills between the inner and top copper.
 ///
 /// The template keeps drill data under the board (rank 210), but a hole that
-/// is under the top pad cannot be seen. Drawing the drill pass at 45 puts it
-/// after the top copper (50) and before the top mask (40): the disc punches
-/// through both sides, while the top pads are the only ones cut.
+/// is under the top pad cannot be seen. Drawing the drill pass at 60 puts it
+/// after the inner and bottom copper (70+) and before the top copper (50):
+/// the top pad is cut, the cut ring shows the disc, and the layers below it
+/// are covered by the disc. The top mask (40) is cut again.
 fn draw_rank(layer: &LayerRange) -> u16 {
     if layer.kind == LayerKind::Drill {
-        45
+        60
     } else {
         layer.ty.render_rank()
+    }
+}
+
+/// The three vertex streams, each split into per-buffer chunks.
+struct TriangleChunks {
+    /// Draw-coloured region vertices.
+    regions: Vec<RegionChunk>,
+    /// Flash-coloured outline and macro vertices.
+    flashes: Vec<RegionChunk>,
+    /// Cut pads and their solid fallbacks.
+    gated: Vec<RegionChunk>,
+}
+
+/// Uploads the region, flash and gated vertex streams.
+fn upload_triangle_chunks(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    scene: &Scene,
+) -> TriangleChunks {
+    TriangleChunks {
+        regions: upload_regions(device, queue, &scene.triangles),
+        flashes: upload_regions(device, queue, &scene.flash_triangles),
+        gated: upload_regions(device, queue, &scene.gated_triangles),
     }
 }
 
@@ -853,137 +888,5 @@ fn upload(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_stack_follows_the_default_rendering_order() {
-        use etcharion_model::LayerType;
-        // Rank 1 is the top of the template stack: silkscreen over paste over
-        // mask over copper, bottom copper under the inner layers, the border
-        // under the documentation, drills under everything.
-        let silk = LayerType::SilkscreenTop.render_rank();
-        let paste = LayerType::PasteMaskTop.render_rank();
-        let mask = LayerType::SoldermaskTop.render_rank();
-        let top = LayerType::Top.render_rank();
-        let inner = LayerType::Internal.render_rank();
-        let bottom = LayerType::Bottom.render_rank();
-        let border = LayerType::Border.render_rank();
-        let graphic = LayerType::Graphic.render_rank();
-        let drill = LayerType::NcPrimary.render_rank();
-        assert!(silk < paste && paste < mask && mask < top);
-        assert!(top < inner && inner < bottom);
-        assert!(bottom < border && border < graphic && graphic < drill);
-    }
-
-    #[test]
-    fn the_drill_pass_sits_between_top_copper_and_top_mask() {
-        let top = LayerRange {
-            kind: LayerKind::Copper,
-            ty: etcharion_model::LayerType::Top,
-            ..LayerRange::default()
-        };
-        let mask = LayerRange {
-            kind: LayerKind::SolderMask,
-            ty: etcharion_model::LayerType::SoldermaskTop,
-            ..LayerRange::default()
-        };
-        let drill = LayerRange {
-            kind: LayerKind::Drill,
-            ty: etcharion_model::LayerType::NcPrimary,
-            ..LayerRange::default()
-        };
-        assert!(draw_rank(&drill) < draw_rank(&top));
-        assert!(draw_rank(&mask) < draw_rank(&drill));
-    }
-
-    #[test]
-    fn a_cut_pad_follows_the_drill_visibility() {
-        let gated = GatedRange {
-            gate: 1,
-            cut: 0..6,
-            fallback: 6..12,
-        };
-        assert_eq!(gated_range(&gated, &[true, true]), &(0..6));
-        assert_eq!(gated_range(&gated, &[true, false]), &(6..12));
-        assert_eq!(
-            gated_range(&gated, &[]),
-            &(0..6),
-            "a caller without flags sees the hole"
-        );
-    }
-
-    #[test]
-    fn every_layer_is_visible_by_default() {
-        let layers = [
-            LayerRange {
-                kind: LayerKind::Mechanical,
-                ..LayerRange::default()
-            },
-            LayerRange {
-                kind: LayerKind::Other,
-                ..LayerRange::default()
-            },
-            LayerRange {
-                kind: LayerKind::Copper,
-                ..LayerRange::default()
-            },
-        ];
-        assert_eq!(default_visibility(&layers), vec![true, true, true]);
-    }
-
-    #[test]
-    fn the_shader_mapping_matches_screen_to_world() {
-        // The shader sends `(world - centre) * scale` to NDC with y up; the
-        // framebuffer turns that into `y * height * 0.5`. If either step flips
-        // the sign, the pointer and the board end up on opposite sides of the
-        // canvas centre.
-        let camera = Camera {
-            centre: [10.0, 20.0],
-            scale: 8.0,
-        };
-        let viewport = [1600.0, 900.0];
-        let world = [12.0, 22.0];
-        let clip = [
-            (world[0] - camera.centre[0]) * camera.scale / (viewport[0] * 0.5),
-            (world[1] - camera.centre[1]) * camera.scale / (viewport[1] * 0.5),
-        ];
-        let screen = [
-            (clip[0] + 1.0) * viewport[0] * 0.5,
-            (1.0 - clip[1]) * viewport[1] * 0.5,
-        ];
-        let back = camera.screen_to_world(screen, viewport);
-        assert!((back[0] - world[0]).abs() < 0.001);
-        assert!((back[1] - world[1]).abs() < 0.001);
-        assert!(
-            screen[1] < viewport[1] * 0.5,
-            "world y above the centre is above the screen centre"
-        );
-    }
-
-    #[test]
-    fn the_selection_frame_is_the_same_number_of_pixels_at_any_zoom() {
-        for scale in [0.5, 3.46, 150.0, 10_000.0] {
-            for pixels in [1.0, 1.5, 3.0] {
-                let width = overlay_half_width(scale, pixels) * 2.0 * scale;
-                assert!((width - pixels).abs() < 0.001, "scale {scale}: {width}");
-            }
-        }
-    }
-
-    #[test]
-    fn zoom_keeps_the_world_point_under_the_cursor() {
-        let mut camera = Camera {
-            centre: [10.0, 20.0],
-            scale: 8.0,
-        };
-        let viewport = [1600.0, 900.0];
-        let anchor = [1200.0, 300.0];
-        let before = camera.screen_to_world(anchor, viewport);
-        camera.zoom_at(anchor, viewport, 2.0);
-        let after = camera.screen_to_world(anchor, viewport);
-        assert!((before[0] - after[0]).abs() < 0.001);
-        assert!((before[1] - after[1]).abs() < 0.001);
-        assert!((camera.scale - 16.0).abs() < 0.001);
-    }
-}
+#[path = "board_gpu_tests.rs"]
+mod tests;

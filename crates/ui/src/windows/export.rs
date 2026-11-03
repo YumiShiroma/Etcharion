@@ -91,6 +91,13 @@ fn tri_state(selected: &[bool], indices: &[usize]) -> Tri {
     }
 }
 
+/// Resizes a stale layer selection to the board on screen.
+fn fit_selection(selected: &mut Vec<bool>, layers: usize) {
+    if selected.len() != layers {
+        *selected = vec![true; layers];
+    }
+}
+
 /// True when the format writes one file per layer.
 fn per_layer(format: usize) -> bool {
     matches!(format, 0 | 4)
@@ -146,9 +153,7 @@ impl Default for ExportUi {
 impl Shell {
     /// Opens the dialog with every layer selected.
     pub(crate) fn open_export(&mut self) {
-        if self.ui.export.selected.len() != self.board.layers.len() {
-            self.ui.export.selected = vec![true; self.board.layers.len()];
-        }
+        fit_selection(&mut self.ui.export.selected, self.board.layers.len());
         if self.ui.export.path.is_empty() {
             self.ui.export.path = self.default_export_path();
         }
@@ -267,6 +272,9 @@ impl Shell {
 
     /// Groups of layer checkboxes with an all/partial/none header.
     fn export_layer_table(&mut self, ui: &mut egui::Ui) {
+        // A board can be opened while the dialog is still up; the old selection
+        // would index past the new layer list.
+        fit_selection(&mut self.ui.export.selected, self.board.layers.len());
         let total = self.board.layers.len();
         let selected = self.ui.export.selected.iter().filter(|on| **on).count();
         let quiet = self.theme.text_tertiary();
@@ -794,6 +802,15 @@ fn tri_box(ui: &mut egui::Ui, theme: Theme, state: Tri) -> egui::Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stale_layer_selection_is_refilled() {
+        let mut selected = vec![true];
+        fit_selection(&mut selected, 3);
+        assert_eq!(selected, vec![true; 3]);
+        fit_selection(&mut selected, 2);
+        assert_eq!(selected, vec![true; 2]);
+    }
 
     #[test]
     fn formats_know_whether_they_write_a_folder() {

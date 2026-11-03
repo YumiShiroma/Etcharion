@@ -21,6 +21,17 @@ pub(crate) struct RegionChunk {
     pub(crate) end: u32,
 }
 
+/// Maps a global vertex range onto one chunk, or None when they do not meet.
+pub(crate) fn chunk_range(
+    range: &std::ops::Range<u32>,
+    start: u32,
+    end: u32,
+) -> Option<std::ops::Range<u32>> {
+    let from = range.start.max(start);
+    let to = range.end.min(end);
+    (from < to).then_some((from - start)..(to - start))
+}
+
 /// Uploads region vertices in chunks small enough for one wgpu buffer.
 pub(crate) fn upload_regions(
     device: &Device,
@@ -59,4 +70,18 @@ fn upload(device: &Device, queue: &Queue, label: &str, bytes: &[u8]) -> Option<B
     });
     queue.write_buffer(&buffer, 0, bytes);
     Some(buffer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_global_range_maps_onto_each_chunk() {
+        let range = 10..30;
+        assert_eq!(chunk_range(&range, 0, 20), Some(10..20));
+        assert_eq!(chunk_range(&range, 20, 40), Some(0..10));
+        assert_eq!(chunk_range(&range, 30, 40), None);
+        assert_eq!(chunk_range(&range, 0, 10), None);
+    }
 }

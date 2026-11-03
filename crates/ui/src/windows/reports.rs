@@ -100,6 +100,9 @@ impl Shell {
             );
             text.push('\n');
         }
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
         match std::fs::write(&path, text) {
             Ok(()) => {
                 self.saved = Some(format!(

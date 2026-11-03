@@ -15,7 +15,8 @@ net can be edited or cleared from the inspector.
 
 The grid is drawn through the board, not under a painted fill: a substrate
 rectangle read as a black box covering the grid. Layers composite by kind, not
-by file order: documentation, mask, paste, copper, silkscreen, drill, outline.
+by file order: bottom-side documentation and mask, bottom copper, inner copper,
+the drill pass, top copper, top mask, paste and silkscreen, then the outline.
 Geometry never drops with zoom; only the D-code labels appear when a flash is
 large enough to hold one.
 

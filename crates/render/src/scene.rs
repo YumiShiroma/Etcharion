@@ -85,9 +85,9 @@ impl RegionVertex {
 pub struct GatedRange {
     /// The drill layer that produced the hole.
     pub gate: usize,
-    /// Triangles to draw while the drill layer is visible.
+    /// Triangles in the gated buffer to draw while the drill is visible.
     pub cut: Range<u32>,
-    /// Triangles to draw while the drill layer is hidden.
+    /// Triangles in the gated buffer to draw while the drill is hidden.
     pub fallback: Range<u32>,
 }
 
@@ -104,8 +104,10 @@ pub struct LayerRange {
     pub segments: Range<u32>,
     /// Shape instance range.
     pub shapes: Range<u32>,
-    /// Region vertex range.
+    /// Region vertex range, in the draw-coloured buffer.
     pub triangles: Range<u32>,
+    /// Outline and macro flash vertices, in the flash-coloured buffer.
+    pub flash_triangles: Range<u32>,
     /// Pads whose hole follows a drill layer's visibility.
     pub gated: Vec<GatedRange>,
 }
@@ -117,8 +119,12 @@ pub struct Scene {
     pub segments: Vec<SegmentInstance>,
     /// Flash instances, ordered by layer.
     pub shapes: Vec<ShapeInstance>,
-    /// Region triangles, ordered by layer.
+    /// Region triangles, ordered by layer, in the draw colour.
     pub triangles: Vec<RegionVertex>,
+    /// Outline and macro flash triangles, ordered by layer, in the flash colour.
+    pub flash_triangles: Vec<RegionVertex>,
+    /// Cut pads and their solid fallbacks, chosen by drill visibility.
+    pub gated_triangles: Vec<RegionVertex>,
     /// One entry per layer, in draw order.
     pub layers: Vec<LayerRange>,
     /// Clear-polarity objects that are parsed but not composited yet.
@@ -153,10 +159,16 @@ impl Scene {
         {
             triangle.colour = draw;
         }
+        for triangle in &mut self.flash_triangles
+            [range.flash_triangles.start as usize..range.flash_triangles.end as usize]
+        {
+            triangle.colour = flash;
+        }
         for gated in &range.gated {
             for range in [&gated.cut, &gated.fallback] {
-                for triangle in &mut self.triangles[range.start as usize..range.end as usize] {
-                    triangle.colour = draw;
+                for triangle in &mut self.gated_triangles[range.start as usize..range.end as usize]
+                {
+                    triangle.colour = flash;
                 }
             }
         }
@@ -167,9 +179,9 @@ impl Scene {
     pub fn build(board: &Board) -> Self {
         let mut scene = Self::default();
         let mut bounds: Option<[f32; 4]> = None;
-        // Every drill hit and slot, so a pad can carry a real hole instead of a
-        // dark disc painted over it. The drill layer itself still draws under
-        // the copper and shows through the cut.
+        // Every drill hit and slot, so a top pad can carry a real hole instead
+        // of a disc painted over it. The drill pass draws above the inner
+        // copper and below the top copper, so the cut ring shows it.
         let holes = HoleIndex::build(board);
 
         for layer in &board.layers {
@@ -184,6 +196,7 @@ impl Scene {
                 segments: scene.segments.len() as u32..0,
                 shapes: scene.shapes.len() as u32..0,
                 triangles: scene.triangles.len() as u32..0,
+                flash_triangles: scene.flash_triangles.len() as u32..0,
                 gated: Vec::new(),
             };
 
@@ -239,6 +252,7 @@ impl Scene {
             range.segments.end = scene.segments.len() as u32;
             range.shapes.end = scene.shapes.len() as u32;
             range.triangles.end = scene.triangles.len() as u32;
+            range.flash_triangles.end = scene.flash_triangles.len() as u32;
             scene.layers.push(range);
         }
 
@@ -249,7 +263,11 @@ impl Scene {
     /// Total instance and vertex count.
     #[must_use]
     pub fn primitive_count(&self) -> usize {
-        self.segments.len() + self.shapes.len() + self.triangles.len()
+        self.segments.len()
+            + self.shapes.len()
+            + self.triangles.len()
+            + self.flash_triangles.len()
+            + self.gated_triangles.len()
     }
 }
 
@@ -288,19 +306,19 @@ fn push_flash_object(
     if is_cut_layer(layer) {
         let candidates = holes.query_object(layer, object);
         if !candidates.is_empty() {
-            let cut_start = scene.triangles.len() as u32;
+            let cut_start = scene.gated_triangles.len() as u32;
             if push_cut_flash(
-                &mut scene.triangles,
+                &mut scene.gated_triangles,
                 point,
                 shape,
                 colour,
                 bounds,
                 &candidates,
             ) {
-                let cut_end = scene.triangles.len() as u32;
-                let fallback_start = scene.triangles.len() as u32;
-                push_outline_flash(&mut scene.triangles, point, shape, colour, bounds);
-                let fallback_end = scene.triangles.len() as u32;
+                let cut_end = scene.gated_triangles.len() as u32;
+                let fallback_start = scene.gated_triangles.len() as u32;
+                push_outline_flash(&mut scene.gated_triangles, point, shape, colour, bounds);
+                let fallback_end = scene.gated_triangles.len() as u32;
                 range.gated.push(GatedRange {
                     gate: candidates[0].layer,
                     cut: cut_start..cut_end,
@@ -313,7 +331,7 @@ fn push_flash_object(
     if is_box(shape) {
         push_flash(&mut scene.shapes, point, shape, colour, bounds);
     } else {
-        push_outline_flash(&mut scene.triangles, point, shape, colour, bounds);
+        push_outline_flash(&mut scene.flash_triangles, point, shape, colour, bounds);
     }
 }
 
@@ -586,404 +604,5 @@ pub fn layer_colour(kind: LayerKind, side: LayerSide) -> [f32; 4] {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    use etcharion_model::{Aperture, ApertureShape, Layer, Nm, ObjectKind, Point};
-
-    fn point(x: i64, y: i64) -> Point {
-        Point::new(Nm::new(x), Nm::new(y))
-    }
-
-    #[test]
-    fn recolouring_changes_colours_and_nothing_else() {
-        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
-        layer.colors.flash = [255, 0, 0, 255];
-        layer.colors.draw = [0, 255, 0, 255];
-        layer.add_object(
-            ObjectKind::Trace,
-            10,
-            Nm::new(100_000),
-            &[point(0, 0), point(1_000_000, 0)],
-            &[],
-        );
-        layer.apertures.insert(
-            10,
-            Aperture {
-                code: 10,
-                shape: ApertureShape::Circle {
-                    diameter: Nm::new(500_000),
-                },
-            },
-        );
-        layer.add_object(
-            ObjectKind::Flash,
-            10,
-            Nm::new(0),
-            &[point(2_000_000, 0)],
-            &[],
-        );
-        let mut board = Board::new();
-        board.push(layer);
-        let mut scene = Scene::build(&board);
-        let (segments, shapes, triangles) = (
-            scene.segments.len(),
-            scene.shapes.len(),
-            scene.triangles.len(),
-        );
-
-        scene.recolour(0, [0.0, 0.0, 1.0, 1.0], [1.0, 1.0, 0.0, 1.0]);
-
-        assert_eq!(scene.segments[0].colour, [1.0, 1.0, 0.0, 1.0]);
-        assert_eq!(scene.shapes[0].colour, [0.0, 0.0, 1.0, 1.0]);
-        assert_eq!(
-            (
-                scene.segments.len(),
-                scene.shapes.len(),
-                scene.triangles.len()
-            ),
-            (segments, shapes, triangles),
-            "recolouring must not build geometry"
-        );
-    }
-
-    #[test]
-    fn a_rotated_pad_reaches_the_instance() {
-        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
-        layer.apertures.insert(
-            10,
-            Aperture {
-                code: 10,
-                shape: ApertureShape::Obround {
-                    width: Nm::new(2_000_000),
-                    height: Nm::new(500_000),
-                    rotation: etcharion_model::Deg::new(90.0),
-                },
-            },
-        );
-        layer.add_object(ObjectKind::Flash, 10, Nm::new(0), &[point(0, 0)], &[]);
-        let mut board = Board::new();
-        board.push(layer);
-        let scene = Scene::build(&board);
-        let expected = 90.0_f32.to_radians();
-        assert!(
-            (scene.shapes[0].rotation - expected).abs() < 1e-4,
-            "the obround's rotation must reach the shader"
-        );
-    }
-
-    #[test]
-    fn flashes_and_draws_take_their_own_colour() {
-        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
-        layer.colors.flash = [255, 0, 0, 255];
-        layer.colors.draw = [0, 255, 0, 255];
-        layer.add_object(
-            ObjectKind::Trace,
-            10,
-            Nm::new(100_000),
-            &[point(0, 0), point(1_000_000, 0)],
-            &[],
-        );
-        layer.apertures.insert(
-            10,
-            Aperture {
-                code: 10,
-                shape: ApertureShape::Circle {
-                    diameter: Nm::new(500_000),
-                },
-            },
-        );
-        layer.add_object(
-            ObjectKind::Flash,
-            10,
-            Nm::new(0),
-            &[point(2_000_000, 0)],
-            &[],
-        );
-        let mut board = Board::new();
-        board.push(layer);
-        let scene = Scene::build(&board);
-        assert_eq!(scene.segments[0].colour, [0.0, 1.0, 0.0, 1.0]);
-        assert_eq!(scene.shapes[0].colour, [1.0, 0.0, 0.0, 1.0]);
-    }
-
-    #[test]
-    fn traces_become_capsules() {
-        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
-        layer.add_object(
-            ObjectKind::Trace,
-            10,
-            Nm::new(200_000),
-            &[
-                point(0, 0),
-                point(1_000_000, 0),
-                point(1_000_000, 1_000_000),
-            ],
-            &[],
-        );
-        let mut board = Board::new();
-        board.push(layer);
-
-        let scene = Scene::build(&board);
-        assert_eq!(scene.segments.len(), 2);
-        assert_eq!(board.object_count(), 1);
-        assert_eq!(scene.bounds, [-0.1, -0.1, 1.1, 1.1]);
-    }
-
-    #[test]
-    fn circles_become_rounded_boxes() {
-        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
-        layer.apertures.insert(
-            10,
-            Aperture {
-                code: 10,
-                shape: ApertureShape::Circle {
-                    diameter: Nm::new(1_000_000),
-                },
-            },
-        );
-        layer.add_object(
-            ObjectKind::Flash,
-            10,
-            Nm::ZERO,
-            &[point(5_000_000, 5_000_000)],
-            &[],
-        );
-        let mut board = Board::new();
-        board.push(layer);
-
-        let scene = Scene::build(&board);
-        assert_eq!(scene.shapes.len(), 1);
-        let shape = scene.shapes[0];
-        assert_eq!(shape.half, [0.5, 0.5]);
-        assert_eq!(shape.radius, 0.5);
-        assert_eq!(shape.centre, [5.0, 5.0]);
-    }
-
-    #[test]
-    fn regions_triangulate() {
-        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
-        layer.add_object(
-            ObjectKind::Region,
-            0,
-            Nm::ZERO,
-            &[
-                point(0, 0),
-                point(10_000_000, 0),
-                point(10_000_000, 10_000_000),
-                point(0, 10_000_000),
-            ],
-            &[],
-        );
-        let mut board = Board::new();
-        board.push(layer);
-
-        let scene = Scene::build(&board);
-        assert_eq!(scene.triangles.len(), 6);
-        assert_eq!(scene.failed_regions, 0);
-    }
-
-    #[test]
-    fn a_drilled_pad_becomes_a_ring() {
-        let mut copper = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
-        copper.apertures.insert(
-            10,
-            Aperture {
-                code: 10,
-                shape: ApertureShape::Circle {
-                    diameter: Nm::new(2_000_000),
-                },
-            },
-        );
-        copper.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(0, 0)], &[]);
-        let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
-        drill.apertures.insert(
-            1,
-            Aperture {
-                code: 1,
-                shape: ApertureShape::Circle {
-                    diameter: Nm::new(800_000),
-                },
-            },
-        );
-        drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(0, 0)], &[]);
-        let mut board = Board::new();
-        board.push(copper);
-        board.push(drill);
-
-        let scene = Scene::build(&board);
-        let copper = scene
-            .layers
-            .iter()
-            .find(|layer| layer.kind == LayerKind::Copper)
-            .expect("copper range");
-        assert!(
-            copper.shapes.is_empty(),
-            "a drilled pad is triangulated, not instanced"
-        );
-        let triangles =
-            &scene.triangles[copper.triangles.start as usize..copper.triangles.end as usize];
-        assert!(!triangles.is_empty());
-        let has_hole_vertex = triangles.iter().any(|vertex| {
-            let radius = vertex.position[0].hypot(vertex.position[1]);
-            (radius - 0.4).abs() < 0.02
-        });
-        assert!(has_hole_vertex, "the drill boundary must be in the pad");
-        let drill = scene
-            .layers
-            .iter()
-            .find(|layer| layer.kind == LayerKind::Drill)
-            .expect("drill range");
-        assert_eq!(drill.shapes.len(), 1, "the drill still draws its disc");
-    }
-
-    #[test]
-    fn a_slotted_pad_gets_a_capsule_hole() {
-        let mut copper = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
-        copper.apertures.insert(
-            10,
-            Aperture {
-                code: 10,
-                shape: ApertureShape::Rectangle {
-                    width: Nm::new(3_000_000),
-                    height: Nm::new(1_200_000),
-                    rotation: etcharion_model::Deg::new(0.0),
-                    corner: etcharion_model::CornerStyle::Square,
-                    mirror: etcharion_model::Mirror::None,
-                    corner_size: Nm::ZERO,
-                },
-            },
-        );
-        copper.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(0, 0)], &[]);
-        let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
-        drill.apertures.insert(
-            1,
-            Aperture {
-                code: 1,
-                shape: ApertureShape::Circle {
-                    diameter: Nm::new(600_000),
-                },
-            },
-        );
-        drill.add_object(
-            ObjectKind::Trace,
-            1,
-            Nm::new(600_000),
-            &[point(-800_000, 0), point(800_000, 0)],
-            &[],
-        );
-        let mut board = Board::new();
-        board.push(copper);
-        board.push(drill);
-
-        let scene = Scene::build(&board);
-        let copper = scene
-            .layers
-            .iter()
-            .find(|layer| layer.kind == LayerKind::Copper)
-            .expect("copper range");
-        assert!(copper.shapes.is_empty());
-        let triangles =
-            &scene.triangles[copper.triangles.start as usize..copper.triangles.end as usize];
-        let slot_end = triangles
-            .iter()
-            .any(|vertex| vertex.position[0] > 1.0 && vertex.position[1].abs() < 0.32);
-        assert!(slot_end, "the slot's cap must be cut from the pad");
-    }
-
-    #[test]
-    fn an_npth_opening_disappears_under_the_hole() {
-        let mut mask = Layer::new("F.Mask", LayerKind::SolderMask, LayerSide::Top);
-        mask.apertures.insert(
-            12,
-            Aperture {
-                code: 12,
-                shape: ApertureShape::Circle {
-                    diameter: Nm::new(3_200_000),
-                },
-            },
-        );
-        mask.add_object(ObjectKind::Flash, 12, Nm::ZERO, &[point(0, 0)], &[]);
-        let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
-        drill.apertures.insert(
-            2,
-            Aperture {
-                code: 2,
-                shape: ApertureShape::Circle {
-                    diameter: Nm::new(3_200_000),
-                },
-            },
-        );
-        drill.add_object(ObjectKind::Flash, 2, Nm::ZERO, &[point(0, 0)], &[]);
-        let mut board = Board::new();
-        board.push(mask);
-        board.push(drill);
-
-        let scene = Scene::build(&board);
-        let mask = scene
-            .layers
-            .iter()
-            .find(|layer| layer.kind == LayerKind::SolderMask)
-            .expect("mask range");
-        assert!(mask.shapes.is_empty());
-        assert_eq!(mask.gated.len(), 1);
-        assert!(mask.gated[0].cut.is_empty(), "the opening is the hole");
-        assert!(!mask.gated[0].fallback.is_empty());
-        let drill = scene
-            .layers
-            .iter()
-            .find(|layer| layer.kind == LayerKind::Drill)
-            .expect("drill range");
-        assert_eq!(drill.shapes.len(), 1);
-    }
-
-    #[test]
-    fn a_pad_without_a_drill_stays_instanced() {
-        let mut copper = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
-        copper.apertures.insert(
-            10,
-            Aperture {
-                code: 10,
-                shape: ApertureShape::Circle {
-                    diameter: Nm::new(2_000_000),
-                },
-            },
-        );
-        copper.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(0, 0)], &[]);
-        let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
-        drill.apertures.insert(
-            1,
-            Aperture {
-                code: 1,
-                shape: ApertureShape::Circle {
-                    diameter: Nm::new(800_000),
-                },
-            },
-        );
-        drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(8_000_000, 0)], &[]);
-        let mut board = Board::new();
-        board.push(copper);
-        board.push(drill);
-
-        let scene = Scene::build(&board);
-        let copper = scene
-            .layers
-            .iter()
-            .find(|layer| layer.kind == LayerKind::Copper)
-            .expect("copper range");
-        assert_eq!(copper.shapes.len(), 1);
-        assert!(copper.gated.is_empty());
-    }
-
-    #[test]
-    fn clear_objects_are_counted_not_drawn() {
-        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
-        layer.add_object_with_polarity(ObjectKind::Flash, 10, Nm::ZERO, &[point(0, 0)], &[], true);
-        let mut board = Board::new();
-        board.push(layer);
-
-        let scene = Scene::build(&board);
-        assert_eq!(scene.skipped_clear, 1);
-        assert!(scene.shapes.is_empty());
-    }
-}
+#[path = "scene_tests.rs"]
+mod tests;

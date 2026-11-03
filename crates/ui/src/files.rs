@@ -367,9 +367,6 @@ impl Shell {
                         false,
                     );
                 }
-                if chosen.is_none() {
-                    chosen = self.dialog_recent(ui);
-                }
             });
         match chosen {
             Some(path) => {
@@ -408,23 +405,6 @@ impl Shell {
             }
         });
         self.files.path = path;
-        chosen
-    }
-
-    /// The recent list; reports the entry that was clicked.
-    fn dialog_recent(&mut self, ui: &mut egui::Ui) -> Option<std::path::PathBuf> {
-        ui.label(self.localizer.tr("open-recent"));
-        if self.layout.recent.is_empty() {
-            ui.weak(self.localizer.tr("open-empty"));
-            return None;
-        }
-        let recent = self.layout.recent.clone();
-        let mut chosen = None;
-        for entry in &recent {
-            if ui.selectable_label(false, entry).clicked() {
-                chosen = Some(std::path::PathBuf::from(entry.clone()));
-            }
-        }
         chosen
     }
 }
