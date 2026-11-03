@@ -3801,6 +3801,21 @@ the only stable name the window has today.
 
 Default tests 495; locale keys 1456.
 
+## 0.0.240 — The DFM column fills its space like the layer table
+
+The DFM card used to end after the netlist and leave a hole between itself and
+Coords, so the left column read as two unrelated blocks. It now fills the space
+down to the coordinates, the way DATA LAYERS does, and the space carries the
+numbers a DFM run is about: the resolved limits as a label/value table, the
+netlist prerequisite, the errors, warnings and info of the last run, and the
+object and layer count at the foot.
+
+Run DFM is a field-styled button with accent text instead of a wide amber bar.
+No other panel in the console has a filled call-to-action, and a lone bright
+bar made the DFM column look like a different application.
+
+Default tests 495; locale keys 1462.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4039,6 +4054,7 @@ Default tests 495; locale keys 1456.
 | 0.0.237 | 493 | 16 | 39 | 1452 |
 | 0.0.238 | 493 | 16 | 39 | 1452 |
 | 0.0.239 | 495 | 16 | 39 | 1456 |
+| 0.0.240 | 495 | 16 | 39 | 1462 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

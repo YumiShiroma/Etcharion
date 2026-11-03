@@ -41,19 +41,7 @@ impl Shell {
                 self.dfm_profile_controls(ui);
                 self.dfm_run_button(ui);
                 if let Some(profile) = &profile {
-                    let resolved = profile.resolve(&self.board);
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{} {:.2} mm · {} {:.3} mm · {:.0}:1",
-                            self.localizer.tr("dfm-spacing"),
-                            resolved.spacing_nm as f64 / 1e6,
-                            self.localizer.tr("dfm-annular"),
-                            resolved.annular_nm as f64 / 1e6,
-                            resolved.aspect_max
-                        ))
-                        .size(10.0)
-                        .color(self.theme.text_tertiary()),
-                    );
+                    self.dfm_limits(ui, profile);
                 }
 
                 ui.add_space(12.0);
@@ -66,6 +54,25 @@ impl Shell {
                         ui.label(self.localizer.tr("job-running-dfm"));
                     });
                 }
+
+                ui.add_space(12.0);
+                ui.separator();
+                self.dfm_findings_summary(ui);
+
+                // The panel reaches Coords, so it carries the board line at its
+                // foot the way the layer table does.
+                ui.add_space((ui.available_height() - 18.0).max(0.0));
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{} {} · {} {}",
+                        self.objects,
+                        self.localizer.tr("dfm-objects-short"),
+                        self.board.layers.len(),
+                        self.localizer.tr("dfm-layers-short")
+                    ))
+                    .size(10.0)
+                    .color(self.theme.text_tertiary()),
+                );
             });
     }
 
@@ -123,17 +130,19 @@ impl Shell {
                 report.count(etcharion_dfm::Severity::Warning),
             )
         });
-        let width = ui.available_width();
         ui.add_space(8.0);
         ui.horizontal(|ui| {
+            // A field-styled button, not a wide amber bar: the rest of the
+            // console has no filled call-to-action, and a primary action reads
+            // as primary by its accent text and its one-per-panel position.
             let button = egui::Button::new(
                 egui::RichText::new(self.localizer.tr("action-run-dfm"))
                     .size(11.5)
                     .color(self.theme.accent_strong()),
             )
-            .fill(self.theme.accent_soft())
-            .stroke(egui::Stroke::new(1.0, self.theme.accent_line()))
-            .min_size(egui::vec2((width - 108.0).max(120.0), 30.0));
+            .fill(self.theme.field())
+            .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+            .min_size(egui::vec2(104.0, 24.0));
             if ui.add(button).clicked() {
                 self.run_dfm();
             }
@@ -158,6 +167,90 @@ impl Shell {
                 });
             }
         });
+    }
+
+    /// The resolved limits, in the density of the layer table next door.
+    fn dfm_limits(&self, ui: &mut egui::Ui, profile: &etcharion_dfm::Profile) {
+        let limits = profile.resolve(&self.board);
+        ui.add_space(8.0);
+        ui.label(
+            egui::RichText::new(self.localizer.tr("dfm-profile-limits").to_uppercase())
+                .size(9.0)
+                .color(self.theme.text_tertiary()),
+        );
+        let mm = |value: i64| format!("{:.3} mm", value as f64 / 1e6);
+        for (key, value) in [
+            ("dfm-trace-width", mm(limits.trace_width_nm)),
+            ("dfm-spacing", mm(limits.spacing_nm)),
+            ("dfm-annular", mm(limits.annular_nm)),
+            ("dfm-drill-min", mm(limits.drill_min_nm)),
+            ("dfm-silk-width", mm(limits.silkscreen_width_nm)),
+        ] {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr(key).to_uppercase())
+                        .size(9.0)
+                        .color(self.theme.text_tertiary()),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        egui::RichText::new(value)
+                            .size(10.0)
+                            .monospace()
+                            .color(self.theme.text_secondary()),
+                    );
+                });
+            });
+        }
+    }
+
+    /// Errors, warnings and info, as the left column's own summary.
+    fn dfm_findings_summary(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            egui::RichText::new(self.localizer.tr("dfm-findings").to_uppercase())
+                .size(9.0)
+                .color(self.theme.text_tertiary()),
+        );
+        let Some(report) = self.dfm.as_ref() else {
+            ui.weak(self.localizer.tr("panel-run-dfm"));
+            return;
+        };
+        for (severity, key) in [
+            (etcharion_dfm::Severity::Error, "dfm-errors"),
+            (etcharion_dfm::Severity::Warning, "dfm-warnings"),
+            (etcharion_dfm::Severity::Info, "dfm-info"),
+        ] {
+            let count = report.count(severity);
+            ui.horizontal(|ui| {
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
+                ui.painter().circle_filled(
+                    rect.center(),
+                    3.0,
+                    widgets::severity_colour(&self.theme, severity),
+                );
+                ui.label(
+                    egui::RichText::new(self.localizer.tr(key))
+                        .size(11.0)
+                        .color(self.theme.text_secondary()),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        egui::RichText::new(format!("{count}"))
+                            .size(11.0)
+                            .monospace()
+                            .color(self.theme.text()),
+                    );
+                });
+            });
+        }
+        let waived = report.waived_count();
+        if waived > 0 {
+            ui.label(
+                egui::RichText::new(format!("{waived} {}", self.localizer.tr("dfm-waived")))
+                    .size(10.0)
+                    .color(self.theme.ok()),
+            );
+        }
     }
 
     /// The netlist as the prerequisite it is, not as another toolbar row.
