@@ -504,6 +504,10 @@ impl Shell {
             self.connect_window(ctx);
         }
 
+        if self.ui.cut.open {
+            self.cut_window(ctx);
+        }
+
         if self.show_dfm {
             self.dfm_window(ctx);
         }

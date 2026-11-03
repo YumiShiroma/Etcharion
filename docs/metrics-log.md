@@ -3645,6 +3645,19 @@ plain delete, not a cut at a point.
 
 Default tests 485; locale keys 1384.
 
+## 0.0.231 — Cutting a trace and connecting its nearest points
+
+Cut takes the selected trace or arc, asks for a position from its start and a
+gap, removes the gap and leaves two objects; undo restores the original and
+truncates the appended part. Connect now joins the nearest vertices of the two
+selected objects instead of their bounding-box centres, so a trace-to-trace join
+starts at the copper rather than in the middle of empty space.
+
+Cut does not yet accept a click on the board, and a region or a closed polygon
+cannot be cut. Connect still joins vertices, not the nearest point on a segment.
+
+Default tests 487; locale keys 1400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3874,6 +3887,7 @@ Default tests 485; locale keys 1384.
 | 0.0.228 | 481 | 16 | 39 | 1336 |
 | 0.0.229 | 484 | 16 | 39 | 1362 |
 | 0.0.230 | 485 | 16 | 39 | 1384 |
+| 0.0.231 | 487 | 16 | 39 | 1400 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

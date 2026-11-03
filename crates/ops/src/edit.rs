@@ -16,7 +16,6 @@ use etcharion_model::{
 };
 
 use crate::panel::PanelSpec;
-use thiserror::Error;
 
 /// A point-in-time copy of one object.
 #[derive(Clone, Debug)]
@@ -109,6 +108,8 @@ pub struct LibraryEdit {
 }
 
 mod align;
+mod cut;
+mod error;
 mod flash;
 mod layer;
 mod net;
@@ -118,6 +119,8 @@ mod shapes;
 mod via;
 
 pub use align::{AlignShift, align_layer};
+pub use cut::cut_trace;
+pub use error::EditError;
 pub use flash::{draw_to_flash, place_flash};
 pub use net::set_net;
 pub use oversize::{oversize, oversize_to_new_layer};
@@ -443,56 +446,6 @@ fn apply_layer(board: &mut Board, index: usize, layer: Option<&Layer>) {
             }
         }
     }
-}
-
-/// Errors raised by an edit.
-#[derive(Debug, Error, PartialEq, Eq)]
-pub enum EditError {
-    /// The layer does not exist.
-    #[error("layer {0} does not exist")]
-    NoLayer(usize),
-    /// The object does not exist in the layer.
-    #[error("object {object} does not exist in layer {layer}")]
-    NoObject {
-        /// Layer index.
-        layer: usize,
-        /// Object index.
-        object: usize,
-    },
-    /// A layer name cannot be blank.
-    #[error("a layer name cannot be empty")]
-    EmptyLayerName,
-    /// Two layers cannot share a name.
-    #[error("another layer already has this name")]
-    DuplicateLayerName,
-    /// The aperture is not defined on the layer.
-    #[error("aperture D{code} is not defined on layer {layer}")]
-    NoAperture {
-        /// Layer index.
-        layer: usize,
-        /// Aperture code.
-        code: u32,
-    },
-    /// A component needs a designator.
-    #[error("a component needs a designator")]
-    EmptyReference,
-    /// Two components cannot share a designator.
-    #[error("another component already uses {0}")]
-    DuplicateReference(String),
-    /// A quick part is built from pads.
-    #[error("object {object} on layer {layer} is not a pad")]
-    NotAFlash {
-        /// Layer index.
-        layer: usize,
-        /// Object index.
-        object: usize,
-    },
-    /// A via needs copper, a drill layer and positive sizes.
-    #[error("a via needs copper, a drill layer and positive sizes")]
-    InvalidVia,
-    /// A quick part needs at least one pad.
-    #[error("a quick part needs at least one pad")]
-    NoPads,
 }
 
 /// Rotates a point around a pivot by an angle in degrees.

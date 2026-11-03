@@ -345,6 +345,8 @@ enum Tool {
     Via,
     /// Connect two selected objects with a trace.
     Connect,
+    /// Cut the selected trace.
+    Cut,
 }
 impl Tool {
     fn key(self) -> &'static str {
@@ -372,6 +374,7 @@ impl Tool {
             Self::Net => "action-net",
             Self::Via => "action-via",
             Self::Connect => "action-connect",
+            Self::Cut => "action-cut",
         }
     }
 }
@@ -632,6 +635,8 @@ struct ShellUi {
     via: windows::ViaUi,
     /// The connect-two-objects dialog.
     connect: windows::ConnectUi,
+    /// The cut-trace dialog.
+    cut: windows::CutUi,
 }
 
 struct Shell {

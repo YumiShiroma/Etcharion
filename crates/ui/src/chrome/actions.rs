@@ -41,6 +41,7 @@ impl Shell {
             Tool::Net => self.open_net_repair(),
             Tool::Via => self.open_via_repair(),
             Tool::Connect => self.open_connect_repair(),
+            Tool::Cut => self.open_cut_repair(),
         }
     }
 

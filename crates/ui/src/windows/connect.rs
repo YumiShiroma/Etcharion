@@ -48,16 +48,21 @@ impl Shell {
             self.saved = Some(self.localizer.tr("connect-copper"));
             return;
         }
-        let centre = |hit: &Hit| {
-            layer.objects.get(hit.object).and_then(|object| {
+        let points = |hit: &Hit| {
+            let object = layer.objects.get(hit.object)?;
+            let points = layer.object_points(object);
+            if points.len() > 512 {
                 layer
                     .object_bounds_geometry(object)
-                    .map(|bounds| bounds.centre())
-            })
+                    .map(|bounds| vec![bounds.centre()])
+            } else {
+                Some(points.to_vec())
+            }
         };
-        let (Some(from), Some(to)) = (centre(&hits[0]), centre(&hits[1])) else {
+        let (Some(from), Some(to)) = (points(&hits[0]), points(&hits[1])) else {
             return;
         };
+        let (from, to) = nearest_pair(&from, &to).unwrap_or((from[0], to[0]));
         self.ui.connect.layer = hits[0].layer;
         self.ui.connect.from = [from.x.get(), from.y.get()];
         self.ui.connect.to = [to.x.get(), to.y.get()];
@@ -150,4 +155,22 @@ impl Shell {
             }
         }
     }
+}
+
+/// The closest pair of points between two rings or polylines.
+fn nearest_pair(a: &[Point], b: &[Point]) -> Option<(Point, Point)> {
+    let mut best = f64::MAX;
+    let mut pair = None;
+    for left in a {
+        for right in b {
+            let dx = (left.x.get() - right.x.get()) as f64;
+            let dy = (left.y.get() - right.y.get()) as f64;
+            let distance = dx * dx + dy * dy;
+            if distance < best {
+                best = distance;
+                pair = Some((*left, *right));
+            }
+        }
+    }
+    pair
 }
