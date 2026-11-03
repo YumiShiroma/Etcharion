@@ -13,6 +13,8 @@ pub(crate) struct ViaUi {
     pub(crate) drill_mm: f32,
     /// Position in nanometres.
     pub(crate) at: Option<[i64; 2]>,
+    /// Copper layers that receive a pad.
+    pub(crate) layers: Vec<usize>,
 }
 
 impl Default for ViaUi {
@@ -22,6 +24,7 @@ impl Default for ViaUi {
             pad_mm: 0.6,
             drill_mm: 0.3,
             at: None,
+            layers: Vec::new(),
         }
     }
 }
@@ -44,6 +47,14 @@ impl Shell {
         };
         let centre = bounds.centre();
         self.ui.via.at = Some([centre.x.get(), centre.y.get()]);
+        self.ui.via.layers = self
+            .board
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
+            .map(|(index, _)| index)
+            .collect();
         self.ui.via.open = true;
     }
 
@@ -76,6 +87,32 @@ impl Shell {
                         y as f64 / 1e6
                     ));
                 }
+                ui.label(self.localizer.tr("via-layers"));
+                let layers = self
+                    .board
+                    .layers
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
+                    .map(|(index, layer)| (index, layer.name.clone()))
+                    .collect::<Vec<_>>();
+                ui.horizontal_wrapped(|ui| {
+                    for (index, name) in layers {
+                        let mut on = self.ui.via.layers.contains(&index);
+                        if ui.checkbox(&mut on, name).changed() {
+                            if on {
+                                self.ui.via.layers.push(index);
+                            } else {
+                                self.ui.via.layers.retain(|layer| *layer != index);
+                            }
+                        }
+                    }
+                });
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("via-through-hint"))
+                        .size(9.0)
+                        .color(self.theme.text_tertiary()),
+                );
                 egui::Grid::new("via-size")
                     .num_columns(2)
                     .spacing([10.0, 4.0])
@@ -124,6 +161,7 @@ impl Shell {
                 at,
                 Nm::new((self.ui.via.pad_mm as f64 * 1e6).round() as i64),
                 Nm::new((self.ui.via.drill_mm as f64 * 1e6).round() as i64),
+                &self.ui.via.layers,
             ) {
                 Ok(_) => {
                     self.rebuild();

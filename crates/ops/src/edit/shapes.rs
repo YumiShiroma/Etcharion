@@ -77,7 +77,7 @@ pub fn add_trace(
     let layer = &mut board.layers[layer_index];
     let object = layer.add_object(ObjectKind::Trace, 0, width, points, &[]);
     history.push(Commit {
-        label: "add polygon".to_owned(),
+        label: "add trace".to_owned(),
         base_len: vec![(layer_index, base_len)],
         added: vec![Added {
             layer: layer_index,

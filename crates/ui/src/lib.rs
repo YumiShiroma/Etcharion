@@ -343,6 +343,8 @@ enum Tool {
     Net,
     /// Place a via at the selected pad.
     Via,
+    /// Connect two selected objects with a trace.
+    Connect,
 }
 impl Tool {
     fn key(self) -> &'static str {
@@ -369,6 +371,7 @@ impl Tool {
             Self::Delete => "action-delete",
             Self::Net => "action-net",
             Self::Via => "action-via",
+            Self::Connect => "action-connect",
         }
     }
 }
@@ -627,6 +630,8 @@ struct ShellUi {
     net: windows::NetUi,
     /// The via dialog.
     via: windows::ViaUi,
+    /// The connect-two-objects dialog.
+    connect: windows::ConnectUi,
 }
 
 struct Shell {

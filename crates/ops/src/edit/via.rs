@@ -19,17 +19,24 @@ pub fn place_via(
     at: Point,
     pad: Nm,
     drill: Nm,
+    layers: &[usize],
 ) -> Result<usize, EditError> {
     if pad.get() <= 0 || drill.get() <= 0 || pad.get() <= drill.get() {
         return Err(EditError::InvalidVia);
     }
-    let copper = board
-        .layers
-        .iter()
-        .enumerate()
-        .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
-        .map(|(index, _)| index)
-        .collect::<Vec<_>>();
+    let mut copper = layers.to_vec();
+    copper.sort_unstable();
+    copper.dedup();
+    if copper.is_empty()
+        || copper.iter().any(|index| {
+            board
+                .layers
+                .get(*index)
+                .is_none_or(|layer| layer.kind() != LayerKind::Copper)
+        })
+    {
+        return Err(EditError::InvalidVia);
+    }
     let Some(drill_layer) = board
         .layers
         .iter()
@@ -37,10 +44,6 @@ pub fn place_via(
     else {
         return Err(EditError::InvalidVia);
     };
-    if copper.is_empty() {
-        return Err(EditError::InvalidVia);
-    }
-
     let mut base_len = Vec::new();
     let mut added = Vec::new();
     for layer_index in copper {
@@ -141,6 +144,7 @@ mod tests {
             at,
             Nm::new(600_000),
             Nm::new(300_000),
+            &[0, 1],
         )
         .expect("via");
 
@@ -164,6 +168,24 @@ mod tests {
     }
 
     #[test]
+    fn a_via_can_span_a_subset_of_copper_layers() {
+        let mut board = board();
+        let mut history = History::new(2);
+        place_via(
+            &mut board,
+            &mut history,
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Nm::new(600_000),
+            Nm::new(300_000),
+            &[0],
+        )
+        .expect("via");
+        assert_eq!(board.layers[0].objects.len(), 1);
+        assert!(board.layers[1].objects.is_empty());
+        assert_eq!(board.layers[2].objects.len(), 1);
+    }
+
+    #[test]
     fn a_via_needs_a_drill_layer_and_positive_sizes() {
         let mut board = board();
         board
@@ -176,7 +198,8 @@ mod tests {
                 &mut history,
                 Point::new(Nm::ZERO, Nm::ZERO),
                 Nm::new(600_000),
-                Nm::new(300_000)
+                Nm::new(300_000),
+                &[0, 1]
             ),
             Err(EditError::InvalidVia)
         ));

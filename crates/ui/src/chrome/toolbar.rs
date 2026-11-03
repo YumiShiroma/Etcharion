@@ -177,6 +177,7 @@ impl Shell {
                 Tool::Delete,
                 Tool::Net,
                 Tool::Via,
+                Tool::Connect,
                 Tool::Pour,
                 Tool::Undo,
                 Tool::Redo,
@@ -198,6 +199,7 @@ impl Shell {
             Tool::Delete | Tool::Net | Tool::Via => {
                 self.selection.is_some() || !self.multi_selection.is_empty()
             }
+            Tool::Connect => self.selected_hits().len() == 2,
             _ => true,
         }
     }

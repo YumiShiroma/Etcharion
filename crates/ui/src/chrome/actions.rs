@@ -40,6 +40,7 @@ impl Shell {
             Tool::Delete => self.edit_selected(EditAction::Delete, 0.0),
             Tool::Net => self.open_net_repair(),
             Tool::Via => self.open_via_repair(),
+            Tool::Connect => self.open_connect_repair(),
         }
     }
 

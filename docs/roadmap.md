@@ -240,6 +240,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.227 | **done** — DFM sketch alignment: checklist right, Add menu out |
 | 0.0.228 | **done** — Error Explorer: search, waivers, Ctrl+F, full-height checklist |
 | 0.0.229 | **done** — DFM repair: net attribute and through via |
+| 0.0.230 | **done** — DFM repair: connect nets and layer-span vias |
 
 ## Stages
 

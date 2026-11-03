@@ -500,6 +500,10 @@ impl Shell {
             self.via_window(ctx);
         }
 
+        if self.ui.connect.open {
+            self.connect_window(ctx);
+        }
+
         if self.show_dfm {
             self.dfm_window(ctx);
         }

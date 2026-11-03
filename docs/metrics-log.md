@@ -3630,6 +3630,21 @@ through-all, with no layer span choice yet. Both are recorded for the next slice
 
 Default tests 484; locale keys 1362.
 
+## 0.0.230 — Connect nets and layer-span vias
+
+Connect joins exactly two selected objects on one copper layer with a trace of a
+chosen width: the trace is real copper, so the next netlist extraction and DFM
+run see the merged net. It is one undo step and refuses mixed layers or more
+than two targets. The via dialog now lists the copper layers: a through via can
+carry pads on a subset, while the drill stays through the board. The trace commit
+label was corrected from "add polygon" to "add trace".
+
+Connect still joins object centres, not the nearest copper edges, and a trace
+can cross another net; DFM reports that as a short. Splitting a net is still a
+plain delete, not a cut at a point.
+
+Default tests 485; locale keys 1384.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3858,6 +3873,7 @@ Default tests 484; locale keys 1362.
 | 0.0.227 | 481 | 16 | 39 | 1322 |
 | 0.0.228 | 481 | 16 | 39 | 1336 |
 | 0.0.229 | 484 | 16 | 39 | 1362 |
+| 0.0.230 | 485 | 16 | 39 | 1384 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
