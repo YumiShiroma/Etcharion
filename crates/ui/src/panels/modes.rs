@@ -524,8 +524,8 @@ impl Shell {
                 reason: Some(self.ui.dfm.waiver_reason.trim().to_owned()),
             };
             self.ui.dfm.waivers.push(waiver.clone());
-            let board = self.ui.dfm.board.clone();
-            self.ui.waiver_book.record(&board, waiver.clone());
+            let signature = self.ui.dfm.signature.clone();
+            self.ui.waiver_book.record(&signature, waiver.clone());
             if let Some(report) = &mut self.dfm {
                 report.apply_waivers(&[waiver]);
             }

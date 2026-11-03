@@ -656,6 +656,8 @@ struct ShellUi {
     /// Measured width of the DFM icon row, so it can be centred; zero until
     /// the first frame measures it.
     dfm_toolbar_w: f32,
+    /// The same row with its primary icons and a More menu, for a narrow window.
+    dfm_toolbar_narrow_w: f32,
     /// Waivers saved beside the layout, grouped by board.
     waiver_book: waiver_book::WaiverBook,
 }

@@ -19,6 +19,8 @@ pub(crate) struct DfmUi {
     pub(crate) open_rule: Option<String>,
     /// Board the loaded waivers belong to; empty until a board is open.
     pub(crate) board: String,
+    /// The board's content signature, which survives a rename.
+    pub(crate) signature: String,
     /// Whether the waiver file has been read this session.
     pub(crate) book_loaded: bool,
     /// The finding the board is focused on, if any.

@@ -3910,6 +3910,25 @@ its ends.
 
 Default tests 502; locale keys 1486.
 
+## 0.0.247 — The DFM ribbon folds, and waivers follow the board's content
+
+The icon row used to be as wide as its fifteen icons at every window size, so a
+window narrower than the row clipped the last groups. It is now measured in two
+shapes: the full row, and a short row of Run, Checklist, Cut, Fit and a More
+menu. The panel picks the shape that fits the available width and folds the rest
+into the menu, the way the text ribbon already does; both widths are measured
+with invisible sizing passes, so the switch happens on the first frame at that
+size.
+
+Waivers were filed under the board name from the window title, so renaming the
+project or moving the folder lost them. They are now keyed by the board's
+content signature — a hash of its layer names, which travel with the Gerbers —
+and a file written by the old build is adopted into the signature on first use.
+A board whose layer set changes is treated as a different board, which is the
+honest reading of a waiver.
+
+Default tests 504; locale keys 1486.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4155,6 +4174,7 @@ Default tests 502; locale keys 1486.
 | 0.0.244 | 500 | 16 | 39 | 1476 |
 | 0.0.245 | 500 | 16 | 39 | 1478 |
 | 0.0.246 | 502 | 16 | 39 | 1486 |
+| 0.0.247 | 504 | 16 | 39 | 1486 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -405,11 +405,13 @@ impl Shell {
             self.ui.waiver_book = waiver_book::WaiverBook::load();
         }
         let key = self.board_key();
-        if self.ui.dfm.board == key {
+        let signature = crate::waiver_book::board_signature(&self.board);
+        if self.ui.dfm.board == key && self.ui.dfm.signature == signature {
             return;
         }
         self.ui.dfm.board = key.clone();
-        self.ui.dfm.waivers = self.ui.waiver_book.for_board(&key);
+        self.ui.dfm.signature = signature.clone();
+        self.ui.dfm.waivers = self.ui.waiver_book.resolve(&signature, &key);
         if let Some(report) = &mut self.dfm {
             report.waived.clear();
             report.apply_waivers(&self.ui.dfm.waivers);
@@ -419,8 +421,9 @@ impl Shell {
     /// Forgets the waivers accepted on this board.
     pub(crate) fn clear_waivers(&mut self) {
         let board = self.ui.dfm.board.clone();
+        let signature = self.ui.dfm.signature.clone();
         self.ui.dfm.waivers.clear();
-        self.ui.waiver_book.clear_board(&board);
+        self.ui.waiver_book.clear_board(&signature, &board);
         if let Some(report) = &mut self.dfm {
             report.waived.clear();
         }

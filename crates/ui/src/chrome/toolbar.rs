@@ -169,53 +169,91 @@ impl Shell {
     /// frame instead of snapping after one.
     pub(crate) fn dfm_panel_width(&mut self, ctx: &egui::Context, screen: egui::Rect) -> f32 {
         if self.ui.dfm_toolbar_w <= 0.0 {
-            let max_rect =
-                egui::Rect::from_min_size(screen.min, egui::vec2(screen.width().max(1200.0), 64.0));
-            let mut ui = egui::Ui::new(
-                ctx.clone(),
-                egui::Id::new("dfm-toolbar-measure"),
-                egui::UiBuilder::new()
-                    .max_rect(max_rect)
-                    .sizing_pass()
-                    .invisible(),
-            );
-            self.ui.dfm_toolbar_w = ui.horizontal(|ui| self.dfm_icons(ui)).response.rect.width();
+            self.ui.dfm_toolbar_w = self.dfm_measure(ctx, screen, "dfm-toolbar-measure", false);
+            self.ui.dfm_toolbar_narrow_w =
+                self.dfm_measure(ctx, screen, "dfm-toolbar-measure-narrow", true);
         }
-        self.ui.dfm_toolbar_w + 2.0 * (FRAME_PAD + DFM_EDGE_PAD)
+        let margins = 2.0 * (FRAME_PAD + DFM_EDGE_PAD);
+        let available = screen.width() - 2.0 * layout::CHROME_MARGIN;
+        let full = self.ui.dfm_toolbar_w + margins;
+        if full <= available {
+            full
+        } else {
+            (self.ui.dfm_toolbar_narrow_w + margins).min(available)
+        }
+    }
+
+    /// Whether the ribbon has to fold into a More menu at this width.
+    fn dfm_narrow(&self, screen_width: f32) -> bool {
+        let margins = 2.0 * (FRAME_PAD + DFM_EDGE_PAD);
+        let available = screen_width - 2.0 * layout::CHROME_MARGIN;
+        self.ui.dfm_toolbar_w + margins > available
+    }
+
+    /// Measures one variant of the ribbon without drawing or reacting.
+    fn dfm_measure(
+        &mut self,
+        ctx: &egui::Context,
+        screen: egui::Rect,
+        id: &'static str,
+        narrow: bool,
+    ) -> f32 {
+        let max_rect =
+            egui::Rect::from_min_size(screen.min, egui::vec2(screen.width().max(1200.0), 64.0));
+        let mut ui = egui::Ui::new(
+            ctx.clone(),
+            egui::Id::new(id),
+            egui::UiBuilder::new()
+                .max_rect(max_rect)
+                .sizing_pass()
+                .invisible(),
+        );
+        ui.horizontal(|ui| self.dfm_icons(ui, narrow))
+            .response
+            .rect
+            .width()
     }
 
     /// The DFM ribbon: everything the mode can do, as icon groups.
     fn dfm_toolbar(&mut self, ui: &mut egui::Ui) {
+        let narrow = self.dfm_narrow(ui.ctx().content_rect().width());
         ui.horizontal(|ui| {
             ui.add_space(DFM_EDGE_PAD);
-            self.dfm_icons(ui);
+            self.dfm_icons(ui, narrow);
             ui.add_space(DFM_EDGE_PAD);
         });
     }
 
     /// The icon row itself, in reading order: review, repair, focus, edit,
-    /// history and view.
-    fn dfm_icons(&mut self, ui: &mut egui::Ui) {
-        self.dfm_tool_button(ui, Tool::Dfm, icons::RUN);
-        self.dfm_tool_button(ui, Tool::Checklist, icons::CHECKLIST);
-        self.dfm_tool_button(ui, Tool::ExtractNets, icons::NETLIST);
-        ui.separator();
-        self.dfm_tool_button(ui, Tool::Net, icons::NET);
-        self.dfm_tool_button(ui, Tool::Connect, icons::CONNECT);
-        self.dfm_tool_button(ui, Tool::Cut, icons::CUT);
-        self.dfm_tool_button(ui, Tool::Via, icons::VIA);
-        ui.separator();
-        self.dfm_tool_button(ui, Tool::FocusCopper, icons::COPPER);
-        self.dfm_tool_button(ui, Tool::FocusSilk, icons::SILK);
-        self.dfm_tool_button(ui, Tool::FocusMask, icons::MASK);
-        ui.separator();
-        self.dfm_tool_button(ui, Tool::Move, icons::MOVE);
-        self.dfm_tool_button(ui, Tool::Delete, icons::DELETE);
-        ui.separator();
-        self.dfm_tool_button(ui, Tool::Undo, icons::UNDO);
-        self.dfm_tool_button(ui, Tool::Redo, icons::REDO);
-        ui.separator();
-        self.dfm_tool_button(ui, Tool::Fit, icons::FIT);
+    /// history and view. On a narrow window the primary four stay and the rest
+    /// move into a More menu, the way the text ribbon folds.
+    fn dfm_icons(&mut self, ui: &mut egui::Ui, narrow: bool) {
+        if narrow {
+            for tool in [Tool::Dfm, Tool::Checklist, Tool::Cut, Tool::Fit] {
+                self.dfm_tool_button(ui, tool, dfm_icon(tool));
+            }
+            ui.separator();
+            ui.menu_button(
+                egui::RichText::new(self.localizer.tr("action-more")).size(11.0),
+                |ui| {
+                    for tool in dfm_tools() {
+                        if ui.button(self.localizer.tr(tool.key())).clicked() {
+                            self.run_tool(tool);
+                            ui.close();
+                        }
+                    }
+                },
+            );
+            return;
+        }
+        for (index, group) in dfm_groups().iter().enumerate() {
+            if index > 0 {
+                ui.separator();
+            }
+            for tool in *group {
+                self.dfm_tool_button(ui, *tool, dfm_icon(*tool));
+            }
+        }
     }
 
     /// One DFM action with its tooltip and enabled/active state.
@@ -358,4 +396,45 @@ fn icon_button(
     ui.add_enabled(enabled, button)
         .on_hover_text(format!("{label}\n{hint}"))
         .clicked()
+}
+
+/// The DFM tools in reading order, one slice per group.
+fn dfm_groups() -> &'static [&'static [Tool]] {
+    &[
+        &[Tool::Dfm, Tool::Checklist, Tool::ExtractNets],
+        &[Tool::Net, Tool::Connect, Tool::Cut, Tool::Via],
+        &[Tool::FocusCopper, Tool::FocusSilk, Tool::FocusMask],
+        &[Tool::Move, Tool::Delete],
+        &[Tool::Undo, Tool::Redo],
+        &[Tool::Fit],
+    ]
+}
+
+/// Every DFM tool, in the order the menu lists them.
+fn dfm_tools() -> Vec<Tool> {
+    dfm_groups()
+        .iter()
+        .flat_map(|group| group.iter().copied())
+        .collect()
+}
+
+/// The SVG icon of one DFM tool.
+fn dfm_icon(tool: Tool) -> egui::ImageSource<'static> {
+    match tool {
+        Tool::Dfm => icons::RUN,
+        Tool::Checklist => icons::CHECKLIST,
+        Tool::ExtractNets => icons::NETLIST,
+        Tool::Net => icons::NET,
+        Tool::Connect => icons::CONNECT,
+        Tool::Cut => icons::CUT,
+        Tool::Via => icons::VIA,
+        Tool::FocusCopper => icons::COPPER,
+        Tool::FocusSilk => icons::SILK,
+        Tool::FocusMask => icons::MASK,
+        Tool::Move => icons::MOVE,
+        Tool::Delete => icons::DELETE,
+        Tool::Undo => icons::UNDO,
+        Tool::Redo => icons::REDO,
+        _ => icons::FIT,
+    }
 }
