@@ -23,6 +23,10 @@ pub(crate) struct DfmUi {
     pub(crate) signature: String,
     /// Whether the waiver file has been read this session.
     pub(crate) book_loaded: bool,
+    /// Whether the board changed after the report was produced.
+    pub(crate) stale: bool,
+    /// A job requested while another was running.
+    pub(crate) queued_job: Option<JobKind>,
     /// The finding the board is focused on, if any.
     pub(crate) locate: Option<usize>,
     /// Which spot inside that finding is being looked at.

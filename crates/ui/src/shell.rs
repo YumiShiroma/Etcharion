@@ -60,6 +60,11 @@ impl Shell {
             *pending = Some(gpu);
         }
         self.rebuild_ms = started.elapsed().as_secs_f64() * 1_000.0;
+        // A report describes the geometry it was run on; an edit makes it a
+        // description of the past.
+        if self.dfm.is_some() {
+            self.ui.dfm.stale = true;
+        }
         self.refresh_overlay();
     }
 
@@ -537,6 +542,10 @@ impl Shell {
     /// far cheaper than blocking the render thread for the whole extraction.
     pub(crate) fn start_job(&mut self, kind: JobKind) {
         if self.job_rx.is_some() {
+            // Clicking Extract and then Run used to drop the run silently and
+            // leave the old report on screen; the second request waits instead.
+            self.ui.dfm.queued_job = Some(kind);
+            self.saved = Some(self.localizer.tr("job-queued"));
             return;
         }
         let board = self.board.snapshot();
@@ -591,6 +600,7 @@ impl Shell {
         match result {
             Some(Ok(JobResult::Dfm(mut report))) => {
                 report.apply_waivers(&self.ui.dfm.waivers);
+                self.ui.dfm.stale = false;
                 self.leave_locate();
                 self.ui.dfm.open_rule = report.findings.first().map(|first| first.rule.clone());
                 self.dfm = Some(report);
@@ -621,6 +631,9 @@ impl Shell {
         self.job_rx = None;
         self.job = None;
         self.job_started = None;
+        if let Some(next) = self.ui.dfm.queued_job.take() {
+            self.start_job(next);
+        }
     }
     /// Estimated height of the left stack for the current mode and content.
     pub(crate) fn left_height(&self, stage_height: f32, gap: f32, status_height: f32) -> f32 {

@@ -341,6 +341,26 @@ impl Shell {
             self.localizer.tr("dfm-warnings"),
             self.localizer.tr("dfm-info"),
         ));
+        if self.ui.dfm.stale {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("dfm-stale"))
+                        .size(10.5)
+                        .color(self.theme.warn()),
+                );
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(self.localizer.tr("action-run-dfm")).size(10.0),
+                        )
+                        .frame(false),
+                    )
+                    .clicked()
+                {
+                    self.run_dfm();
+                }
+            });
+        }
         let waived = self
             .dfm
             .as_ref()

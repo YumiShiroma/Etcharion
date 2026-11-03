@@ -4029,6 +4029,20 @@ confirmation hints fit without clipping.
 
 Default tests 512; locale keys 1500.
 
+## 0.0.254 — A report knows when the board has moved on
+
+Repairing a trace and pressing Extract netlist and then Run DFM left the old
+report on screen: the second request was dropped because the first job was
+still running, and nothing said so. Jobs now queue — the second starts when the
+first finishes — and the status line says it is waiting.
+
+The report also remembers the geometry it measured. Any edit marks it stale and
+the checklist says `The board changed after this run` next to a Run DFM link;
+the marker clears when the new report arrives. Without that, a repaired board
+looked exactly like a broken one.
+
+Default tests 512; locale keys 1504.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4281,6 +4295,7 @@ Default tests 512; locale keys 1500.
 | 0.0.251 | 509 | 16 | 39 | 1486 |
 | 0.0.252 | 512 | 16 | 39 | 1486 |
 | 0.0.253 | 512 | 16 | 39 | 1500 |
+| 0.0.254 | 512 | 16 | 39 | 1504 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -45,7 +45,9 @@ either fixed or deliberately accepted, and the acceptance is written down.
    takes a click per vertex and commits with the right button or Enter; the
    width sits in the status line.
 8. **Re-run** after a batch of repairs; fixing copper changes spacing, so the
-   report is only meaningful after the fixes.
+   report is only meaningful after the fixes. The checklist marks itself
+   `The board changed after this run` until the next run; a run requested while
+   another job is busy starts when that one ends.
 9. **Waive what is intentional**, with a reason. A waiver is stored per board,
    survives restarts, and is counted separately — the finding stays in the
    report, marked accepted.
