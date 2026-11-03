@@ -1,5 +1,7 @@
 # A practical DFM guide
 
+Русская версия: [dfm-guide.ru.md](dfm-guide.ru.md).
+
 Design for manufacturing is the step where the board is checked against what a
 fabricator can actually build. The same Gerbers can pass one shop and fail
 another, because the limits are a property of the process, not of the design.
