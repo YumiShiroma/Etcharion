@@ -246,6 +246,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.233 | **done** — layout: saved panel widths clamped to the splitter range |
 | 0.0.234 | **done** — DFM: finding card breaks its grid rows again |
 | 0.0.235 | **done** — DFM repair: cut a trace at the clicked point |
+| 0.0.236 | **done** — DFM: the analysis mode renamed to DFM in the code |
 
 ## Stages
 

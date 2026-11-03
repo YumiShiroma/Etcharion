@@ -3736,6 +3736,17 @@ engine needs both parts to keep at least two points.
 
 Default tests 492; locale keys 1440.
 
+## 0.0.236 — Analysis is DFM in the code as well
+
+The workspace has been presented as DFM since 0.0.225, but the code still called
+it Analysis: the enum variant, the panel function, four translation keys and one
+test name. Everything now says Dfm, so a reader cannot mistake the workspace for
+a separate analysis feature. A layout saved before the rename stores
+`"mode": "analysis"`; the variant keeps that as a serde alias, so the saved mode
+and panel widths load and the next save writes `"dfm"`.
+
+Default tests 492; locale keys 1440.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3970,6 +3981,7 @@ Default tests 492; locale keys 1440.
 | 0.0.233 | 489 | 16 | 39 | 1440 |
 | 0.0.234 | 489 | 16 | 39 | 1440 |
 | 0.0.235 | 492 | 16 | 39 | 1440 |
+| 0.0.236 | 492 | 16 | 39 | 1440 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
