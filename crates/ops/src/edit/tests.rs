@@ -316,9 +316,38 @@ fn an_added_trace_is_one_commit_and_one_undo() {
     let object = board.layers[0].objects[1];
     assert_eq!(object.kind, ObjectKind::Trace);
     assert_eq!(object.width, Nm::new(200_000));
+    assert_eq!(object.aperture, 10, "a drawn trace gets a D-code");
+    let aperture = board.layers[0].apertures.get(&10).expect("the aperture");
+    assert_eq!(
+        aperture.shape,
+        etcharion_model::ApertureShape::Circle {
+            diameter: Nm::new(200_000)
+        }
+    );
 
     history.undo(&mut board).unwrap();
     assert_eq!(board.layers[0].objects.len(), 1);
+}
+
+#[test]
+fn a_trace_reuses_a_circle_of_its_width_and_adds_another_for_a_new_one() {
+    let mut board = board();
+    let mut history = History::new(10);
+    let points = [
+        Point::new(Nm::new(0), Nm::new(0)),
+        Point::new(Nm::new(1_000_000), Nm::new(0)),
+    ];
+    let base = board.layers[0].objects.len();
+    add_trace(&mut board, &mut history, 0, &points, Nm::new(200_000)).unwrap();
+    add_trace(&mut board, &mut history, 0, &points, Nm::new(200_000)).unwrap();
+    add_trace(&mut board, &mut history, 0, &points, Nm::new(300_000)).unwrap();
+    let codes = board.layers[0]
+        .objects
+        .iter()
+        .skip(base)
+        .map(|object| object.aperture)
+        .collect::<Vec<_>>();
+    assert_eq!(codes, vec![10, 10, 11], "same width, same code");
 }
 
 #[test]

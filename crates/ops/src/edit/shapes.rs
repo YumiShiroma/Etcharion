@@ -75,7 +75,8 @@ pub fn add_trace(
     }
     let base_len = layer.objects.len();
     let layer = &mut board.layers[layer_index];
-    let object = layer.add_object(ObjectKind::Trace, 0, width, points, &[]);
+    let code = trace_aperture(layer, width);
+    let object = layer.add_object(ObjectKind::Trace, code, width, points, &[]);
     history.push(Commit {
         label: "add trace".to_owned(),
         base_len: vec![(layer_index, base_len)],
@@ -88,6 +89,37 @@ pub fn add_trace(
         ..Commit::default()
     });
     Ok(1)
+}
+
+/// The D-code a trace of this width uses.
+///
+/// An existing circle of the same diameter is reused, so a drawn trace reads
+/// like the traces around it — same D-code, same shape — instead of an
+/// aperture-less object. A new code follows the highest one on the layer.
+fn trace_aperture(layer: &mut Layer, width: Nm) -> u32 {
+    let circle = etcharion_model::ApertureShape::Circle { diameter: width };
+    if let Some((code, _)) = layer
+        .apertures
+        .iter()
+        .find(|(_, aperture)| aperture.shape == circle)
+    {
+        return *code;
+    }
+    let code = layer
+        .apertures
+        .keys()
+        .copied()
+        .filter(|code| *code >= 10)
+        .max()
+        .map_or(10, |code| code + 1);
+    layer.apertures.insert(
+        code,
+        etcharion_model::Aperture {
+            code,
+            shape: circle,
+        },
+    );
+    code
 }
 
 /// Appends one closed stroked polygon in a single commit.

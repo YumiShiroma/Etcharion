@@ -4060,6 +4060,21 @@ message in the status line instead of dying silently.
 
 Default tests 513; locale keys 1504.
 
+## 0.0.256 — A drawn trace has a D-code, like the traces around it
+
+A trace added by Draw trace (and by Connect) carried no aperture: the Info panel
+showed a dash for the D-code and for the shape, while a Gerber trace next to it
+showed `D41 · Circle`. The stroke width was the same, but the object was not
+interchangeable with its neighbours, and an export had to invent an aperture for
+it.
+
+`add_trace` now reuses a circular aperture of the same diameter if the layer has
+one, and otherwise appends a new code after the highest. A drawn 0.25 mm trace
+on a layer that already used `D41` reads as `D41 · Circle`, exactly like the
+trace it replaced; a new width gets its own code.
+
+Default tests 514; locale keys 1504.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4314,6 +4329,7 @@ Default tests 513; locale keys 1504.
 | 0.0.253 | 512 | 16 | 39 | 1500 |
 | 0.0.254 | 512 | 16 | 39 | 1504 |
 | 0.0.255 | 513 | 16 | 39 | 1504 |
+| 0.0.256 | 514 | 16 | 39 | 1504 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
