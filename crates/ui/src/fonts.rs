@@ -39,6 +39,7 @@ pub(crate) fn arrow_up() -> &'static str {
 
 /// Adds the bundled icon font after the built-in families.
 pub(crate) fn install(ctx: &egui::Context) {
+    egui_extras::install_image_loaders(ctx);
     use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
     ctx.add_font(FontInsert {
         name: "SymbolsNerdFont".to_owned(),

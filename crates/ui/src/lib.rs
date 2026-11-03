@@ -347,6 +347,14 @@ enum Tool {
     Connect,
     /// Cut the selected trace.
     Cut,
+    /// Focus the Checklist search.
+    Checklist,
+    /// Focus the top copper layer.
+    FocusCopper,
+    /// Focus the top silkscreen layer.
+    FocusSilk,
+    /// Focus the top solder-mask layer.
+    FocusMask,
 }
 impl Tool {
     fn key(self) -> &'static str {
@@ -375,6 +383,10 @@ impl Tool {
             Self::Via => "action-via",
             Self::Connect => "action-connect",
             Self::Cut => "action-cut",
+            Self::Checklist => "action-checklist",
+            Self::FocusCopper => "action-focus-copper",
+            Self::FocusSilk => "action-focus-silk",
+            Self::FocusMask => "action-focus-mask",
         }
     }
 }
@@ -637,6 +649,9 @@ struct ShellUi {
     connect: windows::ConnectUi,
     /// The cut-trace dialog.
     cut: windows::CutUi,
+    /// Measured width of the DFM icon row, so it can be centred; zero until
+    /// the first frame measures it.
+    dfm_toolbar_w: f32,
 }
 
 struct Shell {

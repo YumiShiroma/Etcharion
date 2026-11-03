@@ -4,6 +4,7 @@
 //! what to do, not how to draw it, and the tool table is data.
 
 mod actions;
+mod icons;
 mod menus;
 mod status;
 mod toolbar;

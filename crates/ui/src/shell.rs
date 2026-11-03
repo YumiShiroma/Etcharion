@@ -291,6 +291,45 @@ impl Shell {
         hits
     }
 
+    /// Selects the top layer of one kind and makes it visible and pickable.
+    pub(crate) fn focus_layer_kind(&mut self, kind: LayerKind) {
+        let index = self
+            .board
+            .layers
+            .iter()
+            .enumerate()
+            .find(|(_, layer)| {
+                layer.kind() == kind && layer.side == etcharion_model::LayerSide::Top
+            })
+            .or_else(|| {
+                self.board
+                    .layers
+                    .iter()
+                    .enumerate()
+                    .find(|(_, layer)| layer.kind() == kind)
+            })
+            .map(|(index, _)| index);
+        let Some(index) = index else {
+            return;
+        };
+        self.active_layer = Some(index);
+        if let Some(row) = self.layers.get_mut(index) {
+            row.visible = true;
+        }
+        if let Some(allowed) = self.filter.layers.get_mut(index) {
+            *allowed = true;
+        }
+        let name = self
+            .board
+            .layers
+            .get(index)
+            .map_or_else(String::new, |layer| layer.name.clone());
+        self.saved = Some(format!(
+            "{}: {name}",
+            crate::object_info::layer_kind_name(&self.localizer, kind)
+        ));
+    }
+
     /// Runs the default DFM profile and opens the findings list.
     pub(crate) fn run_dfm(&mut self) {
         // DFM mode has the issue list in its own panel; the floating window is

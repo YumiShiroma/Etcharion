@@ -42,6 +42,13 @@ impl Shell {
             Tool::Via => self.open_via_repair(),
             Tool::Connect => self.open_connect_repair(),
             Tool::Cut => self.open_cut_repair(),
+            Tool::Checklist => {
+                self.layout.right.collapsed = false;
+                self.focus_find();
+            }
+            Tool::FocusCopper => self.focus_layer_kind(LayerKind::Copper),
+            Tool::FocusSilk => self.focus_layer_kind(LayerKind::Silkscreen),
+            Tool::FocusMask => self.focus_layer_kind(LayerKind::SolderMask),
         }
     }
 

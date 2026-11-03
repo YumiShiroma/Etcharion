@@ -3658,6 +3658,27 @@ cannot be cut. Connect still joins vertices, not the nearest point on a segment.
 
 Default tests 487; locale keys 1400.
 
+## 0.0.232 — DFM ribbon in icons, centred in the window
+
+DFM mode drops the text ribbon and draws its own row of seventeen line icons in
+seven groups: navigate, review, repair, focus, edit, history and view. Extract
+netlist joins Run DFM and Checklist in the review group. Every
+button carries a tooltip with its name and a one-line explanation, fills with
+the accent colour while its command is active, and dims while it is disabled
+until a selection exists. The row is measured with an invisible sizing pass and
+padded by half the leftover width, so it sits in the middle of the panel instead
+of hugging the left edge. Three new actions focus the top copper, silkscreen or
+solder-mask layer, and the checklist button reveals the findings panel and puts
+the cursor in its search box. Icons are line drawings shipped as SVG, so the
+theme tints them and one asset serves both palettes.
+
+The width is measured once and cached: changing the interface language moves the
+tooltips but not the icons, so the row cannot drift. Other modes keep the text
+ribbon, and the row still needs a wide window: below roughly 900 points the
+groups clip instead of wrapping.
+
+Default tests 487; locale keys 1440.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3888,6 +3909,7 @@ Default tests 487; locale keys 1400.
 | 0.0.229 | 484 | 16 | 39 | 1362 |
 | 0.0.230 | 485 | 16 | 39 | 1384 |
 | 0.0.231 | 487 | 16 | 39 | 1400 |
+| 0.0.232 | 487 | 16 | 39 | 1440 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

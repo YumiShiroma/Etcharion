@@ -240,7 +240,10 @@ impl Shell {
             .show(ctx, |ui| {
                 ui.set_width(toolbar_width);
                 ui.set_height(layout.toolbar_h);
-                panel_frame.show(ui, |ui| self.toolbar(ui));
+                panel_frame.show(ui, |ui| {
+                    ui.set_min_width((toolbar_width - 16.0).max(1.0));
+                    self.toolbar(ui);
+                });
             });
     }
 
