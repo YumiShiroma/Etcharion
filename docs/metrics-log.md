@@ -3847,6 +3847,20 @@ The board is a report at that point, not a drawing.
 
 Default tests 496; locale keys 1470.
 
+## 0.0.243 — The Info panel follows the reference field order
+
+A selected object now reads in the order `sample_of_info_panel.png` shows:
+type, position, pad type, net, layer, layer type, D-code, shape, size. The
+pad type is derived, not invented: a flash with a drill hit under its centre is
+a through-hole pad, everything else on a non-drill layer is an SMT pad. Net is
+shown even when empty, with a dash, because an empty net is information too.
+
+Side, tool, stroke, polarity, point and hole counts and the index follow below
+the block the eye reads first. The Shape row carries the shape word alone; the
+size it used to repeat now lives in its own Size row.
+
+Default tests 496; locale keys 1476.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4088,6 +4102,7 @@ Default tests 496; locale keys 1470.
 | 0.0.240 | 495 | 16 | 39 | 1462 |
 | 0.0.241 | 495 | 16 | 39 | 1470 |
 | 0.0.242 | 496 | 16 | 39 | 1470 |
+| 0.0.243 | 496 | 16 | 39 | 1476 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

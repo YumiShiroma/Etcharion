@@ -350,8 +350,11 @@ panel-info-selected = Info selected
 panel-inspector = Inspector
 panel-nothing = Nothing selected
 panel-layer = Layer
-panel-kind = Kind
+panel-kind = Type
 panel-size = Size
+panel-shape = Shape
+pad-smt = SMT Pad
+pad-tht = Through-hole pad
 panel-table = Table
 
 tab-findings = Findings

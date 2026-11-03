@@ -352,6 +352,9 @@ panel-nothing = Ничего не выбрано
 panel-layer = Слой
 panel-kind = Тип
 panel-size = Размер
+panel-shape = Форма
+pad-smt = SMT-площадка
+pad-tht = Площадка с отверстием
 panel-table = Таблица
 
 tab-findings = Находки

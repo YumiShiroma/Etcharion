@@ -35,29 +35,81 @@ impl Shell {
         };
         let kind = object_kind_name(&self.localizer, object.kind);
         let layer_name = layer.name.clone();
+        let bounds = layer.object_bounds_geometry(object);
+        let centre = bounds
+            .map(|bounds| bounds.centre())
+            .or_else(|| layer.object_points(object).first().copied());
 
-        let mut rows = vec![
-            (self.localizer.tr("panel-layer"), layer_name),
-            (
-                self.localizer.tr("panel-side"),
-                side_name(&self.localizer, layer.side),
-            ),
-            (self.localizer.tr("panel-kind"), kind),
-            (self.localizer.tr("panel-dcode"), dcode),
-        ];
-        rows.insert(
-            1,
-            (self.localizer.tr("panel-layer-type"), layer.ty.to_string()),
-        );
-        if let Some(aperture) = layer.apertures.get(&object.aperture) {
-            let label = if layer.kind() == LayerKind::Drill {
-                self.localizer.tr("panel-tool")
-            } else {
-                self.localizer.tr("panel-aperture")
-            };
-            rows.push((label, aperture_name(&self.localizer, &aperture.shape)));
+        // The order is the reference program's Info panel: what it is, where,
+        // what kind of pad, its net, then the layer and the tool, then size.
+        // Everything else follows below the block the eye reads first.
+        let mut rows = vec![(self.localizer.tr("panel-kind"), kind)];
+        if let Some(centre) = centre {
+            rows.push((
+                self.localizer.tr("panel-at"),
+                format!(
+                    "{:.4} · {:.4} mm",
+                    centre.x.get() as f64 / 1e6,
+                    centre.y.get() as f64 / 1e6
+                ),
+            ));
         }
+        if object.kind == ObjectKind::Flash && layer.kind() != LayerKind::Drill {
+            let pad = if centre.is_some_and(|centre| self.hole_under(centre)) {
+                "pad-tht"
+            } else {
+                "pad-smt"
+            };
+            rows.push((self.localizer.tr("panel-kind"), self.localizer.tr(pad)));
+        }
+        let net = layer
+            .object_attributes(object)
+            .and_then(|attributes| attributes.get(".N").cloned())
+            .unwrap_or_else(|| "—".to_owned());
+        rows.push((self.localizer.tr("panel-net"), net));
+        rows.push((self.localizer.tr("panel-layer"), layer_name));
+        rows.push((self.localizer.tr("panel-layer-type"), layer.ty.to_string()));
+        rows.push((self.localizer.tr("panel-dcode"), dcode));
+        let shape = layer.apertures.get(&object.aperture).map_or_else(
+            || "—".to_owned(),
+            |aperture| shape_name(&self.localizer, &aperture.shape),
+        );
+        rows.push((self.localizer.tr("panel-shape"), shape));
+        if let Some(bounds) = bounds {
+            rows.push((
+                self.localizer.tr("panel-size"),
+                format!(
+                    "{:.3} × {:.3} mm",
+                    bounds.width().get() as f64 / 1e6,
+                    bounds.height().get() as f64 / 1e6
+                ),
+            ));
+        }
+
+        // Details below the reference block.
+        rows.extend(self.object_detail_rows(layer, object, hit.object));
+        self.field_grid(ui, &rows);
+        self.object_properties(ui);
+    }
+
+    /// The rows under the reference block: side, tool, stroke and the rest.
+    fn object_detail_rows(
+        &self,
+        layer: &etcharion_model::Layer,
+        object: &etcharion_model::GraphicObject,
+        index: usize,
+    ) -> Vec<(String, String)> {
+        let mut rows = vec![(
+            self.localizer.tr("panel-side"),
+            side_name(&self.localizer, layer.side),
+        )];
         if layer.kind() == LayerKind::Drill {
+            if let Some(aperture) = layer.apertures.get(&object.aperture) {
+                rows.push((
+                    self.localizer.tr("panel-tool"),
+                    aperture_name(&self.localizer, &aperture.shape),
+                ));
+            }
             rows.extend(drill_object_rows(&self.localizer, layer, object));
         }
         if matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
@@ -87,36 +139,28 @@ impl Shell {
                 ));
             }
         }
-        if let Some(attributes) = layer.object_attributes(object)
-            && let Some(net) = attributes.get(".N")
-        {
-            rows.push((self.localizer.tr("panel-net"), net.clone()));
-        }
-        if let Some(bounds) = layer.object_bounds_geometry(object) {
-            rows.push((
-                self.localizer.tr("panel-size"),
-                format!(
-                    "{:.3} × {:.3} mm",
-                    bounds.width().get() as f64 / 1e6,
-                    bounds.height().get() as f64 / 1e6
-                ),
-            ));
-            let centre = bounds.centre();
-            rows.push((
-                self.localizer.tr("panel-at"),
-                format!(
-                    "{:.4} · {:.4} mm",
-                    centre.x.get() as f64 / 1e6,
-                    centre.y.get() as f64 / 1e6
-                ),
-            ));
-        }
         rows.push((
             self.localizer.tr("panel-index"),
-            format!("#{} / {}", hit.object, layer.objects.len()),
+            format!("#{index} / {}", layer.objects.len()),
         ));
-        self.field_grid(ui, &rows);
-        self.object_properties(ui);
+        rows
+    }
+
+    /// Whether a drill hit sits under a point: a pad with a hole is through-hole.
+    fn hole_under(&self, point: Point) -> bool {
+        const EPSILON: i64 = 1_000;
+        self.board
+            .layers
+            .iter()
+            .filter(|layer| layer.kind() == LayerKind::Drill)
+            .any(|layer| {
+                layer.objects.iter().any(|object| {
+                    layer.object_points(object).first().is_some_and(|first| {
+                        (first.x.get() - point.x.get()).abs() <= EPSILON
+                            && (first.y.get() - point.y.get()).abs() <= EPSILON
+                    })
+                })
+            })
     }
 
     /// The field table: a quiet label column, right-aligned monospaced values.
@@ -355,6 +399,25 @@ pub(crate) fn layer_kind_name(
 }
 
 /// One line that names an aperture shape and its dimensions.
+/// The shape word alone, as the Info panel's Shape row shows it.
+pub(crate) fn shape_name(
+    localizer: &etcharion_i18n::Localizer,
+    shape: &etcharion_model::ApertureShape,
+) -> String {
+    use etcharion_model::ApertureShape;
+    let key = match shape {
+        ApertureShape::Circle { .. } => "shape-circle",
+        ApertureShape::Rectangle { .. } => "shape-rectangle",
+        ApertureShape::RoundedRectangle { .. } => "shape-rounded",
+        ApertureShape::Obround { .. } => "shape-obround",
+        ApertureShape::Polygon { .. } => "shape-polygon",
+        ApertureShape::Outline { .. } => "shape-outline",
+        ApertureShape::Macro { .. } => "shape-macro",
+        _ => "shape-unsupported",
+    };
+    localizer.tr(key)
+}
+
 pub(crate) fn aperture_name(
     localizer: &etcharion_i18n::Localizer,
     shape: &etcharion_model::ApertureShape,
