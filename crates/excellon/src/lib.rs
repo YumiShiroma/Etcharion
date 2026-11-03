@@ -86,6 +86,8 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
     let mut header = Header {
         scale: NM_PER_MM,
         decimals: 3,
+        width: None,
+        trailing: false,
         declared: false,
     };
 
@@ -108,6 +110,7 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
     );
 
     let mut current_tool = 0u32;
+    let mut last = Point::new(Nm::ZERO, Nm::ZERO); // one axis may be repeated
     let mut routing = false;
     let mut route_from: Option<Point> = None;
     let mut layer = Layer::new(name, LayerKind::Drill, LayerSide::None);
@@ -147,17 +150,17 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
             tool_diameter,
             &mut layer,
             &mut stats,
-            header.scale,
-            header.decimals,
+            &header,
         ) {
             continue;
         }
 
         let Some((first, second)) = split_slot(line) else {
             // A plain coordinate line.
-            let Some(point) = parse_xy(line, header.scale, header.decimals) else {
+            let Some(point) = parse_xy(line, &header, last) else {
                 continue;
             };
+            last = point;
             if !header.declared {
                 return Err(ExcellonError::NoUnits(name.to_owned()));
             }
@@ -170,12 +173,13 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
         };
 
         // `X..Y..G85X..Y..` is a slot from the first point to the second.
-        let Some(start) = parse_xy(first, header.scale, header.decimals) else {
+        let Some(start) = parse_xy(first, &header, last) else {
             continue;
         };
-        let Some(end) = parse_xy(second, header.scale, header.decimals) else {
+        let Some(end) = parse_xy(second, &header, start) else {
             continue;
         };
+        last = end;
         if current_tool == 0 || tool_diameter == Nm::ZERO {
             continue;
         }
@@ -207,8 +211,7 @@ fn routing_line(
     tool_diameter: Nm,
     layer: &mut Layer,
     stats: &mut DrillStats,
-    scale: i64,
-    decimals: u32,
+    header: &Header,
 ) -> bool {
     if line.starts_with("M15") {
         // The tool is already at the start of the slot: `G00` moved it there
@@ -223,11 +226,19 @@ fn routing_line(
     }
     if line.starts_with("G00") {
         // A rapid move: it changes where the tool is, not what it cuts.
-        *route_from = parse_xy(line, scale, decimals);
+        *route_from = parse_xy(
+            line,
+            header,
+            route_from.unwrap_or(Point::new(Nm::ZERO, Nm::ZERO)),
+        );
         return true;
     }
     if *routing && line.starts_with("G01") {
-        let Some(point) = parse_xy(line, scale, decimals) else {
+        let Some(point) = parse_xy(
+            line,
+            header,
+            route_from.unwrap_or(Point::new(Nm::ZERO, Nm::ZERO)),
+        ) else {
             return true;
         };
         if current_tool == 0 || tool_diameter == Nm::ZERO {
@@ -258,6 +269,8 @@ fn parse_header(
         if let Some(comment) = line.strip_prefix(';') {
             file_attribute(comment, default_plating);
             tool_attribute(comment, pending);
+            header_comment(comment, header);
+            section_plating(comment, default_plating);
             continue;
         }
         if header_line(line, tools, tool_info, pending, *default_plating, header) {
@@ -288,6 +301,10 @@ fn finish_tools(
 struct Header {
     scale: i64,
     decimals: u32,
+    /// Total integer digits from `;FILE_FORMAT=a:b`, when the file states it.
+    width: Option<u32>,
+    /// `LZ`: leading zeros are written, so the missing ones are trailing.
+    trailing: bool,
     declared: bool,
 }
 
@@ -305,13 +322,19 @@ fn header_line(
     }
     if line.starts_with("METRIC") || line.starts_with("M71") {
         header.scale = NM_PER_MM;
-        header.decimals = 3;
+        if header.width.is_none() {
+            header.decimals = 3;
+        }
+        header.trailing = suppression_suffix(line, "LZ");
         header.declared = true;
         return false;
     }
     if line.starts_with("INCH") || line.starts_with("M72") {
         header.scale = NM_PER_INCH;
-        header.decimals = 4;
+        if header.width.is_none() {
+            header.decimals = 4;
+        }
+        header.trailing = suppression_suffix(line, "LZ");
         header.declared = true;
         return false;
     }
@@ -345,6 +368,51 @@ fn file_drill_kind(name: &str) -> DrillKind {
     } else {
         DrillKind::Drill
     }
+}
+
+/// Reads `;FILE_FORMAT=4:3`: integer digits and decimals.
+fn header_comment(comment: &str, header: &mut Header) {
+    let Some(rest) = comment.trim().strip_prefix("FILE_FORMAT=") else {
+        return;
+    };
+    let Some((integer, decimal)) = rest.split_once(':') else {
+        return;
+    };
+    if let (Ok(integer), Ok(decimal)) =
+        (integer.trim().parse::<u32>(), decimal.trim().parse::<u32>())
+    {
+        header.width = Some(integer + decimal);
+        header.decimals = decimal;
+    }
+}
+
+/// Whether the unit line carries the given zero-suppression suffix.
+fn suppression_suffix(line: &str, code: &str) -> bool {
+    line.split(',')
+        .skip(1)
+        .any(|part| part.trim().eq_ignore_ascii_case(code))
+}
+
+/// Reads `;TYPE=PLATED` / `;TYPE=NON_PLATED`, which Altium writes per section.
+fn section_plating(comment: &str, default: &mut Plating) {
+    let upper = comment.to_ascii_uppercase();
+    let Some(kind) = upper.split_once("TYPE=").map(|(_, rest)| rest.trim()) else {
+        return;
+    };
+    if kind.starts_with("NON_PLATED") || kind.starts_with("NPTH") {
+        *default = Plating::NonPlated;
+    } else if kind.starts_with("PLATED") || kind.starts_with("PTH") {
+        *default = Plating::Plated;
+    }
+}
+
+/// Whether bytes look like an Excellon file by their header.
+#[must_use]
+pub fn looks_like_excellon(bytes: &[u8]) -> bool {
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
+    head.lines()
+        .take(20)
+        .any(|line| line.trim() == "M48" || line.trim().starts_with("M95"))
 }
 
 /// Reads `TF.FileFunction` for a file-wide plating hint.
@@ -422,8 +490,13 @@ fn push_slot(
 
 /// Splits `1C0.300` into a tool code and its diameter.
 fn split_tool(rest: &str) -> Option<(u32, Nm)> {
-    let (code, body) = rest.split_once('C')?;
-    let code = code.trim().parse().ok()?;
+    // Altium writes `T1F00S00C0.300`: feed, speed and diameter in one line.
+    // The code is the leading number and the diameter follows the first `C`
+    // after it, so `F00S00` cannot be mistaken for the code.
+    let rest = rest.trim();
+    let code_end = rest.find(|character: char| !character.is_ascii_digit())?;
+    let code = rest[..code_end].parse().ok()?;
+    let body = rest[code_end..].split_once('C')?.1;
     let diameter = body
         .split(['F', 'S', 'H'])
         .next()?
@@ -442,20 +515,19 @@ fn split_slot(line: &str) -> Option<(&str, &str)> {
     Some((first, second))
 }
 
-fn parse_xy(text: &str, scale: i64, decimals: u32) -> Option<Point> {
+fn parse_xy(text: &str, header: &Header, previous: Point) -> Option<Point> {
     // X and Y are read where they appear, not as the range between them: a
     // file that writes `Y..X..` made `&text[x..y]` a backwards slice and
     // panicked. The field ends at the first byte that cannot belong to a
     // number, which also handles `X1.0Y2.0G85`.
-    let x_at = text.find('X')?;
-    let y_at = text.find('Y')?;
-    let x_raw = coordinate_field(&text[x_at + 1..]);
-    let y_raw = coordinate_field(&text[y_at + 1..]);
-
-    Some(Point::new(
-        coordinate(x_raw, scale, decimals)?,
-        coordinate(y_raw, scale, decimals)?,
-    ))
+    let x_at = text.find('X');
+    let y_at = text.find('Y');
+    if x_at.is_none() && y_at.is_none() {
+        return None;
+    }
+    let x = x_at.and_then(|at| coordinate(coordinate_field(&text[at + 1..]), header));
+    let y = y_at.and_then(|at| coordinate(coordinate_field(&text[at + 1..]), header));
+    Some(Point::new(x.unwrap_or(previous.x), y.unwrap_or(previous.y)))
 }
 
 /// The number at the start of `text`, or an empty slice.
@@ -471,7 +543,8 @@ fn coordinate_field(text: &str) -> &str {
     &text[..end]
 }
 
-fn coordinate(raw: &str, scale: i64, decimals: u32) -> Option<Nm> {
+fn coordinate(raw: &str, header: &Header) -> Option<Nm> {
+    let (scale, decimals) = (header.scale, header.decimals);
     let raw = raw.trim();
     if raw.is_empty() {
         return None;
@@ -486,10 +559,23 @@ fn coordinate(raw: &str, scale: i64, decimals: u32) -> Option<Nm> {
         }));
     }
 
-    // Integer coordinates are zero-suppressed against the declared format.
+    // Integer coordinates are zero-suppressed against the declared format: the
+    // file states the total width, and `LZ`/`TZ` says which end lost the zeros.
     let negative = raw.starts_with('-');
     let digits = raw.trim_start_matches(['-', '+']);
-    let value: i128 = digits.parse().ok()?;
+    let mut padded = digits.to_owned();
+    if let Some(width) = header.width {
+        let width = width as usize;
+        if padded.len() < width {
+            let zeros = "0".repeat(width - padded.len());
+            if header.trailing {
+                padded.push_str(&zeros);
+            } else {
+                padded.insert_str(0, &zeros);
+            }
+        }
+    }
+    let value: i128 = padded.parse().ok()?;
     let value = if negative { -value } else { value };
     let denominator = 10i128.pow(decimals);
     let numerator = value * i128::from(scale);
@@ -647,6 +733,62 @@ T1\nX1.0Y1.0\nM30\n";
             .unwrap();
         assert_eq!(slot.width.get(), 3_200_000);
         assert_eq!(parsed.layer.object_points(slot).len(), 2);
+    }
+
+    #[test]
+    fn a_line_with_one_axis_keeps_the_previous_value() {
+        // Excellon repeats only the axis that changes; dropping those lines lost
+        // 174 of the 686 hits in the Altium fixture.
+        let text = "M48\nMETRIC,LZ\nT1C1.000\n%\nT1\nX1.0Y2.0\nX3.0\nY4.0\nM30\n";
+        let parsed = parse("modal.txt", text.as_bytes()).expect("parsed");
+        assert_eq!(parsed.stats.hits, 3);
+        let hits = parsed
+            .layer
+            .objects
+            .iter()
+            .map(|object| parsed.layer.object_points(object)[0])
+            .collect::<Vec<_>>();
+        assert_eq!((hits[1].x.get(), hits[1].y.get()), (3_000_000, 2_000_000));
+        assert_eq!((hits[2].x.get(), hits[2].y.get()), (3_000_000, 4_000_000));
+    }
+
+    #[test]
+    fn an_altium_file_reads_its_compact_coordinates_and_plating() {
+        // The shape of Altium's NC Drill output: a stated number format, `LZ`
+        // suppression, feed/speed on the tool line, and plating per section.
+        let text = "M48\n\
+;FILE_FORMAT=4:3\n\
+METRIC,LZ\n\
+;TYPE=PLATED\n\
+T1F00S00C0.300\n\
+;TYPE=NON_PLATED\n\
+T6F00S00C3.200\n\
+%\n\
+T01\n\
+X006738Y003119\n\
+T06\n\
+X0079185Y011113\n\
+M30\n";
+        let parsed = parse("sample.TXT", text.as_bytes()).expect("parsed");
+        assert_eq!(parsed.stats.hits, 2);
+        let plated = parsed.layer.drill_tools.get(&1).expect("tool 1");
+        assert_eq!(plated.plating, Plating::Plated);
+        assert_eq!(plated.kind, DrillKind::Drill);
+        let non_plated = parsed.layer.drill_tools.get(&6).expect("tool 6");
+        assert_eq!(non_plated.plating, Plating::NonPlated);
+        let hits = parsed
+            .layer
+            .objects
+            .iter()
+            .map(|object| parsed.layer.object_points(object)[0])
+            .collect::<Vec<_>>();
+        assert_eq!(
+            hits[0].x.get(),
+            67_380_000,
+            "4.3 with trailing zeros removed"
+        );
+        assert_eq!(hits[0].y.get(), 31_190_000);
+        assert_eq!(hits[1].x.get(), 79_185_000);
     }
 
     #[test]

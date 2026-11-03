@@ -28,6 +28,32 @@ distinction between a drill layer and a mill layer.
 tool. It is byte-identical to the reference writer on both fixtures: 1/1 file on
 the Arduino Mega and 1/1 on the Jetson board.
 
+## Altium NC Drill
+
+Altium writes a dialect that differs from the plain form in four places, all of
+which the parser handles:
+
+- `;FILE_FORMAT=4:3` states the number: four integer digits, three decimals.
+  The total width is the sum, and a shorter number is padded on the side the
+  unit line names.
+- `METRIC,LZ` means leading zeros are written, so the suppressed ones are
+  trailing and the number is padded on the right. `TZ` is the other way round.
+  Without a stated format the parser keeps its older reading (an integer is
+  already in the declared decimals).
+- `T1F00S00C0.300` puts feed and speed before the diameter; the code is the
+  leading number and the diameter follows the first `C` after it.
+- `;TYPE=PLATED` and `;TYPE=NON_PLATED` mark the tools that follow, so one file
+  can mix plated and non-plated sections.
+
+Coordinates may repeat only one axis (`X1234` or `Y5678`); the other keeps its
+previous value. The fixture `sample.TXT` has 686 hits and 174 of them
+are written that way, so a parser that requires both axes loses a quarter of the
+holes.
+
+Altium's companion files — `.DRR`, `.REP`, `.EXTREP`, `.LDP`, `.RUL`, `.apr`,
+`.APR_LIB` — are reports, layer maps and design rules, not artwork. Opening one
+returns "no Gerber or Excellon layers were found" with a note saying what it is.
+
 ## Testing
 
 - Parity corpus: counts, positions and byte output against the oracle.

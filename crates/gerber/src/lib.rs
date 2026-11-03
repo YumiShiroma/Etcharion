@@ -46,7 +46,8 @@ fn inner_copper_index(name: &str) -> Option<u32> {
 #[must_use]
 pub fn classify(name: &str) -> (LayerKind, LayerSide) {
     let lower = name.to_ascii_lowercase();
-    let side = if lower.contains("-f_") || lower.contains("_f_") || lower.contains("top") {
+    let extension = lower.rsplit_once('.').map(|(_, extension)| extension);
+    let named_side = if lower.contains("-f_") || lower.contains("_f_") || lower.contains("top") {
         LayerSide::Top
     } else if lower.contains("-b_") || lower.contains("_b_") || lower.contains("bottom") {
         LayerSide::Bottom
@@ -56,7 +57,7 @@ pub fn classify(name: &str) -> (LayerKind, LayerSide) {
         LayerSide::None
     };
 
-    let kind =
+    let named_kind =
         if lower.contains("edge_cuts") || lower.contains("outline") || lower.contains("keepout") {
             LayerKind::Outline
         } else if lower.contains("mask") {
@@ -84,6 +85,21 @@ pub fn classify(name: &str) -> (LayerKind, LayerSide) {
             LayerKind::Other
         };
 
+    // Altium (and KiCad's Gerber export) name the function in the extension
+    // when the file name itself says nothing; the extension is only consulted
+    // for what the name left unsaid.
+    let from_extension = extension.and_then(extension_layer);
+    let kind = if named_kind == LayerKind::Other {
+        from_extension.map_or(LayerKind::Other, |(kind, _)| kind)
+    } else {
+        named_kind
+    };
+    let side = if named_side != LayerSide::None {
+        named_side
+    } else {
+        from_extension.map_or(LayerSide::None, |(_, side)| side)
+    };
+
     // An inner copper layer has no top or bottom, whatever the name says.
     let side = if kind == LayerKind::Copper && inner_copper_index(&lower).is_some() {
         LayerSide::Inner
@@ -92,6 +108,28 @@ pub fn classify(name: &str) -> (LayerKind, LayerSide) {
     };
 
     (kind, side)
+}
+
+/// The layer an Altium-style extension stands for.
+fn extension_layer(extension: &str) -> Option<(LayerKind, LayerSide)> {
+    let pair = match extension {
+        "gtl" | "cmp" => (LayerKind::Copper, LayerSide::Top),
+        "gbl" | "sol" => (LayerKind::Copper, LayerSide::Bottom),
+        "gts" | "stc" | "smt" => (LayerKind::SolderMask, LayerSide::Top),
+        "gbs" | "sts" | "ssb" | "smb" => (LayerKind::SolderMask, LayerSide::Bottom),
+        "gto" => (LayerKind::Silkscreen, LayerSide::Top),
+        "gbo" => (LayerKind::Silkscreen, LayerSide::Bottom),
+        "gtp" | "spt" => (LayerKind::Paste, LayerSide::Top),
+        "gbp" | "spb" => (LayerKind::Paste, LayerSide::Bottom),
+        // Altium keeps the board shape on the keep-out layer and writes it as
+        // `GKO`; a mechanical `GM1` is a drawing, not an edge.
+        "gko" => (LayerKind::Outline, LayerSide::None),
+        "gm" | "gm1" | "gm2" | "gm3" | "gm4" | "gm5" | "gm6" | "gm7" | "gm8" | "gm9" => {
+            (LayerKind::Mechanical, LayerSide::None)
+        }
+        _ => return None,
+    };
+    Some(pair)
 }
 
 /// Reports whether a file name looks like Gerber artwork.
@@ -141,6 +179,44 @@ pub fn is_gerber(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn altium_extensions_are_classified() {
+        assert_eq!(
+            classify("sample.GTL"),
+            (LayerKind::Copper, LayerSide::Top)
+        );
+        assert_eq!(
+            classify("sample.GBL"),
+            (LayerKind::Copper, LayerSide::Bottom)
+        );
+        assert_eq!(
+            classify("sample.GTS"),
+            (LayerKind::SolderMask, LayerSide::Top)
+        );
+        assert_eq!(
+            classify("sample.GBS"),
+            (LayerKind::SolderMask, LayerSide::Bottom)
+        );
+        assert_eq!(
+            classify("sample.GKO"),
+            (LayerKind::Outline, LayerSide::None)
+        );
+        assert_eq!(
+            classify("board.GTO"),
+            (LayerKind::Silkscreen, LayerSide::Top)
+        );
+        assert_eq!(classify("board.GTP"), (LayerKind::Paste, LayerSide::Top));
+        assert_eq!(
+            classify("board.GM1"),
+            (LayerKind::Mechanical, LayerSide::None)
+        );
+        // A name that states its function wins over the extension.
+        assert_eq!(
+            classify("board-Edge_Cuts.gm1"),
+            (LayerKind::Outline, LayerSide::None)
+        );
+    }
 
     #[test]
     fn kicad_names_are_classified() {

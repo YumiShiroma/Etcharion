@@ -63,3 +63,11 @@ reference had a usable outline for it.
 - Parity corpus: byte comparison against the oracle.
 - `cargo-fuzz`: arbitrary bytes must return `Result`, never panic.
 - Round-trip: read → write → read produces the same model.
+
+## Altium extensions
+
+Names such as `sample.GTL` say nothing in the stem, so the extension
+carries the layer function: `GTL`/`GBL` copper top and bottom, `GTS`/`GBS`
+solder mask, `GTO`/`GBO` silkscreen, `GTP`/`GBP` paste, `GKO` the board shape
+(Altium keeps it on the keep-out layer) and `GM1` a mechanical drawing. A name
+that states its own function — `board-Edge_Cuts.gm1` — wins over the extension.

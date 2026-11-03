@@ -3985,6 +3985,36 @@ so every located finding has an arrow.
 
 Default tests 509; locale keys 1486.
 
+## 0.0.252 — Altium outputs open as a board, not as grey symbols
+
+The sample fixture is a straight Altium release: `GTL`/`GBL` copper,
+`GTS`/`GBS` mask, `GKO` the board shape and a `TXT` NC Drill file. It opened as
+five grey layers with no holes, because four things were missing.
+
+The drill file was not recognised: `.TXT` is Altium's drill extension and only
+the `M48` header says so. The tool lines carry feed and speed before the
+diameter (`T1F00S00C0.300`), which the tool parser did not expect, and the file
+declares `;FILE_FORMAT=4:3` with `METRIC,LZ`, so a compact number like `006738`
+is 67.380 mm padded on the right, not 6.738 mm. Coordinates repeat one axis on
+many lines and the parser required both, dropping 174 of the 686 holes. The
+plating is declared per section (`;TYPE=PLATED` / `;TYPE=NON_PLATED`) rather
+than per tool.
+
+The layer names say nothing in the stem, so the extension now carries the
+function: `GTL`/`GBL` copper, `GTS`/`GBS` mask, `GTO`/`GBO` silk, `GTP`/`GBP`
+paste, `GKO` outline, `GM1` mechanical. A name that states its own function
+still wins: `board-Edge_Cuts.gm1` stays an outline.
+
+Altium's companion files (`.DRR`, `.REP`, `.EXTREP`, `.LDP`, `.RUL`, `.apr`,
+`.APR_LIB`) are reports and rule exports, not artwork; opening one now says so
+instead of drawing an empty layer.
+
+The fixture loads as six layers, 3304 objects and 686 drills (the NC Drill
+report says 686), extracts 66 nets and runs DFM. The Excellon and Gerber format
+notes record the dialect.
+
+Default tests 512; locale keys 1486.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4235,6 +4265,7 @@ Default tests 509; locale keys 1486.
 | 0.0.249 | 509 | 16 | 39 | 1486 |
 | 0.0.250 | 509 | 16 | 39 | 1486 |
 | 0.0.251 | 509 | 16 | 39 | 1486 |
+| 0.0.252 | 512 | 16 | 39 | 1486 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

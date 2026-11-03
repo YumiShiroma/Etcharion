@@ -114,6 +114,7 @@ fn load_dxf(path: &Path) -> Result<Loaded, String> {
 /// Reads an `.etchio` archive through the project loader.
 fn load_project(path: &Path) -> Result<Loaded, String> {
     let project = etcharion_project::read(path).map_err(|error| format!("project: {error}"))?;
+
     let summary = format!(
         "\n{} layers, {} objects, {} components",
         project.board.layers.len(),
@@ -170,7 +171,7 @@ fn inputs(path: &Path) -> Result<Vec<PathBuf>, String> {
         let file = entry.path();
         if file.is_file()
             && let Some(name) = file.file_name().and_then(|name| name.to_str())
-            && (is_gerber(name) || is_excellon(name))
+            && (is_gerber(name) || is_excellon(name) || is_text_name(name))
         {
             files.push(file);
         }
@@ -250,23 +251,8 @@ pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
 }
 
 pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
-    if path
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("etchio"))
-    {
-        return load_project(path);
-    }
-    if etcharion_odbpp::is_job(path) {
-        return load_odb(path);
-    }
-    if etcharion_ipc2581::is_ipc2581(path) {
-        return load_ipc2581(path);
-    }
-    if path
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("dxf"))
-    {
-        return load_dxf(path);
+    if let Some(loaded) = load_special(path) {
+        return loaded;
     }
 
     let files = inputs(path)?;
@@ -284,7 +270,23 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
             .and_then(|name| name.to_str())
             .unwrap_or("layer");
 
-        if is_excellon(name) {
+        // Altium writes its drill file as `.TXT`; only the header says so.
+        let text_drill = is_text_name(name) && etcharion_excellon::looks_like_excellon(&bytes);
+        if path.is_file()
+            && !is_gerber(name)
+            && !is_excellon(name)
+            && !text_drill
+            && !is_text_name(name)
+        {
+            // A single report or rule file is not a board; say so instead of
+            // drawing an empty layer.
+            return Err(no_layers_message(path));
+        }
+        if is_text_name(name) && !text_drill && !is_gerber(name) {
+            // A report or a text note beside the artwork, not a layer.
+            continue;
+        }
+        if is_excellon(name) || text_drill {
             match parse_drill(name, &bytes) {
                 Ok(parsed) => {
                     eprintln!(
@@ -338,6 +340,10 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
         }
     }
 
+    if board.layers.is_empty() {
+        return Err(no_layers_message(path));
+    }
+
     let summary = format!(
         "\n{} layers, {} objects, {} unknown macros, {} unsupported commands",
         board.layers.len(),
@@ -365,6 +371,51 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
     })
 }
 
+/// Whether a file name is a text file, which may hold an Altium drill file.
+fn is_text_name(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".txt")
+}
+
+/// Why a path produced no layers, with a hint for known Altium reports.
+fn no_layers_message(path: &std::path::Path) -> String {
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let hint = match extension.as_str() {
+        "apr" | "apr_lib" | "rul" | "drr" | "rep" | "extrep" | "ldp" => {
+            " — this is an Altium report or rule file, not artwork"
+        }
+        _ => "",
+    };
+    format!(
+        "{}: no Gerber or Excellon layers were found{hint}",
+        path.display()
+    )
+}
+
+/// The non-Gerber board formats, when the path is one of them.
+fn load_special(path: &Path) -> Option<Result<Loaded, String>> {
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase);
+    if extension.as_deref() == Some("etchio") {
+        return Some(load_project(path));
+    }
+    if etcharion_odbpp::is_job(path) {
+        return Some(load_odb(path));
+    }
+    if etcharion_ipc2581::is_ipc2581(path) {
+        return Some(load_ipc2581(path));
+    }
+    if extension.as_deref() == Some("dxf") {
+        return Some(load_dxf(path));
+    }
+    None
+}
+
 pub(crate) fn source_files(path: &std::path::Path) -> Result<Vec<PathBuf>, String> {
     if path.is_file() {
         return Ok(vec![path.to_path_buf()]);
@@ -379,7 +430,9 @@ pub(crate) fn source_files(path: &std::path::Path) -> Result<Vec<PathBuf>, Strin
                     .file_name()
                     .and_then(|name| name.to_str())
                     .is_some_and(|name| {
-                        etcharion_gerber::is_gerber(name) || etcharion_excellon::is_excellon(name)
+                        etcharion_gerber::is_gerber(name)
+                            || etcharion_excellon::is_excellon(name)
+                            || is_text_name(name)
                     })
         })
         .collect::<Vec<_>>();

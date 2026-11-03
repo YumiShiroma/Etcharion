@@ -807,7 +807,9 @@ pub(crate) fn parse_files(args: &[String]) -> i32 {
                 continue;
             }
         };
-        if etcharion_excellon::is_excellon(name) {
+        let text_drill = name.to_ascii_lowercase().ends_with(".txt")
+            && etcharion_excellon::looks_like_excellon(&bytes);
+        if etcharion_excellon::is_excellon(name) || text_drill {
             match parse_drill(name, &bytes) {
                 Ok(parsed) => println!(
                     "{name}: drill, {} objects, {} tools, {} hits, {} slots",
@@ -818,6 +820,9 @@ pub(crate) fn parse_files(args: &[String]) -> i32 {
                 ),
                 Err(error) => println!("{name}: {error}"),
             }
+        } else if name.to_ascii_lowercase().ends_with(".txt") {
+            // A report beside the artwork, not a layer.
+            println!("{name}: not artwork");
         } else {
             match etcharion_gerber::parse(name, &bytes) {
                 Ok(parsed) => {
