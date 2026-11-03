@@ -36,6 +36,7 @@ mod picking;
 mod placement;
 mod polygon;
 mod preferences;
+mod profile_book;
 mod properties;
 mod recipe;
 mod scene3d;
@@ -612,6 +613,8 @@ struct ShellUi {
     export: windows::ExportUi,
     /// The print dialog.
     print: windows::PrintUi,
+    /// The DFM profile book and editor.
+    profiles: windows::ProfileUi,
 }
 
 struct Shell {

@@ -6,7 +6,7 @@
 
 use etcharion_model::{Board, LayerKind};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::DfmError;
 
@@ -14,7 +14,7 @@ pub(crate) const JLCPCB: &str = include_str!("../profiles/jlcpcb.json");
 pub(crate) const REZONIT: &str = include_str!("../profiles/rezonit.json");
 
 /// One fabrication limit set.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Profile {
     /// Identifier, used on the command line.
     pub id: String,
@@ -132,5 +132,20 @@ impl Profile {
     #[must_use]
     pub fn available() -> &'static [&'static str] {
         &["jlcpcb", "rezonit"]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_profile_serialises_and_reads_back() {
+        let profile = Profile::built_in("jlcpcb").expect("built-in");
+        let text = serde_json::to_string_pretty(&profile).expect("serialise");
+        let back: Profile = serde_json::from_str(&text).expect("deserialise");
+        assert_eq!(back.id, profile.id);
+        assert_eq!(back.trace_width_nm, profile.trace_width_nm);
+        assert_eq!(back.drill_max_nm, profile.drill_max_nm);
     }
 }

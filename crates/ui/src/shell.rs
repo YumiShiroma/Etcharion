@@ -303,7 +303,17 @@ impl Shell {
             return;
         }
         let board = self.board.snapshot();
-        let profile = self.profile.clone();
+        let profile = if kind == JobKind::Dfm {
+            match self.current_profile() {
+                Some(profile) => Some(profile),
+                None => {
+                    self.saved = Some(self.localizer.tr("dfm-profile-missing"));
+                    return;
+                }
+            }
+        } else {
+            None
+        };
         let (tx, rx) = crossbeam_channel::bounded(1);
         let spawned = std::thread::Builder::new()
             .name(match kind {
@@ -311,20 +321,14 @@ impl Shell {
                 JobKind::Nets => "netlist".to_owned(),
             })
             .spawn(move || {
-                let result = match kind {
-                    JobKind::Dfm => match etcharion_dfm::Profile::built_in(&profile) {
-                        Ok(profile) => {
-                            let netlist = etcharion_netlist::extract(&board);
-                            let nets = netlist.net_map();
-                            JobResult::Dfm(etcharion_dfm::run_with_nets(
-                                &board,
-                                &profile,
-                                Some(&nets),
-                            ))
-                        }
-                        Err(error) => JobResult::Failed(format!("{error}")),
-                    },
-                    JobKind::Nets => {
+                let result = match (kind, profile) {
+                    (JobKind::Dfm, Some(profile)) => {
+                        let netlist = etcharion_netlist::extract(&board);
+                        let nets = netlist.net_map();
+                        JobResult::Dfm(etcharion_dfm::run_with_nets(&board, &profile, Some(&nets)))
+                    }
+                    (JobKind::Dfm, None) => JobResult::Failed("DFM profile is missing".to_owned()),
+                    (JobKind::Nets, _) => {
                         let netlist = etcharion_netlist::extract(&board);
                         JobResult::Nets {
                             count: netlist.nets.len(),

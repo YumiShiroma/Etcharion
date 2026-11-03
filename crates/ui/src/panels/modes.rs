@@ -12,25 +12,7 @@ impl Shell {
                 ui.strong(self.localizer.tr("mode-analysis"));
                 ui.separator();
 
-                ui.label(self.localizer.tr("panel-profile"));
-                ui.horizontal_wrapped(|ui| {
-                    for id in etcharion_dfm::Profile::available() {
-                        if ui.selectable_label(self.profile == *id, *id).clicked() {
-                            self.profile = (*id).to_owned();
-                        }
-                    }
-                });
-
-                if ui.button(self.localizer.tr("action-run-dfm")).clicked() {
-                    self.run_dfm();
-                }
-                if self.job == Some(JobKind::Dfm) {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(self.localizer.tr("job-running-dfm"));
-                    });
-                }
-
+                self.dfm_profile_controls(ui);
                 let counts = self.dfm.as_ref().map(|report| {
                     (
                         report.count(etcharion_dfm::Severity::Error),
@@ -89,6 +71,68 @@ impl Shell {
                     });
                 }
             });
+    }
+
+    /// Profile chips and the run controls of DFM mode.
+    fn dfm_profile_controls(&mut self, ui: &mut egui::Ui) {
+        ui.label(self.localizer.tr("panel-profile"));
+        let custom = self
+            .ui
+            .profiles
+            .book
+            .profiles
+            .iter()
+            .map(|profile| (profile.id.clone(), profile.name.clone()))
+            .collect::<Vec<_>>();
+        ui.horizontal_wrapped(|ui| {
+            for id in etcharion_dfm::Profile::available() {
+                if ui.selectable_label(self.profile == *id, *id).clicked() {
+                    self.profile = (*id).to_owned();
+                }
+            }
+            for (id, name) in &custom {
+                if ui
+                    .selectable_label(self.profile == *id, name.as_str())
+                    .clicked()
+                {
+                    self.profile = id.clone();
+                }
+            }
+        });
+        let custom_selected = custom.iter().any(|(id, _)| *id == self.profile);
+        ui.horizontal(|ui| {
+            if ui.button(self.localizer.tr("dfm-profile-new")).clicked() {
+                self.new_profile();
+            }
+            if ui
+                .add_enabled(
+                    custom_selected,
+                    egui::Button::new(self.localizer.tr("dfm-profile-edit")),
+                )
+                .clicked()
+            {
+                self.edit_profile();
+            }
+            if ui
+                .add_enabled(
+                    custom_selected,
+                    egui::Button::new(self.localizer.tr("action-delete")),
+                )
+                .clicked()
+            {
+                self.delete_profile();
+            }
+        });
+
+        if ui.button(self.localizer.tr("action-run-dfm")).clicked() {
+            self.run_dfm();
+        }
+        if self.job == Some(JobKind::Dfm) {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(self.localizer.tr("job-running-dfm"));
+            });
+        }
     }
 
     /// Left panel in Panelize mode: the specification and the build button.

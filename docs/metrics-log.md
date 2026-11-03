@@ -3574,6 +3574,20 @@ Profile creation and the net/via-specific repair tools remain for the next slice
 
 Default tests 478; locale keys 1286.
 
+## 0.0.226 — DFM profiles: create, edit and keep
+
+The profile chips were read-only built-ins. DFM now offers New profile, which
+copies the current limits under a `custom-N` identifier, Edit and Delete for
+custom profiles, and an editor for trace width, spacing, drill range, annular
+ring, board size, mask expansion and silk width. Profiles persist in
+`dfm-profiles.json` beside the layout: `Profile` serialises, `ProfileBook`
+replaces by identifier and loads at start, and the run resolves the selected
+profile before spawning the worker, so a custom profile is what actually runs.
+The tests cover the identifier ratchet, replacement in place and a
+serialise/deserialise round trip.
+
+Default tests 481; locale keys 1320.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3798,6 +3812,7 @@ Default tests 478; locale keys 1286.
 | 0.0.223 | 474 | 16 | 39 | 1274 |
 | 0.0.224 | 477 | 16 | 39 | 1274 |
 | 0.0.225 | 478 | 16 | 39 | 1286 |
+| 0.0.226 | 481 | 16 | 39 | 1320 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -474,6 +474,10 @@ impl Shell {
             self.print_window(ctx);
         }
 
+        if self.ui.profiles.open {
+            self.profile_window(ctx);
+        }
+
         if self.show_dfm {
             self.dfm_window(ctx);
         }
