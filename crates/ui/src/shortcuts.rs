@@ -507,6 +507,7 @@ impl Shell {
             || self.ui.quick.warning
             || self.ui.reports.open
             || self.ui.export.open
+            || self.ui.cut.open
             || self.files.dialog != FileDialog::None
             || self.origins_ui.show;
         self.palette_open = false;
@@ -529,6 +530,10 @@ impl Shell {
         self.ui.quick.warning = false;
         self.ui.reports.open = false;
         self.ui.export.open = false;
+        if self.ui.cut.open {
+            self.ui.cut.open = false;
+            self.refresh_overlay();
+        }
         if self.files.dialog != FileDialog::None {
             self.files.dialog = FileDialog::None;
         }
@@ -543,6 +548,9 @@ impl Shell {
             self.leave_text_tool();
         } else if self.polygon_armed() {
             self.leave_polygon();
+        } else if self.ui.cut.armed {
+            self.ui.cut.armed = false;
+            self.refresh_overlay();
         } else if self.pending.is_some() {
             self.pending = None;
         } else if self.cursor.move_mode || self.cursor.move_from.is_some() {

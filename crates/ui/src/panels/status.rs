@@ -53,6 +53,7 @@ impl Shell {
                 .color(self.theme.text_tertiary()),
             );
         }
+        self.cut_status(ui);
         if self.cursor.move_mode {
             ui.separator();
             // Armed, then live while the pointer drags: the offset is the one
@@ -112,6 +113,28 @@ impl Shell {
             )
             .on_hover_text(note);
         }
+    }
+
+    /// The armed Cut tool, with the gesture it waits for.
+    fn cut_status(&self, ui: &mut egui::Ui) {
+        if !self.ui.cut.armed {
+            return;
+        }
+        ui.separator();
+        ui.label(
+            egui::RichText::new(format!(
+                "{}: {}",
+                self.localizer.tr("action-cut"),
+                self.localizer.tr("cut-armed")
+            ))
+            .size(12.0)
+            .color(self.theme.accent_strong()),
+        );
+        ui.label(
+            egui::RichText::new(self.localizer.tr("status-cancel-esc"))
+                .size(12.0)
+                .color(self.theme.text_tertiary()),
+        );
     }
 
     /// How many objects the selection holds, or a hint that there are none.

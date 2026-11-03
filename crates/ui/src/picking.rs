@@ -82,6 +82,17 @@ impl Shell {
                 self.refresh_overlay();
                 return;
             }
+            // An armed Cut owns both buttons: the left click marks the cut
+            // point, the right one leaves the tool without cutting.
+            if self.ui.cut.armed {
+                if secondary {
+                    self.ui.cut.armed = false;
+                    self.refresh_overlay();
+                } else {
+                    self.cut_at_click(raw);
+                }
+                return;
+            }
             // An armed Add flash owns the left button: the click places a pad
             // instead of picking one.
             if self.polygon_armed() {

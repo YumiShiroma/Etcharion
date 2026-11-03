@@ -1,4 +1,4 @@
-//! Cutting a selected trace at a distance from its start.
+//! Cutting a trace at a point, typed or clicked.
 
 use crate::*;
 use etcharion_model::{Nm, Point};
@@ -17,6 +17,8 @@ pub(crate) struct CutUi {
     pub(crate) position_mm: f32,
     /// Removed gap in millimetres.
     pub(crate) gap_mm: f32,
+    /// Armed: the next left click marks the cut point on the trace under it.
+    pub(crate) armed: bool,
 }
 
 impl Default for CutUi {
@@ -28,16 +30,60 @@ impl Default for CutUi {
             length_mm: 0.0,
             position_mm: 0.0,
             gap_mm: 0.2,
+            armed: false,
         }
     }
 }
 
 impl Shell {
-    /// Opens the cut dialog for one selected trace.
+    /// Opens the cut dialog for one selected trace, or arms the tool.
+    ///
+    /// A command comes before its object: with nothing cuttable selected the
+    /// tool waits, and the next click on a trace takes the cut point from the
+    /// pointer rather than from a number the user has to measure.
     pub(crate) fn open_cut_repair(&mut self) {
         let hits = self.selected_hits();
-        let [hit] = hits.as_slice() else {
-            self.saved = Some(self.localizer.tr("cut-needs-selection"));
+        if let [hit] = hits.as_slice()
+            && let Some(layer) = self.board.layers.get(hit.layer)
+            && let Some(object) = layer.objects.get(hit.object)
+            && matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc)
+        {
+            let length = polyline_length(layer.object_points(object)) as f64 / 1e6;
+            if length > 0.0 {
+                self.ui.cut.layer = hit.layer;
+                self.ui.cut.object = hit.object;
+                self.ui.cut.length_mm = length as f32;
+                self.ui.cut.position_mm = (length / 2.0) as f32;
+                self.ui.cut.open = true;
+                self.ui.cut.armed = false;
+                self.refresh_overlay();
+                return;
+            }
+        }
+        // Nothing cuttable is held: arm, and let the click choose both the
+        // trace and the point along it. A second press takes the tool back.
+        self.ui.cut.armed = !self.ui.cut.armed || self.ui.cut.open;
+        self.ui.cut.open = false;
+        self.refresh_overlay();
+    }
+
+    /// Opens the dialog on the trace under `world`, at the nearest point.
+    pub(crate) fn cut_at_click(&mut self, world: [f32; 2]) {
+        let point = Point::new(
+            Nm::new((world[0] * 1_000_000.0) as i64),
+            Nm::new((world[1] * 1_000_000.0) as i64),
+        );
+        let hits = self.pick_hits(world);
+        let Some(hit) = hits.iter().copied().find(|hit| {
+            self.board
+                .layers
+                .get(hit.layer)
+                .and_then(|layer| layer.objects.get(hit.object))
+                .is_some_and(|object| matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc))
+        }) else {
+            // A pad or empty board is not a cut; stay armed so the next click
+            // can still land on a trace.
+            self.saved = Some(self.localizer.tr("cut-needs-trace"));
             return;
         };
         let Some(layer) = self.board.layers.get(hit.layer) else {
@@ -46,19 +92,62 @@ impl Shell {
         let Some(object) = layer.objects.get(hit.object) else {
             return;
         };
-        if !matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
-            self.saved = Some(self.localizer.tr("cut-needs-trace"));
+        let points = layer.object_points(object);
+        let Some((_, position)) = nearest_position(points, point) else {
             return;
-        }
-        let length = polyline_length(layer.object_points(object)) as f64 / 1e6;
+        };
+        let length = polyline_length(points) as f64 / 1e6;
         if length <= 0.0 {
             return;
         }
+        self.selection = Some(hit);
+        self.multi_selection.clear();
         self.ui.cut.layer = hit.layer;
         self.ui.cut.object = hit.object;
         self.ui.cut.length_mm = length as f32;
-        self.ui.cut.position_mm = (length / 2.0) as f32;
+        self.ui.cut.position_mm = position as f32;
         self.ui.cut.open = true;
+        self.ui.cut.armed = false;
+        self.refresh_overlay();
+    }
+
+    /// The removed gap, drawn on the trace while the dialog is open.
+    pub(crate) fn cut_preview(&self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
+        if !self.ui.cut.open {
+            return;
+        }
+        let Some(layer) = self.board.layers.get(self.ui.cut.layer) else {
+            return;
+        };
+        let Some(object) = layer.objects.get(self.ui.cut.object) else {
+            return;
+        };
+        let points = layer.object_points(object);
+        let position = self.ui.cut.position_mm as f64 * 1e6;
+        let half = self.ui.cut.gap_mm as f64 * 1e6 * 0.5;
+        let start = (position - half).max(0.0).round() as i64;
+        let end = (position + half).round() as i64;
+        let (Some(from), Some(to)) = (point_along(points, start), point_along(points, end)) else {
+            return;
+        };
+        let mm = |point: Point| [point.x.get() as f32 / 1e6, point.y.get() as f32 / 1e6];
+        lines.push((mm(from), mm(to)));
+        // A 0.2 mm gap is a fraction of a pixel at board scale, so the cut
+        // also gets a crossbar: the removed piece stays findable until the
+        // user zooms in on it.
+        let Some(centre) = point_along(points, ((start + end) / 2).max(0)) else {
+            return;
+        };
+        let dx = (to.x.get() - from.x.get()) as f32;
+        let dy = (to.y.get() - from.y.get()) as f32;
+        let length = dx.hypot(dy);
+        if length > 1e-6 {
+            let arm = (half as f32 / 1e6).max(1.5);
+            let nx = -dy / length * arm;
+            let ny = dx / length * arm;
+            let [cx, cy] = mm(centre);
+            lines.push(([cx - nx, cy - ny], [cx + nx, cy + ny]));
+        }
     }
 
     /// The cut dialog.
@@ -69,6 +158,9 @@ impl Shell {
         let mut open = true;
         let mut apply = false;
         let mut cancel = false;
+        let mut moved = false;
+        // Enter is the dialog's confirmation, the same as the Apply button.
+        let enter = ctx.input(|input| input.key_pressed(egui::Key::Enter));
         let title = self.localizer.tr("cut-title");
         let position_label = self.localizer.tr("cut-position");
         let gap_label = self.localizer.tr("cut-gap");
@@ -81,9 +173,12 @@ impl Shell {
         let cancel_label = self.localizer.tr("cancel");
         let apply_label = self.localizer.tr("dfm-waive-apply");
         let length = self.ui.cut.length_mm;
+        // Placed away from the middle: the gap preview is on the board, and a
+        // centred dialog would sit on top of the point it is asking about.
+        let corner = ctx.content_rect();
         egui::Window::new(title)
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .default_pos(egui::pos2(corner.right() - 412.0, corner.top() + 120.0))
             .default_width(380.0)
             .resizable(false)
             .collapsible(false)
@@ -101,22 +196,26 @@ impl Shell {
                     .spacing([10.0, 4.0])
                     .show(ui, |ui| {
                         ui.label(position_label);
-                        ui.add(
-                            egui::DragValue::new(&mut self.ui.cut.position_mm)
-                                .speed(0.05)
-                                .range(0.0..=length)
-                                .max_decimals(3)
-                                .suffix(" mm"),
-                        );
+                        moved |= ui
+                            .add(
+                                egui::DragValue::new(&mut self.ui.cut.position_mm)
+                                    .speed(0.05)
+                                    .range(0.0..=length)
+                                    .max_decimals(3)
+                                    .suffix(" mm"),
+                            )
+                            .changed();
                         ui.end_row();
                         ui.label(gap_label);
-                        ui.add(
-                            egui::DragValue::new(&mut self.ui.cut.gap_mm)
-                                .speed(0.01)
-                                .range(0.01..=2.0)
-                                .max_decimals(3)
-                                .suffix(" mm"),
-                        );
+                        moved |= ui
+                            .add(
+                                egui::DragValue::new(&mut self.ui.cut.gap_mm)
+                                    .speed(0.01)
+                                    .range(0.01..=2.0)
+                                    .max_decimals(3)
+                                    .suffix(" mm"),
+                            )
+                            .changed();
                         ui.end_row();
                     });
                 ui.separator();
@@ -132,7 +231,11 @@ impl Shell {
                 });
             });
         self.ui.cut.open = open && !cancel;
-        if apply {
+        if moved || !self.ui.cut.open {
+            // The preview follows the numbers and disappears with the dialog.
+            self.refresh_overlay();
+        }
+        if apply || enter {
             let Some(layer) = self.board.layers.get(self.ui.cut.layer) else {
                 self.ui.cut.open = false;
                 return;
@@ -161,6 +264,7 @@ impl Shell {
                     self.rebuild();
                     self.saved = Some(self.localizer.tr("cut-done"));
                     self.ui.cut.open = false;
+                    self.ui.cut.armed = false;
                 }
                 Err(error) => self.saved = Some(error.to_string()),
             }
@@ -196,4 +300,70 @@ fn polyline_length(points: &[Point]) -> i64 {
             dx.hypot(dy).round() as i64
         })
         .sum()
+}
+
+/// The point on a polyline nearest `at`, with its distance from the start in
+/// millimetres.
+fn nearest_position(points: &[Point], at: Point) -> Option<(Point, f64)> {
+    let mut best: Option<(Point, f64, f64)> = None;
+    let mut along = 0.0_f64;
+    for pair in points.windows(2) {
+        let a = pair[0];
+        let b = pair[1];
+        let dx = (b.x.get() - a.x.get()) as f64;
+        let dy = (b.y.get() - a.y.get()) as f64;
+        let length = dx.hypot(dy);
+        if length <= 0.0 {
+            continue;
+        }
+        let t = (((at.x.get() - a.x.get()) as f64 * dx + (at.y.get() - a.y.get()) as f64 * dy)
+            / (length * length))
+            .clamp(0.0, 1.0);
+        let x = a.x.get() as f64 + dx * t;
+        let y = a.y.get() as f64 + dy * t;
+        let distance = (at.x.get() as f64 - x).powi(2) + (at.y.get() as f64 - y).powi(2);
+        if best.is_none_or(|(_, _, current)| distance < current) {
+            best = Some((
+                Point::new(Nm::new(x.round() as i64), Nm::new(y.round() as i64)),
+                along + length * t,
+                distance,
+            ));
+        }
+        along += length;
+    }
+    best.map(|(point, position, _)| (point, position / 1e6))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn point(x: f32, y: f32) -> Point {
+        Point::new(Nm::new((x * 1e6) as i64), Nm::new((y * 1e6) as i64))
+    }
+
+    #[test]
+    fn a_click_maps_to_the_nearest_point_and_its_distance_from_the_start() {
+        let points = [point(0.0, 0.0), point(10.0, 0.0)];
+        let (hit, position) = nearest_position(&points, point(3.0, 1.0)).expect("a point");
+        assert_eq!(hit.x.get(), 3_000_000);
+        assert_eq!(hit.y.get(), 0);
+        assert!((position - 3.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_click_past_the_end_clamps_to_the_end() {
+        let points = [point(0.0, 0.0), point(0.0, 5.0), point(5.0, 5.0)];
+        let (hit, position) = nearest_position(&points, point(9.0, 9.0)).expect("a point");
+        assert_eq!((hit.x.get(), hit.y.get()), (5_000_000, 5_000_000));
+        assert!(
+            (position - 10.0).abs() < 1e-6,
+            "the distance runs along the polyline"
+        );
+    }
+
+    #[test]
+    fn a_single_point_has_no_position() {
+        assert!(nearest_position(&[point(1.0, 1.0)], point(0.0, 0.0)).is_none());
+    }
 }

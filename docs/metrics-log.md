@@ -3718,6 +3718,24 @@ video board, where the same steps used to end at 578.
 
 Default tests 489; locale keys 1440.
 
+## 0.0.235 — Cutting a trace where it is clicked
+
+Cut used to need a selection and then a distance typed into the dialog. It now
+takes the point from the board: with nothing cuttable held, the tool arms and
+says so in the status line, the next left click on a trace opens the dialog with
+the nearest point along it already filled in, and the removed gap is drawn on
+the trace with a crossbar so a 0.2 mm gap is still findable at board scale. The
+right button or Escape leaves the tool, Enter applies, and the gap keeps the
+last value used. The dialog sits at the top right instead of the centre for the
+same reason: a centred dialog covers the point it is asking about.
+
+A click on a pad or on a region reports that a cut needs a trace or an arc and
+keeps the tool armed, so the next click can still land on copper. A gap wider
+than the segment under the click is refused by the editor with the reason; the
+engine needs both parts to keep at least two points.
+
+Default tests 492; locale keys 1440.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3951,6 +3969,7 @@ Default tests 489; locale keys 1440.
 | 0.0.232 | 487 | 16 | 39 | 1440 |
 | 0.0.233 | 489 | 16 | 39 | 1440 |
 | 0.0.234 | 489 | 16 | 39 | 1440 |
+| 0.0.235 | 492 | 16 | 39 | 1440 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
