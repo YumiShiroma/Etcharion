@@ -3660,22 +3660,27 @@ Default tests 487; locale keys 1400.
 
 ## 0.0.232 — DFM ribbon in icons, centred in the window
 
-DFM mode drops the text ribbon and draws its own row of seventeen line icons in
-seven groups: navigate, review, repair, focus, edit, history and view. Extract
-netlist joins Run DFM and Checklist in the review group. Every
-button carries a tooltip with its name and a one-line explanation, fills with
-the accent colour while its command is active, and dims while it is disabled
-until a selection exists. The row is measured with an invisible sizing pass and
-padded by half the leftover width, so it sits in the middle of the panel instead
-of hugging the left edge. Three new actions focus the top copper, silkscreen or
-solder-mask layer, and the checklist button reveals the findings panel and puts
-the cursor in its search box. Icons are line drawings shipped as SVG, so the
-theme tints them and one asset serves both palettes.
+DFM mode drops the text ribbon and draws its own row of fifteen line icons in
+six groups: review, repair, focus, edit, history and view. Extract netlist joins
+Run DFM and Checklist in the review group. Every button carries a tooltip with
+its name and a one-line explanation, fills with the accent colour while its
+command is active, and dims while it is disabled until a selection exists. Three
+new actions focus the top copper, silkscreen or solder-mask layer, and the
+checklist button reveals the findings panel and puts the cursor in its search
+box. Icons are line drawings shipped as SVG, so the theme tints them and one
+asset serves both palettes.
+
+The panel is as wide as the icons plus their margins and is centred on that
+width, instead of a fixed 980-point strip with empty space on both sides. The
+row is measured once with an invisible sizing pass before the panel is placed,
+so the panel is the right size on its first frame. Select and Pan left the row:
+selecting is the default click or tap, and panning is the keyboard and the
+middle button, so neither earned a button.
 
 The width is measured once and cached: changing the interface language moves the
 tooltips but not the icons, so the row cannot drift. Other modes keep the text
-ribbon, and the row still needs a wide window: below roughly 900 points the
-groups clip instead of wrapping.
+ribbon, and the row still needs a window wider than itself: below roughly 620
+points the last groups clip instead of wrapping.
 
 Default tests 487; locale keys 1440.
 

@@ -4,6 +4,11 @@ use crate::*;
 
 use super::icons;
 
+/// Breathing room between the first or last icon and the panel frame.
+const DFM_EDGE_PAD: f32 = 6.0;
+/// The panel frame's inner margin, mirrored here to size the panel.
+const FRAME_PAD: f32 = 8.0;
+
 impl Shell {
     /// The contextual toolbar for the current mode.
     ///
@@ -156,49 +161,41 @@ impl Shell {
         }
     }
 
-    /// The DFM ribbon: navigation, review and repair as icon groups.
-    fn dfm_toolbar(&mut self, ui: &mut egui::Ui) {
-        // The row is sized by its content, so it has to be measured before it
-        // can be centred. A sizing pass measures without drawing or reacting;
-        // the width is kept because icon rows do not change between frames.
+    /// The width the DFM panel needs for its icons and their margins.
+    ///
+    /// The row is content sized, so it is measured once with an invisible
+    /// sizing pass — no paint, no clicks — and the result cached. Measuring
+    /// before the panel is placed keeps the panel the right size on the first
+    /// frame instead of snapping after one.
+    pub(crate) fn dfm_panel_width(&mut self, ctx: &egui::Context, screen: egui::Rect) -> f32 {
         if self.ui.dfm_toolbar_w <= 0.0 {
-            let max_rect = ui.available_rect_before_wrap();
-            self.ui.dfm_toolbar_w = ui
-                .scope_builder(
-                    egui::UiBuilder::new()
-                        .id_salt("dfm-toolbar-measure")
-                        .max_rect(max_rect)
-                        .sizing_pass()
-                        .invisible(),
-                    |ui| {
-                        ui.horizontal(|ui| self.dfm_icons(ui));
-                    },
-                )
-                .response
-                .rect
-                .width();
+            let max_rect =
+                egui::Rect::from_min_size(screen.min, egui::vec2(screen.width().max(1200.0), 64.0));
+            let mut ui = egui::Ui::new(
+                ctx.clone(),
+                egui::Id::new("dfm-toolbar-measure"),
+                egui::UiBuilder::new()
+                    .max_rect(max_rect)
+                    .sizing_pass()
+                    .invisible(),
+            );
+            self.ui.dfm_toolbar_w = ui.horizontal(|ui| self.dfm_icons(ui)).response.rect.width();
         }
-        let space = ((ui.available_width() - self.ui.dfm_toolbar_w) * 0.5).max(0.0);
+        self.ui.dfm_toolbar_w + 2.0 * (FRAME_PAD + DFM_EDGE_PAD)
+    }
+
+    /// The DFM ribbon: everything the mode can do, as icon groups.
+    fn dfm_toolbar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            // Inside the row: a bare `add_space` on a vertical ui would pad
-            // the panel's height, not its width.
-            ui.add_space(space);
+            ui.add_space(DFM_EDGE_PAD);
             self.dfm_icons(ui);
+            ui.add_space(DFM_EDGE_PAD);
         });
     }
 
-    /// The icon row itself, in reading order: navigate, review, repair, focus,
-    /// edit, history, view.
+    /// The icon row itself, in reading order: review, repair, focus, edit,
+    /// history and view.
     fn dfm_icons(&mut self, ui: &mut egui::Ui) {
-        self.mode_icon(
-            ui,
-            icons::SELECT,
-            ToolMode::Select,
-            "tool-select",
-            "help-select",
-        );
-        self.mode_icon(ui, icons::PAN, ToolMode::Pan, "tool-pan", "help-pan");
-        ui.separator();
         self.dfm_tool_button(ui, Tool::Dfm, icons::RUN);
         self.dfm_tool_button(ui, Tool::Checklist, icons::CHECKLIST);
         self.dfm_tool_button(ui, Tool::ExtractNets, icons::NETLIST);
@@ -219,32 +216,6 @@ impl Shell {
         self.dfm_tool_button(ui, Tool::Redo, icons::REDO);
         ui.separator();
         self.dfm_tool_button(ui, Tool::Fit, icons::FIT);
-    }
-
-    /// One Select/Pan icon and its mode switch.
-    fn mode_icon(
-        &mut self,
-        ui: &mut egui::Ui,
-        icon: egui::ImageSource<'static>,
-        mode: ToolMode,
-        label: &'static str,
-        hint: &'static str,
-    ) {
-        let label = self.localizer.tr(label);
-        let hint = self.localizer.tr(hint);
-        if icon_button(
-            ui,
-            self.theme,
-            icon,
-            &label,
-            &hint,
-            self.tool_mode == mode,
-            true,
-        ) {
-            self.tool_mode = mode;
-            self.pending = None;
-            self.cancel_move();
-        }
     }
 
     /// One DFM action with its tooltip and enabled/active state.

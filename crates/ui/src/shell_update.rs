@@ -221,15 +221,22 @@ impl Shell {
         let outer = layout::CHROME_MARGIN;
         let gap = layout::CHROME_GAP;
         let panel_frame = self.panel_frame();
-        let toolbar_width = match layout.toolbar_width {
+        // DFM owns its width: the panel is as wide as its icons and the
+        // margins around them, and nothing else.
+        let dfm_width = (self.mode == Mode::Analysis)
+            .then(|| self.dfm_panel_width(ctx, screen))
+            .map(|width| width.min((screen.width() - outer * 2.0).max(1.0)));
+        let toolbar_width = dfm_width.unwrap_or_else(|| match layout.toolbar_width {
             ToolbarWidth::Full | ToolbarWidth::Strip => (screen.width() - outer * 2.0).max(1.0),
             ToolbarWidth::Left | ToolbarWidth::Centered => {
                 980.0_f32.min(screen.width() - outer * 2.0)
             }
-        };
-        let toolbar_x = match layout.toolbar_width {
-            ToolbarWidth::Centered => screen.min.x + (screen.width() - toolbar_width) * 0.5,
-            _ => screen.min.x + outer,
+        });
+        let centered = dfm_width.is_some() || layout.toolbar_width == ToolbarWidth::Centered;
+        let toolbar_x = if centered {
+            screen.min.x + (screen.width() - toolbar_width) * 0.5
+        } else {
+            screen.min.x + outer
         };
         egui::Area::new(egui::Id::new("toolbar"))
             .fixed_pos(egui::pos2(

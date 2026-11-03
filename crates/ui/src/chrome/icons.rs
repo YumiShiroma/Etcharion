@@ -2,15 +2,11 @@
 //!
 //! The assets are line drawings on a 24 × 24 canvas with a white stroke; the
 //! toolbar tints them with the theme, so the same file works on both palettes.
+//! Select and Pan are not here: selecting is the default click and panning lives
+//! on the keyboard and the middle button, so neither needs a button.
 
 use eframe::egui;
 
-/// Select arrow.
-pub(crate) const SELECT: egui::ImageSource<'static> =
-    egui::include_image!("../../assets/icons/dfm/select.svg");
-/// Open hand.
-pub(crate) const PAN: egui::ImageSource<'static> =
-    egui::include_image!("../../assets/icons/dfm/pan.svg");
 /// Fit the board.
 pub(crate) const FIT: egui::ImageSource<'static> =
     egui::include_image!("../../assets/icons/dfm/fit.svg");
