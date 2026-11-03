@@ -280,6 +280,17 @@ impl Shell {
         }
     }
 
+    /// The current selection, primary first and without duplicates.
+    pub(crate) fn selected_hits(&self) -> Vec<Hit> {
+        let mut hits = self.multi_selection.clone();
+        if let Some(hit) = self.selection
+            && !hits.contains(&hit)
+        {
+            hits.push(hit);
+        }
+        hits
+    }
+
     /// Runs the default DFM profile and opens the findings list.
     pub(crate) fn run_dfm(&mut self) {
         // DFM mode has the issue list in its own panel; the floating window is

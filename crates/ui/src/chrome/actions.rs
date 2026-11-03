@@ -38,6 +38,8 @@ impl Shell {
                 self.tool_mode = ToolMode::Select;
             }
             Tool::Delete => self.edit_selected(EditAction::Delete, 0.0),
+            Tool::Net => self.open_net_repair(),
+            Tool::Via => self.open_via_repair(),
         }
     }
 

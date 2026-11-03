@@ -339,6 +339,10 @@ enum Tool {
     Move,
     /// Delete the selection.
     Delete,
+    /// Assign a net to the selection.
+    Net,
+    /// Place a via at the selected pad.
+    Via,
 }
 impl Tool {
     fn key(self) -> &'static str {
@@ -363,6 +367,8 @@ impl Tool {
             Self::ExtractNets => "action-extract-netlist",
             Self::Move => "action-move",
             Self::Delete => "action-delete",
+            Self::Net => "action-net",
+            Self::Via => "action-via",
         }
     }
 }
@@ -617,6 +623,10 @@ struct ShellUi {
     profiles: windows::ProfileUi,
     /// The DFM checklist search and waivers.
     dfm: windows::DfmUi,
+    /// The net assignment dialog.
+    net: windows::NetUi,
+    /// The via dialog.
+    via: windows::ViaUi,
 }
 
 struct Shell {

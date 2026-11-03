@@ -175,6 +175,8 @@ impl Shell {
                 Tool::ExtractNets,
                 Tool::Move,
                 Tool::Delete,
+                Tool::Net,
+                Tool::Via,
                 Tool::Pour,
                 Tool::Undo,
                 Tool::Redo,
@@ -193,7 +195,9 @@ impl Shell {
             Tool::Undo => self.history.depth() > 0,
             Tool::Redo => self.history.redo_depth() > 0,
             Tool::Apply => self.library_selection.is_some(),
-            Tool::Delete => self.selection.is_some() || !self.multi_selection.is_empty(),
+            Tool::Delete | Tool::Net | Tool::Via => {
+                self.selection.is_some() || !self.multi_selection.is_empty()
+            }
             _ => true,
         }
     }

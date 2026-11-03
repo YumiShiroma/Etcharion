@@ -56,6 +56,9 @@ impl Snapshot {
             &self.points,
             &holes,
         );
+        // `replace_object` rebuilds the record and leaves attributes at zero;
+        // a move must not drop the object's net.
+        layer.assign_attributes(index, self.object.attributes);
     }
 }
 
@@ -108,15 +111,19 @@ pub struct LibraryEdit {
 mod align;
 mod flash;
 mod layer;
+mod net;
 mod oversize;
 mod part;
 mod shapes;
+mod via;
 
 pub use align::{AlignShift, align_layer};
 pub use flash::{draw_to_flash, place_flash};
+pub use net::set_net;
 pub use oversize::{oversize, oversize_to_new_layer};
 pub use part::quick_part;
 pub use shapes::{add_polygon, add_regions, add_trace};
+pub use via::place_via;
 
 pub use layer::{
     LayerMetaState, add_layer, delete_layer, move_layer, set_aperture_shape, set_layer_colors,
@@ -480,6 +487,9 @@ pub enum EditError {
         /// Object index.
         object: usize,
     },
+    /// A via needs copper, a drill layer and positive sizes.
+    #[error("a via needs copper, a drill layer and positive sizes")]
+    InvalidVia,
     /// A quick part needs at least one pad.
     #[error("a quick part needs at least one pad")]
     NoPads,

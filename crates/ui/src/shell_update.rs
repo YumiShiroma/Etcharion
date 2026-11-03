@@ -492,6 +492,14 @@ impl Shell {
             self.profile_window(ctx);
         }
 
+        if self.ui.net.open {
+            self.net_window(ctx);
+        }
+
+        if self.ui.via.open {
+            self.via_window(ctx);
+        }
+
         if self.show_dfm {
             self.dfm_window(ctx);
         }

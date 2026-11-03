@@ -3616,6 +3616,20 @@ exact field order from `sample_of_info_panel.png` is the next fidelity pass.
 
 Default tests 481; locale keys 1336.
 
+## 0.0.229 — Net and via repair: the first two DFM commands
+
+The DFM toolbar now carries Net and Via. Net writes or clears the X2 `.N`
+attribute on every selected object as one undo step; a move or copy keeps it
+because `Snapshot` restores attributes. Via places a through via at the selected
+pad: a circle pad on every copper layer, a drill hit on the first drill layer and
+a Plated/Via tool entry, all in one commit. Both commands undo and redo; the
+apertures created by a via stay behind like those from Draw to flash.
+
+The net command labels geometry; it does not re-extract connectivity. The via is
+through-all, with no layer span choice yet. Both are recorded for the next slice.
+
+Default tests 484; locale keys 1362.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3843,6 +3857,7 @@ Default tests 481; locale keys 1336.
 | 0.0.226 | 481 | 16 | 39 | 1320 |
 | 0.0.227 | 481 | 16 | 39 | 1322 |
 | 0.0.228 | 481 | 16 | 39 | 1336 |
+| 0.0.229 | 484 | 16 | 39 | 1362 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
