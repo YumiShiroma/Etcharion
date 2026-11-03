@@ -260,6 +260,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.247 | **done** — DFM: the ribbon folds; waivers keyed by layer content |
 | 0.0.248 | **done** — DFM: walk the spots inside a rule and draw the measured gap |
 | 0.0.249 | **done** — nets: plated holes only, and only where the copper really is |
+| 0.0.250 | **done** — DFM markers: label beside the line, larger arrow and ticks |
 
 ## Stages
 

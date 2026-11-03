@@ -62,42 +62,48 @@ impl Shell {
             if stage.contains(point) {
                 let back = egui::vec2(-0.707, -0.707);
                 painter.line_segment(
-                    [point + back * 26.0, point + back * 9.0],
-                    egui::Stroke::new(2.2, colour),
+                    [point + back * 40.0, point + back * 13.0],
+                    egui::Stroke::new(3.0, colour),
                 );
                 let side = egui::vec2(0.707, -0.707);
                 painter.add(egui::Shape::convex_polygon(
                     vec![
                         point,
-                        point + back * 10.0 + side * 4.5,
-                        point + back * 10.0 - side * 4.5,
+                        point + back * 15.0 + side * 6.0,
+                        point + back * 15.0 - side * 6.0,
                     ],
                     colour,
                     egui::Stroke::NONE,
                 ));
-                painter.circle_stroke(point, 5.0, egui::Stroke::new(1.4, colour));
+                painter.circle_stroke(point, 7.0, egui::Stroke::new(1.8, colour));
                 if let (Some([ax, ay]), Some([bx, by])) = (site.a_nm, site.b_nm) {
                     let from = to_point([ax, ay]);
                     let to = to_point([bx, by]);
-                    painter.line_segment([from, to], egui::Stroke::new(1.3, colour));
+                    painter.line_segment([from, to], egui::Stroke::new(2.2, colour));
                     let along = (to - from).normalized();
-                    let across = egui::vec2(-along.y, along.x);
+                    let mut across = egui::vec2(-along.y, along.x);
+                    // The label goes beside the line, on the side away from the
+                    // arrow that points at it.
+                    if across.dot(egui::vec2(1.0, 1.0)) < 0.0 {
+                        across = -across;
+                    }
+                    let tick = 8.0;
                     for end in [from, to] {
                         painter.line_segment(
-                            [end - across * 5.0, end + across * 5.0],
-                            egui::Stroke::new(1.3, colour),
+                            [end - across * tick, end + across * tick],
+                            egui::Stroke::new(2.2, colour),
                         );
                     }
-                    let middle = from + (to - from) * 0.5 + across * 14.0;
+                    let middle = from + (to - from) * 0.5 + across * 24.0;
                     let text = format!("{:.3} mm", site.measured_nm as f64 / 1e6);
-                    let width = text.len() as f32 * 6.2 + 8.0;
-                    let box_rect = egui::Rect::from_center_size(middle, egui::vec2(width, 16.0));
-                    painter.rect_filled(box_rect, 3.0, egui::Color32::from_black_alpha(190));
+                    let width = text.len() as f32 * 6.6 + 10.0;
+                    let box_rect = egui::Rect::from_center_size(middle, egui::vec2(width, 18.0));
+                    painter.rect_filled(box_rect, 4.0, egui::Color32::from_black_alpha(200));
                     painter.text(
                         middle,
                         egui::Align2::CENTER_CENTER,
                         text,
-                        egui::FontId::monospace(10.0),
+                        egui::FontId::monospace(10.5),
                         colour,
                     );
                 }
@@ -112,7 +118,7 @@ impl Shell {
             }
             let point = to_point(site.position_nm);
             if stage.contains(point) {
-                painter.circle_filled(point, 2.6, colour.gamma_multiply(0.85));
+                painter.circle_filled(point, 3.2, colour.gamma_multiply(0.85));
             } else if let Some(at) = edge_point(edge_rect, point) {
                 let angle = (point - edge_rect.center()).angle();
                 let triangle = [

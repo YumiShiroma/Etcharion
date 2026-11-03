@@ -3963,6 +3963,17 @@ apart, and a hole in a bent trace's box staying unconnected.
 
 Default tests 509; locale keys 1486.
 
+## 0.0.250 — Finding markers that do not hide what they measure
+
+The distance label sat on top of the measured line, and at the zoom the markers
+are used at it covered both the line and the arrow. The label now goes beside
+the line, on the side away from the arrow, with a little air around it, and the
+arrow, the pair line and its end ticks are drawn heavier and longer: a 45-degree
+arrow with a 40-point stem, a 2.2-point line, 8-point ticks and a 7-point ring
+at the site. The rule's other spots are dots a little larger than before.
+
+Default tests 509; locale keys 1486.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4211,6 +4222,7 @@ Default tests 509; locale keys 1486.
 | 0.0.247 | 504 | 16 | 39 | 1486 |
 | 0.0.248 | 506 | 16 | 39 | 1486 |
 | 0.0.249 | 509 | 16 | 39 | 1486 |
+| 0.0.250 | 509 | 16 | 39 | 1486 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
