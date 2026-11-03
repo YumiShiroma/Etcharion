@@ -476,6 +476,16 @@ pub(crate) fn shortcuts(
 }
 
 impl Shell {
+    /// Ctrl+F: focus the active mode's search field.
+    pub(crate) fn focus_find(&mut self) {
+        if self.mode == Mode::Analysis {
+            self.ui.dfm.search_focus = true;
+            self.layout.right.collapsed = false;
+        } else {
+            self.filters.focus_table = true;
+        }
+    }
+
     /// Escape: close whatever is floating, then the armed command, then the
     /// selection.
     fn close_floating(&mut self) {
@@ -654,9 +664,7 @@ impl Shell {
             self.copy_selected();
         }
         if keys.has(Shortcut::Find) {
-            // Find searches the data dock: layers, apertures, parts. The layer
-            // panel keeps its own filter for narrowing the stack.
-            self.filters.focus_table = true;
+            self.focus_find();
         }
     }
 

@@ -352,7 +352,8 @@ impl Shell {
     pub(crate) fn poll_jobs(&mut self, ctx: &egui::Context) {
         let result = self.job_rx.as_ref().map(|rx| rx.try_recv());
         match result {
-            Some(Ok(JobResult::Dfm(report))) => {
+            Some(Ok(JobResult::Dfm(mut report))) => {
+                report.apply_waivers(&self.ui.dfm.waivers);
                 self.dfm = Some(report);
                 self.selected_finding = Some(0);
                 self.finish_job();

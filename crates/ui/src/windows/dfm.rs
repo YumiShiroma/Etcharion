@@ -2,6 +2,21 @@
 
 use crate::*;
 
+/// Error Explorer state: the search field and the waivers of this session.
+#[derive(Default)]
+pub(crate) struct DfmUi {
+    /// Checklist search.
+    pub(crate) search: String,
+    /// Whether the next frame should focus the search field.
+    pub(crate) search_focus: bool,
+    /// Accepted findings.
+    pub(crate) waivers: Vec<etcharion_dfm::Waiver>,
+    /// Whether the waiver reason field is open.
+    pub(crate) waiver_open: bool,
+    /// Reason typed for the next waiver.
+    pub(crate) waiver_reason: String,
+}
+
 impl Shell {
     pub(crate) fn dfm_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_dfm;

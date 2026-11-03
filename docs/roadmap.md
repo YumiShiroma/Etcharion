@@ -238,6 +238,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.225 | **done** — DFM mode shell: issue list, severity filters, repair tools |
 | 0.0.226 | **done** — DFM profiles: create, edit, delete and persist |
 | 0.0.227 | **done** — DFM sketch alignment: checklist right, Add menu out |
+| 0.0.228 | **done** — Error Explorer: search, waivers, Ctrl+F, full-height checklist |
 
 ## Stages
 

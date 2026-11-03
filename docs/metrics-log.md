@@ -3601,6 +3601,21 @@ the exact example, which is recorded for the next fidelity pass.
 
 Default tests 481; locale keys 1322.
 
+## 0.0.228 — Error Explorer: search, waivers and Ctrl+F
+
+The Checklist got a search field over rule, layer and message; Ctrl+F focuses it
+from anywhere in DFM. The severity filters stay, and a waived finding keeps a
+check mark while the counts drop. The selected finding can be waived with a
+reason; the report applies it immediately, and a fresh run re-applies the
+session's waivers. DFM's right column is now the Checklist full height, as the
+sketch shows; the data dock remains in the other modes. The info panel gained
+Layer type and At.
+
+Still open: waivers are session-only (no waiver file yet), and the info panel's
+exact field order from `sample_of_info_panel.png` is the next fidelity pass.
+
+Default tests 481; locale keys 1336.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3827,6 +3842,7 @@ Default tests 481; locale keys 1322.
 | 0.0.225 | 478 | 16 | 39 | 1286 |
 | 0.0.226 | 481 | 16 | 39 | 1320 |
 | 0.0.227 | 481 | 16 | 39 | 1322 |
+| 0.0.228 | 481 | 16 | 39 | 1336 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

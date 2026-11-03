@@ -615,6 +615,8 @@ struct ShellUi {
     print: windows::PrintUi,
     /// The DFM profile book and editor.
     profiles: windows::ProfileUi,
+    /// The DFM checklist search and waivers.
+    dfm: windows::DfmUi,
 }
 
 struct Shell {

@@ -69,13 +69,10 @@ impl Shell {
             }
             ui.separator();
             if ui
-                .add_enabled(
-                    self.mode != Mode::Analysis,
-                    egui::Button::new(format!("{}    Ctrl+F", self.localizer.tr("action-find"))),
-                )
+                .button(format!("{}    Ctrl+F", self.localizer.tr("action-find")))
                 .clicked()
             {
-                self.filters.focus_table = true;
+                self.focus_find();
                 ui.close();
             }
             if ui

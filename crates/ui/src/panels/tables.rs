@@ -193,6 +193,7 @@ impl Shell {
     pub(crate) fn table_findings(&mut self, ui: &mut egui::Ui) -> Option<(usize, [i64; 2])> {
         let mut jump = None;
         let mut shown = 0usize;
+        let needle = self.ui.dfm.search.trim().to_lowercase();
         match self.dfm.as_ref() {
             Some(report) if !report.findings.is_empty() => {
                 ui.horizontal(|ui| {
@@ -227,11 +228,20 @@ impl Shell {
                     {
                         continue;
                     }
+                    if !needle.is_empty() {
+                        let haystack =
+                            format!("{} {} {}", finding.rule, finding.layer, finding.message)
+                                .to_lowercase();
+                        if !haystack.contains(&needle) {
+                            continue;
+                        }
+                    }
                     shown += 1;
                     if widgets::finding_row(
                         ui,
                         finding,
                         self.selected_finding == Some(index),
+                        report.is_waived(index),
                         &self.theme,
                     ) {
                         jump = Some((index, finding.position_nm));

@@ -45,6 +45,10 @@ impl Shell {
             (self.localizer.tr("panel-kind"), kind),
             (self.localizer.tr("panel-dcode"), dcode),
         ];
+        rows.insert(
+            1,
+            (self.localizer.tr("panel-layer-type"), layer.ty.to_string()),
+        );
         if let Some(aperture) = layer.apertures.get(&object.aperture) {
             let label = if layer.kind() == LayerKind::Drill {
                 self.localizer.tr("panel-tool")
@@ -99,7 +103,7 @@ impl Shell {
             ));
             let centre = bounds.centre();
             rows.push((
-                self.localizer.tr("panel-position"),
+                self.localizer.tr("panel-at"),
                 format!(
                     "{:.4} · {:.4} mm",
                     centre.x.get() as f64 / 1e6,

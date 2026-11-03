@@ -359,8 +359,19 @@ impl Shell {
             // The dock takes half the column and the inspector the rest, so the
             // gap between them is the standard one and neither leaves a strip of
             // bare board behind.
-            let table_wanted = (stage_height * 0.5).max(180.0);
-            let right_height = (stage_height - gap - table_wanted).max(160.0);
+            // DFM's right side is the Checklist alone, as the sketch shows; the
+            // other modes keep the data dock under the inspector.
+            let checklist = self.mode == Mode::Analysis;
+            let table_wanted = if checklist {
+                0.0
+            } else {
+                (stage_height * 0.5).max(180.0)
+            };
+            let right_height = if checklist {
+                stage_height
+            } else {
+                (stage_height - gap - table_wanted).max(160.0)
+            };
             egui::Area::new(egui::Id::new("inspector"))
                 .fixed_pos(egui::pos2(right_x, stage.min.y))
                 .order(egui::Order::Middle)
@@ -384,6 +395,9 @@ impl Shell {
                     });
                 });
 
+            if checklist {
+                return;
+            }
             let table_y = stage.max.y - table_wanted;
             let table_height = table_wanted;
             egui::Area::new(egui::Id::new("table"))

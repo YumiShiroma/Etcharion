@@ -66,6 +66,7 @@ pub(crate) fn finding_row(
     ui: &mut egui::Ui,
     finding: &etcharion_dfm::Finding,
     selected: bool,
+    waived: bool,
     theme: &Theme,
 ) -> bool {
     let colour = match finding.severity {
@@ -98,6 +99,9 @@ pub(crate) fn finding_row(
                     .size(9.5)
                     .color(theme.text_tertiary()),
             );
+        }
+        if waived {
+            ui.label(egui::RichText::new("✓").size(10.0).color(theme.ok()));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
@@ -533,7 +537,7 @@ mod tests {
             .with_theme(egui::Theme::Dark)
             .wgpu()
             .build_ui(move |ui| {
-                finding_row(ui, &finding, false, &Theme::Dark);
+                finding_row(ui, &finding, false, false, &Theme::Dark);
             });
         harness.run();
         harness.snapshot("finding_row_dark");

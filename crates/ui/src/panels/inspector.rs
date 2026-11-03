@@ -40,6 +40,7 @@ impl Shell {
             if self.selected_finding.is_some() {
                 ui.separator();
                 self.finding_inspector(ui);
+                self.dfm_waiver_controls(ui);
             }
             return;
         }

@@ -16,6 +16,7 @@ mod reports;
 mod save;
 mod text;
 pub(crate) use align::AlignUi;
+pub(crate) use dfm::DfmUi;
 pub(crate) use export::ExportUi;
 pub(crate) use measure::{MeasureUi, available as measure_available};
 pub(crate) use print::PrintUi;

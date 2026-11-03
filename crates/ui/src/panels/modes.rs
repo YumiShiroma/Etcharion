@@ -114,6 +114,14 @@ impl Shell {
         ));
         ui.separator();
         ui.label(self.localizer.tr("dfm-issues"));
+        let search = ui.add(
+            egui::TextEdit::singleline(&mut self.ui.dfm.search)
+                .hint_text(self.localizer.tr("dfm-search"))
+                .desired_width(f32::INFINITY),
+        );
+        if std::mem::take(&mut self.ui.dfm.search_focus) {
+            search.request_focus();
+        }
         ui.horizontal_wrapped(|ui| {
             for (severity, key) in [
                 (None, "dfm-all"),
@@ -132,6 +140,72 @@ impl Shell {
         if let Some((index, position)) = self.table_findings(ui) {
             self.selected_finding = Some(index);
             self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
+        }
+    }
+
+    /// Waive the selected finding, with a reason, and keep it out of the counts.
+    pub(crate) fn dfm_waiver_controls(&mut self, ui: &mut egui::Ui) {
+        let Some(index) = self.selected_finding else {
+            return;
+        };
+        let Some(finding) = self
+            .dfm
+            .as_ref()
+            .and_then(|report| report.findings.get(index))
+            .cloned()
+        else {
+            return;
+        };
+        if self
+            .dfm
+            .as_ref()
+            .is_some_and(|report| report.is_waived(index))
+        {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("dfm-waived"))
+                    .size(9.5)
+                    .color(self.theme.ok()),
+            );
+            return;
+        }
+        if !self.ui.dfm.waiver_open {
+            if ui.button(self.localizer.tr("dfm-waive")).clicked() {
+                self.ui.dfm.waiver_open = true;
+                self.ui.dfm.waiver_reason.clear();
+            }
+            return;
+        }
+        ui.label(self.localizer.tr("dfm-waiver-reason"));
+        ui.add(
+            egui::TextEdit::singleline(&mut self.ui.dfm.waiver_reason).desired_width(f32::INFINITY),
+        );
+        let mut apply = false;
+        let mut cancel = false;
+        ui.horizontal(|ui| {
+            apply = ui.button(self.localizer.tr("dfm-waive-apply")).clicked();
+            cancel = ui.button(self.localizer.tr("cancel")).clicked();
+        });
+        if cancel {
+            self.ui.dfm.waiver_open = false;
+            return;
+        }
+        if apply {
+            let waiver = etcharion_dfm::Waiver {
+                rule: finding.rule.clone(),
+                layer: (!finding.layer.is_empty()).then(|| finding.layer.clone()),
+                position_mm: Some([
+                    finding.position_nm[0] as f64 / 1e6,
+                    finding.position_nm[1] as f64 / 1e6,
+                ]),
+                reason: Some(self.ui.dfm.waiver_reason.trim().to_owned()),
+            };
+            self.ui.dfm.waivers.push(waiver.clone());
+            if let Some(report) = &mut self.dfm {
+                report.apply_waivers(&[waiver]);
+            }
+            self.ui.dfm.waiver_open = false;
+            self.ui.dfm.waiver_reason.clear();
+            self.saved = Some(self.localizer.tr("dfm-waived"));
         }
     }
 
