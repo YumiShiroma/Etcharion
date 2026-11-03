@@ -550,6 +550,8 @@ impl Shell {
             self.leave_polygon();
         } else if self.ui.dfm.locate.is_some() {
             self.leave_locate();
+        } else if self.trace_armed() {
+            self.leave_trace();
         } else if self.ui.cut.armed {
             self.ui.cut.armed = false;
             self.ui.cut.pending = None;

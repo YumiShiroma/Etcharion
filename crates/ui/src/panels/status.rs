@@ -55,6 +55,7 @@ impl Shell {
             );
         }
         self.cut_status(ui);
+        self.trace_status_line(ui);
         if self.cursor.move_mode {
             ui.separator();
             // Armed, then live while the pointer drags: the offset is the one
@@ -113,6 +114,52 @@ impl Shell {
                 .truncate(),
             )
             .on_hover_text(note);
+        }
+    }
+
+    /// The armed trace tool: its layer, its points and its width.
+    fn trace_status_line(&mut self, ui: &mut egui::Ui) {
+        if !self.trace_armed() {
+            return;
+        }
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(format!(
+                    "{}: {}",
+                    self.localizer.tr("action-draw-trace"),
+                    self.trace_status()
+                ))
+                .size(12.0)
+                .color(self.theme.accent_strong()),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add(
+                    egui::DragValue::new(&mut self.ui.trace.width_mm)
+                        .speed(0.01)
+                        .range(0.05..=5.0)
+                        .max_decimals(3)
+                        .suffix(" mm"),
+                );
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("status-trace-width"))
+                        .size(10.0)
+                        .color(self.theme.text_tertiary()),
+                );
+            });
+        });
+        ui.label(
+            egui::RichText::new(format!(
+                "{} · {}",
+                self.localizer.tr("status-confirm-right"),
+                self.localizer.tr("status-cancel-esc")
+            ))
+            .size(12.0)
+            .color(self.theme.text_tertiary()),
+        );
+        // Enter is the other confirmation, for a keyboard-driven draw.
+        if ui.ctx().input(|input| input.key_pressed(egui::Key::Enter)) {
+            self.finish_trace();
         }
     }
 

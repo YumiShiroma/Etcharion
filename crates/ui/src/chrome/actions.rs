@@ -58,6 +58,7 @@ impl Shell {
             Tool::FocusCopper => self.focus_layer_kind(LayerKind::Copper),
             Tool::FocusSilk => self.focus_layer_kind(LayerKind::Silkscreen),
             Tool::FocusMask => self.focus_layer_kind(LayerKind::SolderMask),
+            Tool::DrawTrace => self.arm_trace(),
         }
     }
 

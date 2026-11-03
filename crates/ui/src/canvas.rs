@@ -388,6 +388,7 @@ impl Shell {
         self.flash_preview(&mut lines);
         self.polygon_preview(&mut lines);
         self.cut_preview(&mut lines);
+        self.trace_preview(&mut lines);
         // Parts sit on their sides as rectangles with a centre crosshair.
         self.parts_preview(&mut lines);
         self.selected_part_preview(&mut lines);

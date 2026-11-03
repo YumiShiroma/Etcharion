@@ -43,6 +43,9 @@ pub(crate) const MASK: egui::ImageSource<'static> =
 /// Four-way move.
 pub(crate) const MOVE: egui::ImageSource<'static> =
     egui::include_image!("../../assets/icons/dfm/move.svg");
+/// A polyline with its ends marked: draw a trace.
+pub(crate) const DRAW: egui::ImageSource<'static> =
+    egui::include_image!("../../assets/icons/dfm/draw.svg");
 /// Trash.
 pub(crate) const DELETE: egui::ImageSource<'static> =
     egui::include_image!("../../assets/icons/dfm/delete.svg");

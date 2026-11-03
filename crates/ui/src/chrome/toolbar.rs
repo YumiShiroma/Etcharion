@@ -324,7 +324,7 @@ impl Shell {
                 self.selection.is_some() || !self.multi_selection.is_empty()
             }
             Tool::Connect => true,
-            Tool::Cut => true,
+            Tool::Cut | Tool::DrawTrace => true,
             _ => true,
         }
     }
@@ -337,6 +337,7 @@ impl Shell {
             Tool::Move => self.cursor.move_mode,
             Tool::Cut => self.ui.cut.armed || self.ui.cut.open,
             Tool::Connect => self.pending == Some(Pending::Connect),
+            Tool::DrawTrace => self.trace_armed(),
             _ => false,
         }
     }
@@ -356,6 +357,7 @@ fn tool_hint(tool: Tool) -> &'static str {
         Tool::FocusCopper => "tool-hint-copper",
         Tool::FocusSilk => "tool-hint-silk",
         Tool::FocusMask => "tool-hint-mask",
+        Tool::DrawTrace => "tool-hint-draw-trace",
         Tool::Move => "tool-hint-move",
         Tool::Delete => "tool-hint-delete",
         Tool::Undo => "tool-hint-undo",
@@ -404,7 +406,7 @@ fn dfm_groups() -> &'static [&'static [Tool]] {
         &[Tool::Dfm, Tool::Checklist, Tool::ExtractNets],
         &[Tool::Net, Tool::Connect, Tool::Cut, Tool::Via],
         &[Tool::FocusCopper, Tool::FocusSilk, Tool::FocusMask],
-        &[Tool::Move, Tool::Delete],
+        &[Tool::DrawTrace, Tool::Move, Tool::Delete],
         &[Tool::Undo, Tool::Redo],
         &[Tool::Fit],
     ]
@@ -431,6 +433,7 @@ fn dfm_icon(tool: Tool) -> egui::ImageSource<'static> {
         Tool::FocusCopper => icons::COPPER,
         Tool::FocusSilk => icons::SILK,
         Tool::FocusMask => icons::MASK,
+        Tool::DrawTrace => icons::DRAW,
         Tool::Move => icons::MOVE,
         Tool::Delete => icons::DELETE,
         Tool::Undo => icons::UNDO,

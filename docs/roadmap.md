@@ -263,6 +263,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.250 | **done** — DFM markers: label beside the line, larger arrow and ticks |
 | 0.0.251 | **done** — DFM: copper-to-edge points at the edge, with its pair drawn |
 | 0.0.252 | **done** — Altium: extensions, NC Drill dialect and report files |
+| 0.0.253 | **done** — DFM: draw a trace on the active copper layer |
 
 ## Stages
 

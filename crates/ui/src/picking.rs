@@ -28,6 +28,22 @@ pub(crate) fn toggle_hit(primary: &mut Option<Hit>, multi: &mut Vec<Hit>, hit: H
 }
 
 impl Shell {
+    /// Sets the space origin when the Coords panel asked for one.
+    fn place_origin(&mut self, world: [f32; 2]) -> bool {
+        let Some(kind) = self.origins_ui.pending.take() else {
+            return false;
+        };
+        self.board.origins.set(
+            kind,
+            Some(Point::new(
+                Nm::new((world[0] * 1_000_000.0) as i64),
+                Nm::new((world[1] * 1_000_000.0) as i64),
+            )),
+        );
+        self.refresh_overlay();
+        true
+    }
+
     /// Handles a click on the scene: origins, measurement and picking.
     ///
     /// With a command waiting for objects, the right button confirms the picks
@@ -57,6 +73,13 @@ impl Shell {
             self.cursor.confirm_release = !released;
             return;
         }
+        // The right button finishes a trace on the press, like every other
+        // command: a touchpad tap must survive the drift of its release.
+        if confirm && self.trace_armed() {
+            self.finish_trace();
+            self.cursor.confirm_release = !released;
+            return;
+        }
         // The release of the confirming press is not a pick.
         if released && self.cursor.confirm_release {
             self.cursor.confirm_release = false;
@@ -71,15 +94,12 @@ impl Shell {
             ];
             let raw = self.camera.screen_to_world(anchor, viewport);
             let (_, world) = self.snap_point(raw);
-            if let Some(kind) = self.origins_ui.pending.take() {
-                self.board.origins.set(
-                    kind,
-                    Some(Point::new(
-                        Nm::new((world[0] * 1_000_000.0) as i64),
-                        Nm::new((world[1] * 1_000_000.0) as i64),
-                    )),
-                );
-                self.refresh_overlay();
+            if self.place_origin(world) {
+                return;
+            }
+            // Left adds a vertex, right confirms the trace.
+            if self.trace_armed() {
+                self.trace_gesture(secondary, world);
                 return;
             }
             // An armed Cut owns both buttons: the left click marks the cut

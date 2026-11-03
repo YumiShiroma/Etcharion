@@ -4015,6 +4015,20 @@ notes record the dialect.
 
 Default tests 512; locale keys 1486.
 
+## 0.0.253 — Draw a trace in DFM
+
+Repairing a broken net sometimes means adding copper, not just joining what is
+there, and the mode had no tool for it. Draw trace arms on the active copper
+layer (the focus buttons choose it, a selected object overrides), takes a click
+per vertex with a rubber line to the pointer, and commits on the right button or
+Enter as one undo step. The width is a field in the status line, remembered
+between runs; Esc leaves the tool without placing anything.
+
+The status panel grew by ten points so the trace prompt, the width and the
+confirmation hints fit without clipping.
+
+Default tests 512; locale keys 1500.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4266,6 +4280,7 @@ Default tests 512; locale keys 1486.
 | 0.0.250 | 509 | 16 | 39 | 1486 |
 | 0.0.251 | 509 | 16 | 39 | 1486 |
 | 0.0.252 | 512 | 16 | 39 | 1486 |
+| 0.0.253 | 512 | 16 | 39 | 1500 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

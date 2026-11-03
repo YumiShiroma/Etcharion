@@ -21,6 +21,7 @@ mod camera;
 mod canvas;
 mod chrome;
 mod dfm_marks;
+mod draw_trace;
 mod files;
 mod fonts;
 mod hatch;
@@ -359,6 +360,8 @@ enum Tool {
     FocusSilk,
     /// Focus the top solder-mask layer.
     FocusMask,
+    /// Draw a trace on the active copper layer.
+    DrawTrace,
 }
 impl Tool {
     fn key(self) -> &'static str {
@@ -391,6 +394,7 @@ impl Tool {
             Self::FocusCopper => "action-focus-copper",
             Self::FocusSilk => "action-focus-silk",
             Self::FocusMask => "action-focus-mask",
+            Self::DrawTrace => "action-draw-trace",
         }
     }
 }
@@ -660,6 +664,8 @@ struct ShellUi {
     dfm_toolbar_narrow_w: f32,
     /// Waivers saved beside the layout, grouped by board.
     waiver_book: waiver_book::WaiverBook,
+    /// The trace being drawn click by click.
+    trace: draw_trace::TraceUi,
 }
 
 struct Shell {
