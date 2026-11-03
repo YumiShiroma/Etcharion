@@ -35,6 +35,8 @@ pub(crate) const ICON_EYE_OFF: &str = "\u{f070}";
 pub(crate) const ICON_CHEVRON_RIGHT: &str = "\u{f054}";
 /// A chevron pointing down, for an open group.
 pub(crate) const ICON_CHEVRON_DOWN: &str = "\u{f078}";
+/// A chevron pointing left, for the previous finding.
+pub(crate) const ICON_CHEVRON_LEFT: &str = "\u{f053}";
 
 /// The Font Awesome arrow, used by the browser's "up" button.
 pub(crate) fn arrow_up() -> &'static str {
@@ -88,6 +90,7 @@ mod tests {
             ICON_GRIP,
             ICON_CHEVRON_RIGHT,
             ICON_CHEVRON_DOWN,
+            ICON_CHEVRON_LEFT,
         ] {
             let code = icon.chars().next().expect("an icon is one character");
             assert!(

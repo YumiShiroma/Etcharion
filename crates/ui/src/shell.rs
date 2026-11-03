@@ -291,6 +291,101 @@ impl Shell {
         hits
     }
 
+    /// Findings that pass the checklist's filter and search, in report order.
+    pub(crate) fn filtered_findings(&self) -> Vec<usize> {
+        let Some(report) = self.dfm.as_ref() else {
+            return Vec::new();
+        };
+        let needle = self.ui.dfm.search.trim().to_lowercase();
+        let filter = self.dfm_filter;
+        report
+            .findings
+            .iter()
+            .enumerate()
+            .filter(|(_, finding)| filter.is_none_or(|severity| finding.severity == severity))
+            .filter(|(_, finding)| {
+                needle.is_empty()
+                    || format!("{} {} {}", finding.rule, finding.layer, finding.message)
+                        .to_lowercase()
+                        .contains(&needle)
+            })
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// Focuses one finding: its layer alone, the camera on the spot, and the
+    /// rule's other findings marked on the board.
+    pub(crate) fn locate_finding(&mut self, index: usize) {
+        let Some(report) = self.dfm.as_ref() else {
+            return;
+        };
+        let Some(finding) = report.findings.get(index) else {
+            return;
+        };
+        let layer = finding.layer.clone();
+        let position = [
+            finding.position_nm[0] as f32 / 1e6,
+            finding.position_nm[1] as f32 / 1e6,
+        ];
+        let rule = finding.rule.clone();
+        if self.mode != Mode::Dfm {
+            // The data dock lists findings in every mode; only DFM isolates the
+            // layer and marks the rule, the rest just look at the spot.
+            self.camera.centre = position;
+            self.camera.scale = (self.fit_scale * 10.0).max(1.0);
+            self.selected_finding = Some(index);
+            return;
+        }
+        if self.ui.dfm.hidden_before.is_none() {
+            self.ui.dfm.hidden_before = Some(self.layers.iter().map(|row| row.visible).collect());
+        }
+        if let Some(target) = self.board.layers.iter().position(|row| row.name == layer) {
+            for (position, row) in self.layers.iter_mut().enumerate() {
+                row.visible = position == target;
+            }
+        }
+        self.camera.centre = position;
+        self.camera.scale = (self.fit_scale * 10.0).max(1.0);
+        self.selection = None;
+        self.multi_selection.clear();
+        self.selected_finding = Some(index);
+        self.ui.dfm.open_rule = Some(rule);
+        self.ui.dfm.locate = Some(index);
+        self.refresh_overlay();
+    }
+
+    /// Ends the focus and gives the hidden layers back.
+    pub(crate) fn leave_locate(&mut self) {
+        if let Some(saved) = self.ui.dfm.hidden_before.take() {
+            for (row, visible) in self.layers.iter_mut().zip(saved) {
+                row.visible = visible;
+            }
+        }
+        self.ui.dfm.locate = None;
+        self.refresh_overlay();
+    }
+
+    /// Moves to the next or previous finding in the filtered list.
+    pub(crate) fn step_finding(&mut self, delta: isize) {
+        let list = self.filtered_findings();
+        if list.is_empty() {
+            return;
+        }
+        let current = self
+            .ui
+            .dfm
+            .locate
+            .or(self.selected_finding)
+            .and_then(|index| list.iter().position(|other| *other == index));
+        let position = match (current, delta < 0) {
+            (Some(at), false) => (at + 1) % list.len(),
+            (Some(at), true) => (at + list.len() - 1) % list.len(),
+            (None, false) => 0,
+            (None, true) => list.len() - 1,
+        };
+        self.locate_finding(list[position]);
+    }
+
     /// The name waivers are filed under: the board part of the window title.
     pub(crate) fn board_key(&self) -> String {
         self.title
@@ -444,6 +539,7 @@ impl Shell {
         match result {
             Some(Ok(JobResult::Dfm(mut report))) => {
                 report.apply_waivers(&self.ui.dfm.waivers);
+                self.leave_locate();
                 self.ui.dfm.open_rule = report.findings.first().map(|first| first.rule.clone());
                 self.dfm = Some(report);
                 self.selected_finding = Some(0);

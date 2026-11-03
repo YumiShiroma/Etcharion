@@ -3816,6 +3816,23 @@ bar made the DFM column look like a different application.
 
 Default tests 495; locale keys 1462.
 
+## 0.0.241 — Locating a finding on the board
+
+Clicking a finding in the checklist now takes the board to it: every layer but
+the finding's own is hidden, the camera moves to the spot and closer (ten times
+the fit scale), and the rule's other findings are marked with pointers — red for
+errors, yellow for warnings, grey for information. The focused pointer is drawn
+longer and with a ring, so it is clear which one the card describes. Esc or Show
+all layers gives the hidden layers back; leaving DFM does the same.
+
+The card's footer walks the filtered list with chevrons and a `2/9` counter, so
+a rule with dozens of violations can be reviewed without returning to the list.
+The pointers are painted by egui over the canvas, not by the board pass: the
+overlay the GPU draws carries one colour, and an arrow measured in points keeps
+its size at every zoom.
+
+Default tests 495; locale keys 1470.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4055,6 +4072,7 @@ Default tests 495; locale keys 1462.
 | 0.0.238 | 493 | 16 | 39 | 1452 |
 | 0.0.239 | 495 | 16 | 39 | 1456 |
 | 0.0.240 | 495 | 16 | 39 | 1462 |
+| 0.0.241 | 495 | 16 | 39 | 1470 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

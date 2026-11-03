@@ -412,10 +412,7 @@ impl Shell {
             .id_salt("dfm-findings")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                if let Some((index, position)) = self.table_findings(ui) {
-                    self.selected_finding = Some(index);
-                    self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
-                }
+                self.table_findings(ui);
             });
     }
 
@@ -437,20 +434,44 @@ impl Shell {
             .as_ref()
             .is_some_and(|report| report.is_waived(index));
         let mut open_reason = false;
+        let located = self.ui.dfm.locate.is_some();
         ui.horizontal(|ui| {
-            if ui
+            if located {
+                for (icon, delta, key) in [
+                    (crate::fonts::ICON_CHEVRON_LEFT, -1, "dfm-prev"),
+                    (crate::fonts::ICON_CHEVRON_RIGHT, 1, "dfm-next"),
+                ] {
+                    if ui
+                        .add(egui::Button::new(egui::RichText::new(icon).size(10.0)).frame(false))
+                        .on_hover_text(self.localizer.tr(key))
+                        .clicked()
+                    {
+                        self.step_finding(delta);
+                    }
+                }
+                let list = self.filtered_findings();
+                let at = list
+                    .iter()
+                    .position(|other| Some(*other) == self.ui.dfm.locate)
+                    .map_or(0, |at| at + 1);
+                ui.label(
+                    egui::RichText::new(format!("{at}/{}", list.len()))
+                        .size(10.0)
+                        .monospace()
+                        .color(self.theme.text_tertiary()),
+                );
+            } else if ui
                 .add(egui::Button::new(
                     egui::RichText::new(self.localizer.tr("dfm-go-to")).size(11.0),
                 ))
                 .clicked()
             {
-                self.camera.centre = [
-                    finding.position_nm[0] as f32 / 1e6,
-                    finding.position_nm[1] as f32 / 1e6,
-                ];
-                self.camera.scale = self.camera.scale.max(40.0);
+                self.locate_finding(index);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if located && ui.button(self.localizer.tr("dfm-show-all")).clicked() {
+                    self.leave_locate();
+                }
                 if waived {
                     ui.label(
                         egui::RichText::new(self.localizer.tr("dfm-waived"))
@@ -464,6 +485,13 @@ impl Shell {
                 }
             });
         });
+        if self.ui.dfm.locate.is_some() {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("dfm-only-layer"))
+                    .size(9.5)
+                    .color(self.theme.text_tertiary()),
+            );
+        }
         if open_reason {
             self.ui.dfm.waiver_open = true;
             self.ui.dfm.waiver_reason.clear();

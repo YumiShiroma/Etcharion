@@ -38,7 +38,6 @@ impl Shell {
         ui.separator();
 
         let needle = self.filters.table.trim().to_lowercase();
-        let mut jump = None;
         egui::ScrollArea::vertical()
             .id_salt("data-scroll")
             .max_height(ui.available_height())
@@ -53,7 +52,7 @@ impl Shell {
                         2 => self.table_drill(ui, &needle),
                         3 => self.table_parts(ui, &needle),
                         4 => self.table_nets(ui, &needle),
-                        5 => jump = self.table_findings(ui),
+                        5 => self.table_findings(ui),
                         _ => self.table_layers(ui, &needle),
                     }
                 } else {
@@ -76,10 +75,6 @@ impl Shell {
                 }
             });
 
-        if let Some((index, position)) = jump {
-            self.selected_finding = Some(index);
-            self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
-        }
         self.table_footer(ui);
     }
 
@@ -189,40 +184,25 @@ impl Shell {
         self.refresh_overlay();
     }
 
-    /// Findings list, grouped by rule; returns the finding to jump to.
+    /// Findings list, grouped by rule.
     ///
     /// The severity filter and the search narrow the set first, then the set is
     /// folded into one row per rule. Opening a rule shows its findings, and
-    /// clicking one selects it, so the list answers "what is wrong" before
-    /// "where exactly".
-    pub(crate) fn table_findings(&mut self, ui: &mut egui::Ui) -> Option<(usize, [i64; 2])> {
-        let mut jump = None;
-        let needle = self.ui.dfm.search.trim().to_lowercase();
+    /// clicking one focuses the board on it: its layer alone, the camera on the
+    /// spot and the rule's other findings marked with arrows.
+    pub(crate) fn table_findings(&mut self, ui: &mut egui::Ui) {
         let Some(report) = self.dfm.as_ref() else {
             ui.weak(self.localizer.tr("panel-run-dfm"));
-            return None;
+            return;
         };
         if report.findings.is_empty() {
             ui.weak(self.localizer.tr("status-clean"));
-            return None;
+            return;
         }
-        let filter = self.dfm_filter;
-        let included: Vec<usize> = report
-            .findings
-            .iter()
-            .enumerate()
-            .filter(|(_, finding)| filter.is_none_or(|severity| finding.severity == severity))
-            .filter(|(_, finding)| {
-                needle.is_empty()
-                    || format!("{} {} {}", finding.rule, finding.layer, finding.message)
-                        .to_lowercase()
-                        .contains(&needle)
-            })
-            .map(|(index, _)| index)
-            .collect();
+        let included = self.filtered_findings();
         if included.is_empty() {
             ui.weak(self.localizer.tr("dfm-filter-empty"));
-            return None;
+            return;
         }
         ui.horizontal(|ui| {
             ui.label(
@@ -245,6 +225,7 @@ impl Shell {
         });
         ui.separator();
         let groups = widgets::group_findings(report, &included);
+        let mut clicked = None;
         for group in &groups {
             let open = self.ui.dfm.open_rule.as_deref() == Some(group.rule.as_str());
             if widgets::finding_group_row(ui, group, open, &self.theme) {
@@ -260,15 +241,17 @@ impl Shell {
                 if widgets::finding_instance_row(
                     ui,
                     finding,
-                    self.selected_finding == Some(index),
+                    self.ui.dfm.locate == Some(index) || self.selected_finding == Some(index),
                     report.is_waived(index),
                     &self.theme,
                 ) {
-                    jump = Some((index, finding.position_nm));
+                    clicked = Some(index);
                 }
             }
         }
-        jump
+        if let Some(index) = clicked {
+            self.locate_finding(index);
+        }
     }
 
     /// One row per layer: the Show checkbox decides whether a click may reach

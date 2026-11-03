@@ -21,6 +21,10 @@ pub(crate) struct DfmUi {
     pub(crate) board: String,
     /// Whether the waiver file has been read this session.
     pub(crate) book_loaded: bool,
+    /// The finding the board is focused on, if any.
+    pub(crate) locate: Option<usize>,
+    /// Layer visibility before focusing hid everything else.
+    pub(crate) hidden_before: Option<Vec<bool>>,
 }
 
 impl Shell {

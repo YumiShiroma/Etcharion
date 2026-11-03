@@ -548,6 +548,8 @@ impl Shell {
             self.leave_text_tool();
         } else if self.polygon_armed() {
             self.leave_polygon();
+        } else if self.ui.dfm.locate.is_some() {
+            self.leave_locate();
         } else if self.ui.cut.armed {
             self.ui.cut.armed = false;
             self.refresh_overlay();

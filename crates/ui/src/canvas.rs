@@ -760,6 +760,7 @@ viewport {:.0} x {:.0}",
         // The selected part's fill is painted over the board with the UI
         // painter: the board pass carries lines, not translucent areas.
         self.paint_part_fill(&ui.painter_at(rect), rect, self.ppp);
+        self.paint_finding_marks(&ui.painter_at(rect), rect, self.ppp);
     }
 
     pub(crate) fn visible_flags(&self) -> Vec<bool> {

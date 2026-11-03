@@ -20,6 +20,7 @@ mod browser;
 mod camera;
 mod canvas;
 mod chrome;
+mod dfm_marks;
 mod files;
 mod fonts;
 mod hatch;
