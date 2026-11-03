@@ -4043,6 +4043,23 @@ looked exactly like a broken one.
 
 Default tests 512; locale keys 1504.
 
+## 0.0.255 — A netlist panic that killed the DFM run
+
+Deleting two trace segments and drawing a replacement on the sample board made
+Extract netlist and Run DFM fail with `job: worker stopped without a result`,
+and the old report stayed on screen. The worker had panicked: the net list
+indexes its union-find arrays by *candidate position*, but the contact and
+containment passes used the *object index*. The two differ as soon as a copper
+layer holds an object that is not a candidate — a polygon, or anything without
+bounds — and the last object's index then points one past the end.
+
+Segments, the region index and the unions now carry the candidate slot. A
+regression test puts a polygon before two touching traces, which panicked
+before and joins them now. The worker also catches a panic and reports the
+message in the status line instead of dying silently.
+
+Default tests 513; locale keys 1504.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4296,6 +4313,7 @@ Default tests 512; locale keys 1504.
 | 0.0.252 | 512 | 16 | 39 | 1486 |
 | 0.0.253 | 512 | 16 | 39 | 1500 |
 | 0.0.254 | 512 | 16 | 39 | 1504 |
+| 0.0.255 | 513 | 16 | 39 | 1504 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

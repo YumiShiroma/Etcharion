@@ -82,7 +82,8 @@ impl RTreeObject for Indexed {
 /// One segment, tagged with its object, for the contact index.
 struct Segment {
     envelope: AABB<[f64; 2]>,
-    object: u32,
+    /// Position in the layer's candidate list, which is what the union indexes.
+    slot: usize,
     a: Point,
     b: Point,
 }
@@ -159,9 +160,11 @@ pub fn extract(board: &Board) -> Netlist {
 
         // Contact is decided on segments, through one index per layer. The
         // pairwise sweep this replaces was O(vertices * vertices) and could not
-        // finish the Jetson board.
+        // finish the Jetson board. The slot is the candidate position: object
+        // indices skip anything that is not a candidate, and the union arrays
+        // are sized by candidates.
         let mut segments = Vec::new();
-        for candidate in &candidates {
+        for (slot, candidate) in candidates.iter().enumerate() {
             let object = &layer.objects[candidate.object as usize];
             for ring in rings(layer, object) {
                 for pair in ring.windows(2) {
@@ -176,7 +179,7 @@ pub fn extract(board: &Board) -> Netlist {
                                 pair[0].y.get().max(pair[1].y.get()) as f64 / 1e6,
                             ],
                         ),
-                        object: candidate.object,
+                        slot,
                         a: pair[0],
                         b: pair[1],
                     });
@@ -187,13 +190,11 @@ pub fn extract(board: &Board) -> Netlist {
 
         for segment in tree.iter() {
             for other in tree.locate_in_envelope_intersecting(segment.envelope) {
-                if other.object == segment.object {
+                if other.slot == segment.slot {
                     continue;
                 }
                 if segment_distance(segment.a, segment.b, other.a, other.b) == 0 {
-                    let left = base + segment.object as usize;
-                    let right = base + other.object as usize;
-                    union(&mut parent, left, right);
+                    union(&mut parent, base + segment.slot, base + other.slot);
                 }
             }
         }
@@ -204,16 +205,19 @@ pub fn extract(board: &Board) -> Netlist {
         // far from the object.
         let regions = candidates
             .iter()
-            .filter(|candidate| layer.objects[candidate.object as usize].kind == ObjectKind::Region)
-            .map(|candidate| Indexed {
+            .enumerate()
+            .filter(|(_, candidate)| {
+                layer.objects[candidate.object as usize].kind == ObjectKind::Region
+            })
+            .map(|(slot, candidate)| Indexed {
                 envelope: candidate.envelope,
-                index: candidate.object as usize,
+                index: slot,
             })
             .collect::<Vec<_>>();
 
         if !regions.is_empty() {
             let region_tree = RTree::bulk_load(regions);
-            for candidate in &candidates {
+            for (slot, candidate) in candidates.iter().enumerate() {
                 let object = &layer.objects[candidate.object as usize];
                 if object.kind == ObjectKind::Region {
                     continue;
@@ -230,11 +234,7 @@ pub fn extract(board: &Board) -> Netlist {
                         continue;
                     };
                     if point_in_polygon(mid, &outer) {
-                        union(
-                            &mut parent,
-                            base + candidate.object as usize,
-                            base + other.index,
-                        );
+                        union(&mut parent, base + slot, base + other.index);
                         break;
                     }
                 }
@@ -652,6 +652,49 @@ mod connectivity_tests {
             Point::new(Nm::new(0), Nm::new(0)),
             Point::new(Nm::new(10_000_000), Nm::new(0)),
         ]
+    }
+
+    #[test]
+    fn a_skipped_object_does_not_shift_the_net_indices() {
+        let mut layer = copper("F.Cu", LayerSide::Top);
+        // A polygon is not part of the connectivity candidate set; before the
+        // fix its index shifted every union and the sample board panicked.
+        layer.add_object(
+            ObjectKind::Polygon,
+            0,
+            Nm::new(100_000),
+            &[
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(1_000_000), Nm::ZERO),
+                Point::new(Nm::new(1_000_000), Nm::new(1_000_000)),
+            ],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[
+                Point::new(Nm::ZERO, Nm::ZERO),
+                Point::new(Nm::new(5_000_000), Nm::ZERO),
+            ],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[
+                Point::new(Nm::new(5_000_000), Nm::ZERO),
+                Point::new(Nm::new(9_000_000), Nm::ZERO),
+            ],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let nets = extract(&board);
+        assert_eq!(nets.nets.len(), 1, "the two traces meet");
+        assert_eq!(nets.nets[0].objects.len(), 2);
     }
 
     #[test]

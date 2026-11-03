@@ -567,7 +567,9 @@ impl Shell {
                 JobKind::Nets => "netlist".to_owned(),
             })
             .spawn(move || {
-                let result = match (kind, profile) {
+                // A rule that panics must not look like a worker that walked
+                // off: the message reaches the status line, and the UI lives.
+                let work = std::panic::AssertUnwindSafe(|| match (kind, profile) {
                     (JobKind::Dfm, Some(profile)) => {
                         let netlist = etcharion_netlist::extract(&board);
                         let nets = netlist.net_map();
@@ -581,7 +583,15 @@ impl Shell {
                             objects: netlist.connected_objects(),
                         }
                     }
-                };
+                });
+                let result = std::panic::catch_unwind(work).unwrap_or_else(|payload| {
+                    let message = payload
+                        .downcast_ref::<&str>()
+                        .map(|text| (*text).to_owned())
+                        .or_else(|| payload.downcast_ref::<String>().cloned())
+                        .unwrap_or_else(|| "unknown panic".to_owned());
+                    JobResult::Failed(format!("worker panicked: {message}"))
+                });
                 let _ = tx.send(result);
             });
         match spawned {

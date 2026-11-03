@@ -265,6 +265,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.252 | **done** — Altium: extensions, NC Drill dialect and report files |
 | 0.0.253 | **done** — DFM: draw a trace on the active copper layer |
 | 0.0.254 | **done** — jobs queue; a DFM report marks itself stale after an edit |
+| 0.0.255 | **done** — netlist: candidate slots, and a worker panic that reports itself |
 
 ## Stages
 
