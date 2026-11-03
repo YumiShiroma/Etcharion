@@ -243,6 +243,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.230 | **done** — DFM repair: connect nets and layer-span vias |
 | 0.0.231 | **done** — DFM repair: cut a trace and join nearest copper points |
 | 0.0.232 | **done** — DFM ribbon: grouped SVG icons, tooltips, centred row |
+| 0.0.233 | **done** — layout: saved panel widths clamped to the splitter range |
 
 ## Stages
 

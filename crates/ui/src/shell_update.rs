@@ -164,8 +164,8 @@ impl Shell {
                     }
                     if response.dragged() {
                         let delta = ui.ctx().input(|input| input.pointer.delta().x);
-                        self.layout.left.width =
-                            (self.layout.left.width + delta).clamp(220.0, 520.0);
+                        self.layout.left.width = (self.layout.left.width + delta)
+                            .clamp(layout::SIDE_MIN, layout::SIDE_MAX);
                     }
                 });
         }
@@ -193,8 +193,8 @@ impl Shell {
                     }
                     if response.dragged() {
                         let delta = ui.ctx().input(|input| input.pointer.delta().x);
-                        self.layout.right.width =
-                            (self.layout.right.width - delta).clamp(240.0, 560.0);
+                        self.layout.right.width = (self.layout.right.width - delta)
+                            .clamp(layout::SIDE_MIN, layout::SIDE_MAX);
                     }
                 });
         }

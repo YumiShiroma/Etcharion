@@ -18,6 +18,10 @@ use serde::{Deserialize, Serialize};
 pub(crate) const CHROME_MARGIN: f32 = 12.0;
 /// Space between the top bar, the toolbar and the stage panels.
 pub(crate) const CHROME_GAP: f32 = 12.0;
+/// Narrowest a side stack may be dragged to, in points.
+pub(crate) const SIDE_MIN: f32 = 240.0;
+/// Widest a side stack may be dragged to, in points.
+pub(crate) const SIDE_MAX: f32 = 560.0;
 /// Layout file revision; older files are replaced, not migrated.
 const LAYOUT_VERSION: u32 = 1;
 
@@ -157,9 +161,17 @@ impl Default for Side {
 
 impl Side {
     /// Width actually occupied, accounting for collapse.
+    ///
+    /// The width is clamped to the range the splitter allows: a layout written
+    /// by an older build, or edited by hand, must not push the stack over the
+    /// canvas and leave the checklist wider than the window.
     #[must_use]
     pub fn effective_width(self) -> f32 {
-        if self.collapsed { 0.0 } else { self.width }
+        if self.collapsed {
+            0.0
+        } else {
+            self.width.clamp(SIDE_MIN, SIDE_MAX)
+        }
     }
 }
 
@@ -342,6 +354,16 @@ impl Layout {
             layout = Self::default();
             layout.save();
         }
+        // A stack written by an older build can be wider than the splitter
+        // allows; left alone it would push the inspector off the canvas and
+        // leave the checklist wider than its column. Fix the file once.
+        let left = layout.left.width.clamp(SIDE_MIN, SIDE_MAX);
+        let right = layout.right.width.clamp(SIDE_MIN, SIDE_MAX);
+        if left != layout.left.width || right != layout.right.width {
+            layout.left.width = left;
+            layout.right.width = right;
+            layout.save();
+        }
         layout
     }
 
@@ -364,16 +386,18 @@ impl Layout {
     /// The rectangle left for the canvas by the chrome, in points.
     #[must_use]
     pub fn visible_rect(&self, screen: egui::Rect) -> egui::Rect {
-        let left = if self.left.collapsed {
-            CHROME_MARGIN
-        } else {
-            CHROME_MARGIN + self.left.width + CHROME_GAP
-        };
-        let right = if self.right.collapsed {
-            CHROME_MARGIN
-        } else {
-            CHROME_MARGIN + self.right.width + CHROME_GAP
-        };
+        let left = CHROME_MARGIN
+            + if self.left.collapsed {
+                0.0
+            } else {
+                self.left.effective_width() + CHROME_GAP
+            };
+        let right = CHROME_MARGIN
+            + if self.right.collapsed {
+                0.0
+            } else {
+                self.right.effective_width() + CHROME_GAP
+            };
         let top = CHROME_MARGIN + self.topbar_h + CHROME_GAP + self.toolbar_h + CHROME_GAP;
         let bottom = CHROME_MARGIN;
 
@@ -431,6 +455,30 @@ mod tests {
         layout.left.collapsed = true;
         let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
         assert_eq!(layout.visible_rect(screen).min.x, 12.0);
+    }
+
+    #[test]
+    fn a_side_width_is_clamped_to_the_splitter_range() {
+        let mut side = Side {
+            width: 900.0,
+            ..Side::default()
+        };
+        assert_eq!(side.effective_width(), SIDE_MAX);
+        side.width = 10.0;
+        assert_eq!(side.effective_width(), SIDE_MIN);
+        side.collapsed = true;
+        assert_eq!(side.effective_width(), 0.0);
+    }
+
+    #[test]
+    fn an_oversized_side_leaves_the_stage_on_screen() {
+        let mut layout = Layout::default();
+        layout.right.width = 900.0;
+        let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
+        assert_eq!(
+            layout.visible_rect(screen).max.x,
+            1600.0 - (CHROME_MARGIN + SIDE_MAX + CHROME_GAP)
+        );
     }
 
     #[test]

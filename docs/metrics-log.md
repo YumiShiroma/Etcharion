@@ -3684,6 +3684,23 @@ points the last groups clip instead of wrapping.
 
 Default tests 487; locale keys 1440.
 
+## 0.0.233 — A saved side width cannot push the checklist off its column
+
+A layout file written by an older build can hold a side width the splitter would
+never allow today — 646 points in the report that opened this entry. The app
+loaded that number as-is, so the DFM checklist sat wider than its column and
+started further left than the stage, which only became obvious once a DFM run
+filled it with rows. Loading now clamps both side widths to the splitter's
+240–560 range and rewrites the file once, and the frame loop clamps at use time
+as well, so a stale width cannot outlive one launch. The stage rectangle uses
+the same clamped width, so the canvas and the panels always agree.
+
+The splitter ranges were also unified: the left stack used to allow 220–520 and
+the right 240–560, and neither number was written down anywhere but the drag
+handler.
+
+Default tests 489; locale keys 1440.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3915,6 +3932,7 @@ Default tests 487; locale keys 1440.
 | 0.0.230 | 485 | 16 | 39 | 1384 |
 | 0.0.231 | 487 | 16 | 39 | 1400 |
 | 0.0.232 | 487 | 16 | 39 | 1440 |
+| 0.0.233 | 489 | 16 | 39 | 1440 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
