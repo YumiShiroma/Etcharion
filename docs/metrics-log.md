@@ -3588,6 +3588,19 @@ serialise/deserialise round trip.
 
 Default tests 481; locale keys 1320.
 
+## 0.0.227 — DFM sketch alignment: checklist on the right, no Add flash
+
+The DFM sketch puts Profiles and Run on the left, a Checklist on the right,
+Coords below and the CAM view in the centre. The issue list moved from the left
+panel to the right Checklist, with the selected finding's details below the
+rows. The generic Add flash/text/polygon menu is disabled in DFM again: the tools
+note says Add flash is for every mode except DFM, where repair is a separate tool
+set. Move, Delete, Pour, Undo and Redo stay in the toolbar. Ctrl+F remains absent
+in DFM, as that note says; the info panel still carries our field set rather than
+the exact example, which is recorded for the next fidelity pass.
+
+Default tests 481; locale keys 1322.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -3813,6 +3826,7 @@ Default tests 481; locale keys 1320.
 | 0.0.224 | 477 | 16 | 39 | 1274 |
 | 0.0.225 | 478 | 16 | 39 | 1286 |
 | 0.0.226 | 481 | 16 | 39 | 1320 |
+| 0.0.227 | 481 | 16 | 39 | 1322 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

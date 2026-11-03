@@ -237,6 +237,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.224 | **done** — review fixes: three triangle streams, dialog guards, docs |
 | 0.0.225 | **done** — DFM mode shell: issue list, severity filters, repair tools |
 | 0.0.226 | **done** — DFM profiles: create, edit, delete and persist |
+| 0.0.227 | **done** — DFM sketch alignment: checklist right, Add menu out |
 
 ## Stages
 

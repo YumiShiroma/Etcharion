@@ -3,7 +3,7 @@
 use crate::*;
 
 impl Shell {
-    /// Left panel in DFM mode: profile, issue list and connectivity.
+    /// Left panel in DFM mode: profile, run and connectivity.
     pub(crate) fn analysis_panel(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical()
             .id_salt("dfm-left")
@@ -13,45 +13,6 @@ impl Shell {
                 ui.separator();
 
                 self.dfm_profile_controls(ui);
-                let counts = self.dfm.as_ref().map(|report| {
-                    (
-                        report.count(etcharion_dfm::Severity::Error),
-                        report.count(etcharion_dfm::Severity::Warning),
-                        report.count(etcharion_dfm::Severity::Info),
-                    )
-                });
-                if let Some((errors, warnings, info)) = counts {
-                    ui.label(format!(
-                        "{errors} errors · {warnings} warnings · {info} info"
-                    ));
-                    ui.separator();
-                    ui.label(self.localizer.tr("dfm-issues"));
-                    ui.horizontal_wrapped(|ui| {
-                        for (severity, key) in [
-                            (None, "dfm-all"),
-                            (Some(etcharion_dfm::Severity::Error), "dfm-errors"),
-                            (Some(etcharion_dfm::Severity::Warning), "dfm-warnings"),
-                            (Some(etcharion_dfm::Severity::Info), "dfm-info"),
-                        ] {
-                            if ui
-                                .selectable_label(
-                                    self.dfm_filter == severity,
-                                    self.localizer.tr(key),
-                                )
-                                .clicked()
-                            {
-                                self.dfm_filter = severity;
-                            }
-                        }
-                    });
-                    if let Some((index, position)) = self.table_findings(ui) {
-                        self.selected_finding = Some(index);
-                        self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
-                    }
-                } else {
-                    ui.weak(self.localizer.tr("panel-run-dfm"));
-                }
-
                 ui.separator();
                 ui.label(self.localizer.tr("panel-netlist"));
                 match self.nets {
@@ -132,6 +93,45 @@ impl Shell {
                 ui.spinner();
                 ui.label(self.localizer.tr("job-running-dfm"));
             });
+        }
+    }
+
+    /// The Checklist panel on the right of DFM mode.
+    pub(crate) fn dfm_checklist(&mut self, ui: &mut egui::Ui) {
+        let counts = self.dfm.as_ref().map(|report| {
+            (
+                report.count(etcharion_dfm::Severity::Error),
+                report.count(etcharion_dfm::Severity::Warning),
+                report.count(etcharion_dfm::Severity::Info),
+            )
+        });
+        let Some((errors, warnings, info)) = counts else {
+            ui.weak(self.localizer.tr("panel-run-dfm"));
+            return;
+        };
+        ui.label(format!(
+            "{errors} errors · {warnings} warnings · {info} info"
+        ));
+        ui.separator();
+        ui.label(self.localizer.tr("dfm-issues"));
+        ui.horizontal_wrapped(|ui| {
+            for (severity, key) in [
+                (None, "dfm-all"),
+                (Some(etcharion_dfm::Severity::Error), "dfm-errors"),
+                (Some(etcharion_dfm::Severity::Warning), "dfm-warnings"),
+                (Some(etcharion_dfm::Severity::Info), "dfm-info"),
+            ] {
+                if ui
+                    .selectable_label(self.dfm_filter == severity, self.localizer.tr(key))
+                    .clicked()
+                {
+                    self.dfm_filter = severity;
+                }
+            }
+        });
+        if let Some((index, position)) = self.table_findings(ui) {
+            self.selected_finding = Some(index);
+            self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
         }
     }
 

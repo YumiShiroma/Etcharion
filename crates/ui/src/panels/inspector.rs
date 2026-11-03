@@ -9,7 +9,7 @@ impl Shell {
             ui,
             match self.mode {
                 Mode::Cam => "panel-info-selected",
-                Mode::Analysis => "action-dfm",
+                Mode::Analysis => "dfm-checklist",
                 _ => "panel-inspector",
             },
             &self.localizer.tr(self.mode.key()).to_uppercase(),
@@ -35,14 +35,12 @@ impl Shell {
             self.panel_inspector(ui);
             return;
         }
-        if matches!(self.mode, Mode::Analysis)
-            && self
-                .dfm
-                .as_ref()
-                .and_then(|report| report.findings.get(self.selected_finding.unwrap_or(0)))
-                .is_some()
-        {
-            self.finding_inspector(ui);
+        if matches!(self.mode, Mode::Analysis) {
+            self.dfm_checklist(ui);
+            if self.selected_finding.is_some() {
+                ui.separator();
+                self.finding_inspector(ui);
+            }
             return;
         }
         self.cam_inspector(ui);

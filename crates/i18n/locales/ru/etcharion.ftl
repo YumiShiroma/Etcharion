@@ -343,6 +343,7 @@ dfm-board-max = Макс. плата
 dfm-mask-expansion = Открытие маски
 dfm-silk-width = Ширина шелкографии
 dfm-issues = Замечания
+dfm-checklist = Чек-лист
 dfm-all = Все
 dfm-errors = Ошибки
 dfm-warnings = Предупреждения

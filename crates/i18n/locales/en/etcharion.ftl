@@ -343,6 +343,7 @@ dfm-board-max = Board max
 dfm-mask-expansion = Mask expansion
 dfm-silk-width = Silk width
 dfm-issues = Issues
+dfm-checklist = Checklist
 dfm-all = All
 dfm-errors = Errors
 dfm-warnings = Warnings
