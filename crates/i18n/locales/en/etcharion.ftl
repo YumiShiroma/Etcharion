@@ -517,7 +517,7 @@ help-escape = Close the palette or this window; then clear the selection
 help-modes = Modes
 mode-cam-desc = layers, objects, pours and film compensation
 mode-panelize-desc = array the board and check the panel
-mode-analysis-desc = design-for-manufacturing checks, findings, repairs and connectivity
+mode-dfm-desc = design-for-manufacturing checks, findings, repairs and connectivity
 mode-aperture-desc = the aperture library and applying it
 mode-component-desc = footprints and placement
 mode-stencil-desc = paste derived from copper with release metrics
@@ -605,13 +605,13 @@ panel-history = History
 
 mode-cam = CAM
 mode-panelize = Panelize
-mode-analysis = DFM
+mode-dfm = DFM
 mode-aperture = Aperture
 mode-component = Component
 mode-stencil = Stencil
 mode-cam-short = CAM
 mode-panelize-short = Panel
-mode-analysis-short = DFM
+mode-dfm-short = DFM
 mode-aperture-short = Apt
 mode-component-short = Part
 mode-stencil-short = Paste
@@ -644,7 +644,7 @@ action-more = More
 panel-uses = Uses
 
 panel-empty-cam = Click a pad, trace or region to inspect it
-panel-empty-analysis = Run DFM, then pick a finding
+panel-empty-dfm = Run DFM, then pick a finding
 panel-empty-stencil = Generate paste to see release metrics
 
 panel-filter = Filter job data…

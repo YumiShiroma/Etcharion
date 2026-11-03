@@ -30,7 +30,7 @@ impl FlashPlace {
 ///
 /// DFM has its own repair tools; the generic Add flash menu is not one of them.
 pub(crate) fn available(mode: Mode) -> bool {
-    mode != Mode::Analysis
+    mode != Mode::Dfm
 }
 
 impl Shell {
@@ -173,7 +173,7 @@ mod tests {
     #[test]
     fn dfm_does_not_reuse_the_generic_add_menu() {
         assert!(available(Mode::Cam));
-        assert!(!available(Mode::Analysis));
+        assert!(!available(Mode::Dfm));
         assert!(available(Mode::Aperture));
         assert!(available(Mode::Component));
     }

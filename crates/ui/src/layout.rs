@@ -34,8 +34,12 @@ pub enum Mode {
     Cam,
     /// Arraying a board into a panel.
     Panelize,
-    /// Design-rule and connectivity checks.
-    Analysis,
+    /// Design-for-manufacturing checks, findings and repairs.
+    ///
+    /// A layout saved before the mode was renamed says `analysis`; the alias
+    /// keeps it loading, and the next save writes `dfm`.
+    #[serde(alias = "analysis")]
+    Dfm,
     /// The aperture library.
     Aperture,
     /// Footprints and placement.
@@ -49,7 +53,7 @@ impl Mode {
     pub const ALL: [Self; 6] = [
         Self::Cam,
         Self::Panelize,
-        Self::Analysis,
+        Self::Dfm,
         Self::Aperture,
         Self::Component,
         Self::Stencil,
@@ -61,7 +65,7 @@ impl Mode {
         match self {
             Self::Cam => "mode-cam-short",
             Self::Panelize => "mode-panelize-short",
-            Self::Analysis => "mode-analysis-short",
+            Self::Dfm => "mode-dfm-short",
             Self::Aperture => "mode-aperture-short",
             Self::Component => "mode-component-short",
             Self::Stencil => "mode-stencil-short",
@@ -74,7 +78,7 @@ impl Mode {
         match self {
             Self::Cam => "mode-cam",
             Self::Panelize => "mode-panelize",
-            Self::Analysis => "mode-analysis",
+            Self::Dfm => "mode-dfm",
             Self::Aperture => "mode-aperture",
             Self::Component => "mode-component",
             Self::Stencil => "mode-stencil",

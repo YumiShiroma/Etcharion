@@ -517,7 +517,7 @@ help-escape = Закрыть палитру или это окно; затем �
 help-modes = Режимы
 mode-cam-desc = слои, объекты, заливка и компенсация плёнки
 mode-panelize-desc = размножить плату и проверить панель
-mode-analysis-desc = проверки DFM, находки, исправления и связность
+mode-dfm-desc = проверки DFM, находки, исправления и связность
 mode-aperture-desc = библиотека апертур и её применение
 mode-component-desc = футпринты и размещение
 mode-stencil-desc = паста из меди с метриками выхода
@@ -605,13 +605,13 @@ panel-history = История
 
 mode-cam = CAM
 mode-panelize = Панель
-mode-analysis = DFM
+mode-dfm = DFM
 mode-aperture = Апертуры
 mode-component = Компоненты
 mode-stencil = Трафарет
 mode-cam-short = CAM
 mode-panelize-short = Панель
-mode-analysis-short = DFM
+mode-dfm-short = DFM
 mode-aperture-short = Аперт.
 mode-component-short = Комп.
 mode-stencil-short = Паста
@@ -644,7 +644,7 @@ action-more = Ещё
 panel-uses = Использовано
 
 panel-empty-cam = Щёлкните пад, трассу или полигон
-panel-empty-analysis = Запустите DFM и выберите находку
+panel-empty-dfm = Запустите DFM и выберите находку
 panel-empty-stencil = Сгенерируйте пасту, чтобы увидеть метрики
 
 panel-filter = Фильтр слоёв…

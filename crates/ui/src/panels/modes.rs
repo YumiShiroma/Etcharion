@@ -1,15 +1,15 @@
-//! Mode panels: analysis, panelization, apertures, components and stencils.
+//! Mode panels: DFM, panelization, apertures, components and stencils.
 
 use crate::*;
 
 impl Shell {
     /// Left panel in DFM mode: profile, run and connectivity.
-    pub(crate) fn analysis_panel(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn dfm_panel(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical()
             .id_salt("dfm-left")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.strong(self.localizer.tr("mode-analysis"));
+                ui.strong(self.localizer.tr("mode-dfm"));
                 ui.separator();
 
                 self.dfm_profile_controls(ui);

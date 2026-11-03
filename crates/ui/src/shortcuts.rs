@@ -478,7 +478,7 @@ pub(crate) fn shortcuts(
 impl Shell {
     /// Ctrl+F: focus the active mode's search field.
     pub(crate) fn focus_find(&mut self) {
-        if self.mode == Mode::Analysis {
+        if self.mode == Mode::Dfm {
             self.ui.dfm.search_focus = true;
             self.layout.right.collapsed = false;
         } else {

@@ -79,7 +79,7 @@ impl Shell {
                         ui.weak(self.localizer.tr(match mode {
                             Mode::Cam => "mode-cam-desc",
                             Mode::Panelize => "mode-panelize-desc",
-                            Mode::Analysis => "mode-analysis-desc",
+                            Mode::Dfm => "mode-dfm-desc",
                             Mode::Aperture => "mode-aperture-desc",
                             Mode::Component => "mode-component-desc",
                             Mode::Stencil => "mode-stencil-desc",

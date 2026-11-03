@@ -35,7 +35,7 @@ pub(crate) fn measured(points: &[[f32; 2]]) -> Option<Measurement> {
 
 /// Whether a mode offers the measure tool.
 pub(crate) fn available(mode: Mode) -> bool {
-    mode != Mode::Analysis
+    mode != Mode::Dfm
 }
 
 /// The Panel-mode popup and whether it is open.
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn rules_mode_has_no_measure_tool() {
-        assert!(!available(Mode::Analysis));
+        assert!(!available(Mode::Dfm));
         assert!(available(Mode::Cam));
         assert!(available(Mode::Panelize));
     }

@@ -9,7 +9,7 @@ use super::*;
 /// The five CAM preparation stages, in ribbon order.
 const STAGES: [(&str, Mode); 5] = [
     ("stage-import", Mode::Cam),
-    ("stage-dfm", Mode::Analysis),
+    ("stage-dfm", Mode::Dfm),
     ("stage-etch", Mode::Cam),
     ("stage-panel", Mode::Panelize),
     ("stage-output", Mode::Cam),
@@ -365,7 +365,7 @@ mod tests {
 
         harness.get_by_label("DFM").click();
         harness.run();
-        assert_eq!(*harness.state(), Mode::Analysis);
+        assert_eq!(*harness.state(), Mode::Dfm);
 
         harness.get_by_label("CAM").click();
         harness.run();
@@ -373,7 +373,7 @@ mod tests {
     }
 
     #[test]
-    fn the_dfm_stage_opens_the_analysis_workspace() {
+    fn the_dfm_stage_opens_the_dfm_workspace() {
         let localizer = localizer();
         let mut harness = Harness::new_ui_state(
             |ui, picked: &mut Option<(usize, Mode)>| {
@@ -394,7 +394,7 @@ mod tests {
 
         harness.get_by_label_contains("DFM").click();
         harness.run();
-        assert_eq!(*harness.state(), Some((1, Mode::Analysis)));
+        assert_eq!(*harness.state(), Some((1, Mode::Dfm)));
     }
 
     #[test]

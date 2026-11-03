@@ -9,7 +9,7 @@ impl Shell {
             ui,
             match self.mode {
                 Mode::Cam => "panel-info-selected",
-                Mode::Analysis => "dfm-checklist",
+                Mode::Dfm => "dfm-checklist",
                 _ => "panel-inspector",
             },
             &self.localizer.tr(self.mode.key()).to_uppercase(),
@@ -35,7 +35,7 @@ impl Shell {
             self.panel_inspector(ui);
             return;
         }
-        if matches!(self.mode, Mode::Analysis) {
+        if matches!(self.mode, Mode::Dfm) {
             self.dfm_checklist(ui);
             if self.selected_finding.is_some() {
                 ui.separator();
@@ -285,7 +285,7 @@ impl Shell {
 
     /// One DFM finding.
     fn finding_inspector(&mut self, ui: &mut egui::Ui) {
-        if matches!(self.mode, Mode::Analysis)
+        if matches!(self.mode, Mode::Dfm)
             && let Some(finding) = self
                 .dfm
                 .as_ref()
@@ -354,9 +354,9 @@ impl Shell {
     /// selected object uses.
     fn empty_inspector(&mut self, ui: &mut egui::Ui) {
         let (title, hint) = match self.mode {
-            Mode::Analysis => (
+            Mode::Dfm => (
                 self.localizer.tr("panel-nothing"),
-                self.localizer.tr("panel-empty-analysis"),
+                self.localizer.tr("panel-empty-dfm"),
             ),
             Mode::Stencil => (
                 self.localizer.tr("panel-nothing"),

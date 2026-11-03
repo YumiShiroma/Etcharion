@@ -147,7 +147,7 @@ impl Shell {
             )
             .clicked()
         {
-            self.mode = Mode::Analysis;
+            self.mode = Mode::Dfm;
             if self.dfm.is_none() {
                 self.run_dfm();
                 self.show_dfm = false;

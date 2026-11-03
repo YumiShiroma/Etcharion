@@ -100,7 +100,7 @@ mod tests {
     fn saving_the_same_name_replaces_in_place() {
         let mut book = WorkspaceBook::default();
         book.record("cam", Layout::default(), Mode::Cam, Theme::Dark);
-        book.record("dfm", Layout::default(), Mode::Analysis, Theme::Light);
+        book.record("dfm", Layout::default(), Mode::Dfm, Theme::Light);
         book.record("cam", Layout::default(), Mode::Stencil, Theme::Midnight);
 
         assert_eq!(book.workspaces.len(), 2);

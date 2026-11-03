@@ -334,7 +334,7 @@ impl Shell {
     pub(crate) fn run_dfm(&mut self) {
         // DFM mode has the issue list in its own panel; the floating window is
         // for CAM and the other modes.
-        self.show_dfm = self.mode != Mode::Analysis;
+        self.show_dfm = self.mode != Mode::Dfm;
         self.start_job(JobKind::Dfm);
     }
 
@@ -460,7 +460,7 @@ impl Shell {
                     * 26.0;
                 16.0 + 34.0 + 24.0 + placed + 40.0 + 2.0 * 30.0 + library + 20.0
             }
-            Mode::Analysis => 16.0 + 34.0 + 2.0 * 28.0 + 60.0 + 40.0 + 60.0,
+            Mode::Dfm => 16.0 + 34.0 + 2.0 * 28.0 + 60.0 + 40.0 + 60.0,
             Mode::Panelize => 16.0 + 34.0 + 5.0 * 28.0 + 30.0 + 30.0 + 60.0,
             Mode::Aperture => {
                 let items = self

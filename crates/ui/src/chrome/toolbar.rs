@@ -16,7 +16,7 @@ impl Shell {
     /// workflow. Every other mode gets only the actions it owns, which is the
     /// point of a contextual toolbar: no dead buttons from another workspace.
     pub(crate) fn toolbar(&mut self, ui: &mut egui::Ui) {
-        if self.mode == Mode::Analysis {
+        if self.mode == Mode::Dfm {
             self.dfm_toolbar(ui);
             return;
         }
@@ -255,7 +255,7 @@ impl Shell {
                 Tool::Undo,
                 Tool::Redo,
             ],
-            Mode::Analysis => &[
+            Mode::Dfm => &[
                 Tool::Dfm,
                 Tool::ExtractNets,
                 Tool::Move,

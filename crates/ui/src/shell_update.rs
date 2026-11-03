@@ -223,7 +223,7 @@ impl Shell {
         let panel_frame = self.panel_frame();
         // DFM owns its width: the panel is as wide as its icons and the
         // margins around them, and nothing else.
-        let dfm_width = (self.mode == Mode::Analysis)
+        let dfm_width = (self.mode == Mode::Dfm)
             .then(|| self.dfm_panel_width(ctx, screen))
             .map(|width| width.min((screen.width() - outer * 2.0).max(1.0)));
         let toolbar_width = dfm_width.unwrap_or_else(|| match layout.toolbar_width {
@@ -294,7 +294,7 @@ impl Shell {
                     panel_frame.show(ui, |ui| {
                         ui.set_min_height(left_height - 16.0);
                         match self.mode {
-                            Mode::Analysis => self.analysis_panel(ui),
+                            Mode::Dfm => self.dfm_panel(ui),
                             Mode::Panelize => self.panelize_panel(ui),
                             Mode::Aperture => self.aperture_panel(ui),
                             Mode::Component => self.component_panel(ui),
@@ -371,7 +371,7 @@ impl Shell {
             // bare board behind.
             // DFM's right side is the Checklist alone, as the sketch shows; the
             // other modes keep the data dock under the inspector.
-            let checklist = self.mode == Mode::Analysis;
+            let checklist = self.mode == Mode::Dfm;
             let table_wanted = if checklist {
                 0.0
             } else {
