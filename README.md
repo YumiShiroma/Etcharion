@@ -71,6 +71,7 @@ xtask/       repository tasks: check, check-arch, check-style, i18n-check,
 - [Geometry, units and determinism](docs/geometry.md)
 - [Renderer and GPU selection](docs/render.md)
 - [Roadmap](docs/roadmap.md) and [remaining work](docs/backlog.md)
+- [A practical DFM guide](docs/dfm-guide.md)
 - [Conformance matrix](docs/conformance.md)
 - [Legacy parity corpus](docs/legacy-parity.md)
 - [Benchmarks](docs/benchmarks.md)

@@ -1,0 +1,139 @@
+# A practical DFM guide
+
+Design for manufacturing is the step where the board is checked against what a
+fabricator can actually build. The same Gerbers can pass one shop and fail
+another, because the limits are a property of the process, not of the design.
+Etcharion runs a profile — a set of numeric limits — over the board and reports
+every place where the geometry is outside them.
+
+The goal is not a board with zero findings. It is a board where every finding is
+either fixed or deliberately accepted, and the acceptance is written down.
+
+## The three inputs
+
+1. **The board** — copper, mask, paste, silkscreen, drill and outline geometry.
+2. **The profile** — the limits: minimum trace width, copper spacing, annular
+   ring, drill range, aspect ratio, mask expansion, silkscreen width and so on.
+   Two built-ins ship (JLCPCB and Rezonit); copy one and edit it for your shop.
+3. **The netlist** — which pieces of copper are supposed to be connected. The
+   spacing rules only complain about copper that belongs to *different* nets, so
+   without a netlist every object is its own net and the report fills with false
+   spacing findings. Extract the netlist first.
+
+## The workflow
+
+1. Open the board and switch to **DFM**.
+2. Choose a **profile**. The card under the chips shows the limits that will be
+   used; multilayer boards resolve to tighter numbers than two-layer ones.
+3. **Extract netlist** if the count shows `—`.
+4. **Run DFM**. The checklist fills with rule groups.
+5. **Read the groups, not the instances.** Each row is one rule with the number
+   of violations (`×32`) and the worst measurement against its limit.
+6. **Click a finding** to locate it: every other layer is hidden, the camera
+   moves to the spot at ten times the fit scale, and the rule's other sites are
+   marked with arrows — red for errors, yellow for warnings, grey for
+   information. An arrow on the edge of the view points at a site outside it.
+   `←`/`→` walk the list; `Esc` or **Show all layers** restores the view.
+7. **Repair** with the DFM toolbar: `Net`, `Connect`, `Cut`, `Via`, `Move`,
+   `Delete`, `Undo`, `Redo`.
+8. **Re-run** after a batch of repairs; fixing copper changes spacing, so the
+   report is only meaningful after the fixes.
+9. **Waive what is intentional**, with a reason. A waiver is stored per board,
+   survives restarts, and is counted separately — the finding stays in the
+   report, marked accepted.
+10. Finish when the remaining errors are all waived. Warnings can be accepted in
+    bulk or fixed later; information rows never need an action.
+
+## Reading one finding
+
+| Field | Meaning |
+|---|---|
+| Rule | What was measured, e.g. `copper.spacing`. Dotted: area, then subject. |
+| Severity | **Error** — the shop cannot build it as drawn. **Warning** — it will build, but yield or quality suffers. **Info** — a note, not a defect. |
+| Layer | Where to look. Board-level rules have no layer. |
+| Measured / Limit | The value found and the value the profile demands. `0.011 / 0.200` is a violation; `0.250 / 0.200` would not be reported. |
+| ×N | How many violations this row stands for. A row is one problem, not one instance. |
+| Message | One sentence in words. |
+
+The bar in the card shows measured against limit; a nearly empty bar is a
+finding that is far outside the process window.
+
+## What each rule means and what to do
+
+### Copper
+
+| Rule | Severity | Meaning | Usual fix |
+|---|---|---|---|
+| `copper.trace_width` | Error | The narrowest trace is below the profile minimum. | Widen the trace, or accept a finer process and change the profile. |
+| `copper.spacing` | Error | Two pieces of copper on different nets are closer than the profile allows. | Move or reroute one of them; if the netlist is missing, extract it first. |
+| `copper.pour_spacing` | Error | A pour is closer to an object (or another pour) than allowed. | Increase the pour clearance and re-pour, or move the object. |
+| `copper.copper_to_edge` | Error | Copper is closer to the board outline than allowed. | Pull the copper in, or move the outline; a routed edge needs more room than a scored one. |
+
+### Drill and via
+
+| Rule | Severity | Meaning | Usual fix |
+|---|---|---|---|
+| `drill.diameter` | Error | A hole is smaller or larger than the process range. | Choose another tool, or resize the pad's hole. |
+| `drill.annular_ring` | Error | The copper ring around a hole is too thin: `(pad − hole) / 2`. | Enlarge the pad or shrink the hole; a ring below the limit breaks in drilling. |
+| `drill.hole_to_hole` | Error | Two holes are closer than the web the shop can keep. | Move the holes apart. |
+| `via.aspect_ratio` | Error | Board thickness divided by drill diameter is too high. | Larger drill, thinner board, or a different via style. |
+| `via.microvia_drill` | Info | The hole is microvia-sized; it needs laser drilling. | No action, or confirm with the shop that laser vias are available. |
+
+### Solder mask, paste and silkscreen
+
+| Rule | Severity | Meaning | Usual fix |
+|---|---|---|---|
+| `mask.expansion` | Warning | The mask opening is smaller or larger than the pad by more than the profile allows. | Adjust the mask expansion. |
+| `mask.bridging` | Warning | Two mask openings are so close that the mask web between them will not form. | Widen the gap or merge the openings. |
+| `mask.trace_clearance` | Warning | Copper sits too close to a mask opening; the mask may not cover it. | Move the copper or the opening. |
+| `paste.stencil_wall` | Warning | A paste opening is narrower than the stencil wall the shop can make. | Enlarge the opening, or use a thinner stencil. |
+| `silkscreen.min_width` | Warning | A silkscreen stroke is thinner than the printer resolves. | Thicken the line or delete it. |
+| `silkscreen.pad_clearance` | Warning | Silkscreen touches or nearly touches a pad; it will be printed on solder. | Move the text or trim the line. |
+
+### Board and assembly
+
+| Rule | Severity | Meaning | Usual fix |
+|---|---|---|---|
+| `board.size` | Error | The board does not fit the shop's panel or minimum size. | Change the outline, or pick a shop with a larger panel. |
+| `outline.missing` | Warning | The board has no outline layer. | Add one; nothing can be routed without it. |
+| `assembly.reference` | Error | A component has no reference designator. | Give it one. |
+| `assembly.missing` | Warning | A component is in the netlist but not placed. | Place it or remove it from the schematic. |
+| `assembly.component_outside` | Warning | A component sits outside the board outline. | Move it inside. |
+
+## The order that works
+
+1. **Netlist first.** A wrong or missing netlist poisons the copper rules.
+2. **Copper spacing and width.** These are the errors a shop rejects outright.
+3. **Drill and annular ring.** Fixing a pad changes copper spacing, so do it
+   before the final spacing pass.
+4. **Mask and paste.** Warnings mostly; a batch pass is fine.
+5. **Silkscreen.** Cosmetic until it lands on a pad; fix the pad clearances.
+
+Then run again from the top. Two or three passes is normal; the report is not a
+one-shot grade.
+
+## Fix or waive
+
+Fix when the board can be changed without breaking the design. Waive when the
+deviation is deliberate and the shop has agreed — a controlled-impedance stack,
+a known connector footprint, a test point that has to sit near the edge. Always
+write the reason: six months later "accepted" says nothing, while "J1 keep-out,
+agreed with the shop 12.03" does.
+
+Waivers are stored in `~/.config/etcharion/dfm-waivers.json`, keyed by the
+board's layer names, so renaming the project or moving the folder keeps them.
+Changing the stack (adding or removing a layer) is treated as a different board.
+
+## Common traps
+
+- **A huge count is one rule.** `silkscreen.pad_clearance ×350` is one fix, not
+  350: move the footprint's silk or adjust the rule.
+- **Measured 0.000 mm** usually means two objects overlap, or a mask opening and
+  a pad are the same size. Look at the spot before trusting the number.
+- **The profile changes the verdict.** A 0.1 mm trace is fine for one shop and
+  a finding for another; the report is only as strict as the profile.
+- **Locating hides layers on purpose.** It is a reading mode; `Esc` brings the
+  stack back. Do not edit while isolated unless the layer you see is the one you
+  mean to edit.
+- **Warnings are not noise.** Mask bridging and stencil walls decide yield; they
+  just do not stop the board from being made.
