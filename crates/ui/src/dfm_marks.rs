@@ -46,7 +46,20 @@ impl Shell {
             etcharion_dfm::Severity::Warning => self.theme.warn(),
             etcharion_dfm::Severity::Info => self.theme.text_secondary(),
         };
-        let site = focused.sites.get(self.ui.dfm.site);
+        // A rule that points at one object keeps no site list: the object's own
+        // position is the site.
+        let fallback = etcharion_dfm::Site {
+            position_nm: focused.position_nm,
+            measured_nm: focused.measured_nm,
+            a_nm: None,
+            b_nm: None,
+        };
+        let sites: &[etcharion_dfm::Site] = if focused.sites.is_empty() {
+            std::slice::from_ref(&fallback)
+        } else {
+            &focused.sites
+        };
+        let site = sites.get(self.ui.dfm.site).or_else(|| sites.first());
         let to_point = |world: [i64; 2]| {
             let [x, y] = view.pixels([world[0] as f32 / 1e6, world[1] as f32 / 1e6]);
             egui::pos2(
@@ -57,62 +70,15 @@ impl Shell {
 
         // The focused spot: a 45-degree arrow, and the measured line when the
         // rule compared a pair.
-        if let Some(site) = site {
-            let point = to_point(site.position_nm);
-            if stage.contains(point) {
-                let back = egui::vec2(-0.707, -0.707);
-                painter.line_segment(
-                    [point + back * 40.0, point + back * 13.0],
-                    egui::Stroke::new(3.0, colour),
-                );
-                let side = egui::vec2(0.707, -0.707);
-                painter.add(egui::Shape::convex_polygon(
-                    vec![
-                        point,
-                        point + back * 15.0 + side * 6.0,
-                        point + back * 15.0 - side * 6.0,
-                    ],
-                    colour,
-                    egui::Stroke::NONE,
-                ));
-                painter.circle_stroke(point, 7.0, egui::Stroke::new(1.8, colour));
-                if let (Some([ax, ay]), Some([bx, by])) = (site.a_nm, site.b_nm) {
-                    let from = to_point([ax, ay]);
-                    let to = to_point([bx, by]);
-                    painter.line_segment([from, to], egui::Stroke::new(2.2, colour));
-                    let along = (to - from).normalized();
-                    let mut across = egui::vec2(-along.y, along.x);
-                    // The label goes beside the line, on the side away from the
-                    // arrow that points at it.
-                    if across.dot(egui::vec2(1.0, 1.0)) < 0.0 {
-                        across = -across;
-                    }
-                    let tick = 8.0;
-                    for end in [from, to] {
-                        painter.line_segment(
-                            [end - across * tick, end + across * tick],
-                            egui::Stroke::new(2.2, colour),
-                        );
-                    }
-                    let middle = from + (to - from) * 0.5 + across * 24.0;
-                    let text = format!("{:.3} mm", site.measured_nm as f64 / 1e6);
-                    let width = text.len() as f32 * 6.6 + 10.0;
-                    let box_rect = egui::Rect::from_center_size(middle, egui::vec2(width, 18.0));
-                    painter.rect_filled(box_rect, 4.0, egui::Color32::from_black_alpha(200));
-                    painter.text(
-                        middle,
-                        egui::Align2::CENTER_CENTER,
-                        text,
-                        egui::FontId::monospace(10.5),
-                        colour,
-                    );
-                }
-            }
+        if let Some(site) = site
+            && stage.contains(to_point(site.position_nm))
+        {
+            paint_site(painter, &view, rect, pixels_per_point, colour, site);
         }
 
         // The rule's other spots: small dots, or an arrow on the border when
         // they are outside the view.
-        for (index, site) in focused.sites.iter().enumerate().take(MAX_MARKS) {
+        for (index, site) in sites.iter().enumerate().take(MAX_MARKS) {
             if index == self.ui.dfm.site {
                 continue;
             }
@@ -134,6 +100,73 @@ impl Shell {
                 ));
             }
         }
+    }
+}
+
+/// The arrow and the measured line for the spot being looked at.
+fn paint_site(
+    painter: &egui::Painter,
+    view: &View,
+    rect: egui::Rect,
+    pixels_per_point: f32,
+    colour: egui::Color32,
+    site: &etcharion_dfm::Site,
+) {
+    let to_point = |world: [i64; 2]| {
+        let [x, y] = view.pixels([world[0] as f32 / 1e6, world[1] as f32 / 1e6]);
+        egui::pos2(
+            rect.min.x + x / pixels_per_point,
+            rect.min.y + y / pixels_per_point,
+        )
+    };
+    let point = to_point(site.position_nm);
+
+    let back = egui::vec2(-0.707, -0.707);
+    painter.line_segment(
+        [point + back * 40.0, point + back * 13.0],
+        egui::Stroke::new(3.0, colour),
+    );
+    let side = egui::vec2(0.707, -0.707);
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            point,
+            point + back * 15.0 + side * 6.0,
+            point + back * 15.0 - side * 6.0,
+        ],
+        colour,
+        egui::Stroke::NONE,
+    ));
+    painter.circle_stroke(point, 7.0, egui::Stroke::new(1.8, colour));
+    if let (Some([ax, ay]), Some([bx, by])) = (site.a_nm, site.b_nm) {
+        let from = to_point([ax, ay]);
+        let to = to_point([bx, by]);
+        painter.line_segment([from, to], egui::Stroke::new(2.2, colour));
+        let along = (to - from).normalized();
+        let mut across = egui::vec2(-along.y, along.x);
+        // The label goes beside the line, on the side away from the
+        // arrow that points at it.
+        if across.dot(egui::vec2(1.0, 1.0)) < 0.0 {
+            across = -across;
+        }
+        let tick = 8.0;
+        for end in [from, to] {
+            painter.line_segment(
+                [end - across * tick, end + across * tick],
+                egui::Stroke::new(2.2, colour),
+            );
+        }
+        let middle = from + (to - from) * 0.5 + across * 24.0;
+        let text = format!("{:.3} mm", site.measured_nm as f64 / 1e6);
+        let width = text.len() as f32 * 6.6 + 10.0;
+        let box_rect = egui::Rect::from_center_size(middle, egui::vec2(width, 18.0));
+        painter.rect_filled(box_rect, 4.0, egui::Color32::from_black_alpha(200));
+        painter.text(
+            middle,
+            egui::Align2::CENTER_CENTER,
+            text,
+            egui::FontId::monospace(10.5),
+            colour,
+        );
     }
 }
 

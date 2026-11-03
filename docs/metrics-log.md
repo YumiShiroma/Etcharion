@@ -3974,6 +3974,17 @@ at the site. The rule's other spots are dots a little larger than before.
 
 Default tests 509; locale keys 1486.
 
+## 0.0.251 — Copper-to-edge points at the edge it is close to
+
+The rule measured the gap to the outline's box and reported the object's corner,
+so the marker sat at a corner rather than on the edge that was too close. The
+finding now carries the pair: the point on the copper edge and the point on the
+outline directly across from it, with the measured gap between them. A rule
+with one site and no pair (a thin trace, a drill) still marks its own position,
+so every located finding has an arrow.
+
+Default tests 509; locale keys 1486.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4223,6 +4234,7 @@ Default tests 509; locale keys 1486.
 | 0.0.248 | 506 | 16 | 39 | 1486 |
 | 0.0.249 | 509 | 16 | 39 | 1486 |
 | 0.0.250 | 509 | 16 | 39 | 1486 |
+| 0.0.251 | 509 | 16 | 39 | 1486 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

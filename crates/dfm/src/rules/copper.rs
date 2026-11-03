@@ -386,12 +386,39 @@ pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &
                 outline.max().x.get() - bounds.max().x.get(),
                 outline.max().y.get() - bounds.max().y.get(),
             ];
-            let Some(distance) = inset.iter().copied().min() else {
+            let Some((side, distance)) = inset
+                .iter()
+                .copied()
+                .enumerate()
+                .min_by_key(|(_, distance)| *distance)
+            else {
                 continue;
             };
             if distance >= profile.copper_to_edge_nm {
                 continue;
             }
+            // The pair from the copper to the edge it is closest to, so the
+            // checklist can draw the gap and label it.
+            let centre = bounds.centre();
+            let (from, to) = match side {
+                0 => (
+                    Point::new(bounds.min().x, centre.y),
+                    Point::new(outline.min().x, centre.y),
+                ),
+                1 => (
+                    Point::new(centre.x, bounds.min().y),
+                    Point::new(centre.x, outline.min().y),
+                ),
+                2 => (
+                    Point::new(bounds.max().x, centre.y),
+                    Point::new(outline.max().x, centre.y),
+                ),
+                _ => (
+                    Point::new(centre.x, bounds.max().y),
+                    Point::new(centre.x, outline.max().y),
+                ),
+            };
+            let position = [from.x.get(), from.y.get()];
             findings.push(Finding {
                 rule: "copper.copper_to_edge".to_owned(),
                 severity: Severity::Error,
@@ -399,9 +426,14 @@ pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &
                 layer: layer.name.clone(),
                 measured_nm: distance,
                 limit_nm: profile.copper_to_edge_nm,
-                position_nm: [bounds.min().x.get(), bounds.min().y.get()],
+                position_nm: position,
                 message: "copper is closer to the board edge than the profile allows".to_owned(),
-                sites: Vec::new(),
+                sites: vec![Site {
+                    position_nm: position,
+                    measured_nm: distance,
+                    a_nm: Some(position),
+                    b_nm: Some([to.x.get(), to.y.get()]),
+                }],
             });
         }
     }
