@@ -51,6 +51,7 @@ pub(crate) fn check_paste_wall(board: &Board, profile: &Profile, findings: &mut 
                 limit_nm,
                 position_nm: position,
                 message: "paste opening is below the stencil-wall minimum".to_owned(),
+                sites: Vec::new(),
             });
         }
     }

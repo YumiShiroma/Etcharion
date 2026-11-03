@@ -67,6 +67,24 @@ pub struct Finding {
     pub position_nm: [i64; 2],
     /// Short explanation.
     pub message: String,
+    /// The individual places this finding stands for, worst first.
+    #[serde(default)]
+    pub sites: Vec<Site>,
+}
+
+/// One place a finding points at.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Site {
+    /// Where to look, in nanometres.
+    pub position_nm: [i64; 2],
+    /// What was measured there, in nanometres.
+    pub measured_nm: i64,
+    /// First point of the measured pair, when the rule compares two objects.
+    #[serde(default)]
+    pub a_nm: Option<[i64; 2]>,
+    /// Second point of the pair.
+    #[serde(default)]
+    pub b_nm: Option<[i64; 2]>,
 }
 
 /// A reviewed finding that is accepted without changing its measurement.
@@ -314,7 +332,28 @@ fn aggregate(findings: Vec<Finding>) -> Vec<Finding> {
             result.push(finding);
             continue;
         };
+        // The first duplicate brings the kept finding's own place with it; the
+        // rest are appended so the checklist can walk every spot.
+        let incoming: Vec<Site> = if finding.sites.is_empty() {
+            vec![Site {
+                position_nm: finding.position_nm,
+                measured_nm: finding.measured_nm,
+                a_nm: None,
+                b_nm: None,
+            }]
+        } else {
+            finding.sites.clone()
+        };
         let kept = &mut result[position];
+        if kept.sites.is_empty() {
+            kept.sites.push(Site {
+                position_nm: kept.position_nm,
+                measured_nm: kept.measured_nm,
+                a_nm: None,
+                b_nm: None,
+            });
+        }
+        kept.sites.extend(incoming);
         kept.count += finding.count;
         if finding.measured_nm < kept.measured_nm {
             kept.measured_nm = finding.measured_nm;
@@ -324,6 +363,10 @@ fn aggregate(findings: Vec<Finding>) -> Vec<Finding> {
         if finding.severity > kept.severity {
             kept.severity = finding.severity;
         }
+    }
+    // Worst first: the walk starts where the problem is.
+    for finding in &mut result {
+        finding.sites.sort_by_key(|site| site.measured_nm);
     }
     result
 }
@@ -531,41 +574,53 @@ fn segment_distance(
     c: etcharion_model::Point,
     d: etcharion_model::Point,
 ) -> i64 {
-    let mut best = i64::MAX;
-    for (start, end, point) in [(a, b, c), (a, b, d), (c, d, a), (c, d, b)] {
-        let distance = point_segment_distance(point, start, end);
-        if distance < best {
-            best = distance;
+    segment_closest(a, b, c, d).0
+}
+
+/// Distance between two segments and the pair of points that achieve it.
+fn segment_closest(
+    a: etcharion_model::Point,
+    b: etcharion_model::Point,
+    c: etcharion_model::Point,
+    d: etcharion_model::Point,
+) -> (i64, etcharion_model::Point, etcharion_model::Point) {
+    let mut best = (i64::MAX, a, c);
+    for (point, start, end) in [(c, a, b), (d, a, b), (a, c, d), (b, c, d)] {
+        let (distance, on) = point_segment_closest(point, start, end);
+        if distance < best.0 {
+            best = (distance, point, on);
         }
     }
     if segments_intersect(a, b, c, d) {
-        return 0;
+        return (0, best.1, best.1);
     }
     best
 }
 
-fn point_segment_distance(
+/// The point on `start..end` closest to `point`, and the distance between them.
+fn point_segment_closest(
     point: etcharion_model::Point,
     start: etcharion_model::Point,
     end: etcharion_model::Point,
-) -> i64 {
+) -> (i64, etcharion_model::Point) {
     let px = point.x.get() as f64;
     let py = point.y.get() as f64;
     let ax = start.x.get() as f64;
     let ay = start.y.get() as f64;
-    let bx = end.x.get() as f64;
-    let by = end.y.get() as f64;
-
-    let dx = bx - ax;
-    let dy = by - ay;
+    let dx = (end.x.get() - start.x.get()) as f64;
+    let dy = (end.y.get() - start.y.get()) as f64;
     let length_squared = dx * dx + dy * dy;
-    if length_squared <= f64::EPSILON {
-        return (px - ax).hypot(py - ay) as i64;
-    }
-    let t = (((px - ax) * dx + (py - ay) * dy) / length_squared).clamp(0.0, 1.0);
+    let t = if length_squared <= f64::EPSILON {
+        0.0
+    } else {
+        (((px - ax) * dx + (py - ay) * dy) / length_squared).clamp(0.0, 1.0)
+    };
     let cx = ax + t * dx;
     let cy = ay + t * dy;
-    (px - cx).hypot(py - cy) as i64
+    (
+        (px - cx).hypot(py - cy) as i64,
+        etcharion_model::Point::new(Nm::new(cx.round() as i64), Nm::new(cy.round() as i64)),
+    )
 }
 
 fn segments_intersect(

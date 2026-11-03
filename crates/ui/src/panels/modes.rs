@@ -417,24 +417,16 @@ impl Shell {
     }
 
     /// Waive the selected finding, with a reason, and keep it out of the counts.
-    pub(crate) fn dfm_waiver_controls(&mut self, ui: &mut egui::Ui) {
-        let Some(index) = self.selected_finding else {
-            return;
-        };
-        let Some(finding) = self
+    /// The card footer: walk the rule's spots, then waive or show all layers.
+    fn finding_walk_row(&mut self, ui: &mut egui::Ui, index: usize, waived: bool) -> bool {
+        let mut open_reason = false;
+
+        let located = self.ui.dfm.locate.is_some();
+        let spots = self
             .dfm
             .as_ref()
             .and_then(|report| report.findings.get(index))
-            .cloned()
-        else {
-            return;
-        };
-        let waived = self
-            .dfm
-            .as_ref()
-            .is_some_and(|report| report.is_waived(index));
-        let mut open_reason = false;
-        let located = self.ui.dfm.locate.is_some();
+            .map_or(0, |finding| finding.sites.len());
         ui.horizontal(|ui| {
             if located {
                 for (icon, delta, key) in [
@@ -445,17 +437,25 @@ impl Shell {
                         .add(egui::Button::new(egui::RichText::new(icon).size(10.0)).frame(false))
                         .on_hover_text(self.localizer.tr(key))
                         .clicked()
+                        && !self.step_site(delta)
                     {
                         self.step_finding(delta);
                     }
                 }
-                let list = self.filtered_findings();
-                let at = list
-                    .iter()
-                    .position(|other| Some(*other) == self.ui.dfm.locate)
-                    .map_or(0, |at| at + 1);
+                // Inside a rule the counter is its spots; with one spot it is
+                // the rule's place in the filtered list.
+                let (at, total) = if spots > 1 {
+                    (self.ui.dfm.site + 1, spots)
+                } else {
+                    let list = self.filtered_findings();
+                    let at = list
+                        .iter()
+                        .position(|other| Some(*other) == self.ui.dfm.locate)
+                        .map_or(0, |at| at + 1);
+                    (at, list.len())
+                };
                 ui.label(
-                    egui::RichText::new(format!("{at}/{}", list.len()))
+                    egui::RichText::new(format!("{at}/{total}"))
                         .size(10.0)
                         .monospace()
                         .color(self.theme.text_tertiary()),
@@ -485,6 +485,26 @@ impl Shell {
                 }
             });
         });
+        open_reason
+    }
+
+    pub(crate) fn dfm_waiver_controls(&mut self, ui: &mut egui::Ui) {
+        let Some(index) = self.selected_finding else {
+            return;
+        };
+        let Some(finding) = self
+            .dfm
+            .as_ref()
+            .and_then(|report| report.findings.get(index))
+            .cloned()
+        else {
+            return;
+        };
+        let waived = self
+            .dfm
+            .as_ref()
+            .is_some_and(|report| report.is_waived(index));
+        let open_reason = self.finding_walk_row(ui, index, waived);
         if self.ui.dfm.locate.is_some() {
             ui.label(
                 egui::RichText::new(self.localizer.tr("dfm-only-layer"))

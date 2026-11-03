@@ -5,7 +5,7 @@ crates/app/src/cli/inspect.rs	fn	testpoints	123
 crates/app/src/cli/net.rs	fn	dfm	142
 crates/app/src/cli/render.rs	fn	edit	229
 crates/app/src/cli/render.rs	fn	pick	122
-crates/dfm/src/rules/copper.rs	fn	check_region_spacing	172
+crates/dfm/src/rules/copper.rs	fn	check_region_spacing	148
 crates/ipc2581/src/lib.rs	fn	to_string	136
 crates/ipc2581/src/parser.rs	fn	empty	125
 crates/ipc2581/src/parser.rs	fn	end	126

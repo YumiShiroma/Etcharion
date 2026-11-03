@@ -26,6 +26,7 @@ pub(crate) fn check_trace_width(board: &Board, profile: &Profile, findings: &mut
                 limit_nm: profile.trace_width_nm,
                 position_nm: [point.x.get(), point.y.get()],
                 message: "trace is narrower than the profile minimum".to_owned(),
+                sites: Vec::new(),
             });
         }
     }
@@ -119,29 +120,12 @@ pub(crate) fn check_spacing(
                         continue;
                     }
                 }
-                let Some(neighbour) = layer.objects.get(other.object as usize) else {
+                let Some((gap, from, to)) =
+                    spacing_pair(layer, object, other.object as usize, limit_nm)
+                else {
                     continue;
                 };
-                let Some(neighbour_bounds) = layer.object_bounds_geometry(neighbour) else {
-                    continue;
-                };
-                let box_gap = box_distance(bounds, neighbour_bounds);
-                if box_gap >= limit_nm {
-                    continue;
-                }
-                let Some(gap) = shape_distance((layer, object), (layer, neighbour)) else {
-                    continue;
-                };
-                // Touching objects are a connection, not a clearance problem;
-                // the rule reports gaps, not zero-distance overlaps.
-                if gap <= 0 || gap >= limit_nm {
-                    continue;
-                }
-                let position = layer
-                    .object_points(object)
-                    .first()
-                    .copied()
-                    .unwrap_or(etcharion_model::Point::ORIGIN);
+                let position = [from.x.get(), from.y.get()];
                 findings.push(Finding {
                     rule: "copper.spacing".to_owned(),
                     severity: Severity::Error,
@@ -149,12 +133,72 @@ pub(crate) fn check_spacing(
                     layer: layer.name.clone(),
                     measured_nm: gap,
                     limit_nm,
-                    position_nm: [position.x.get(), position.y.get()],
+                    position_nm: position,
                     message: "copper is closer to a neighbour than the profile allows".to_owned(),
+                    sites: vec![Site {
+                        position_nm: position,
+                        measured_nm: gap,
+                        a_nm: Some(position),
+                        b_nm: Some([to.x.get(), to.y.get()]),
+                    }],
                 });
             }
         }
     }
+}
+
+/// The gap between two objects, with the pair of points that achieved it.
+fn spacing_pair(
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+    other: usize,
+    limit_nm: i64,
+) -> Option<(i64, Point, Point)> {
+    let neighbour = layer.objects.get(other)?;
+    let (Some(bounds), Some(neighbour_bounds)) = (
+        layer.object_bounds_geometry(object),
+        layer.object_bounds_geometry(neighbour),
+    ) else {
+        return None;
+    };
+    if box_distance(bounds, neighbour_bounds) >= limit_nm {
+        return None;
+    }
+    let (gap, from, to) = crate::shape::shape_pair((layer, object), (layer, neighbour))?;
+    // Touching objects are a connection, not a clearance problem.
+    (gap > 0 && gap < limit_nm).then_some((gap, from, to))
+}
+
+/// Every boundary segment of every pour on the layer, indexed for a box query.
+fn pour_segments(layer: &etcharion_model::Layer) -> Vec<PourSegment> {
+    let mut segments = Vec::new();
+    for (object_index, object) in layer.objects.iter().enumerate() {
+        if object.kind != ObjectKind::Region {
+            continue;
+        }
+        let mut rings = vec![layer.object_points(object).to_vec()];
+        rings.extend(layer.object_holes(object).map(<[Point]>::to_vec));
+        for ring in &rings {
+            for (a, b) in ring_segments(ring) {
+                segments.push(PourSegment {
+                    envelope: rstar::AABB::from_corners(
+                        [
+                            a.x.get().min(b.x.get()) as f64 / 1e6,
+                            a.y.get().min(b.y.get()) as f64 / 1e6,
+                        ],
+                        [
+                            a.x.get().max(b.x.get()) as f64 / 1e6,
+                            a.y.get().max(b.y.get()) as f64 / 1e6,
+                        ],
+                    ),
+                    a,
+                    b,
+                    object: object_index as u32,
+                });
+            }
+        }
+    }
+    segments
 }
 
 /// Clearance between a pour boundary and pads or traces.
@@ -181,33 +225,7 @@ pub(crate) fn check_region_spacing(
             continue;
         }
 
-        let mut segments = Vec::new();
-        for (object_index, object) in layer.objects.iter().enumerate() {
-            if object.kind != ObjectKind::Region {
-                continue;
-            }
-            let mut rings = vec![layer.object_points(object).to_vec()];
-            rings.extend(layer.object_holes(object).map(<[Point]>::to_vec));
-            for ring in &rings {
-                for (a, b) in ring_segments(ring) {
-                    segments.push(PourSegment {
-                        envelope: rstar::AABB::from_corners(
-                            [
-                                a.x.get().min(b.x.get()) as f64 / 1e6,
-                                a.y.get().min(b.y.get()) as f64 / 1e6,
-                            ],
-                            [
-                                a.x.get().max(b.x.get()) as f64 / 1e6,
-                                a.y.get().max(b.y.get()) as f64 / 1e6,
-                            ],
-                        ),
-                        a,
-                        b,
-                        object: object_index as u32,
-                    });
-                }
-            }
-        }
+        let segments = pour_segments(layer);
         if segments.is_empty() {
             continue;
         }
@@ -277,6 +295,7 @@ pub(crate) fn check_region_spacing(
                     limit_nm,
                     position_nm: [position.x.get(), position.y.get()],
                     message: "copper is closer to a pour than the profile allows".to_owned(),
+                    sites: Vec::new(),
                 });
                 break;
             }
@@ -329,6 +348,7 @@ pub(crate) fn check_region_spacing(
                         (segment.a.y.get() + segment.b.y.get()) / 2,
                     ],
                     message: "pours are closer than the profile allows".to_owned(),
+                    sites: Vec::new(),
                 });
             }
         }
@@ -381,6 +401,7 @@ pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &
                 limit_nm: profile.copper_to_edge_nm,
                 position_nm: [bounds.min().x.get(), bounds.min().y.get()],
                 message: "copper is closer to the board edge than the profile allows".to_owned(),
+                sites: Vec::new(),
             });
         }
     }

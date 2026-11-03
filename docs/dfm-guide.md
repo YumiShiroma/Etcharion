@@ -35,7 +35,11 @@ either fixed or deliberately accepted, and the acceptance is written down.
    moves to the spot at ten times the fit scale, and the rule's other sites are
    marked with arrows — red for errors, yellow for warnings, grey for
    information. An arrow on the edge of the view points at a site outside it.
-   `←`/`→` walk the list; `Esc` or **Show all layers** restores the view.
+   A rule row stands for many violations: its card counts the spots and the
+   footer's chevrons, like `←`/`→`, walk them one by one, drawing the measured
+   distance between the pair when the rule compares two objects. The outline
+   stays visible throughout — it is the edge the finding is measured against.
+   `Esc` or **Show all layers** restores the view.
 7. **Repair** with the DFM toolbar: `Net`, `Connect`, `Cut`, `Via`, `Move`,
    `Delete`, `Undo`, `Redo`.
 8. **Re-run** after a batch of repairs; fixing copper changes spacing, so the

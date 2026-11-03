@@ -61,6 +61,7 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
                     (opening.min().y.get() + opening.max().y.get()) / 2,
                 ],
                 message: format!("solder-mask opening is {problem} than the copper pad"),
+                sites: Vec::new(),
             });
         }
     }
@@ -260,6 +261,7 @@ pub(crate) fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Ve
                     limit_nm,
                     position_nm: [position.x.get(), position.y.get()],
                     message: "mask openings are closer than the profile allows".to_owned(),
+                    sites: Vec::new(),
                 });
             }
         }
@@ -301,6 +303,7 @@ pub(crate) fn check_mask_trace_clearance(
         let mut neighbours: std::collections::BTreeSet<(String, usize)> =
             std::collections::BTreeSet::new();
         let mut closest: Option<(i64, [i64; 2])> = None;
+        let mut sites: Vec<Site> = Vec::new();
         for object in &layer.objects {
             let opening = object_ring(layer, object);
             if opening.len() < 3 {
@@ -325,12 +328,9 @@ pub(crate) fn check_mask_trace_clearance(
                     continue;
                 }
                 let opening_ring = object_ring(layer, object);
-                let Some(gap) = crate::shape::rings_distance_to_item(
-                    &opening_ring,
-                    object,
-                    neighbour,
-                    limit_nm,
-                ) else {
+                let Some((gap, from, to)) =
+                    crate::shape::rings_pair_to_item(&opening_ring, object, neighbour, limit_nm)
+                else {
                     continue;
                 };
                 // Touching is the exposed pad or a deliberate connection.
@@ -338,16 +338,20 @@ pub(crate) fn check_mask_trace_clearance(
                     continue;
                 }
                 neighbours.insert((neighbour.layer.name.clone(), neighbour.index));
-                let position = [
-                    (bounds.min().x.get() + bounds.max().x.get()) / 2,
-                    (bounds.min().y.get() + bounds.max().y.get()) / 2,
-                ];
+                let position = [from.x.get(), from.y.get()];
+                sites.push(Site {
+                    position_nm: position,
+                    measured_nm: gap,
+                    a_nm: Some(position),
+                    b_nm: Some([to.x.get(), to.y.get()]),
+                });
                 if closest.is_none_or(|(current, _)| gap < current) {
                     closest = Some((gap, position));
                 }
             }
         }
         if let Some((gap, position)) = closest {
+            sites.sort_by_key(|site| site.measured_nm);
             findings.push(Finding {
                 rule: "mask.trace_clearance".to_owned(),
                 severity: Severity::Warning,
@@ -357,6 +361,7 @@ pub(crate) fn check_mask_trace_clearance(
                 limit_nm,
                 position_nm: position,
                 message: "copper is close to a solder-mask opening".to_owned(),
+                sites,
             });
         }
     }

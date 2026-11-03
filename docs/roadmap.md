@@ -258,6 +258,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.245 | **done** — DFM repair: Connect arms as a command and warns about shorts |
 | 0.0.246 | **done** — DFM repair: cut a filled region along a line |
 | 0.0.247 | **done** — DFM: the ribbon folds; waivers keyed by layer content |
+| 0.0.248 | **done** — DFM: walk the spots inside a rule and draw the measured gap |
 
 ## Stages
 

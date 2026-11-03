@@ -34,6 +34,7 @@ pub(crate) fn check_silkscreen_width(
                 limit_nm: profile.silkscreen_width_nm,
                 position_nm: [point.x.get(), point.y.get()],
                 message: "silkscreen stroke is thinner than the profile allows".to_owned(),
+                sites: Vec::new(),
             });
         }
     }
@@ -125,6 +126,7 @@ pub(crate) fn check_silkscreen_over_pad(
             message: format!(
                 "silkscreen is closer to a pad than the profile allows ({touching} touching)"
             ),
+            sites: Vec::new(),
         });
     }
 }

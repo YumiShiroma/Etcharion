@@ -657,6 +657,7 @@ mod grouping_tests {
             limit_nm: 90_000,
             position_nm: [0, 0],
             message: String::new(),
+            sites: Vec::new(),
         }
     }
 

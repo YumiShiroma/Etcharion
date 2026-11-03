@@ -3929,6 +3929,24 @@ honest reading of a waiver.
 
 Default tests 504; locale keys 1486.
 
+## 0.0.248 — Walking every spot inside a rule, and seeing the measured gap
+
+A clearance row says "32 violations" but the engine only kept the worst place,
+so the checklist could walk rules, not the sites inside one. Each finding now
+carries its sites: the position, the measured value, and — for rules that
+compare a pair — the two points that achieved the gap. The aggregation folds
+them in, worst first.
+
+Locating draws the current site with a 45-degree arrow, marks the rule's other
+sites as dots (or edge arrows when they are outside the view), and draws the
+measured line between the pair with its value, so `0.016 mm` is visible on the
+board rather than only in the card. The card's counter switches to `3/12` for
+the spots, and the chevrons and the arrow keys walk them; with one spot they
+keep walking findings. The board outline stays visible in the isolated view:
+it is the edge every copper-to-edge finding is measured against.
+
+Default tests 506; locale keys 1486.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4175,6 +4193,7 @@ Default tests 504; locale keys 1486.
 | 0.0.245 | 500 | 16 | 39 | 1478 |
 | 0.0.246 | 502 | 16 | 39 | 1486 |
 | 0.0.247 | 504 | 16 | 39 | 1486 |
+| 0.0.248 | 506 | 16 | 39 | 1486 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

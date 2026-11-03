@@ -325,11 +325,20 @@ impl Shell {
             return;
         };
         let layer = finding.layer.clone();
-        let position = [
-            finding.position_nm[0] as f32 / 1e6,
-            finding.position_nm[1] as f32 / 1e6,
-        ];
         let rule = finding.rule.clone();
+        let first = finding.sites.first();
+        let position = first.map_or(
+            [
+                finding.position_nm[0] as f32 / 1e6,
+                finding.position_nm[1] as f32 / 1e6,
+            ],
+            |site| {
+                [
+                    site.position_nm[0] as f32 / 1e6,
+                    site.position_nm[1] as f32 / 1e6,
+                ]
+            },
+        );
         if self.mode != Mode::Dfm {
             // The data dock lists findings in every mode; only DFM isolates the
             // layer and marks the rule, the rest just look at the spot.
@@ -343,7 +352,14 @@ impl Shell {
         }
         if let Some(target) = self.board.layers.iter().position(|row| row.name == layer) {
             for (position, row) in self.layers.iter_mut().enumerate() {
-                row.visible = position == target;
+                // The outline stays: without it there is no edge to measure the
+                // finding against.
+                let outline = self
+                    .board
+                    .layers
+                    .get(position)
+                    .is_some_and(|layer| layer.kind() == LayerKind::Outline);
+                row.visible = position == target || outline;
             }
         }
         self.camera.centre = position;
@@ -353,6 +369,7 @@ impl Shell {
         self.selected_finding = Some(index);
         self.ui.dfm.open_rule = Some(rule);
         self.ui.dfm.locate = Some(index);
+        self.ui.dfm.site = 0;
         self.refresh_overlay();
     }
 
@@ -365,6 +382,36 @@ impl Shell {
         }
         self.ui.dfm.locate = None;
         self.refresh_overlay();
+    }
+
+    /// Moves to the next or previous spot inside the located finding.
+    pub(crate) fn step_site(&mut self, delta: isize) -> bool {
+        let Some(index) = self.ui.dfm.locate else {
+            return false;
+        };
+        let Some(finding) = self
+            .dfm
+            .as_ref()
+            .and_then(|report| report.findings.get(index))
+        else {
+            return false;
+        };
+        let count = finding.sites.len();
+        if count < 2 {
+            return false;
+        }
+        let next = if delta < 0 {
+            (self.ui.dfm.site + count - 1) % count
+        } else {
+            (self.ui.dfm.site + 1) % count
+        };
+        self.ui.dfm.site = next;
+        let site = &finding.sites[next];
+        self.camera.centre = [
+            site.position_nm[0] as f32 / 1e6,
+            site.position_nm[1] as f32 / 1e6,
+        ];
+        true
     }
 
     /// Moves to the next or previous finding in the filtered list.

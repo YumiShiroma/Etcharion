@@ -31,6 +31,7 @@ pub(crate) fn check_assembly(board: &Board, findings: &mut Vec<Finding>) {
             limit_nm: 1,
             position_nm: position,
             message: format!("duplicate reference `{reference}`"),
+            sites: Vec::new(),
         });
     }
 
@@ -50,6 +51,7 @@ pub(crate) fn check_assembly(board: &Board, findings: &mut Vec<Finding>) {
                     "component `{}` has no value or footprint",
                     component.reference
                 ),
+                sites: Vec::new(),
             });
         }
         if let Some(bounds) = bounds
@@ -73,6 +75,7 @@ pub(crate) fn check_assembly(board: &Board, findings: &mut Vec<Finding>) {
                     "component `{}` is outside the board outline",
                     component.reference
                 ),
+                sites: Vec::new(),
             });
         }
     }

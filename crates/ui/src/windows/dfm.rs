@@ -25,6 +25,8 @@ pub(crate) struct DfmUi {
     pub(crate) book_loaded: bool,
     /// The finding the board is focused on, if any.
     pub(crate) locate: Option<usize>,
+    /// Which spot inside that finding is being looked at.
+    pub(crate) site: usize,
     /// Layer visibility before focusing hid everything else.
     pub(crate) hidden_before: Option<Vec<bool>>,
 }

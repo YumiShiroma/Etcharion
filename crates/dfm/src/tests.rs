@@ -874,6 +874,7 @@ fn a_waiver_removes_a_finding_from_the_counts() {
             limit_nm: 100_000,
             position_nm: [1_000_000, 2_000_000],
             message: "close".to_owned(),
+            sites: Vec::new(),
         }],
         waived: Vec::new(),
     };
@@ -902,6 +903,7 @@ fn a_waiver_for_another_layer_does_not_apply() {
             limit_nm: 100_000,
             position_nm: [1_000_000, 2_000_000],
             message: "close".to_owned(),
+            sites: Vec::new(),
         }],
         waived: Vec::new(),
     };
@@ -913,4 +915,83 @@ fn a_waiver_for_another_layer_does_not_apply() {
     }]);
     assert_eq!(report.count(Severity::Error), 1);
     assert_eq!(report.waived_count(), 0);
+}
+
+#[test]
+fn a_spacing_row_carries_the_places_it_stands_for() {
+    // Two traces side by side: the gap is smaller than the profile allows, so
+    // the row must point at the pair that achieved it.
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(0.0, 0.0), point(5.0, 0.0)],
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(0.0, 0.25), point(5.0, 0.25)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+
+    let report = run(&board, &profile());
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.spacing")
+        .expect("a spacing row");
+    assert_eq!(finding.count, finding.sites.len(), "one place per pair");
+    let site = &finding.sites[0];
+    assert_eq!(
+        site.measured_nm, 50_000,
+        "0.25 mm between centres of 0.2 mm strokes"
+    );
+    assert!(
+        site.a_nm.is_some() && site.b_nm.is_some(),
+        "the pair travels with the site"
+    );
+    let (a, b) = (site.a_nm.unwrap(), site.b_nm.unwrap());
+    // The pair is on the centrelines; the gap subtracts the two half strokes.
+    assert!(
+        ((a[1] - b[1]).abs() - 250_000).abs() < 2_000,
+        "the pair spans the two centrelines"
+    );
+}
+
+#[test]
+fn every_merged_pair_leaves_a_site() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    // Five parallel pairs, each 0.05 mm apart, all on one layer.
+    for index in 0..5 {
+        let y = index as f64 * 2.0;
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, y), point(5.0, y)],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, y + 0.25), point(5.0, y + 0.25)],
+            &[],
+        );
+    }
+    let mut board = Board::new();
+    board.push(layer);
+    let report = run(&board, &profile());
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.spacing")
+        .expect("a spacing row");
+    assert_eq!(finding.count, 5);
+    assert_eq!(finding.sites.len(), 5, "every pair is walkable");
 }

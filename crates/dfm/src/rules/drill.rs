@@ -40,6 +40,7 @@ pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<
                         limit_nm: low,
                         position_nm: [point.x.get(), point.y.get()],
                         message: "microvia-sized drill; laser drilling required".to_owned(),
+                        sites: Vec::new(),
                     });
                 }
                 continue;
@@ -72,6 +73,7 @@ pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<
                 limit_nm: limit,
                 position_nm: [point.x.get(), point.y.get()],
                 message: message.to_owned(),
+                sites: Vec::new(),
             });
         }
     }
@@ -119,6 +121,7 @@ pub(crate) fn check_aspect(board: &Board, profile: &Profile, findings: &mut Vec<
                 limit_nm: minimum,
                 position_nm: [point.x.get(), point.y.get()],
                 message: "drill is too deep for its diameter".to_owned(),
+                sites: Vec::new(),
             });
         }
     }
@@ -206,6 +209,7 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
                 limit_nm: profile.annular_nm,
                 position_nm: [point.x.get(), point.y.get()],
                 message: "annular ring is narrower than the profile allows".to_owned(),
+                sites: Vec::new(),
             });
         }
     }
@@ -254,6 +258,7 @@ pub(crate) fn check_hole_spacing(board: &Board, profile: &Profile, findings: &mu
                     limit_nm,
                     position_nm: [*x, *y],
                     message: "holes are closer than the profile allows".to_owned(),
+                    sites: Vec::new(),
                 });
             }
         }

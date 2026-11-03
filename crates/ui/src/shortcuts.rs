@@ -647,14 +647,18 @@ impl Shell {
         let nudge = if modifiers.shift { 1.0 } else { 0.1 };
         if keys.has(Shortcut::NudgeLeft) {
             if walking {
-                self.step_finding(-1);
+                if !self.step_site(-1) {
+                    self.step_finding(-1);
+                }
             } else {
                 self.edit_selected(EditAction::Nudge(-nudge, 0.0), 0.0);
             }
         }
         if keys.has(Shortcut::NudgeRight) {
             if walking {
-                self.step_finding(1);
+                if !self.step_site(1) {
+                    self.step_finding(1);
+                }
             } else {
                 self.edit_selected(EditAction::Nudge(nudge, 0.0), 0.0);
             }

@@ -21,6 +21,7 @@ pub(crate) fn check_board_size(board: &Board, profile: &Profile, findings: &mut 
             limit_nm: minimum_width.min(minimum_height),
             position_nm: [bounds.min().x.get(), bounds.min().y.get()],
             message: "board is smaller than the profile accepts".to_owned(),
+            sites: Vec::new(),
         });
     }
     if width > maximum_width || height > maximum_height {
@@ -33,6 +34,7 @@ pub(crate) fn check_board_size(board: &Board, profile: &Profile, findings: &mut 
             limit_nm: maximum_width.max(maximum_height),
             position_nm: [bounds.min().x.get(), bounds.min().y.get()],
             message: "board is larger than the profile accepts".to_owned(),
+            sites: Vec::new(),
         });
     }
 }
@@ -58,6 +60,7 @@ pub(crate) fn check_outline(board: &Board, findings: &mut Vec<Finding>) {
         limit_nm: 0,
         position_nm: [0, 0],
         message: "board has no outline layer".to_owned(),
+        sites: Vec::new(),
     });
 }
 

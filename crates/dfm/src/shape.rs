@@ -143,6 +143,22 @@ pub(crate) fn shape_distance(
     )
 }
 
+/// The same measurement, with the two points that achieve it.
+///
+/// The checklist draws a line between them, so the pair travels with the gap.
+#[must_use]
+pub(crate) fn shape_pair(
+    left: (&etcharion_model::Layer, &etcharion_model::GraphicObject),
+    right: (&etcharion_model::Layer, &etcharion_model::GraphicObject),
+) -> Option<(i64, etcharion_model::Point, etcharion_model::Point)> {
+    rings_pair(
+        &object_ring(left.0, left.1),
+        left.1,
+        &object_ring(right.0, right.1),
+        right.1,
+    )
+}
+
 /// Same measurement, with the outlines already built.
 pub(crate) fn rings_distance(
     left_ring: &[etcharion_model::Point],
@@ -161,9 +177,27 @@ pub(crate) fn rings_distance(
     if contains(left_ring, right_ring, left.kind, right.kind) {
         return Some(0);
     }
-    let centres = ring_gap(left_ring, right_ring, i64::MAX)?;
+    let (centres, _, _) = ring_pair(left_ring, right_ring, i64::MAX)?;
     let reach = left.width.get() / 2 + right.width.get() / 2;
     Some((centres - reach).max(0))
+}
+
+/// The same measurement, with the two points that achieved it.
+pub(crate) fn rings_pair(
+    left_ring: &[etcharion_model::Point],
+    left: &etcharion_model::GraphicObject,
+    right_ring: &[etcharion_model::Point],
+    right: &etcharion_model::GraphicObject,
+) -> Option<(i64, etcharion_model::Point, etcharion_model::Point)> {
+    if left_ring.is_empty() || right_ring.is_empty() {
+        return None;
+    }
+    if contains(left_ring, right_ring, left.kind, right.kind) {
+        return Some((0, left_ring[0], right_ring[0]));
+    }
+    let (centres, a, b) = ring_pair(left_ring, right_ring, i64::MAX)?;
+    let reach = left.width.get() / 2 + right.width.get() / 2;
+    Some(((centres - reach).max(0), a, b))
 }
 
 /// Distance from a loose ring to an indexed object, with its segments reused.
@@ -183,13 +217,36 @@ pub(crate) fn rings_distance_to_item(
     // sits 0.05 mm inside its own copper, so a query at the limit would miss the
     // trace that is exactly at it.
     let reach = left.width.get() / 2 + item.object.width.get() / 2;
-    let gap = gap_with(
+    let (gap, _, _) = gap_with(
         left_ring,
         item.bounds,
         &item.segments,
         limit_nm.saturating_add(reach),
     )?;
     Some((gap - reach).max(0))
+}
+
+/// Distance from a ring to an indexed object, with the closest pair.
+pub(crate) fn rings_pair_to_item(
+    left_ring: &[etcharion_model::Point],
+    left: &etcharion_model::GraphicObject,
+    item: &ShapeItem<'_>,
+    limit_nm: i64,
+) -> Option<(i64, etcharion_model::Point, etcharion_model::Point)> {
+    if left_ring.is_empty() || item.ring.is_empty() {
+        return None;
+    }
+    if contains(left_ring, &item.ring, left.kind, item.object.kind) {
+        return Some((0, left_ring[0], item.ring[0]));
+    }
+    let reach = left.width.get() / 2 + item.object.width.get() / 2;
+    let (gap, a, b) = gap_with(
+        left_ring,
+        item.bounds,
+        &item.segments,
+        limit_nm.saturating_add(reach),
+    )?;
+    Some(((gap - reach).max(0), a, b))
 }
 
 /// Whether either ring lies inside the other.
@@ -221,11 +278,11 @@ fn contains(
             && ring_inside(right_ring, left_ring))
 }
 
-fn ring_gap(
+fn ring_pair(
     left: &[etcharion_model::Point],
     right: &[etcharion_model::Point],
     limit_nm: i64,
-) -> Option<i64> {
+) -> Option<(i64, etcharion_model::Point, etcharion_model::Point)> {
     if left.is_empty() || right.is_empty() {
         return None;
     }
@@ -239,7 +296,7 @@ fn gap_with(
     right_bounds: etcharion_model::BBox,
     right: &Segments,
     limit_nm: i64,
-) -> Option<i64> {
+) -> Option<(i64, etcharion_model::Point, etcharion_model::Point)> {
     if right.is_empty() {
         return None;
     }
@@ -247,7 +304,7 @@ fn gap_with(
     let margin = limit_nm as f64;
     let longest = right.longest;
     let parts = &right.parts;
-    let mut best = i64::MAX;
+    let mut best: Option<(i64, etcharion_model::Point, etcharion_model::Point)> = None;
 
     for (a, b, left_box) in boxes(left) {
         if segment_box_distance(a, b, right_bounds) >= limit_nm {
@@ -262,13 +319,13 @@ fn gap_with(
             if box_distance_mm(left_box, *right_box).get() >= limit_nm {
                 continue;
             }
-            let distance = segment_distance(a, b, *c, *d);
-            if distance < best {
-                best = distance;
+            let (distance, from, to) = crate::segment_closest(a, b, *c, *d);
+            if best.is_none_or(|(current, _, _)| distance < current) {
+                best = Some((distance, from, to));
             }
         }
     }
-    (best != i64::MAX).then_some(best)
+    best
 }
 
 fn boxes(
