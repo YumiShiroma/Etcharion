@@ -204,6 +204,9 @@ pub struct Layout {
     /// Saved workspace mode.
     #[serde(default)]
     pub mode: Mode,
+    /// Panelization settings, so they survive a restart.
+    #[serde(default)]
+    pub panel_spec: etcharion_ops::PanelSpec,
     /// File revision.
     #[serde(default)]
     pub version: u32,
@@ -283,6 +286,7 @@ impl Default for Layout {
             status_h: CHROME_MARGIN,
             theme: default_theme(),
             mode: Mode::Cam,
+            panel_spec: etcharion_ops::PanelSpec::default(),
             version: LAYOUT_VERSION,
             origin_mm: [0.0, 0.0],
             input: InputProfile::Mouse,

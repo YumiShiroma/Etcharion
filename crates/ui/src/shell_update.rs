@@ -598,6 +598,7 @@ impl Shell {
     fn frame_end(&mut self, ui: &mut egui::Ui) {
         self.layout.theme = self.theme.name().to_owned();
         self.layout.mode = self.mode;
+        self.layout.panel_spec = self.panel_spec.clone();
         if self.layout != self.persisted {
             self.layout.save();
             self.persisted = self.layout.clone();

@@ -902,7 +902,7 @@ impl Shell {
             dfm_filter: None,
             profile: "jlcpcb".to_owned(),
             nets: None,
-            panel_spec: etcharion_ops::PanelSpec::default(),
+            panel_spec: layout.panel_spec.clone(),
             panel_build: panels::PanelBuild::default(),
             library_selection: None,
             component_selection: None,

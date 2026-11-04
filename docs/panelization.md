@@ -84,7 +84,8 @@ in front.
 
 Each document keeps its own camera. The scene and the GPU buffers are rebuilt
 when a document is brought in front, so only the visible document occupies the
-renderer.
+renderer. The panel specification is saved in the layout, so its numbers survive
+a restart; the panel itself is rebuilt from the source on demand.
 
 ## Applying a specification
 

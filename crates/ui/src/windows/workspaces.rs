@@ -29,6 +29,7 @@ impl Shell {
                         } else {
                             self.workspace_name.trim().to_owned()
                         };
+                        self.layout.panel_spec = self.panel_spec.clone();
                         self.workspaces
                             .put(&name, self.layout.clone(), self.mode, self.theme);
                         self.workspace_name = name.clone();
@@ -83,6 +84,7 @@ impl Shell {
                 }
                 if let Some(workspace) = apply {
                     self.layout = workspace.layout;
+                    self.panel_spec = self.layout.panel_spec.clone();
                     self.set_mode(workspace.mode);
                     self.theme = workspace.theme;
                     self.saved = Some(format!(

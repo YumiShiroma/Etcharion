@@ -4564,6 +4564,17 @@ above the settings.
 
 Default tests 549; locale keys 1684.
 
+## 0.0.290 — Panel settings survive a restart
+
+`PanelSpec` lived only in the shell, so closing the window lost the array, the
+rail choice, the attachment and the fiducial offsets. It is part of `Layout`
+now, loaded with the window and written back when the layout is saved; a
+workspace carries its own copy. Opening another board keeps the settings — they
+describe how the user panels, not the board — while the built panel is still
+rebuilt from the new source.
+
+Default tests 549; locale keys 1684.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4852,6 +4863,7 @@ Default tests 549; locale keys 1684.
 | 0.0.287 | 549 | 16 | 39 | 1674 |
 | 0.0.288 | 549 | 16 | 39 | 1678 |
 | 0.0.289 | 549 | 16 | 39 | 1684 |
+| 0.0.290 | 549 | 16 | 39 | 1684 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
