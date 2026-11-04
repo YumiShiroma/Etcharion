@@ -6,6 +6,7 @@
 //! takes it back out, and the confirmation is read from the button press so a
 //! touchpad tap survives the cursor drift a click would not.
 
+use crate::canvas::{PickCycle, next_pick_index};
 use crate::*;
 
 /// Adds a hit to a picking set or drops it, keeping one primary.
@@ -25,6 +26,30 @@ pub(crate) fn toggle_hit(primary: &mut Option<Hit>, multi: &mut Vec<Hit>, hit: H
     if let Some(previous) = primary.replace(hit) {
         multi.push(previous);
     }
+}
+
+/// Whether the click that just happened asked to extend the selection.
+///
+/// The modifiers are read from the press event itself: a synthetic pointer or
+/// a fast release can clear the live keyboard state before the click is
+/// processed, while the event still says Ctrl was down.
+pub(crate) fn additive(ctx: &egui::Context) -> bool {
+    ctx.input(|input| {
+        input
+            .events
+            .iter()
+            .rev()
+            .find_map(|event| match event {
+                egui::Event::PointerButton {
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } => Some(modifiers.command || modifiers.shift),
+                _ => None,
+            })
+            .unwrap_or(input.modifiers.command || input.modifiers.shift)
+    })
 }
 
 impl Shell {
@@ -162,11 +187,135 @@ impl Shell {
                 // Picking uses the raw pointer: rounding the click to
                 // the snap grid would move it off a small pad.
                 ToolMode::Select => {
-                    self.pick_at(raw);
+                    self.pick_at(raw, additive(&response.ctx));
                 }
                 ToolMode::Pan => {}
             }
         }
+    }
+}
+
+impl Shell {
+    pub(crate) fn pick_at(&mut self, world: [f32; 2], additive: bool) {
+        let hits = self.pick_hits(world);
+        let same = self.pick_cycle.is_same(world, *self.camera);
+        let index = next_pick_index(same, self.pick_cycle.index, hits.len());
+        self.pick_cycle.at = Some(world);
+        self.pick_cycle.camera = Some(*self.camera);
+        self.pick_cycle.index = index;
+        self.pick_cycle.len = hits.len();
+        let picked = hits.get(index).copied();
+        if self.pending.is_some() {
+            // A waiting command collects objects instead of replacing them:
+            // the picks may sit in different corners of the board, and a second
+            // click on one takes it back out. Alignment is the exception: its
+            // two picks are ordered, one per layer.
+            if let Some(hit) = picked {
+                // A quick part is built from pads: anything else is refused
+                // with the reason instead of joining the pin set.
+                if self.pending == Some(Pending::QuickPart)
+                    && !self
+                        .board
+                        .layers
+                        .get(hit.layer)
+                        .and_then(|row| row.objects.get(hit.object))
+                        .is_some_and(|object| object.kind == ObjectKind::Flash)
+                {
+                    self.saved = Some(self.localizer.tr("quick-needs-flash"));
+                    return;
+                }
+                if self.pending == Some(Pending::Align) {
+                    self.align_pick(hit);
+                } else {
+                    toggle_hit(&mut self.selection, &mut self.multi_selection, hit);
+                }
+            }
+        } else if additive {
+            // Ctrl+click adds or removes one object and leaves everything else
+            // selected. A miss on bare board changes nothing, so the set is not
+            // lost when the pointer is a few pixels off.
+            if let Some(hit) = picked {
+                toggle_hit(&mut self.selection, &mut self.multi_selection, hit);
+            }
+        } else {
+            self.selection = picked;
+            self.multi_selection.clear();
+            // A click on bare board clears the part highlight with the rest.
+            if picked.is_none() {
+                self.component_selection = None;
+            }
+        }
+        self.refresh_overlay();
+    }
+
+    /// Selects every visible object whose bounds intersect the rubber band.
+    pub(crate) fn select_area(
+        &mut self,
+        from: egui::Pos2,
+        to: egui::Pos2,
+        rect: egui::Rect,
+        ppp: f32,
+        additive: bool,
+    ) {
+        let viewport = [rect.width() * ppp, rect.height() * ppp];
+        let corner = |point: egui::Pos2| {
+            self.camera.screen_to_world(
+                [(point.x - rect.min.x) * ppp, (point.y - rect.min.y) * ppp],
+                viewport,
+            )
+        };
+        let a = corner(from);
+        let b = corner(to);
+        let min_x = (a[0].min(b[0]) * 1_000_000.0) as i64;
+        let max_x = (a[0].max(b[0]) * 1_000_000.0) as i64;
+        let min_y = (a[1].min(b[1]) * 1_000_000.0) as i64;
+        let max_y = (a[1].max(b[1]) * 1_000_000.0) as i64;
+
+        let visible = self.visible_flags();
+        let mut hits = Vec::new();
+        for (index, layer) in self.board.layers.iter().enumerate() {
+            if !visible.get(index).copied().unwrap_or(true)
+                || !self.filter.allows_layer(index, layer.kind())
+            {
+                continue;
+            }
+            for (object_index, object) in layer.objects.iter().enumerate() {
+                let Some(bounds) = layer.object_bounds_geometry(object) else {
+                    continue;
+                };
+                if bounds.max().x.get() >= min_x
+                    && bounds.min().x.get() <= max_x
+                    && bounds.max().y.get() >= min_y
+                    && bounds.min().y.get() <= max_y
+                    && self.filter.allows_aperture(object.aperture)
+                {
+                    hits.push(Hit {
+                        layer: index,
+                        object: object_index,
+                    });
+                }
+            }
+        }
+        // Best first: a copper pad owns the inspector, not an alphabetical
+        // mask layer that happens to come first in the board.
+        hits.sort_by_key(|hit| self.index.rank(&self.board, *hit));
+        self.pick_cycle = PickCycle::default();
+        if self.pending.is_some() || additive {
+            // A rubber band adds its area to what the command already holds;
+            // Ctrl+drag does the same outside a command.
+            for hit in hits {
+                if self.selection != Some(hit)
+                    && !self.multi_selection.contains(&hit)
+                    && let Some(previous) = self.selection.replace(hit)
+                {
+                    self.multi_selection.push(previous);
+                }
+            }
+        } else {
+            self.selection = hits.first().copied();
+            self.multi_selection = hits;
+        }
+        self.refresh_overlay();
     }
 }
 

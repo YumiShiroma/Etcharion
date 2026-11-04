@@ -3,7 +3,6 @@
 use super::*;
 use crate::camera::snap_to_grid;
 use crate::paint::BoardPaint;
-use crate::picking::toggle_hit;
 use crate::view::View;
 use eframe::egui_wgpu;
 use etcharion_render::{CursorKind, CursorMark, GridSpec, LabelAnchor, Snap, SnapKind};
@@ -42,13 +41,13 @@ pub(crate) struct Cursor {
 #[derive(Debug, Default)]
 pub(crate) struct PickCycle {
     /// World point of the last click.
-    at: Option<[f32; 2]>,
+    pub(crate) at: Option<[f32; 2]>,
     /// Camera the click was made with.
-    camera: Option<Camera>,
+    pub(crate) camera: Option<Camera>,
     /// Index of the current object in the pick order.
-    index: usize,
+    pub(crate) index: usize,
     /// Number of candidates at that point.
-    len: usize,
+    pub(crate) len: usize,
 }
 
 impl PickCycle {
@@ -71,7 +70,7 @@ impl PickCycle {
 /// Index of the object to select for a click.
 ///
 /// A new spot starts at the best hit; the same spot advances and wraps.
-fn next_pick_index(same_spot: bool, previous: usize, len: usize) -> usize {
+pub(crate) fn next_pick_index(same_spot: bool, previous: usize, len: usize) -> usize {
     if len == 0 {
         0
     } else if same_spot {
@@ -427,113 +426,6 @@ impl Shell {
         hits
     }
 
-    pub(crate) fn pick_at(&mut self, world: [f32; 2]) {
-        let hits = self.pick_hits(world);
-        let same = self.pick_cycle.is_same(world, *self.camera);
-        let index = next_pick_index(same, self.pick_cycle.index, hits.len());
-        self.pick_cycle.at = Some(world);
-        self.pick_cycle.camera = Some(*self.camera);
-        self.pick_cycle.index = index;
-        self.pick_cycle.len = hits.len();
-        let picked = hits.get(index).copied();
-        if self.pending.is_some() {
-            // A waiting command collects objects instead of replacing them:
-            // the picks may sit in different corners of the board, and a second
-            // click on one takes it back out. Alignment is the exception: its
-            // two picks are ordered, one per layer.
-            if let Some(hit) = picked {
-                // A quick part is built from pads: anything else is refused
-                // with the reason instead of joining the pin set.
-                if self.pending == Some(Pending::QuickPart)
-                    && !self
-                        .board
-                        .layers
-                        .get(hit.layer)
-                        .and_then(|row| row.objects.get(hit.object))
-                        .is_some_and(|object| object.kind == ObjectKind::Flash)
-                {
-                    self.saved = Some(self.localizer.tr("quick-needs-flash"));
-                    return;
-                }
-                if self.pending == Some(Pending::Align) {
-                    self.align_pick(hit);
-                } else {
-                    toggle_hit(&mut self.selection, &mut self.multi_selection, hit);
-                }
-            }
-        } else {
-            self.selection = picked;
-            self.multi_selection.clear();
-            // A click on bare board clears the part highlight with the rest.
-            if picked.is_none() {
-                self.component_selection = None;
-            }
-        }
-        self.refresh_overlay();
-    }
-
-    /// Selects every visible object whose bounds intersect the rubber band.
-    fn select_area(&mut self, from: egui::Pos2, to: egui::Pos2, rect: egui::Rect, ppp: f32) {
-        let viewport = [rect.width() * ppp, rect.height() * ppp];
-        let corner = |point: egui::Pos2| {
-            self.camera.screen_to_world(
-                [(point.x - rect.min.x) * ppp, (point.y - rect.min.y) * ppp],
-                viewport,
-            )
-        };
-        let a = corner(from);
-        let b = corner(to);
-        let min_x = (a[0].min(b[0]) * 1_000_000.0) as i64;
-        let max_x = (a[0].max(b[0]) * 1_000_000.0) as i64;
-        let min_y = (a[1].min(b[1]) * 1_000_000.0) as i64;
-        let max_y = (a[1].max(b[1]) * 1_000_000.0) as i64;
-
-        let visible = self.visible_flags();
-        let mut hits = Vec::new();
-        for (index, layer) in self.board.layers.iter().enumerate() {
-            if !visible.get(index).copied().unwrap_or(true)
-                || !self.filter.allows_layer(index, layer.kind())
-            {
-                continue;
-            }
-            for (object_index, object) in layer.objects.iter().enumerate() {
-                let Some(bounds) = layer.object_bounds_geometry(object) else {
-                    continue;
-                };
-                if bounds.max().x.get() >= min_x
-                    && bounds.min().x.get() <= max_x
-                    && bounds.max().y.get() >= min_y
-                    && bounds.min().y.get() <= max_y
-                    && self.filter.allows_aperture(object.aperture)
-                {
-                    hits.push(Hit {
-                        layer: index,
-                        object: object_index,
-                    });
-                }
-            }
-        }
-        // Best first: a copper pad owns the inspector, not an alphabetical
-        // mask layer that happens to come first in the board.
-        hits.sort_by_key(|hit| self.index.rank(&self.board, *hit));
-        self.pick_cycle = PickCycle::default();
-        if self.pending.is_some() {
-            // A rubber band adds its area to what the command already holds.
-            for hit in hits {
-                if self.selection != Some(hit)
-                    && !self.multi_selection.contains(&hit)
-                    && let Some(previous) = self.selection.replace(hit)
-                {
-                    self.multi_selection.push(previous);
-                }
-            }
-        } else {
-            self.selection = hits.first().copied();
-            self.multi_selection = hits;
-        }
-        self.refresh_overlay();
-    }
-
     /// Leaves the move tool and drops any preview offset.
     pub(crate) fn cancel_move(&mut self) {
         self.cursor.move_mode = false;
@@ -667,7 +559,8 @@ impl Shell {
                     // area, not a selection.
                     self.begin_text_box(start, end, rect, pixels_per_point);
                 } else {
-                    self.select_area(start, end, rect, pixels_per_point);
+                    let additive = crate::picking::additive(ui.ctx());
+                    self.select_area(start, end, rect, pixels_per_point, additive);
                 }
             }
         }

@@ -4649,6 +4649,17 @@ footprint and library-item scopes from the photographs are the next step.
 
 Default tests 550; locale keys 1750.
 
+## 0.0.297 — Ctrl+click extends the selection everywhere
+
+A click replaced the selection and only a rubber band could collect several
+objects. A Ctrl+click (Shift works too) now adds the object under the pointer or
+removes it when it is already selected; a miss on bare board leaves the set
+alone. Ctrl+drag adds its area to the same set. The modifiers are read from the
+pointer press event, so a fast release and a synthetic pointer keep the bit that
+the live keyboard state can lose by the time the click is processed.
+
+Default tests 550; locale keys 1750.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4944,6 +4955,7 @@ Default tests 550; locale keys 1750.
 | 0.0.294 | 550 | 16 | 39 | 1688 |
 | 0.0.295 | 550 | 16 | 39 | 1688 |
 | 0.0.296 | 550 | 16 | 39 | 1750 |
+| 0.0.297 | 550 | 16 | 39 | 1750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
