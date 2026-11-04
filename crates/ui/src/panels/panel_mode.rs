@@ -343,7 +343,11 @@ impl Shell {
         self.panel_spec.attachment = chosen;
         if chosen == FrameAttachment::Tabs {
             // A routed border with no bridges would drop the boards out; a
-            // first choice comes with a usable tab and its break line.
+            // first choice comes with a usable tab and its break line, and a
+            // gap for the bridges between the boards.
+            if self.panel_spec.gap_mm <= 0.0 {
+                self.panel_spec.gap_mm = 3.0;
+            }
             if self.panel_spec.tab_mm <= 0.0 {
                 self.panel_spec.tab_mm = 3.0;
             }
@@ -453,11 +457,6 @@ impl Shell {
         } else {
             0.0
         };
-        let left = rail_x;
-        let right = panel_w - rail_x;
-        let bottom = rail_y;
-        let top = panel_h - rail_y;
-
         let gap = (self.panel_spec.gap_mm * 1e6) as f32;
         let cell_w = metrics.cell_w_nm as f32;
         let cell_h = metrics.cell_h_nm as f32;
@@ -497,29 +496,31 @@ impl Shell {
                 let mark = egui::Stroke::new(3.0, self.theme.accent_strong());
                 let half = (self.panel_spec.tab_mm * 1e6) as f32 * 0.5;
                 for column in 0..self.panel_spec.columns {
-                    let x = rail_x + column as f32 * (cell_w + gap);
-                    for index in 1..=self.panel_spec.tabs_per_edge {
-                        let along = x + cell_w * index as f32
-                            / (self.panel_spec.tabs_per_edge as f32 + 1.0);
-                        if rail_y > 0.0 {
-                            for y in [bottom, top] {
+                    for row in 0..self.panel_spec.rows {
+                        let x = rail_x + column as f32 * (cell_w + gap);
+                        let y = rail_y + row as f32 * (cell_h + gap);
+                        for index in 1..=self.panel_spec.tabs_per_edge {
+                            let along = x + cell_w * index as f32
+                                / (self.panel_spec.tabs_per_edge as f32 + 1.0);
+                            for edge in [y, y + cell_h] {
                                 painter.line_segment(
-                                    [map(along - half, y), map(along + half, y)],
+                                    [map(along - half, edge), map(along + half, edge)],
                                     mark,
                                 );
                             }
                         }
                     }
                 }
-                for row in 0..self.panel_spec.rows {
-                    let y = rail_y + row as f32 * (cell_h + gap);
-                    for index in 1..=self.panel_spec.tabs_per_edge {
-                        let along = y + cell_h * index as f32
-                            / (self.panel_spec.tabs_per_edge as f32 + 1.0);
-                        if rail_x > 0.0 {
-                            for x in [left, right] {
+                for column in 0..self.panel_spec.columns {
+                    for row in 0..self.panel_spec.rows {
+                        let x = rail_x + column as f32 * (cell_w + gap);
+                        let y = rail_y + row as f32 * (cell_h + gap);
+                        for index in 1..=self.panel_spec.tabs_per_edge {
+                            let along = y + cell_h * index as f32
+                                / (self.panel_spec.tabs_per_edge as f32 + 1.0);
+                            for edge in [x, x + cell_w] {
                                 painter.line_segment(
-                                    [map(x, along - half), map(x, along + half)],
+                                    [map(edge, along - half), map(edge, along + half)],
                                     mark,
                                 );
                             }

@@ -42,7 +42,8 @@ board:
   non-rectangular board is boxed first, and the box is the line. Tabs draw
   bridge regions on a `Tabs` layer, route the array border on `Panel_Route` and
   leave a gap in the route at every bridge; a mouse-bite diameter drills the
-  break line.
+  break line. A bridge between two boards is material across the gap and is
+  placed once, not once from each side.
 
 Rails can be on all four sides, on the left and right only, on the top and
 bottom only, or absent; `etcharion panel --rails all|sides|ends|none` sets the

@@ -4454,6 +4454,19 @@ the settings map draws the same rectangles.
 
 Default tests 544; locale keys 1660.
 
+## 0.0.281 — A bridge between two boards is placed once
+
+Every cell drew a tab on each of its four edges, so the bridge between two
+neighbours was two coincident rectangles on the `Tabs` layer and its break line
+was drilled twice. The bridge is material across the gap and belongs to the
+pair, not to each board: it is placed once now, from the far cell, and the
+seldom-used internal tabs follow the same rule as the ones at the frame. A 2x2
+with one tab per edge has 12 bridges instead of 16. The settings map shows the
+bridges between the boards, not just the ones on the border, and choosing Tabs
+gives the bridges a gap when the gap was zero.
+
+Default tests 544; locale keys 1660.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4733,6 +4746,7 @@ Default tests 544; locale keys 1660.
 | 0.0.278 | 543 | 16 | 39 | 1660 |
 | 0.0.279 | 544 | 16 | 39 | 1660 |
 | 0.0.280 | 544 | 16 | 39 | 1660 |
+| 0.0.281 | 544 | 16 | 39 | 1660 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

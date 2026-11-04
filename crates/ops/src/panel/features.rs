@@ -103,8 +103,20 @@ pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry)
             for index in 1..=i64::from(spec.tabs_per_edge) {
                 let along_y = y + geometry.cell_h * index / (i64::from(spec.tabs_per_edge) + 1);
                 let along_x = x + geometry.cell_w * index / (i64::from(spec.tabs_per_edge) + 1);
-                // Left: a neighbour across the gap, or the rail at the edge.
-                if column > 0 && geometry.gap > 0 {
+                // An internal bridge is placed once, from the cell on the far
+                // side of the gap; both cells drawing it made two tabs on one
+                // spot and two rows of bites.
+                if column == 0 {
+                    if geometry.rail_x > 0 {
+                        tabs += tab(
+                            &mut layer,
+                            x - geometry.rail_x,
+                            along_y - width / 2,
+                            x,
+                            along_y + width / 2,
+                        );
+                    }
+                } else if geometry.gap > 0 {
                     tabs += tab(
                         &mut layer,
                         x - geometry.gap,
@@ -112,24 +124,8 @@ pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry)
                         x,
                         along_y + width / 2,
                     );
-                } else if column == 0 && geometry.rail_x > 0 {
-                    tabs += tab(
-                        &mut layer,
-                        x - geometry.rail_x,
-                        along_y - width / 2,
-                        x,
-                        along_y + width / 2,
-                    );
                 }
-                if column + 1 < columns && geometry.gap > 0 {
-                    tabs += tab(
-                        &mut layer,
-                        x + geometry.cell_w,
-                        along_y - width / 2,
-                        x + geometry.cell_w + geometry.gap,
-                        along_y + width / 2,
-                    );
-                } else if column + 1 == columns && geometry.rail_x > 0 {
+                if column + 1 == columns && geometry.rail_x > 0 {
                     tabs += tab(
                         &mut layer,
                         x + geometry.cell_w,
@@ -138,7 +134,17 @@ pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry)
                         along_y + width / 2,
                     );
                 }
-                if row > 0 && geometry.gap > 0 {
+                if row == 0 {
+                    if geometry.rail_y > 0 {
+                        tabs += tab(
+                            &mut layer,
+                            along_x - width / 2,
+                            y - geometry.rail_y,
+                            along_x + width / 2,
+                            y,
+                        );
+                    }
+                } else if geometry.gap > 0 {
                     tabs += tab(
                         &mut layer,
                         along_x - width / 2,
@@ -146,24 +152,8 @@ pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry)
                         along_x + width / 2,
                         y,
                     );
-                } else if row == 0 && geometry.rail_y > 0 {
-                    tabs += tab(
-                        &mut layer,
-                        along_x - width / 2,
-                        y - geometry.rail_y,
-                        along_x + width / 2,
-                        y,
-                    );
                 }
-                if row + 1 < rows && geometry.gap > 0 {
-                    tabs += tab(
-                        &mut layer,
-                        along_x - width / 2,
-                        y + geometry.cell_h,
-                        along_x + width / 2,
-                        y + geometry.cell_h + geometry.gap,
-                    );
-                } else if row + 1 == rows && geometry.rail_y > 0 {
+                if row + 1 == rows && geometry.rail_y > 0 {
                     tabs += tab(
                         &mut layer,
                         along_x - width / 2,
@@ -189,26 +179,18 @@ pub(super) fn count_tabs(spec: &PanelSpec, geometry: &Geometry) -> usize {
     let mut edges = 0;
     for column in 0..columns {
         for row in 0..rows {
-            let left = if column > 0 {
-                geometry.gap > 0
-            } else {
+            let left = if column == 0 {
                 geometry.rail_x > 0
-            };
-            let right = if column + 1 < columns {
-                geometry.gap > 0
             } else {
-                geometry.rail_x > 0
-            };
-            let bottom = if row > 0 {
                 geometry.gap > 0
-            } else {
+            };
+            let right = column + 1 == columns && geometry.rail_x > 0;
+            let bottom = if row == 0 {
                 geometry.rail_y > 0
-            };
-            let top = if row + 1 < rows {
-                geometry.gap > 0
             } else {
-                geometry.rail_y > 0
+                geometry.gap > 0
             };
+            let top = row + 1 == rows && geometry.rail_y > 0;
             edges +=
                 usize::from(left) + usize::from(right) + usize::from(bottom) + usize::from(top);
         }
@@ -216,6 +198,7 @@ pub(super) fn count_tabs(spec: &PanelSpec, geometry: &Geometry) -> usize {
     edges * per_edge
 }
 
+/// Adds one bridge rectangle and counts it.
 pub(super) fn tab(layer: &mut Layer, x0: i64, y0: i64, x1: i64, y1: i64) -> usize {
     layer.add_object(
         ObjectKind::Region,

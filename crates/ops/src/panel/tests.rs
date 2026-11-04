@@ -228,8 +228,8 @@ fn tabs_and_mouse_bites_are_counted() {
         ..PanelSpec::default()
     };
     let (panel, summary) = panelize(&board(), &spec).unwrap();
-    // Four instances, four edges each.
-    assert_eq!(summary.tabs, 16);
+    // Eight bridges to the frame and four between the instances, placed once.
+    assert_eq!(summary.tabs, 12);
     assert!(
         summary.mouse_bites >= summary.tabs,
         "every tab breaks on a line"
@@ -371,7 +371,7 @@ fn tabs_follow_the_rails_that_exist() {
         ..PanelSpec::default()
     };
     let (panel, summary) = panelize(&board(), &spec).unwrap();
-    assert_eq!(summary.tabs, 12, "two side rails and both row boundaries");
+    assert_eq!(summary.tabs, 8, "two side rails and the row boundary");
     assert_eq!(measure_panel(&board(), &spec).unwrap().tabs, summary.tabs);
     let route = layer(&panel, "Panel_Route").expect("routed side borders");
     // A side edge has two tabs, so three cuts; the top and bottom are open.
