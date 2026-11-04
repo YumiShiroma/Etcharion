@@ -86,6 +86,7 @@ impl Shell {
     pub(crate) fn print_window(&mut self, ctx: &egui::Context) {
         let mut open = self.ui.print.open;
         let mut run = false;
+        let mut printer_wanted = false;
         egui::Window::new(self.localizer.tr("action-print"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
@@ -109,11 +110,20 @@ impl Shell {
                         );
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
-                            ui.add_enabled(
-                                false,
-                                egui::Button::new(self.localizer.tr("print-printer")),
-                            )
-                            .on_disabled_hover_text(self.localizer.tr("print-printer-later"));
+                            let available = printer_available();
+                            let printer = ui
+                                .add_enabled(
+                                    available,
+                                    egui::Button::new(self.localizer.tr("print-printer")),
+                                )
+                                .on_disabled_hover_text(self.localizer.tr(if available {
+                                    "print-printer-hint"
+                                } else {
+                                    "print-printer-later"
+                                }));
+                            if printer.clicked() {
+                                printer_wanted = true;
+                            }
                             ui.add(
                                 egui::TextEdit::singleline(&mut self.ui.print.path)
                                     .desired_width(150.0),
@@ -141,7 +151,10 @@ impl Shell {
                 });
             });
         if run {
-            self.print_now();
+            self.print_now(false);
+        }
+        if printer_wanted {
+            self.print_now(true);
         }
         self.ui.print.open = open;
     }
@@ -475,7 +488,7 @@ impl Shell {
     }
 
     /// Writes the PDF and reports the result.
-    fn print_now(&mut self) {
+    fn print_now(&mut self, printer: bool) {
         let layers = self.selected_print_layers();
         if layers.is_empty() {
             self.saved = Some(self.localizer.tr("print-nothing"));
@@ -492,17 +505,33 @@ impl Shell {
             mirror: self.ui.print.mirror,
             tile: self.ui.print.tile,
             path: std::path::PathBuf::from(&self.ui.print.path),
+            printer,
         };
         let print = std::sync::Arc::clone(&self.hooks.print);
         match print(&self.board, &options) {
             Ok(count) => {
-                self.saved = Some(format!(
-                    "{}: {count} · {}",
-                    self.localizer.tr("status-printed"),
-                    options.path.display()
-                ));
+                self.saved = Some(if printer {
+                    format!("{}: {count} · lp", self.localizer.tr("status-printed"))
+                } else {
+                    format!(
+                        "{}: {count} · {}",
+                        self.localizer.tr("status-printed"),
+                        options.path.display()
+                    )
+                });
             }
             Err(error) => self.saved = Some(error),
         }
     }
+}
+
+/// Whether CUPS's `lp` is on the path.
+///
+/// The dialog asks before it offers the printer: a button that fails on every
+/// click because the system has no print system is worse than one that says so.
+pub(crate) fn printer_available() -> bool {
+    std::env::var_os("PATH")
+        .into_iter()
+        .flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
+        .any(|dir| dir.join("lp").is_file())
 }

@@ -6,6 +6,7 @@
 
 use etcharion_ops::Report;
 
+use super::print::printer_available;
 use crate::*;
 
 /// The Reports window and the table it last built.
@@ -32,6 +33,43 @@ const TABS: [&str; 6] = [
     "reports-nc",
     "reports-testpoints",
 ];
+
+/// Test points: copper pads large enough for a probe, with the net each falls in.
+///
+/// The connectivity pass runs here rather than in `ops`, because the netlist is
+/// a crate of its own and the reports crate may not reach it; a probe point
+/// without its net would name a pad the technician cannot find on a schematic.
+fn testpoint_report(board: &etcharion_model::Board, scope: Option<usize>) -> Report {
+    let points = etcharion_netlist::testpoints::select(
+        board,
+        etcharion_netlist::testpoints::default_minimum_nm(),
+    );
+    let nets = etcharion_netlist::extract(board).net_map();
+    let mm = |value: i64| format!("{:.3}", value as f64 / 1e6);
+    let mut report = Report {
+        headers: ["X (mm)", "Y (mm)", "Pad (mm)", "Layer", "Net"]
+            .iter()
+            .map(|header| (*header).to_owned())
+            .collect(),
+        rows: Vec::new(),
+    };
+    for point in points {
+        if scope.is_some_and(|index| index != point.layer_index) {
+            continue;
+        }
+        let net = nets
+            .get(&(point.layer_index, point.object))
+            .map_or_else(|| "—".to_owned(), |net| format!("N{net}"));
+        report.rows.push(vec![
+            mm(point.position[0]),
+            mm(point.position[1]),
+            mm(point.diameter_nm),
+            point.layer.clone(),
+            net,
+        ]);
+    }
+    report
+}
 
 /// Escapes one CSV cell.
 fn csv_cell(text: &str) -> String {
@@ -60,6 +98,7 @@ impl Shell {
             2 => etcharion_ops::netlist_report(board),
             3 => etcharion_ops::centroid_report(board),
             4 => etcharion_ops::nc_tools_report(board),
+            5 => testpoint_report(board, scope),
             _ => Report::default(),
         };
         self.saved = Some(format!(
@@ -67,6 +106,52 @@ impl Shell {
             self.localizer.tr(TABS[self.ui.reports.tab]),
             self.ui.reports.report.rows.len()
         ));
+    }
+
+    /// Sends the table to the default printer as plain text.
+    ///
+    /// CUPS renders text itself, so the sheet is the table and nothing else; the
+    /// board plot has its own dialog. Without CUPS the button stays disabled
+    /// with the reason on hover.
+    pub(crate) fn print_report(&mut self) {
+        let report = &self.ui.reports.report;
+        if report.headers.is_empty() {
+            self.saved = Some(self.localizer.tr("reports-empty"));
+            return;
+        }
+        let mut text = String::new();
+        text.push_str(&report.headers.join("\t"));
+        text.push('\n');
+        for row in &report.rows {
+            text.push_str(&row.join("\t"));
+            text.push('\n');
+        }
+        let path =
+            std::env::temp_dir().join(format!("etcharion-report-{}.txt", std::process::id()));
+        if let Err(error) = std::fs::write(&path, text) {
+            self.saved = Some(format!("{}: {error}", path.display()));
+            return;
+        }
+        let output = std::process::Command::new("lp")
+            .arg("-t")
+            .arg(self.localizer.tr(TABS[self.ui.reports.tab]))
+            .arg(&path)
+            .output();
+        std::fs::remove_file(&path).ok();
+        self.saved = Some(match output {
+            Ok(result) if result.status.success() => {
+                format!(
+                    "{}: {}",
+                    self.localizer.tr("status-printed"),
+                    report.rows.len()
+                )
+            }
+            Ok(result) => {
+                let text = String::from_utf8_lossy(&result.stderr).trim().to_owned();
+                format!("lp: {text}")
+            }
+            Err(error) => format!("lp: {error}"),
+        });
     }
 
     /// Writes the current table as CSV to the chosen path.
@@ -196,8 +281,21 @@ impl Shell {
                         // Save asks where to put the file, like the project does.
                         self.start_dialog(FileDialog::SaveReport);
                     }
-                    ui.add_enabled(false, egui::Button::new(self.localizer.tr("reports-print")))
-                        .on_disabled_hover_text(self.localizer.tr("reports-print-later"));
+                    let available = printer_available();
+                    if ui
+                        .add_enabled(
+                            available,
+                            egui::Button::new(self.localizer.tr("reports-print")),
+                        )
+                        .on_disabled_hover_text(self.localizer.tr(if available {
+                            "reports-print-hint"
+                        } else {
+                            "reports-print-later"
+                        }))
+                        .clicked()
+                    {
+                        self.print_report();
+                    }
                 });
             });
         self.ui.reports.open = open;
@@ -205,10 +303,6 @@ impl Shell {
 
     /// The table, or the reason there is none.
     fn reports_table(&mut self, ui: &mut egui::Ui) {
-        if self.ui.reports.tab == 5 {
-            ui.weak(self.localizer.tr("reports-testpoints-empty"));
-            return;
-        }
         let report = &self.ui.reports.report;
         if report.headers.is_empty() {
             ui.weak(self.localizer.tr("reports-empty"));
@@ -245,5 +339,50 @@ mod tests {
         assert_eq!(csv_cell("R1"), "R1");
         assert_eq!(csv_cell("a,b"), "\"a,b\"");
         assert_eq!(csv_cell("say \"hi\""), "\"say \"\"hi\"\"\"");
+    }
+}
+
+#[cfg(test)]
+mod probe_tests {
+    use super::*;
+    use etcharion_model::{
+        Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
+    };
+
+    fn board() -> Board {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_500_000),
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::new(1_500_000),
+            &[Point::new(Nm::ZERO, Nm::ZERO)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        board
+    }
+
+    #[test]
+    fn a_probe_point_is_listed_with_its_layer_and_size() {
+        let report = testpoint_report(&board(), None);
+        assert_eq!(report.rows.len(), 1);
+        assert_eq!(report.rows[0][2], "1.500");
+        assert_eq!(report.rows[0][3], "F.Cu");
+    }
+
+    #[test]
+    fn a_scope_that_does_not_hold_the_pad_hides_it() {
+        let report = testpoint_report(&board(), Some(3));
+        assert!(report.rows.is_empty());
     }
 }

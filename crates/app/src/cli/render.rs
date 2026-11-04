@@ -261,6 +261,7 @@ fn print_hook() -> etcharion_ui::PrintHook {
                 mirror: options.mirror,
                 tile: options.tile,
                 path: options.path.clone(),
+                printer: options.printer,
             };
             crate::print::write_pdf(board, &ours)
         },

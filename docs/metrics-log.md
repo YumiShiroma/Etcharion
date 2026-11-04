@@ -4253,6 +4253,24 @@ bottom, which is the same relationship seen from the other side.
 
 Default tests 529; locale keys 1594.
 
+## 0.0.267 — The print dialog reaches a printer, and reports name their probes
+
+The plot dialog wrote a PDF and offered a printer button that said "later". The
+button now sends the same plot to CUPS through `lp` — the temporary file is the
+form every CUPS client understands — and it only lights up when `lp` is on the
+path, because a button that fails on every click is worse than one that says why.
+
+The Reports window gained its last tab. Test points are the copper pads a probe
+can land on: position, pad size, layer and the net, taken from the connectivity
+pass the report runs for itself. The net column used to be impossible because the
+reports crate may not reach the netlist; the window may, and it does.
+
+The report's Print button sends the table as plain text to the same printer —
+CUPS lays text out itself, so the sheet is the table and nothing else. Without
+CUPS the button stays disabled.
+
+Default tests 532; locale keys 1598.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4518,6 +4536,7 @@ Default tests 529; locale keys 1594.
 | 0.0.264 | 529 | 16 | 39 | 1588 |
 | 0.0.265 | 529 | 16 | 39 | 1588 |
 | 0.0.266 | 529 | 16 | 39 | 1594 |
+| 0.0.267 | 532 | 16 | 39 | 1598 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -552,6 +552,8 @@ pub struct PrintOptions {
     pub tile: bool,
     /// Where the PDF goes.
     pub path: std::path::PathBuf,
+    /// Send the plot to the default printer instead of writing the file.
+    pub printer: bool,
 }
 
 /// Writes the selected layers as a PDF.

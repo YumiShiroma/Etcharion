@@ -31,6 +31,8 @@ pub(crate) struct PrintOptions {
     pub tile: bool,
     /// Where the PDF goes.
     pub path: std::path::PathBuf,
+    /// Send the plot to the default printer instead of writing the file.
+    pub printer: bool,
 }
 
 /// A4 portrait, in points.
@@ -47,6 +49,44 @@ const PT_PER_MM: f32 = 72.0 / 25.4;
 /// Returns a message when nothing is selected, the selection has no geometry or
 /// the file cannot be written.
 pub(crate) fn write_pdf(board: &Board, options: &PrintOptions) -> Result<usize, String> {
+    if options.printer {
+        return send_to_printer(board, options);
+    }
+    let (pdf, pages) = build_pdf(board, options)?;
+    std::fs::write(&options.path, pdf)
+        .map_err(|error| format!("{}: {error}", options.path.display()))?;
+    Ok(pages)
+}
+
+/// Sends the plot to the system's default printer through `lp`.
+///
+/// CUPS is the print system on every Linux this program runs on, and `lp` is its
+/// command; the plot goes through a temporary file because that is the form
+/// every CUPS client understands.
+fn send_to_printer(board: &Board, options: &PrintOptions) -> Result<usize, String> {
+    let (pdf, pages) = build_pdf(board, options)?;
+    let path = std::env::temp_dir().join(format!("etcharion-print-{}.pdf", std::process::id()));
+    std::fs::write(&path, pdf).map_err(|error| format!("{}: {error}", path.display()))?;
+    let output = std::process::Command::new("lp")
+        .arg("-t")
+        .arg("etcharion")
+        .arg(&path)
+        .output()
+        .map_err(|error| format!("lp: {error}"))?;
+    std::fs::remove_file(&path).ok();
+    if !output.status.success() {
+        let text = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(if text.is_empty() {
+            "lp: the printer refused the job".to_owned()
+        } else {
+            format!("lp: {text}")
+        });
+    }
+    Ok(pages)
+}
+
+/// Builds the PDF and returns it with the number of pages.
+fn build_pdf(board: &Board, options: &PrintOptions) -> Result<(Vec<u8>, usize), String> {
     let layers = options
         .layers
         .iter()
@@ -139,10 +179,8 @@ pub(crate) fn write_pdf(board: &Board, options: &PrintOptions) -> Result<usize, 
     if pages.is_empty() {
         return Err("the selected layers are empty".to_owned());
     }
-    let pdf = assemble(&pages);
-    std::fs::write(&options.path, pdf)
-        .map_err(|error| format!("{}: {error}", options.path.display()))?;
-    Ok(pages.len())
+    let count = pages.len();
+    Ok((assemble(&pages), count))
 }
 
 /// The fill and stroke colours of one layer.
@@ -412,7 +450,36 @@ mod tests {
             mirror: false,
             tile: false,
             path,
+            printer: false,
         }
+    }
+
+    #[test]
+    fn a_page_of_each_selected_layer_keeps_the_file_a_pdf() {
+        let mut board = Board::new();
+        let mut layer = Layer::new(
+            "F.Cu",
+            etcharion_model::LayerKind::Copper,
+            etcharion_model::LayerSide::Top,
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            etcharion_model::Nm::new(200_000),
+            &[
+                Point::new(etcharion_model::Nm::ZERO, etcharion_model::Nm::ZERO),
+                Point::new(
+                    etcharion_model::Nm::new(5_000_000),
+                    etcharion_model::Nm::ZERO,
+                ),
+            ],
+            &[],
+        );
+        board.push(layer);
+        let options = options(vec![0], std::path::PathBuf::from("/tmp/x.pdf"));
+        let (pdf, pages) = build_pdf(&board, &options).unwrap();
+        assert_eq!(pages, 1);
+        assert!(pdf.starts_with(b"%PDF-"), "the file has a PDF header");
     }
 
     #[test]
