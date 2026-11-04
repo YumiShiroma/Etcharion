@@ -273,6 +273,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.260 | **done** — preview grid anchored on the pad centre, whole-pixel lines |
 | 0.0.261 | **done** — aperture library manager; apertures read out of a Gerber |
 | 0.0.262 | **done** — View: pin numbers, net names, pad stack, part centroids |
+| 0.0.263 | **done** — pin numbers: larger, on the pad centre |
 
 ## Stages
 

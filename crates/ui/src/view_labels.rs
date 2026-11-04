@@ -134,21 +134,20 @@ impl Shell {
             if !rect.contains(at) {
                 continue;
             }
+            // A pin number sits on its pad, large enough to read against the
+            // copper; a net name goes above it, where it does not cover the
+            // hole.
             let offset = if pin {
-                egui::vec2(0.0, 9.0)
+                egui::Vec2::ZERO
             } else {
-                egui::vec2(0.0, -11.0)
+                egui::vec2(0.0, -13.0)
             };
             plate(
                 painter,
                 at + offset,
                 &label.text,
-                if pin {
-                    self.theme.text_secondary()
-                } else {
-                    self.theme.text()
-                },
-                if pin { 8.5 } else { 9.5 },
+                self.theme.text(),
+                if pin { 12.0 } else { 9.5 },
             );
         }
     }

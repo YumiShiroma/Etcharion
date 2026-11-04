@@ -4202,6 +4202,15 @@ meaning in this renderer: layers already composite by kind and blend by alpha.
 
 Default tests 529; locale keys 1590.
 
+## 0.0.263 — Pin numbers read at the pad centre
+
+The numbers were 8.5 points and offset below the pin, where they read as a stray
+digit beside a hole. They are 12 points now and sit on the pad's centre, on their
+plate, in the board's text colour; net names moved up to thirteen points above so
+the two never stack. Culling, the cap and the zoom gate are unchanged.
+
+Default tests 529; locale keys 1590.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4463,6 +4472,7 @@ Default tests 529; locale keys 1590.
 | 0.0.260 | 516 | 16 | 39 | 1532 |
 | 0.0.261 | 526 | 16 | 39 | 1580 |
 | 0.0.262 | 529 | 16 | 39 | 1590 |
+| 0.0.263 | 529 | 16 | 39 | 1590 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
