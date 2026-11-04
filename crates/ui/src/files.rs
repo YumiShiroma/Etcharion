@@ -391,6 +391,7 @@ impl Shell {
         self.ui.documents = crate::documents::Documents::default();
         self.panel_build = crate::panels::PanelBuild::default();
         self.ui.stencil_target = crate::documents::StencilTarget::Source;
+        self.ui.stencil_overrides.clear();
         self.selection = None;
         self.multi_selection.clear();
         self.pick_cycle = canvas::PickCycle::default();

@@ -485,6 +485,8 @@ panel-stale = the panel is out of date — Build again
 panel-stencil-target = Target
 panel-stencil-source = Board
 panel-stencil-panel = Panel
+panel-stencil-apertures = Apertures
+panel-stencil-default = default
 panel-instances = Instances
 
 action-collect = Collect from board

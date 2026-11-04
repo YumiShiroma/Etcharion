@@ -194,6 +194,8 @@ impl Shell {
             self.needs_fit = true;
         }
         self.clear_selection();
+        // Overrides name layers of the document they were set on.
+        self.ui.stencil_overrides.clear();
     }
 
     /// Parks the active source view before the panel takes its place.

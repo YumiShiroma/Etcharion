@@ -621,6 +621,96 @@ impl Shell {
         }
     }
 
+    /// One overridable aperture row.
+    fn stencil_aperture_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        key: (usize, u32),
+        layer: &str,
+        code: u32,
+    ) {
+        let mut custom = self.ui.stencil_overrides.contains_key(&key);
+        ui.horizontal(|ui| {
+            if ui.checkbox(&mut custom, "").changed() {
+                if custom {
+                    self.ui
+                        .stencil_overrides
+                        .insert(key, self.stencil_expansion_mm);
+                } else {
+                    self.ui.stencil_overrides.remove(&key);
+                }
+            }
+            ui.label(egui::RichText::new(format!("{layer} · D{code}")).size(9.5));
+            if custom {
+                let mut value = self
+                    .ui
+                    .stencil_overrides
+                    .get(&key)
+                    .copied()
+                    .unwrap_or(self.stencil_expansion_mm);
+                if ui
+                    .add(
+                        egui::DragValue::new(&mut value)
+                            .speed(0.01)
+                            .range(-0.1..=0.3)
+                            .max_decimals(3)
+                            .suffix(" mm"),
+                    )
+                    .changed()
+                {
+                    self.ui.stencil_overrides.insert(key, value);
+                }
+            } else {
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{:.3} {}",
+                        self.stencil_expansion_mm,
+                        self.localizer.tr("panel-stencil-default")
+                    ))
+                    .size(9.0)
+                    .color(self.theme.text_tertiary()),
+                );
+            }
+        });
+    }
+
+    /// Per-aperture expansion: the global value unless the row is checked.
+    fn stencil_aperture_overrides(&mut self, ui: &mut egui::Ui) {
+        let apertures = self
+            .board
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(_, layer)| {
+                layer.kind() == LayerKind::Copper
+                    && matches!(
+                        layer.side,
+                        etcharion_model::LayerSide::Top | etcharion_model::LayerSide::Bottom
+                    )
+            })
+            .flat_map(|(index, layer)| {
+                layer
+                    .apertures
+                    .keys()
+                    .map(move |code| (index, *code, layer.name.clone()))
+            })
+            .collect::<Vec<_>>();
+        if !apertures.is_empty() {
+            egui::CollapsingHeader::new(self.localizer.tr("panel-stencil-apertures"))
+                .default_open(false)
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("stencil-apertures")
+                        .max_height(150.0)
+                        .show(ui, |ui| {
+                            for (index, code, layer) in &apertures {
+                                self.stencil_aperture_row(ui, (*index, *code), layer, *code);
+                            }
+                        });
+                });
+        }
+    }
+
     /// Left panel in Stencil mode: expansion, thickness and the build button.
     pub(crate) fn stencil_panel(&mut self, ui: &mut egui::Ui) {
         ui.strong(self.localizer.tr("mode-stencil"));
@@ -648,6 +738,8 @@ impl Shell {
                 );
                 ui.end_row();
             });
+
+        self.stencil_aperture_overrides(ui);
 
         ui.add_space(4.0);
         ui.horizontal(|ui| {

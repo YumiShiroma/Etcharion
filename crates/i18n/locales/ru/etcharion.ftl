@@ -485,6 +485,8 @@ panel-stale = панель устарела — постройте заново
 panel-stencil-target = Трафарет
 panel-stencil-source = Плата
 panel-stencil-panel = Панель
+panel-stencil-apertures = Апертуры
+panel-stencil-default = по умолчанию
 panel-instances = Экземпляры
 
 action-collect = Собрать с платы

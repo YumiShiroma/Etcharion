@@ -4610,6 +4610,18 @@ paste masks appear beside them.
 
 Default tests 549; locale keys 1684.
 
+## 0.0.294 — Expansion can be set per aperture
+
+Every pad grew by the one global expansion, which is wrong as soon as a board
+has a fine-pitch part next to a coarse one. `generate_paste_with` takes a map of
+(copper layer, D-code) to expansion; `generate_paste` keeps the global default.
+The Stencil panel lists the apertures of the two copper sides in a folded
+Apertures section: a checked row gets its own value, an unchecked one says which
+default it follows. The map is per document and is cleared when the document
+changes, because the layer indices belong to that board.
+
+Default tests 550; locale keys 1688.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4902,6 +4914,7 @@ Default tests 549; locale keys 1684.
 | 0.0.291 | 549 | 16 | 39 | 1684 |
 | 0.0.292 | 549 | 16 | 39 | 1684 |
 | 0.0.293 | 549 | 16 | 39 | 1684 |
+| 0.0.294 | 550 | 16 | 39 | 1688 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

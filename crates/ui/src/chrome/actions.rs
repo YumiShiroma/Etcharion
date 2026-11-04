@@ -305,7 +305,16 @@ impl Shell {
         let expansion = (f64::from(self.stencil_expansion_mm) * 1e6) as i64;
         let thickness = (f64::from(self.stencil_thickness_mm) * 1e6) as i64;
         let before_len = self.board.layers.len();
-        match etcharion_ops::generate_paste(&mut self.board, expansion, thickness) {
+        let overrides = self
+            .ui
+            .stencil_overrides
+            .iter()
+            .map(|(&(layer, code), value)| {
+                ((layer, code), (f64::from(*value) * 1e6).round() as i64)
+            })
+            .collect::<std::collections::BTreeMap<_, _>>();
+        match etcharion_ops::generate_paste_with(&mut self.board, expansion, thickness, &overrides)
+        {
             Ok(summary) => {
                 if self.ui.documents.active == DocumentId::Source {
                     self.record_new_layers("paste", before_len);

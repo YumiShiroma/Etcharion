@@ -653,6 +653,8 @@ struct ShellUi {
     pub(crate) documents: documents::Documents,
     /// The document Stencil generates paste into.
     pub(crate) stencil_target: documents::StencilTarget,
+    /// Per-aperture expansion overrides: copper layer index and D-code.
+    pub(crate) stencil_overrides: std::collections::BTreeMap<(usize, u32), f32>,
 }
 
 struct Shell {

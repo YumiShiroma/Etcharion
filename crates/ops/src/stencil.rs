@@ -8,6 +8,7 @@
 use etcharion_model::{
     Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind,
 };
+use std::collections::BTreeMap;
 use thiserror::Error;
 
 /// Area ratio below which paste release becomes unreliable.
@@ -53,6 +54,26 @@ pub fn generate_paste(
     board: &mut Board,
     expansion_nm: i64,
     thickness_nm: i64,
+) -> Result<StencilSummary, StencilError> {
+    generate_paste_with(board, expansion_nm, thickness_nm, &BTreeMap::new())
+}
+
+/// Builds paste layers with per-aperture expansion overrides.
+///
+/// The key is the copper layer index and the aperture code on it; a pad with a
+/// listed key uses that expansion instead of the global one. Layer indices are
+/// taken before the paste layers are replaced, so the caller can collect them
+/// from the same board it is about to modify.
+///
+/// # Errors
+///
+/// Returns [`StencilError`] when there is no copper or the thickness is not
+/// positive.
+pub fn generate_paste_with(
+    board: &mut Board,
+    expansion_nm: i64,
+    thickness_nm: i64,
+    overrides: &BTreeMap<(usize, u32), i64>,
 ) -> Result<StencilSummary, StencilError> {
     // A negative expansion shrinks the opening, which is normal for fine pitch.
     if thickness_nm <= 0 {
@@ -103,7 +124,11 @@ pub fn generate_paste(
             let Some(aperture) = source.apertures.get(&object.aperture) else {
                 continue;
             };
-            let Some(shape) = grow(&aperture.shape, expansion_nm) else {
+            let expansion = overrides
+                .get(&(source_index, object.aperture))
+                .copied()
+                .unwrap_or(expansion_nm);
+            let Some(shape) = grow(&aperture.shape, expansion) else {
                 continue;
             };
 
@@ -270,6 +295,27 @@ mod tests {
             ApertureShape::Rectangle { width, height, .. } => {
                 assert_eq!(width.get(), 400_000);
                 assert_eq!(height.get(), 400_000);
+            }
+            ref other => panic!("expected a rectangle, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_aperture_can_override_the_global_expansion() {
+        let mut board = board();
+        let mut overrides = BTreeMap::new();
+        overrides.insert((0, 10), 100_000);
+        generate_paste_with(&mut board, 50_000, 120_000, &overrides).unwrap();
+        let paste = board
+            .layers
+            .iter()
+            .find(|layer| layer.kind() == LayerKind::Paste)
+            .unwrap();
+        let aperture = paste.apertures.values().next().unwrap();
+        match aperture.shape {
+            ApertureShape::Rectangle { width, height, .. } => {
+                assert_eq!(width.get(), 500_000);
+                assert_eq!(height.get(), 500_000);
             }
             ref other => panic!("expected a rectangle, got {other:?}"),
         }
