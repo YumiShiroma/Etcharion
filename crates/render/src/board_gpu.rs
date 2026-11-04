@@ -534,7 +534,11 @@ impl BoardGpu {
     ///
     /// `visible` is indexed by layer position; a missing entry is treated as
     /// visible so a caller that does not track layers still draws the board.
-    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, visible: &[bool]) {
+    ///
+    /// `under` reverses the stack: every layer paints before the one it used to
+    /// paint after, so the bottom of the board wins the overlaps. It is the
+    /// compositing switch — the same geometry, read from the other side.
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, visible: &[bool], under: bool) {
         pass.set_bind_group(0, &self.bind_group, &[]);
 
         if let Some(buffer) = self.grid_buffer.as_ref()
@@ -551,6 +555,9 @@ impl BoardGpu {
         // the importer gave them.
         let mut order = (0..self.layers.len()).collect::<Vec<_>>();
         order.sort_by_key(|index| std::cmp::Reverse(draw_rank(&self.layers[*index])));
+        if under {
+            order.reverse();
+        }
 
         for index in order {
             let layer = &self.layers[index];
@@ -687,7 +694,7 @@ impl BoardGpu {
                 multiview_mask: None,
             });
             let visible = vec![true; self.layers.len()];
-            self.draw(&mut pass, &visible);
+            self.draw(&mut pass, &visible, false);
         }
 
         encoder.copy_texture_to_buffer(

@@ -77,6 +77,17 @@ impl Mode {
     }
 }
 
+/// Which way the layers composite.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Compositing {
+    /// The top of the board paints last and covers what is under it.
+    #[default]
+    Over,
+    /// The bottom paints last, so the stack reads from the other side.
+    Under,
+}
+
 /// How wide the toolbar draws.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -208,6 +219,9 @@ pub struct Layout {
     /// Whether the camera debug HUD is on.
     #[serde(default = "yes")]
     pub show_hud: bool,
+    /// Which layer wins an overlap.
+    #[serde(default)]
+    pub compositing: Compositing,
     /// Whether pads and vias are drawn as their hole and pad stack.
     #[serde(default)]
     pub show_padstack: bool,
@@ -274,6 +288,7 @@ impl Default for Layout {
             input: InputProfile::Mouse,
             zoom_anchor: ZoomAnchor::Cursor,
             show_hud: true,
+            compositing: Compositing::Over,
             show_padstack: false,
             show_net_names: false,
             show_pin_numbers: false,

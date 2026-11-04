@@ -4237,6 +4237,22 @@ floating window.
 
 Default tests 529; locale keys 1588.
 
+## 0.0.266 — Compositing: the stack read from the other side
+
+`View → Compositing` chooses which layer wins an overlap. **Top layer wins** is
+what the board has always done: the draw order is the stackup's rank, so the top
+copper paints last. **Bottom layer wins** draws the same geometry in the reverse
+order, which is how the bottom of a board is inspected without flipping the
+view: the bottom mask and copper cover the top, and the drill pass sits between
+them exactly as it does from above.
+
+The order is the only thing that changes; no geometry is rebuilt, so the switch
+is instant on a million-object board. `draw_rank` still puts the drill between
+the inner and the top copper, and reversing moves it between the inner and the
+bottom, which is the same relationship seen from the other side.
+
+Default tests 529; locale keys 1594.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4501,6 +4517,7 @@ Default tests 529; locale keys 1588.
 | 0.0.263 | 529 | 16 | 39 | 1590 |
 | 0.0.264 | 529 | 16 | 39 | 1588 |
 | 0.0.265 | 529 | 16 | 39 | 1588 |
+| 0.0.266 | 529 | 16 | 39 | 1594 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

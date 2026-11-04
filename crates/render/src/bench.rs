@@ -162,7 +162,7 @@ pub fn run_bench(board: &Board, options: BenchOptions) -> Result<BenchReport, Re
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            gpu.draw(&mut pass, &visible);
+            gpu.draw(&mut pass, &visible, false);
         }
         queue.submit(Some(encoder.finish()));
         let _ = device.poll(wgpu::PollType::wait_indefinitely());

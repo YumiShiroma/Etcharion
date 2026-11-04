@@ -32,6 +32,8 @@ pub(crate) struct BoardPaint {
     pub(crate) pending_gpu: Arc<Mutex<Option<BoardGpu>>>,
     /// D-code anchors in view, empty when labels are off.
     pub(crate) labels: Vec<LabelAnchor>,
+    /// Whether the stack is drawn from the top down or the bottom up.
+    pub(crate) under: bool,
 }
 
 impl CallbackTrait for BoardPaint {
@@ -92,6 +94,6 @@ impl CallbackTrait for BoardPaint {
             0.0,
             1.0,
         );
-        gpu.draw(pass, &self.visible);
+        gpu.draw(pass, &self.visible, self.under);
     }
 }

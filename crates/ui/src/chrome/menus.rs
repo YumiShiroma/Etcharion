@@ -297,6 +297,19 @@ impl Shell {
             // The board's annotations, in the order the reference's View menu
             // gives them: D-codes first, then the three that are new.
             self.view_show_menu(ui);
+            ui.menu_button(self.localizer.tr("view-compositing"), |ui| {
+                for (mode, key) in [
+                    (crate::layout::Compositing::Over, "view-compositing-over"),
+                    (crate::layout::Compositing::Under, "view-compositing-under"),
+                ] {
+                    if ui
+                        .selectable_label(self.layout.compositing == mode, self.localizer.tr(key))
+                        .clicked()
+                    {
+                        self.layout.compositing = mode;
+                    }
+                }
+            });
 
             if ui
                 .button(self.localizer.tr("action-reset-layout"))

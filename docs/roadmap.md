@@ -276,6 +276,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.263 | **done** — pin numbers: larger, on the pad centre |
 | 0.0.264 | **done** — four mode chips in work order; libraries moved to Tools |
 | 0.0.265 | **done** — the parts window closes, and Escape closes it too |
+| 0.0.266 | **done** — compositing: the stack read from the other side |
 
 ## Stages
 
