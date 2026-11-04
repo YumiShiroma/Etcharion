@@ -1,0 +1,284 @@
+use super::*;
+
+fn board() -> Board {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[
+            Point::new(Nm::new(0), Nm::new(0)),
+            Point::new(mm(20.0), mm(10.0)),
+        ],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+    board
+}
+
+fn layer<'a>(panel: &'a Board, name: &str) -> Option<&'a Layer> {
+    panel.layers.iter().find(|layer| layer.name == name)
+}
+
+/// A board whose border is a ring, not a rectangle.
+fn round_board() -> Board {
+    let mut border = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    let points = (0..12)
+        .map(|step| {
+            let angle = std::f64::consts::TAU * f64::from(step) / 12.0;
+            Point::new(
+                Nm::new((10.0 * angle.cos() * 1e6) as i64),
+                Nm::new((10.0 * angle.sin() * 1e6) as i64),
+            )
+        })
+        .collect::<Vec<_>>();
+    border.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &points, &[]);
+    let mut board = Board::new();
+    board.push(border);
+    board
+}
+
+/// A board whose border is exactly its box.
+fn rectangular_board() -> Board {
+    let mut border = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    let points = [
+        Point::new(Nm::ZERO, Nm::ZERO),
+        Point::new(mm(20.0), Nm::ZERO),
+        Point::new(mm(20.0), mm(10.0)),
+        Point::new(Nm::ZERO, mm(10.0)),
+        Point::new(Nm::ZERO, Nm::ZERO),
+    ];
+    border.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &points, &[]);
+    let mut board = Board::new();
+    board.push(border);
+    board
+}
+
+#[test]
+fn the_measurement_agrees_with_the_build() {
+    let spec = PanelSpec::default();
+    let (_, summary) = panelize(&round_board(), &spec).unwrap();
+    let metrics = measure_panel(&round_board(), &spec).unwrap();
+    assert_eq!(metrics.instances, summary.instances);
+    assert_eq!(metrics.panel_w_nm, summary.width_nm);
+    assert_eq!(metrics.panel_h_nm, summary.height_nm);
+    assert_eq!(metrics.seams, summary.seams);
+    assert_eq!(metrics.fiducials, summary.fiducials);
+    assert!(metrics.boxed == (summary.boxed > 0) && metrics.boxed);
+}
+
+#[test]
+fn measuring_a_built_panel_would_array_the_array() {
+    // Why the interface freezes the build's numbers: the panel replaced the
+    // source board, so the same spec measures twice the panel.
+    let spec = PanelSpec::default();
+    let (panel, summary) = panelize(&round_board(), &spec).unwrap();
+    let remeasured = measure_panel(&panel, &spec).unwrap();
+    assert!(remeasured.panel_w_nm > summary.width_nm);
+}
+
+#[test]
+fn a_round_board_is_boxed_before_v_score() {
+    let spec = PanelSpec::default();
+    let (panel, summary) = panelize(&round_board(), &spec).unwrap();
+    assert_eq!(summary.boxed, summary.instances, "every cell is boxed");
+    let inner = layer(&panel, "Panel_Inner_Border").expect("the inner border");
+    assert_eq!(inner.objects.len(), summary.instances);
+    assert_eq!(inner.kind(), LayerKind::Outline);
+}
+
+#[test]
+fn a_rectangular_board_needs_no_box() {
+    let spec = PanelSpec::default();
+    let (panel, summary) = panelize(&rectangular_board(), &spec).unwrap();
+    assert_eq!(summary.boxed, 0);
+    assert!(layer(&panel, "Panel_Inner_Border").is_none());
+}
+
+#[test]
+fn a_round_board_without_v_score_is_not_boxed() {
+    let spec = PanelSpec {
+        v_score: false,
+        ..PanelSpec::default()
+    };
+    let (_, summary) = panelize(&round_board(), &spec).unwrap();
+    assert_eq!(summary.boxed, 0);
+}
+
+#[test]
+fn a_two_by_two_array_quadruples_the_geometry() {
+    let spec = PanelSpec::default();
+    let (panel, summary) = panelize(&board(), &spec).unwrap();
+
+    assert_eq!(summary.instances, 4);
+    let copper: usize = panel
+        .layers
+        .iter()
+        .filter(|layer| layer.kind() == LayerKind::Copper && layer.name != "Fiducials")
+        .map(|layer| layer.len())
+        .sum();
+    assert_eq!(copper, 4);
+    assert!(summary.width_nm > 2 * 20_000_000);
+}
+
+#[test]
+fn fiducials_and_seams_are_added() {
+    let (panel, summary) = panelize(&board(), &PanelSpec::default()).unwrap();
+    assert_eq!(summary.fiducials, 3);
+    assert_eq!(summary.seams, 2);
+    assert!(layer(&panel, "V-Score").is_some());
+}
+
+#[test]
+fn fiducials_sit_on_the_rail_not_on_a_board() {
+    let spec = PanelSpec::default();
+    let (panel, summary) = panelize(&rectangular_board(), &spec).unwrap();
+    let rail = mm(spec.rail_mm).get();
+    let marks = layer(&panel, "Fiducials").expect("fiducials");
+    let points = marks
+        .objects
+        .iter()
+        .flat_map(|object| marks.object_points(object))
+        .collect::<Vec<_>>();
+    assert_eq!(points.len(), summary.fiducials);
+    for point in points {
+        let (x, y) = (point.x.get(), point.y.get());
+        let on_v_rail = x <= rail || x >= summary.width_nm - rail;
+        let on_h_rail = y <= rail || y >= summary.height_nm - rail;
+        assert!(
+            on_v_rail && on_h_rail,
+            "a fiducial at {x}, {y} must lie in a rail corner"
+        );
+    }
+}
+
+#[test]
+fn a_panel_without_a_rail_has_no_fiducials() {
+    let spec = PanelSpec {
+        rail_mm: 0.0,
+        ..PanelSpec::default()
+    };
+    let (panel, summary) = panelize(&rectangular_board(), &spec).unwrap();
+    assert_eq!(summary.fiducials, 0);
+    assert!(layer(&panel, "Fiducials").is_none());
+    assert_eq!(
+        measure_panel(&rectangular_board(), &spec)
+            .unwrap()
+            .fiducials,
+        0
+    );
+}
+
+#[test]
+fn features_can_be_switched_off() {
+    let spec = PanelSpec {
+        fiducial_mm: 0.0,
+        v_score: false,
+        ..PanelSpec::default()
+    };
+    let (panel, summary) = panelize(&board(), &spec).unwrap();
+    assert_eq!(summary.fiducials, 0);
+    assert_eq!(summary.seams, 0);
+    assert!(layer(&panel, "V-Score").is_none());
+}
+
+#[test]
+fn tabs_and_mouse_bites_are_counted() {
+    let spec = PanelSpec {
+        tab_mm: 1.0,
+        tabs_per_edge: 1,
+        mouse_bite_mm: 0.5,
+        ..PanelSpec::default()
+    };
+    let (panel, summary) = panelize(&board(), &spec).unwrap();
+    // Four instances, four edges each.
+    assert_eq!(summary.tabs, 16);
+    assert!(
+        summary.mouse_bites >= summary.tabs,
+        "every tab breaks on a line"
+    );
+    let bites = layer(&panel, "MouseBites").expect("mouse bites");
+    assert!(
+        bites
+            .objects
+            .iter()
+            .all(|object| object.kind == ObjectKind::Flash)
+    );
+}
+
+#[test]
+fn rotation_by_ninety_swaps_the_cell() {
+    let spec = PanelSpec {
+        columns: 1,
+        rows: 1,
+        gap_mm: 0.0,
+        rail_mm: 0.0,
+        fiducial_mm: 0.0,
+        v_score: false,
+        rotation_deg: 90.0,
+        ..PanelSpec::default()
+    };
+    eprintln!(
+        "rotation {} quarter {}",
+        spec.rotation_deg,
+        quarter_turns(spec.rotation_deg).unwrap()
+    );
+    let (panel, summary) = panelize(&board(), &spec).unwrap();
+    eprintln!(
+        "panel {} x {}, source bounds {:?}",
+        summary.width_nm,
+        summary.height_nm,
+        board().bounds()
+    );
+    // The source is 20 x 10 mm; a quarter turn makes it 10 x 20.
+    assert_eq!(summary.width_nm, 10_000_000);
+    assert_eq!(summary.height_nm, 20_000_000);
+    let bounds = panel.bounds().unwrap();
+    assert_eq!(bounds.width(), Nm::new(10_000_000));
+    assert_eq!(bounds.height(), Nm::new(20_000_000));
+}
+
+#[test]
+fn a_rotation_off_the_quarter_turn_is_rejected() {
+    let spec = PanelSpec {
+        rotation_deg: 45.0,
+        ..PanelSpec::default()
+    };
+    assert!(matches!(
+        panelize(&board(), &spec),
+        Err(PanelError::InvalidRotation)
+    ));
+}
+
+#[test]
+fn vents_land_in_both_rails() {
+    let spec = PanelSpec {
+        vent_mm: 1.0,
+        vents_per_rail: 4,
+        ..PanelSpec::default()
+    };
+    let (panel, summary) = panelize(&board(), &spec).unwrap();
+    assert_eq!(summary.vents, 8, "four per rail, two rails");
+    assert!(layer(&panel, "Vents").is_some());
+}
+
+#[test]
+fn a_bad_instance_gets_a_mark() {
+    let spec = PanelSpec {
+        bad_instances: vec![1],
+        ..PanelSpec::default()
+    };
+    let (panel, summary) = panelize(&board(), &spec).unwrap();
+    assert_eq!(summary.marked, 1);
+    let marks = layer(&panel, "BadBoards").expect("mark layer");
+    assert_eq!(marks.len(), 2, "a cross has two strokes");
+}
+
+#[test]
+fn an_empty_board_is_rejected() {
+    assert!(matches!(
+        panelize(&Board::new(), &PanelSpec::default()),
+        Err(PanelError::EmptySource)
+    ));
+}

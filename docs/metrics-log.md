@@ -4379,6 +4379,16 @@ larger than the summary that produced it.
 
 Default tests 538; locale keys 1644.
 
+## 0.0.275 — Fiducials moved off the field and onto the rail
+
+The marks were inset by the rail plus two diameters, which put them on the board
+side of the rail — inside the field that is cut away, and on the sample they fell
+into the notch. They are now centred in the rail at three panel corners, and a
+panel with no rail gets none, because there is nowhere to put them. The settings
+map draws them at the same place.
+
+Default tests 540; locale keys 1644.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4652,6 +4662,7 @@ Default tests 538; locale keys 1644.
 | 0.0.272 | 536 | 16 | 39 | 1644 |
 | 0.0.273 | 537 | 16 | 39 | 1644 |
 | 0.0.274 | 538 | 16 | 39 | 1644 |
+| 0.0.275 | 540 | 16 | 39 | 1644 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

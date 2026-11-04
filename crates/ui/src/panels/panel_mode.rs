@@ -426,12 +426,13 @@ impl Shell {
                 painter.line_segment([map(rail, y), map(panel_w - rail, y)], seam);
             }
         }
-        if self.panel_spec.fiducial_mm > 0.0 {
+        if self.panel_spec.fiducial_mm > 0.0 && rail > 0.0 {
             let mark = egui::Stroke::new(1.0, self.theme.text());
+            let inset = rail * 0.5;
             for (x, y) in [
-                (rail * 3.0, rail * 3.0),
-                (panel_w - rail * 3.0, rail * 3.0),
-                (rail * 3.0, panel_h - rail * 3.0),
+                (inset, inset),
+                (panel_w - inset, inset),
+                (inset, panel_h - inset),
             ] {
                 let at = map(x, y);
                 painter.line_segment(

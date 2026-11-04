@@ -31,8 +31,8 @@ diameter, V-score — and returns an ordinary board:
   `<layer>.c<column>r<row>`;
 - a `Panel_Outline` rectangle is added, because the instance outlines say where
   each board is, not where the panel ends;
-- fiducials are circle flashes on a `Fiducials` copper layer, inset from the
-  panel edge by the rail plus two diameters;
+- fiducials are circle flashes on a `Fiducials` copper layer, centred in the
+  rail at three panel corners, so they survive depanelization;
 - V-score seams are lines on a `V-Score` mechanical layer, one per gap with more
   than one instance on that axis.
 
