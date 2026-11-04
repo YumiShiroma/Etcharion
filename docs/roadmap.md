@@ -270,6 +270,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.257 | **done** — Draw trace: dashed rubber band, snap ring and live length |
 | 0.0.258 | **done** — aperture editor: scrolling rail, shape tiles, dimensions, apply count |
 | 0.0.259 | **done** — D-code arrows, Rounded removed again, styled rectangles export as macros |
+| 0.0.260 | **done** — preview grid anchored on the pad centre, whole-pixel lines |
 
 ## Stages
 

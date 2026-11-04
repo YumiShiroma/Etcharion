@@ -4137,6 +4137,22 @@ to stay disabled when only the corner size moved — enables.
 
 Default tests 516; locale keys 1532.
 
+## 0.0.260 — The preview grid is uniform, and its centre is a crossing
+
+The grid behind the shape was positioned from the panel's left edge and decided
+its major lines with a `fract()` test, so a 50 px line could miss its mark and be
+drawn as a faint one; every line also landed on a fractional coordinate, and a
+0.6 px stroke spread over two columns reads as a doubled, broken grid. The pad
+itself sat a dozen pixels off the grid's centre, so "centred" was not visible.
+
+The grid is now indexed outward from the shape's centre in whole device pixels —
+ten pixels a line, every fifth stronger — so the spacing cannot drift, nothing is
+drawn twice, and the axes cross exactly at the pad's centre. The centre also
+carries a slightly stronger line, which is what makes the crossing readable
+against the fill.
+
+Default tests 516; locale keys 1532.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4395,6 +4411,7 @@ Default tests 516; locale keys 1532.
 | 0.0.257 | 514 | 16 | 39 | 1504 |
 | 0.0.258 | 515 | 16 | 39 | 1528 |
 | 0.0.259 | 516 | 16 | 39 | 1532 |
+| 0.0.260 | 516 | 16 | 39 | 1532 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

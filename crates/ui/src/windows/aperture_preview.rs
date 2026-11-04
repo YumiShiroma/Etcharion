@@ -15,9 +15,9 @@ impl Shell {
         let (rect, _) = ui.allocate_exact_size(available, egui::Sense::hover());
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, egui::CornerRadius::same(6), self.theme.field());
-        self.preview_grid(&painter, rect);
         let edited = self.aperture_shape();
         let Some(rings) = edited.outline() else {
+            self.preview_grid(&painter, rect, rect.center());
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
@@ -51,6 +51,9 @@ impl Shell {
             rect.center().x - 14.0 - extent.centre().0 * scale,
             rect.center().y + extent.centre().1 * scale,
         );
+        // The grid is anchored to the shape, not to the panel: the pad sits on a
+        // crossing, which is what makes "centred" visible at a glance.
+        self.preview_grid(&painter, rect, centre);
         let to_screen = |point: &Point| {
             egui::pos2(
                 centre.x + point.x.get() as f32 * scale,
@@ -175,56 +178,58 @@ impl Shell {
         );
     }
 
-    /// The dashed grid behind the preview, with a stronger line every 50 px.
-    fn preview_grid(&self, painter: &egui::Painter, rect: egui::Rect) {
-        // A grid gives the eye a scale: an aperture is judged against the steps,
-        // not against the empty panel.
-        let mut x = rect.left() + 10.0;
-        while x < rect.right() {
-            let major = ((x - rect.left()) / 50.0).fract() < 0.01;
+    /// The grid behind the preview, anchored on the shape's centre.
+    ///
+    /// Indexed from the centre outwards: every line is an integer multiple of
+    /// the step, so nothing coincides or lands a float error away from its
+    /// major, and the centre is a crossing by construction.
+    fn preview_grid(&self, painter: &egui::Painter, rect: egui::Rect, centre: egui::Pos2) {
+        const MAJOR: i32 = 5;
+        // Whole device pixels: a 0.6 px line at a fractional coordinate covers
+        // two columns at half strength, which reads as a doubled, broken grid.
+        let ppp = self.ppp.max(1.0);
+        let pixel = 1.0 / ppp;
+        let step = (10.0 * ppp).round() / ppp;
+        let snap = |value: f32| ((value * ppp).floor() + 0.5) * pixel;
+        let minor = egui::Stroke::new(pixel, self.theme.panel_stroke().linear_multiply(0.5));
+        let major = egui::Stroke::new(pixel, self.theme.panel_stroke());
+        let axis = egui::Stroke::new(pixel, self.theme.text_tertiary().linear_multiply(0.6));
+        let columns = (rect.width() * 0.5 / step).ceil() as i32 + 1;
+        for index in -columns..=columns {
+            let x = snap(centre.x + index as f32 * step);
+            if x < rect.left() || x > rect.right() {
+                continue;
+            }
+            let stroke = if index == 0 {
+                axis
+            } else if index % MAJOR == 0 {
+                major
+            } else {
+                minor
+            };
             painter.line_segment(
                 [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
-                egui::Stroke::new(
-                    0.6,
-                    if major {
-                        self.theme.panel_stroke()
-                    } else {
-                        self.theme.field()
-                    },
-                ),
+                stroke,
             );
-            x += 10.0;
         }
-        let mut y = rect.top() + 10.0;
-        while y < rect.bottom() {
-            let major = ((y - rect.top()) / 50.0).fract() < 0.01;
+        let rows = (rect.height() * 0.5 / step).ceil() as i32 + 1;
+        for index in -rows..=rows {
+            let y = snap(centre.y + index as f32 * step);
+            if y < rect.top() || y > rect.bottom() {
+                continue;
+            }
+            let stroke = if index == 0 {
+                axis
+            } else if index % MAJOR == 0 {
+                major
+            } else {
+                minor
+            };
             painter.line_segment(
                 [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
-                egui::Stroke::new(
-                    0.6,
-                    if major {
-                        self.theme.panel_stroke()
-                    } else {
-                        self.theme.field()
-                    },
-                ),
+                stroke,
             );
-            y += 10.0;
         }
-        painter.line_segment(
-            [
-                egui::pos2(rect.center().x, rect.top()),
-                egui::pos2(rect.center().x, rect.bottom()),
-            ],
-            egui::Stroke::new(0.8, self.theme.panel_stroke()),
-        );
-        painter.line_segment(
-            [
-                egui::pos2(rect.left(), rect.center().y),
-                egui::pos2(rect.right(), rect.center().y),
-            ],
-            egui::Stroke::new(0.8, self.theme.panel_stroke()),
-        );
         painter.rect_stroke(
             rect,
             egui::CornerRadius::same(6),
