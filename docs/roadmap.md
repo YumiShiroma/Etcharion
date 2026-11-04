@@ -297,6 +297,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.284 | **done** — V-cut replaces V-score in code, layer and interface |
 | 0.0.285 | **done** — V-cut lines cross the gaps between boards |
 | 0.0.286 | **done** — V-cut runs through the rails to the panel edge |
+| 0.0.287 | **done** — shared boards count their edits for staleness |
 
 ## Stages
 

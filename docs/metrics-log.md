@@ -4528,6 +4528,15 @@ the mark sits between the panel edge and the outer cut line instead of on it.
 
 Default tests 548; locale keys 1674.
 
+## 0.0.287 — A board counts its edits
+
+A panel has to know whether the source changed after it was built, and comparing
+two million-object boards is not an option. `SharedBoard` now carries a
+revision that every mutable access bumps: the panel stores the revision it was
+built from, and a mismatch marks it stale. Copy-on-write is unchanged.
+
+Default tests 549; locale keys 1674.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4813,6 +4822,7 @@ Default tests 548; locale keys 1674.
 | 0.0.284 | 547 | 16 | 39 | 1674 |
 | 0.0.285 | 547 | 16 | 39 | 1674 |
 | 0.0.286 | 548 | 16 | 39 | 1674 |
+| 0.0.287 | 549 | 16 | 39 | 1674 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

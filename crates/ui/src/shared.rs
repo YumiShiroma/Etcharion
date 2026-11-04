@@ -17,12 +17,25 @@ use crate::scene3d::Artwork;
 use etcharion_model::Board;
 
 /// A board behind an `Arc`, copy-on-write on mutation.
-pub(crate) struct SharedBoard(Arc<Board>, Option<Arc<Artwork>>);
+///
+/// The revision counts mutable accesses. A panel compares it with the revision
+/// it was built from, so an edit anywhere marks the panel stale without a deep
+/// comparison of two boards.
+pub(crate) struct SharedBoard(Arc<Board>, Option<Arc<Artwork>>, u64);
 
 impl SharedBoard {
     /// Wraps a board that no worker has seen yet.
     pub(crate) fn new(board: Board) -> Self {
-        Self(Arc::new(board), None)
+        Self(Arc::new(board), None, 0)
+    }
+
+    /// How many mutable accesses the board has seen.
+    ///
+    /// The panel document is the caller; the method is here so the count lives
+    /// with the board it describes.
+    #[allow(dead_code)]
+    pub(crate) fn revision(&self) -> u64 {
+        self.2
     }
 
     /// Outer copper for the 3D preview, built once per board.
@@ -61,6 +74,7 @@ impl Deref for SharedBoard {
 impl DerefMut for SharedBoard {
     fn deref_mut(&mut self) -> &mut Board {
         self.1 = None;
+        self.2 = self.2.wrapping_add(1);
         Arc::make_mut(&mut self.0)
     }
 }
@@ -83,6 +97,14 @@ mod tests {
         shared.push(Layer::new("B.Cu", LayerKind::Copper, LayerSide::Bottom));
         assert_eq!(shared.layers.len(), 2, "the editor sees the new layer");
         assert_eq!(snapshot.layers.len(), 1, "the worker keeps the old board");
+    }
+
+    #[test]
+    fn a_mutation_bumps_the_revision() {
+        let mut shared = SharedBoard::new(board());
+        let before = shared.revision();
+        shared.push(Layer::new("B.Cu", LayerKind::Copper, LayerSide::Bottom));
+        assert!(shared.revision() > before);
     }
 
     #[test]
