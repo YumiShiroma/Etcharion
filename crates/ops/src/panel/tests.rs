@@ -108,6 +108,20 @@ fn a_round_board_with_tabs_is_not_boxed() {
 }
 
 #[test]
+fn every_instance_adds_objects_to_the_layer_it_came_from() {
+    let spec = PanelSpec::default();
+    let (panel, _) = panelize(&board(), &spec).unwrap();
+    let copper = panel
+        .layers
+        .iter()
+        .filter(|layer| layer.kind() == LayerKind::Copper && layer.name != "Fiducials")
+        .collect::<Vec<_>>();
+    assert_eq!(copper.len(), 1, "one source layer, one panel layer");
+    assert_eq!(copper[0].name, "F.CU");
+    assert_eq!(copper[0].len(), 4, "four instances inside it");
+}
+
+#[test]
 fn a_two_by_two_array_quadruples_the_geometry() {
     let spec = PanelSpec::default();
     let (panel, summary) = panelize(&board(), &spec).unwrap();

@@ -4431,6 +4431,18 @@ command takes `--rails all|sides|ends|none`.
 
 Default tests 543; locale keys 1660.
 
+## 0.0.279 — Panelization no longer duplicates the layer set
+
+Each instance used to get its own copy of every layer, named
+`board.gtl.c0r0…c1r1`: a 2x2 panel of a six-layer board arrived as 24 copper
+layers instead of six, against the rule that a panel copies objects into their
+own layers and never duplicates a layer. The instances now merge: each source
+layer is created once with its apertures, attributes and tools, and every
+instance appends its transformed objects to it. The layer panel, the export
+names and the DFM layer list see the board's six layers again.
+
+Default tests 544; locale keys 1660.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4708,6 +4720,7 @@ Default tests 543; locale keys 1660.
 | 0.0.276 | 540 | 16 | 39 | 1644 |
 | 0.0.277 | 541 | 16 | 39 | 1650 |
 | 0.0.278 | 543 | 16 | 39 | 1660 |
+| 0.0.279 | 544 | 16 | 39 | 1660 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

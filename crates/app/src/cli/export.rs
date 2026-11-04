@@ -8,11 +8,10 @@ use std::path::PathBuf;
 
 /// Names an output file after the layer.
 ///
-/// `Path::with_extension` replaces everything after the last dot. A panel names
-/// its layers `One-Air-Max-B_Cu.gbl.c0r0`, so every instance of one layer
-/// collapsed to `One-Air-Max-B_Cu.gbl.gbr` and three of four were overwritten.
-/// Replace the extension only when the name really ends with a Gerber or
-/// Excellon one; otherwise append the target extension.
+/// `Path::with_extension` replaces everything after the last dot, and a layer
+/// name can carry more dots than a file extension. Replace the extension only
+/// when the name really ends with a Gerber or Excellon one; otherwise append
+/// the target extension.
 fn output_name(layer: &str, extension: &str) -> PathBuf {
     let stem = if etcharion_gerber::is_gerber(layer) || etcharion_excellon::is_excellon(layer) {
         std::path::Path::new(layer).file_stem().map_or_else(
@@ -135,8 +134,8 @@ mod tests {
     }
 
     #[test]
-    fn a_panel_instance_suffix_is_kept() {
-        // The bug: all four collapsed to `board.gbl.gbr`.
+    fn a_dotted_layer_name_keeps_its_suffix() {
+        // The bug: all four names collapsed to `board.gbl.gbr`.
         let names: Vec<_> = ["c0r0", "c0r1", "c1r0", "c1r1"]
             .iter()
             .map(|instance| output_name(&format!("board.gbl.{instance}"), "gbr"))

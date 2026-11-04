@@ -28,8 +28,9 @@ It carries:
 sides carry a rail, fiducial diameter, attachment — and returns an ordinary
 board:
 
-- every source layer is copied and translated once per instance, named
-  `<layer>.c<column>r<row>`;
+- every source layer stays one layer: its objects are copied once per instance
+  and translated inside it, so the panel has the board's own layer set plus the
+  features it adds;
 - a `Panel_Outline` rectangle is added, because the instance outlines say where
   each board is, not where the panel ends;
 - fiducials are circle flashes on a `Fiducials` copper layer, centred in the

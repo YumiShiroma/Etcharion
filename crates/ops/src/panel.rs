@@ -7,7 +7,7 @@
 //! reference implementation made.
 
 use etcharion_model::{
-    Aperture, ApertureShape, BBox, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
+    Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -422,33 +422,61 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
     let pivot = source
         .bounds()
         .map_or(Point::ORIGIN, |bounds| bounds.centre());
-    let mut panel = Board::new();
-    for column in 0..i64::from(spec.columns) {
-        for row in 0..i64::from(spec.rows) {
-            let mut copies: Vec<Layer> = Vec::with_capacity(source.layers.len());
-            for layer in &source.layers {
-                let mut copy = layer.clone();
-                copy.name = format!("{}.c{column}r{row}", layer.name);
-                rotate_layer(&mut copy, pivot, geometry.quarter);
-                copies.push(copy);
-            }
+    let columns = i64::from(spec.columns);
+    let rows = i64::from(spec.rows);
 
+    // One output layer per source layer: an instance adds objects to the layer
+    // it came from, it does not add a layer of its own.
+    let mut merged: Vec<Layer> = source
+        .layers
+        .iter()
+        .map(|layer| {
+            let mut out = Layer::with_type(&layer.name, layer.ty, layer.side);
+            out.colors = layer.colors;
+            out.polarity = layer.polarity;
+            out.apertures = layer.apertures.clone();
+            out.drill_tools = layer.drill_tools.clone();
+            out.attributes = layer.attributes.clone();
+            out.attribute_sets = layer.attribute_sets.clone();
+            out
+        })
+        .collect();
+
+    // The rotated shape's own min, so every instance lands where the grid says.
+    let placed = source.bounds().map_or(Point::ORIGIN, |bounds| {
+        let corners = [
+            bounds.min(),
+            Point::new(bounds.max().x, bounds.min().y),
+            bounds.max(),
+            Point::new(bounds.min().x, bounds.max().y),
+        ];
+        let mut min_x = i64::MAX;
+        let mut min_y = i64::MAX;
+        for corner in corners {
+            let rotated = rotate_point(corner, pivot, geometry.quarter);
+            min_x = min_x.min(rotated.x.get());
+            min_y = min_y.min(rotated.y.get());
+        }
+        Point::new(Nm::new(min_x), Nm::new(min_y))
+    });
+
+    for column in 0..columns {
+        for row in 0..rows {
             let origin = Point::new(
                 Nm::new(geometry.rail_x + column * (geometry.cell_w + geometry.gap)),
                 Nm::new(geometry.rail_y + row * (geometry.cell_h + geometry.gap)),
             );
-            let placed = bounds_of(&copies).map_or(origin, |bounds| bounds.min());
-            let (dx, dy) = (
-                Nm::new(origin.x.get() - placed.x.get()),
-                Nm::new(origin.y.get() - placed.y.get()),
-            );
-            for mut copy in copies {
-                translate_layer(&mut copy, dx, dy);
-                panel.push(copy);
+            let (dx, dy) = (origin.x - placed.x, origin.y - placed.y);
+            for (target, layer) in merged.iter_mut().zip(&source.layers) {
+                copy_objects(layer, target, pivot, geometry.quarter, dx, dy);
             }
         }
     }
 
+    let mut panel = Board::new();
+    for layer in merged {
+        panel.push(layer);
+    }
     let mut outline = Layer::new("Panel_Outline", LayerKind::Outline, LayerSide::None);
     outline.add_object(
         ObjectKind::Trace,
@@ -467,44 +495,36 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
     panel
 }
 
-fn bounds_of(layers: &[Layer]) -> Option<BBox> {
-    let mut board = Board::new();
-    board.layers = layers.to_vec();
-    board.bounds()
-}
-
-fn rotate_layer(layer: &mut Layer, pivot: Point, quarter: i32) {
-    if quarter.rem_euclid(4) == 0 {
-        return;
-    }
-    let objects = layer.objects.len();
-    for index in 0..objects {
-        let object = layer.objects[index];
-        let points = layer
-            .object_points(&object)
+/// Copies one layer's geometry into another, rotated and shifted as one piece.
+///
+/// Attributes are indices into the layer's pool, which the target inherited, so
+/// the same id still names the same set.
+fn copy_objects(source: &Layer, target: &mut Layer, pivot: Point, quarter: i32, dx: Nm, dy: Nm) {
+    let place = |point: Point| {
+        let rotated = rotate_point(point, pivot, quarter);
+        Point::new(rotated.x + dx, rotated.y + dy)
+    };
+    for object in &source.objects {
+        let points = source
+            .object_points(object)
             .iter()
-            .map(|point| rotate_point(*point, pivot, quarter))
+            .map(|point| place(*point))
             .collect::<Vec<_>>();
-        let holes = layer
-            .object_holes(&object)
-            .map(|ring| {
-                ring.iter()
-                    .map(|point| rotate_point(*point, pivot, quarter))
-                    .collect::<Vec<_>>()
-            })
+        let holes = source
+            .object_holes(object)
+            .map(|ring| ring.iter().map(|point| place(*point)).collect::<Vec<_>>())
             .collect::<Vec<_>>();
-        let hole_slices = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
-        layer.replace_object(
-            index,
-            etcharion_model::ObjectSpec {
-                kind: object.kind,
-                aperture: object.aperture,
-                width: object.width,
-                clear: object.clear,
-            },
+        let ring_slices = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        target.add_object_with_polarity(
+            object.kind,
+            object.aperture,
+            object.width,
             &points,
-            &hole_slices,
+            &ring_slices,
+            object.clear,
         );
+        let index = target.objects.len() - 1;
+        target.assign_attributes(index, object.attributes);
     }
 }
 
@@ -518,38 +538,6 @@ fn rotate_point(point: Point, pivot: Point, quarter: i32) -> Point {
         _ => (dx, dy),
     };
     Point::new(Nm::new(pivot.x.get() + x), Nm::new(pivot.y.get() + y))
-}
-
-fn translate_layer(layer: &mut Layer, dx: Nm, dy: Nm) {
-    let objects = layer.objects.len();
-    for index in 0..objects {
-        let object = layer.objects[index];
-        let points = layer
-            .object_points(&object)
-            .iter()
-            .map(|point| Point::new(point.x + dx, point.y + dy))
-            .collect::<Vec<_>>();
-        let holes = layer
-            .object_holes(&object)
-            .map(|ring| {
-                ring.iter()
-                    .map(|point| Point::new(point.x + dx, point.y + dy))
-                    .collect::<Vec<_>>()
-            })
-            .collect::<Vec<_>>();
-        let hole_slices = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
-        layer.replace_object(
-            index,
-            etcharion_model::ObjectSpec {
-                kind: object.kind,
-                aperture: object.aperture,
-                width: object.width,
-                clear: object.clear,
-            },
-            &points,
-            &hole_slices,
-        );
-    }
 }
 
 fn mm(value: f64) -> Nm {
