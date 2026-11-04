@@ -80,7 +80,7 @@ fn measuring_a_built_panel_would_array_the_array() {
 }
 
 #[test]
-fn a_round_board_is_boxed_before_v_score() {
+fn a_round_board_is_boxed_before_v_cut() {
     let spec = PanelSpec::default();
     let (panel, summary) = panelize(&round_board(), &spec).unwrap();
     assert_eq!(summary.boxed, summary.instances, "every cell is boxed");
@@ -143,7 +143,7 @@ fn fiducials_and_seams_are_added() {
     assert_eq!(summary.fiducials, 3);
     // Four boards, scored around their own borders.
     assert_eq!(summary.seams, 16);
-    let seams = layer(&panel, "V-Score").expect("score lines");
+    let seams = layer(&panel, "V-Cut").expect("V-cut lines");
     assert_eq!(seams.objects.len(), 16);
     for object in &seams.objects {
         let points = seams.object_points(object);
@@ -257,7 +257,7 @@ fn features_can_be_switched_off() {
     let (panel, summary) = panelize(&board(), &spec).unwrap();
     assert_eq!(summary.fiducials, 0);
     assert_eq!(summary.seams, 0);
-    assert!(layer(&panel, "V-Score").is_none());
+    assert!(layer(&panel, "V-Cut").is_none());
 }
 
 #[test]
@@ -327,7 +327,7 @@ fn tabs_leave_bridges_in_the_routed_border() {
     let route = layer(&panel, "Panel_Route").expect("routed border");
     assert_eq!(route.objects.len(), 20);
     assert_eq!(measure_panel(&board(), &spec).unwrap().tabs, summary.tabs);
-    assert!(layer(&panel, "V-Score").is_none());
+    assert!(layer(&panel, "V-Cut").is_none());
 }
 
 #[test]

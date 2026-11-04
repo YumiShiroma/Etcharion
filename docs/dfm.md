@@ -189,7 +189,7 @@ slot size, hole spacing, mask expansion and bridging, paste expansion and area
 ratio, silkscreen width and pad clearance, outline presence, board size and
 thickness, stackup consistency, via drill and aspect ratio, assembly courtyard
 overlap, inter-layer clearance, and the panel-specific edge, rail, tab, fiducial,
-V-score and mouse-bite checks.
+V-cut and mouse-bite checks.
 
 ## Waivers
 

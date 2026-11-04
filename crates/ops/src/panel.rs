@@ -1,7 +1,7 @@
 //! Panelization.
 //!
 //! A panel is an ordinary board: instances are transformed copies of the source
-//! layers, and fabrication features — rails, fiducials, V-score seams, tabs,
+//! layers, and fabrication features — rails, fiducials, V-cut seams, tabs,
 //! mouse bites, vents, bad-board marks — are added as normal geometry. Nothing
 //! downstream needs a panel-aware code path, which is the same decision the
 //! reference implementation made.
@@ -19,10 +19,10 @@ use features::*;
 /// How the array is held to the frame.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FrameAttachment {
-    /// Score lines along every cell boundary, the array border included: the
+    /// V-cut lines along every cell boundary, the array border included: the
     /// rail snaps off with the boards.
     #[default]
-    VScore,
+    VCut,
     /// The array border is routed out and bridged by tabs, optionally drilled
     /// at the break line.
     Tabs,
@@ -119,7 +119,7 @@ impl Default for PanelSpec {
             fiducial_mm: 1.0,
             fiducial_mask_mm: 3.0,
             fiducial_margin_mm: 5.0,
-            attachment: FrameAttachment::VScore,
+            attachment: FrameAttachment::VCut,
             tab_mm: 0.0,
             tabs_per_edge: 0,
             mouse_bite_mm: 0.0,
@@ -139,7 +139,7 @@ pub struct PanelSummary {
     pub instances: usize,
     /// Fiducials added.
     pub fiducials: usize,
-    /// V-score seams.
+    /// V-cut seams.
     pub seams: usize,
     /// Tabs bridging instances and rails.
     pub tabs: usize,
@@ -185,7 +185,7 @@ pub struct PanelMetrics {
     pub panel_w_nm: i64,
     /// Panel height, in nanometres.
     pub panel_h_nm: i64,
-    /// V-score seams the spec draws.
+    /// V-cut seams the spec draws.
     pub seams: usize,
     /// Tabs that hold the array when the attachment is tabs.
     pub tabs: usize,
@@ -262,9 +262,9 @@ const FIDUCIAL_INNER: i64 = 2_500_000;
 pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, PanelError> {
     let geometry = measure(board, spec)?;
     let instances = (i64::from(spec.columns) * i64::from(spec.rows)) as usize;
-    let scores = spec.attachment == FrameAttachment::VScore;
-    let seams = if scores {
-        score_segments(spec, &geometry).len()
+    let vcut = spec.attachment == FrameAttachment::VCut;
+    let seams = if vcut {
+        vcut_segments(spec, &geometry).len()
     } else {
         0
     };
@@ -289,7 +289,7 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
         } else {
             0
         },
-        boxed: scores && !source_is_rectangular(board),
+        boxed: vcut && !source_is_rectangular(board),
     })
 }
 
@@ -302,7 +302,7 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
 pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary), PanelError> {
     let geometry = measure(source, spec)?;
     let mut panel = place_instances(source, spec, &geometry);
-    // A V-score cut wants material along the whole cell edge; a board with a
+    // A V-cut wants material along the whole cell edge; a board with a
     // curved or notched outline has none, so it is boxed first.
     let boxed = add_inner_borders(&mut panel, source, spec, &geometry);
     let (fiducials, seams) = add_fixtures(&mut panel, spec, &geometry);
@@ -330,17 +330,17 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
 }
 
 /// Adds a rectangular inner border around every instance when the source board
-/// is not rectangular, so a V-score seam meets material on the whole cell edge.
+/// is not rectangular, so a V-cut seam meets material on the whole cell edge.
 ///
 /// Returns how many instances were boxed: zero for a rectangular board or when
-/// V-score is off, because there is no straight cut to protect.
+/// V-cut is off, because there is no straight cut to protect.
 fn add_inner_borders(
     panel: &mut Board,
     source: &Board,
     spec: &PanelSpec,
     geometry: &Geometry,
 ) -> usize {
-    if spec.attachment != FrameAttachment::VScore || source_is_rectangular(source) {
+    if spec.attachment != FrameAttachment::VCut || source_is_rectangular(source) {
         return 0;
     }
     let mut layer = Layer::new("Panel_Inner_Border", LayerKind::Outline, LayerSide::None);
@@ -369,7 +369,7 @@ fn add_inner_borders(
 /// True when every border point lies on the edge of the border's own box.
 ///
 /// A circle, an L or any other outline has points inside that box, and a
-/// V-score seam would cut through air there. A board with no border layer has
+/// V-cut seam would cut through air there. A board with no border layer has
 /// nothing to cut, so it is treated as fine.
 fn source_is_rectangular(source: &Board) -> bool {
     let Some(border) = source

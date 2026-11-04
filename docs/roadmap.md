@@ -18,7 +18,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.5 | **done, one gap parked** — writers are byte-identical on every standard aperture; rounded pads still differ by the reference's corner sampling (parked, #18) |
 | 0.0.6 | **done for geometry** — ODB++ and IPC-2581 read and write; nets and stackup are not modelled yet, so those sections are counted and reported rather than stored |
 | 0.0.7 | **done** — net-aware rules, two profiles, JSON and Markdown reports; parity with the reference is recorded under 0.0.79 |
-| 0.0.8 | **done for the core** — arrays, rails, fiducials, V-score; mill tabs, mouse bites, venting and panel re-editing remain |
+| 0.0.8 | **done for the core** — arrays, rails, fiducials, V-cut; mill tabs, mouse bites, venting and panel re-editing remain |
 | 0.0.9 | **done** — stackup rows, auto-build, validation and an isometric preview; artwork arrived in 0.0.82 |
 | 0.0.10 | **done** — connectivity extraction, IPC-D-356 comparison, test points and net-aware DFM |
 | 0.0.11 | **done for the model** — library model, package, import/export, search and authoring operations; dialogs and a Manager window remain (#12) |
@@ -287,13 +287,14 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.274 | **done** — a built panel keeps the size it was built with |
 | 0.0.275 | **done** — fiducials sit in the rail, not on the field |
 | 0.0.276 | **done** — panelization no longer starts DFM |
-| 0.0.277 | **done** — frame attachment: V-score all round, or routed tabs |
+| 0.0.277 | **done** — frame attachment: V-cut all round, or routed tabs |
 | 0.0.278 | **done** — rails on all sides, a pair, or none |
 | 0.0.279 | **done** — instances merge into one layer per source layer |
-| 0.0.280 | **done** — V-score follows the board border, not the gap centre |
+| 0.0.280 | **done** — V-cut follows the board border, not the gap centre |
 | 0.0.281 | **done** — bridges between boards are placed once |
 | 0.0.282 | **done** — tab perforation: two rows, 3 or 5 holes |
 | 0.0.283 | **done** — fiducials at the field edge, with a mask opening |
+| 0.0.284 | **done** — V-cut replaces V-score in code, layer and interface |
 
 ## Stages
 
@@ -306,7 +307,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.5 | Booleans, offsets, pours, Gerber and Excellon writers | output is byte-identical to the oracle across the corpus |
 | 0.0.6 | ODB++ and IPC-2581 read and write | round-trip loses no layer, drill, net or stackup entry |
 | 0.0.7 | DFM engine, JLCPCB and Rezonit profiles, streams, Error Explorer | the report matches the oracle on the corpus |
-| 0.0.8 | Panelization, fiducials, venting, V-score, mouse bites | a panel exports and passes panel DFM |
+| 0.0.8 | Panelization, fiducials, venting, V-cut, mouse bites | a panel exports and passes panel DFM |
 | 0.0.9 | Stackup and materials, 3D preview on wgpu | stackup edits persist and feed DFM and 3D |
 | 0.0.10 | Netlist extraction, IPC-D-356 comparison, test points | extracted nets match the oracle netlist |
 | 0.0.11 | Libraries: apertures, stencils, parts, symbols | the editors work without editing files by hand |

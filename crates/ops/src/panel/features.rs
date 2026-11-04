@@ -5,12 +5,12 @@
 
 use super::*;
 
-/// The score lines: one rectangle around every board's border.
+/// The V-cut lines: one rectangle around every board's border.
 ///
-/// A V-score is cut along the board edge, not through the middle of the gap;
+/// A V-cut is cut along the board edge, not through the middle of the gap;
 /// a non-rectangular board is boxed first, and the box is its border. Shared
 /// edges are drawn once, so a gap of zero does not double a line.
-pub(super) fn score_segments(
+pub(super) fn vcut_segments(
     spec: &PanelSpec,
     geometry: &Geometry,
 ) -> Vec<((i64, i64), (i64, i64))> {
@@ -74,9 +74,9 @@ pub(super) fn add_fixtures(
     }
 
     let mut seams = 0;
-    if spec.attachment == FrameAttachment::VScore {
-        let mut layer = Layer::new("V-Score", LayerKind::Mechanical, LayerSide::None);
-        let lines = score_segments(spec, geometry);
+    if spec.attachment == FrameAttachment::VCut {
+        let mut layer = Layer::new("V-Cut", LayerKind::Mechanical, LayerSide::None);
+        let lines = vcut_segments(spec, geometry);
         for ((x0, y0), (x1, y1)) in &lines {
             layer.add_object(
                 ObjectKind::Trace,

@@ -36,7 +36,7 @@ pub enum LayerType {
     PositivePlane,
     /// Bottom copper.
     Bottom,
-    /// The board outline, used for routing and V-score.
+    /// The board outline, used for routing and V-cut.
     Border,
     /// Top silkscreen.
     SilkscreenTop,

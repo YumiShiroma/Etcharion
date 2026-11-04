@@ -252,8 +252,8 @@ impl Shell {
                     ui.label(format!("{}", summary.fiducials));
                     ui.end_row();
                     match self.panel_spec.attachment {
-                        etcharion_ops::FrameAttachment::VScore => {
-                            ui.label(self.localizer.tr("panel-vscore"));
+                        etcharion_ops::FrameAttachment::VCut => {
+                            ui.label(self.localizer.tr("panel-vcut"));
                             ui.label(format!("{}", summary.seams));
                         }
                         etcharion_ops::FrameAttachment::Tabs => {

@@ -100,7 +100,7 @@ fn parse_args(args: &[String]) -> Result<Settings, i32> {
                 spec.fiducial_margin_mm = number(args, index, "--fiducial-margin")?;
                 index += 2;
             }
-            "--tabs" | "--no-v-score" => {
+            "--tabs" => {
                 spec.attachment = FrameAttachment::Tabs;
                 index += 1;
             }
@@ -184,7 +184,7 @@ fn count<T: std::str::FromStr>(args: &[String], index: usize, flag: &str) -> Res
 
 fn report(summary: PanelSummary, elapsed: std::time::Duration) {
     println!(
-        "panel: {} instances, {} fiducials, {} seams, {} tabs, {} bites, {} vents, {} marked, {:.2} x {:.2} mm in {:.0} ms",
+        "panel: {} instances, {} fiducials, {} V-cuts, {} tabs, {} bites, {} vents, {} marked, {:.2} x {:.2} mm in {:.0} ms",
         summary.instances,
         summary.fiducials,
         summary.seams,

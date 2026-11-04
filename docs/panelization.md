@@ -19,7 +19,7 @@ It carries:
 | rails | width, tooling holes, rail templates |
 | fiducials | global, local, panel and image scope; copper, mask, clearance, shape |
 | venting | solid, dot, hatched and robber-bar patterns with polarity and partial coverage |
-| separation | mill tabs, mouse bites, V-score seams |
+| separation | mill tabs, mouse bites, V-cut seams |
 | attributes | panel-level metadata and outline copy |
 
 ## What this build does
@@ -36,8 +36,8 @@ board:
 - fiducials are circle flashes on a `Fiducials` copper layer, centred in the
   rail at three corners of a full frame, or along the two rails when the frame
   is on two sides, so they survive depanelization;
-- the attachment is either V-score or tabs. V-score follows **the board
-  border**: one score rectangle around every instance, on the board's own edge
+- the attachment is either V-cut or tabs. V-cut follows **the board
+  border**: one V-cut rectangle around every instance, on the board's own edge
   rather than through the middle of the gap, with shared edges drawn once. A
   non-rectangular board is boxed first, and the box is the line. Tabs draw
   bridge regions on a `Tabs` layer, route the array border on `Panel_Route` and
@@ -54,7 +54,7 @@ same choice, and `--tab-holes 0|3|5` chooses the perforation. Vents sit in the r
 and to the neighbours across the gap.
 
 Measured on the Arduino Mega, 2x2 with defaults: 4 instances, 3 fiducials,
-16 seams, 228.90 x 127.52 mm, built in 6 ms.
+16 V-cut lines, 228.90 x 127.52 mm, built in 6 ms.
 
 The rules follow the Rezonit process note: separation by scoring or by routing
 with perforated tabs, at least three or four tabs around a board, fiducials of

@@ -173,10 +173,16 @@ fn usage() {
     println!("  --columns <n> --rows <m>         array size (default 2x2)");
     println!("  --gap <mm>                       gap between boards (default 3.0)");
     println!("  --rail <mm>                      rail width, 0 disables (default 5.0)");
+    println!("  --rails all|sides|ends|none      which sides carry a rail (default all)");
     println!("  --fiducial <mm>                  fiducial diameter, 0 disables (default 1.0)");
-    println!("  --no-v-score                     skip V-score seams");
+    println!("  --fiducial-mask <mm>             mask opening over a fiducial (default 3.0)");
+    println!(
+        "  --fiducial-margin <mm>           fiducial distance from the field sides (default 5.0)"
+    );
+    println!("  --tabs                           rout the border and hold it with tabs");
     println!("  --tab <mm> --tabs-per-edge <n>   bridge tabs; zero tabs disables");
-    println!("  --mouse-bite <mm>                mouse-bite drill through each tab");
+    println!("  --tab-holes 0|3|5                holes in each tab row (default 5)");
+    println!("  --mouse-bite <mm>                hole diameter through each tab");
     println!("  --rotation <deg>                 rotate instances; a multiple of 90");
     println!("  --bad <i,j>                      mark instances as bad");
     println!("  --vent <mm> --vents-per-rail <n> vent holes in the rails");

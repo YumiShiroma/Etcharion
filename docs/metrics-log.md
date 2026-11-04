@@ -4494,6 +4494,18 @@ still does not start a check.
 
 Default tests 547; locale keys 1674.
 
+## 0.0.284 — V-score is called V-cut everywhere
+
+The interface, the specification, the layer and the documentation used
+"V-score", while the process note and the fab call the same cut "V-cut". One
+term now: `FrameAttachment::VCut`, a `V-Cut` mechanical layer, the `panel-vcut`
+labels and the `--tabs` command line. The internal helper is `vcut_segments`;
+the count in the summary is still `seams`, because it counts lines, not a
+process. The generated layer name changes, so an export made before this stage
+will not match the new one by name.
+
+Default tests 547; locale keys 1674.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4776,6 +4788,7 @@ Default tests 547; locale keys 1674.
 | 0.0.281 | 544 | 16 | 39 | 1660 |
 | 0.0.282 | 545 | 16 | 39 | 1668 |
 | 0.0.283 | 547 | 16 | 39 | 1674 |
+| 0.0.284 | 547 | 16 | 39 | 1674 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

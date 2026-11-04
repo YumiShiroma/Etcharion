@@ -262,7 +262,7 @@ impl Shell {
     /// Step two: how the array is held, and what is added around it.
     fn panel_feature_step(&mut self, ui: &mut egui::Ui) {
         let summary = self.localizer.tr(match self.panel_spec.attachment {
-            FrameAttachment::VScore => "panel-attach-vscore",
+            FrameAttachment::VCut => "panel-attach-vcut",
             FrameAttachment::Tabs => "panel-attach-tabs",
         });
         self.panel_step(
@@ -337,7 +337,7 @@ impl Shell {
         );
     }
 
-    /// The attachment choice: scored all round, or routed with tabs.
+    /// The attachment choice: cut all round, or routed with tabs.
     fn panel_attachment(&mut self, ui: &mut egui::Ui) {
         let mut chosen = self.panel_spec.attachment;
         ui.horizontal(|ui| {
@@ -350,7 +350,7 @@ impl Shell {
                 ),
             );
             for (choice, key) in [
-                (FrameAttachment::VScore, "panel-attach-vscore"),
+                (FrameAttachment::VCut, "panel-attach-vcut"),
                 (FrameAttachment::Tabs, "panel-attach-tabs"),
             ] {
                 if ui
@@ -394,7 +394,7 @@ impl Shell {
         self.panel_step(ui, 2, &title, summary, false, |shell, ui| {
             if let Some(metrics) = metrics {
                 let attachment_row = match shell.panel_spec.attachment {
-                    FrameAttachment::VScore => ("panel-seams", format!("{}", metrics.seams)),
+                    FrameAttachment::VCut => ("panel-vcut", format!("{}", metrics.seams)),
                     FrameAttachment::Tabs => ("panel-tabs", format!("{}", metrics.tabs)),
                 };
                 ui.horizontal_top(|ui| {
@@ -444,7 +444,7 @@ impl Shell {
                         egui::RichText::new(format!(
                             "{} · {}",
                             shell.localizer.tr("panel-boxed-hint"),
-                            shell.localizer.tr("panel-attach-vscore")
+                            shell.localizer.tr("panel-attach-vcut")
                         ))
                         .size(9.0)
                         .color(shell.theme.warn()),
@@ -510,7 +510,7 @@ impl Shell {
             }
         }
         match self.panel_spec.attachment {
-            FrameAttachment::VScore => {
+            FrameAttachment::VCut => {
                 let seam = egui::Stroke::new(1.0, self.theme.warn());
                 for column in 0..self.panel_spec.columns {
                     for row in 0..self.panel_spec.rows {
