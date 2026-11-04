@@ -4552,6 +4552,18 @@ document costs no render work.
 
 Default tests 549; locale keys 1678.
 
+## 0.0.289 — Stencil chooses the board or the panel
+
+Stencil generated paste on whatever board the shell had in front, which after a
+panel build was the array. Its left panel now carries a Target switch: **Board**
+(the source, the default) or **Panel** when a panel exists. The choice brings
+that document in front, so the render, the layer list and the paste layers all
+belong to the same document; paste generated into the panel is not recorded in
+the source history, because the panel is derived. A stale panel is called out
+above the settings.
+
+Default tests 549; locale keys 1684.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4839,6 +4851,7 @@ Default tests 549; locale keys 1678.
 | 0.0.286 | 548 | 16 | 39 | 1674 |
 | 0.0.287 | 549 | 16 | 39 | 1674 |
 | 0.0.288 | 549 | 16 | 39 | 1678 |
+| 0.0.289 | 549 | 16 | 39 | 1684 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -482,6 +482,9 @@ panel-fiducial-margin = Side offset
 panel-size-warn = outside the assembly envelope 70 × 70 – 460 × 390 mm
 panel-source-edit = The panel is derived; edit the source board in CAM
 panel-stale = the source has changed since this panel was built
+panel-stencil-target = Target
+panel-stencil-source = Board
+panel-stencil-panel = Panel
 panel-instances = Instances
 
 action-collect = Collect from board

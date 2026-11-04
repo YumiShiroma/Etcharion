@@ -72,7 +72,8 @@ The board and the panel are two documents, not two states of one field:
 
 - **source** — the board as loaded and edited; CAM, DFM and Stencil work on it;
 - **panel** — the last build, derived from a revision of the source; Panel mode
-  shows it and Stencil can target it.
+  shows it and Stencil can target it with its own Target switch, Board or
+  Panel.
 
 Building a panel parks the source instead of replacing it: CAM still shows the
 board it was built from, and DFM never sees the flattened array. The panel

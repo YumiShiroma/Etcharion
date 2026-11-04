@@ -482,6 +482,9 @@ panel-fiducial-margin = Боковой отступ
 panel-size-warn = вне габаритов сборки 70 × 70 – 460 × 390 мм
 panel-source-edit = Панель производная — правьте исходную плату в CAM
 panel-stale = исходная плата изменилась после постройки панели
+panel-stencil-target = Трафарет
+panel-stencil-source = Плата
+panel-stencil-panel = Панель
 panel-instances = Экземпляры
 
 action-collect = Собрать с платы

@@ -574,10 +574,59 @@ impl Shell {
             self.saved = Some(self.localizer.tr("dfm-waived"));
         }
     }
+    /// Chooses the board or the panel as the paste target.
+    fn stencil_target_row(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                [96.0, 20.0],
+                egui::Label::new(
+                    egui::RichText::new(self.localizer.tr("panel-stencil-target"))
+                        .size(10.5)
+                        .color(self.theme.text_secondary()),
+                ),
+            );
+            for (target, key) in [
+                (
+                    crate::documents::StencilTarget::Source,
+                    "panel-stencil-source",
+                ),
+                (
+                    crate::documents::StencilTarget::Panel,
+                    "panel-stencil-panel",
+                ),
+            ] {
+                let enabled = target == crate::documents::StencilTarget::Source
+                    || self.ui.documents.panel.is_some();
+                if ui
+                    .add_enabled(
+                        enabled,
+                        egui::Button::selectable(
+                            self.ui.stencil_target == target,
+                            self.localizer.tr(key),
+                        ),
+                    )
+                    .clicked()
+                {
+                    self.set_stencil_target(target);
+                }
+            }
+        });
+        if self.ui.documents.active == crate::documents::DocumentId::Panel && self.panel_is_stale()
+        {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("panel-stale"))
+                    .size(9.0)
+                    .color(self.theme.warn()),
+            );
+        }
+    }
+
     /// Left panel in Stencil mode: expansion, thickness and the build button.
     pub(crate) fn stencil_panel(&mut self, ui: &mut egui::Ui) {
         ui.strong(self.localizer.tr("mode-stencil"));
         ui.separator();
+
+        self.stencil_target_row(ui);
 
         egui::Grid::new("stencil-spec")
             .num_columns(2)

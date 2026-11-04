@@ -665,6 +665,8 @@ struct ShellUi {
     trace: draw_trace::TraceUi,
     /// The source and panel boards, and which one is in front.
     pub(crate) documents: documents::Documents,
+    /// The document Stencil generates paste into.
+    pub(crate) stencil_target: documents::StencilTarget,
 }
 
 struct Shell {

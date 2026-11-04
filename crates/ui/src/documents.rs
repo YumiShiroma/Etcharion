@@ -16,6 +16,16 @@ pub(crate) enum DocumentId {
     Panel,
 }
 
+/// Which document Stencil works on.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum StencilTarget {
+    /// A single board, the source.
+    #[default]
+    Source,
+    /// The panel build.
+    Panel,
+}
+
 /// The parked boards and which one is active.
 ///
 /// The active board lives in `Shell::board`; the other one is parked here. A
@@ -42,7 +52,10 @@ impl Shell {
     /// Changes mode and brings the document that mode belongs to in front.
     pub(crate) fn set_mode(&mut self, mode: Mode) {
         self.mode = mode;
-        let target = if mode == Mode::Panelize && self.ui.documents.panel.is_some() {
+        let wants_panel = (mode == Mode::Panelize
+            || (mode == Mode::Stencil && self.ui.stencil_target == StencilTarget::Panel))
+            && self.ui.documents.panel.is_some();
+        let target = if wants_panel {
             DocumentId::Panel
         } else {
             DocumentId::Source
@@ -90,6 +103,20 @@ impl Shell {
         self.clear_selection();
     }
 
+    /// Chooses the document Stencil works on and shows it at once.
+    pub(crate) fn set_stencil_target(&mut self, target: StencilTarget) {
+        if target == StencilTarget::Panel && self.ui.documents.panel.is_none() {
+            return;
+        }
+        self.ui.stencil_target = target;
+        if self.mode == Mode::Stencil {
+            self.switch_document(match target {
+                StencilTarget::Source => DocumentId::Source,
+                StencilTarget::Panel => DocumentId::Panel,
+            });
+        }
+    }
+
     /// Drops the panel and returns to the source, with fresh settings.
     pub(crate) fn reset_panel(&mut self) {
         self.switch_document(DocumentId::Source);
@@ -97,6 +124,9 @@ impl Shell {
         self.ui.documents.built_spec = None;
         self.ui.documents.panel_revision = 0;
         self.ui.documents.panel_camera = None;
+        if self.ui.stencil_target == StencilTarget::Panel {
+            self.ui.stencil_target = StencilTarget::Source;
+        }
         self.panel_spec = etcharion_ops::PanelSpec::default();
         self.panel_build = panels::PanelBuild::default();
         self.ui.panel_steps = panels::PanelSteps::default();

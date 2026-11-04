@@ -305,7 +305,9 @@ impl Shell {
         let before_len = self.board.layers.len();
         match etcharion_ops::generate_paste(&mut self.board, expansion, thickness) {
             Ok(summary) => {
-                self.record_new_layers("paste", before_len);
+                if self.ui.documents.active == DocumentId::Source {
+                    self.record_new_layers("paste", before_len);
+                }
                 self.stencil = Some(summary);
                 self.rebuild();
             }
