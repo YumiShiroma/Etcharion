@@ -242,8 +242,6 @@ enum ShapeChoice {
     Rectangle,
     /// A stadium-shaped pad.
     Obround,
-    /// A rectangle with rounded corners.
-    Rounded,
     /// A regular polygon.
     Polygon,
     /// A custom outline drawn point by point.

@@ -4113,6 +4113,30 @@ circle as a diameter and skipping the height where there is none.
 
 Default tests 515; locale keys 1528.
 
+## 0.0.259 — The D-code arrows and the shape that was supposed to be gone
+
+Two things the new editor got wrong, both reported from the screen:
+
+The `‹` and `›` beside the D-code did nothing. They moved the state, then the
+code path belonging to the combo ran afterwards and wrote the combo's local value
+back, undoing the step. The combo now applies only its own choice, and the arrows
+step from the state.
+
+The "Rounded rectangle" family was back in the picker although 0.0.173 removed it
+in favour of the rectangle's round corners. It is gone again; a file that still
+carries the separate family opens as a rectangle with round corners and a corner
+size, and its original is normalised the same way so it does not open as
+"already changed".
+
+That exposed a real export bug: a rectangle with round or chamfered corners was
+written as a native `R` aperture, which has no corner styling, so a rounded pad
+left as a square one. Such a rectangle now goes through the outline macro, with a
+test that writes one, reads it back and checks the corners are sampled. Corner
+style, corner size and mirror now also count as changes, so Apply — which used
+to stay disabled when only the corner size moved — enables.
+
+Default tests 516; locale keys 1532.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4370,6 +4394,7 @@ Default tests 515; locale keys 1528.
 | 0.0.256 | 514 | 16 | 39 | 1504 |
 | 0.0.257 | 514 | 16 | 39 | 1504 |
 | 0.0.258 | 515 | 16 | 39 | 1528 |
+| 0.0.259 | 516 | 16 | 39 | 1532 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

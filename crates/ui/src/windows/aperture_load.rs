@@ -119,7 +119,27 @@ impl Shell {
     /// Copies an aperture into the dialog fields.
     pub(crate) fn load_aperture(&mut self, aperture: &Aperture) {
         self.aperture_state.code = aperture.code;
-        self.aperture_state.original = Some(aperture.shape.clone());
+        // A file may still carry the separate "rounded rectangle" family; the
+        // editor edits it as a rectangle with round corners, which draws the
+        // same pad. The original is normalised the same way, so such an
+        // aperture does not open as "already changed".
+        let normalised = match &aperture.shape {
+            ApertureShape::RoundedRectangle {
+                width,
+                height,
+                radius,
+                rotation,
+            } => ApertureShape::Rectangle {
+                width: *width,
+                height: *height,
+                rotation: *rotation,
+                corner: etcharion_model::CornerStyle::Round,
+                mirror: etcharion_model::Mirror::None,
+                corner_size: *radius,
+            },
+            other => other.clone(),
+        };
+        self.aperture_state.original = Some(normalised);
         self.aperture_state.loaded = Loaded::from_shape(&aperture.shape);
         if self.load_extra_shape(&aperture.shape) {
             return;
@@ -156,16 +176,19 @@ impl Shell {
                 self.aperture_height_mm = mm(*height);
                 self.aperture_state.rotation = rotation.get() as f32;
             }
+            // A file may still carry the separate family; the editor edits it
+            // as a rectangle with round corners, which draws the same pad.
             ApertureShape::RoundedRectangle {
                 width,
                 height,
                 radius,
                 rotation,
             } => {
-                self.aperture_shape = ShapeChoice::Rounded;
+                self.aperture_shape = ShapeChoice::Rectangle;
                 self.aperture_width_mm = mm(*width);
                 self.aperture_height_mm = mm(*height);
                 self.aperture_radius_mm = mm(*radius);
+                self.aperture_state.corner = etcharion_model::CornerStyle::Round;
                 self.aperture_state.rotation = rotation.get() as f32;
             }
             ApertureShape::Polygon {
@@ -213,12 +236,6 @@ impl Shell {
             ShapeChoice::Obround => ApertureShape::Obround {
                 width: nm(self.aperture_width_mm),
                 height: nm(self.aperture_height_mm),
-                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
-            },
-            ShapeChoice::Rounded => ApertureShape::RoundedRectangle {
-                width: nm(self.aperture_width_mm),
-                height: nm(self.aperture_height_mm),
-                radius: nm(self.aperture_radius_mm),
                 rotation: Deg::new(f64::from(self.aperture_state.rotation)),
             },
             ShapeChoice::Polygon => ApertureShape::Polygon {
@@ -307,9 +324,18 @@ impl Shell {
                 width,
                 height,
                 rotation,
-                ..
+                corner,
+                mirror,
+                corner_size,
+            } => {
+                marks.width = near(mm(*width), self.aperture_width_mm);
+                marks.height = near(mm(*height), self.aperture_height_mm);
+                marks.radius = near(mm(*corner_size), self.aperture_radius_mm);
+                marks.corner =
+                    *corner != self.aperture_state.corner || *mirror != self.aperture_state.mirror;
+                marks.rotation = near(rotation.get() as f32, self.aperture_state.rotation);
             }
-            | ApertureShape::Obround {
+            ApertureShape::Obround {
                 width,
                 height,
                 rotation,

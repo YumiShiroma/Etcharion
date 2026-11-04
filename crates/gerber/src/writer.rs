@@ -43,9 +43,12 @@ fn is_native(shape: &ApertureShape) -> bool {
         ApertureShape::Circle { .. } => true,
         // A rotated rectangle or stadium has no native command; the outline
         // macro below keeps it exact, which is what the reader expects back.
-        ApertureShape::Rectangle { rotation, .. } | ApertureShape::Obround { rotation, .. } => {
-            rotation.get() == 0.0
-        }
+        // The same goes for round or chamfered corners: `R` has no corner
+        // styling, so writing one would silently square the pad off.
+        ApertureShape::Rectangle {
+            rotation, corner, ..
+        } => rotation.get() == 0.0 && *corner == etcharion_model::CornerStyle::Square,
+        ApertureShape::Obround { rotation, .. } => rotation.get() == 0.0,
         ApertureShape::Polygon { vertices, .. } => *vertices >= 3,
         // Everything else is written as an outline macro, which is valid
         // RS-274X and round-trips through this reader.
@@ -451,6 +454,45 @@ mod tests {
         let aperture = parsed.layer.apertures.get(&10).expect("aperture");
         let points = aperture.shape.outline().expect("outline");
         assert_eq!(points[0].len(), 4, "four corners survive");
+    }
+
+    #[test]
+    fn a_rectangle_with_round_corners_keeps_them_through_a_macro() {
+        let mut layer = layer_with(|layer| {
+            layer.apertures.insert(
+                10,
+                Aperture {
+                    code: 10,
+                    shape: ApertureShape::Rectangle {
+                        width: Nm::new(2_000_000),
+                        height: Nm::new(1_000_000),
+                        rotation: etcharion_model::Deg::ZERO,
+                        corner: etcharion_model::CornerStyle::Round,
+                        mirror: etcharion_model::Mirror::None,
+                        corner_size: Nm::new(250_000),
+                    },
+                },
+            );
+        });
+        layer.add_object(
+            etcharion_model::ObjectKind::Flash,
+            10,
+            Nm::new(0),
+            &[Point::new(Nm::new(5_000_000), Nm::new(5_000_000))],
+            &[],
+        );
+        let text = gerber_text(&layer, "round");
+        assert!(
+            text.contains("AM"),
+            "a native R aperture has no corner styling"
+        );
+        let parsed = crate::parse("round.gbr", text.as_bytes()).unwrap();
+        let aperture = parsed.layer.apertures.get(&10).expect("aperture");
+        let rings = aperture.shape.outline().expect("outline");
+        assert!(
+            rings[0].len() > 4,
+            "the round corners are sampled, not squared off"
+        );
     }
 
     fn layer_with(objects: impl FnOnce(&mut Layer)) -> Layer {

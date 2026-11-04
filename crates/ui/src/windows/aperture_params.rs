@@ -189,12 +189,6 @@ impl Shell {
                 let mut height = self.aperture_height_mm;
                 self.length_row(ui, &label, &mut height, loaded.height, 0.01);
                 self.aperture_height_mm = height;
-                if self.aperture_shape == ShapeChoice::Rounded {
-                    let label = self.localizer.tr("aperture-radius");
-                    let mut radius = self.aperture_radius_mm;
-                    self.length_row(ui, &label, &mut radius, loaded.radius, 0.0);
-                    self.aperture_radius_mm = radius;
-                }
                 self.rotation_row(ui);
             }
         }
@@ -224,7 +218,12 @@ impl Shell {
 
     /// Corner treatment and mirroring: the plain rectangle's own choices.
     fn edge_section(&mut self, ui: &mut egui::Ui) {
-        self.section_head(ui, &self.localizer.tr("aperture-edges"), 0);
+        let marks = self.field_marks();
+        let changed = [marks.corner, marks.radius]
+            .into_iter()
+            .filter(|moved| *moved)
+            .count();
+        self.section_head(ui, &self.localizer.tr("aperture-edges"), changed);
         let quiet = self.theme.text_tertiary();
         let mut corner = self.aperture_state.corner;
         ui.horizontal(|ui| {
@@ -233,7 +232,11 @@ impl Shell {
                 egui::Label::new(
                     egui::RichText::new(self.localizer.tr("aperture-corners"))
                         .size(11.0)
-                        .color(quiet),
+                        .color(if marks.corner {
+                            self.theme.warn()
+                        } else {
+                            quiet
+                        }),
                 ),
             );
             use etcharion_model::CornerStyle as C;

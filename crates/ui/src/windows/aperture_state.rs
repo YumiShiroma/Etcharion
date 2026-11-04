@@ -20,6 +20,8 @@ pub(crate) struct FieldMarks {
     pub(crate) vertices: bool,
     pub(crate) rotation: bool,
     pub(crate) outline: bool,
+    /// Corner style or mirroring of a rectangle.
+    pub(crate) corner: bool,
 }
 
 impl FieldMarks {
@@ -32,6 +34,7 @@ impl FieldMarks {
             || self.vertices
             || self.rotation
             || self.outline
+            || self.corner
     }
 
     /// How many rows moved, for the section header.
@@ -44,6 +47,7 @@ impl FieldMarks {
             self.vertices,
             self.rotation,
             self.outline,
+            self.corner,
         ]
         .into_iter()
         .filter(|changed| *changed)

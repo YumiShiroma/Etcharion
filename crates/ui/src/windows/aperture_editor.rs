@@ -200,32 +200,40 @@ impl Shell {
                 .color(quiet),
         );
         ui.horizontal(|ui| {
-            let mut code = self.aperture_state.code;
+            let mut chosen = self.aperture_state.code;
             egui::ComboBox::from_id_salt("aperture-code")
                 .width(76.0)
-                .selected_text(if code == 0 {
+                .selected_text(if chosen == 0 {
                     "—".to_owned()
                 } else {
-                    format!("D{code}")
+                    format!("D{chosen}")
                 })
                 .show_ui(ui, |ui| {
                     for candidate in &codes {
                         if ui
-                            .selectable_label(*candidate == code, format!("D{candidate}"))
+                            .selectable_label(*candidate == chosen, format!("D{candidate}"))
                             .clicked()
                         {
-                            code = *candidate;
+                            chosen = *candidate;
                         }
                     }
                 });
+            // Only the combo's own choice is applied here. Applying "the local
+            // code" after the arrows had already moved the state put it back,
+            // which is why the arrows looked dead.
+            if chosen != self.aperture_state.code {
+                self.choose_code(chosen);
+            }
+            let current = self.aperture_state.code;
             let step = |delta: isize| {
-                let position = codes.iter().position(|candidate| *candidate == code)?;
+                let position = codes.iter().position(|candidate| *candidate == current)?;
                 let next = position as isize + delta;
                 let next = next.rem_euclid(codes.len() as isize) as usize;
                 codes.get(next).copied()
             };
             if ui
                 .add(egui::Button::new("‹").min_size(egui::vec2(22.0, 20.0)))
+                .on_hover_text(self.localizer.tr("aperture-code-prev"))
                 .clicked()
                 && let Some(next) = step(-1)
             {
@@ -233,6 +241,7 @@ impl Shell {
             }
             if ui
                 .add(egui::Button::new("›").min_size(egui::vec2(22.0, 20.0)))
+                .on_hover_text(self.localizer.tr("aperture-code-next"))
                 .clicked()
                 && let Some(next) = step(1)
             {
@@ -251,9 +260,6 @@ impl Shell {
                         .color(self.theme.text()),
                 );
             });
-            if code != self.aperture_state.code {
-                self.choose_code(code);
-            }
         });
         ui.add_space(6.0);
         // With no code selected this is the only way forward, so it carries the
@@ -317,11 +323,12 @@ impl Shell {
 
     /// The shape families as tiles: every one is visible and one click away.
     fn aperture_tiles(&mut self, ui: &mut egui::Ui) {
-        const TILES: [ShapeChoice; 8] = [
+        // "Rounded rectangle" is not a family of its own: the rectangle's round
+        // corners with a corner size draw the same pad (0.0.173).
+        const TILES: [ShapeChoice; 7] = [
             ShapeChoice::Circle,
             ShapeChoice::Rectangle,
             ShapeChoice::Obround,
-            ShapeChoice::Rounded,
             ShapeChoice::Polygon,
             ShapeChoice::Outline,
             ShapeChoice::Donut,
@@ -518,7 +525,6 @@ impl Shell {
             ShapeChoice::Circle => "shape-circle",
             ShapeChoice::Rectangle => "shape-rectangle",
             ShapeChoice::Obround => "shape-obround",
-            ShapeChoice::Rounded => "shape-rounded",
             ShapeChoice::Polygon => "shape-polygon",
             ShapeChoice::Outline => "shape-outline",
             ShapeChoice::Donut => "aperture-donut",
@@ -638,12 +644,6 @@ fn shape_icon(choice: ShapeChoice, outline: &[[f32; 2]]) -> Vec<Vec<[f32; 2]>> {
         ShapeChoice::Obround => ApertureShape::Obround {
             width: nm(1.4),
             height: nm(0.8),
-            rotation,
-        },
-        ShapeChoice::Rounded => ApertureShape::RoundedRectangle {
-            width: nm(1.4),
-            height: nm(0.9),
-            radius: nm(0.25),
             rotation,
         },
         ShapeChoice::Polygon => ApertureShape::Polygon {
