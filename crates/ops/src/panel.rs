@@ -58,7 +58,7 @@ impl RailSides {
 }
 
 /// How to array a board.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PanelSpec {
     /// Columns of instances.
     pub columns: u32,

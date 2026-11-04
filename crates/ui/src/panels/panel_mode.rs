@@ -7,7 +7,7 @@
 //! what will be made before it is made.
 
 use crate::*;
-use etcharion_ops::{FrameAttachment, PanelMetrics, PanelSpec, PanelSummary, RailSides};
+use etcharion_ops::{FrameAttachment, PanelMetrics, PanelSummary, RailSides};
 
 /// What the last build produced, kept while the panel is the board.
 ///
@@ -461,6 +461,13 @@ impl Shell {
                             .color(shell.theme.warn()),
                     );
                 }
+                if shell.panel_is_stale() {
+                    ui.label(
+                        egui::RichText::new(shell.localizer.tr("panel-stale"))
+                            .size(9.0)
+                            .color(shell.theme.warn()),
+                    );
+                }
             } else {
                 ui.weak(shell.localizer.tr("panel-nothing"));
             }
@@ -635,9 +642,7 @@ impl Shell {
                 )
                 .clicked()
             {
-                self.panel_spec = PanelSpec::default();
-                self.panel_build = PanelBuild::default();
-                self.ui.panel_steps.0 = [true, false, false];
+                self.reset_panel();
             }
         });
     }

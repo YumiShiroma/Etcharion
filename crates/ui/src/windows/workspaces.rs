@@ -83,7 +83,7 @@ impl Shell {
                 }
                 if let Some(workspace) = apply {
                     self.layout = workspace.layout;
-                    self.mode = workspace.mode;
+                    self.set_mode(workspace.mode);
                     self.theme = workspace.theme;
                     self.saved = Some(format!(
                         "{}: {}",

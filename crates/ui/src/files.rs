@@ -388,6 +388,9 @@ impl Shell {
         self.sources = sources;
         self.title = format!("Etcharion — {name}");
         self.history = History::new(100);
+        self.ui.documents = crate::documents::Documents::default();
+        self.panel_spec = etcharion_ops::PanelSpec::default();
+        self.panel_build = crate::panels::PanelBuild::default();
         self.selection = None;
         self.multi_selection.clear();
         self.pick_cycle = canvas::PickCycle::default();
@@ -498,7 +501,7 @@ impl Shell {
             Vec::new(),
         );
         self.files = Files::new(None);
-        self.mode = Mode::Cam;
+        self.set_mode(Mode::Cam);
         self.saved = Some(self.localizer.tr("status-new-project"));
     }
 

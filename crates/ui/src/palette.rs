@@ -115,7 +115,7 @@ impl Shell {
     /// Runs one palette command.
     pub(crate) fn run_palette_action(&mut self, action: PaletteAction) {
         match action {
-            PaletteAction::Mode(mode) => self.mode = mode,
+            PaletteAction::Mode(mode) => self.set_mode(mode),
             PaletteAction::Fit => self.fit(),
             PaletteAction::FitWindow => self.fit_window(),
             PaletteAction::Pour => self.pour(),

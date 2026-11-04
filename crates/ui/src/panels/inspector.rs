@@ -279,14 +279,6 @@ impl Shell {
                         ui.end_row();
                     }
                 });
-            if let Some(report) = &self.dfm {
-                ui.separator();
-                ui.label(format!(
-                    "DFM: {} ({} errors)",
-                    report.findings.len(),
-                    report.count(etcharion_dfm::Severity::Error)
-                ));
-            }
         }
     }
 

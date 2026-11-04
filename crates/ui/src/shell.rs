@@ -61,8 +61,9 @@ impl Shell {
         }
         self.rebuild_ms = started.elapsed().as_secs_f64() * 1_000.0;
         // A report describes the geometry it was run on; an edit makes it a
-        // description of the past.
-        if self.dfm.is_some() {
+        // description of the past. Switching to the panel is not an edit of the
+        // source, so the report survives that switch.
+        if self.dfm.is_some() && self.ui.documents.active == crate::documents::DocumentId::Source {
             self.ui.dfm.stale = true;
         }
         self.refresh_overlay();
@@ -524,6 +525,11 @@ impl Shell {
 
     /// Runs the default DFM profile and opens the findings list.
     pub(crate) fn run_dfm(&mut self) {
+        // A report describes the source board; the panel is a derived document
+        // and is not checked.
+        if self.ui.documents.active == crate::documents::DocumentId::Panel {
+            self.set_mode(Mode::Dfm);
+        }
         // DFM mode has the issue list in its own panel; the floating window is
         // for CAM and the other modes.
         self.show_dfm = self.mode != Mode::Dfm;

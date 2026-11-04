@@ -30,7 +30,7 @@ impl Shell {
                     widgets::stage_buttons(ui, self.theme, &self.localizer, self.cam_stage, &states)
                 {
                     self.cam_stage = index;
-                    self.mode = mode;
+                    self.set_mode(mode);
                 }
                 ui.separator();
             } else {

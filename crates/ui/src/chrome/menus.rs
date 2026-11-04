@@ -55,16 +55,22 @@ impl Shell {
             if ui
                 .button(format!("{}    Ctrl+Z", self.localizer.tr("action-undo")))
                 .clicked()
-                && self.history.undo(&mut self.board).is_some()
             {
-                self.rebuild();
+                if self.ui.documents.active == crate::documents::DocumentId::Panel {
+                    self.saved = Some(self.localizer.tr("panel-source-edit"));
+                } else if self.history.undo(&mut self.board).is_some() {
+                    self.rebuild();
+                }
             }
             if ui
                 .button(format!("{}    Ctrl+U", self.localizer.tr("action-redo")))
                 .clicked()
-                && self.history.redo(&mut self.board).is_some()
             {
-                self.rebuild();
+                if self.ui.documents.active == crate::documents::DocumentId::Panel {
+                    self.saved = Some(self.localizer.tr("panel-source-edit"));
+                } else if self.history.redo(&mut self.board).is_some() {
+                    self.rebuild();
+                }
                 ui.close();
             }
             ui.separator();

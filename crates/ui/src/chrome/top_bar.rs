@@ -45,7 +45,7 @@ impl Shell {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if let Some(mode) = widgets::mode_chips(ui, self.theme, &self.localizer, self.mode)
                 {
-                    self.mode = mode;
+                    self.set_mode(mode);
                 }
 
                 self.dfm_badge(ui);
@@ -105,7 +105,7 @@ impl Shell {
             )
             .clicked()
         {
-            self.mode = Mode::Dfm;
+            self.set_mode(Mode::Dfm);
             if self.dfm.is_none() {
                 self.run_dfm();
                 self.show_dfm = false;

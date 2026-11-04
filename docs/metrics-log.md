@@ -4537,6 +4537,21 @@ built from, and a mismatch marks it stale. Copy-on-write is unchanged.
 
 Default tests 549; locale keys 1674.
 
+## 0.0.288 — The source and the panel are separate documents
+
+Building a panel replaced the shell's board, so CAM, DFM and Panel were forced
+to look at the same flattened array, DFM had to skip the panel and the frozen
+metrics existed to hide the replacement. The shell now holds two documents: the
+source and the last panel build. CAM, DFM and Stencil show the source; Panel
+shows its own board. Building parks the source and brings the panel in front,
+and switching back parks the panel and returns the source unchanged. The panel
+remembers the source revision and the specification it was built from, so a
+change in either marks it stale in the result step. Each document keeps its own
+camera; the scene is rebuilt when a document comes in front, so a parked
+document costs no render work.
+
+Default tests 549; locale keys 1678.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4823,6 +4838,7 @@ Default tests 549; locale keys 1674.
 | 0.0.285 | 547 | 16 | 39 | 1674 |
 | 0.0.286 | 548 | 16 | 39 | 1674 |
 | 0.0.287 | 549 | 16 | 39 | 1674 |
+| 0.0.288 | 549 | 16 | 39 | 1678 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

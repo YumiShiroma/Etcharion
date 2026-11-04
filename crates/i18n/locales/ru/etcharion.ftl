@@ -480,6 +480,8 @@ panel-tab-holes-five = 5
 panel-fiducial-mask = Маска
 panel-fiducial-margin = Боковой отступ
 panel-size-warn = вне габаритов сборки 70 × 70 – 460 × 390 мм
+panel-source-edit = Панель производная — правьте исходную плату в CAM
+panel-stale = исходная плата изменилась после постройки панели
 panel-instances = Экземпляры
 
 action-collect = Собрать с платы

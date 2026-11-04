@@ -66,6 +66,25 @@ with perforated tabs, at least three or four tabs around a board, fiducials of
 1 mm copper at three non-symmetric corners with 5 mm clear around them, and
 5 mm process fields where components sit near an edge.
 
+## Documents and views
+
+The board and the panel are two documents, not two states of one field:
+
+- **source** — the board as loaded and edited; CAM, DFM and Stencil work on it;
+- **panel** — the last build, derived from a revision of the source; Panel mode
+  shows it and Stencil can target it.
+
+Building a panel parks the source instead of replacing it: CAM still shows the
+board it was built from, and DFM never sees the flattened array. The panel
+remembers the source revision and the specification it was built from; if either
+changes, the result step says the panel is stale and Build refreshes it. Nothing
+rebuilds in the background — a parked document does no work until it is brought
+in front.
+
+Each document keeps its own camera. The scene and the GPU buffers are rebuilt
+when a document is brought in front, so only the visible document occupies the
+renderer.
+
 ## Applying a specification
 
 `panelize` deep-copies the canonical layers and drills, translates each instance,

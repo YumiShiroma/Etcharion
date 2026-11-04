@@ -31,9 +31,6 @@ impl SharedBoard {
 
     /// How many mutable accesses the board has seen.
     ///
-    /// The panel document is the caller; the method is here so the count lives
-    /// with the board it describes.
-    #[allow(dead_code)]
     pub(crate) fn revision(&self) -> u64 {
         self.2
     }
@@ -55,11 +52,6 @@ impl SharedBoard {
     /// A snapshot to send to a worker.
     pub(crate) fn snapshot(&self) -> Arc<Board> {
         Arc::clone(&self.0)
-    }
-
-    /// A private copy, for commands that keep the previous board for undo.
-    pub(crate) fn to_board(&self) -> Board {
-        (*self.0).clone()
     }
 }
 

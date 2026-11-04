@@ -21,6 +21,7 @@ mod camera;
 mod canvas;
 mod chrome;
 mod dfm_marks;
+mod documents;
 mod draw_trace;
 mod files;
 mod fonts;
@@ -662,6 +663,8 @@ struct ShellUi {
     waiver_book: waiver_book::WaiverBook,
     /// The trace being drawn click by click.
     trace: draw_trace::TraceUi,
+    /// The source and panel boards, and which one is in front.
+    pub(crate) documents: documents::Documents,
 }
 
 struct Shell {

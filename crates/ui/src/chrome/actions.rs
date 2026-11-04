@@ -1,5 +1,6 @@
 //! The actions the menus and the ribbon invoke.
 
+use crate::documents::DocumentId;
 use crate::*;
 use etcharion_model::Layer;
 
@@ -14,12 +15,16 @@ impl Shell {
             Tool::Tables => self.show_tables = true,
             Tool::Labels => self.show_labels = !self.show_labels,
             Tool::Undo => {
-                if self.history.undo(&mut self.board).is_some() {
+                if self.ui.documents.active == DocumentId::Panel {
+                    self.saved = Some(self.localizer.tr("panel-source-edit"));
+                } else if self.history.undo(&mut self.board).is_some() {
                     self.rebuild();
                 }
             }
             Tool::Redo => {
-                if self.history.redo(&mut self.board).is_some() {
+                if self.ui.documents.active == DocumentId::Panel {
+                    self.saved = Some(self.localizer.tr("panel-source-edit"));
+                } else if self.history.redo(&mut self.board).is_some() {
                     self.rebuild();
                 }
             }
@@ -242,31 +247,53 @@ impl Shell {
     }
 
     pub(crate) fn build_panel(&mut self) {
-        let before = self.board.to_board();
-        let metrics = etcharion_ops::measure_panel(&self.board, &self.panel_spec).ok();
-        match etcharion_ops::panelize(&self.board, &self.panel_spec) {
+        let spec = self.panel_spec.clone();
+        // The source is the active board in CAM, and the parked one in Panel.
+        let (revision, built, metrics) = {
+            let source = if self.ui.documents.active == DocumentId::Panel {
+                match &self.ui.documents.source {
+                    Some(board) => board,
+                    None => return,
+                }
+            } else {
+                &self.board
+            };
+            let metrics = etcharion_ops::measure_panel(source, &spec).ok();
+            (
+                source.revision(),
+                etcharion_ops::panelize(source, &spec),
+                metrics,
+            )
+        };
+        match built {
             Ok((board, summary)) => {
-                self.history.push(etcharion_ops::Commit::panel(
-                    "panel",
-                    before,
-                    self.panel_spec.clone(),
-                ));
-                self.board = crate::shared::SharedBoard::new(board);
+                let panel = crate::shared::SharedBoard::new(board);
+                if self.ui.documents.active == DocumentId::Panel {
+                    self.board = panel;
+                } else {
+                    self.ui.documents.source_camera = Some(self.camera);
+                    let source = std::mem::replace(&mut self.board, panel);
+                    self.ui.documents.source = Some(source);
+                    self.ui.documents.active = DocumentId::Panel;
+                    self.ui.documents.panel = None;
+                }
                 self.panel_build.summary = Some(summary);
-                // Freeze the numbers with the build: the board is the panel
-                // from here on, and measuring it again would double them.
+                // Freeze the numbers with the build: the source they came from
+                // is no longer the active board.
                 self.panel_build.metrics = metrics;
+                self.ui.documents.panel_revision = revision;
+                self.ui.documents.built_spec = Some(spec);
+                self.ui.documents.panel_camera = None;
                 // The array is set once the panel exists: fold it and show what
                 // came out.
                 self.ui.panel_steps.0 = [true, false, false];
                 self.selection = None;
                 self.multi_selection.clear();
                 self.component_selection = None;
-                self.rebuild();
-                // DFM runs on the single board before panelization: a report on
-                // the source would name layers the panel no longer has.
-                self.dfm = None;
+                self.nets = None;
                 self.show_dfm = false;
+                self.rebuild();
+                self.needs_fit = true;
             }
             Err(error) => self.saved = Some(format!("panel: {error}")),
         }
