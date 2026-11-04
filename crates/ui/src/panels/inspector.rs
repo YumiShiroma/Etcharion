@@ -251,8 +251,16 @@ impl Shell {
                     ui.label(self.localizer.tr("panel-fiducial"));
                     ui.label(format!("{}", summary.fiducials));
                     ui.end_row();
-                    ui.label(self.localizer.tr("panel-vscore"));
-                    ui.label(format!("{}", summary.seams));
+                    match self.panel_spec.attachment {
+                        etcharion_ops::FrameAttachment::VScore => {
+                            ui.label(self.localizer.tr("panel-vscore"));
+                            ui.label(format!("{}", summary.seams));
+                        }
+                        etcharion_ops::FrameAttachment::Tabs => {
+                            ui.label(self.localizer.tr("panel-tabs"));
+                            ui.label(format!("{}", summary.tabs));
+                        }
+                    }
                     ui.end_row();
                     ui.label(self.localizer.tr("panel-size"));
                     ui.label(format!(

@@ -7,7 +7,7 @@
 //! what will be made before it is made.
 
 use crate::*;
-use etcharion_ops::{PanelMetrics, PanelSpec, PanelSummary};
+use etcharion_ops::{FrameAttachment, PanelMetrics, PanelSpec, PanelSummary};
 
 /// What the last build produced, kept while the panel is the board.
 ///
@@ -246,14 +246,12 @@ impl Shell {
         );
     }
 
-    /// Step two: what is added to every cell and to the rails.
+    /// Step two: how the array is held, and what is added around it.
     fn panel_feature_step(&mut self, ui: &mut egui::Ui) {
-        let on = usize::from(self.panel_spec.fiducial_mm > 0.0)
-            + usize::from(self.panel_spec.tab_mm > 0.0)
-            + usize::from(self.panel_spec.mouse_bite_mm > 0.0)
-            + usize::from(self.panel_spec.vent_mm > 0.0)
-            + usize::from(self.panel_spec.v_score);
-        let summary = format!("{} on", on);
+        let summary = self.localizer.tr(match self.panel_spec.attachment {
+            FrameAttachment::VScore => "panel-attach-vscore",
+            FrameAttachment::Tabs => "panel-attach-tabs",
+        });
         self.panel_step(
             ui,
             1,
@@ -261,6 +259,7 @@ impl Shell {
             summary,
             false,
             |shell, ui| {
+                shell.panel_attachment(ui);
                 length_row(
                     ui,
                     &shell.localizer,
@@ -270,34 +269,25 @@ impl Shell {
                     0.0,
                     5.0,
                 );
-                ui.horizontal(|ui| {
-                    ui.add_sized(
-                        [96.0, 20.0],
-                        egui::Label::new(
-                            egui::RichText::new(shell.localizer.tr("panel-vscore"))
-                                .size(10.5)
-                                .color(shell.theme.text_secondary()),
-                        ),
+                if shell.panel_spec.attachment == FrameAttachment::Tabs {
+                    pair_row(
+                        ui,
+                        &shell.localizer,
+                        shell.theme,
+                        "panel-tab",
+                        &mut shell.panel_spec.tab_mm,
+                        &mut shell.panel_spec.tabs_per_edge,
                     );
-                    ui.checkbox(&mut shell.panel_spec.v_score, "");
-                });
-                pair_row(
-                    ui,
-                    &shell.localizer,
-                    shell.theme,
-                    "panel-tab",
-                    &mut shell.panel_spec.tab_mm,
-                    &mut shell.panel_spec.tabs_per_edge,
-                );
-                length_row(
-                    ui,
-                    &shell.localizer,
-                    shell.theme,
-                    "panel-mouse-bite",
-                    &mut shell.panel_spec.mouse_bite_mm,
-                    0.0,
-                    2.0,
-                );
+                    length_row(
+                        ui,
+                        &shell.localizer,
+                        shell.theme,
+                        "panel-mouse-bite",
+                        &mut shell.panel_spec.mouse_bite_mm,
+                        0.0,
+                        2.0,
+                    );
+                }
                 pair_row(
                     ui,
                     &shell.localizer,
@@ -310,12 +300,59 @@ impl Shell {
         );
     }
 
+    /// The attachment choice: scored all round, or routed with tabs.
+    fn panel_attachment(&mut self, ui: &mut egui::Ui) {
+        let mut chosen = self.panel_spec.attachment;
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                [96.0, 20.0],
+                egui::Label::new(
+                    egui::RichText::new(self.localizer.tr("panel-attach"))
+                        .size(10.5)
+                        .color(self.theme.text_secondary()),
+                ),
+            );
+            for (choice, key) in [
+                (FrameAttachment::VScore, "panel-attach-vscore"),
+                (FrameAttachment::Tabs, "panel-attach-tabs"),
+            ] {
+                if ui
+                    .selectable_label(chosen == choice, self.localizer.tr(key))
+                    .clicked()
+                {
+                    chosen = choice;
+                }
+            }
+        });
+        if chosen == self.panel_spec.attachment {
+            return;
+        }
+        self.panel_spec.attachment = chosen;
+        if chosen == FrameAttachment::Tabs {
+            // A routed border with no bridges would drop the boards out; a
+            // first choice comes with a usable tab and its break line.
+            if self.panel_spec.tab_mm <= 0.0 {
+                self.panel_spec.tab_mm = 3.0;
+            }
+            if self.panel_spec.tabs_per_edge == 0 {
+                self.panel_spec.tabs_per_edge = 2;
+            }
+            if self.panel_spec.mouse_bite_mm <= 0.0 {
+                self.panel_spec.mouse_bite_mm = 0.5;
+            }
+        }
+    }
+
     /// Step three: the angle, the map and the numbers.
     fn panel_result_step(&mut self, ui: &mut egui::Ui, metrics: Option<PanelMetrics>) {
         let summary = format!("{}°", self.panel_spec.rotation_deg as i64);
         let title = self.localizer.tr("panel-step-result");
         self.panel_step(ui, 2, &title, summary, false, |shell, ui| {
             if let Some(metrics) = metrics {
+                let attachment_row = match shell.panel_spec.attachment {
+                    FrameAttachment::VScore => ("panel-seams", format!("{}", metrics.seams)),
+                    FrameAttachment::Tabs => ("panel-tabs", format!("{}", metrics.tabs)),
+                };
                 ui.horizontal_top(|ui| {
                     let (rect, _) =
                         ui.allocate_exact_size(egui::vec2(70.0, 92.0), egui::Sense::hover());
@@ -335,7 +372,7 @@ impl Shell {
                                             metrics.panel_h_nm as f64 / 1e6
                                         ),
                                     ),
-                                    ("panel-seams", format!("{}", metrics.seams)),
+                                    attachment_row,
                                     ("panel-fiducials", format!("{}", metrics.fiducials)),
                                     (
                                         "panel-boxed",
@@ -363,7 +400,7 @@ impl Shell {
                         egui::RichText::new(format!(
                             "{} · {}",
                             shell.localizer.tr("panel-boxed-hint"),
-                            shell.localizer.tr("panel-vscore")
+                            shell.localizer.tr("panel-attach-vscore")
                         ))
                         .size(9.0)
                         .color(shell.theme.warn()),
@@ -415,16 +452,64 @@ impl Shell {
                 painter.rect_stroke(cell, 1.0, line, egui::StrokeKind::Inside);
             }
         }
-        if self.panel_spec.v_score && gap > 0.0 {
-            let seam = egui::Stroke::new(1.0, self.theme.warn());
-            for column in 1..self.panel_spec.columns {
-                let x = rail + column as f32 * (cell_w + gap) - gap * 0.5;
-                painter.line_segment([map(x, rail), map(x, panel_h - rail)], seam);
+        match self.panel_spec.attachment {
+            FrameAttachment::VScore => {
+                let seam = egui::Stroke::new(1.0, self.theme.warn());
+                for column in 1..self.panel_spec.columns {
+                    let x = rail + column as f32 * (cell_w + gap) - gap * 0.5;
+                    painter.line_segment([map(x, rail), map(x, panel_h - rail)], seam);
+                }
+                for row in 1..self.panel_spec.rows {
+                    let y = rail + row as f32 * (cell_h + gap) - gap * 0.5;
+                    painter.line_segment([map(rail, y), map(panel_w - rail, y)], seam);
+                }
+                if rail > 0.0 {
+                    painter.rect_stroke(
+                        inner,
+                        egui::CornerRadius::ZERO,
+                        seam,
+                        egui::StrokeKind::Inside,
+                    );
+                }
             }
-            for row in 1..self.panel_spec.rows {
-                let y = rail + row as f32 * (cell_h + gap) - gap * 0.5;
-                painter.line_segment([map(rail, y), map(panel_w - rail, y)], seam);
+            FrameAttachment::Tabs
+                if self.panel_spec.tab_mm > 0.0 && self.panel_spec.tabs_per_edge > 0 =>
+            {
+                let route = egui::Stroke::new(1.0, self.theme.accent_strong());
+                if rail > 0.0 {
+                    painter.rect_stroke(
+                        inner,
+                        egui::CornerRadius::ZERO,
+                        route,
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                let mark = egui::Stroke::new(3.0, self.theme.accent_strong());
+                let half = (self.panel_spec.tab_mm * 1e6) as f32 * 0.5;
+                for column in 0..self.panel_spec.columns {
+                    let x = rail + column as f32 * (cell_w + gap);
+                    for index in 1..=self.panel_spec.tabs_per_edge {
+                        let along = x + cell_w * index as f32
+                            / (self.panel_spec.tabs_per_edge as f32 + 1.0);
+                        for y in [rail, panel_h - rail] {
+                            painter
+                                .line_segment([map(along - half, y), map(along + half, y)], mark);
+                        }
+                    }
+                }
+                for row in 0..self.panel_spec.rows {
+                    let y = rail + row as f32 * (cell_h + gap);
+                    for index in 1..=self.panel_spec.tabs_per_edge {
+                        let along = y + cell_h * index as f32
+                            / (self.panel_spec.tabs_per_edge as f32 + 1.0);
+                        for x in [rail, panel_w - rail] {
+                            painter
+                                .line_segment([map(x, along - half), map(x, along + half)], mark);
+                        }
+                    }
+                }
             }
+            _ => {}
         }
         if self.panel_spec.fiducial_mm > 0.0 && rail > 0.0 {
             let mark = egui::Stroke::new(1.0, self.theme.text());

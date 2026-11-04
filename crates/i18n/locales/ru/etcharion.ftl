@@ -465,6 +465,9 @@ panel-step-result = Поворот и результат
 panel-cells = Ячеек
 panel-cell-size = Ячейка
 panel-reset = Сброс
+panel-attach = Крепление
+panel-attach-vscore = V-скор
+panel-attach-tabs = Перемычки
 panel-instances = Экземпляры
 
 action-collect = Собрать с платы

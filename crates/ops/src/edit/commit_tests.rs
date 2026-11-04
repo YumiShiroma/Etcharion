@@ -26,7 +26,7 @@ fn spec() -> crate::panel::PanelSpec {
         gap_mm: 1.0,
         rail_mm: 1.0,
         fiducial_mm: 0.0,
-        v_score: false,
+        attachment: crate::panel::FrameAttachment::Tabs,
         ..crate::panel::PanelSpec::default()
     }
 }

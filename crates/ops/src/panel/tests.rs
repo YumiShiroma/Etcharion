@@ -64,6 +64,7 @@ fn the_measurement_agrees_with_the_build() {
     assert_eq!(metrics.panel_w_nm, summary.width_nm);
     assert_eq!(metrics.panel_h_nm, summary.height_nm);
     assert_eq!(metrics.seams, summary.seams);
+    assert_eq!(metrics.tabs, summary.tabs);
     assert_eq!(metrics.fiducials, summary.fiducials);
     assert!(metrics.boxed == (summary.boxed > 0) && metrics.boxed);
 }
@@ -97,9 +98,9 @@ fn a_rectangular_board_needs_no_box() {
 }
 
 #[test]
-fn a_round_board_without_v_score_is_not_boxed() {
+fn a_round_board_with_tabs_is_not_boxed() {
     let spec = PanelSpec {
-        v_score: false,
+        attachment: FrameAttachment::Tabs,
         ..PanelSpec::default()
     };
     let (_, summary) = panelize(&round_board(), &spec).unwrap();
@@ -126,8 +127,21 @@ fn a_two_by_two_array_quadruples_the_geometry() {
 fn fiducials_and_seams_are_added() {
     let (panel, summary) = panelize(&board(), &PanelSpec::default()).unwrap();
     assert_eq!(summary.fiducials, 3);
-    assert_eq!(summary.seams, 2);
-    assert!(layer(&panel, "V-Score").is_some());
+    // Two internal boundaries and the four sides of the array border.
+    assert_eq!(summary.seams, 6);
+    let seams = layer(&panel, "V-Score").expect("score lines");
+    assert_eq!(seams.objects.len(), 6);
+    for object in &seams.objects {
+        let points = seams.object_points(object);
+        let (a, b) = (points[0], points[1]);
+        assert!(
+            a.x.get() == 5_000_000
+                || b.x.get() == 5_000_000
+                || a.y.get() == 5_000_000
+                || b.y.get() == 5_000_000,
+            "the array border is scored at the rail's inner edge"
+        );
+    }
 }
 
 #[test]
@@ -174,7 +188,7 @@ fn a_panel_without_a_rail_has_no_fiducials() {
 fn features_can_be_switched_off() {
     let spec = PanelSpec {
         fiducial_mm: 0.0,
-        v_score: false,
+        attachment: FrameAttachment::Tabs,
         ..PanelSpec::default()
     };
     let (panel, summary) = panelize(&board(), &spec).unwrap();
@@ -186,6 +200,7 @@ fn features_can_be_switched_off() {
 #[test]
 fn tabs_and_mouse_bites_are_counted() {
     let spec = PanelSpec {
+        attachment: FrameAttachment::Tabs,
         tab_mm: 1.0,
         tabs_per_edge: 1,
         mouse_bite_mm: 0.5,
@@ -198,6 +213,8 @@ fn tabs_and_mouse_bites_are_counted() {
         summary.mouse_bites >= summary.tabs,
         "every tab breaks on a line"
     );
+    let route = layer(&panel, "Panel_Route").expect("routed array border");
+    assert!(!route.objects.is_empty());
     let bites = layer(&panel, "MouseBites").expect("mouse bites");
     assert!(
         bites
@@ -208,6 +225,22 @@ fn tabs_and_mouse_bites_are_counted() {
 }
 
 #[test]
+fn tabs_leave_bridges_in_the_routed_border() {
+    let spec = PanelSpec {
+        attachment: FrameAttachment::Tabs,
+        tab_mm: 2.0,
+        tabs_per_edge: 2,
+        ..PanelSpec::default()
+    };
+    let (panel, summary) = panelize(&board(), &spec).unwrap();
+    // Four border edges, each with four bridges (two per cell) and so five cuts.
+    let route = layer(&panel, "Panel_Route").expect("routed border");
+    assert_eq!(route.objects.len(), 20);
+    assert_eq!(measure_panel(&board(), &spec).unwrap().tabs, summary.tabs);
+    assert!(layer(&panel, "V-Score").is_none());
+}
+
+#[test]
 fn rotation_by_ninety_swaps_the_cell() {
     let spec = PanelSpec {
         columns: 1,
@@ -215,7 +248,7 @@ fn rotation_by_ninety_swaps_the_cell() {
         gap_mm: 0.0,
         rail_mm: 0.0,
         fiducial_mm: 0.0,
-        v_score: false,
+        attachment: FrameAttachment::Tabs,
         rotation_deg: 90.0,
         ..PanelSpec::default()
     };

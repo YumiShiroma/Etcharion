@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::cli::export::write_layers;
-use etcharion_ops::{PanelSpec, PanelSummary};
+use etcharion_ops::{FrameAttachment, PanelSpec, PanelSummary};
 use std::path::PathBuf;
 
 struct Settings {
@@ -79,8 +79,8 @@ fn parse_args(args: &[String]) -> Result<Settings, i32> {
                 spec.fiducial_mm = number(args, index, "--fiducial")?;
                 index += 2;
             }
-            "--no-v-score" => {
-                spec.v_score = false;
+            "--tabs" | "--no-v-score" => {
+                spec.attachment = FrameAttachment::Tabs;
                 index += 1;
             }
             "--tab" => {

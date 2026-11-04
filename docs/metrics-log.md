@@ -4402,6 +4402,22 @@ command reports only the array. The check window stays closed until asked.
 
 Default tests 540; locale keys 1644.
 
+## 0.0.277 — The frame attaches by V-score or by tabs
+
+Only the cells were scored, never the border, so the rail was one piece with
+every board on the perimeter and nothing could break away. The specification now
+carries an attachment: **V-score** scores each cell boundary and the whole array
+border, **Tabs** routes the border out and leaves a bridge wherever a tab
+crosses. Choosing tabs fills in a usable first tab and a mouse bite when the
+fields are empty; the settings map draws the scored border or the route with its
+bridges, and the result reads tabs instead of seams. A rail-less panel is not
+scored on its border, because there is no border to score.
+
+`--no-v-score` on the `panel` command is now `--tabs`; the old spelling still
+works.
+
+Default tests 541; locale keys 1650.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4677,6 +4693,7 @@ Default tests 540; locale keys 1644.
 | 0.0.274 | 538 | 16 | 39 | 1644 |
 | 0.0.275 | 540 | 16 | 39 | 1644 |
 | 0.0.276 | 540 | 16 | 39 | 1644 |
+| 0.0.277 | 541 | 16 | 39 | 1650 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

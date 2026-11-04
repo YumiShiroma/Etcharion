@@ -465,6 +465,9 @@ panel-step-result = Rotation & result
 panel-cells = Cells
 panel-cell-size = Cell
 panel-reset = Reset
+panel-attach = Attachment
+panel-attach-vscore = V-score
+panel-attach-tabs = Tabs
 panel-instances = Instances
 
 action-collect = Collect from board

@@ -287,6 +287,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.274 | **done** — a built panel keeps the size it was built with |
 | 0.0.275 | **done** — fiducials sit in the rail, not on the field |
 | 0.0.276 | **done** — panelization no longer starts DFM |
+| 0.0.277 | **done** — frame attachment: V-score all round, or routed tabs |
 
 ## Stages
 
