@@ -309,7 +309,15 @@ impl Shell {
                 Tool::FitWindow,
                 Tool::Tables,
             ],
-            Mode::Stencil => &[Tool::GeneratePaste, Tool::SaveRecipe, Tool::Fit],
+            Mode::Stencil => &[
+                Tool::GeneratePaste,
+                Tool::NewAperture,
+                Tool::ApertureLibrary,
+                Tool::Collect,
+                Tool::Apply,
+                Tool::SaveRecipe,
+                Tool::Fit,
+            ],
         }
     }
 

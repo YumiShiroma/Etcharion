@@ -4622,6 +4622,18 @@ changes, because the layer indices belong to that board.
 
 Default tests 550; locale keys 1688.
 
+## 0.0.295 — Stencil reaches the aperture tools and the library
+
+Stencil's toolbar had only Generate paste, Save recipe and Fit, so an aperture
+could not be created or edited without leaving the mode. The row now carries New
+aperture, Aperture library, Collect and Apply as well: the editor opens on the
+selected paste layer, Collect fills the project library from the board and Apply
+places the selected library shape on the active layer. The aperture library is
+the library the rest of the program uses; no separate stencil-only preset pack is
+introduced.
+
+Default tests 550; locale keys 1688.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4915,6 +4927,7 @@ Default tests 550; locale keys 1688.
 | 0.0.292 | 549 | 16 | 39 | 1684 |
 | 0.0.293 | 549 | 16 | 39 | 1684 |
 | 0.0.294 | 550 | 16 | 39 | 1688 |
+| 0.0.295 | 550 | 16 | 39 | 1688 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

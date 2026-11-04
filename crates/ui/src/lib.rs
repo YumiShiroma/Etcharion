@@ -312,6 +312,8 @@ enum Tool {
     Collect,
     /// Open the aperture editor.
     NewAperture,
+    /// Open the aperture library.
+    ApertureLibrary,
     /// Open the footprint editor.
     NewFootprint,
     /// Add the sample 0603 footprint.
@@ -362,6 +364,7 @@ impl Tool {
             Self::BuildPanel => "action-build-panel",
             Self::Collect => "action-collect",
             Self::NewAperture => "action-new-aperture",
+            Self::ApertureLibrary => "action-aperture-library",
             Self::NewFootprint => "action-new-footprint",
             Self::AddSample => "action-add-sample",
             Self::Apply => "action-apply",
