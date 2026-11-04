@@ -4353,6 +4353,20 @@ cannot disagree.
 
 Default tests 536; locale keys 1644.
 
+## 0.0.273 — A panel build killed the window: a region range underflowed
+
+Building a 2×2 panel on the sample board closed the window with "attempt to
+subtract with overflow" in `regions.rs`. `chunk_range` used `then_some`, which
+evaluates its argument eagerly: a layer whose region vertices all fell below a
+later chunk computed `to - start` with `to < start` even though the ranges did
+not meet. One chunk was enough to hide it; the panel's four copies pushed the
+region stream past the 4-million-vertex chunk size and the underflow fired.
+
+The miss now returns before the subtraction, and a test covers a range below and
+above a chunk. The panel build that found it is verified on screen.
+
+Default tests 537; locale keys 1644.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4624,6 +4638,7 @@ Default tests 536; locale keys 1644.
 | 0.0.270 | 532 | 16 | 39 | 1608 |
 | 0.0.271 | 535 | 16 | 39 | 1632 |
 | 0.0.272 | 536 | 16 | 39 | 1644 |
+| 0.0.273 | 537 | 16 | 39 | 1644 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

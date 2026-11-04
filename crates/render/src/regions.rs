@@ -29,7 +29,12 @@ pub(crate) fn chunk_range(
 ) -> Option<std::ops::Range<u32>> {
     let from = range.start.max(start);
     let to = range.end.min(end);
-    (from < to).then_some((from - start)..(to - start))
+    if from >= to {
+        return None;
+    }
+    // `then_some` would evaluate the subtraction even when the ranges miss,
+    // and a range below this chunk would underflow.
+    Some((from - start)..(to - start))
 }
 
 /// Uploads region vertices in chunks small enough for one wgpu buffer.
@@ -75,6 +80,12 @@ fn upload(device: &Device, queue: &Queue, label: &str, bytes: &[u8]) -> Option<B
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_range_below_a_later_chunk_is_none_and_does_not_underflow() {
+        assert_eq!(chunk_range(&(0..100), 4_000_000, 8_000_000), None);
+        assert_eq!(chunk_range(&(9_000_000..9_100_000), 0, 4_000_000), None);
+    }
 
     #[test]
     fn a_global_range_maps_onto_each_chunk() {

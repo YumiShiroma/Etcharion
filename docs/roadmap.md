@@ -283,6 +283,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.270 | **done** — save, export and print write on a worker thread |
 | 0.0.271 | **done** — Panel mode: boxed outlines, every feature reachable |
 | 0.0.272 | **done** — Panel settings: three steps, a live map, a pinned build |
+| 0.0.273 | **done** — a region range below a chunk no longer underflows |
 
 ## Stages
 
