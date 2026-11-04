@@ -37,9 +37,10 @@ board:
   rail at three corners of a full frame, or along the two rails when the frame
   is on two sides, so they survive depanelization;
 - the attachment is either V-cut or tabs. V-cut follows **the board
-  border**: one V-cut rectangle around every instance, on the board's own edge
-  rather than through the middle of the gap, with shared edges drawn once. A
-  non-rectangular board is boxed first, and the box is the line. Tabs draw
+  border**: one line along every board edge, and the lines continue across the
+  gaps, so the scrap strip between two boards is cut at both ends and the frame
+  can break away. Shared edges are drawn once. A non-rectangular board is boxed
+  first, and the box is the line. Tabs draw
   bridge regions on a `Tabs` layer, route the array border on `Panel_Route` and
   leave a gap in the route at every bridge; the break line is perforated with
   two rows of holes, one just inside each board edge, or one row where the
@@ -54,7 +55,7 @@ same choice, and `--tab-holes 0|3|5` chooses the perforation. Vents sit in the r
 and to the neighbours across the gap.
 
 Measured on the Arduino Mega, 2x2 with defaults: 4 instances, 3 fiducials,
-16 V-cut lines, 228.90 x 127.52 mm, built in 6 ms.
+8 V-cut lines, 228.90 x 127.52 mm, built in 6 ms.
 
 The rules follow the Rezonit process note: separation by scoring or by routing
 with perforated tabs, at least three or four tabs around a board, fiducials of

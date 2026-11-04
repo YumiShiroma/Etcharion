@@ -14,6 +14,7 @@ use thiserror::Error;
 
 mod features;
 
+pub use features::vcut_lines;
 use features::*;
 
 /// How the array is held to the frame.
@@ -264,7 +265,14 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
     let instances = (i64::from(spec.columns) * i64::from(spec.rows)) as usize;
     let vcut = spec.attachment == FrameAttachment::VCut;
     let seams = if vcut {
-        vcut_segments(spec, &geometry).len()
+        vcut_lines(
+            spec,
+            geometry.panel_w,
+            geometry.panel_h,
+            geometry.cell_w,
+            geometry.cell_h,
+        )
+        .len()
     } else {
         0
     };

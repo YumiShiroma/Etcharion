@@ -141,10 +141,10 @@ fn a_two_by_two_array_quadruples_the_geometry() {
 fn fiducials_and_seams_are_added() {
     let (panel, summary) = panelize(&board(), &PanelSpec::default()).unwrap();
     assert_eq!(summary.fiducials, 3);
-    // Four boards, scored around their own borders.
-    assert_eq!(summary.seams, 16);
+    // Four vertical and four horizontal lines, crossing the gaps.
+    assert_eq!(summary.seams, 8);
     let seams = layer(&panel, "V-Cut").expect("V-cut lines");
-    assert_eq!(seams.objects.len(), 16);
+    assert_eq!(seams.objects.len(), 8);
     for object in &seams.objects {
         let points = seams.object_points(object);
         let (a, b) = (points[0], points[1]);
@@ -404,7 +404,7 @@ fn rails_can_be_on_two_sides_or_none() {
     assert_eq!(summary.width_nm, 53_000_000);
     assert_eq!(summary.height_nm, 23_000_000);
     // Every board is still scored around its own border.
-    assert_eq!(summary.seams, 16);
+    assert_eq!(summary.seams, 8);
     assert_eq!(summary.fiducials, 3);
     let marks = layer(&panel, "Fiducials").expect("marks on the side rails");
     for mark in &marks.objects {
@@ -422,10 +422,7 @@ fn rails_can_be_on_two_sides_or_none() {
     let (panel, summary) = panelize(&board(), &none).unwrap();
     assert_eq!(summary.width_nm, 43_000_000);
     assert_eq!(summary.height_nm, 23_000_000);
-    assert_eq!(
-        summary.seams, 16,
-        "the board border does not depend on a rail"
-    );
+    assert_eq!(summary.seams, 8, "the grid does not depend on a rail");
     assert_eq!(summary.fiducials, 0);
     assert!(layer(&panel, "Fiducials").is_none());
 }

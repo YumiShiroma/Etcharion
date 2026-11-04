@@ -5,30 +5,49 @@
 
 use super::*;
 
-/// The V-cut lines: one rectangle around every board's border.
+/// The V-cut lines: a full grid along every board edge, across the gaps.
 ///
-/// A V-cut is cut along the board edge, not through the middle of the gap;
-/// a non-rectangular board is boxed first, and the box is its border. Shared
-/// edges are drawn once, so a gap of zero does not double a line.
-pub(super) fn vcut_segments(
+/// A line stops at a cell corner only if the next cell shares the edge. With a
+/// gap, the line runs through it: the scrap strip between two boards has to be
+/// cut at both ends, or it stays connected to its neighbours and to the frame.
+pub fn vcut_lines(
     spec: &PanelSpec,
-    geometry: &Geometry,
+    panel_w: i64,
+    panel_h: i64,
+    cell_w: i64,
+    cell_h: i64,
 ) -> Vec<((i64, i64), (i64, i64))> {
-    let mut lines = Vec::new();
+    let width = mm(spec.rail_mm).get();
+    let rail_x = if spec.rails.left_right() { width } else { 0 };
+    let rail_y = if spec.rails.top_bottom() { width } else { 0 };
+    let gap = mm(spec.gap_mm).get();
+    let mut xs = Vec::new();
+    let mut ys = Vec::new();
     for column in 0..i64::from(spec.columns) {
-        for row in 0..i64::from(spec.rows) {
-            let x = geometry.rail_x + column * (geometry.cell_w + geometry.gap);
-            let y = geometry.rail_y + row * (geometry.cell_h + geometry.gap);
-            let right = x + geometry.cell_w;
-            let top = y + geometry.cell_h;
-            lines.push(((x, y), (x, top)));
-            lines.push(((right, y), (right, top)));
-            lines.push(((x, y), (right, y)));
-            lines.push(((x, top), (right, top)));
-        }
+        let x = rail_x + column * (cell_w + gap);
+        xs.push(x);
+        xs.push(x + cell_w);
     }
-    lines.sort_unstable();
-    lines.dedup();
+    for row in 0..i64::from(spec.rows) {
+        let y = rail_y + row * (cell_h + gap);
+        ys.push(y);
+        ys.push(y + cell_h);
+    }
+    xs.sort_unstable();
+    xs.dedup();
+    ys.sort_unstable();
+    ys.dedup();
+    let left = rail_x;
+    let right = panel_w - rail_x;
+    let bottom = rail_y;
+    let top = panel_h - rail_y;
+    let mut lines = Vec::with_capacity(xs.len() + ys.len());
+    for x in xs {
+        lines.push(((x, bottom), (x, top)));
+    }
+    for y in ys {
+        lines.push(((left, y), (right, y)));
+    }
     lines
 }
 
@@ -76,7 +95,13 @@ pub(super) fn add_fixtures(
     let mut seams = 0;
     if spec.attachment == FrameAttachment::VCut {
         let mut layer = Layer::new("V-Cut", LayerKind::Mechanical, LayerSide::None);
-        let lines = vcut_segments(spec, geometry);
+        let lines = vcut_lines(
+            spec,
+            geometry.panel_w,
+            geometry.panel_h,
+            geometry.cell_w,
+            geometry.cell_h,
+        );
         for ((x0, y0), (x1, y1)) in &lines {
             layer.add_object(
                 ObjectKind::Trace,

@@ -512,18 +512,15 @@ impl Shell {
         match self.panel_spec.attachment {
             FrameAttachment::VCut => {
                 let seam = egui::Stroke::new(1.0, self.theme.warn());
-                for column in 0..self.panel_spec.columns {
-                    for row in 0..self.panel_spec.rows {
-                        let x = rail_x + column as f32 * (cell_w + gap);
-                        let y = rail_y + row as f32 * (cell_h + gap);
-                        let cell = egui::Rect::from_min_max(map(x, y), map(x + cell_w, y + cell_h));
-                        painter.rect_stroke(
-                            cell,
-                            egui::CornerRadius::ZERO,
-                            seam,
-                            egui::StrokeKind::Inside,
-                        );
-                    }
+                for ((x0, y0), (x1, y1)) in etcharion_ops::vcut_lines(
+                    &self.panel_spec,
+                    metrics.panel_w_nm,
+                    metrics.panel_h_nm,
+                    metrics.cell_w_nm,
+                    metrics.cell_h_nm,
+                ) {
+                    painter
+                        .line_segment([map(x0 as f32, y0 as f32), map(x1 as f32, y1 as f32)], seam);
                 }
             }
             FrameAttachment::Tabs

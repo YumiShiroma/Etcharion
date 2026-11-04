@@ -295,6 +295,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.282 | **done** — tab perforation: two rows, 3 or 5 holes |
 | 0.0.283 | **done** — fiducials at the field edge, with a mask opening |
 | 0.0.284 | **done** — V-cut replaces V-score in code, layer and interface |
+| 0.0.285 | **done** — V-cut lines cross the gaps between boards |
 
 ## Stages
 

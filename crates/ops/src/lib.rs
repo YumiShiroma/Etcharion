@@ -36,7 +36,7 @@ pub use library::{
 };
 pub use panel::{
     FrameAttachment, PanelError, PanelMetrics, PanelSpec, PanelSummary, RailSides, fiducial_points,
-    measure_panel, panelize,
+    measure_panel, panelize, vcut_lines,
 };
 pub use pour::{PourError, PourSummary, pour_layer};
 pub use reports::{

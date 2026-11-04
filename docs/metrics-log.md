@@ -4506,6 +4506,17 @@ will not match the new one by name.
 
 Default tests 547; locale keys 1674.
 
+## 0.0.285 — V-cut lines cross the gaps
+
+The cut went around each board as a closed rectangle, so every line stopped at a
+cell corner. With a gap that leaves the scrap strip connected to its neighbours
+and to the frame: a V-cut has to run along the full board edge, through the gap
+at the ends, to detach the scrap. The lines are now a grid — one per distinct
+column edge and one per distinct row edge — so a 2x2 with a gap has 8 lines
+instead of 16 segments, and the settings map draws the same grid.
+
+Default tests 547; locale keys 1674.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4789,6 +4800,7 @@ Default tests 547; locale keys 1674.
 | 0.0.282 | 545 | 16 | 39 | 1668 |
 | 0.0.283 | 547 | 16 | 39 | 1674 |
 | 0.0.284 | 547 | 16 | 39 | 1674 |
+| 0.0.285 | 547 | 16 | 39 | 1674 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
