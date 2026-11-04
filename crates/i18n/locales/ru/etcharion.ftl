@@ -477,6 +477,9 @@ panel-tab-holes = Отверстия
 panel-tab-holes-none = Нет
 panel-tab-holes-three = 3
 panel-tab-holes-five = 5
+panel-fiducial-mask = Маска
+panel-fiducial-margin = Боковой отступ
+panel-size-warn = вне габаритов сборки 70 × 70 – 460 × 390 мм
 panel-instances = Экземпляры
 
 action-collect = Собрать с платы

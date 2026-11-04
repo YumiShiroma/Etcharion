@@ -189,6 +189,48 @@ fn fiducials_sit_on_the_rail_not_on_a_board() {
 }
 
 #[test]
+fn fiducials_follow_the_inner_edge_and_the_side_setting() {
+    let spec = PanelSpec {
+        rail_mm: 10.0,
+        fiducial_margin_mm: 8.0,
+        ..PanelSpec::default()
+    };
+    let points = fiducial_points(&spec, 63_000_000, 43_000_000);
+    assert_eq!(points.len(), 3);
+    assert_eq!(
+        (points[0].x.get(), points[0].y.get()),
+        (8_000_000, 7_500_000),
+        "8 mm from the side, 2.5 mm from the field's inner edge"
+    );
+    assert_eq!(
+        (points[1].x.get(), points[1].y.get()),
+        (55_000_000, 7_500_000)
+    );
+    assert_eq!(
+        (points[2].x.get(), points[2].y.get()),
+        (8_000_000, 35_500_000)
+    );
+}
+
+#[test]
+fn a_fiducial_gets_a_mask_opening() {
+    let (panel, summary) = panelize(&rectangular_board(), &PanelSpec::default()).unwrap();
+    let copper = layer(&panel, "Fiducials").expect("copper marks");
+    let mask = layer(&panel, "Fiducials_Mask").expect("mask openings");
+    assert_eq!(mask.len(), summary.fiducials);
+    assert_eq!(
+        mask.apertures.get(&11).map(|aperture| &aperture.shape),
+        Some(&ApertureShape::Circle { diameter: mm(3.0) })
+    );
+    for (mark, opening) in copper.objects.iter().zip(&mask.objects) {
+        assert_eq!(
+            copper.object_points(mark)[0],
+            mask.object_points(opening)[0]
+        );
+    }
+}
+
+#[test]
 fn a_panel_without_a_rail_has_no_fiducials() {
     let spec = PanelSpec {
         rail_mm: 0.0,

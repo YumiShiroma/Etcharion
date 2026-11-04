@@ -92,6 +92,14 @@ fn parse_args(args: &[String]) -> Result<Settings, i32> {
                 spec.fiducial_mm = number(args, index, "--fiducial")?;
                 index += 2;
             }
+            "--fiducial-mask" => {
+                spec.fiducial_mask_mm = number(args, index, "--fiducial-mask")?;
+                index += 2;
+            }
+            "--fiducial-margin" => {
+                spec.fiducial_margin_mm = number(args, index, "--fiducial-margin")?;
+                index += 2;
+            }
             "--tabs" | "--no-v-score" => {
                 spec.attachment = FrameAttachment::Tabs;
                 index += 1;

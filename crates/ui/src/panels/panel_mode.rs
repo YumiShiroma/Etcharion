@@ -282,6 +282,24 @@ impl Shell {
                     0.0,
                     5.0,
                 );
+                length_row(
+                    ui,
+                    &shell.localizer,
+                    shell.theme,
+                    "panel-fiducial-mask",
+                    &mut shell.panel_spec.fiducial_mask_mm,
+                    0.0,
+                    10.0,
+                );
+                length_row(
+                    ui,
+                    &shell.localizer,
+                    shell.theme,
+                    "panel-fiducial-margin",
+                    &mut shell.panel_spec.fiducial_margin_mm,
+                    0.0,
+                    50.0,
+                );
                 if shell.panel_spec.attachment == FrameAttachment::Tabs {
                     pair_row(
                         ui,
@@ -430,6 +448,17 @@ impl Shell {
                         ))
                         .size(9.0)
                         .color(shell.theme.warn()),
+                    );
+                }
+                let (w, h) = (
+                    metrics.panel_w_nm as f64 / 1e6,
+                    metrics.panel_h_nm as f64 / 1e6,
+                );
+                if !(70.0..=460.0).contains(&w) || !(70.0..=390.0).contains(&h) {
+                    ui.label(
+                        egui::RichText::new(shell.localizer.tr("panel-size-warn"))
+                            .size(9.0)
+                            .color(shell.theme.warn()),
                     );
                 }
             } else {

@@ -51,9 +51,24 @@ pub(super) fn add_fixtures(
                 shape: ApertureShape::Circle { diameter },
             },
         );
-        for point in points {
+        for &point in &points {
             layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point], &[]);
             fiducials += 1;
+        }
+        panel.push(layer);
+    }
+    if !points.is_empty() && spec.fiducial_mask_mm > 0.0 {
+        let opening = mm(spec.fiducial_mask_mm);
+        let mut layer = Layer::new("Fiducials_Mask", LayerKind::SolderMask, LayerSide::Top);
+        layer.apertures.insert(
+            11,
+            Aperture {
+                code: 11,
+                shape: ApertureShape::Circle { diameter: opening },
+            },
+        );
+        for &point in &points {
+            layer.add_object(ObjectKind::Flash, 11, Nm::ZERO, &[point], &[]);
         }
         panel.push(layer);
     }

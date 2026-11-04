@@ -72,6 +72,12 @@ pub struct PanelSpec {
     pub rails: RailSides,
     /// Fiducial diameter, millimetres; zero disables fiducials.
     pub fiducial_mm: f64,
+    /// Solder-mask opening over a fiducial, millimetres; zero skips it.
+    #[serde(default = "three_mm")]
+    pub fiducial_mask_mm: f64,
+    /// Distance from the field's side edges to a fiducial centre, millimetres.
+    #[serde(default = "five_mm")]
+    pub fiducial_margin_mm: f64,
     /// How the array is held to the frame.
     #[serde(default)]
     pub attachment: FrameAttachment,
@@ -111,6 +117,8 @@ impl Default for PanelSpec {
             rail_mm: 5.0,
             rails: RailSides::All,
             fiducial_mm: 1.0,
+            fiducial_mask_mm: 3.0,
+            fiducial_margin_mm: 5.0,
             attachment: FrameAttachment::VScore,
             tab_mm: 0.0,
             tabs_per_edge: 0,
@@ -206,28 +214,40 @@ struct Geometry {
 /// land in material rather than on a board. No rail, no mark.
 #[must_use]
 pub fn fiducial_points(spec: &PanelSpec, panel_w: i64, panel_h: i64) -> Vec<Point> {
-    let width = mm(spec.rail_mm).get();
-    if spec.fiducial_mm <= 0.0 || width <= 0 {
+    let rail = mm(spec.rail_mm).get();
+    let diameter = mm(spec.fiducial_mm).get();
+    if spec.fiducial_mm <= 0.0 || rail <= 0 || diameter <= 0 {
         return Vec::new();
     }
-    let x = width / 2;
-    let y = width / 2;
+    // Across the rail the mark sits 2.5 mm from the field's inner edge; along
+    // the rail the distance from the field's sides is the setting.
+    let across = (rail - FIDUCIAL_INNER).max(rail / 2);
+    let margin = mm(spec.fiducial_margin_mm).get();
+    let x = margin.clamp(diameter / 2, (panel_w - diameter / 2).max(diameter / 2));
+    let y = margin.clamp(diameter / 2, (panel_h - diameter / 2).max(diameter / 2));
     let point = |px: i64, py: i64| Point::new(Nm::new(px), Nm::new(py));
     match spec.rails {
-        RailSides::All => vec![point(x, y), point(panel_w - x, y), point(x, panel_h - y)],
-        RailSides::LeftRight => {
-            let low = panel_h / 5;
-            let high = panel_h * 4 / 5;
-            vec![point(x, low), point(x, high), point(panel_w - x, low)]
-        }
-        RailSides::TopBottom => {
-            let low = panel_w / 5;
-            let high = panel_w * 4 / 5;
-            vec![point(low, y), point(high, y), point(low, panel_h - y)]
-        }
+        RailSides::All => vec![
+            point(x, across),
+            point(panel_w - x, across),
+            point(x, panel_h - across),
+        ],
+        RailSides::LeftRight => vec![
+            point(across, y),
+            point(across, panel_h - y),
+            point(panel_w - across, y),
+        ],
+        RailSides::TopBottom => vec![
+            point(x, across),
+            point(panel_w - x, across),
+            point(x, panel_h - across),
+        ],
         RailSides::None => Vec::new(),
     }
 }
+
+/// The fixed distance from a fiducial centre to the field's inner edge.
+const FIDUCIAL_INNER: i64 = 2_500_000;
 
 /// Computes the panel's shape without building it.
 ///
@@ -544,6 +564,16 @@ fn rotate_point(point: Point, pivot: Point, quarter: i32) -> Point {
 /// Five holes is the standard tab; serde needs a named default.
 const fn five_holes() -> u32 {
     5
+}
+
+/// Serde default for the fiducial mask opening.
+const fn three_mm() -> f64 {
+    3.0
+}
+
+/// Serde default for the fiducial's distance from the field sides.
+const fn five_mm() -> f64 {
+    5.0
 }
 
 fn mm(value: f64) -> Nm {

@@ -4479,6 +4479,21 @@ holes rather than drilling outside itself, and the Features step chooses None,
 
 Default tests 545; locale keys 1668.
 
+## 0.0.283 — Fiducials move to the field's inner edge and get a mask opening
+
+The marks were centred in the rail, which only coincides with the rule at a 5 mm
+field. A fiducial now sits 2.5 mm from the inner edge of the process field, and
+the distance from the field's sides is a setting (`fiducial_margin_mm`, 5 mm by
+default), so a wider field keeps the mark near the boards instead of drifting
+outward. Each mark also gets a solder-mask opening on `Fiducials_Mask` (3 mm by
+default), as the reference process note requires.
+
+The result step warns when the panel falls outside the assembly envelope of
+70 x 70 to 460 x 390 mm. It is a settings hint, not a DFM run: panelization
+still does not start a check.
+
+Default tests 547; locale keys 1674.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4760,6 +4775,7 @@ Default tests 545; locale keys 1668.
 | 0.0.280 | 544 | 16 | 39 | 1660 |
 | 0.0.281 | 544 | 16 | 39 | 1660 |
 | 0.0.282 | 545 | 16 | 39 | 1668 |
+| 0.0.283 | 547 | 16 | 39 | 1674 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -293,6 +293,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.280 | **done** — V-score follows the board border, not the gap centre |
 | 0.0.281 | **done** — bridges between boards are placed once |
 | 0.0.282 | **done** — tab perforation: two rows, 3 or 5 holes |
+| 0.0.283 | **done** — fiducials at the field edge, with a mask opening |
 
 ## Stages
 

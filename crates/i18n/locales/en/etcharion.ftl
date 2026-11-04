@@ -477,6 +477,9 @@ panel-tab-holes = Holes
 panel-tab-holes-none = None
 panel-tab-holes-three = 3
 panel-tab-holes-five = 5
+panel-fiducial-mask = Mask
+panel-fiducial-margin = Side offset
+panel-size-warn = outside the assembly envelope 70 × 70 – 460 × 390 mm
 panel-instances = Instances
 
 action-collect = Collect from board
