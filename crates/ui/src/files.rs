@@ -115,6 +115,8 @@ pub(crate) struct Files {
     pub(crate) new_folder: Option<String>,
     /// Whether the name field should take the keyboard on the next frame.
     pub(crate) save_focus: bool,
+    /// The board being read on its own thread, if any.
+    pub(crate) loader: Loader,
 }
 
 impl Files {
@@ -166,6 +168,17 @@ fn default_project_path(name: &str) -> std::path::PathBuf {
         .join("Projects")
         .join(stem)
         .join(format!("{stem}.etchio"))
+}
+
+/// A board being read on its own thread.
+#[derive(Debug, Default)]
+pub(crate) struct Loader {
+    /// Where the worker reports, while a load runs.
+    pub(crate) rx: Option<crossbeam_channel::Receiver<LoadResult>>,
+    /// The paths the running load was asked for.
+    pub(crate) paths: Vec<std::path::PathBuf>,
+    /// What the loading card says.
+    pub(crate) label: Option<String>,
 }
 
 impl Shell {
@@ -260,6 +273,25 @@ impl Shell {
             self.render_state.target_format,
             &scene,
         );
+        self.install_loaded(
+            crate::OpenedBoard {
+                board,
+                name,
+                sources,
+            },
+            scene,
+            gpu,
+        );
+    }
+
+    /// Installs a board whose scene and buffers were built off the interface
+    /// thread by the loader.
+    fn install_loaded(&mut self, opened: crate::OpenedBoard, scene: Scene, gpu: BoardGpu) {
+        let crate::OpenedBoard {
+            board,
+            name,
+            sources,
+        } = opened;
         self.lit_pixels = gpu.verify(&self.render_state.device, &self.render_state.queue);
         self.bounds = gpu.bounds();
         self.drawn_instances = gpu.drawn_instances();
@@ -297,24 +329,89 @@ impl Shell {
         self.open_paths(vec![path]);
     }
 
-    /// Loads one source, a folder, or a selection of files as one board.
+    /// Starts reading one source, a folder, or a selection of files as one board.
+    ///
+    /// The read and the scene build take minutes on a large board, so they run on
+    /// their own thread and the window stays alive; the result is installed when
+    /// it arrives. One load at a time: a second request while the first runs
+    /// would race to replace the board.
     pub(crate) fn open_paths(&mut self, paths: Vec<std::path::PathBuf>) {
+        self.spawn_load(paths);
+    }
+
+    /// Starts the loader for `paths`, replacing nothing until it reports.
+    pub(crate) fn spawn_load(&mut self, paths: Vec<std::path::PathBuf>) {
         let Some(first) = paths.first().cloned() else {
             return;
         };
-        let opened = match (self.open)(&paths) {
-            Ok(opened) => opened,
-            Err(message) => {
-                self.saved = Some(message);
-                return;
-            }
+        if self.files.loader.rx.is_some() {
+            self.saved = Some(self.localizer.tr("status-loading").to_owned());
+            return;
+        }
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        let open = std::sync::Arc::clone(&self.open);
+        let device = self.render_state.device.clone();
+        let queue = self.render_state.queue.clone();
+        let format = self.render_state.target_format;
+        let spawned = std::thread::Builder::new()
+            .name("open".to_owned())
+            .spawn(move || {
+                let result = (open)(&paths).map(|opened| {
+                    let scene = Scene::build(&opened.board);
+                    let gpu = BoardGpu::new(&device, &queue, format, &scene);
+                    (opened, scene, gpu)
+                });
+                let _ = tx.send(result);
+            });
+        if let Err(error) = spawned {
+            self.saved = Some(format!("open: {error}"));
+            return;
+        }
+        self.files.loader.paths = vec![first];
+        self.files.loader.label = self
+            .files
+            .loader
+            .paths
+            .first()
+            .map(|path| path.display().to_string());
+        self.files.loader.rx = Some(rx);
+        self.saved = Some(self.localizer.tr("status-loading").to_owned());
+    }
+
+    /// Installs a finished load, or reports why it failed.
+    pub(crate) fn poll_load(&mut self) {
+        let Some(receiver) = self.files.loader.rx.take() else {
+            return;
         };
-        self.install_board(opened.board, opened.name, opened.sources);
-        crate::layout::remember(&mut self.layout.recent, &first.display().to_string());
-        self.files.save_path =
-            (paths.len() == 1 && is_project_file(&first)).then_some(first.clone());
-        self.files.dialog = FileDialog::None;
-        self.saved = Some(format!("opened {}", first.display()));
+        let result = receiver.try_recv();
+        match result {
+            Ok(Ok((opened, scene, gpu))) => {
+                self.install_loaded(opened, scene, gpu);
+                let first = self.files.loader.paths.first().cloned();
+                if let Some(first) = first {
+                    crate::layout::remember(&mut self.layout.recent, &first.display().to_string());
+                    self.files.save_path = (is_project_file(&first)).then_some(first.clone());
+                    self.saved = Some(format!("opened {}", first.display()));
+                }
+                self.files.dialog = FileDialog::None;
+                self.files.loader.label = None;
+                self.files.loader.paths.clear();
+            }
+            Ok(Err(message)) => {
+                self.saved = Some(message);
+                self.files.loader.label = None;
+                self.files.loader.paths.clear();
+                self.files.dialog = FileDialog::None;
+            }
+            Err(crossbeam_channel::TryRecvError::Empty) => {
+                self.files.loader.rx = Some(receiver);
+            }
+            Err(crossbeam_channel::TryRecvError::Disconnected) => {
+                self.saved = Some(self.localizer.tr("status-load-lost").to_owned());
+                self.files.loader.label = None;
+                self.files.loader.paths.clear();
+            }
+        }
     }
 
     /// Starts an empty project in CAM mode.

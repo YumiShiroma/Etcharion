@@ -7,6 +7,7 @@ use super::*;
 
 impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.poll_load();
         self.frame_start(ui);
         self.sync_waivers();
         if self.mode != Mode::Dfm && self.ui.dfm.locate.is_some() {
@@ -37,6 +38,7 @@ impl eframe::App for Shell {
         }
 
         self.canvas(ui, pixels_per_point);
+        self.loading_card(&ctx, screen);
 
         self.draw_stage(&ctx, screen, &layout);
         self.draw_windows(&ctx);
@@ -548,6 +550,47 @@ impl Shell {
         }
 
         self.about_window(ctx);
+    }
+
+    /// The card that covers the empty board while a load runs.
+    fn loading_card(&self, ctx: &egui::Context, screen: egui::Rect) {
+        let Some(path) = &self.files.loader.label else {
+            return;
+        };
+        egui::Area::new(egui::Id::new("loading"))
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(self.theme.panel())
+                    .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+                    .corner_radius(egui::CornerRadius::same(7))
+                    .inner_margin(egui::Margin::same(18))
+                    .show(ui, |ui| {
+                        ui.set_max_width((screen.width() * 0.5).max(240.0));
+                        ui.horizontal(|ui| {
+                            ui.add(egui::Spinner::new().size(18.0));
+                            ui.label(
+                                egui::RichText::new(self.localizer.tr("status-loading"))
+                                    .size(13.0)
+                                    .color(self.theme.text()),
+                            );
+                        });
+                        ui.add_space(4.0);
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(path)
+                                    .size(10.0)
+                                    .monospace()
+                                    .color(self.theme.text_tertiary()),
+                            )
+                            .truncate(),
+                        );
+                    });
+            });
+        // The spinner animates, so the empty window keeps repainting while the
+        // worker reads.
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
     }
 
     /// Saves the layout, honours `--frames` and asks for the next frame.

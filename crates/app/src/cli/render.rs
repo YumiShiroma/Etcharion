@@ -87,67 +87,80 @@ pub(crate) fn gpu_probe(args: &[String]) -> i32 {
     }
 }
 
-pub(crate) fn view(args: &[String]) -> i32 {
-    let mut preference = GpuPreference::default();
-    let mut language = std::env::var("ETCHARION_LANG").unwrap_or_else(|_| "en".to_owned());
-    let mut exit_after = None;
-    let mut vsync = true;
-    let mut zoom = 1.0f32;
-    let mut labels = false;
-    let mut path: Option<PathBuf> = None;
-    let mut index = 0;
+/// What the view command was asked for.
+struct ViewArgs {
+    path: PathBuf,
+    preference: GpuPreference,
+    language: String,
+    vsync: bool,
+    exit_after: Option<u32>,
+    zoom: f32,
+    labels: bool,
+}
 
+/// Reads the view command's options.
+fn parse_view_args(args: &[String]) -> Result<ViewArgs, i32> {
+    let mut parsed = ViewArgs {
+        path: PathBuf::new(),
+        preference: GpuPreference::default(),
+        language: std::env::var("ETCHARION_LANG").unwrap_or_else(|_| "en".to_owned()),
+        vsync: true,
+        exit_after: None,
+        zoom: 1.0,
+        labels: false,
+    };
+    let mut path = None;
+    let mut index = 0;
     while index < args.len() {
-        match args[index].as_str() {
+        let argument = args[index].as_str();
+        let value = || args.get(index + 1);
+        match argument {
             "--gpu" => {
-                let Some(value) = args.get(index + 1) else {
+                let Some(value) = value() else {
                     eprintln!("--gpu needs a value");
-                    return 2;
+                    return Err(2);
                 };
-                match value.parse::<GpuPreference>() {
-                    Ok(parsed) => preference = parsed,
-                    Err(message) => {
-                        eprintln!("{message}");
-                        return 2;
-                    }
-                }
+                parsed.preference = value.parse::<GpuPreference>().map_err(|message| {
+                    eprintln!("{message}");
+                    2
+                })?;
                 index += 2;
             }
             "--lang" => {
-                let Some(value) = args.get(index + 1) else {
+                let Some(value) = value() else {
                     eprintln!("--lang needs a value");
-                    return 2;
+                    return Err(2);
                 };
-                language = value.clone();
+                parsed.language = value.clone();
                 index += 2;
             }
             "--frames" => {
-                let Some(frames) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                let Some(frames) = value().and_then(|value| value.parse().ok()) else {
                     eprintln!("--frames expects a positive integer");
-                    return 2;
+                    return Err(2);
                 };
-                exit_after = Some(frames);
+                parsed.exit_after = Some(frames);
                 index += 2;
             }
             "--no-vsync" => {
-                vsync = false;
+                parsed.vsync = false;
                 index += 1;
             }
             "--labels" => {
-                labels = true;
+                parsed.labels = true;
                 index += 1;
             }
             "--zoom" => {
-                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                let Some(zoom) = value().and_then(|value| value.parse().ok()) else {
                     eprintln!("--zoom expects a factor");
-                    return 2;
+                    return Err(2);
                 };
-                zoom = value;
+                parsed.zoom = zoom;
                 index += 2;
             }
             other if other.starts_with("--") => {
                 eprintln!("unknown option `{other}`");
-                return 2;
+                return Err(2);
             }
             other => {
                 path = Some(PathBuf::from(other));
@@ -155,22 +168,30 @@ pub(crate) fn view(args: &[String]) -> i32 {
             }
         }
     }
-
     let Some(path) = path else {
         eprintln!("view needs a file or directory");
-        return 2;
+        return Err(2);
     };
+    parsed.path = path;
+    Ok(parsed)
+}
 
-    let loaded = match load(&path) {
-        Ok(loaded) => loaded,
+pub(crate) fn view(args: &[String]) -> i32 {
+    let parsed = match parse_view_args(args) {
+        Ok(parsed) => parsed,
+        Err(code) => return code,
+    };
+    // A window that waits two minutes for a board is the block the interface
+    // rule forbids. The board is loaded after the window is up, unless this run
+    // exits after a fixed number of frames, where the loaded board is the point.
+    let deferred = parsed.exit_after.is_none();
+    let startup = match startup(&parsed.path, deferred) {
+        Ok(startup) => startup,
         Err(message) => {
             eprintln!("{message}");
             return 1;
         }
     };
-
-    println!("{}", loaded.summary);
-
     let open: etcharion_ui::OpenHook = std::sync::Arc::new(|paths: &[std::path::PathBuf]| {
         let loaded = crate::cli::load_many(paths)?;
         Ok(etcharion_ui::OpenedBoard {
@@ -179,25 +200,34 @@ pub(crate) fn view(args: &[String]) -> i32 {
             sources: loaded.sources,
         })
     });
-    let export = export_hook();
-    let print = print_hook();
-    match etcharion_ui::run(
-        loaded.board,
-        etcharion_ui::ViewOptions {
-            preference,
-            title: format!("Etcharion — {}", loaded.board_name),
-            language,
-            vsync,
-            exit_after,
-            zoom,
-            labels,
-            sources: loaded.sources,
-            path: Some(path.clone()),
+    let (board, name, sources) = match startup {
+        Startup::Now(loaded) => (loaded.board, loaded.board_name, loaded.sources),
+        Startup::Later => (
+            etcharion_model::Board::new(),
+            "board".to_owned(),
+            Vec::new(),
+        ),
+    };
+    let mut options = etcharion_ui::ViewOptions {
+        preference: parsed.preference,
+        title: format!("Etcharion — {name}"),
+        language: parsed.language,
+        vsync: parsed.vsync,
+        exit_after: parsed.exit_after,
+        zoom: parsed.zoom,
+        labels: parsed.labels,
+        sources,
+        path: Some(parsed.path.clone()),
+        open: if deferred {
+            vec![parsed.path]
+        } else {
+            Vec::new()
         },
-        open,
-        export,
-        print,
-    ) {
+    };
+    if deferred {
+        options.title = "Etcharion".to_owned();
+    }
+    match etcharion_ui::run(board, options, open, export_hook(), print_hook()) {
         Ok(()) => 0,
         Err(message) => {
             eprintln!("view: {message}");
@@ -704,4 +734,22 @@ pub(crate) fn edit(args: &[String]) -> i32 {
     }
 
     0
+}
+
+/// What the window opens on: a loaded board, or the promise of one.
+enum Startup {
+    /// Read before the window, which is what a frame-limited run needs.
+    Now(Box<crate::cli::load::Loaded>),
+    /// Read after the window is up, so the interface never waits.
+    Later,
+}
+
+/// Reads the board now, or says the window should do it after opening.
+fn startup(path: &std::path::Path, deferred: bool) -> Result<Startup, String> {
+    if deferred {
+        return Ok(Startup::Later);
+    }
+    let loaded = load(path)?;
+    println!("{}", loaded.summary);
+    Ok(Startup::Now(Box::new(loaded)))
 }

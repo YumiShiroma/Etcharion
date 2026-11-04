@@ -4286,6 +4286,24 @@ it is not the property editor, and the Stencil empty state no longer repeats
 
 Default tests 532; locale keys 1598.
 
+## 0.0.269 — The window no longer waits for the board
+
+Opening a board read the file and built the scene and its GPU buffers on the
+interface thread: the Jetson board (993 714 objects, 36 layers) held the window
+dark for two and a half minutes. `view` now opens the window on an empty board,
+spawns a loader thread that reads the files, builds the scene and uploads its
+buffers, and installs the result when it arrives. A card names the path and a
+spinner keeps the window painting, and the status line says Loading.
+
+A run with `--frames` still loads before the window, because the loaded board is
+what such a run measures. One load at a time: a second request while the first
+runs reports that it is busy instead of racing to replace the board.
+
+Verified on the Jetson fixture: the window is up in a second, the card shows the
+path, and the board arrives fitted with its title and 993 714 objects counted.
+
+Default tests 532; locale keys 1602.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4553,6 +4571,7 @@ Default tests 532; locale keys 1598.
 | 0.0.266 | 529 | 16 | 39 | 1594 |
 | 0.0.267 | 532 | 16 | 39 | 1598 |
 | 0.0.268 | 532 | 16 | 39 | 1598 |
+| 0.0.269 | 532 | 16 | 39 | 1602 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

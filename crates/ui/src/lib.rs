@@ -90,6 +90,10 @@ pub struct ViewOptions {
     pub sources: Vec<etcharion_project::SourceFile>,
     /// Where the board came from, if the command line named it.
     pub path: Option<std::path::PathBuf>,
+    /// Paths to open once the window exists, instead of before it: a large
+    /// board takes minutes to read, so the window opens empty and shows the
+    /// load in progress.
+    pub open: Vec<std::path::PathBuf>,
 }
 
 impl Default for ViewOptions {
@@ -104,6 +108,7 @@ impl Default for ViewOptions {
             labels: false,
             sources: Vec::new(),
             path: None,
+            open: Vec::new(),
         }
     }
 }
@@ -459,8 +464,13 @@ pub fn run(
         native,
         Box::new(move |cc| {
             fonts::install(&cc.egui_ctx);
-            let app = Shell::new(cc, board, localizer, &options, open, export, print)
+            let mut app = Shell::new(cc, board, localizer, &options, open, export, print)
                 .map_err(|error| error.to_string())?;
+            // The window is up before the board is read: a large job takes
+            // minutes, and the card says what is happening.
+            if !options.open.is_empty() {
+                app.spawn_load(options.open.clone());
+            }
             Ok(Box::new(app))
         }),
     )
@@ -555,6 +565,9 @@ pub struct PrintOptions {
     /// Send the plot to the default printer instead of writing the file.
     pub printer: bool,
 }
+
+/// A board read and its GPU buffers built, ready to install.
+pub type LoadResult = Result<(OpenedBoard, Scene, BoardGpu), String>;
 
 /// Writes the selected layers as a PDF.
 pub type PrintHook = Arc<dyn Fn(&Board, &PrintOptions) -> Result<usize, String> + Send + Sync>;

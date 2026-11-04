@@ -2,6 +2,8 @@
 
 app-title = Etcharion
 app-subtitle = Open-source CAM/DFM workstation for PCB fabrication
+status-loading = Loading
+status-load-lost = the loader stopped without a board
 status-ready = Ready
 status-no-board = No board open
 
