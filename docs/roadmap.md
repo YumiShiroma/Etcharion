@@ -290,6 +290,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.277 | **done** — frame attachment: V-score all round, or routed tabs |
 | 0.0.278 | **done** — rails on all sides, a pair, or none |
 | 0.0.279 | **done** — instances merge into one layer per source layer |
+| 0.0.280 | **done** — V-score follows the board border, not the gap centre |
 
 ## Stages
 

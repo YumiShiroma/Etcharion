@@ -5,6 +5,33 @@
 
 use super::*;
 
+/// The score lines: one rectangle around every board's border.
+///
+/// A V-score is cut along the board edge, not through the middle of the gap;
+/// a non-rectangular board is boxed first, and the box is its border. Shared
+/// edges are drawn once, so a gap of zero does not double a line.
+pub(super) fn score_segments(
+    spec: &PanelSpec,
+    geometry: &Geometry,
+) -> Vec<((i64, i64), (i64, i64))> {
+    let mut lines = Vec::new();
+    for column in 0..i64::from(spec.columns) {
+        for row in 0..i64::from(spec.rows) {
+            let x = geometry.rail_x + column * (geometry.cell_w + geometry.gap);
+            let y = geometry.rail_y + row * (geometry.cell_h + geometry.gap);
+            let right = x + geometry.cell_w;
+            let top = y + geometry.cell_h;
+            lines.push(((x, y), (x, top)));
+            lines.push(((right, y), (right, top)));
+            lines.push(((x, y), (right, y)));
+            lines.push(((x, top), (right, top)));
+        }
+    }
+    lines.sort_unstable();
+    lines.dedup();
+    lines
+}
+
 pub(super) fn add_fixtures(
     panel: &mut Board,
     spec: &PanelSpec,
@@ -34,65 +61,20 @@ pub(super) fn add_fixtures(
     let mut seams = 0;
     if spec.attachment == FrameAttachment::VScore {
         let mut layer = Layer::new("V-Score", LayerKind::Mechanical, LayerSide::None);
-        for column in 1..i64::from(spec.columns) {
-            let x = geometry.rail_x + column * (geometry.cell_w + geometry.gap) - geometry.gap / 2;
+        let lines = score_segments(spec, geometry);
+        for ((x0, y0), (x1, y1)) in &lines {
             layer.add_object(
                 ObjectKind::Trace,
                 0,
                 Nm::new(100_000),
                 &[
-                    Point::new(Nm::new(x), Nm::new(geometry.rail_y)),
-                    Point::new(Nm::new(x), Nm::new(geometry.panel_h - geometry.rail_y)),
+                    Point::new(Nm::new(*x0), Nm::new(*y0)),
+                    Point::new(Nm::new(*x1), Nm::new(*y1)),
                 ],
                 &[],
             );
-            seams += 1;
         }
-        for row in 1..i64::from(spec.rows) {
-            let y = geometry.rail_y + row * (geometry.cell_h + geometry.gap) - geometry.gap / 2;
-            layer.add_object(
-                ObjectKind::Trace,
-                0,
-                Nm::new(100_000),
-                &[
-                    Point::new(Nm::new(geometry.rail_x), Nm::new(y)),
-                    Point::new(Nm::new(geometry.panel_w - geometry.rail_x), Nm::new(y)),
-                ],
-                &[],
-            );
-            seams += 1;
-        }
-        // The array border is scored only where a rail has to break away.
-        if geometry.rail_x > 0 {
-            for x in [geometry.rail_x, geometry.panel_w - geometry.rail_x] {
-                layer.add_object(
-                    ObjectKind::Trace,
-                    0,
-                    Nm::new(100_000),
-                    &[
-                        Point::new(Nm::new(x), Nm::new(geometry.rail_y)),
-                        Point::new(Nm::new(x), Nm::new(geometry.panel_h - geometry.rail_y)),
-                    ],
-                    &[],
-                );
-                seams += 1;
-            }
-        }
-        if geometry.rail_y > 0 {
-            for y in [geometry.rail_y, geometry.panel_h - geometry.rail_y] {
-                layer.add_object(
-                    ObjectKind::Trace,
-                    0,
-                    Nm::new(100_000),
-                    &[
-                        Point::new(Nm::new(geometry.rail_x), Nm::new(y)),
-                        Point::new(Nm::new(geometry.panel_w - geometry.rail_x), Nm::new(y)),
-                    ],
-                    &[],
-                );
-                seams += 1;
-            }
-        }
+        seams = lines.len();
         if seams > 0 {
             panel.push(layer);
         }

@@ -141,20 +141,27 @@ fn a_two_by_two_array_quadruples_the_geometry() {
 fn fiducials_and_seams_are_added() {
     let (panel, summary) = panelize(&board(), &PanelSpec::default()).unwrap();
     assert_eq!(summary.fiducials, 3);
-    // Two internal boundaries and the four sides of the array border.
-    assert_eq!(summary.seams, 6);
+    // Four boards, scored around their own borders.
+    assert_eq!(summary.seams, 16);
     let seams = layer(&panel, "V-Score").expect("score lines");
-    assert_eq!(seams.objects.len(), 6);
+    assert_eq!(seams.objects.len(), 16);
     for object in &seams.objects {
         let points = seams.object_points(object);
         let (a, b) = (points[0], points[1]);
-        assert!(
-            a.x.get() == 5_000_000
-                || b.x.get() == 5_000_000
-                || a.y.get() == 5_000_000
-                || b.y.get() == 5_000_000,
-            "the array border is scored at the rail's inner edge"
-        );
+        assert!(a.x == b.x || a.y == b.y, "a score line follows an axis");
+        let columns = [5_000_000, 25_000_000, 28_000_000, 48_000_000];
+        let rows = [5_000_000, 15_000_000, 18_000_000, 28_000_000];
+        if a.x == b.x {
+            assert!(
+                columns.contains(&a.x.get()),
+                "a vertical score sits on a board edge, not in the gap"
+            );
+        } else {
+            assert!(
+                rows.contains(&a.y.get()),
+                "a horizontal score sits on a board edge, not in the gap"
+            );
+        }
     }
 }
 
@@ -327,8 +334,8 @@ fn rails_can_be_on_two_sides_or_none() {
     // 20 x 10 cells, a 3 gap, a 5 rail on each side only.
     assert_eq!(summary.width_nm, 53_000_000);
     assert_eq!(summary.height_nm, 23_000_000);
-    // Two internal boundaries and the two side borders.
-    assert_eq!(summary.seams, 4);
+    // Every board is still scored around its own border.
+    assert_eq!(summary.seams, 16);
     assert_eq!(summary.fiducials, 3);
     let marks = layer(&panel, "Fiducials").expect("marks on the side rails");
     for mark in &marks.objects {
@@ -346,7 +353,10 @@ fn rails_can_be_on_two_sides_or_none() {
     let (panel, summary) = panelize(&board(), &none).unwrap();
     assert_eq!(summary.width_nm, 43_000_000);
     assert_eq!(summary.height_nm, 23_000_000);
-    assert_eq!(summary.seams, 2, "internal boundaries only");
+    assert_eq!(
+        summary.seams, 16,
+        "the board border does not depend on a rail"
+    );
     assert_eq!(summary.fiducials, 0);
     assert!(layer(&panel, "Fiducials").is_none());
 }

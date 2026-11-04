@@ -475,9 +475,19 @@ impl Shell {
         match self.panel_spec.attachment {
             FrameAttachment::VScore => {
                 let seam = egui::Stroke::new(1.0, self.theme.warn());
-                self.panel_map_seams(
-                    painter, &map, seam, rail_x, rail_y, panel_w, panel_h, cell_w, cell_h, gap,
-                );
+                for column in 0..self.panel_spec.columns {
+                    for row in 0..self.panel_spec.rows {
+                        let x = rail_x + column as f32 * (cell_w + gap);
+                        let y = rail_y + row as f32 * (cell_h + gap);
+                        let cell = egui::Rect::from_min_max(map(x, y), map(x + cell_w, y + cell_h));
+                        painter.rect_stroke(
+                            cell,
+                            egui::CornerRadius::ZERO,
+                            seam,
+                            egui::StrokeKind::Inside,
+                        );
+                    }
+                }
             }
             FrameAttachment::Tabs
                 if self.panel_spec.tab_mm > 0.0 && self.panel_spec.tabs_per_edge > 0 =>
@@ -532,45 +542,6 @@ impl Shell {
                 [at + egui::vec2(0.0, -3.0), at + egui::vec2(0.0, 3.0)],
                 mark,
             );
-        }
-    }
-
-    /// The score lines: internal boundaries and the borders that break away.
-    #[allow(clippy::too_many_arguments)]
-    fn panel_map_seams(
-        &self,
-        painter: &egui::Painter,
-        map: &impl Fn(f32, f32) -> egui::Pos2,
-        seam: egui::Stroke,
-        rail_x: f32,
-        rail_y: f32,
-        panel_w: f32,
-        panel_h: f32,
-        cell_w: f32,
-        cell_h: f32,
-        gap: f32,
-    ) {
-        let left = rail_x;
-        let right = panel_w - rail_x;
-        let bottom = rail_y;
-        let top = panel_h - rail_y;
-        for column in 1..self.panel_spec.columns {
-            let x = rail_x + column as f32 * (cell_w + gap) - gap * 0.5;
-            painter.line_segment([map(x, bottom), map(x, top)], seam);
-        }
-        for row in 1..self.panel_spec.rows {
-            let y = rail_y + row as f32 * (cell_h + gap) - gap * 0.5;
-            painter.line_segment([map(left, y), map(right, y)], seam);
-        }
-        if rail_x > 0.0 {
-            for x in [left, right] {
-                painter.line_segment([map(x, bottom), map(x, top)], seam);
-            }
-        }
-        if rail_y > 0.0 {
-            for y in [bottom, top] {
-                painter.line_segment([map(left, y), map(right, y)], seam);
-            }
         }
     }
 

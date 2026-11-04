@@ -240,10 +240,7 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
     let instances = (i64::from(spec.columns) * i64::from(spec.rows)) as usize;
     let scores = spec.attachment == FrameAttachment::VScore;
     let seams = if scores {
-        i64::from(spec.columns).saturating_sub(1) as usize
-            + i64::from(spec.rows).saturating_sub(1) as usize
-            + usize::from(geometry.rail_x > 0) * 2
-            + usize::from(geometry.rail_y > 0) * 2
+        score_segments(spec, &geometry).len()
     } else {
         0
     };

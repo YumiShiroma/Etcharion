@@ -4443,6 +4443,17 @@ names and the DFM layer list see the board's six layers again.
 
 Default tests 544; locale keys 1660.
 
+## 0.0.280 — V-score follows the board border, not the middle of the gap
+
+The score lines ran through the centre of every gap and once around the whole
+array, which is not where a board comes apart: a scribe is cut along the board
+edge. Each instance is now scored around its own border — the box added for a
+non-rectangular board is that border — and an edge shared by two boards is
+drawn once. For a 2x2 with a gap that is 16 lines instead of 6, four per board;
+the settings map draws the same rectangles.
+
+Default tests 544; locale keys 1660.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4721,6 +4732,7 @@ Default tests 544; locale keys 1660.
 | 0.0.277 | 541 | 16 | 39 | 1650 |
 | 0.0.278 | 543 | 16 | 39 | 1660 |
 | 0.0.279 | 544 | 16 | 39 | 1660 |
+| 0.0.280 | 544 | 16 | 39 | 1660 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
