@@ -4586,6 +4586,19 @@ document in front, so a parked view costs no render work.
 
 Default tests 549; locale keys 1684.
 
+## 0.0.292 — The backlog is reconciled with the code, and the order is written down
+
+The backlog still described panel settings and the DFM mode as missing, listed
+#24, #28 and #29 as open after they had landed, and knew nothing about the
+document/view split, the Stencil target or the layout-persisted PanelSpec.
+`docs/status.md` is the audit: what is in the code, what is really left, which
+backlog rows are historical, and the order the maintainer approved — Stencil
+tail, Preferences, panel follow-ups, aperture recognition, help and polish,
+PADS when a sample arrives. The backlog points at it and its order list is the
+new one. No code changed.
+
+Default tests 549; locale keys 1684.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4876,6 +4889,7 @@ Default tests 549; locale keys 1684.
 | 0.0.289 | 549 | 16 | 39 | 1684 |
 | 0.0.290 | 549 | 16 | 39 | 1684 |
 | 0.0.291 | 549 | 16 | 39 | 1684 |
+| 0.0.292 | 549 | 16 | 39 | 1684 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

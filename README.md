@@ -13,7 +13,7 @@ read-only reference and test oracle; see [`docs/legacy-parity.md`](docs/legacy-p
 
 ## Status
 
-Stages 0.0.1–0.0.291 are complete: the viewer, the canonical model, Gerber and
+Stages 0.0.1–0.0.292 are complete: the viewer, the canonical model, Gerber and
 Excellon writers, ODB++ and IPC-2581, editing with undo, DFM against cited
 fabricator requirements, panelization, stackup, connectivity, libraries,
 recipes, the release package, conformance cases and the test machinery.
@@ -70,7 +70,8 @@ xtask/       repository tasks: check, check-arch, check-style, i18n-check,
 - [Architecture and crate boundaries](docs/architecture.md)
 - [Geometry, units and determinism](docs/geometry.md)
 - [Renderer and GPU selection](docs/render.md)
-- [Roadmap](docs/roadmap.md) and [remaining work](docs/backlog.md)
+- [Roadmap](docs/roadmap.md), [remaining work](docs/backlog.md) and
+  [current state and the agreed plan](docs/status.md)
 - [A practical DFM guide](docs/dfm-guide.md) ([по-русски](docs/dfm-guide.ru.md))
 - [Conformance matrix](docs/conformance.md)
 - [Legacy parity corpus](docs/legacy-parity.md)
