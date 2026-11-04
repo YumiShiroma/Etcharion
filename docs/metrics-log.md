@@ -4660,6 +4660,15 @@ the live keyboard state can lose by the time the click is processed.
 
 Default tests 550; locale keys 1750.
 
+## 0.0.298 — Stencil's toolbar holds only Stencil's tools
+
+The mode row still began with Select, Pan, Measure and the STENCIL label, none of
+which belong to the Stencil tool list the More menu used to hold. The row is now
+only the eight action icons; the mode is named in the top bar, and Select is the
+default tool on entry. Pan and Measure are not offered in this mode.
+
+Default tests 550; locale keys 1750.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4956,6 +4965,7 @@ Default tests 550; locale keys 1750.
 | 0.0.295 | 550 | 16 | 39 | 1688 |
 | 0.0.296 | 550 | 16 | 39 | 1750 |
 | 0.0.297 | 550 | 16 | 39 | 1750 |
+| 0.0.298 | 550 | 16 | 39 | 1750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

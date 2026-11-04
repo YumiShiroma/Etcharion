@@ -308,6 +308,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.295 | **done** — Stencil exposes the aperture editor and library |
 | 0.0.296 | **done** — Stencil toolbar icons, 1:1 default and the paste editor |
 | 0.0.297 | **done** — Ctrl+click adds and removes objects from the selection |
+| 0.0.298 | **done** — Stencil's toolbar holds only its own tools |
 
 ## Stages
 

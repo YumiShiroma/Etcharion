@@ -20,6 +20,13 @@ impl Shell {
             self.dfm_toolbar(ui);
             return;
         }
+        if self.mode == Mode::Stencil {
+            // Stencil owns the row: the mode chips and the mode name are not
+            // part of its tool list, and the top bar already names the mode.
+            self.tool_mode = ToolMode::Select;
+            ui.horizontal_centered(|ui| self.stencil_icons(ui));
+            return;
+        }
         let wide = ui.available_width() > 1180.0;
         ui.horizontal_centered(|ui| {
             self.tool_mode_chips(ui);
@@ -46,10 +53,6 @@ impl Shell {
             let mut tools = Self::tools_for(self.mode).to_vec();
             if !wide {
                 tools.retain(|tool| widgets::is_primary(*tool));
-            }
-            if self.mode == Mode::Stencil {
-                self.stencil_icons(ui);
-                return;
             }
             if let Some(tool) = widgets::tool_buttons(
                 ui,
