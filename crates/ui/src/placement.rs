@@ -174,7 +174,5 @@ mod tests {
     fn dfm_does_not_reuse_the_generic_add_menu() {
         assert!(available(Mode::Cam));
         assert!(!available(Mode::Dfm));
-        assert!(available(Mode::Aperture));
-        assert!(available(Mode::Component));
     }
 }

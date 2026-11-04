@@ -555,8 +555,6 @@ help-modes = Режимы
 mode-cam-desc = слои, объекты, заливка и компенсация плёнки
 mode-panelize-desc = размножить плату и проверить панель
 mode-dfm-desc = проверки DFM, находки, исправления и связность
-mode-aperture-desc = библиотека апертур и её применение
-mode-component-desc = футпринты и размещение
 mode-stencil-desc = паста из меди с метриками выхода
 
 action-workspaces = Рабочие пространства
@@ -567,6 +565,11 @@ action-delete-workspace = Удалить
 workspace-empty = Нет сохранённых пространств
 status-workspace-saved = Пространство сохранено
 
+parts-place-hint = Поставит выбранный футпринт на плату в её центр
+action-aperture-library = Библиотека апертур…
+action-parts = Детали…
+view-3d = 3D-вид
+aperture-apply-layer-hint = Запишет элемент на активный слой
 action-new-aperture = Новая апертура
 action-new-footprint = Новый футпринт
 action-save-recipe = Сохранить рецепт
@@ -681,15 +684,12 @@ panel-history = История
 mode-cam = CAM
 mode-panelize = Панель
 mode-dfm = DFM
-mode-aperture = Апертуры
-mode-component = Компоненты
+parts-title = Детали
 mode-stencil = Трафарет
 mode-cam-short = CAM
 mode-panelize-short = Панель
 mode-dfm-short = DFM
-mode-aperture-short = Аперт.
-mode-component-short = Комп.
-mode-stencil-short = Паста
+mode-stencil-short = Трафарет
 panel-dfm-checks = Проверки DFM
 
 panel-data-layers = Данные заказа
@@ -757,7 +757,6 @@ panel-side = Сторона
 panel-rotation = Поворот
 panel-pins = Выводы
 
-panel-empty-component = Выберите компонент на плате или в библиотеке
 
 panel-snap = Привязка
 panel-snap-grid = Привязка и сетка с этим шагом

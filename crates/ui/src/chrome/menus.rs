@@ -246,6 +246,7 @@ impl Shell {
             }
             ui.separator();
             ui.checkbox(&mut self.layout.show_hud, self.localizer.tr("camera-hud"));
+            ui.checkbox(&mut self.view3d, self.localizer.tr("view-3d"));
             if ui
                 .checkbox(
                     &mut self.layout.show_top_parts,

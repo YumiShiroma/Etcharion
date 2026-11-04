@@ -13,7 +13,7 @@ read-only reference and test oracle; see [`docs/legacy-parity.md`](docs/legacy-p
 
 ## Status
 
-Stages 0.0.1–0.0.263 are complete: the viewer, the canonical model, Gerber and
+Stages 0.0.1–0.0.264 are complete: the viewer, the canonical model, Gerber and
 Excellon writers, ODB++ and IPC-2581, editing with undo, DFM against cited
 fabricator requirements, panelization, stackup, connectivity, libraries,
 recipes, the release package, conformance cases and the test machinery.

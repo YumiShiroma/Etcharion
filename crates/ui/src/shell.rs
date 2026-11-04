@@ -661,31 +661,10 @@ impl Shell {
                 let rows = self.layers.iter().filter(|layer| filtered(layer)).count();
                 16.0 + 34.0 + 30.0 + rows as f32 * 26.0 + 10.0
             }
-            Mode::Component => {
-                let placed = self.board.components.len().min(8) as f32 * 26.0;
-                let library = self
-                    .board
-                    .library
-                    .by_kind(etcharion_model::LibraryKind::Part)
-                    .len()
-                    .min(5) as f32
-                    * 26.0;
-                16.0 + 34.0 + 24.0 + placed + 40.0 + 2.0 * 30.0 + library + 20.0
-            }
             // DFM owns the column down to Coords: a content-sized card left a
             // hole between it and the coordinates, which read as a broken stack.
             Mode::Dfm => (stage_height - gap - status_height).max(140.0),
             Mode::Panelize => 16.0 + 34.0 + 5.0 * 28.0 + 30.0 + 30.0 + 60.0,
-            Mode::Aperture => {
-                let items = self
-                    .board
-                    .library
-                    .by_kind(etcharion_model::LibraryKind::Aperture)
-                    .len()
-                    .min(8) as f32
-                    * 26.0;
-                16.0 + 34.0 + 2.0 * 30.0 + items + 20.0
-            }
             Mode::Stencil => {
                 16.0 + 34.0
                     + 2.0 * 28.0

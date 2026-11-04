@@ -81,7 +81,7 @@ impl Shell {
                     };
                     let id = self.add_footprint_item(&name, &pads);
                     self.library_selection = Some(id);
-                    self.mode = Mode::Component;
+                    self.ui.parts_open = true;
                     close = true;
                 }
             });

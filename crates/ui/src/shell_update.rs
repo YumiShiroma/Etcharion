@@ -300,8 +300,6 @@ impl Shell {
                         match self.mode {
                             Mode::Dfm => self.dfm_panel(ui),
                             Mode::Panelize => self.panelize_panel(ui),
-                            Mode::Aperture => self.aperture_panel(ui),
-                            Mode::Component => self.component_panel(ui),
                             Mode::Stencil => self.stencil_panel(ui),
                             _ => self.layer_panel(ui),
                         }
@@ -475,6 +473,10 @@ impl Shell {
 
         if self.show_footprint_editor {
             self.footprint_editor(ctx);
+        }
+
+        if self.ui.parts_open {
+            self.parts_window(ctx);
         }
 
         if self.show_stackup {

@@ -27,8 +27,6 @@ pub(crate) enum PaletteAction {
     Labels,
     /// Toggle measurement mode.
     Measure,
-    /// Cycle the palette theme.
-    Theme,
     /// Open this help window.
     Help,
     /// Collapse or reopen the left stack.
@@ -91,7 +89,6 @@ impl Shell {
                 "M",
                 PaletteAction::Measure,
             ),
-            (self.localizer.tr("action-theme"), "", PaletteAction::Theme),
             (self.localizer.tr("action-help"), "F1", PaletteAction::Help),
             (
                 self.localizer.tr("action-collapse-left"),
@@ -135,7 +132,6 @@ impl Shell {
                     ToolMode::Measure
                 };
             }
-            PaletteAction::Theme => self.theme = self.theme.next(),
             PaletteAction::Help => self.show_help = true,
             PaletteAction::Left => self.layout.left.collapsed = !self.layout.left.collapsed,
             PaletteAction::Right => self.layout.right.collapsed = !self.layout.right.collapsed,

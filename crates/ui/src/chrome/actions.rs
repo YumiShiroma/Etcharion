@@ -103,14 +103,21 @@ impl Shell {
             return;
         };
         let before = self.snapshot_layer(layer);
-        let changed = if self.mode == Mode::Aperture {
-            etcharion_ops::apply_aperture(&mut self.board, layer, &id).is_ok()
-        } else {
-            let centre = self
-                .board
-                .bounds()
-                .map_or(Point::ORIGIN, |bounds| bounds.centre());
-            etcharion_ops::place_footprint(&mut self.board, layer, &id, centre).is_ok()
+        // What the item is decides what placing it means; the mode used to, but
+        // the library windows are not modes any more.
+        let kind = self.board.library.get(&id).map(|item| item.kind);
+        let changed = match kind {
+            Some(etcharion_model::LibraryKind::Aperture) => {
+                etcharion_ops::apply_aperture(&mut self.board, layer, &id).is_ok()
+            }
+            Some(etcharion_model::LibraryKind::Part) => {
+                let centre = self
+                    .board
+                    .bounds()
+                    .map_or(Point::ORIGIN, |bounds| bounds.centre());
+                etcharion_ops::place_footprint(&mut self.board, layer, &id, centre).is_ok()
+            }
+            _ => false,
         };
         if changed {
             self.record_layer("place", before);

@@ -626,6 +626,8 @@ struct ShellUi {
     profiles: windows::ProfileUi,
     /// The DFM checklist search and waivers.
     dfm: windows::DfmUi,
+    /// Whether the parts window is open.
+    parts_open: bool,
     /// The net assignment dialog.
     net: windows::NetUi,
     /// The via dialog.

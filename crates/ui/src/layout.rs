@@ -29,45 +29,38 @@ const LAYOUT_VERSION: u32 = 1;
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
-    /// Layer review, editing, pours and film compensation.
+    /// Layer review, editing, pours and film placement.
+    ///
+    /// A layout saved before the aperture and component modes were folded into
+    /// the library windows names one of them; both open here, because the board
+    /// is what those windows edit.
+    #[serde(alias = "aperture", alias = "component")]
     #[default]
     Cam,
-    /// Arraying a board into a panel.
-    Panelize,
     /// Design-for-manufacturing checks, findings and repairs.
     ///
     /// A layout saved before the mode was renamed says `analysis`; the alias
     /// keeps it loading, and the next save writes `dfm`.
     #[serde(alias = "analysis")]
     Dfm,
-    /// The aperture library.
-    Aperture,
-    /// Footprints and placement.
-    Component,
+    /// Arraying a board into a panel.
+    Panelize,
     /// Paste openings derived from copper pads.
     Stencil,
 }
 
 impl Mode {
-    /// Every mode, in ribbon order.
-    pub const ALL: [Self; 6] = [
-        Self::Cam,
-        Self::Panelize,
-        Self::Dfm,
-        Self::Aperture,
-        Self::Component,
-        Self::Stencil,
-    ];
+    /// Every mode, in the order the work happens: inspect in CAM, check in DFM,
+    /// array into a panel, cut a stencil for it.
+    pub const ALL: [Self; 4] = [Self::Cam, Self::Dfm, Self::Panelize, Self::Stencil];
 
     /// Short translation key for the top-bar chip.
     #[must_use]
     pub fn short_key(self) -> &'static str {
         match self {
             Self::Cam => "mode-cam-short",
-            Self::Panelize => "mode-panelize-short",
             Self::Dfm => "mode-dfm-short",
-            Self::Aperture => "mode-aperture-short",
-            Self::Component => "mode-component-short",
+            Self::Panelize => "mode-panelize-short",
             Self::Stencil => "mode-stencil-short",
         }
     }
@@ -77,10 +70,8 @@ impl Mode {
     pub fn key(self) -> &'static str {
         match self {
             Self::Cam => "mode-cam",
-            Self::Panelize => "mode-panelize",
             Self::Dfm => "mode-dfm",
-            Self::Aperture => "mode-aperture",
-            Self::Component => "mode-component",
+            Self::Panelize => "mode-panelize",
             Self::Stencil => "mode-stencil",
         }
     }

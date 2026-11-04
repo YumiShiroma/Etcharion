@@ -265,6 +265,17 @@ impl Shell {
             if ui
                 .add_enabled(
                     selected.is_some(),
+                    egui::Button::new(self.localizer.tr("action-apply")),
+                )
+                .on_hover_text(self.localizer.tr("aperture-apply-layer-hint"))
+                .clicked()
+                && selected.is_some()
+            {
+                self.run_tool(Tool::Apply);
+            }
+            if ui
+                .add_enabled(
+                    selected.is_some(),
                     egui::Button::new(self.localizer.tr("aperture-delete")),
                 )
                 .clicked()

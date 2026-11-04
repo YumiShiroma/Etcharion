@@ -43,48 +43,6 @@ impl Shell {
             }
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let theme = self.theme;
-                if ui
-                    .add(
-                        egui::Button::new(
-                            egui::RichText::new(if theme == Theme::Light {
-                                "Night"
-                            } else {
-                                "Day"
-                            })
-                            .size(9.5),
-                        )
-                        .frame(false),
-                    )
-                    .on_hover_text(self.localizer.tr("action-theme"))
-                    .clicked()
-                {
-                    self.theme = theme.next();
-                }
-
-                if ui
-                    .add(
-                        egui::Button::new(
-                            egui::RichText::new(if self.view3d { "3D" } else { "2D" }).size(9.5),
-                        )
-                        .fill(if self.view3d {
-                            self.theme.accent_soft()
-                        } else {
-                            egui::Color32::TRANSPARENT
-                        })
-                        .stroke(if self.view3d {
-                            egui::Stroke::new(1.0, self.theme.accent_line())
-                        } else {
-                            egui::Stroke::NONE
-                        })
-                        .corner_radius(4)
-                        .min_size(egui::vec2(26.0, 22.0)),
-                    )
-                    .clicked()
-                {
-                    self.view3d = !self.view3d;
-                }
-
                 if let Some(mode) = widgets::mode_chips(ui, self.theme, &self.localizer, self.mode)
                 {
                     self.mode = mode;
@@ -338,7 +296,29 @@ impl Shell {
                 .button(self.localizer.tr("action-new-aperture"))
                 .clicked()
             {
-                self.open_aperture_editor();
+                self.run_tool(Tool::NewAperture);
+            }
+            if ui
+                .button(self.localizer.tr("action-aperture-library"))
+                .clicked()
+            {
+                self.aperture_state.manager_open = true;
+            }
+            if ui.button(self.localizer.tr("action-collect")).clicked() {
+                self.run_tool(Tool::Collect);
+            }
+            ui.separator();
+            if ui
+                .button(self.localizer.tr("action-new-footprint"))
+                .clicked()
+            {
+                self.run_tool(Tool::NewFootprint);
+            }
+            if ui.button(self.localizer.tr("action-add-sample")).clicked() {
+                self.run_tool(Tool::AddSample);
+            }
+            if ui.button(self.localizer.tr("action-parts")).clicked() {
+                self.ui.parts_open = true;
             }
             ui.separator();
             if ui.button(self.localizer.tr("action-dfm")).clicked() {

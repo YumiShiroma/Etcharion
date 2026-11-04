@@ -18,12 +18,11 @@ impl Shell {
         // tool: a distance is read next to the object, not in a status strip.
         self.measure_readout(ui);
 
-        if self.mode == Mode::Component && self.component_selection.is_some() {
+        if self.component_selection.is_some() {
             self.component_inspector(ui);
             return;
         }
-        if matches!(self.mode, Mode::Aperture | Mode::Component) && self.library_selection.is_some()
-        {
+        if self.library_selection.is_some() {
             self.library_inspector(ui);
             return;
         }
@@ -46,8 +45,7 @@ impl Shell {
 
     /// Component details and pins.
     fn component_inspector(&mut self, ui: &mut egui::Ui) {
-        if self.mode == Mode::Component
-            && let Some(index) = self.component_selection
+        if let Some(index) = self.component_selection
             && let Some(component) = self.board.components.get(index)
         {
             self.inspector_hero(
@@ -126,8 +124,7 @@ impl Shell {
 
     /// A library item carried by the project.
     fn library_inspector(&mut self, ui: &mut egui::Ui) {
-        if matches!(self.mode, Mode::Aperture | Mode::Component)
-            && let Some(id) = self.library_selection.clone()
+        if let Some(id) = self.library_selection.clone()
             && let Some(item) = self.board.library.get(&id)
         {
             self.inspector_hero(
@@ -359,10 +356,6 @@ impl Shell {
                 self.localizer.tr("panel-nothing"),
                 self.localizer.tr("panel-empty-stencil"),
             ),
-            Mode::Component => (
-                self.localizer.tr("panel-nothing"),
-                self.localizer.tr("panel-empty-component"),
-            ),
             _ => (
                 self.localizer.tr("panel-nothing"),
                 self.localizer.tr("panel-empty-cam"),
@@ -397,7 +390,7 @@ impl Shell {
                 },
             ),
             (
-                self.localizer.tr("mode-component"),
+                self.localizer.tr("parts-title"),
                 format!("{}", self.board.components.len()),
             ),
         ];

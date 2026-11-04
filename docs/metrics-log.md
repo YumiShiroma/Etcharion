@@ -4211,6 +4211,22 @@ the two never stack. Culling, the cap and the zoom gate are unchanged.
 
 Default tests 529; locale keys 1590.
 
+## 0.0.264 — The mode chips follow the work
+
+The top bar carried six modes in the order they were built — CAM, Panel, DFM,
+Aperture, Component, Stencil — beside a 2D/3D switch and a Day/Night button.
+The chips are four now, in the order a job goes: **CAM → DFM → Panel → Stencil**.
+
+Apertures and components stopped being modes. The aperture library and the parts
+window open from Tools, and placing a library item decides by the item's kind
+rather than by the current mode, so one command serves both. The parts window
+keeps what the mode did — the placed list, the footprint library, the pin
+inspector — as a window. 2D/3D moved to View, the theme lives only in
+Preferences and left the command palette, and a saved layout naming an old mode
+opens in CAM.
+
+Default tests 529; locale keys 1588.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4473,6 +4489,7 @@ Default tests 529; locale keys 1590.
 | 0.0.261 | 526 | 16 | 39 | 1580 |
 | 0.0.262 | 529 | 16 | 39 | 1590 |
 | 0.0.263 | 529 | 16 | 39 | 1590 |
+| 0.0.264 | 529 | 16 | 39 | 1588 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

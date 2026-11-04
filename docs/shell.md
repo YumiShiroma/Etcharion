@@ -7,8 +7,11 @@ the interface — a deliberate choice, and the reason `F` has to decide what
 
 ## Modes
 
-Six workspaces, each with its own toolbar: `CAM`, `Panelize`, `DFM`,
-`Aperture`, `Component`, `Stencil`. 2D and 3D are a toggle, not a mode.
+Four workspaces, each with its own toolbar, in the order a job goes:
+`CAM`, `DFM`, `Panel`, `Stencil`. Apertures and components are not modes: the
+aperture library and the parts window open from `Tools`, and placing a library
+item writes an aperture or a footprint depending on what the item is. 2D and 3D
+are a `View` toggle, and the theme is chosen in `Preferences` only.
 
 In Component mode a placed component's pins are selectable and the selected pin's
 net can be edited or cleared from the inspector.

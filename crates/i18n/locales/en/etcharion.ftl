@@ -555,8 +555,6 @@ help-modes = Modes
 mode-cam-desc = layers, objects, pours and film compensation
 mode-panelize-desc = array the board and check the panel
 mode-dfm-desc = design-for-manufacturing checks, findings, repairs and connectivity
-mode-aperture-desc = the aperture library and applying it
-mode-component-desc = footprints and placement
 mode-stencil-desc = paste derived from copper with release metrics
 
 action-workspaces = Workspaces
@@ -567,6 +565,11 @@ action-delete-workspace = Delete
 workspace-empty = No saved workspaces
 status-workspace-saved = Workspace saved
 
+parts-place-hint = Places the selected footprint on the board at its centre
+action-aperture-library = Aperture library…
+action-parts = Parts…
+view-3d = 3D view
+aperture-apply-layer-hint = Writes the item to the active layer
 action-new-aperture = New aperture
 action-new-footprint = New footprint
 action-save-recipe = Save recipe
@@ -681,15 +684,12 @@ panel-history = History
 mode-cam = CAM
 mode-panelize = Panelize
 mode-dfm = DFM
-mode-aperture = Aperture
-mode-component = Component
+parts-title = Parts
 mode-stencil = Stencil
 mode-cam-short = CAM
 mode-panelize-short = Panel
 mode-dfm-short = DFM
-mode-aperture-short = Apt
-mode-component-short = Part
-mode-stencil-short = Paste
+mode-stencil-short = Stencil
 panel-dfm-checks = DFM checks
 
 panel-data-layers = Data layers
@@ -757,7 +757,6 @@ panel-side = Side
 panel-rotation = Rotation
 panel-pins = Pins
 
-panel-empty-component = Pick a placed component or a library item
 
 panel-snap = Snap
 panel-snap-grid = Snap and draw the grid at this step

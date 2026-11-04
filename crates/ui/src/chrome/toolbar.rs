@@ -309,8 +309,6 @@ impl Shell {
                 Tool::FitWindow,
                 Tool::Tables,
             ],
-            Mode::Aperture => &[Tool::Collect, Tool::NewAperture, Tool::Apply, Tool::Fit],
-            Mode::Component => &[Tool::NewFootprint, Tool::AddSample, Tool::Apply, Tool::Fit],
             Mode::Stencil => &[Tool::GeneratePaste, Tool::SaveRecipe, Tool::Fit],
         }
     }
