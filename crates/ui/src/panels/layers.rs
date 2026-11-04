@@ -22,6 +22,7 @@ impl Shell {
         ui.add_space(2.0);
         self.part_layers(ui);
         let filter = self.filters.layer.trim().to_lowercase();
+        let stencil = self.mode == Mode::Stencil;
         let mut rows: Vec<(usize, egui::Rect)> = Vec::new();
         // The list scrolls inside the panel: the rows never grow over the
         // status panel under it.
@@ -38,7 +39,8 @@ impl Shell {
                     .iter()
                     .enumerate()
                     .filter(|(_, layer)| {
-                        filter.is_empty() || layer.name.to_lowercase().contains(&filter)
+                        (!stencil || layer.on_stencil())
+                            && (filter.is_empty() || layer.name.to_lowercase().contains(&filter))
                     })
                     .map(|(index, _)| index)
                     .collect::<Vec<_>>();
@@ -247,6 +249,34 @@ impl Shell {
     ///
     /// The type sits left of the name so the stack reads as "what this layer is,
     /// then what it is called", which is the order the sketch uses.
+    /// The four-layer list Stencil shows, without reordering: a stencil is
+    /// edited through its paste layers, not by rebuilding the board stack.
+    pub(crate) fn stencil_layers(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        ui.separator();
+        ui.strong(self.localizer.tr("panel-layers"));
+        let indices = self
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(_, layer)| layer.on_stencil())
+            .map(|(index, _)| index)
+            .collect::<Vec<_>>();
+        egui::ScrollArea::vertical()
+            .id_salt("stencil-layers")
+            .max_height(ui.available_height())
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                for index in indices {
+                    self.layer_row_editor(ui, index);
+                    ui.add_space(2.0);
+                }
+            });
+        // Dragging is for the CAM stack; Stencil does not reorder.
+        self.cursor.drag_layer = None;
+        self.cursor.drop_layer = None;
+    }
+
     fn layer_row_editor(&mut self, ui: &mut egui::Ui, index: usize) -> egui::Rect {
         let Some(row) = self.layers.get(index) else {
             return egui::Rect::NOTHING;

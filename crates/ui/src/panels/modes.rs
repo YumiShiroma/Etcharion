@@ -718,5 +718,6 @@ impl Shell {
                 ));
             }
         }
+        self.stencil_layers(ui);
     }
 }

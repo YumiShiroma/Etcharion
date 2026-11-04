@@ -671,13 +671,9 @@ impl Shell {
             // hole between it and the coordinates, which read as a broken stack.
             Mode::Dfm => (stage_height - gap - status_height).max(140.0),
             Mode::Panelize => crate::panels::PANEL_HEIGHT,
-            Mode::Stencil => {
-                16.0 + 34.0
-                    + 2.0 * 28.0
-                    + 30.0
-                    + self.recipes.recipes.len().min(5) as f32 * 26.0
-                    + 40.0
-            }
+            // Stencil owns the column down to Coords like DFM: the settings
+            // sit at the top and the four-layer list needs the rest.
+            Mode::Stencil => (stage_height - gap - status_height).max(200.0),
         };
         // The layer list never asks for the space the status block owns.
         wanted.clamp(140.0, (stage_height - gap - status_height).max(140.0))

@@ -4599,6 +4599,17 @@ new one. No code changed.
 
 Default tests 549; locale keys 1684.
 
+## 0.0.293 — Stencil shows only its four layers
+
+Stencil mode drew and listed the whole board stack. It now shows Top, Bottom,
+Paste Mask Top and Paste Mask Bottom — in the canvas, the picking and snapping
+flags, the Stencil layer list and the Selection filter. The layer list moved
+into the Stencil column under the settings, which takes the column down to
+Coords; before Generate paste it has the two copper sides, after it the two
+paste masks appear beside them.
+
+Default tests 549; locale keys 1684.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4890,6 +4901,7 @@ Default tests 549; locale keys 1684.
 | 0.0.290 | 549 | 16 | 39 | 1684 |
 | 0.0.291 | 549 | 16 | 39 | 1684 |
 | 0.0.292 | 549 | 16 | 39 | 1684 |
+| 0.0.293 | 549 | 16 | 39 | 1684 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

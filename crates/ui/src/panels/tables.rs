@@ -283,7 +283,11 @@ impl Shell {
             });
         });
         ui.separator();
+        let stencil = self.mode == Mode::Stencil;
         for (index, row) in self.layers.iter().enumerate() {
+            if stencil && !row.on_stencil() {
+                continue;
+            }
             if !needle.is_empty()
                 && !row.name.to_lowercase().contains(needle)
                 && !row.ty.to_string().to_lowercase().contains(needle)

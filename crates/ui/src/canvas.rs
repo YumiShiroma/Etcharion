@@ -770,7 +770,7 @@ viewport {:.0} x {:.0}",
     }
 
     pub(crate) fn visible_flags(&self) -> Vec<bool> {
-        self.layers.iter().map(|layer| layer.visible).collect()
+        layer_row::visible_flags(&self.layers, self.mode)
     }
 
     /// Drags the selection while the move tool is armed.

@@ -303,6 +303,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.290 | **done** — panel settings live in the layout and survive a restart |
 | 0.0.291 | **done** — parked views keep their scene up to a memory limit |
 | 0.0.292 | **done** — the backlog is reconciled and the next order is recorded |
+| 0.0.293 | **done** — Stencil lists and draws only its four layers |
 
 ## Stages
 

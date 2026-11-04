@@ -30,6 +30,7 @@ mod import;
 mod input;
 mod jobs;
 pub(crate) use jobs::{JobKind, JobResult};
+mod layer_row;
 mod layout;
 mod object_info;
 mod origins_ui;
@@ -392,22 +393,7 @@ pub enum Theme {
     Light,
 }
 
-/// Everything the shell needs to describe one layer.
-struct LayerRow {
-    name: String,
-    ty: etcharion_model::LayerType,
-    side: etcharion_model::LayerSide,
-    visible: bool,
-    objects: usize,
-    apertures: Vec<(u32, usize)>,
-}
-
-impl LayerRow {
-    /// The coarse bucket, derived from the type.
-    fn kind(&self) -> LayerKind {
-        self.ty.kind()
-    }
-}
+pub(crate) use layer_row::LayerRow;
 /// Opens the shell on a board and blocks until the window closes.
 ///
 /// # Errors
