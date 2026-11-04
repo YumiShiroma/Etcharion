@@ -7,6 +7,7 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod aperture_json;
 pub mod edit;
 pub mod film;
 pub mod library;
@@ -27,9 +28,11 @@ pub use edit::{
 };
 pub use film::{FilmError, FilmSummary, compensate};
 pub use library::{
-    ApertureFileError, FootprintPad, LibraryError, add_aperture, add_footprint, add_stencil,
-    add_symbol, apply_aperture, collect_apertures, export_apertures_file, import_apertures_file,
-    import_library, place_footprint,
+    ApertureFileError, FootprintPad, ImportReport, LibraryError, add_aperture, add_footprint,
+    add_stencil, add_symbol, aperture_shape_of, apply_aperture, collect_apertures,
+    delete_library_item, export_apertures_file, export_apertures_to, export_apertures_zip,
+    import_apertures_file, import_apertures_from, import_apertures_zip, import_library,
+    import_library_report, is_archive, place_footprint,
 };
 pub use panel::{PanelError, PanelSpec, PanelSummary, panelize};
 pub use pour::{PourError, PourSummary, pour_layer};

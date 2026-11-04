@@ -238,4 +238,14 @@ pub(crate) struct ApertureState {
     pub(crate) rotation: f32,
     /// Whether the fields were seeded from the selection.
     pub(crate) seeded: bool,
+    /// Whether the editor window is open.
+    pub(crate) editor_open: bool,
+    /// Whether the library manager is open.
+    pub(crate) manager_open: bool,
+    /// Whether the Gerber import window is open.
+    pub(crate) import_open: bool,
+    /// State of the library manager.
+    pub(crate) manager: super::aperture_library::ApertureLibraryUi,
+    /// State of the Gerber import window.
+    pub(crate) import: super::aperture_import::ApertureImportUi,
 }

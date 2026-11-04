@@ -354,3 +354,40 @@ fn dashed(points: &[egui::Pos2], dash: f32, gap: f32) -> Vec<[egui::Pos2; 2]> {
     }
     segments
 }
+
+/// Paints a set of rings into a rectangle, fitted and centred.
+///
+/// The rows of the library and of the Gerber import show the geometry the model
+/// holds, not a drawing of it: a macro with three parts looks like three parts.
+pub(crate) fn paint_shape(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    rings: &[Vec<Point>],
+    colour: egui::Color32,
+) {
+    let mut extent = 1i64;
+    for ring in rings {
+        for point in ring {
+            extent = extent.max(point.x.get().abs()).max(point.y.get().abs());
+        }
+    }
+    let scale = rect.width().min(rect.height()) * 0.5 / extent as f32;
+    for ring in rings {
+        if ring.len() < 2 {
+            continue;
+        }
+        let mut points = ring
+            .iter()
+            .map(|point| {
+                egui::pos2(
+                    rect.center().x + point.x.get() as f32 * scale,
+                    rect.center().y - point.y.get() as f32 * scale,
+                )
+            })
+            .collect::<Vec<_>>();
+        if let Some(first) = points.first().copied() {
+            points.push(first);
+        }
+        painter.add(egui::Shape::line(points, egui::Stroke::new(1.2, colour)));
+    }
+}

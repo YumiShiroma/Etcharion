@@ -32,12 +32,12 @@ impl Shell {
             self.aperture_state.thickness_mm = 0.2;
             self.aperture_state.cut_mm = 0.3;
         }
-        self.show_aperture_editor = true;
+        self.aperture_state.editor_open = true;
     }
 
     /// Draws the window while `show_aperture_editor` is set.
     pub(crate) fn aperture_editor(&mut self, ctx: &egui::Context) {
-        let mut open = self.show_aperture_editor;
+        let mut open = self.aperture_state.editor_open;
         let mut close = false;
         // A fixed window with one scrolling column: the footer cannot be pushed
         // off the screen by a shape with many parameters, and the size does not
@@ -83,7 +83,7 @@ impl Shell {
                 ui.add_space(6.0);
                 self.aperture_actions(ui, &mut close);
             });
-        self.show_aperture_editor = open && !close;
+        self.aperture_state.editor_open = open && !close;
     }
 
     /// The line above the rail: which layer and how much of it this code owns.
@@ -193,12 +193,24 @@ impl Shell {
         let usage = self.aperture_layer().map_or(0, |layer| {
             self.aperture_usage(layer, self.aperture_state.code)
         });
-
         ui.label(
             egui::RichText::new(self.localizer.tr("panel-dcode").to_uppercase())
                 .size(9.0)
                 .color(quiet),
         );
+        self.aperture_code_row(ui, &codes, usage, quiet);
+        ui.add_space(6.0);
+        self.aperture_code_actions(ui);
+    }
+
+    /// The combo, the arrows and how many objects the code owns.
+    fn aperture_code_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        codes: &[u32],
+        usage: usize,
+        quiet: egui::Color32,
+    ) {
         ui.horizontal(|ui| {
             let mut chosen = self.aperture_state.code;
             egui::ComboBox::from_id_salt("aperture-code")
@@ -209,7 +221,7 @@ impl Shell {
                     format!("D{chosen}")
                 })
                 .show_ui(ui, |ui| {
-                    for candidate in &codes {
+                    for candidate in codes {
                         if ui
                             .selectable_label(*candidate == chosen, format!("D{candidate}"))
                             .clicked()
@@ -261,7 +273,10 @@ impl Shell {
                 );
             });
         });
-        ui.add_space(6.0);
+    }
+
+    /// Define a code from these fields, or take one from a Gerber.
+    fn aperture_code_actions(&mut self, ui: &mut egui::Ui) {
         // With no code selected this is the only way forward, so it carries the
         // accent; with one it is a plain secondary action.
         let empty = self.aperture_state.code == 0;
@@ -290,6 +305,18 @@ impl Shell {
         .min_size(egui::vec2(RAIL - 24.0, 24.0));
         if ui.add(button).clicked() {
             self.create_aperture_code();
+        }
+        ui.add_space(4.0);
+        let from_file = egui::Button::new(
+            egui::RichText::new(self.localizer.tr("aperture-import-open"))
+                .size(10.5)
+                .color(self.theme.text_secondary()),
+        )
+        .fill(self.theme.field())
+        .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+        .min_size(egui::vec2(RAIL - 24.0, 24.0));
+        if ui.add(from_file).clicked() {
+            self.aperture_state.import_open = true;
         }
     }
 
@@ -493,19 +520,27 @@ impl Shell {
             );
             if ui.button(self.localizer.tr("aperture-export")).clicked() {
                 let path = self.aperture_state.library_path.clone();
-                match etcharion_ops::export_apertures_file(&self.board, &path) {
+                match etcharion_ops::export_apertures_to(&self.board, &path) {
                     Ok(count) => self.saved = Some(format!("{count} apertures → {path}")),
                     Err(error) => self.saved = Some(format!("{path}: {error}")),
                 }
             }
             if ui.button(self.localizer.tr("aperture-import")).clicked() {
                 let path = self.aperture_state.library_path.clone();
-                match etcharion_ops::import_apertures_file(
+                match etcharion_ops::import_apertures_from(
                     &mut self.board,
                     &mut self.history,
                     &path,
                 ) {
-                    Ok(count) => self.saved = Some(format!("{count} apertures ← {path}")),
+                    Ok(report) => {
+                        self.saved = Some(format!(
+                            "{} {} · {} {}",
+                            report.added,
+                            self.localizer.tr("aperture-added"),
+                            report.replaced,
+                            self.localizer.tr("aperture-replaced")
+                        ));
+                    }
                     Err(error) => self.saved = Some(format!("{path}: {error}")),
                 }
             }

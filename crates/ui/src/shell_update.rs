@@ -461,8 +461,16 @@ impl Shell {
             self.workspaces_window(ctx);
         }
 
-        if self.show_aperture_editor {
+        if self.aperture_state.editor_open {
             self.aperture_editor(ctx);
+        }
+
+        if self.aperture_state.manager_open {
+            self.aperture_library_window(ctx);
+        }
+
+        if self.aperture_state.import_open {
+            self.aperture_import_window(ctx);
         }
 
         if self.show_footprint_editor {

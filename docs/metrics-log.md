@@ -4153,6 +4153,34 @@ against the fill.
 
 Default tests 516; locale keys 1532.
 
+## 0.0.261 — A library you can see, and apertures out of a Gerber
+
+Two items that finish the aperture story. The library was write-only: the
+project collected aperture items and the editor wrote one, but nothing listed
+them whole, nothing deleted one, and an import replaced items without saying so.
+And a plot from another tool arrives with pads this program has no shape for —
+an `AM` macro — which the parser already evaluates but nothing offered.
+
+The library manager lists every aperture with its own outline drawn beside the
+name and size, deletes in one undo step, collects from the board, and imports or
+exports JSON or ZIP with an "added / replaced" report. The file grew the marker
+`docs/libraries.md` had promised all along, and still reads the bare list the
+first version wrote; a foreign marker, an unknown version and a repeated id are
+refused.
+
+The editor's **From a Gerber…** window reads a file through the project adapter
+(not the interface, which may not know formats), lists its D-codes with their
+outlines and copies one exactly as a new code — macros included — or as an
+editable outline when the geometry is one ring.
+
+Underneath, the library payload became faithful: it used to keep a name and a
+flat list of numbers, so a chamfered rectangle came back square, an outline lost
+its points and a macro could not be stored at all. A `definition` key now holds
+the whole shape; all eleven families round-trip in a test, and the old payload
+still reads.
+
+Default tests 526; locale keys 1580.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4412,6 +4440,7 @@ Default tests 516; locale keys 1532.
 | 0.0.258 | 515 | 16 | 39 | 1528 |
 | 0.0.259 | 516 | 16 | 39 | 1532 |
 | 0.0.260 | 516 | 16 | 39 | 1532 |
+| 0.0.261 | 526 | 16 | 39 | 1580 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

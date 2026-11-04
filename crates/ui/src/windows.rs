@@ -6,6 +6,8 @@
 mod about;
 mod align;
 mod aperture_editor;
+mod aperture_import;
+mod aperture_library;
 mod aperture_load;
 mod aperture_params;
 mod aperture_preview;

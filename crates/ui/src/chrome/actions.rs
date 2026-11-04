@@ -24,7 +24,9 @@ impl Shell {
                 }
             }
             Tool::BuildPanel => self.build_panel(),
-            Tool::Collect => self.collect_library(),
+            Tool::Collect => {
+                self.collect_library();
+            }
             Tool::NewAperture => self.open_aperture_editor(),
             Tool::NewFootprint => self.show_footprint_editor = true,
             Tool::AddSample => self.add_sample_footprint(),
@@ -117,11 +119,12 @@ impl Shell {
     }
 
     /// Fills the library from the apertures already on the board.
-    pub(crate) fn collect_library(&mut self) {
+    pub(crate) fn collect_library(&mut self) -> usize {
         let before = self.board.library.clone();
         let added = etcharion_ops::collect_apertures(&mut self.board);
         self.record_library("collect apertures", before);
         self.saved = Some(format!("+{added}"));
+        added
     }
 
     /// Adds the sample 0603 footprint to the library.

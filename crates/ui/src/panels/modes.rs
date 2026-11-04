@@ -655,7 +655,13 @@ impl Shell {
             .button(self.localizer.tr("action-new-aperture"))
             .clicked()
         {
-            self.show_aperture_editor = true;
+            self.aperture_state.editor_open = true;
+        }
+        if ui
+            .button(self.localizer.tr("aperture-library-open"))
+            .clicked()
+        {
+            self.aperture_state.manager_open = true;
         }
         ui.separator();
 

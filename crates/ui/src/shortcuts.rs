@@ -493,7 +493,9 @@ impl Shell {
             || self.show_help
             || self.show_shortcuts
             || self.show_workspaces
-            || self.show_aperture_editor
+            || self.aperture_state.editor_open
+            || self.aperture_state.manager_open
+            || self.aperture_state.import_open
             || self.show_footprint_editor
             || self.show_about
             || self.show_preferences
@@ -514,7 +516,9 @@ impl Shell {
         self.show_help = false;
         self.show_shortcuts = false;
         self.show_workspaces = false;
-        self.show_aperture_editor = false;
+        self.aperture_state.editor_open = false;
+        self.aperture_state.manager_open = false;
+        self.aperture_state.import_open = false;
         self.show_footprint_editor = false;
         self.show_about = false;
         self.show_preferences = false;
