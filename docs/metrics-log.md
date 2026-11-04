@@ -4090,6 +4090,29 @@ the grid or object snap exactly as the click will.
 
 Default tests 514; locale keys 1504.
 
+## 0.0.258 — The aperture editor is a rail, a stage and a pinned footer
+
+Opening the editor on a thermal or a D-pack pushed the action buttons out of a
+560 px dialog with no scroll, the shape combo hid three of the shapes it could
+build (Rounded could be loaded but never chosen), and the shape family was only
+visible one at a time. Nothing said how many objects Apply would rewrite.
+
+The window is now 956×700 with one scrolling column: the D-code and its object
+count, every shape family as a tile drawn from its own outline, a Size section,
+Edges only where the rectangle has them, the family's extra parameters, and the
+library file folded away at the bottom. The actions are pinned under the content,
+so they cannot be pushed off. A row that moved says what it was loaded as
+(`← 2.600`), the section header counts moved rows, and Apply names the code and
+the object count. A selected object without an aperture falls back to the layer's
+first code instead of keeping the previous window's choice, and "Create a code
+from this shape" defines a new D-code without going through the library
+(`add_aperture_definition`, one undo step).
+
+The preview draws the width and height as dimensions on the outline, marking a
+circle as a diameter and skipping the height where there is none.
+
+Default tests 515; locale keys 1528.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4346,6 +4369,7 @@ Default tests 514; locale keys 1504.
 | 0.0.255 | 513 | 16 | 39 | 1504 |
 | 0.0.256 | 514 | 16 | 39 | 1504 |
 | 0.0.257 | 514 | 16 | 39 | 1504 |
+| 0.0.258 | 515 | 16 | 39 | 1528 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

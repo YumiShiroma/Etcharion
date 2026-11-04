@@ -1,0 +1,362 @@
+//! Reading a D-code into the editor's fields, and comparing them back.
+//!
+//! Split from the window: this is the half that talks to the model, and the
+//! two halving each other keeps both files under the size the style gate wants.
+
+use super::aperture_state::{FieldMarks, Loaded};
+use crate::*;
+use etcharion_model::{Aperture, ApertureShape, Deg, Nm};
+
+impl Shell {
+    /// Seeds the fields from the selected flash, once per opening.
+    ///
+    /// A selected object without an aperture — a region, a polygon — is not an
+    /// aperture to edit, so the editor opens on the layer's first code instead
+    /// of keeping the previous window's choice.
+    pub(crate) fn seed_aperture(&mut self) {
+        if self.aperture_state.seeded {
+            return;
+        }
+        self.aperture_state.seeded = true;
+        let Some(layer) = self.aperture_layer() else {
+            self.clear_aperture();
+            return;
+        };
+        let selected = self
+            .selection
+            .filter(|hit| hit.layer == layer)
+            .and_then(|hit| self.board.layers[layer].objects.get(hit.object))
+            .map(|object| object.aperture)
+            .filter(|code| *code != 0);
+        let code = selected
+            .filter(|code| self.board.layers[layer].apertures.contains_key(code))
+            .or_else(|| self.board.layers[layer].apertures.keys().min().copied());
+        let Some(code) = code else {
+            self.clear_aperture();
+            return;
+        };
+        if let Some(aperture) = self.board.layers[layer].apertures.get(&code).cloned() {
+            self.load_aperture(&aperture);
+        }
+    }
+
+    /// Puts the fields back to "nothing loaded": no code, no ghost, no marks.
+    fn clear_aperture(&mut self) {
+        self.aperture_state.code = 0;
+        self.aperture_state.original = None;
+        self.aperture_state.loaded = Loaded::default();
+    }
+
+    /// Loads one of the four multi-part families; false when the shape is not one.
+    fn load_extra_shape(&mut self, shape: &ApertureShape) -> bool {
+        let mm = |value: Nm| value.get() as f32 / 1e6;
+        match shape {
+            ApertureShape::Donut {
+                width,
+                height,
+                thickness,
+                rotation,
+            } => {
+                self.aperture_shape = ShapeChoice::Donut;
+                self.aperture_width_mm = mm(*width);
+                self.aperture_height_mm = mm(*height);
+                self.aperture_state.thickness_mm = mm(*thickness);
+                self.aperture_state.rotation = rotation.get() as f32;
+            }
+            ApertureShape::Thermal {
+                outer,
+                inner,
+                spokes,
+                spoke_angle,
+                gap,
+                rotation,
+            } => {
+                self.aperture_shape = ShapeChoice::Thermal;
+                self.aperture_width_mm = mm(*outer);
+                self.aperture_state.inner_mm = mm(*inner);
+                self.aperture_state.spokes = *spokes;
+                self.aperture_state.spoke_angle = spoke_angle.get() as f32;
+                self.aperture_state.gap_mm = mm(*gap);
+                self.aperture_state.rotation = rotation.get() as f32;
+            }
+            ApertureShape::DPack {
+                width,
+                height,
+                gap_x,
+                gap_y,
+                columns,
+                rows,
+                rotation,
+            } => {
+                self.aperture_shape = ShapeChoice::DPack;
+                self.aperture_width_mm = mm(*width);
+                self.aperture_height_mm = mm(*height);
+                self.aperture_state.gap_x_mm = mm(*gap_x);
+                self.aperture_state.gap_y_mm = mm(*gap_y);
+                self.aperture_state.columns = *columns;
+                self.aperture_state.rows = *rows;
+                self.aperture_state.rotation = rotation.get() as f32;
+            }
+            ApertureShape::HomePlate {
+                width,
+                height,
+                cut,
+                rotation,
+                variant,
+            } => {
+                self.aperture_shape = ShapeChoice::HomePlate;
+                self.aperture_width_mm = mm(*width);
+                self.aperture_height_mm = mm(*height);
+                self.aperture_state.cut_mm = mm(*cut);
+                self.aperture_state.rotation = rotation.get() as f32;
+                self.aperture_state.plate = *variant;
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Copies an aperture into the dialog fields.
+    pub(crate) fn load_aperture(&mut self, aperture: &Aperture) {
+        self.aperture_state.code = aperture.code;
+        self.aperture_state.original = Some(aperture.shape.clone());
+        self.aperture_state.loaded = Loaded::from_shape(&aperture.shape);
+        if self.load_extra_shape(&aperture.shape) {
+            return;
+        }
+        let mm = |value: Nm| value.get() as f32 / 1e6;
+        match &aperture.shape {
+            ApertureShape::Circle { diameter } => {
+                self.aperture_shape = ShapeChoice::Circle;
+                self.aperture_width_mm = mm(*diameter);
+            }
+            ApertureShape::Rectangle {
+                width,
+                height,
+                rotation,
+                corner,
+                mirror,
+                corner_size,
+            } => {
+                self.aperture_state.corner = *corner;
+                self.aperture_state.mirror = *mirror;
+                self.aperture_radius_mm = mm(*corner_size);
+                self.aperture_shape = ShapeChoice::Rectangle;
+                self.aperture_width_mm = mm(*width);
+                self.aperture_height_mm = mm(*height);
+                self.aperture_state.rotation = rotation.get() as f32;
+            }
+            ApertureShape::Obround {
+                width,
+                height,
+                rotation,
+            } => {
+                self.aperture_shape = ShapeChoice::Obround;
+                self.aperture_width_mm = mm(*width);
+                self.aperture_height_mm = mm(*height);
+                self.aperture_state.rotation = rotation.get() as f32;
+            }
+            ApertureShape::RoundedRectangle {
+                width,
+                height,
+                radius,
+                rotation,
+            } => {
+                self.aperture_shape = ShapeChoice::Rounded;
+                self.aperture_width_mm = mm(*width);
+                self.aperture_height_mm = mm(*height);
+                self.aperture_radius_mm = mm(*radius);
+                self.aperture_state.rotation = rotation.get() as f32;
+            }
+            ApertureShape::Polygon {
+                diameter,
+                vertices,
+                rotation,
+            } => {
+                self.aperture_shape = ShapeChoice::Polygon;
+                self.aperture_width_mm = mm(*diameter);
+                self.aperture_state.vertices = *vertices;
+                self.aperture_state.rotation = rotation.get() as f32;
+            }
+            ApertureShape::Outline { points } => {
+                self.aperture_shape = ShapeChoice::Outline;
+                self.aperture_state.outline_scale = 100.0;
+                self.aperture_state.outline = points
+                    .iter()
+                    .map(|point| [mm(point.x), mm(point.y)])
+                    .collect();
+            }
+            ApertureShape::Donut { .. }
+            | ApertureShape::Thermal { .. }
+            | ApertureShape::DPack { .. }
+            | ApertureShape::HomePlate { .. }
+            | ApertureShape::Macro { .. }
+            | ApertureShape::Unsupported => {}
+        }
+    }
+
+    /// The shape the fields describe.
+    pub(crate) fn aperture_shape(&self) -> ApertureShape {
+        let nm = |value: f32| Nm::new((f64::from(value) * 1e6).round() as i64);
+        match self.aperture_shape {
+            ShapeChoice::Circle => ApertureShape::Circle {
+                diameter: nm(self.aperture_width_mm),
+            },
+            ShapeChoice::Rectangle => ApertureShape::Rectangle {
+                width: nm(self.aperture_width_mm),
+                height: nm(self.aperture_height_mm),
+                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
+                corner: self.aperture_state.corner,
+                mirror: self.aperture_state.mirror,
+                corner_size: nm(self.aperture_radius_mm),
+            },
+            ShapeChoice::Obround => ApertureShape::Obround {
+                width: nm(self.aperture_width_mm),
+                height: nm(self.aperture_height_mm),
+                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
+            },
+            ShapeChoice::Rounded => ApertureShape::RoundedRectangle {
+                width: nm(self.aperture_width_mm),
+                height: nm(self.aperture_height_mm),
+                radius: nm(self.aperture_radius_mm),
+                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
+            },
+            ShapeChoice::Polygon => ApertureShape::Polygon {
+                diameter: nm(self.aperture_width_mm),
+                vertices: self.aperture_state.vertices.max(3),
+                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
+            },
+            ShapeChoice::Donut => ApertureShape::Donut {
+                width: nm(self.aperture_width_mm),
+                height: nm(self.aperture_height_mm),
+                thickness: nm(self.aperture_state.thickness_mm),
+                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
+            },
+            ShapeChoice::Thermal => ApertureShape::Thermal {
+                outer: nm(self.aperture_width_mm),
+                inner: nm(self.aperture_state.inner_mm),
+                spokes: self.aperture_state.spokes.max(2),
+                spoke_angle: Deg::new(f64::from(self.aperture_state.spoke_angle)),
+                gap: nm(self.aperture_state.gap_mm),
+                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
+            },
+            ShapeChoice::DPack => ApertureShape::DPack {
+                width: nm(self.aperture_width_mm),
+                height: nm(self.aperture_height_mm),
+                gap_x: nm(self.aperture_state.gap_x_mm),
+                gap_y: nm(self.aperture_state.gap_y_mm),
+                columns: self.aperture_state.columns.max(1),
+                rows: self.aperture_state.rows.max(1),
+                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
+            },
+            ShapeChoice::HomePlate => ApertureShape::HomePlate {
+                width: nm(self.aperture_width_mm),
+                height: nm(self.aperture_height_mm),
+                cut: nm(self.aperture_state.cut_mm),
+                rotation: Deg::new(f64::from(self.aperture_state.rotation)),
+                variant: self.aperture_state.plate,
+            },
+            ShapeChoice::Outline => ApertureShape::Outline {
+                points: self
+                    .aperture_state
+                    .outline
+                    .iter()
+                    .map(|[x, y]| Point::new(nm(*x), nm(*y)))
+                    .collect(),
+            },
+        }
+    }
+
+    /// Lays out the custom outline from the current width and height.
+    pub(crate) fn outline_from_parameters(&mut self) {
+        let half_width = self.aperture_width_mm / 2.0;
+        let half_height = if self.aperture_height_mm > 0.0 {
+            self.aperture_height_mm / 2.0
+        } else {
+            half_width
+        };
+        let half_height = if self.aperture_shape == ShapeChoice::Circle {
+            half_width
+        } else {
+            half_height
+        };
+        self.aperture_state.outline = vec![
+            [-half_width, -half_height],
+            [half_width, -half_height],
+            [half_width, half_height],
+            [-half_width, half_height],
+        ];
+    }
+
+    /// Which fields differ from the shape that was loaded.
+    ///
+    /// Per field, not per shape: one changed number must not light up the whole
+    /// column.
+    pub(crate) fn field_marks(&self) -> FieldMarks {
+        let mut marks = FieldMarks::default();
+        let Some(original) = self.aperture_state.original.as_ref() else {
+            return marks;
+        };
+        let mm = |value: Nm| value.get() as f32 / 1e6;
+        let near = |left: f32, right: f32| (left - right).abs() > 1e-4;
+        match original {
+            ApertureShape::Circle { diameter } => {
+                marks.width = near(mm(*diameter), self.aperture_width_mm);
+            }
+            ApertureShape::Rectangle {
+                width,
+                height,
+                rotation,
+                ..
+            }
+            | ApertureShape::Obround {
+                width,
+                height,
+                rotation,
+            } => {
+                marks.width = near(mm(*width), self.aperture_width_mm);
+                marks.height = near(mm(*height), self.aperture_height_mm);
+                marks.rotation = near(rotation.get() as f32, self.aperture_state.rotation);
+            }
+            ApertureShape::RoundedRectangle {
+                width,
+                height,
+                radius,
+                rotation,
+            } => {
+                marks.width = near(mm(*width), self.aperture_width_mm);
+                marks.height = near(mm(*height), self.aperture_height_mm);
+                marks.radius = near(mm(*radius), self.aperture_radius_mm);
+                marks.rotation = near(rotation.get() as f32, self.aperture_state.rotation);
+            }
+            ApertureShape::Polygon {
+                diameter,
+                vertices,
+                rotation,
+            } => {
+                marks.width = near(mm(*diameter), self.aperture_width_mm);
+                marks.vertices = *vertices != self.aperture_state.vertices;
+                marks.rotation = near(rotation.get() as f32, self.aperture_state.rotation);
+            }
+            ApertureShape::Outline { points } => {
+                marks.outline = points.len() != self.aperture_state.outline.len()
+                    || points
+                        .iter()
+                        .zip(&self.aperture_state.outline)
+                        .any(|(point, vertex)| {
+                            near(point.x.get() as f32 / 1e6, vertex[0])
+                                || near(point.y.get() as f32 / 1e6, vertex[1])
+                        });
+            }
+            ApertureShape::Donut { .. }
+            | ApertureShape::Thermal { .. }
+            | ApertureShape::DPack { .. }
+            | ApertureShape::HomePlate { .. }
+            | ApertureShape::Macro { .. }
+            | ApertureShape::Unsupported => {}
+        }
+        marks.shape =
+            std::mem::discriminant(original) != std::mem::discriminant(&self.aperture_shape());
+        marks
+    }
+}

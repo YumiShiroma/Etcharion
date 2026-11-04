@@ -129,8 +129,8 @@ pub use shapes::{add_polygon, add_regions, add_trace};
 pub use via::place_via;
 
 pub use layer::{
-    LayerMetaState, add_layer, delete_layer, move_layer, set_aperture_shape, set_layer_colors,
-    set_layer_properties, set_layer_type,
+    LayerMetaState, add_aperture_definition, add_layer, delete_layer, move_layer,
+    set_aperture_shape, set_layer_colors, set_layer_properties, set_layer_type,
 };
 
 /// A layer whose name, kind or side changed.

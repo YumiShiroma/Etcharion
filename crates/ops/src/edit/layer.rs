@@ -240,6 +240,48 @@ pub fn set_layer_colors(board: &mut Board, index: usize, colors: LayerColors) {
     }
 }
 
+/// Defines a new D-code on a layer and returns it.
+///
+/// The editor's "create a code from this shape" needs a code that exists before
+/// it can be applied; without this a new pad had to travel through the library
+/// first. The code follows the highest one on the layer (never below 10), and
+/// the layer is one undo step, like a shape change.
+///
+/// # Errors
+///
+/// Returns [`EditError::NoLayer`] when the layer is missing.
+pub fn add_aperture_definition(
+    board: &mut Board,
+    history: &mut History,
+    layer_index: usize,
+    shape: ApertureShape,
+) -> Result<u32, EditError> {
+    let layer = board
+        .layers
+        .get(layer_index)
+        .ok_or(EditError::NoLayer(layer_index))?;
+    let code = layer
+        .apertures
+        .keys()
+        .copied()
+        .filter(|code| *code >= 10)
+        .max()
+        .map_or(10, |code| code + 1);
+    let before = layer.clone();
+    let mut after = before.clone();
+    after.apertures.insert(code, Aperture { code, shape });
+    board.layers[layer_index] = after.clone();
+    history.push(Commit::layers(
+        "aperture",
+        vec![LayerEdit {
+            index: layer_index,
+            before: Some(before),
+            after: Some(after),
+        }],
+    ));
+    Ok(code)
+}
+
 /// Replaces the shape of one D-code, with every flash of that code following it.
 ///
 /// Apertures are shared: the dialog edits a definition, not one pad, so the whole

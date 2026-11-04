@@ -794,6 +794,40 @@ fn an_aperture_change_reaches_every_flash_and_undoes_in_one_step() {
 }
 
 #[test]
+fn a_new_code_follows_the_highest_one_and_is_one_undo() {
+    use etcharion_model::{Aperture, ApertureShape};
+    let mut board = board();
+    board.layers[0].apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(200_000),
+            },
+        },
+    );
+    let mut history = History::new(10);
+    let code = add_aperture_definition(
+        &mut board,
+        &mut history,
+        0,
+        ApertureShape::Circle {
+            diameter: Nm::new(300_000),
+        },
+    )
+    .unwrap();
+    assert_eq!(code, 11, "the code after the highest one");
+    assert_eq!(
+        board.layers[0].apertures[&11].shape,
+        ApertureShape::Circle {
+            diameter: Nm::new(300_000)
+        }
+    );
+    history.undo(&mut board).unwrap();
+    assert!(!board.layers[0].apertures.contains_key(&11));
+}
+
+#[test]
 fn a_type_change_repaints_a_layer_that_wore_its_old_palette() {
     let mut board = board();
     let mut history = History::new(10);
