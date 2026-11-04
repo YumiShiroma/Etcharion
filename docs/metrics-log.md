@@ -4227,6 +4227,16 @@ opens in CAM.
 
 Default tests 529; locale keys 1588.
 
+## 0.0.265 — The parts window closes
+
+The parts window could not be closed in the build left running after 0.0.264: a
+debug guard that forced it open survived the visual check, so × wrote a flag the
+next frame ignored. The guard was removed before the commit, but the process on
+screen was the old one. The window now also closes with Escape, like every other
+floating window.
+
+Default tests 529; locale keys 1588.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4490,6 +4500,7 @@ Default tests 529; locale keys 1588.
 | 0.0.262 | 529 | 16 | 39 | 1590 |
 | 0.0.263 | 529 | 16 | 39 | 1590 |
 | 0.0.264 | 529 | 16 | 39 | 1588 |
+| 0.0.265 | 529 | 16 | 39 | 1588 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
