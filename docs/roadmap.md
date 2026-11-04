@@ -281,6 +281,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.268 | **done** — Info in every mode: summary above the selected object |
 | 0.0.269 | **done** — the window no longer waits for the board |
 | 0.0.270 | **done** — save, export and print write on a worker thread |
+| 0.0.271 | **done** — Panel mode: boxed outlines, every feature reachable |
 
 ## Stages
 

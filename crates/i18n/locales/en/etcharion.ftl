@@ -446,6 +446,19 @@ panel-fiducial = Fiducial
 panel-vscore = V-score
 panel-dcode = D-code
 action-build-panel = Build panel
+panel-rotation = Rotation
+panel-tab = Tab
+panel-tab-count = Tabs / edge
+panel-mouse-bite = Mouse bite
+panel-vent = Vent
+panel-vent-count = Vents / rail
+panel-fiducials = fiducials
+panel-seams = seams
+panel-tabs = tabs
+panel-bites = mouse bites
+panel-vents = vents
+panel-boxed = Boxed
+panel-boxed-hint = the outline is not rectangular
 panel-instances = Instances
 
 action-collect = Collect from board
@@ -764,7 +777,6 @@ panel-no-components = No components in the source
 panel-no-nets = No nets named by the pins yet
 panel-library = Library
 panel-side = Side
-panel-rotation = Rotation
 panel-pins = Pins
 
 

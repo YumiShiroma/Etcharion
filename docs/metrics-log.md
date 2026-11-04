@@ -4315,6 +4315,25 @@ the result.
 
 Default tests 532; locale keys 1608.
 
+## 0.0.271 — Panel mode: box the outline, and reach every setting
+
+`panelize` understood rails, V-score, tabs, mouse bites, vents and rotation, but
+the settings panel exposed five of its thirteen fields, and a board whose outline
+is not rectangular was arrayed as if it were: a V-score seam between two cells met
+air where the outline curved away.
+
+The panel now sets rotation, tab width and count, mouse bites and vents as well.
+A board whose border is not its own box gets a rectangular inner border around
+every instance — `Panel_Inner_Border`, one closed frame per cell — so the seam
+meets material along the whole edge. A rectangular board is untouched, and the
+frames are skipped when V-score is off because there is no straight cut to
+protect. The summary and the Info panel say how many instances were boxed; the
+sample board boxes all four of its cells.
+
+The debug print the instance placer left in the console is gone.
+
+Default tests 535; locale keys 1632.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4584,6 +4603,7 @@ Default tests 532; locale keys 1608.
 | 0.0.268 | 532 | 16 | 39 | 1598 |
 | 0.0.269 | 532 | 16 | 39 | 1602 |
 | 0.0.270 | 532 | 16 | 39 | 1608 |
+| 0.0.271 | 535 | 16 | 39 | 1632 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

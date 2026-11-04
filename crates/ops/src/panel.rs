@@ -88,6 +88,9 @@ pub struct PanelSummary {
     pub vents: usize,
     /// Instances marked as bad.
     pub marked: usize,
+    /// Instances that got a rectangular inner border because the source board
+    /// is not rectangular.
+    pub boxed: usize,
     /// Panel size, in nanometres.
     pub width_nm: i64,
     /// Panel height, in nanometres.
@@ -128,6 +131,9 @@ struct Geometry {
 pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary), PanelError> {
     let geometry = measure(source, spec)?;
     let mut panel = place_instances(source, spec, &geometry);
+    // A V-score cut wants material along the whole cell edge; a board with a
+    // curved or notched outline has none, so it is boxed first.
+    let boxed = add_inner_borders(&mut panel, source, spec, &geometry);
     let (fiducials, seams) = add_fixtures(&mut panel, spec, &geometry);
     let tabs = add_tabs(&mut panel, spec, &geometry);
     let mouse_bites = add_mouse_bites(&mut panel, spec);
@@ -144,10 +150,81 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
             mouse_bites,
             vents,
             marked,
+            boxed,
             width_nm: geometry.panel_w,
             height_nm: geometry.panel_h,
         },
     ))
+}
+
+/// Adds a rectangular inner border around every instance when the source board
+/// is not rectangular, so a V-score seam meets material on the whole cell edge.
+///
+/// Returns how many instances were boxed: zero for a rectangular board or when
+/// V-score is off, because there is no straight cut to protect.
+fn add_inner_borders(
+    panel: &mut Board,
+    source: &Board,
+    spec: &PanelSpec,
+    geometry: &Geometry,
+) -> usize {
+    if !spec.v_score || source_is_rectangular(source) {
+        return 0;
+    }
+    let mut layer = Layer::new("Panel_Inner_Border", LayerKind::Outline, LayerSide::None);
+    let mut boxed = 0;
+    for column in 0..i64::from(spec.columns) {
+        for row in 0..i64::from(spec.rows) {
+            let x = geometry.rail + column * (geometry.cell_w + geometry.gap);
+            let y = geometry.rail + row * (geometry.cell_h + geometry.gap);
+            let points = [
+                Point::new(Nm::new(x), Nm::new(y)),
+                Point::new(Nm::new(x + geometry.cell_w), Nm::new(y)),
+                Point::new(Nm::new(x + geometry.cell_w), Nm::new(y + geometry.cell_h)),
+                Point::new(Nm::new(x), Nm::new(y + geometry.cell_h)),
+                Point::new(Nm::new(x), Nm::new(y)),
+            ];
+            layer.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &points, &[]);
+            boxed += 1;
+        }
+    }
+    if boxed > 0 {
+        panel.push(layer);
+    }
+    boxed
+}
+
+/// True when every border point lies on the edge of the border's own box.
+///
+/// A circle, an L or any other outline has points inside that box, and a
+/// V-score seam would cut through air there. A board with no border layer has
+/// nothing to cut, so it is treated as fine.
+fn source_is_rectangular(source: &Board) -> bool {
+    let Some(border) = source
+        .layers
+        .iter()
+        .find(|layer| layer.kind() == LayerKind::Outline)
+    else {
+        return true;
+    };
+    let Some(bounds) = border.bounds() else {
+        return true;
+    };
+    // One micrometre: a Gerber outline is exact to the nanometre, but a
+    // rounded corner sampled by a parser can sit a rounding step inside.
+    let tolerance = 1_000;
+    for object in &border.objects {
+        for point in border.object_points(object) {
+            let on_x = (point.x.get() - bounds.min().x.get()).abs() <= tolerance
+                || (point.x.get() - bounds.max().x.get()).abs() <= tolerance;
+            let on_y = (point.y.get() - bounds.min().y.get()).abs() <= tolerance
+                || (point.y.get() - bounds.max().y.get()).abs() <= tolerance;
+            if !on_x && !on_y {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 fn measure(source: &Board, spec: &PanelSpec) -> Result<Geometry, PanelError> {
@@ -207,11 +284,6 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
                 Nm::new(geometry.rail + row * (geometry.cell_h + geometry.gap)),
             );
             let placed = bounds_of(&copies).map_or(origin, |bounds| bounds.min());
-            eprintln!(
-                "instance {column},{row} placed at {:?}, copies bounds {:?}",
-                placed,
-                bounds_of(&copies)
-            );
             let (dx, dy) = (
                 Nm::new(origin.x.get() - placed.x.get()),
                 Nm::new(origin.y.get() - placed.y.get()),
@@ -633,6 +705,68 @@ mod tests {
 
     fn layer<'a>(panel: &'a Board, name: &str) -> Option<&'a Layer> {
         panel.layers.iter().find(|layer| layer.name == name)
+    }
+
+    /// A board whose border is a ring, not a rectangle.
+    fn round_board() -> Board {
+        let mut border = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+        let points = (0..12)
+            .map(|step| {
+                let angle = std::f64::consts::TAU * f64::from(step) / 12.0;
+                Point::new(
+                    Nm::new((10.0 * angle.cos() * 1e6) as i64),
+                    Nm::new((10.0 * angle.sin() * 1e6) as i64),
+                )
+            })
+            .collect::<Vec<_>>();
+        border.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &points, &[]);
+        let mut board = Board::new();
+        board.push(border);
+        board
+    }
+
+    /// A board whose border is exactly its box.
+    fn rectangular_board() -> Board {
+        let mut border = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+        let points = [
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Point::new(mm(20.0), Nm::ZERO),
+            Point::new(mm(20.0), mm(10.0)),
+            Point::new(Nm::ZERO, mm(10.0)),
+            Point::new(Nm::ZERO, Nm::ZERO),
+        ];
+        border.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &points, &[]);
+        let mut board = Board::new();
+        board.push(border);
+        board
+    }
+
+    #[test]
+    fn a_round_board_is_boxed_before_v_score() {
+        let spec = PanelSpec::default();
+        let (panel, summary) = panelize(&round_board(), &spec).unwrap();
+        assert_eq!(summary.boxed, summary.instances, "every cell is boxed");
+        let inner = layer(&panel, "Panel_Inner_Border").expect("the inner border");
+        assert_eq!(inner.objects.len(), summary.instances);
+        assert_eq!(inner.kind(), LayerKind::Outline);
+    }
+
+    #[test]
+    fn a_rectangular_board_needs_no_box() {
+        let spec = PanelSpec::default();
+        let (panel, summary) = panelize(&rectangular_board(), &spec).unwrap();
+        assert_eq!(summary.boxed, 0);
+        assert!(layer(&panel, "Panel_Inner_Border").is_none());
+    }
+
+    #[test]
+    fn a_round_board_without_v_score_is_not_boxed() {
+        let spec = PanelSpec {
+            v_score: false,
+            ..PanelSpec::default()
+        };
+        let (_, summary) = panelize(&round_board(), &spec).unwrap();
+        assert_eq!(summary.boxed, 0);
     }
 
     #[test]

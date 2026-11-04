@@ -261,6 +261,15 @@ impl Shell {
                         summary.height_nm as f64 / 1e6
                     ));
                     ui.end_row();
+                    if summary.boxed > 0 {
+                        ui.label(self.localizer.tr("panel-boxed"));
+                        ui.label(format!(
+                            "{} · {}",
+                            summary.boxed,
+                            self.localizer.tr("panel-boxed-hint")
+                        ));
+                        ui.end_row();
+                    }
                 });
             if let Some(report) = &self.dfm {
                 ui.separator();

@@ -446,6 +446,19 @@ panel-fiducial = Фидуциал
 panel-vscore = V-скор
 panel-dcode = D-код
 action-build-panel = Собрать панель
+panel-rotation = Поворот
+panel-tab = Перемычка
+panel-tab-count = Перемычек / край
+panel-mouse-bite = Прокол
+panel-vent = Вентиляция
+panel-vent-count = Отверстий / рейку
+panel-fiducials = фидуциалов
+panel-seams = швов
+panel-tabs = перемычек
+panel-bites = проколов
+panel-vents = отверстий
+panel-boxed = В боксе
+panel-boxed-hint = контур не прямоугольный
 panel-instances = Экземпляры
 
 action-collect = Собрать с платы
@@ -764,7 +777,6 @@ panel-no-components = В источнике нет компонентов
 panel-no-nets = У выводов пока нет имён сетей
 panel-library = Библиотека
 panel-side = Сторона
-panel-rotation = Поворот
 panel-pins = Выводы
 
 
