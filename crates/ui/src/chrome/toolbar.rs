@@ -47,6 +47,10 @@ impl Shell {
             if !wide {
                 tools.retain(|tool| widgets::is_primary(*tool));
             }
+            if self.mode == Mode::Stencil {
+                self.stencil_icons(ui);
+                return;
+            }
             if let Some(tool) = widgets::tool_buttons(
                 ui,
                 self.theme,
@@ -273,6 +277,38 @@ impl Shell {
         }
     }
 
+    /// The Stencil row: the tools the mode owns, each with an icon.
+    fn stencil_icons(&mut self, ui: &mut egui::Ui) {
+        for tool in [
+            Tool::GeneratePaste,
+            Tool::NewAperture,
+            Tool::ApertureLibrary,
+            Tool::Collect,
+            Tool::Apply,
+            Tool::SaveRecipe,
+            Tool::Fit,
+            Tool::Labels,
+        ] {
+            self.stencil_tool_button(ui, tool);
+        }
+    }
+
+    fn stencil_tool_button(&mut self, ui: &mut egui::Ui, tool: Tool) {
+        let label = self.localizer.tr(tool.key());
+        let hint = self.localizer.tr(tool_hint(tool));
+        if icon_button(
+            ui,
+            self.theme,
+            stencil_icon(tool),
+            &label,
+            &hint,
+            self.tool_active(tool),
+            self.tool_enabled(tool),
+        ) {
+            self.run_tool(tool);
+        }
+    }
+
     pub(crate) fn tools_for(mode: Mode) -> &'static [Tool] {
         match mode {
             Mode::Cam => &[
@@ -349,6 +385,20 @@ impl Shell {
     }
 }
 
+/// The SVG icon of one Stencil tool.
+fn stencil_icon(tool: Tool) -> egui::ImageSource<'static> {
+    match tool {
+        Tool::GeneratePaste => icons::GENERATE,
+        Tool::NewAperture => icons::APERTURE,
+        Tool::ApertureLibrary => icons::LIBRARY,
+        Tool::Collect => icons::COLLECT,
+        Tool::Apply => icons::APPLY,
+        Tool::SaveRecipe => icons::RECIPE,
+        Tool::Labels => icons::LABELS,
+        _ => icons::FIT,
+    }
+}
+
 /// One-line explanation of a tool, shown under its name on hover.
 fn tool_hint(tool: Tool) -> &'static str {
     match tool {
@@ -368,6 +418,13 @@ fn tool_hint(tool: Tool) -> &'static str {
         Tool::Delete => "tool-hint-delete",
         Tool::Undo => "tool-hint-undo",
         Tool::Redo => "tool-hint-redo",
+        Tool::GeneratePaste => "tool-hint-generate-paste",
+        Tool::NewAperture => "tool-hint-new-aperture",
+        Tool::ApertureLibrary => "tool-hint-aperture-library",
+        Tool::Collect => "tool-hint-collect",
+        Tool::Apply => "tool-hint-apply",
+        Tool::SaveRecipe => "tool-hint-save-recipe",
+        Tool::Labels => "tool-hint-labels",
         _ => "tool-hint-default",
     }
 }

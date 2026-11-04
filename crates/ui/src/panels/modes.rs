@@ -748,19 +748,6 @@ impl Shell {
                     .hint_text(self.localizer.tr("panel-recipe-name"))
                     .desired_width(120.0),
             );
-            if ui.button(self.localizer.tr("action-save-recipe")).clicked() {
-                let name = if self.recipe_name.trim().is_empty() {
-                    format!("Recipe {}", self.recipes.recipes.len() + 1)
-                } else {
-                    self.recipe_name.trim().to_owned()
-                };
-                self.recipes.put(StencilRecipe {
-                    name: name.clone(),
-                    expansion_mm: self.stencil_expansion_mm,
-                    thickness_mm: self.stencil_thickness_mm,
-                });
-                self.recipe_name = name;
-            }
         });
 
         let mut remove = None;
@@ -787,14 +774,6 @@ impl Shell {
         }
         if let Some(name) = remove {
             self.recipes.remove(&name);
-        }
-
-        ui.separator();
-        if ui
-            .button(self.localizer.tr("action-generate-paste"))
-            .clicked()
-        {
-            self.build_paste();
         }
 
         if let Some(summary) = &self.stencil {

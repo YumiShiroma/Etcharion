@@ -49,6 +49,27 @@ pub(crate) const DRAW: egui::ImageSource<'static> =
 /// Trash.
 pub(crate) const DELETE: egui::ImageSource<'static> =
     egui::include_image!("../../assets/icons/dfm/delete.svg");
+/// A stencil sheet with openings and a squeegee.
+pub(crate) const GENERATE: egui::ImageSource<'static> =
+    egui::include_image!("../../assets/icons/stencil/generate.svg");
+/// An aperture outline with a plus.
+pub(crate) const APERTURE: egui::ImageSource<'static> =
+    egui::include_image!("../../assets/icons/stencil/aperture.svg");
+/// A stack of stored apertures.
+pub(crate) const LIBRARY: egui::ImageSource<'static> =
+    egui::include_image!("../../assets/icons/stencil/library.svg");
+/// An arrow into a tray: collect from the board.
+pub(crate) const COLLECT: egui::ImageSource<'static> =
+    egui::include_image!("../../assets/icons/stencil/collect.svg");
+/// A stamp pressing onto the layer.
+pub(crate) const APPLY: egui::ImageSource<'static> =
+    egui::include_image!("../../assets/icons/stencil/apply.svg");
+/// A saved recipe sheet.
+pub(crate) const RECIPE: egui::ImageSource<'static> =
+    egui::include_image!("../../assets/icons/stencil/recipe.svg");
+/// A tag: per-object labels.
+pub(crate) const LABELS: egui::ImageSource<'static> =
+    egui::include_image!("../../assets/icons/stencil/labels.svg");
 /// Undo arrow.
 pub(crate) const UNDO: egui::ImageSource<'static> =
     egui::include_image!("../../assets/icons/dfm/undo.svg");

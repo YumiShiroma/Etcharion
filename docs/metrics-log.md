@@ -4634,6 +4634,21 @@ introduced.
 
 Default tests 550; locale keys 1688.
 
+## 0.0.296 — Stencil gets its toolbar, a safe default and a paste editor
+
+Three things the reference screenshots made clear. The Stencil toolbar now
+carries Generate paste, New aperture, Aperture library, Collect, Apply, Save
+recipe, Fit and D-code labels as SVG icons in the DFM style; the left panel keeps
+only the settings and the layer list, without the Generate and Save buttons and
+without a More menu. The global expansion starts at 0.00 mm, so paste is the size
+of the pad until the user asks for a change, instead of every opening growing by
+0.1 mm. And New aperture opens a paste editor: source pad, target paste layer,
+scope (this pad or every pad with the aperture), shape and dimensions, symmetric
+or per-side compensation, a preview and Apply. The source is a copper pad; the
+footprint and library-item scopes from the photographs are the next step.
+
+Default tests 550; locale keys 1750.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4928,6 +4943,7 @@ Default tests 550; locale keys 1688.
 | 0.0.293 | 549 | 16 | 39 | 1684 |
 | 0.0.294 | 550 | 16 | 39 | 1688 |
 | 0.0.295 | 550 | 16 | 39 | 1688 |
+| 0.0.296 | 550 | 16 | 39 | 1750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

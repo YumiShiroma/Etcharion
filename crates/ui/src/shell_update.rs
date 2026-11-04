@@ -474,6 +474,10 @@ impl Shell {
             self.aperture_import_window(ctx);
         }
 
+        if self.ui.stencil_paste.open {
+            self.stencil_aperture_window(ctx);
+        }
+
         if self.show_footprint_editor {
             self.footprint_editor(ctx);
         }

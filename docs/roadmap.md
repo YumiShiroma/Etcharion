@@ -306,6 +306,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.293 | **done** — Stencil lists and draws only its four layers |
 | 0.0.294 | **done** — paste expansion can be set per aperture |
 | 0.0.295 | **done** — Stencil exposes the aperture editor and library |
+| 0.0.296 | **done** — Stencil toolbar icons, 1:1 default and the paste editor |
 
 ## Stages
 

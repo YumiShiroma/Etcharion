@@ -658,6 +658,8 @@ struct ShellUi {
     pub(crate) stencil_target: documents::StencilTarget,
     /// Per-aperture expansion overrides: copper layer index and D-code.
     pub(crate) stencil_overrides: std::collections::BTreeMap<(usize, u32), f32>,
+    /// The paste aperture editor.
+    pub(crate) stencil_paste: windows::StencilPasteUi,
 }
 
 struct Shell {
@@ -898,7 +900,7 @@ impl Shell {
             library_selection: None,
             component_selection: None,
             selected_pin: None,
-            stencil_expansion_mm: 0.05,
+            stencil_expansion_mm: 0.0,
             stencil_thickness_mm: 0.12,
             stencil: None,
             film_offset_mm: 0.0,
