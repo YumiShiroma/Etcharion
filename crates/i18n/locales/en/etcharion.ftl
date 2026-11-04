@@ -459,6 +459,12 @@ panel-bites = mouse bites
 panel-vents = vents
 panel-boxed = Boxed
 panel-boxed-hint = the outline is not rectangular
+panel-step-array = Array
+panel-step-features = Features
+panel-step-result = Rotation & result
+panel-cells = Cells
+panel-cell-size = Cell
+panel-reset = Reset
 panel-instances = Instances
 
 action-collect = Collect from board

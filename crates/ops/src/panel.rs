@@ -111,6 +111,27 @@ pub enum PanelError {
     InvalidRotation,
 }
 
+/// The panel's shape before it exists, for the settings panel's live numbers.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct PanelMetrics {
+    /// Instances the spec places.
+    pub instances: usize,
+    /// One cell, across the columns, in nanometres.
+    pub cell_w_nm: i64,
+    /// One cell, across the rows, in nanometres.
+    pub cell_h_nm: i64,
+    /// Panel width, in nanometres.
+    pub panel_w_nm: i64,
+    /// Panel height, in nanometres.
+    pub panel_h_nm: i64,
+    /// V-score seams the spec draws.
+    pub seams: usize,
+    /// Fiducials the spec adds.
+    pub fiducials: usize,
+    /// Whether the outline forces an inner border around every cell.
+    pub boxed: bool,
+}
+
 /// The panel grid, computed once and reused by every feature.
 struct Geometry {
     cell_w: i64,
@@ -120,6 +141,36 @@ struct Geometry {
     panel_w: i64,
     panel_h: i64,
     quarter: i32,
+}
+
+/// Computes the panel's shape without building it.
+///
+/// The settings panel shows the size, the seams, the fiducials and whether the
+/// outline needs boxing before the user asks for a build; the numbers come from
+/// the same grid the build uses, so they cannot disagree with it.
+///
+/// # Errors
+///
+/// Returns [`PanelError`] when the source is empty or the specification is
+/// degenerate.
+pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, PanelError> {
+    let geometry = measure(board, spec)?;
+    let seams = if spec.v_score && geometry.gap > 0 {
+        i64::from(spec.columns).saturating_sub(1) as usize
+            + i64::from(spec.rows).saturating_sub(1) as usize
+    } else {
+        0
+    };
+    Ok(PanelMetrics {
+        instances: (i64::from(spec.columns) * i64::from(spec.rows)) as usize,
+        cell_w_nm: geometry.cell_w,
+        cell_h_nm: geometry.cell_h,
+        panel_w_nm: geometry.panel_w,
+        panel_h_nm: geometry.panel_h,
+        seams,
+        fiducials: if spec.fiducial_mm > 0.0 { 3 } else { 0 },
+        boxed: spec.v_score && !source_is_rectangular(board),
+    })
 }
 
 /// Builds a panel from a source board.
@@ -739,6 +790,19 @@ mod tests {
         let mut board = Board::new();
         board.push(border);
         board
+    }
+
+    #[test]
+    fn the_measurement_agrees_with_the_build() {
+        let spec = PanelSpec::default();
+        let (_, summary) = panelize(&round_board(), &spec).unwrap();
+        let metrics = measure_panel(&round_board(), &spec).unwrap();
+        assert_eq!(metrics.instances, summary.instances);
+        assert_eq!(metrics.panel_w_nm, summary.width_nm);
+        assert_eq!(metrics.panel_h_nm, summary.height_nm);
+        assert_eq!(metrics.seams, summary.seams);
+        assert_eq!(metrics.fiducials, summary.fiducials);
+        assert!(metrics.boxed == (summary.boxed > 0) && metrics.boxed);
     }
 
     #[test]

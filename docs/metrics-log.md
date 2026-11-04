@@ -4334,6 +4334,25 @@ The debug print the instance placer left in the console is gone.
 
 Default tests 535; locale keys 1632.
 
+## 0.0.272 — Panel mode's settings are three steps
+
+The eleven fields were one flat list, and the result — size, seams, fiducials,
+whether the outline needs boxing — appeared only after Build. The panel now runs
+in the order the work does: **Array** (columns, rows, gap, rail, rotation, with
+the cell size underneath), **Features** (fiducial, V-score, tabs per edge, mouse
+bite, vents per rail) and **Rotation & result** with a map of the panel drawn
+from the same grid the build uses. Each step folds, and its header keeps the
+answer: "2×2 · gap 3 · rail 5", "2 on", "0°".
+
+The array starts folded and folds itself again after a build, so the map is what
+the panel opens on. Build and Reset are pinned under the steps; the panel was
+given the height the three cards need (480 px), and the left column no longer
+guesses it from a row count. The live numbers come from `measure_panel`, a new
+public function that shares `measure` with `panelize`, so the panel and the build
+cannot disagree.
+
+Default tests 536; locale keys 1644.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4604,6 +4623,7 @@ Default tests 535; locale keys 1632.
 | 0.0.269 | 532 | 16 | 39 | 1602 |
 | 0.0.270 | 532 | 16 | 39 | 1608 |
 | 0.0.271 | 535 | 16 | 39 | 1632 |
+| 0.0.272 | 536 | 16 | 39 | 1644 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

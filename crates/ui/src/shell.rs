@@ -664,7 +664,7 @@ impl Shell {
             // DFM owns the column down to Coords: a content-sized card left a
             // hole between it and the coordinates, which read as a broken stack.
             Mode::Dfm => (stage_height - gap - status_height).max(140.0),
-            Mode::Panelize => 16.0 + 34.0 + 11.0 * 26.0 + 30.0 + 30.0 + 70.0,
+            Mode::Panelize => crate::panels::PANEL_HEIGHT,
             Mode::Stencil => {
                 16.0 + 34.0
                     + 2.0 * 28.0

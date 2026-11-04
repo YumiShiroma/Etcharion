@@ -34,7 +34,7 @@ pub use library::{
     import_apertures_file, import_apertures_from, import_apertures_zip, import_library,
     import_library_report, is_archive, place_footprint,
 };
-pub use panel::{PanelError, PanelSpec, PanelSummary, panelize};
+pub use panel::{PanelError, PanelMetrics, PanelSpec, PanelSummary, measure_panel, panelize};
 pub use pour::{PourError, PourSummary, pour_layer};
 pub use reports::{
     Report, bom_report, centroid_report, d_code_report, nc_tools_report, netlist_report,

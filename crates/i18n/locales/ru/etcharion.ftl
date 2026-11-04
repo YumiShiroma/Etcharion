@@ -459,6 +459,12 @@ panel-bites = проколов
 panel-vents = отверстий
 panel-boxed = В боксе
 panel-boxed-hint = контур не прямоугольный
+panel-step-array = Массив
+panel-step-features = Дополнения
+panel-step-result = Поворот и результат
+panel-cells = Ячеек
+panel-cell-size = Ячейка
+panel-reset = Сброс
 panel-instances = Экземпляры
 
 action-collect = Собрать с платы

@@ -643,6 +643,8 @@ struct ShellUi {
     dfm: windows::DfmUi,
     /// Whether the parts window is open.
     parts_open: bool,
+    /// Panel mode's steps, folded when true: array, features, result.
+    panel_steps: panels::PanelSteps,
     /// The net assignment dialog.
     net: windows::NetUi,
     /// The via dialog.

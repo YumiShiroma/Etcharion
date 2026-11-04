@@ -252,6 +252,9 @@ impl Shell {
                 ));
                 self.board = crate::shared::SharedBoard::new(board);
                 self.panel_summary = Some(summary);
+                // The array is set once the panel exists: fold it and show what
+                // came out.
+                self.ui.panel_steps.0 = [true, false, false];
                 self.selection = None;
                 self.multi_selection.clear();
                 self.component_selection = None;

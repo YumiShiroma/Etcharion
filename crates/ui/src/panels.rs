@@ -9,5 +9,8 @@ mod drill;
 mod inspector;
 mod layers;
 mod modes;
+mod panel_mode;
 mod status;
 mod tables;
+
+pub(crate) use panel_mode::{PANEL_HEIGHT, PanelSteps};

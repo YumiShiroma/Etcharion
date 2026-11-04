@@ -1,0 +1,598 @@
+//! Panel mode's settings: three steps, a live map and a pinned build.
+//!
+//! The eleven fields used to be one flat list; they are grouped by the question
+//! they answer — what the array is, what is added to it, and what comes out —
+//! and each step keeps its own summary in the header when it is folded. The map
+//! and the numbers come from the same grid the build uses, so the panel shows
+//! what will be made before it is made.
+
+use crate::*;
+use etcharion_ops::{PanelMetrics, PanelSpec};
+
+/// How tall the settings panel wants to be: the three steps and the footer.
+pub(crate) const PANEL_HEIGHT: f32 = 480.0;
+
+/// Panel mode's three steps, folded or open.
+///
+/// The array starts folded: its summary already says what the grid is, and the
+/// map below is what the panel is opened for.
+#[derive(Debug)]
+pub(crate) struct PanelSteps(pub(crate) [bool; 3]);
+
+impl Default for PanelSteps {
+    fn default() -> Self {
+        Self([true, false, false])
+    }
+}
+
+impl Shell {
+    /// The left panel in Panel mode.
+    pub(crate) fn panelize_panel(&mut self, ui: &mut egui::Ui) {
+        let metrics = etcharion_ops::measure_panel(&self.board, &self.panel_spec).ok();
+        let quiet = self.theme.text_tertiary();
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("mode-panelize"))
+                    .size(11.5)
+                    .strong(),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(metrics) = metrics {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} × {} · {:.2} × {:.2} mm",
+                            self.panel_spec.columns,
+                            self.panel_spec.rows,
+                            metrics.panel_w_nm as f64 / 1e6,
+                            metrics.panel_h_nm as f64 / 1e6
+                        ))
+                        .size(9.0)
+                        .monospace()
+                        .color(quiet),
+                    );
+                }
+            });
+        });
+        ui.separator();
+
+        // The footer never scrolls: Build is the one control that must stay
+        // reachable whatever is unfolded above it.
+        let body = (ui.available_height() - 42.0).max(160.0);
+        egui::ScrollArea::vertical()
+            .id_salt("panel-steps")
+            .max_height(body)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                self.panel_array_step(ui, metrics);
+                self.panel_feature_step(ui);
+                self.panel_result_step(ui, metrics);
+            });
+        self.panel_build_footer(ui);
+    }
+
+    /// One step: a badge, a title, its summary and a body when it is open.
+    fn panel_step(
+        &mut self,
+        ui: &mut egui::Ui,
+        index: usize,
+        title: &str,
+        summary: String,
+        done: bool,
+        body: impl FnOnce(&mut Self, &mut egui::Ui),
+    ) {
+        let collapsed = self.ui.panel_steps.0[index];
+        let frame = egui::Frame::NONE
+            .fill(self.theme.field())
+            .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+            .corner_radius(egui::CornerRadius::same(6))
+            .inner_margin(egui::Margin::symmetric(8, 5));
+        frame.show(ui, |ui| {
+            let response = ui
+                .horizontal(|ui| {
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+                    let painter = ui.painter();
+                    painter.circle_filled(rect.center(), 9.0, self.badge_fill(done));
+                    painter.circle_stroke(rect.center(), 9.0, self.badge_line(done));
+                    if done {
+                        painter.text(
+                            rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            "✓",
+                            egui::FontId::proportional(10.0),
+                            self.theme.ok(),
+                        );
+                    } else {
+                        painter.text(
+                            rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            format!("{}", index + 1),
+                            egui::FontId::proportional(9.5),
+                            self.theme.accent_strong(),
+                        );
+                    }
+                    ui.label(
+                        egui::RichText::new(title)
+                            .size(11.0)
+                            .color(self.theme.text()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        step_caret(ui, !collapsed, self.theme.text_tertiary());
+                        ui.label(
+                            egui::RichText::new(summary)
+                                .size(9.0)
+                                .monospace()
+                                .color(self.theme.text_tertiary()),
+                        );
+                    });
+                })
+                .response;
+            if response.interact(egui::Sense::click()).clicked() {
+                self.ui.panel_steps.0[index] = !collapsed;
+            }
+            if !collapsed {
+                ui.add_space(4.0);
+                body(self, ui);
+            }
+        });
+        ui.add_space(6.0);
+    }
+
+    fn badge_fill(&self, done: bool) -> egui::Color32 {
+        if done {
+            egui::Color32::from_rgba_unmultiplied(0x48, 0xd5, 0x97, 36)
+        } else {
+            self.theme.accent_soft()
+        }
+    }
+
+    fn badge_line(&self, done: bool) -> egui::Stroke {
+        if done {
+            egui::Stroke::new(1.0, self.theme.ok())
+        } else {
+            egui::Stroke::new(1.0, self.theme.accent_line())
+        }
+    }
+
+    /// Step one: the array and the angle it is placed at.
+    fn panel_array_step(&mut self, ui: &mut egui::Ui, metrics: Option<PanelMetrics>) {
+        let summary = format!(
+            "{}×{} · gap {} · rail {}",
+            self.panel_spec.columns,
+            self.panel_spec.rows,
+            self.panel_spec.gap_mm,
+            self.panel_spec.rail_mm
+        );
+        self.panel_step(
+            ui,
+            0,
+            &self.localizer.tr("panel-step-array"),
+            summary,
+            self.panel_summary.is_some(),
+            |shell, ui| {
+                count_row(
+                    ui,
+                    &shell.localizer,
+                    shell.theme,
+                    "panel-columns",
+                    &mut shell.panel_spec.columns,
+                    1,
+                    64,
+                );
+                count_row(
+                    ui,
+                    &shell.localizer,
+                    shell.theme,
+                    "panel-rows",
+                    &mut shell.panel_spec.rows,
+                    1,
+                    64,
+                );
+                length_row(
+                    ui,
+                    &shell.localizer,
+                    shell.theme,
+                    "panel-gap",
+                    &mut shell.panel_spec.gap_mm,
+                    0.0,
+                    20.0,
+                );
+                length_row(
+                    ui,
+                    &shell.localizer,
+                    shell.theme,
+                    "panel-rail",
+                    &mut shell.panel_spec.rail_mm,
+                    0.0,
+                    30.0,
+                );
+                rotation_row(
+                    ui,
+                    &shell.localizer,
+                    shell.theme,
+                    &mut shell.panel_spec.rotation_deg,
+                );
+                if let Some(metrics) = metrics {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} {:.2} × {:.2} mm",
+                            shell.localizer.tr("panel-cell-size"),
+                            metrics.cell_w_nm as f64 / 1e6,
+                            metrics.cell_h_nm as f64 / 1e6
+                        ))
+                        .size(9.0)
+                        .color(shell.theme.text_tertiary()),
+                    );
+                }
+            },
+        );
+    }
+
+    /// Step two: what is added to every cell and to the rails.
+    fn panel_feature_step(&mut self, ui: &mut egui::Ui) {
+        let on = usize::from(self.panel_spec.fiducial_mm > 0.0)
+            + usize::from(self.panel_spec.tab_mm > 0.0)
+            + usize::from(self.panel_spec.mouse_bite_mm > 0.0)
+            + usize::from(self.panel_spec.vent_mm > 0.0)
+            + usize::from(self.panel_spec.v_score);
+        let summary = format!("{} on", on);
+        self.panel_step(
+            ui,
+            1,
+            &self.localizer.tr("panel-step-features"),
+            summary,
+            false,
+            |shell, ui| {
+                length_row(
+                    ui,
+                    &shell.localizer,
+                    shell.theme,
+                    "panel-fiducial",
+                    &mut shell.panel_spec.fiducial_mm,
+                    0.0,
+                    5.0,
+                );
+                ui.horizontal(|ui| {
+                    ui.add_sized(
+                        [96.0, 20.0],
+                        egui::Label::new(
+                            egui::RichText::new(shell.localizer.tr("panel-vscore"))
+                                .size(10.5)
+                                .color(shell.theme.text_secondary()),
+                        ),
+                    );
+                    ui.checkbox(&mut shell.panel_spec.v_score, "");
+                });
+                pair_row(
+                    ui,
+                    &shell.localizer,
+                    shell.theme,
+                    "panel-tab",
+                    &mut shell.panel_spec.tab_mm,
+                    &mut shell.panel_spec.tabs_per_edge,
+                );
+                length_row(
+                    ui,
+                    &shell.localizer,
+                    shell.theme,
+                    "panel-mouse-bite",
+                    &mut shell.panel_spec.mouse_bite_mm,
+                    0.0,
+                    2.0,
+                );
+                pair_row(
+                    ui,
+                    &shell.localizer,
+                    shell.theme,
+                    "panel-vent",
+                    &mut shell.panel_spec.vent_mm,
+                    &mut shell.panel_spec.vents_per_rail,
+                );
+            },
+        );
+    }
+
+    /// Step three: the angle, the map and the numbers.
+    fn panel_result_step(&mut self, ui: &mut egui::Ui, metrics: Option<PanelMetrics>) {
+        let summary = format!("{}°", self.panel_spec.rotation_deg as i64);
+        let title = self.localizer.tr("panel-step-result");
+        self.panel_step(ui, 2, &title, summary, false, |shell, ui| {
+            if let Some(metrics) = metrics {
+                ui.horizontal_top(|ui| {
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::vec2(70.0, 92.0), egui::Sense::hover());
+                    shell.panel_map(&ui.painter_at(rect), rect, metrics);
+                    ui.vertical(|ui| {
+                        egui::Grid::new("panel-result-stats")
+                            .num_columns(2)
+                            .spacing([8.0, 1.0])
+                            .show(ui, |ui| {
+                                for (key, value) in [
+                                    ("panel-cells", format!("{}", metrics.instances)),
+                                    (
+                                        "panel-size",
+                                        format!(
+                                            "{:.2} × {:.2}",
+                                            metrics.panel_w_nm as f64 / 1e6,
+                                            metrics.panel_h_nm as f64 / 1e6
+                                        ),
+                                    ),
+                                    ("panel-seams", format!("{}", metrics.seams)),
+                                    ("panel-fiducials", format!("{}", metrics.fiducials)),
+                                    (
+                                        "panel-boxed",
+                                        if metrics.boxed { "4" } else { "—" }.to_owned(),
+                                    ),
+                                ] {
+                                    ui.label(
+                                        egui::RichText::new(shell.localizer.tr(key))
+                                            .size(10.0)
+                                            .color(shell.theme.text_secondary()),
+                                    );
+                                    ui.label(
+                                        egui::RichText::new(value)
+                                            .size(10.0)
+                                            .monospace()
+                                            .color(shell.theme.text()),
+                                    );
+                                    ui.end_row();
+                                }
+                            });
+                    });
+                });
+                if metrics.boxed {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "{} · {}",
+                            shell.localizer.tr("panel-boxed-hint"),
+                            shell.localizer.tr("panel-vscore")
+                        ))
+                        .size(9.0)
+                        .color(shell.theme.warn()),
+                    );
+                }
+            } else {
+                ui.weak(shell.localizer.tr("panel-nothing"));
+            }
+        });
+    }
+
+    /// The panel as it will be built: rails, cells, seams and fiducials.
+    fn panel_map(&self, painter: &egui::Painter, rect: egui::Rect, metrics: PanelMetrics) {
+        let panel_w = metrics.panel_w_nm as f32;
+        let panel_h = metrics.panel_h_nm as f32;
+        let scale = (rect.width() * 0.95 / panel_w).min(rect.height() * 0.95 / panel_h);
+        let size = egui::vec2(panel_w * scale, panel_h * scale);
+        let origin = rect.center() - size * 0.5;
+        let map = |x: f32, y: f32| origin + egui::vec2(x * scale, y * scale);
+        let outline = egui::Rect::from_min_size(origin, size);
+
+        painter.rect_filled(outline, 2.0, self.theme.field());
+        painter.rect_stroke(
+            outline,
+            egui::CornerRadius::same(2),
+            egui::Stroke::new(1.0, self.theme.panel_stroke()),
+            egui::StrokeKind::Inside,
+        );
+        let rail = (self.panel_spec.rail_mm * 1e6) as f32;
+        let inner = egui::Rect::from_min_max(map(rail, rail), map(panel_w - rail, panel_h - rail));
+        painter.rect_stroke(
+            inner,
+            egui::CornerRadius::ZERO,
+            egui::Stroke::new(0.8, self.theme.panel_stroke()),
+            egui::StrokeKind::Inside,
+        );
+
+        let gap = (self.panel_spec.gap_mm * 1e6) as f32;
+        let cell_w = metrics.cell_w_nm as f32;
+        let cell_h = metrics.cell_h_nm as f32;
+        let fill = egui::Color32::from_rgba_unmultiplied(0xfb, 0xbf, 0x24, 34);
+        let line = egui::Stroke::new(1.0, self.theme.accent_line());
+        for column in 0..self.panel_spec.columns {
+            for row in 0..self.panel_spec.rows {
+                let x = rail + column as f32 * (cell_w + gap);
+                let y = rail + row as f32 * (cell_h + gap);
+                let cell = egui::Rect::from_min_max(map(x, y), map(x + cell_w, y + cell_h));
+                painter.rect_filled(cell, 1.0, fill);
+                painter.rect_stroke(cell, 1.0, line, egui::StrokeKind::Inside);
+            }
+        }
+        if self.panel_spec.v_score && gap > 0.0 {
+            let seam = egui::Stroke::new(1.0, self.theme.warn());
+            for column in 1..self.panel_spec.columns {
+                let x = rail + column as f32 * (cell_w + gap) - gap * 0.5;
+                painter.line_segment([map(x, rail), map(x, panel_h - rail)], seam);
+            }
+            for row in 1..self.panel_spec.rows {
+                let y = rail + row as f32 * (cell_h + gap) - gap * 0.5;
+                painter.line_segment([map(rail, y), map(panel_w - rail, y)], seam);
+            }
+        }
+        if self.panel_spec.fiducial_mm > 0.0 {
+            let mark = egui::Stroke::new(1.0, self.theme.text());
+            for (x, y) in [
+                (rail * 3.0, rail * 3.0),
+                (panel_w - rail * 3.0, rail * 3.0),
+                (rail * 3.0, panel_h - rail * 3.0),
+            ] {
+                let at = map(x, y);
+                painter.line_segment(
+                    [at + egui::vec2(-3.0, 0.0), at + egui::vec2(3.0, 0.0)],
+                    mark,
+                );
+                painter.line_segment(
+                    [at + egui::vec2(0.0, -3.0), at + egui::vec2(0.0, 3.0)],
+                    mark,
+                );
+            }
+        }
+    }
+
+    /// Build and reset, pinned under the steps.
+    fn panel_build_footer(&mut self, ui: &mut egui::Ui) {
+        ui.separator();
+        ui.horizontal(|ui| {
+            let build = ui.add(
+                egui::Button::new(
+                    egui::RichText::new(self.localizer.tr("action-build-panel"))
+                        .size(11.5)
+                        .color(self.theme.accent_strong()),
+                )
+                .fill(self.theme.accent_soft())
+                .stroke(egui::Stroke::new(1.0, self.theme.accent_line()))
+                .min_size(egui::vec2(ui.available_width() - 70.0, 30.0)),
+            );
+            if build.clicked() {
+                self.build_panel();
+            }
+            if ui
+                .add(
+                    egui::Button::new(
+                        egui::RichText::new(self.localizer.tr("panel-reset")).size(11.0),
+                    )
+                    .min_size(egui::vec2(0.0, 30.0)),
+                )
+                .clicked()
+            {
+                self.panel_spec = PanelSpec::default();
+                self.panel_summary = None;
+                self.ui.panel_steps.0 = [true, false, false];
+            }
+        });
+    }
+}
+
+/// A small triangle, because the font cannot be trusted to carry the caret
+/// glyphs.
+fn step_caret(ui: &mut egui::Ui, open: bool, colour: egui::Color32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(10.0, 12.0), egui::Sense::hover());
+    let centre = rect.center();
+    let points = if open {
+        vec![
+            egui::pos2(centre.x - 3.5, centre.y - 1.5),
+            egui::pos2(centre.x + 3.5, centre.y - 1.5),
+            egui::pos2(centre.x, centre.y + 2.5),
+        ]
+    } else {
+        vec![
+            egui::pos2(centre.x - 1.5, centre.y - 3.5),
+            egui::pos2(centre.x + 2.5, centre.y),
+            egui::pos2(centre.x - 1.5, centre.y + 3.5),
+        ]
+    };
+    ui.painter().add(egui::Shape::convex_polygon(
+        points,
+        colour,
+        egui::Stroke::NONE,
+    ));
+}
+
+/// A count row: label and a whole number.
+fn count_row(
+    ui: &mut egui::Ui,
+    localizer: &Localizer,
+    theme: Theme,
+    key: &str,
+    value: &mut u32,
+    min: u32,
+    max: u32,
+) {
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [96.0, 20.0],
+            egui::Label::new(
+                egui::RichText::new(localizer.tr(key))
+                    .size(10.5)
+                    .color(theme.text_secondary()),
+            ),
+        );
+        ui.add(egui::DragValue::new(value).speed(0.2).range(min..=max));
+    });
+}
+
+/// A millimetre row: label and a length.
+fn length_row(
+    ui: &mut egui::Ui,
+    localizer: &Localizer,
+    theme: Theme,
+    key: &str,
+    value: &mut f64,
+    min: f64,
+    max: f64,
+) {
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [96.0, 20.0],
+            egui::Label::new(
+                egui::RichText::new(localizer.tr(key))
+                    .size(10.5)
+                    .color(theme.text_secondary()),
+            ),
+        );
+        ui.add(
+            egui::DragValue::new(value)
+                .speed(0.1)
+                .range(min..=max)
+                .max_decimals(2)
+                .suffix(" mm"),
+        );
+    });
+}
+
+/// A length with its count: tabs per edge, vents per rail.
+fn pair_row(
+    ui: &mut egui::Ui,
+    localizer: &Localizer,
+    theme: Theme,
+    key: &str,
+    value: &mut f64,
+    count: &mut u32,
+) {
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [96.0, 20.0],
+            egui::Label::new(
+                egui::RichText::new(localizer.tr(key))
+                    .size(10.5)
+                    .color(theme.text_secondary()),
+            ),
+        );
+        ui.add(
+            egui::DragValue::new(value)
+                .speed(0.1)
+                .range(0.0..=10.0)
+                .max_decimals(2)
+                .suffix(" mm"),
+        );
+        ui.label(
+            egui::RichText::new("×")
+                .size(10.0)
+                .color(theme.text_tertiary()),
+        );
+        ui.add(egui::DragValue::new(count).speed(0.2).range(0..=20));
+    });
+}
+
+/// The array's angle, in quarter turns: anything else would rotate the pads off
+/// the axis.
+fn rotation_row(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, degrees: &mut f64) {
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [96.0, 20.0],
+            egui::Label::new(
+                egui::RichText::new(localizer.tr("panel-rotation"))
+                    .size(10.5)
+                    .color(theme.text_secondary()),
+            ),
+        );
+        for choice in [0.0, 90.0, 180.0, 270.0] {
+            let selected = (*degrees - choice).abs() < 0.5;
+            if ui
+                .selectable_label(selected, format!("{}°", choice as i64))
+                .clicked()
+            {
+                *degrees = choice;
+            }
+        }
+    });
+}
