@@ -806,6 +806,16 @@ mod tests {
     }
 
     #[test]
+    fn measuring_a_built_panel_would_array_the_array() {
+        // Why the interface freezes the build's numbers: the panel replaced the
+        // source board, so the same spec measures twice the panel.
+        let spec = PanelSpec::default();
+        let (panel, summary) = panelize(&round_board(), &spec).unwrap();
+        let remeasured = measure_panel(&panel, &spec).unwrap();
+        assert!(remeasured.panel_w_nm > summary.width_nm);
+    }
+
+    #[test]
     fn a_round_board_is_boxed_before_v_score() {
         let spec = PanelSpec::default();
         let (panel, summary) = panelize(&round_board(), &spec).unwrap();

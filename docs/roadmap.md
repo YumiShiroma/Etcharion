@@ -284,6 +284,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.271 | **done** — Panel mode: boxed outlines, every feature reachable |
 | 0.0.272 | **done** — Panel settings: three steps, a live map, a pinned build |
 | 0.0.273 | **done** — a region range below a chunk no longer underflows |
+| 0.0.274 | **done** — a built panel keeps the size it was built with |
 
 ## Stages
 

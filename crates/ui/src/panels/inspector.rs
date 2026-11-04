@@ -220,7 +220,7 @@ impl Shell {
     /// Panelization summary.
     fn panel_inspector(&mut self, ui: &mut egui::Ui) {
         if matches!(self.mode, Mode::Panelize)
-            && let Some(summary) = self.panel_summary
+            && let Some(summary) = self.panel_build.summary
         {
             self.inspector_hero(
                 ui,

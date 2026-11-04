@@ -712,7 +712,8 @@ struct Shell {
     profile: String,
     nets: Option<usize>,
     panel_spec: etcharion_ops::PanelSpec,
-    panel_summary: Option<etcharion_ops::PanelSummary>,
+    /// The last panel build, frozen while its board is in use.
+    panel_build: panels::PanelBuild,
     library_selection: Option<String>,
     component_selection: Option<usize>,
     selected_pin: Option<usize>,
@@ -897,7 +898,7 @@ impl Shell {
             profile: "jlcpcb".to_owned(),
             nets: None,
             panel_spec: etcharion_ops::PanelSpec::default(),
-            panel_summary: None,
+            panel_build: panels::PanelBuild::default(),
             library_selection: None,
             component_selection: None,
             selected_pin: None,

@@ -4367,6 +4367,18 @@ above a chunk. The panel build that found it is verified on screen.
 
 Default tests 537; locale keys 1644.
 
+## 0.0.274 — A built panel keeps the numbers it was built with
+
+After Build the board *is* the panel, so `measure_panel` arrayed the array: the
+header read 303.26 × 394.60 mm and every boxed cell and seam doubled, while the
+Info card correctly said 145.13 × 190.80. The build now measures the source board
+once and stores the result, and Panel mode shows those numbers while the build
+report exists. Reset drops the frozen numbers and returns to a live preview of
+whatever the board is now. A test pins the cause: measuring a built panel is
+larger than the summary that produced it.
+
+Default tests 538; locale keys 1644.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4639,6 +4651,7 @@ Default tests 537; locale keys 1644.
 | 0.0.271 | 535 | 16 | 39 | 1632 |
 | 0.0.272 | 536 | 16 | 39 | 1644 |
 | 0.0.273 | 537 | 16 | 39 | 1644 |
+| 0.0.274 | 538 | 16 | 39 | 1644 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

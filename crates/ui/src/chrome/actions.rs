@@ -87,7 +87,7 @@ impl Shell {
                     format!("{:+.0}µm", self.film_offset_mm * 1000.0)
                 }
             }
-            3 => self.panel_summary.map_or_else(
+            3 => self.panel_build.summary.map_or_else(
                 || "—".to_owned(),
                 |summary| format!("{}-up", summary.instances),
             ),
@@ -243,6 +243,7 @@ impl Shell {
 
     pub(crate) fn build_panel(&mut self) {
         let before = self.board.to_board();
+        let metrics = etcharion_ops::measure_panel(&self.board, &self.panel_spec).ok();
         match etcharion_ops::panelize(&self.board, &self.panel_spec) {
             Ok((board, summary)) => {
                 self.history.push(etcharion_ops::Commit::panel(
@@ -251,7 +252,10 @@ impl Shell {
                     self.panel_spec.clone(),
                 ));
                 self.board = crate::shared::SharedBoard::new(board);
-                self.panel_summary = Some(summary);
+                self.panel_build.summary = Some(summary);
+                // Freeze the numbers with the build: the board is the panel
+                // from here on, and measuring it again would double them.
+                self.panel_build.metrics = metrics;
                 // The array is set once the panel exists: fold it and show what
                 // came out.
                 self.ui.panel_steps.0 = [true, false, false];

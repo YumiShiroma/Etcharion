@@ -7,7 +7,20 @@
 //! what will be made before it is made.
 
 use crate::*;
-use etcharion_ops::{PanelMetrics, PanelSpec};
+use etcharion_ops::{PanelMetrics, PanelSpec, PanelSummary};
+
+/// What the last build produced, kept while the panel is the board.
+///
+/// The board is replaced by the panel, so the size, the seams and whether the
+/// outline was boxed cannot be measured again: the numbers are frozen at the
+/// build and dropped on Reset.
+#[derive(Debug, Default)]
+pub(crate) struct PanelBuild {
+    /// The report shown in Info and the status line.
+    pub(crate) summary: Option<PanelSummary>,
+    /// The same build's size and feature counts, for the settings panel.
+    pub(crate) metrics: Option<PanelMetrics>,
+}
 
 /// How tall the settings panel wants to be: the three steps and the footer.
 pub(crate) const PANEL_HEIGHT: f32 = 480.0;
@@ -28,7 +41,12 @@ impl Default for PanelSteps {
 impl Shell {
     /// The left panel in Panel mode.
     pub(crate) fn panelize_panel(&mut self, ui: &mut egui::Ui) {
-        let metrics = etcharion_ops::measure_panel(&self.board, &self.panel_spec).ok();
+        // After a build the board is the panel, so measuring it would array the
+        // array; the numbers stay those of the build until Reset.
+        let metrics = match self.panel_build.summary {
+            Some(_) => self.panel_build.metrics,
+            None => etcharion_ops::measure_panel(&self.board, &self.panel_spec).ok(),
+        };
         let quiet = self.theme.text_tertiary();
         ui.horizontal(|ui| {
             ui.label(
@@ -168,7 +186,7 @@ impl Shell {
             0,
             &self.localizer.tr("panel-step-array"),
             summary,
-            self.panel_summary.is_some(),
+            self.panel_build.summary.is_some(),
             |shell, ui| {
                 count_row(
                     ui,
@@ -455,7 +473,7 @@ impl Shell {
                 .clicked()
             {
                 self.panel_spec = PanelSpec::default();
-                self.panel_summary = None;
+                self.panel_build = PanelBuild::default();
                 self.ui.panel_steps.0 = [true, false, false];
             }
         });
