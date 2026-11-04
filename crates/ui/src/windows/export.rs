@@ -587,16 +587,19 @@ impl Shell {
             self.saved = Some(format!("{}: {error}", directory.display()));
             return;
         }
+        // A plot of a million objects takes seconds to write; the window keeps
+        // painting while the worker does it.
         let export = std::sync::Arc::clone(&self.hooks.export);
-        match export(&self.board, &layers, format, &path) {
-            Ok(count) => {
-                self.saved = Some(format!(
-                    "{}: {count} · {}",
-                    self.localizer.tr("status-exported"),
-                    path.display()
-                ));
-            }
-            Err(error) => self.saved = Some(error),
+        let note = self.localizer.tr("status-exported");
+        let target = path.clone();
+        if self.write_in_background(move |board| {
+            let count = export(&board, &layers, format, &path)?;
+            Ok(crate::files::WriteDone {
+                note: format!("{note}: {count} · {}", target.display()),
+                ..crate::files::WriteDone::default()
+            })
+        }) {
+            self.ui.export.open = false;
         }
     }
 }

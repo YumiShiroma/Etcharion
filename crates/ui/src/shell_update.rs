@@ -8,6 +8,7 @@ use super::*;
 impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.poll_load();
+        self.poll_write();
         self.frame_start(ui);
         self.sync_waivers();
         if self.mode != Mode::Dfm && self.ui.dfm.locate.is_some() {

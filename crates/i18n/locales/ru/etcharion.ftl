@@ -2,6 +2,9 @@
 
 app-title = Etcharion
 app-subtitle = Открытая CAM/DFM-станция для подготовки производства печатных плат
+status-writing = Запись
+status-busy = Занято другим файлом
+status-write-lost = запись завершилась без результата
 status-loading = Загрузка
 status-load-lost = загрузчик завершился без платы
 status-ready = Готово

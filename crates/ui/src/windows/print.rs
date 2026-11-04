@@ -508,19 +508,20 @@ impl Shell {
             printer,
         };
         let print = std::sync::Arc::clone(&self.hooks.print);
-        match print(&self.board, &options) {
-            Ok(count) => {
-                self.saved = Some(if printer {
-                    format!("{}: {count} · lp", self.localizer.tr("status-printed"))
-                } else {
-                    format!(
-                        "{}: {count} · {}",
-                        self.localizer.tr("status-printed"),
-                        options.path.display()
-                    )
-                });
-            }
-            Err(error) => self.saved = Some(error),
+        let note = self.localizer.tr("status-printed");
+        let target = if printer {
+            "lp".to_owned()
+        } else {
+            options.path.display().to_string()
+        };
+        if self.write_in_background(move |board| {
+            let count = print(&board, &options)?;
+            Ok(crate::files::WriteDone {
+                note: format!("{note}: {count} · {target}"),
+                ..crate::files::WriteDone::default()
+            })
+        }) {
+            self.ui.print.open = false;
         }
     }
 }

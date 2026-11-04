@@ -4304,6 +4304,17 @@ path, and the board arrives fitted with its title and 993 714 objects counted.
 
 Default tests 532; locale keys 1602.
 
+## 0.0.270 — Save, export and print no longer freeze the window
+
+Writing the project archive of a large board, plotting a million objects or
+sending the plot to a printer all ran on the interface thread. Each now takes a
+snapshot of the board and runs on a writer thread; the status line says Writing
+and then the result, and a second job is refused while one holds the slot. The
+project save still remembers the file and the recent list, which travel back with
+the result.
+
+Default tests 532; locale keys 1608.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4572,6 +4583,7 @@ Default tests 532; locale keys 1602.
 | 0.0.267 | 532 | 16 | 39 | 1598 |
 | 0.0.268 | 532 | 16 | 39 | 1598 |
 | 0.0.269 | 532 | 16 | 39 | 1602 |
+| 0.0.270 | 532 | 16 | 39 | 1608 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

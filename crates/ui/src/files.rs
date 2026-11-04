@@ -117,6 +117,8 @@ pub(crate) struct Files {
     pub(crate) save_focus: bool,
     /// The board being read on its own thread, if any.
     pub(crate) loader: Loader,
+    /// The file being written on its own thread, if any.
+    pub(crate) writer: Writer,
 }
 
 impl Files {
@@ -168,6 +170,24 @@ fn default_project_path(name: &str) -> std::path::PathBuf {
         .join("Projects")
         .join(stem)
         .join(format!("{stem}.etchio"))
+}
+
+/// A file being written on its own thread.
+#[derive(Debug, Default)]
+pub(crate) struct Writer {
+    /// Where the worker reports, while a write runs.
+    pub(crate) rx: Option<crossbeam_channel::Receiver<Result<WriteDone, String>>>,
+}
+
+/// What a finished write wants the shell to do besides saying so.
+#[derive(Debug, Default)]
+pub(crate) struct WriteDone {
+    /// The status line.
+    pub(crate) note: String,
+    /// A path to remember as recently used.
+    pub(crate) recent: Option<std::path::PathBuf>,
+    /// The project file this board now has.
+    pub(crate) save_path: Option<std::path::PathBuf>,
 }
 
 /// A board being read on its own thread.
@@ -243,18 +263,74 @@ impl Shell {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        match etcharion_project::write_board(&path, &self.title, &self.sources, &self.board) {
-            Ok(()) => {
-                self.saved = Some(format!(
-                    "{}: {}",
-                    self.localizer.tr("status-saved"),
-                    path.display()
-                ));
-                crate::layout::remember(&mut self.layout.recent, &path.display().to_string());
-                self.files.save_path = Some(path);
+        // The archive on a large board is hundreds of megabytes of geometry; a
+        // window that freezes while it is written reads as a crash.
+        let title = self.title.clone();
+        let sources = self.sources.clone();
+        let note = self.localizer.tr("status-saved");
+        let _ = self.write_in_background(move |board| {
+            etcharion_project::write_board(&path, &title, &sources, &board)
+                .map_err(|error| format!("save failed: {error}"))?;
+            Ok(WriteDone {
+                note: format!("{note}: {}", path.display()),
+                recent: Some(path.clone()),
+                save_path: Some(path),
+            })
+        });
+    }
+
+    /// Writes a file on its own thread; false when another job holds the slot.
+    pub(crate) fn write_in_background(
+        &mut self,
+        work: impl FnOnce(std::sync::Arc<etcharion_model::Board>) -> Result<WriteDone, String>
+        + Send
+        + 'static,
+    ) -> bool {
+        if self.files.writer.rx.is_some() || self.files.loader.rx.is_some() {
+            self.saved = Some(self.localizer.tr("status-busy").to_owned());
+            return false;
+        }
+        let board = self.board.snapshot();
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        let spawned = std::thread::Builder::new()
+            .name("write".to_owned())
+            .spawn(move || {
+                let _ = tx.send(work(board));
+            });
+        match spawned {
+            Ok(_) => {
+                self.files.writer.rx = Some(rx);
+                self.saved = Some(self.localizer.tr("status-writing").to_owned());
+                true
             }
             Err(error) => {
-                self.saved = Some(format!("save failed: {error}"));
+                self.saved = Some(format!("write: {error}"));
+                false
+            }
+        }
+    }
+
+    /// Installs a finished write, or reports why it failed.
+    pub(crate) fn poll_write(&mut self) {
+        let Some(receiver) = self.files.writer.rx.take() else {
+            return;
+        };
+        match receiver.try_recv() {
+            Ok(Ok(done)) => {
+                self.saved = Some(done.note);
+                if let Some(path) = done.recent {
+                    crate::layout::remember(&mut self.layout.recent, &path.display().to_string());
+                }
+                if let Some(path) = done.save_path {
+                    self.files.save_path = Some(path);
+                }
+            }
+            Ok(Err(message)) => self.saved = Some(message),
+            Err(crossbeam_channel::TryRecvError::Empty) => {
+                self.files.writer.rx = Some(receiver);
+            }
+            Err(crossbeam_channel::TryRecvError::Disconnected) => {
+                self.saved = Some(self.localizer.tr("status-write-lost").to_owned());
             }
         }
     }
