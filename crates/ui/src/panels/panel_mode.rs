@@ -7,7 +7,7 @@
 //! what will be made before it is made.
 
 use crate::*;
-use etcharion_ops::{FrameAttachment, PanelMetrics, PanelSpec, PanelSummary};
+use etcharion_ops::{FrameAttachment, PanelMetrics, PanelSpec, PanelSummary, RailSides};
 
 /// What the last build produced, kept while the panel is the board.
 ///
@@ -174,12 +174,19 @@ impl Shell {
 
     /// Step one: the array and the angle it is placed at.
     fn panel_array_step(&mut self, ui: &mut egui::Ui, metrics: Option<PanelMetrics>) {
+        let sides = match self.panel_spec.rails {
+            RailSides::All => String::new(),
+            RailSides::LeftRight => format!(" · {}", self.localizer.tr("panel-rails-sides")),
+            RailSides::TopBottom => format!(" · {}", self.localizer.tr("panel-rails-ends")),
+            RailSides::None => format!(" · {}", self.localizer.tr("panel-rails-none")),
+        };
         let summary = format!(
-            "{}×{} · gap {} · rail {}",
+            "{}×{} · gap {} · rail {}{}",
             self.panel_spec.columns,
             self.panel_spec.rows,
             self.panel_spec.gap_mm,
-            self.panel_spec.rail_mm
+            self.panel_spec.rail_mm,
+            sides
         );
         self.panel_step(
             ui,
@@ -223,6 +230,12 @@ impl Shell {
                     &mut shell.panel_spec.rail_mm,
                     0.0,
                     30.0,
+                );
+                rails_row(
+                    ui,
+                    &shell.localizer,
+                    shell.theme,
+                    &mut shell.panel_spec.rails,
                 );
                 rotation_row(
                     ui,
@@ -429,14 +442,21 @@ impl Shell {
             egui::Stroke::new(1.0, self.theme.panel_stroke()),
             egui::StrokeKind::Inside,
         );
-        let rail = (self.panel_spec.rail_mm * 1e6) as f32;
-        let inner = egui::Rect::from_min_max(map(rail, rail), map(panel_w - rail, panel_h - rail));
-        painter.rect_stroke(
-            inner,
-            egui::CornerRadius::ZERO,
-            egui::Stroke::new(0.8, self.theme.panel_stroke()),
-            egui::StrokeKind::Inside,
-        );
+        let width = (self.panel_spec.rail_mm * 1e6) as f32;
+        let rail_x = if self.panel_spec.rails.left_right() {
+            width
+        } else {
+            0.0
+        };
+        let rail_y = if self.panel_spec.rails.top_bottom() {
+            width
+        } else {
+            0.0
+        };
+        let left = rail_x;
+        let right = panel_w - rail_x;
+        let bottom = rail_y;
+        let top = panel_h - rail_y;
 
         let gap = (self.panel_spec.gap_mm * 1e6) as f32;
         let cell_w = metrics.cell_w_nm as f32;
@@ -445,8 +465,8 @@ impl Shell {
         let line = egui::Stroke::new(1.0, self.theme.accent_line());
         for column in 0..self.panel_spec.columns {
             for row in 0..self.panel_spec.rows {
-                let x = rail + column as f32 * (cell_w + gap);
-                let y = rail + row as f32 * (cell_h + gap);
+                let x = rail_x + column as f32 * (cell_w + gap);
+                let y = rail_y + row as f32 * (cell_h + gap);
                 let cell = egui::Rect::from_min_max(map(x, y), map(x + cell_w, y + cell_h));
                 painter.rect_filled(cell, 1.0, fill);
                 painter.rect_stroke(cell, 1.0, line, egui::StrokeKind::Inside);
@@ -455,79 +475,129 @@ impl Shell {
         match self.panel_spec.attachment {
             FrameAttachment::VScore => {
                 let seam = egui::Stroke::new(1.0, self.theme.warn());
-                for column in 1..self.panel_spec.columns {
-                    let x = rail + column as f32 * (cell_w + gap) - gap * 0.5;
-                    painter.line_segment([map(x, rail), map(x, panel_h - rail)], seam);
-                }
-                for row in 1..self.panel_spec.rows {
-                    let y = rail + row as f32 * (cell_h + gap) - gap * 0.5;
-                    painter.line_segment([map(rail, y), map(panel_w - rail, y)], seam);
-                }
-                if rail > 0.0 {
-                    painter.rect_stroke(
-                        inner,
-                        egui::CornerRadius::ZERO,
-                        seam,
-                        egui::StrokeKind::Inside,
-                    );
-                }
+                self.panel_map_seams(
+                    painter, &map, seam, rail_x, rail_y, panel_w, panel_h, cell_w, cell_h, gap,
+                );
             }
             FrameAttachment::Tabs
                 if self.panel_spec.tab_mm > 0.0 && self.panel_spec.tabs_per_edge > 0 =>
             {
                 let route = egui::Stroke::new(1.0, self.theme.accent_strong());
-                if rail > 0.0 {
-                    painter.rect_stroke(
-                        inner,
-                        egui::CornerRadius::ZERO,
-                        route,
-                        egui::StrokeKind::Inside,
-                    );
-                }
+                self.panel_map_route(painter, &map, route, rail_x, rail_y, panel_w, panel_h);
                 let mark = egui::Stroke::new(3.0, self.theme.accent_strong());
                 let half = (self.panel_spec.tab_mm * 1e6) as f32 * 0.5;
                 for column in 0..self.panel_spec.columns {
-                    let x = rail + column as f32 * (cell_w + gap);
+                    let x = rail_x + column as f32 * (cell_w + gap);
                     for index in 1..=self.panel_spec.tabs_per_edge {
                         let along = x + cell_w * index as f32
                             / (self.panel_spec.tabs_per_edge as f32 + 1.0);
-                        for y in [rail, panel_h - rail] {
-                            painter
-                                .line_segment([map(along - half, y), map(along + half, y)], mark);
+                        if rail_y > 0.0 {
+                            for y in [bottom, top] {
+                                painter.line_segment(
+                                    [map(along - half, y), map(along + half, y)],
+                                    mark,
+                                );
+                            }
                         }
                     }
                 }
                 for row in 0..self.panel_spec.rows {
-                    let y = rail + row as f32 * (cell_h + gap);
+                    let y = rail_y + row as f32 * (cell_h + gap);
                     for index in 1..=self.panel_spec.tabs_per_edge {
                         let along = y + cell_h * index as f32
                             / (self.panel_spec.tabs_per_edge as f32 + 1.0);
-                        for x in [rail, panel_w - rail] {
-                            painter
-                                .line_segment([map(x, along - half), map(x, along + half)], mark);
+                        if rail_x > 0.0 {
+                            for x in [left, right] {
+                                painter.line_segment(
+                                    [map(x, along - half), map(x, along + half)],
+                                    mark,
+                                );
+                            }
                         }
                     }
                 }
             }
             _ => {}
         }
-        if self.panel_spec.fiducial_mm > 0.0 && rail > 0.0 {
-            let mark = egui::Stroke::new(1.0, self.theme.text());
-            let inset = rail * 0.5;
-            for (x, y) in [
-                (inset, inset),
-                (panel_w - inset, inset),
-                (inset, panel_h - inset),
-            ] {
-                let at = map(x, y);
-                painter.line_segment(
-                    [at + egui::vec2(-3.0, 0.0), at + egui::vec2(3.0, 0.0)],
-                    mark,
-                );
-                painter.line_segment(
-                    [at + egui::vec2(0.0, -3.0), at + egui::vec2(0.0, 3.0)],
-                    mark,
-                );
+        let mark = egui::Stroke::new(1.0, self.theme.text());
+        for point in
+            etcharion_ops::fiducial_points(&self.panel_spec, metrics.panel_w_nm, metrics.panel_h_nm)
+        {
+            let at = map(point.x.get() as f32, point.y.get() as f32);
+            painter.line_segment(
+                [at + egui::vec2(-3.0, 0.0), at + egui::vec2(3.0, 0.0)],
+                mark,
+            );
+            painter.line_segment(
+                [at + egui::vec2(0.0, -3.0), at + egui::vec2(0.0, 3.0)],
+                mark,
+            );
+        }
+    }
+
+    /// The score lines: internal boundaries and the borders that break away.
+    #[allow(clippy::too_many_arguments)]
+    fn panel_map_seams(
+        &self,
+        painter: &egui::Painter,
+        map: &impl Fn(f32, f32) -> egui::Pos2,
+        seam: egui::Stroke,
+        rail_x: f32,
+        rail_y: f32,
+        panel_w: f32,
+        panel_h: f32,
+        cell_w: f32,
+        cell_h: f32,
+        gap: f32,
+    ) {
+        let left = rail_x;
+        let right = panel_w - rail_x;
+        let bottom = rail_y;
+        let top = panel_h - rail_y;
+        for column in 1..self.panel_spec.columns {
+            let x = rail_x + column as f32 * (cell_w + gap) - gap * 0.5;
+            painter.line_segment([map(x, bottom), map(x, top)], seam);
+        }
+        for row in 1..self.panel_spec.rows {
+            let y = rail_y + row as f32 * (cell_h + gap) - gap * 0.5;
+            painter.line_segment([map(left, y), map(right, y)], seam);
+        }
+        if rail_x > 0.0 {
+            for x in [left, right] {
+                painter.line_segment([map(x, bottom), map(x, top)], seam);
+            }
+        }
+        if rail_y > 0.0 {
+            for y in [bottom, top] {
+                painter.line_segment([map(left, y), map(right, y)], seam);
+            }
+        }
+    }
+
+    /// The routed border, only on the sides that carry a rail.
+    #[allow(clippy::too_many_arguments)]
+    fn panel_map_route(
+        &self,
+        painter: &egui::Painter,
+        map: &impl Fn(f32, f32) -> egui::Pos2,
+        route: egui::Stroke,
+        rail_x: f32,
+        rail_y: f32,
+        panel_w: f32,
+        panel_h: f32,
+    ) {
+        let left = rail_x;
+        let right = panel_w - rail_x;
+        let bottom = rail_y;
+        let top = panel_h - rail_y;
+        if rail_y > 0.0 {
+            for y in [bottom, top] {
+                painter.line_segment([map(left, y), map(right, y)], route);
+            }
+        }
+        if rail_x > 0.0 {
+            for x in [left, right] {
+                painter.line_segment([map(x, bottom), map(x, top)], route);
             }
         }
     }
@@ -564,6 +634,33 @@ impl Shell {
             }
         });
     }
+}
+
+/// Which sides get a rail: all round, a pair, or none.
+fn rails_row(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, rails: &mut RailSides) {
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [96.0, 20.0],
+            egui::Label::new(
+                egui::RichText::new(localizer.tr("panel-rails"))
+                    .size(10.5)
+                    .color(theme.text_secondary()),
+            ),
+        );
+        for (choice, key) in [
+            (RailSides::All, "panel-rails-all"),
+            (RailSides::LeftRight, "panel-rails-sides"),
+            (RailSides::TopBottom, "panel-rails-ends"),
+            (RailSides::None, "panel-rails-none"),
+        ] {
+            if ui
+                .selectable_label(*rails == choice, localizer.tr(key))
+                .clicked()
+            {
+                *rails = choice;
+            }
+        }
+    });
 }
 
 /// A small triangle, because the font cannot be trusted to carry the caret

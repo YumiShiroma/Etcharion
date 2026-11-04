@@ -468,6 +468,11 @@ panel-reset = Reset
 panel-attach = Attachment
 panel-attach-vscore = V-score
 panel-attach-tabs = Tabs
+panel-rails = Rails
+panel-rails-all = All
+panel-rails-sides = L/R
+panel-rails-ends = T/B
+panel-rails-none = None
 panel-instances = Instances
 
 action-collect = Collect from board

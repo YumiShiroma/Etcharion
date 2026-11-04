@@ -24,20 +24,27 @@ It carries:
 
 ## What this build does
 
-`ops::panelize` takes a `PanelSpec` — columns, rows, gap, rail width, fiducial
-diameter, attachment — and returns an ordinary board:
+`ops::panelize` takes a `PanelSpec` — columns, rows, gap, rail width, which
+sides carry a rail, fiducial diameter, attachment — and returns an ordinary
+board:
 
 - every source layer is copied and translated once per instance, named
   `<layer>.c<column>r<row>`;
 - a `Panel_Outline` rectangle is added, because the instance outlines say where
   each board is, not where the panel ends;
 - fiducials are circle flashes on a `Fiducials` copper layer, centred in the
-  rail at three panel corners, so they survive depanelization;
+  rail at three corners of a full frame, or along the two rails when the frame
+  is on two sides, so they survive depanelization;
 - the attachment is either V-score or tabs. V-score draws a seam on every cell
   boundary **and on the array border**, so the rail snaps off with the boards:
   lines on a `V-Score` mechanical layer. Tabs draw bridge regions on a `Tabs`
   layer, route the array border on `Panel_Route` and leave a gap in the route at
   every bridge; a mouse-bite diameter drills the break line.
+
+Rails can be on all four sides, on the left and right only, on the top and
+bottom only, or absent; `etcharion panel --rails all|sides|ends|none` sets the
+same choice. V-score scores only the borders that exist, vents sit in the rails
+that exist, and tabs bridge to those rails and to the neighbours across the gap.
 
 Measured on the Arduino Mega, 2x2 with defaults: 4 instances, 3 fiducials,
 6 seams, 228.90 x 127.52 mm, built in 6 ms.

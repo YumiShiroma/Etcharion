@@ -12,6 +12,10 @@ use etcharion_model::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+mod features;
+
+use features::*;
+
 /// How the array is held to the frame.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FrameAttachment {
@@ -24,6 +28,34 @@ pub enum FrameAttachment {
     Tabs,
 }
 
+/// Which sides of the array get a rail.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RailSides {
+    /// A frame all round.
+    #[default]
+    All,
+    /// Rails on the left and right only.
+    LeftRight,
+    /// Rails on the top and bottom only.
+    TopBottom,
+    /// No rails at all.
+    None,
+}
+
+impl RailSides {
+    /// Whether the left and right rails exist.
+    #[must_use]
+    pub fn left_right(self) -> bool {
+        matches!(self, Self::All | Self::LeftRight)
+    }
+
+    /// Whether the top and bottom rails exist.
+    #[must_use]
+    pub fn top_bottom(self) -> bool {
+        matches!(self, Self::All | Self::TopBottom)
+    }
+}
+
 /// How to array a board.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PanelSpec {
@@ -33,8 +65,11 @@ pub struct PanelSpec {
     pub rows: u32,
     /// Gap between instances, millimetres.
     pub gap_mm: f64,
-    /// Rail width around the array, millimetres; zero disables rails.
+    /// Rail width, millimetres; zero disables the rails that exist.
     pub rail_mm: f64,
+    /// Which sides carry a rail.
+    #[serde(default)]
+    pub rails: RailSides,
     /// Fiducial diameter, millimetres; zero disables fiducials.
     pub fiducial_mm: f64,
     /// How the array is held to the frame.
@@ -71,6 +106,7 @@ impl Default for PanelSpec {
             rows: 2,
             gap_mm: 3.0,
             rail_mm: 5.0,
+            rails: RailSides::All,
             fiducial_mm: 1.0,
             attachment: FrameAttachment::VScore,
             tab_mm: 0.0,
@@ -152,10 +188,41 @@ struct Geometry {
     cell_w: i64,
     cell_h: i64,
     gap: i64,
-    rail: i64,
+    rail_x: i64,
+    rail_y: i64,
     panel_w: i64,
     panel_h: i64,
     quarter: i32,
+}
+
+/// Where the fiducials go: on whichever rails exist.
+///
+/// With a full frame they sit at three corners. With rails on two sides they
+/// move onto those rails, at a fifth and nine tenths of the run, so they still
+/// land in material rather than on a board. No rail, no mark.
+#[must_use]
+pub fn fiducial_points(spec: &PanelSpec, panel_w: i64, panel_h: i64) -> Vec<Point> {
+    let width = mm(spec.rail_mm).get();
+    if spec.fiducial_mm <= 0.0 || width <= 0 {
+        return Vec::new();
+    }
+    let x = width / 2;
+    let y = width / 2;
+    let point = |px: i64, py: i64| Point::new(Nm::new(px), Nm::new(py));
+    match spec.rails {
+        RailSides::All => vec![point(x, y), point(panel_w - x, y), point(x, panel_h - y)],
+        RailSides::LeftRight => {
+            let low = panel_h / 5;
+            let high = panel_h * 4 / 5;
+            vec![point(x, low), point(x, high), point(panel_w - x, low)]
+        }
+        RailSides::TopBottom => {
+            let low = panel_w / 5;
+            let high = panel_w * 4 / 5;
+            vec![point(low, y), point(high, y), point(low, panel_h - y)]
+        }
+        RailSides::None => Vec::new(),
+    }
 }
 
 /// Computes the panel's shape without building it.
@@ -175,16 +242,16 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
     let seams = if scores {
         i64::from(spec.columns).saturating_sub(1) as usize
             + i64::from(spec.rows).saturating_sub(1) as usize
-            + if geometry.rail > 0 { 4 } else { 0 }
+            + usize::from(geometry.rail_x > 0) * 2
+            + usize::from(geometry.rail_y > 0) * 2
     } else {
         0
     };
     let tabs = if spec.attachment == FrameAttachment::Tabs
         && spec.tab_mm > 0.0
         && spec.tabs_per_edge > 0
-        && geometry.gap.max(geometry.rail) > 0
     {
-        instances * 4 * spec.tabs_per_edge as usize
+        count_tabs(spec, &geometry)
     } else {
         0
     };
@@ -196,8 +263,8 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
         panel_h_nm: geometry.panel_h,
         seams,
         tabs,
-        fiducials: if spec.fiducial_mm > 0.0 && geometry.rail > 0 {
-            3
+        fiducials: if spec.fiducial_mm > 0.0 {
+            fiducial_points(spec, geometry.panel_w, geometry.panel_h).len()
         } else {
             0
         },
@@ -259,8 +326,8 @@ fn add_inner_borders(
     let mut boxed = 0;
     for column in 0..i64::from(spec.columns) {
         for row in 0..i64::from(spec.rows) {
-            let x = geometry.rail + column * (geometry.cell_w + geometry.gap);
-            let y = geometry.rail + row * (geometry.cell_h + geometry.gap);
+            let x = geometry.rail_x + column * (geometry.cell_w + geometry.gap);
+            let y = geometry.rail_y + row * (geometry.cell_h + geometry.gap);
             let points = [
                 Point::new(Nm::new(x), Nm::new(y)),
                 Point::new(Nm::new(x + geometry.cell_w), Nm::new(y)),
@@ -324,17 +391,20 @@ fn measure(source: &Board, spec: &PanelSpec) -> Result<Geometry, PanelError> {
     };
 
     let gap = mm(spec.gap_mm).get();
-    let rail = mm(spec.rail_mm).get();
+    let width = mm(spec.rail_mm).get();
+    let rail_x = if spec.rails.left_right() { width } else { 0 };
+    let rail_y = if spec.rails.top_bottom() { width } else { 0 };
     let columns = i64::from(spec.columns);
     let rows = i64::from(spec.rows);
-    let panel_w = cell_w * columns + gap * (columns - 1) + rail * 2;
-    let panel_h = cell_h * rows + gap * (rows - 1) + rail * 2;
+    let panel_w = cell_w * columns + gap * (columns - 1) + rail_x * 2;
+    let panel_h = cell_h * rows + gap * (rows - 1) + rail_y * 2;
 
     Ok(Geometry {
         cell_w,
         cell_h,
         gap,
-        rail,
+        rail_x,
+        rail_y,
         panel_w,
         panel_h,
         quarter,
@@ -364,8 +434,8 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
             }
 
             let origin = Point::new(
-                Nm::new(geometry.rail + column * (geometry.cell_w + geometry.gap)),
-                Nm::new(geometry.rail + row * (geometry.cell_h + geometry.gap)),
+                Nm::new(geometry.rail_x + column * (geometry.cell_w + geometry.gap)),
+                Nm::new(geometry.rail_y + row * (geometry.cell_h + geometry.gap)),
             );
             let placed = bounds_of(&copies).map_or(origin, |bounds| bounds.min());
             let (dx, dy) = (
@@ -395,438 +465,6 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
     );
     panel.push(outline);
     panel
-}
-
-fn add_fixtures(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> (usize, usize) {
-    let mut fiducials = 0;
-    // The marks belong to the rail: on the panel's field they would be cut
-    // away with the board they are meant to guide.
-    if spec.fiducial_mm > 0.0 && geometry.rail > 0 {
-        let diameter = mm(spec.fiducial_mm);
-        let mut layer = Layer::new("Fiducials", LayerKind::Copper, LayerSide::Top);
-        layer.apertures.insert(
-            10,
-            Aperture {
-                code: 10,
-                shape: ApertureShape::Circle { diameter },
-            },
-        );
-        let inset = Nm::new(geometry.rail / 2);
-        for point in [
-            Point::new(inset, inset),
-            Point::new(Nm::new(geometry.panel_w - inset.get()), inset),
-            Point::new(inset, Nm::new(geometry.panel_h - inset.get())),
-        ] {
-            layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point], &[]);
-            fiducials += 1;
-        }
-        panel.push(layer);
-    }
-
-    let mut seams = 0;
-    if spec.attachment == FrameAttachment::VScore {
-        let mut layer = Layer::new("V-Score", LayerKind::Mechanical, LayerSide::None);
-        for column in 1..i64::from(spec.columns) {
-            let x = geometry.rail + column * (geometry.cell_w + geometry.gap) - geometry.gap / 2;
-            layer.add_object(
-                ObjectKind::Trace,
-                0,
-                Nm::new(100_000),
-                &[
-                    Point::new(Nm::new(x), Nm::new(geometry.rail)),
-                    Point::new(Nm::new(x), Nm::new(geometry.panel_h - geometry.rail)),
-                ],
-                &[],
-            );
-            seams += 1;
-        }
-        for row in 1..i64::from(spec.rows) {
-            let y = geometry.rail + row * (geometry.cell_h + geometry.gap) - geometry.gap / 2;
-            layer.add_object(
-                ObjectKind::Trace,
-                0,
-                Nm::new(100_000),
-                &[
-                    Point::new(Nm::new(geometry.rail), Nm::new(y)),
-                    Point::new(Nm::new(geometry.panel_w - geometry.rail), Nm::new(y)),
-                ],
-                &[],
-            );
-            seams += 1;
-        }
-        // The array border is scored too, or the rail is one piece with the
-        // boards and there is nothing to break away.
-        if geometry.rail > 0 {
-            for x in [geometry.rail, geometry.panel_w - geometry.rail] {
-                layer.add_object(
-                    ObjectKind::Trace,
-                    0,
-                    Nm::new(100_000),
-                    &[
-                        Point::new(Nm::new(x), Nm::new(geometry.rail)),
-                        Point::new(Nm::new(x), Nm::new(geometry.panel_h - geometry.rail)),
-                    ],
-                    &[],
-                );
-                seams += 1;
-            }
-            for y in [geometry.rail, geometry.panel_h - geometry.rail] {
-                layer.add_object(
-                    ObjectKind::Trace,
-                    0,
-                    Nm::new(100_000),
-                    &[
-                        Point::new(Nm::new(geometry.rail), Nm::new(y)),
-                        Point::new(Nm::new(geometry.panel_w - geometry.rail), Nm::new(y)),
-                    ],
-                    &[],
-                );
-                seams += 1;
-            }
-        }
-        if seams > 0 {
-            panel.push(layer);
-        }
-    }
-
-    (fiducials, seams)
-}
-
-/// Adds tabs on every edge that has material beyond it.
-fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {
-    let width = mm(spec.tab_mm).get();
-    if spec.attachment != FrameAttachment::Tabs || width <= 0 || spec.tabs_per_edge == 0 {
-        return 0;
-    }
-    let reach = geometry.gap.max(geometry.rail);
-    if reach <= 0 {
-        return 0;
-    }
-
-    let mut layer = Layer::new("Tabs", LayerKind::Mechanical, LayerSide::None);
-    let mut tabs = 0;
-    for column in 0..i64::from(spec.columns) {
-        for row in 0..i64::from(spec.rows) {
-            let x = geometry.rail + column * (geometry.cell_w + geometry.gap);
-            let y = geometry.rail + row * (geometry.cell_h + geometry.gap);
-            let columns = i64::from(spec.columns);
-            let rows = i64::from(spec.rows);
-
-            for index in 1..=i64::from(spec.tabs_per_edge) {
-                let along_y = y + geometry.cell_h * index / (i64::from(spec.tabs_per_edge) + 1);
-                let along_x = x + geometry.cell_w * index / (i64::from(spec.tabs_per_edge) + 1);
-                if column > 0 || geometry.rail > 0 {
-                    tabs += tab(
-                        &mut layer,
-                        x - reach,
-                        along_y - width / 2,
-                        x,
-                        along_y + width / 2,
-                    );
-                }
-                if column + 1 < columns || geometry.rail > 0 {
-                    tabs += tab(
-                        &mut layer,
-                        x + geometry.cell_w,
-                        along_y - width / 2,
-                        x + geometry.cell_w + reach,
-                        along_y + width / 2,
-                    );
-                }
-                if row > 0 || geometry.rail > 0 {
-                    tabs += tab(
-                        &mut layer,
-                        along_x - width / 2,
-                        y - reach,
-                        along_x + width / 2,
-                        y,
-                    );
-                }
-                if row + 1 < rows || geometry.rail > 0 {
-                    tabs += tab(
-                        &mut layer,
-                        along_x - width / 2,
-                        y + geometry.cell_h,
-                        along_x + width / 2,
-                        y + geometry.cell_h + reach,
-                    );
-                }
-            }
-        }
-    }
-    if tabs > 0 {
-        panel.push(layer);
-    }
-    tabs
-}
-
-fn tab(layer: &mut Layer, x0: i64, y0: i64, x1: i64, y1: i64) -> usize {
-    layer.add_object(
-        ObjectKind::Region,
-        0,
-        Nm::ZERO,
-        &[
-            Point::new(Nm::new(x0), Nm::new(y0)),
-            Point::new(Nm::new(x1), Nm::new(y0)),
-            Point::new(Nm::new(x1), Nm::new(y1)),
-            Point::new(Nm::new(x0), Nm::new(y1)),
-        ],
-        &[],
-    );
-    1
-}
-
-/// Routes the array border out, leaving a bridge wherever a tab crosses it.
-///
-/// Without the route the rail is one piece with every board on the perimeter;
-/// the tabs are what remains of that material after the cut.
-fn add_route(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {
-    if spec.attachment != FrameAttachment::Tabs
-        || spec.tab_mm <= 0.0
-        || spec.tabs_per_edge == 0
-        || geometry.rail <= 0
-    {
-        return 0;
-    }
-    let half = mm(spec.tab_mm).get() / 2;
-    let mut layer = Layer::new("Panel_Route", LayerKind::Mechanical, LayerSide::None);
-    let mut cuts = 0;
-
-    let left = geometry.rail;
-    let right = geometry.panel_w - geometry.rail;
-    let bottom = geometry.rail;
-    let top = geometry.panel_h - geometry.rail;
-    let mut along_x_top = Vec::new();
-    let mut along_x_bottom = Vec::new();
-    let mut along_y_left = Vec::new();
-    let mut along_y_right = Vec::new();
-    for column in 0..i64::from(spec.columns) {
-        let x = geometry.rail + column * (geometry.cell_w + geometry.gap);
-        let centres = tab_centres(x, geometry.cell_w, spec.tabs_per_edge);
-        along_x_top.extend(centres.iter().copied());
-        along_x_bottom.extend(centres);
-    }
-    for row in 0..i64::from(spec.rows) {
-        let y = geometry.rail + row * (geometry.cell_h + geometry.gap);
-        let centres = tab_centres(y, geometry.cell_h, spec.tabs_per_edge);
-        along_y_left.extend(centres.iter().copied());
-        along_y_right.extend(centres);
-    }
-
-    cuts += cut_edge(&mut layer, (left, top), (right, top), &along_x_top, half);
-    cuts += cut_edge(
-        &mut layer,
-        (left, bottom),
-        (right, bottom),
-        &along_x_bottom,
-        half,
-    );
-    cuts += cut_edge(&mut layer, (left, bottom), (left, top), &along_y_left, half);
-    cuts += cut_edge(
-        &mut layer,
-        (right, bottom),
-        (right, top),
-        &along_y_right,
-        half,
-    );
-    if cuts > 0 {
-        panel.push(layer);
-    }
-    cuts
-}
-
-/// Tab centres along one cell edge, evenly spaced and never at a corner.
-fn tab_centres(start: i64, span: i64, count: u32) -> Vec<i64> {
-    let count = i64::from(count);
-    (1..=count)
-        .map(|index| start + span * index / (count + 1))
-        .collect()
-}
-
-/// Draws one routed edge segment by segment, skipping the bridges.
-fn cut_edge(
-    layer: &mut Layer,
-    from: (i64, i64),
-    to: (i64, i64),
-    centres: &[i64],
-    half: i64,
-) -> usize {
-    let horizontal = from.1 == to.1;
-    let (start, end) = if horizontal {
-        (from.0.min(to.0), from.0.max(to.0))
-    } else {
-        (from.1.min(to.1), from.1.max(to.1))
-    };
-    let fixed = if horizontal { from.1 } else { from.0 };
-    let mut sorted = centres.to_vec();
-    sorted.sort_unstable();
-    let mut cuts = 0;
-    let mut cursor = start;
-    for centre in sorted {
-        let gap_start = centre - half;
-        if gap_start > cursor {
-            cut_segment(layer, fixed, cursor, gap_start, horizontal);
-            cuts += 1;
-        }
-        cursor = cursor.max(centre + half);
-    }
-    if cursor < end {
-        cut_segment(layer, fixed, cursor, end, horizontal);
-        cuts += 1;
-    }
-    cuts
-}
-
-fn cut_segment(layer: &mut Layer, fixed: i64, start: i64, end: i64, horizontal: bool) {
-    let (a, b) = if horizontal {
-        (
-            Point::new(Nm::new(start), Nm::new(fixed)),
-            Point::new(Nm::new(end), Nm::new(fixed)),
-        )
-    } else {
-        (
-            Point::new(Nm::new(fixed), Nm::new(start)),
-            Point::new(Nm::new(fixed), Nm::new(end)),
-        )
-    };
-    layer.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &[a, b], &[]);
-}
-
-/// Drills the break line of every tab.
-fn add_mouse_bites(panel: &mut Board, spec: &PanelSpec) -> usize {
-    let diameter = mm(spec.mouse_bite_mm);
-    if spec.attachment != FrameAttachment::Tabs
-        || diameter.get() <= 0
-        || spec.tab_mm <= 0.0
-        || spec.tabs_per_edge == 0
-    {
-        return 0;
-    }
-    let Some(tabs) = panel
-        .layers
-        .iter()
-        .find(|layer| layer.name == "Tabs")
-        .cloned()
-    else {
-        return 0;
-    };
-
-    let mut layer = Layer::new("MouseBites", LayerKind::Drill, LayerSide::None);
-    layer.apertures.insert(
-        1,
-        Aperture {
-            code: 1,
-            shape: ApertureShape::Circle { diameter },
-        },
-    );
-    let spacing = (diameter.get() * 3 / 2).max(1);
-    let mut bites = 0;
-    for object in &tabs.objects {
-        let points = tabs.object_points(object);
-        let Some(ring) = points.first().zip(points.get(2)) else {
-            continue;
-        };
-        let (x0, y0) = (ring.0.x.get(), ring.0.y.get());
-        let (x1, y1) = (ring.1.x.get(), ring.1.y.get());
-        // The break line is the short side of the tab rectangle.
-        let (from, to) = if (x1 - x0).abs() < (y1 - y0).abs() {
-            ((x0, y0), (x0, y1))
-        } else {
-            ((x0, y0), (x1, y0))
-        };
-        let length = (to.0 - from.0).abs().max((to.1 - from.1).abs());
-        let count = (length / spacing).max(1);
-        for step in 0..=count {
-            let t = if count == 0 { 0 } else { step };
-            let x = from.0 + (to.0 - from.0) * t / count.max(1);
-            let y = from.1 + (to.1 - from.1) * t / count.max(1);
-            layer.add_object(
-                ObjectKind::Flash,
-                1,
-                Nm::ZERO,
-                &[Point::new(Nm::new(x), Nm::new(y))],
-                &[],
-            );
-            bites += 1;
-        }
-    }
-    if bites > 0 {
-        panel.push(layer);
-    }
-    bites
-}
-
-fn add_vents(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {
-    let diameter = mm(spec.vent_mm);
-    if diameter.get() <= 0 || spec.vents_per_rail == 0 || geometry.rail <= 0 {
-        return 0;
-    }
-    let mut layer = Layer::new("Vents", LayerKind::Drill, LayerSide::None);
-    layer.apertures.insert(
-        2,
-        Aperture {
-            code: 2,
-            shape: ApertureShape::Circle { diameter },
-        },
-    );
-    let mut vents = 0;
-    let count = i64::from(spec.vents_per_rail);
-    for index in 1..=count {
-        let x = geometry.panel_w * index / (count + 1);
-        for y in [geometry.rail / 2, geometry.panel_h - geometry.rail / 2] {
-            layer.add_object(
-                ObjectKind::Flash,
-                2,
-                Nm::ZERO,
-                &[Point::new(Nm::new(x), Nm::new(y))],
-                &[],
-            );
-            vents += 1;
-        }
-    }
-    if vents > 0 {
-        panel.push(layer);
-    }
-    vents
-}
-
-fn add_bad_markers(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {
-    if spec.bad_instances.is_empty() {
-        return 0;
-    }
-    let arm = mm(2.0).get();
-    let mut layer = Layer::new("BadBoards", LayerKind::Mechanical, LayerSide::None);
-    let mut marked = 0;
-    for index in &spec.bad_instances {
-        let column = i64::try_from(*index).unwrap_or(0) % i64::from(spec.columns).max(1);
-        let row = i64::try_from(*index).unwrap_or(0) / i64::from(spec.columns).max(1);
-        if row >= i64::from(spec.rows) {
-            continue;
-        }
-        let centre = Point::new(
-            Nm::new(
-                geometry.rail + column * (geometry.cell_w + geometry.gap) + geometry.cell_w / 2,
-            ),
-            Nm::new(geometry.rail + row * (geometry.cell_h + geometry.gap) + geometry.cell_h / 2),
-        );
-        for (dx, dy) in [(arm, arm), (arm, -arm)] {
-            layer.add_object(
-                ObjectKind::Trace,
-                0,
-                Nm::new(150_000),
-                &[
-                    Point::new(Nm::new(centre.x.get() - dx), Nm::new(centre.y.get() - dy)),
-                    Point::new(Nm::new(centre.x.get() + dx), Nm::new(centre.y.get() + dy)),
-                ],
-                &[],
-            );
-        }
-        marked += 1;
-    }
-    if marked > 0 {
-        panel.push(layer);
-    }
-    marked
 }
 
 fn bounds_of(layers: &[Layer]) -> Option<BBox> {

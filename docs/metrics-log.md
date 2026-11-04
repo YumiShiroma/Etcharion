@@ -4418,6 +4418,19 @@ works.
 
 Default tests 541; locale keys 1650.
 
+## 0.0.278 — Rails on all sides, on a pair, or not at all
+
+A panel always had a rail, and it always went right round: a 5 mm frame that the
+settings could not turn off on one axis. The spec now says which sides carry a
+rail — all four, left and right, top and bottom, or none — and the geometry, the
+V-score border, the routed tabs, the vents and the fiducials follow it. A
+two-sided frame is 10 mm shorter on the other axis, scores only its two borders,
+and moves its three marks onto the rails it has. The Array step gains a Rails
+row (All / L/R / T/B / None), the map draws the rails that exist, and the panel
+command takes `--rails all|sides|ends|none`.
+
+Default tests 543; locale keys 1660.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4694,6 +4707,7 @@ Default tests 541; locale keys 1650.
 | 0.0.275 | 540 | 16 | 39 | 1644 |
 | 0.0.276 | 540 | 16 | 39 | 1644 |
 | 0.0.277 | 541 | 16 | 39 | 1650 |
+| 0.0.278 | 543 | 16 | 39 | 1660 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

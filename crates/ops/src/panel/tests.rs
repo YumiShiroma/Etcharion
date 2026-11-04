@@ -285,15 +285,73 @@ fn a_rotation_off_the_quarter_turn_is_rejected() {
 }
 
 #[test]
-fn vents_land_in_both_rails() {
+fn vents_land_in_every_rail_that_exists() {
     let spec = PanelSpec {
         vent_mm: 1.0,
         vents_per_rail: 4,
         ..PanelSpec::default()
     };
     let (panel, summary) = panelize(&board(), &spec).unwrap();
-    assert_eq!(summary.vents, 8, "four per rail, two rails");
+    assert_eq!(summary.vents, 16, "four per rail, four rails");
     assert!(layer(&panel, "Vents").is_some());
+
+    let sides = PanelSpec {
+        rails: RailSides::LeftRight,
+        ..spec
+    };
+    let (_, summary) = panelize(&board(), &sides).unwrap();
+    assert_eq!(summary.vents, 8, "four per rail, two side rails");
+}
+
+#[test]
+fn rails_can_be_on_two_sides_or_none() {
+    let sides = PanelSpec {
+        rails: RailSides::LeftRight,
+        ..PanelSpec::default()
+    };
+    let (panel, summary) = panelize(&board(), &sides).unwrap();
+    // 20 x 10 cells, a 3 gap, a 5 rail on each side only.
+    assert_eq!(summary.width_nm, 53_000_000);
+    assert_eq!(summary.height_nm, 23_000_000);
+    // Two internal boundaries and the two side borders.
+    assert_eq!(summary.seams, 4);
+    assert_eq!(summary.fiducials, 3);
+    let marks = layer(&panel, "Fiducials").expect("marks on the side rails");
+    for mark in &marks.objects {
+        let x = marks.object_points(mark)[0].x.get();
+        assert!(
+            x <= 2_500_000 || x >= summary.width_nm - 2_500_000,
+            "every mark sits on a side rail"
+        );
+    }
+
+    let none = PanelSpec {
+        rails: RailSides::None,
+        ..PanelSpec::default()
+    };
+    let (panel, summary) = panelize(&board(), &none).unwrap();
+    assert_eq!(summary.width_nm, 43_000_000);
+    assert_eq!(summary.height_nm, 23_000_000);
+    assert_eq!(summary.seams, 2, "internal boundaries only");
+    assert_eq!(summary.fiducials, 0);
+    assert!(layer(&panel, "Fiducials").is_none());
+}
+
+#[test]
+fn tabs_follow_the_rails_that_exist() {
+    let spec = PanelSpec {
+        attachment: FrameAttachment::Tabs,
+        rails: RailSides::LeftRight,
+        tab_mm: 2.0,
+        tabs_per_edge: 1,
+        ..PanelSpec::default()
+    };
+    let (panel, summary) = panelize(&board(), &spec).unwrap();
+    assert_eq!(summary.tabs, 12, "two side rails and both row boundaries");
+    assert_eq!(measure_panel(&board(), &spec).unwrap().tabs, summary.tabs);
+    let route = layer(&panel, "Panel_Route").expect("routed side borders");
+    // A side edge has two tabs, so three cuts; the top and bottom are open.
+    assert_eq!(route.objects.len(), 6);
 }
 
 #[test]

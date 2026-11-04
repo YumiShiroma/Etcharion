@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::cli::export::write_layers;
-use etcharion_ops::{FrameAttachment, PanelSpec, PanelSummary};
+use etcharion_ops::{FrameAttachment, PanelSpec, PanelSummary, RailSides};
 use std::path::PathBuf;
 
 struct Settings {
@@ -73,6 +73,19 @@ fn parse_args(args: &[String]) -> Result<Settings, i32> {
             }
             "--rail" => {
                 spec.rail_mm = number(args, index, "--rail")?;
+                index += 2;
+            }
+            "--rails" => {
+                spec.rails = match text(args, index, "--rails")? {
+                    "all" => RailSides::All,
+                    "sides" | "left-right" => RailSides::LeftRight,
+                    "ends" | "top-bottom" => RailSides::TopBottom,
+                    "none" => RailSides::None,
+                    other => {
+                        eprintln!("--rails expects all, sides, ends or none, not `{other}`");
+                        return Err(2);
+                    }
+                };
                 index += 2;
             }
             "--fiducial" => {
