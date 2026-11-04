@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::cli::export::write_layers;
-use etcharion_model::Board;
 use etcharion_ops::{PanelSpec, PanelSummary};
 use std::path::PathBuf;
 
@@ -33,7 +32,7 @@ pub(crate) fn panel(args: &[String]) -> i32 {
             return 1;
         }
     };
-    report(&board, summary, started.elapsed());
+    report(summary, started.elapsed());
 
     if let Some(output) = settings.output {
         if let Err(error) = std::fs::create_dir_all(&output) {
@@ -158,7 +157,7 @@ fn count<T: std::str::FromStr>(args: &[String], index: usize, flag: &str) -> Res
     })
 }
 
-fn report(board: &Board, summary: PanelSummary, elapsed: std::time::Duration) {
+fn report(summary: PanelSummary, elapsed: std::time::Duration) {
     println!(
         "panel: {} instances, {} fiducials, {} seams, {} tabs, {} bites, {} vents, {} marked, {:.2} x {:.2} mm in {:.0} ms",
         summary.instances,
@@ -172,35 +171,4 @@ fn report(board: &Board, summary: PanelSummary, elapsed: std::time::Duration) {
         summary.height_nm as f64 / 1e6,
         elapsed.as_secs_f64() * 1_000.0
     );
-
-    // The `dfm` command is net-aware; the panel summary must be too, or the
-    // same geometry reports 3 792 findings here and 922 there.
-    let Some(profile) = etcharion_dfm::Profile::built_in("jlcpcb").ok() else {
-        return;
-    };
-    let nets = etcharion_netlist::extract(board).net_map();
-    let report = etcharion_dfm::run_with_nets(board, &profile, Some(&nets));
-    println!(
-        "panel DFM (net-aware): {} findings ({} errors)",
-        report.findings.len(),
-        report.count(etcharion_dfm::Severity::Error)
-    );
-    for finding in report
-        .findings
-        .iter()
-        .filter(|finding| finding.severity == etcharion_dfm::Severity::Error)
-        .take(5)
-    {
-        println!(
-            "  {} on {}: {:.4} / {:.4} mm",
-            finding.rule,
-            if finding.layer.is_empty() {
-                "board"
-            } else {
-                &finding.layer
-            },
-            finding.measured_nm as f64 / 1e6,
-            finding.limit_nm as f64 / 1e6
-        );
-    }
 }

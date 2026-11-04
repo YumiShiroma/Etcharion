@@ -37,8 +37,7 @@ diameter, V-score — and returns an ordinary board:
   than one instance on that axis.
 
 Measured on the Arduino Mega, 2x2 with defaults: 4 instances, 3 fiducials,
-2 seams, 228.90 x 127.52 mm, built in 6 ms, and the panel passes the JLCPCB
-profile with **0 findings**.
+2 seams, 228.90 x 127.52 mm, built in 6 ms.
 
 ## Applying a specification
 
@@ -54,10 +53,11 @@ Two properties make this safe:
 
 ## Checks
 
-Panel rules run through the same DFM engine: board-to-board spacing, edge and
-rail clearance, tab and V-score geometry, fiducial count and clearance,
-mouse-bite spacing, and venting coverage. A panel that fails them is rejected by
-`accept` exactly like a board.
+DFM is a check on the single board, run **before** panelization: it is the board
+that has the copper, the drills and the spacing rules, and a report naming
+`layer.c0r0` says nothing about the panel the fab receives. Building a panel
+does not start a check, in the application or in `etcharion panel`; run `dfm` on
+the source while it is still one board.
 
 ## Deliberately out of scope
 

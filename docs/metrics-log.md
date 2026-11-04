@@ -4389,6 +4389,19 @@ map draws them at the same place.
 
 Default tests 540; locale keys 1644.
 
+## 0.0.276 — Panelization no longer runs DFM
+
+Build opened the check window and analysed the array, and `etcharion panel`
+printed a net-aware report. The rules are written for one board — spacing,
+annular rings, mask webs — and the source is where they belong: DFM is run
+before panelization, on the single board, and its report must not be carried
+onto geometry named `layer.c0r0`.
+
+Build now clears the old report instead of starting a new one, and the panel
+command reports only the array. The check window stays closed until asked.
+
+Default tests 540; locale keys 1644.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4663,6 +4676,7 @@ Default tests 540; locale keys 1644.
 | 0.0.273 | 537 | 16 | 39 | 1644 |
 | 0.0.274 | 538 | 16 | 39 | 1644 |
 | 0.0.275 | 540 | 16 | 39 | 1644 |
+| 0.0.276 | 540 | 16 | 39 | 1644 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

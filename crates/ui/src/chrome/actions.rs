@@ -263,7 +263,10 @@ impl Shell {
                 self.multi_selection.clear();
                 self.component_selection = None;
                 self.rebuild();
-                self.run_dfm();
+                // DFM runs on the single board before panelization: a report on
+                // the source would name layers the panel no longer has.
+                self.dfm = None;
+                self.show_dfm = false;
             }
             Err(error) => self.saved = Some(format!("panel: {error}")),
         }
