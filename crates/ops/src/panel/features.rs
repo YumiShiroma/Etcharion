@@ -37,16 +37,15 @@ pub fn vcut_lines(
     xs.dedup();
     ys.sort_unstable();
     ys.dedup();
-    let left = rail_x;
-    let right = panel_w - rail_x;
-    let bottom = rail_y;
-    let top = panel_h - rail_y;
+    // The lines go through the process fields as well: a rail has to be cut
+    // along the same straight line as the boards it frames, or it stays one
+    // piece with them.
     let mut lines = Vec::with_capacity(xs.len() + ys.len());
     for x in xs {
-        lines.push(((x, bottom), (x, top)));
+        lines.push(((x, 0), (x, panel_h)));
     }
     for y in ys {
-        lines.push(((left, y), (right, y)));
+        lines.push(((0, y), (panel_w, y)));
     }
     lines
 }

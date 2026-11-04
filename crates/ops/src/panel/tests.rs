@@ -394,6 +394,23 @@ fn vents_land_in_every_rail_that_exists() {
 }
 
 #[test]
+fn vcut_goes_through_the_rails_to_the_panel_edge() {
+    let (panel, summary) = panelize(&rectangular_board(), &PanelSpec::default()).unwrap();
+    let lines = layer(&panel, "V-Cut").expect("V-cut lines");
+    let rail = 5_000_000;
+    assert!(
+        lines.objects.iter().any(|object| {
+            let points = lines.object_points(object);
+            points[0].x == points[1].x
+                && points[0].x.get() == rail
+                && points[0].y == Nm::ZERO
+                && points[1].y.get() == summary.height_nm
+        }),
+        "the line at the array edge runs through the top and bottom rails"
+    );
+}
+
+#[test]
 fn rails_can_be_on_two_sides_or_none() {
     let sides = PanelSpec {
         rails: RailSides::LeftRight,

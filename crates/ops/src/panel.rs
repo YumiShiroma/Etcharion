@@ -77,7 +77,7 @@ pub struct PanelSpec {
     #[serde(default = "three_mm")]
     pub fiducial_mask_mm: f64,
     /// Distance from the field's side edges to a fiducial centre, millimetres.
-    #[serde(default = "five_mm")]
+    #[serde(default = "half_five_mm")]
     pub fiducial_margin_mm: f64,
     /// How the array is held to the frame.
     #[serde(default)]
@@ -119,7 +119,7 @@ impl Default for PanelSpec {
             rails: RailSides::All,
             fiducial_mm: 1.0,
             fiducial_mask_mm: 3.0,
-            fiducial_margin_mm: 5.0,
+            fiducial_margin_mm: 2.5,
             attachment: FrameAttachment::VCut,
             tab_mm: 0.0,
             tabs_per_edge: 0,
@@ -580,8 +580,8 @@ const fn three_mm() -> f64 {
 }
 
 /// Serde default for the fiducial's distance from the field sides.
-const fn five_mm() -> f64 {
-    5.0
+const fn half_five_mm() -> f64 {
+    2.5
 }
 
 fn mm(value: f64) -> Nm {

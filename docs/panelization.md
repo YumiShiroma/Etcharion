@@ -33,13 +33,17 @@ board:
   features it adds;
 - a `Panel_Outline` rectangle is added, because the instance outlines say where
   each board is, not where the panel ends;
-- fiducials are circle flashes on a `Fiducials` copper layer, centred in the
-  rail at three corners of a full frame, or along the two rails when the frame
-  is on two sides, so they survive depanelization;
+- fiducials are circle flashes on a `Fiducials` copper layer, 2.5 mm from the
+  field's inner edge, with the distance from the field's sides set by
+  `fiducial_margin_mm` (2.5 mm by default) and a `Fiducials_Mask` opening of
+  3 mm. They sit between the panel edge and the V-cut line, at three corners of
+  a full frame or along the two rails when the frame is on two sides, so they
+  survive depanelization;
 - the attachment is either V-cut or tabs. V-cut follows **the board
   border**: one line along every board edge, and the lines continue across the
-  gaps, so the scrap strip between two boards is cut at both ends and the frame
-  can break away. Shared edges are drawn once. A non-rectangular board is boxed
+  gaps and through the process fields to the panel edge, so the scrap strip
+  between two boards is cut at both ends and the rails break on the same line.
+  Shared edges are drawn once. A non-rectangular board is boxed
   first, and the box is the line. Tabs draw
   bridge regions on a `Tabs` layer, route the array border on `Panel_Route` and
   leave a gap in the route at every bridge; the break line is perforated with

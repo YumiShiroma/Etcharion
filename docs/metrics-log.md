@@ -4517,6 +4517,17 @@ instead of 16 segments, and the settings map draws the same grid.
 
 Default tests 547; locale keys 1674.
 
+## 0.0.286 — V-cut goes through the process fields to the panel edge
+
+The grid crossed the gaps but stopped at the array border, so the rails stayed
+one piece with every board on the perimeter. A V-cut is a straight line through
+everything it separates, fields included: the lines now run from panel edge to
+panel edge, cutting the top and bottom rails at every column edge and the side
+rails at every row edge. The fiducial's default side offset drops to 2.5 mm so
+the mark sits between the panel edge and the outer cut line instead of on it.
+
+Default tests 548; locale keys 1674.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4801,6 +4812,7 @@ Default tests 547; locale keys 1674.
 | 0.0.283 | 547 | 16 | 39 | 1674 |
 | 0.0.284 | 547 | 16 | 39 | 1674 |
 | 0.0.285 | 547 | 16 | 39 | 1674 |
+| 0.0.286 | 548 | 16 | 39 | 1674 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
