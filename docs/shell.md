@@ -20,6 +20,15 @@ the drill pass, top copper, top mask, paste and silkscreen, then the outline.
 Geometry never drops with zoom; only the D-code labels appear when a flash is
 large enough to hold one.
 
+`View → Show` switches the annotations the reference lists: D-codes (`L`), pin
+numbers, net names, the pad stack and part centroids. Pin numbers and net names
+come from the component table and are drawn as egui text over the board — a
+constant size in points, on a plate, one frame behind while panning — and only
+when a millimetre is at least 28 points wide. The pad stack paints, for every
+drill hit in view, the hole and the outline of the pad it sits in. Part
+centroids are a box with a centre cross; they were always on and the switch now
+hides them, with `Top parts`/`Bottom parts` filtering by side.
+
 3D draws the board outline hull as an orbitable solid: drag to rotate, scroll to
 zoom. The thickness comes from the stackup; a thin board is stretched visually
 until it reads as a solid, and the factor is printed next to the thickness.

@@ -4181,6 +4181,27 @@ still reads.
 
 Default tests 526; locale keys 1580.
 
+## 0.0.262 — The board's annotations: pins, nets, pad stack, centroids
+
+The View menu carried D-code labels and nothing else, though the reference lists
+five switches. The other four are here: pin numbers and net names from the
+component table, the pad stack (the hole plus the outline of the pad it sits in,
+for every drill hit in view) and part centroids — which used to be drawn for
+every part with no way to turn them off, so the new switch is a Hide as much as
+a Show.
+
+The labels are egui text over the board: constant size in points, a plate on
+every label, culled to the viewport and capped. That is the trade the DFM markers
+already make; only D-codes stay in the wgpu pass, where a pan would smear them.
+A unit test covers the culling, the empty net and the cap, so a dense board
+cannot turn the view into a wall of text.
+
+Compositing is not here. The reference's `view.md` lists five switches, not six,
+and "whether a layer draws over or under the one beneath it" has no defined
+meaning in this renderer: layers already composite by kind and blend by alpha.
+
+Default tests 529; locale keys 1590.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4441,6 +4462,7 @@ Default tests 526; locale keys 1580.
 | 0.0.259 | 516 | 16 | 39 | 1532 |
 | 0.0.260 | 516 | 16 | 39 | 1532 |
 | 0.0.261 | 526 | 16 | 39 | 1580 |
+| 0.0.262 | 529 | 16 | 39 | 1590 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

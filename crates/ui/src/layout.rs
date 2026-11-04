@@ -217,6 +217,18 @@ pub struct Layout {
     /// Whether the camera debug HUD is on.
     #[serde(default = "yes")]
     pub show_hud: bool,
+    /// Whether pads and vias are drawn as their hole and pad stack.
+    #[serde(default)]
+    pub show_padstack: bool,
+    /// Whether net names are labelled on the board.
+    #[serde(default)]
+    pub show_net_names: bool,
+    /// Whether pin numbers are labelled on the board.
+    #[serde(default)]
+    pub show_pin_numbers: bool,
+    /// Whether every part gets a centroid box.
+    #[serde(default = "yes")]
+    pub show_part_centroids: bool,
     /// Whether the swap chain waits for vertical blank.
     #[serde(default = "yes")]
     pub vsync: bool,
@@ -271,6 +283,10 @@ impl Default for Layout {
             input: InputProfile::Mouse,
             zoom_anchor: ZoomAnchor::Cursor,
             show_hud: true,
+            show_padstack: false,
+            show_net_names: false,
+            show_pin_numbers: false,
+            show_part_centroids: true,
             vsync: true,
             selection_px: default_selection_px(),
             recent: Vec::new(),

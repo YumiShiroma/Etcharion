@@ -272,6 +272,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.259 | **done** — D-code arrows, Rounded removed again, styled rectangles export as macros |
 | 0.0.260 | **done** — preview grid anchored on the pad centre, whole-pixel lines |
 | 0.0.261 | **done** — aperture library manager; apertures read out of a Gerber |
+| 0.0.262 | **done** — View: pin numbers, net names, pad stack, part centroids |
 
 ## Stages
 

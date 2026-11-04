@@ -388,9 +388,12 @@ impl Shell {
         self.flash_preview(&mut lines);
         self.polygon_preview(&mut lines);
         self.cut_preview(&mut lines);
-        // Parts sit on their sides as rectangles with a centre crosshair.
-        self.parts_preview(&mut lines);
-        self.selected_part_preview(&mut lines);
+        // Parts sit on their sides as rectangles with a centre crosshair; the
+        // View menu's "Part centroids" turns the whole set off.
+        if self.layout.show_part_centroids {
+            self.parts_preview(&mut lines);
+            self.selected_part_preview(&mut lines);
+        }
 
         self.overlay.lines = std::sync::Arc::new(lines);
         self.overlay.generation = self.overlay.generation.wrapping_add(1);
@@ -762,6 +765,7 @@ viewport {:.0} x {:.0}",
         self.paint_part_fill(&ui.painter_at(rect), rect, self.ppp);
         self.paint_finding_marks(&ui.painter_at(rect), rect, self.ppp);
         self.paint_trace_preview(&ui.painter_at(rect), rect, self.ppp);
+        self.paint_view_labels(&ui.painter_at(rect), rect, self.ppp);
     }
 
     pub(crate) fn visible_flags(&self) -> Vec<bool> {

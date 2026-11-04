@@ -293,7 +293,10 @@ impl Shell {
                 }
             }
             ui.separator();
-            ui.checkbox(&mut self.show_labels, self.localizer.tr("action-labels"));
+            // The board's annotations, in the order the reference's View menu
+            // gives them: D-codes first, then the three that are new.
+            self.view_show_menu(ui);
+
             if ui
                 .button(self.localizer.tr("action-reset-layout"))
                 .clicked()
@@ -305,6 +308,43 @@ impl Shell {
             ui.separator();
             if ui.button(self.localizer.tr("action-workspaces")).clicked() {
                 self.show_workspaces = true;
+            }
+        });
+    }
+
+    /// The View menu's Show submenu: what the board draws besides copper.
+    fn view_show_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button(self.localizer.tr("view-show"), |ui| {
+            let mut changed = false;
+            changed |= ui
+                .checkbox(&mut self.show_labels, self.localizer.tr("action-labels"))
+                .changed();
+            changed |= ui
+                .checkbox(
+                    &mut self.layout.show_pin_numbers,
+                    self.localizer.tr("view-show-pins"),
+                )
+                .changed();
+            changed |= ui
+                .checkbox(
+                    &mut self.layout.show_padstack,
+                    self.localizer.tr("view-show-padstack"),
+                )
+                .changed();
+            changed |= ui
+                .checkbox(
+                    &mut self.layout.show_net_names,
+                    self.localizer.tr("view-show-nets"),
+                )
+                .changed();
+            changed |= ui
+                .checkbox(
+                    &mut self.layout.show_part_centroids,
+                    self.localizer.tr("view-show-centroids"),
+                )
+                .changed();
+            if changed {
+                self.refresh_overlay();
             }
         });
     }

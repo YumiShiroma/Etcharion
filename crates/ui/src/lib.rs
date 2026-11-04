@@ -51,6 +51,7 @@ mod shortcuts;
 mod text_outline;
 mod theme;
 mod view;
+mod view_labels;
 mod waiver_book;
 mod widgets;
 mod windows;
