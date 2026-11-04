@@ -4271,6 +4271,21 @@ CUPS the button stays disabled.
 
 Default tests 532; locale keys 1598.
 
+## 0.0.268 — Info in every mode
+
+`Panel` and `Stencil` replaced the Info panel with their summary and stopped
+there: a pad picked under a panel or a stencil could not be read, though the
+reference's third panel is the same in every mode. Both now draw their summary
+first — instances, fiducials, V-score seams; pads, layers, the area ratio — and
+then the selected object's fields underneath, so the sheet is the headline and
+the pad is the follow-up. The panel is called Info rather than Inspector where
+it is not the property editor, and the Stencil empty state no longer repeats
+"nothing selected" above the fields that say the same thing.
+
+`CAM` and `DFM` already had theirs: object fields and the finding card.
+
+Default tests 532; locale keys 1598.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4537,6 +4552,7 @@ Default tests 532; locale keys 1598.
 | 0.0.265 | 529 | 16 | 39 | 1588 |
 | 0.0.266 | 529 | 16 | 39 | 1594 |
 | 0.0.267 | 532 | 16 | 39 | 1598 |
+| 0.0.268 | 532 | 16 | 39 | 1598 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

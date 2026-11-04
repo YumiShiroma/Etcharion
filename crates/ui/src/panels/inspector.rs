@@ -26,19 +26,20 @@ impl Shell {
             self.library_inspector(ui);
             return;
         }
-        if self.mode == Mode::Stencil {
-            self.stencil_inspector(ui);
-            return;
-        }
-        if matches!(self.mode, Mode::Panelize) && self.panel_summary.is_some() {
-            self.panel_inspector(ui);
-            return;
-        }
         if matches!(self.mode, Mode::Dfm) {
             // The checklist pins its card to the bottom of the panel, so it
             // draws the card itself instead of stacking it in the scroll.
             self.dfm_checklist(ui);
             return;
+        }
+        // Panel and Stencil put what the mode produced above the object the
+        // pointer picked: the sheet is what the technician asked about, and the
+        // pad under it is the follow-up question.
+        if self.mode == Mode::Stencil {
+            self.stencil_inspector(ui);
+        }
+        if self.mode == Mode::Panelize {
+            self.panel_inspector(ui);
         }
         self.cam_inspector(ui);
     }
@@ -168,56 +169,51 @@ impl Shell {
         }
     }
 
-    /// Stencil generation summary.
+    /// Stencil generation summary, above the object the pointer picked.
     fn stencil_inspector(&mut self, ui: &mut egui::Ui) {
-        if self.mode == Mode::Stencil {
-            if let Some(summary) = &self.stencil {
-                let ratio = summary.min_area_ratio;
-                let colour = if ratio < etcharion_ops::MIN_AREA_RATIO {
-                    self.theme.warn()
-                } else {
-                    self.theme.ok()
-                };
-                self.inspector_hero(
-                    ui,
-                    &format!("{} {}", summary.pads, self.localizer.tr("panel-pads")),
-                    &format!(
-                        "{} {} · {:.2}",
-                        summary.layers,
-                        self.localizer.tr("panel-layers").to_lowercase(),
-                        ratio
-                    ),
-                    &[(
-                        if summary.below_area > 0 || summary.below_aspect > 0 {
-                            format!("{} below", summary.below_area + summary.below_aspect)
-                        } else {
-                            "OK".to_owned()
-                        },
-                        colour,
-                    )],
-                );
-                egui::Grid::new("stencil-summary")
-                    .num_columns(2)
-                    .spacing([8.0, 3.0])
-                    .show(ui, |ui| {
-                        ui.label(self.localizer.tr("panel-min-area"));
-                        ui.label(format!("{:.2}", summary.min_area_ratio));
-                        ui.end_row();
-                        ui.label(self.localizer.tr("panel-below-area"));
-                        ui.label(format!("{}", summary.below_area));
-                        ui.end_row();
-                        ui.label(self.localizer.tr("panel-below-aspect"));
-                        ui.label(format!("{}", summary.below_aspect));
-                        ui.end_row();
-                    });
+        if self.mode == Mode::Stencil
+            && let Some(summary) = &self.stencil
+        {
+            let ratio = summary.min_area_ratio;
+            let colour = if ratio < etcharion_ops::MIN_AREA_RATIO {
+                self.theme.warn()
             } else {
-                self.inspector_hero(
-                    ui,
-                    &self.localizer.tr("panel-nothing"),
-                    &self.localizer.tr("panel-empty-stencil"),
-                    &[],
-                );
-            }
+                self.theme.ok()
+            };
+            self.inspector_hero(
+                ui,
+                &format!("{} {}", summary.pads, self.localizer.tr("panel-pads")),
+                &format!(
+                    "{} {} · {:.2}",
+                    summary.layers,
+                    self.localizer.tr("panel-layers").to_lowercase(),
+                    ratio
+                ),
+                &[(
+                    if summary.below_area > 0 || summary.below_aspect > 0 {
+                        format!("{} below", summary.below_area + summary.below_aspect)
+                    } else {
+                        "OK".to_owned()
+                    },
+                    colour,
+                )],
+            );
+            egui::Grid::new("stencil-summary")
+                .num_columns(2)
+                .spacing([8.0, 3.0])
+                .show(ui, |ui| {
+                    ui.label(self.localizer.tr("panel-min-area"));
+                    ui.label(format!("{:.2}", summary.min_area_ratio));
+                    ui.end_row();
+                    ui.label(self.localizer.tr("panel-below-area"));
+                    ui.label(format!("{}", summary.below_area));
+                    ui.end_row();
+                    ui.label(self.localizer.tr("panel-below-aspect"));
+                    ui.label(format!("{}", summary.below_aspect));
+                    ui.end_row();
+                });
+            ui.add_space(4.0);
+            ui.separator();
         }
     }
 

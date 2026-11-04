@@ -278,6 +278,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.265 | **done** — the parts window closes, and Escape closes it too |
 | 0.0.266 | **done** — compositing: the stack read from the other side |
 | 0.0.267 | **done** — print to a CUPS printer; reports: test points and print |
+| 0.0.268 | **done** — Info in every mode: summary above the selected object |
 
 ## Stages
 
