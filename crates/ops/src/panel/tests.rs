@@ -246,6 +246,33 @@ fn tabs_and_mouse_bites_are_counted() {
 }
 
 #[test]
+fn a_tab_is_perforated_on_both_board_edges() {
+    let spec = PanelSpec {
+        attachment: FrameAttachment::Tabs,
+        tab_mm: 5.0,
+        tabs_per_edge: 1,
+        tab_holes: 3,
+        mouse_bite_mm: 0.5,
+        ..PanelSpec::default()
+    };
+    let (panel, summary) = panelize(&board(), &spec).unwrap();
+    // Eight bridges to the frame with one row, four between boards with two.
+    assert_eq!(summary.tabs, 12);
+    assert_eq!(summary.mouse_bites, 8 * 3 + 4 * 6);
+    let holes = layer(&panel, "MouseBites").expect("perforation");
+    for object in &holes.objects {
+        let point = holes.object_points(object)[0];
+        assert!(
+            point.x.get() > 0
+                && point.y.get() > 0
+                && point.x.get() < summary.width_nm
+                && point.y.get() < summary.height_nm,
+            "no hole is drilled on the panel border"
+        );
+    }
+}
+
+#[test]
 fn tabs_leave_bridges_in_the_routed_border() {
     let spec = PanelSpec {
         attachment: FrameAttachment::Tabs,

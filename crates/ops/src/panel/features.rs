@@ -87,15 +87,15 @@ pub(super) fn add_fixtures(
 ///
 /// The bridge length is the gap for a neighbour and the rail width at the
 /// frame: one reach for both would run the tab into the board next door.
-pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {
+pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> Vec<Tab> {
     let width = mm(spec.tab_mm).get();
     if spec.attachment != FrameAttachment::Tabs || width <= 0 || spec.tabs_per_edge == 0 {
-        return 0;
+        return Vec::new();
     }
     let columns = i64::from(spec.columns);
     let rows = i64::from(spec.rows);
     let mut layer = Layer::new("Tabs", LayerKind::Mechanical, LayerSide::None);
-    let mut tabs = 0;
+    let mut tabs = Vec::new();
     for column in 0..columns {
         for row in 0..rows {
             let x = geometry.rail_x + column * (geometry.cell_w + geometry.gap);
@@ -108,67 +108,84 @@ pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry)
                 // spot and two rows of bites.
                 if column == 0 {
                     if geometry.rail_x > 0 {
-                        tabs += tab(
+                        tabs.push(tab(
                             &mut layer,
                             x - geometry.rail_x,
                             along_y - width / 2,
                             x,
                             along_y + width / 2,
-                        );
+                            false,
+                        ));
                     }
                 } else if geometry.gap > 0 {
-                    tabs += tab(
+                    tabs.push(tab(
                         &mut layer,
                         x - geometry.gap,
                         along_y - width / 2,
                         x,
                         along_y + width / 2,
-                    );
+                        false,
+                    ));
                 }
                 if column + 1 == columns && geometry.rail_x > 0 {
-                    tabs += tab(
+                    tabs.push(tab(
                         &mut layer,
                         x + geometry.cell_w,
                         along_y - width / 2,
                         x + geometry.cell_w + geometry.rail_x,
                         along_y + width / 2,
-                    );
+                        false,
+                    ));
                 }
                 if row == 0 {
                     if geometry.rail_y > 0 {
-                        tabs += tab(
+                        tabs.push(tab(
                             &mut layer,
                             along_x - width / 2,
                             y - geometry.rail_y,
                             along_x + width / 2,
                             y,
-                        );
+                            true,
+                        ));
                     }
                 } else if geometry.gap > 0 {
-                    tabs += tab(
+                    tabs.push(tab(
                         &mut layer,
                         along_x - width / 2,
                         y - geometry.gap,
                         along_x + width / 2,
                         y,
-                    );
+                        true,
+                    ));
                 }
                 if row + 1 == rows && geometry.rail_y > 0 {
-                    tabs += tab(
+                    tabs.push(tab(
                         &mut layer,
                         along_x - width / 2,
                         y + geometry.cell_h,
                         along_x + width / 2,
                         y + geometry.cell_h + geometry.rail_y,
-                    );
+                        true,
+                    ));
                 }
             }
         }
     }
-    if tabs > 0 {
+    if !tabs.is_empty() {
         panel.push(layer);
     }
     tabs
+}
+
+/// One bridge, and which way its perforation rows run.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Tab {
+    pub(super) x0: i64,
+    pub(super) y0: i64,
+    pub(super) x1: i64,
+    pub(super) y1: i64,
+    /// True when the bridge crosses a horizontal gap, so the holes run in x.
+    pub(super) horizontal: bool,
 }
 
 /// How many tabs the build will place, for the live numbers.
@@ -198,8 +215,8 @@ pub(super) fn count_tabs(spec: &PanelSpec, geometry: &Geometry) -> usize {
     edges * per_edge
 }
 
-/// Adds one bridge rectangle and counts it.
-pub(super) fn tab(layer: &mut Layer, x0: i64, y0: i64, x1: i64, y1: i64) -> usize {
+/// Adds one bridge rectangle and returns its footprint.
+pub(super) fn tab(layer: &mut Layer, x0: i64, y0: i64, x1: i64, y1: i64, horizontal: bool) -> Tab {
     layer.add_object(
         ObjectKind::Region,
         0,
@@ -212,7 +229,13 @@ pub(super) fn tab(layer: &mut Layer, x0: i64, y0: i64, x1: i64, y1: i64) -> usiz
         ],
         &[],
     );
-    1
+    Tab {
+        x0,
+        y0,
+        x1,
+        y1,
+        horizontal,
+    }
 }
 
 /// Routes the array border out, leaving a bridge wherever a tab crosses it.
@@ -336,24 +359,23 @@ pub(super) fn cut_segment(layer: &mut Layer, fixed: i64, start: i64, end: i64, h
 }
 
 /// Drills the break line of every tab.
-pub(super) fn add_mouse_bites(panel: &mut Board, spec: &PanelSpec) -> usize {
+/// Drills the perforation rows of every bridge.
+///
+/// The standard tab has two rows of holes, one just inside each board edge, at
+/// 0.5 mm and a 0.75 mm pitch, 0.25 mm from the edge. A bridge to the frame has
+/// only one board edge, so it gets one row; the row at the panel border is
+/// skipped because there is nothing to break there. A tab too narrow for the
+/// requested count gets fewer holes rather than holes outside it.
+pub(super) fn add_tab_holes(
+    panel: &mut Board,
+    spec: &PanelSpec,
+    geometry: &Geometry,
+    tabs: &[Tab],
+) -> usize {
     let diameter = mm(spec.mouse_bite_mm);
-    if spec.attachment != FrameAttachment::Tabs
-        || diameter.get() <= 0
-        || spec.tab_mm <= 0.0
-        || spec.tabs_per_edge == 0
-    {
+    if spec.tab_holes == 0 || diameter.get() <= 0 || tabs.is_empty() {
         return 0;
     }
-    let Some(tabs) = panel
-        .layers
-        .iter()
-        .find(|layer| layer.name == "Tabs")
-        .cloned()
-    else {
-        return 0;
-    };
-
     let mut layer = Layer::new("MouseBites", LayerKind::Drill, LayerSide::None);
     layer.apertures.insert(
         1,
@@ -362,41 +384,71 @@ pub(super) fn add_mouse_bites(panel: &mut Board, spec: &PanelSpec) -> usize {
             shape: ApertureShape::Circle { diameter },
         },
     );
-    let spacing = (diameter.get() * 3 / 2).max(1);
-    let mut bites = 0;
-    for object in &tabs.objects {
-        let points = tabs.object_points(object);
-        let Some(ring) = points.first().zip(points.get(2)) else {
-            continue;
-        };
-        let (x0, y0) = (ring.0.x.get(), ring.0.y.get());
-        let (x1, y1) = (ring.1.x.get(), ring.1.y.get());
-        // The break line is the short side of the tab rectangle.
-        let (from, to) = if (x1 - x0).abs() < (y1 - y0).abs() {
-            ((x0, y0), (x0, y1))
+    let mut holes = 0;
+    for tab in tabs {
+        let (along, span, low, high) = if tab.horizontal {
+            (
+                tab.x0.min(tab.x1),
+                (tab.x1 - tab.x0).abs(),
+                tab.y0.min(tab.y1),
+                tab.y0.max(tab.y1),
+            )
         } else {
-            ((x0, y0), (x1, y0))
+            (
+                tab.y0.min(tab.y1),
+                (tab.y1 - tab.y0).abs(),
+                tab.x0.min(tab.x1),
+                tab.x0.max(tab.x1),
+            )
         };
-        let length = (to.0 - from.0).abs().max((to.1 - from.1).abs());
-        let count = (length / spacing).max(1);
-        for step in 0..=count {
-            let t = if count == 0 { 0 } else { step };
-            let x = from.0 + (to.0 - from.0) * t / count.max(1);
-            let y = from.1 + (to.1 - from.1) * t / count.max(1);
-            layer.add_object(
-                ObjectKind::Flash,
-                1,
-                Nm::ZERO,
-                &[Point::new(Nm::new(x), Nm::new(y))],
-                &[],
-            );
-            bites += 1;
+        let count = hole_count(span, spec.tab_holes);
+        let start = along + span / 2 - (count as i64 - 1) * TAB_PITCH / 2;
+        let border = if tab.horizontal {
+            geometry.panel_h
+        } else {
+            geometry.panel_w
+        };
+        let mut rows = Vec::new();
+        if low > 0 {
+            rows.push(low + TAB_EDGE);
+        }
+        if high < border {
+            rows.push(high - TAB_EDGE);
+        }
+        for row in rows {
+            for index in 0..count {
+                let at = start + index as i64 * TAB_PITCH;
+                let (x, y) = if tab.horizontal { (at, row) } else { (row, at) };
+                layer.add_object(
+                    ObjectKind::Flash,
+                    1,
+                    Nm::ZERO,
+                    &[Point::new(Nm::new(x), Nm::new(y))],
+                    &[],
+                );
+                holes += 1;
+            }
         }
     }
-    if bites > 0 {
+    if holes > 0 {
         panel.push(layer);
     }
-    bites
+    holes
+}
+
+/// Hole pitch and the web between a hole row and the board edge.
+const TAB_PITCH: i64 = 750_000;
+const TAB_EDGE: i64 = 250_000;
+/// Space kept at each end of the bridge, so a hole does not touch the route.
+const TAB_MARGIN: i64 = 500_000;
+
+/// How many of the requested holes fit across the bridge.
+fn hole_count(span: i64, requested: u32) -> usize {
+    let usable = span - 2 * TAB_MARGIN;
+    if usable <= 0 {
+        return 1;
+    }
+    (usable / TAB_PITCH + 1).clamp(1, i64::from(requested)) as usize
 }
 
 pub(super) fn add_vents(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {

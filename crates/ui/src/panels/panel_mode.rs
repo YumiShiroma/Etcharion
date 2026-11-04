@@ -291,6 +291,12 @@ impl Shell {
                         &mut shell.panel_spec.tab_mm,
                         &mut shell.panel_spec.tabs_per_edge,
                     );
+                    holes_row(
+                        ui,
+                        &shell.localizer,
+                        shell.theme,
+                        &mut shell.panel_spec.tab_holes,
+                    );
                     length_row(
                         ui,
                         &shell.localizer,
@@ -349,7 +355,10 @@ impl Shell {
                 self.panel_spec.gap_mm = 3.0;
             }
             if self.panel_spec.tab_mm <= 0.0 {
-                self.panel_spec.tab_mm = 3.0;
+                self.panel_spec.tab_mm = 4.0;
+            }
+            if self.panel_spec.tab_holes == 0 {
+                self.panel_spec.tab_holes = 5;
             }
             if self.panel_spec.tabs_per_edge == 0 {
                 self.panel_spec.tabs_per_edge = 2;
@@ -630,6 +639,32 @@ fn rails_row(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, rails: &mut
                 .clicked()
             {
                 *rails = choice;
+            }
+        }
+    });
+}
+
+/// How many holes perforate a tab's break line.
+fn holes_row(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, holes: &mut u32) {
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [96.0, 20.0],
+            egui::Label::new(
+                egui::RichText::new(localizer.tr("panel-tab-holes"))
+                    .size(10.5)
+                    .color(theme.text_secondary()),
+            ),
+        );
+        for (choice, key) in [
+            (0, "panel-tab-holes-none"),
+            (3, "panel-tab-holes-three"),
+            (5, "panel-tab-holes-five"),
+        ] {
+            if ui
+                .selectable_label(*holes == choice, localizer.tr(key))
+                .clicked()
+            {
+                *holes = choice;
             }
         }
     });

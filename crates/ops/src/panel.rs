@@ -85,6 +85,9 @@ pub struct PanelSpec {
     /// Mouse-bite drill diameter, millimetres; zero disables them.
     #[serde(default)]
     pub mouse_bite_mm: f64,
+    /// Holes in each perforation row of a tab: zero for a solid bridge.
+    #[serde(default = "five_holes")]
+    pub tab_holes: u32,
     /// Rotate every instance by this angle; a multiple of 90.
     #[serde(default)]
     pub rotation_deg: f64,
@@ -112,6 +115,7 @@ impl Default for PanelSpec {
             tab_mm: 0.0,
             tabs_per_edge: 0,
             mouse_bite_mm: 0.0,
+            tab_holes: five_holes(),
             rotation_deg: 0.0,
             bad_instances: Vec::new(),
             vent_mm: 0.0,
@@ -284,7 +288,7 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
     let (fiducials, seams) = add_fixtures(&mut panel, spec, &geometry);
     let tabs = add_tabs(&mut panel, spec, &geometry);
     add_route(&mut panel, spec, &geometry);
-    let mouse_bites = add_mouse_bites(&mut panel, spec);
+    let mouse_bites = add_tab_holes(&mut panel, spec, &geometry, &tabs);
     let vents = add_vents(&mut panel, spec, &geometry);
     let marked = add_bad_markers(&mut panel, spec, &geometry);
 
@@ -294,7 +298,7 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
             instances: (i64::from(spec.columns) * i64::from(spec.rows)) as usize,
             fiducials,
             seams,
-            tabs,
+            tabs: tabs.len(),
             mouse_bites,
             vents,
             marked,
@@ -535,6 +539,11 @@ fn rotate_point(point: Point, pivot: Point, quarter: i32) -> Point {
         _ => (dx, dy),
     };
     Point::new(Nm::new(pivot.x.get() + x), Nm::new(pivot.y.get() + y))
+}
+
+/// Five holes is the standard tab; serde needs a named default.
+const fn five_holes() -> u32 {
+    5
 }
 
 fn mm(value: f64) -> Nm {

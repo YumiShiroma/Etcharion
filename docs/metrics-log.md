@@ -4467,6 +4467,18 @@ gives the bridges a gap when the gap was zero.
 
 Default tests 544; locale keys 1660.
 
+## 0.0.282 — Tabs are perforated like the fab expects
+
+The tab drilled a single row of holes at whatever pitch the diameter suggested.
+The process note shows the standard bridge with two rows, one just inside each
+board edge, 3 or 5 holes of 0.5 mm at a 0.75 mm pitch and a 0.25 mm web; a solid
+tab has none. The build now follows that: a bridge to the frame gets one row at
+the board edge, a bridge between two boards gets two, a narrow bridge drops
+holes rather than drilling outside itself, and the Features step chooses None,
+3 or 5. Choosing tabs starts from a 4 mm bridge, which fits five.
+
+Default tests 545; locale keys 1668.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4747,6 +4759,7 @@ Default tests 544; locale keys 1660.
 | 0.0.279 | 544 | 16 | 39 | 1660 |
 | 0.0.280 | 544 | 16 | 39 | 1660 |
 | 0.0.281 | 544 | 16 | 39 | 1660 |
+| 0.0.282 | 545 | 16 | 39 | 1668 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

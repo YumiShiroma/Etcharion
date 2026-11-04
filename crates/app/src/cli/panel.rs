@@ -108,6 +108,10 @@ fn parse_args(args: &[String]) -> Result<Settings, i32> {
                 spec.mouse_bite_mm = number(args, index, "--mouse-bite")?;
                 index += 2;
             }
+            "--tab-holes" => {
+                spec.tab_holes = count(args, index, "--tab-holes")?;
+                index += 2;
+            }
             "--rotation" => {
                 spec.rotation_deg = number(args, index, "--rotation")?;
                 index += 2;

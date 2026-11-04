@@ -473,6 +473,10 @@ panel-rails-all = Все
 panel-rails-sides = Л/П
 panel-rails-ends = В/Н
 panel-rails-none = Нет
+panel-tab-holes = Отверстия
+panel-tab-holes-none = Нет
+panel-tab-holes-three = 3
+panel-tab-holes-five = 5
 panel-instances = Экземпляры
 
 action-collect = Собрать с платы

@@ -473,6 +473,10 @@ panel-rails-all = All
 panel-rails-sides = L/R
 panel-rails-ends = T/B
 panel-rails-none = None
+panel-tab-holes = Holes
+panel-tab-holes-none = None
+panel-tab-holes-three = 3
+panel-tab-holes-five = 5
 panel-instances = Instances
 
 action-collect = Collect from board

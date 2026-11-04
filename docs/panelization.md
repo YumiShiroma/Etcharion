@@ -41,17 +41,25 @@ board:
   rather than through the middle of the gap, with shared edges drawn once. A
   non-rectangular board is boxed first, and the box is the line. Tabs draw
   bridge regions on a `Tabs` layer, route the array border on `Panel_Route` and
-  leave a gap in the route at every bridge; a mouse-bite diameter drills the
-  break line. A bridge between two boards is material across the gap and is
-  placed once, not once from each side.
+  leave a gap in the route at every bridge; the break line is perforated with
+  two rows of holes, one just inside each board edge, or one row where the
+  bridge meets the frame. The standard rows are 3 or 5 holes of 0.5 mm at a
+  0.75 mm pitch, 0.25 mm from the edge; a solid tab has none. A bridge between
+  two boards is material across the gap and is placed once, not once from each
+  side.
 
 Rails can be on all four sides, on the left and right only, on the top and
 bottom only, or absent; `etcharion panel --rails all|sides|ends|none` sets the
-same choice. Vents sit in the rails that exist, and tabs bridge to those rails
+same choice, and `--tab-holes 0|3|5` chooses the perforation. Vents sit in the rails that exist, and tabs bridge to those rails
 and to the neighbours across the gap.
 
 Measured on the Arduino Mega, 2x2 with defaults: 4 instances, 3 fiducials,
 16 seams, 228.90 x 127.52 mm, built in 6 ms.
+
+The rules follow the Rezonit process note: separation by scoring or by routing
+with perforated tabs, at least three or four tabs around a board, fiducials of
+1 mm copper at three non-symmetric corners with 5 mm clear around them, and
+5 mm process fields where components sit near an edge.
 
 ## Applying a specification
 
