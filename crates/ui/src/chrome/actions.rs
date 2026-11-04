@@ -272,10 +272,12 @@ impl Shell {
                     self.board = panel;
                 } else {
                     self.ui.documents.source_camera = Some(self.camera);
+                    self.cache_source_view();
                     let source = std::mem::replace(&mut self.board, panel);
                     self.ui.documents.source = Some(source);
                     self.ui.documents.active = DocumentId::Panel;
                     self.ui.documents.panel = None;
+                    self.ui.documents.panel_view = None;
                 }
                 self.panel_build.summary = Some(summary);
                 // Freeze the numbers with the build: the source they came from

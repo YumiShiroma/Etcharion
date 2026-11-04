@@ -82,10 +82,13 @@ changes, the result step says the panel is stale and Build refreshes it. Nothing
 rebuilds in the background — a parked document does no work until it is brought
 in front.
 
-Each document keeps its own camera. The scene and the GPU buffers are rebuilt
-when a document is brought in front, so only the visible document occupies the
-renderer. The panel specification is saved in the layout, so its numbers survive
-a restart; the panel itself is rebuilt from the source on demand.
+Each document keeps its own camera. Only the visible document is drawn: its GPU
+buffers are uploaded when it comes in front, and a parked document costs no
+render work. The source scene is kept while it is parked; a panel scene is kept
+only while the panel is small enough (up to 500 000 objects), and a larger panel
+rebuilds its scene when it returns. The panel specification is saved in the
+layout, so its numbers survive a restart; the panel itself is rebuilt from the
+source on demand.
 
 ## Applying a specification
 

@@ -46,9 +46,87 @@ pub(crate) struct Documents {
     pub(crate) source_camera: Option<CameraController>,
     /// Camera of the panel, kept while the source is in front.
     pub(crate) panel_camera: Option<CameraController>,
+    /// Source geometry, kept while it is not in front.
+    pub(crate) source_view: Option<ViewSnapshot>,
+    /// Panel geometry, kept only while it is small enough to be worth it.
+    pub(crate) panel_view: Option<ViewSnapshot>,
+}
+
+/// Scene, picking tree and layer rows of a document that is not in front.
+pub(crate) struct ViewSnapshot {
+    scene: Scene,
+    index: PickIndex,
+    layers: Vec<LayerRow>,
+    bounds: [f32; 4],
+    active_layer: Option<usize>,
+    nets: Option<usize>,
+    needs_fit: bool,
+}
+
+/// Above this many objects a parked panel drops its geometry and rebuilds on
+/// return; the source scene is always kept.
+const PANEL_SCENE_LIMIT: usize = 500_000;
+
+impl ViewSnapshot {
+    fn fresh(board: &Board) -> Self {
+        let scene = Scene::build(board);
+        let visible = vec![true; board.layers.len()];
+        let bounds = scene.bounds;
+        Self {
+            scene,
+            index: PickIndex::build(board),
+            layers: widgets::layer_rows(board, &visible),
+            bounds,
+            active_layer: None,
+            nets: None,
+            needs_fit: true,
+        }
+    }
+
+    fn take(shell: &mut Shell) -> Self {
+        Self {
+            scene: std::mem::take(&mut shell.scene),
+            index: std::mem::replace(&mut shell.index, PickIndex::build(&Board::new())),
+            layers: std::mem::take(&mut shell.layers),
+            bounds: shell.bounds,
+            active_layer: shell.active_layer,
+            nets: shell.nets.take(),
+            needs_fit: shell.needs_fit,
+        }
+    }
+
+    fn put(self, shell: &mut Shell) {
+        shell.scene = self.scene;
+        shell.index = self.index;
+        shell.layers = self.layers;
+        shell.bounds = self.bounds;
+        shell.active_layer = self.active_layer;
+        shell.nets = self.nets;
+        shell.needs_fit = self.needs_fit;
+        shell.filter.layers.resize(shell.layers.len(), true);
+    }
 }
 
 impl Shell {
+    /// Uploads the active view's scene; the geometry is already in `self.scene`.
+    fn install_view(&mut self) {
+        let gpu = crate::BoardGpu::new(
+            &self.render_state.device,
+            &self.render_state.queue,
+            self.render_state.target_format,
+            &self.scene,
+        );
+        self.bounds = gpu.bounds();
+        self.objects = self.board.object_count();
+        self.object_count = self.objects;
+        self.drawn_instances = gpu.drawn_instances();
+        self.lit_pixels = gpu.verify(&self.render_state.device, &self.render_state.queue);
+        if let Ok(mut pending) = self.pending_gpu.lock() {
+            *pending = Some(gpu);
+        }
+        self.refresh_overlay();
+    }
+
     /// Changes mode and brings the document that mode belongs to in front.
     pub(crate) fn set_mode(&mut self, mode: Mode) {
         self.mode = mode;
@@ -69,6 +147,13 @@ impl Shell {
             return;
         }
         let camera = self.camera;
+        let keep =
+            self.ui.documents.active == DocumentId::Source || self.objects <= PANEL_SCENE_LIMIT;
+        let view = ViewSnapshot::take(self);
+        match self.ui.documents.active {
+            DocumentId::Source => self.ui.documents.source_view = keep.then_some(view),
+            DocumentId::Panel => self.ui.documents.panel_view = keep.then_some(view),
+        }
         match target {
             DocumentId::Panel => {
                 self.ui.documents.source_camera = Some(camera);
@@ -89,8 +174,16 @@ impl Shell {
                 self.ui.documents.active = DocumentId::Source;
             }
         }
-        self.rebuild();
-        let camera = match target {
+        let view = match self.ui.documents.active {
+            DocumentId::Source => self.ui.documents.source_view.take(),
+            DocumentId::Panel => self.ui.documents.panel_view.take(),
+        };
+        match view {
+            Some(view) => view.put(self),
+            None => ViewSnapshot::fresh(&self.board).put(self),
+        }
+        self.install_view();
+        let camera = match self.ui.documents.active {
             DocumentId::Source => self.ui.documents.source_camera,
             DocumentId::Panel => self.ui.documents.panel_camera,
         };
@@ -101,6 +194,12 @@ impl Shell {
             self.needs_fit = true;
         }
         self.clear_selection();
+    }
+
+    /// Parks the active source view before the panel takes its place.
+    pub(crate) fn cache_source_view(&mut self) {
+        let view = ViewSnapshot::take(self);
+        self.ui.documents.source_view = Some(view);
     }
 
     /// Chooses the document Stencil works on and shows it at once.
@@ -124,6 +223,8 @@ impl Shell {
         self.ui.documents.built_spec = None;
         self.ui.documents.panel_revision = 0;
         self.ui.documents.panel_camera = None;
+        self.ui.documents.source_view = None;
+        self.ui.documents.panel_view = None;
         if self.ui.stencil_target == StencilTarget::Panel {
             self.ui.stencil_target = StencilTarget::Source;
         }

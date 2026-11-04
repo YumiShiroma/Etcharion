@@ -301,6 +301,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.288 | **done** — source and panel are separate documents with their own views |
 | 0.0.289 | **done** — Stencil targets the board or the panel |
 | 0.0.290 | **done** — panel settings live in the layout and survive a restart |
+| 0.0.291 | **done** — parked views keep their scene up to a memory limit |
 
 ## Stages
 

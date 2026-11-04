@@ -4575,6 +4575,17 @@ rebuilt from the new source.
 
 Default tests 549; locale keys 1684.
 
+## 0.0.291 — Parked views keep their geometry while it is worth it
+
+Switching back to a document rebuilt its scene and picking tree even when
+nothing had changed. A parked view now keeps its scene, picking tree, layer rows
+and camera. The source is always kept; a panel is kept only up to 500 000
+objects, because a four-instance copy of a large board costs more memory than a
+switch is worth and rebuilds on return. GPU buffers still exist only for the
+document in front, so a parked view costs no render work.
+
+Default tests 549; locale keys 1684.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4864,6 +4875,7 @@ Default tests 549; locale keys 1684.
 | 0.0.288 | 549 | 16 | 39 | 1678 |
 | 0.0.289 | 549 | 16 | 39 | 1684 |
 | 0.0.290 | 549 | 16 | 39 | 1684 |
+| 0.0.291 | 549 | 16 | 39 | 1684 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
