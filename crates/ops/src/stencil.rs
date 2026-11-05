@@ -6,7 +6,7 @@
 //! metrics that decide whether a pad can be printed at all.
 
 use etcharion_model::{
-    Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind,
+    Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
 };
 use std::collections::BTreeMap;
 use thiserror::Error;
@@ -15,6 +15,19 @@ use thiserror::Error;
 pub const MIN_AREA_RATIO: f64 = 0.66;
 /// Aspect ratio below which paste release becomes unreliable.
 pub const MIN_ASPECT_RATIO: f64 = 1.5;
+
+/// One pad whose opening is below a release threshold.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StencilIssue {
+    /// Which side the pad is on.
+    pub side: LayerSide,
+    /// Pad position, in nanometres.
+    pub point: Point,
+    /// Area ratio of the opening.
+    pub area_ratio: f64,
+    /// Aspect ratio of the opening.
+    pub aspect_ratio: f64,
+}
 
 /// What a stencil build produced.
 #[derive(Clone, Debug, PartialEq)]
@@ -29,6 +42,8 @@ pub struct StencilSummary {
     pub below_area: usize,
     /// Pads below the aspect-ratio threshold.
     pub below_aspect: usize,
+    /// The pads behind the two counts.
+    pub issues: Vec<StencilIssue>,
 }
 
 /// A stencil failure.
@@ -100,6 +115,7 @@ pub fn generate_paste_with(
         min_area_ratio: f64::INFINITY,
         below_area: 0,
         below_aspect: 0,
+        issues: Vec::new(),
     };
     let mut built = Vec::new();
 
@@ -141,6 +157,14 @@ pub fn generate_paste_with(
             }
             if aspect_ratio < MIN_ASPECT_RATIO {
                 summary.below_aspect += 1;
+            }
+            if area_ratio < MIN_AREA_RATIO || aspect_ratio < MIN_ASPECT_RATIO {
+                summary.issues.push(StencilIssue {
+                    side,
+                    point,
+                    area_ratio,
+                    aspect_ratio,
+                });
             }
 
             let code = 10 + layer.apertures.len() as u32;
@@ -327,6 +351,8 @@ mod tests {
         // 0.2 mm opening on a 0.12 mm stencil: 0.42 area ratio.
         let summary = generate_paste(&mut board, -50_000, 120_000).unwrap();
         assert_eq!(summary.below_area, 1);
+        assert_eq!(summary.issues.len(), 1);
+        assert_eq!(summary.issues[0].side, LayerSide::Top);
         assert!((summary.min_area_ratio - 0.4166).abs() < 0.01);
     }
 

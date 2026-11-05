@@ -311,6 +311,14 @@ impl Shell {
     pub(crate) fn build_paste(&mut self) {
         let expansion = (f64::from(self.stencil_expansion_mm) * 1e6) as i64;
         let thickness = (f64::from(self.stencil_thickness_mm) * 1e6) as i64;
+        let paste_before = self
+            .board
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(_, layer)| layer.kind() == LayerKind::Paste)
+            .map(|(index, layer)| (index, Some(layer.clone())))
+            .collect::<Vec<_>>();
         let before_len = self.board.layers.len();
         let overrides = self
             .ui
@@ -324,7 +332,28 @@ impl Shell {
         {
             Ok(summary) => {
                 if self.ui.documents.active == DocumentId::Source {
-                    self.record_new_layers("paste", before_len);
+                    // The generated layers replace every paste layer. When the
+                    // old ones sit at the tail, a layer commit restores them;
+                    // interleaved ones fall back to the new-layer record.
+                    let count = paste_before.len();
+                    let tail = paste_before
+                        .iter()
+                        .all(|(index, _)| *index + count >= before_len);
+                    let mut edits = paste_before;
+                    if tail {
+                        for index in before_len..self.board.layers.len() {
+                            if !edits.iter().any(|(old, _)| *old == index) {
+                                edits.push((index, None));
+                            }
+                        }
+                    } else {
+                        edits.clear();
+                    }
+                    if edits.is_empty() {
+                        self.record_new_layers("paste", before_len);
+                    } else {
+                        self.record_layers("paste", edits);
+                    }
                 }
                 self.stencil = Some(summary);
                 self.rebuild();
@@ -339,10 +368,26 @@ impl Shell {
         } else {
             self.recipe_name.trim().to_owned()
         };
+        let overrides = self
+            .ui
+            .stencil_overrides
+            .iter()
+            .filter_map(|(&(layer, code), expansion)| {
+                self.board
+                    .layers
+                    .get(layer)
+                    .map(|row| crate::recipe::StencilOverride {
+                        layer: row.name.clone(),
+                        code,
+                        expansion_mm: *expansion,
+                    })
+            })
+            .collect();
         self.recipes.put(StencilRecipe {
             name: name.clone(),
             expansion_mm: self.stencil_expansion_mm,
             thickness_mm: self.stencil_thickness_mm,
+            overrides,
         });
         self.recipe_name = name;
     }

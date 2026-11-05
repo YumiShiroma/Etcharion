@@ -468,6 +468,19 @@ impl Shell {
                             .color(shell.theme.warn()),
                     );
                 }
+                if shell.ui.documents.active == crate::documents::DocumentId::Panel
+                    && shell
+                        .board
+                        .layers
+                        .iter()
+                        .any(|layer| layer.kind() == LayerKind::Paste)
+                {
+                    ui.label(
+                        egui::RichText::new(shell.localizer.tr("panel-paste-warning"))
+                            .size(9.0)
+                            .color(shell.theme.warn()),
+                    );
+                }
             } else {
                 ui.weak(shell.localizer.tr("panel-nothing"));
             }

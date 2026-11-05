@@ -215,6 +215,36 @@ impl Shell {
             ui.add_space(4.0);
             ui.separator();
         }
+        let issues = self
+            .stencil
+            .as_ref()
+            .map(|summary| summary.issues.clone())
+            .unwrap_or_default();
+        if issues.is_empty() {
+            return;
+        }
+        ui.label(
+            egui::RichText::new(self.localizer.tr("stencil-paste-below"))
+                .size(9.5)
+                .color(self.theme.warn()),
+        );
+        egui::ScrollArea::vertical()
+            .id_salt("stencil-issues")
+            .max_height(180.0)
+            .show(ui, |ui| {
+                for issue in &issues {
+                    let text = format!(
+                        "{:.2} area · {:.2} aspect · {:.1}, {:.1}",
+                        issue.area_ratio,
+                        issue.aspect_ratio,
+                        issue.point.x.get() as f64 / 1e6,
+                        issue.point.y.get() as f64 / 1e6
+                    );
+                    if ui.selectable_label(false, text).clicked() {
+                        self.focus_point(issue.point);
+                    }
+                }
+            });
     }
 
     /// Panelization summary.

@@ -321,6 +321,13 @@ impl Shell {
             .collect()
     }
 
+    /// Centres the camera on a point without changing the zoom.
+    pub(crate) fn focus_point(&mut self, point: etcharion_model::Point) {
+        self.camera.centre = [point.x.get() as f32 / 1e6, point.y.get() as f32 / 1e6];
+        self.needs_fit = false;
+        self.refresh_overlay();
+    }
+
     /// Focuses one finding: its layer alone, the camera on the spot, and the
     /// rule's other findings marked on the board.
     pub(crate) fn locate_finding(&mut self, index: usize) {

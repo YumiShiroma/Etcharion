@@ -17,6 +17,33 @@ use crate::*;
 const MAX_MARKS: usize = 64;
 
 impl Shell {
+    /// Circles every paste opening below a release threshold.
+    fn paint_stencil_marks(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        pixels_per_point: f32,
+    ) {
+        let Some(summary) = &self.stencil else {
+            return;
+        };
+        let view = View::new(*self.camera, rect, pixels_per_point);
+        let stroke = egui::Stroke::new(1.2, self.theme.warn());
+        for issue in summary.issues.iter().take(MAX_MARKS * 4) {
+            let [x, y] = view.pixels([
+                issue.point.x.get() as f32 / 1e6,
+                issue.point.y.get() as f32 / 1e6,
+            ]);
+            let point = egui::pos2(
+                rect.min.x + x / pixels_per_point,
+                rect.min.y + y / pixels_per_point,
+            );
+            if rect.contains(point) {
+                painter.circle_stroke(point, 6.0, stroke);
+            }
+        }
+    }
+
     /// Draws the pointers for the focused finding's rule.
     pub(crate) fn paint_finding_marks(
         &self,
@@ -24,6 +51,9 @@ impl Shell {
         rect: egui::Rect,
         pixels_per_point: f32,
     ) {
+        if self.mode == Mode::Stencil {
+            self.paint_stencil_marks(painter, rect, pixels_per_point);
+        }
         let Some(index) = self.ui.dfm.locate else {
             return;
         };

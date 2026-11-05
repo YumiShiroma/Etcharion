@@ -766,6 +766,19 @@ impl Shell {
                 {
                     self.stencil_expansion_mm = recipe.expansion_mm;
                     self.stencil_thickness_mm = recipe.thickness_mm;
+                    self.ui.stencil_overrides.clear();
+                    for entry in &recipe.overrides {
+                        if let Some(index) = self
+                            .board
+                            .layers
+                            .iter()
+                            .position(|layer| layer.name == entry.layer)
+                        {
+                            self.ui
+                                .stencil_overrides
+                                .insert((index, entry.code), entry.expansion_mm);
+                        }
+                    }
                 }
                 if ui.small_button("×").clicked() {
                     remove = Some(recipe.name.clone());

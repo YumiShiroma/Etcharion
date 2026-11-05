@@ -7,6 +7,17 @@
 
 use serde::{Deserialize, Serialize};
 
+/// One per-aperture expansion saved with a recipe.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct StencilOverride {
+    /// Layer name at save time.
+    pub(crate) layer: String,
+    /// D-code on that layer.
+    pub(crate) code: u32,
+    /// Expansion in millimetres.
+    pub(crate) expansion_mm: f32,
+}
+
 /// One named stencil recipe.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct StencilRecipe {
@@ -16,6 +27,9 @@ pub(crate) struct StencilRecipe {
     pub(crate) expansion_mm: f32,
     /// Stencil thickness in millimetres.
     pub(crate) thickness_mm: f32,
+    /// Per-aperture expansions, by layer name and D-code.
+    #[serde(default)]
+    pub(crate) overrides: Vec<StencilOverride>,
 }
 
 /// Every saved recipe.
@@ -84,17 +98,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_recipe_keeps_its_aperture_overrides() {
+        let recipe = StencilRecipe {
+            name: "fine".to_owned(),
+            expansion_mm: -0.02,
+            thickness_mm: 0.1,
+            overrides: vec![StencilOverride {
+                layer: "F.Cu".to_owned(),
+                code: 28,
+                expansion_mm: -0.05,
+            }],
+        };
+        let text = serde_json::to_string(&recipe).unwrap();
+        let back: StencilRecipe = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.overrides.len(), 1);
+        assert_eq!(back.overrides[0].code, 28);
+    }
+
+    #[test]
     fn the_same_name_replaces_in_place() {
         let mut book = RecipeBook::default();
         book.record(StencilRecipe {
             name: "fine".to_owned(),
             expansion_mm: -0.05,
             thickness_mm: 0.1,
+            overrides: Vec::new(),
         });
         book.record(StencilRecipe {
             name: "fine".to_owned(),
             expansion_mm: 0.0,
             thickness_mm: 0.12,
+            overrides: Vec::new(),
         });
         assert_eq!(book.recipes.len(), 1);
         assert_eq!(book.recipes[0].expansion_mm, 0.0);

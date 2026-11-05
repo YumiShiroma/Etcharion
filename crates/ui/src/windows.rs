@@ -23,6 +23,7 @@ mod quick;
 mod reports;
 mod save;
 mod stencil_aperture;
+mod stencil_shape;
 mod text;
 mod via;
 pub(crate) use align::AlignUi;

@@ -4679,6 +4679,21 @@ centred. The old toolbar-width preference only caps a long ribbon.
 
 Default tests 550; locale keys 1750.
 
+## 0.0.300 — Stencil closes its five open items
+
+The paste editor now has the reference's three sources — graphic pattern,
+footprint and library item — with the footprint pair/quad views, four creation
+modes (change shape, offset, scale, heel and toe), the library presets (circle,
+rectangle, rounded, obround, inverted home plate, thermal, D-pack), a named new
+paste layer, and editing of an existing paste opening instead of only adding one.
+Recipes carry their per-aperture expansions by layer name and D-code and restore
+them on selection. Generate paste records the replaced layers so Undo restores
+them when they sat at the tail, and Stencil Info lists the pads below the release
+threshold with a click to centre the camera; the board marks them with rings.
+Building a panel warns that paste made on the panel is lost when it is rebuilt.
+
+Default tests 551; locale keys 1792.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4977,6 +4992,7 @@ Default tests 550; locale keys 1750.
 | 0.0.297 | 550 | 16 | 39 | 1750 |
 | 0.0.298 | 550 | 16 | 39 | 1750 |
 | 0.0.299 | 550 | 16 | 39 | 1750 |
+| 0.0.300 | 551 | 16 | 39 | 1792 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

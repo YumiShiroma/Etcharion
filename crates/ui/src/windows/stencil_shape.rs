@@ -1,0 +1,143 @@
+//! Helpers for the stencil paste editor: shapes, presets and dims.
+
+use crate::*;
+use etcharion_model::{ApertureShape, CornerStyle, Deg, HomePlateVariant, Mirror, Nm};
+
+/// Width, height, radius and angle of a shape for seeding.
+pub(super) fn dimensions_of(shape: &ApertureShape) -> (i64, i64, i64, f64) {
+    match shape {
+        ApertureShape::Circle { diameter } => (diameter.get(), diameter.get(), 0, 0.0),
+        ApertureShape::Rectangle {
+            width,
+            height,
+            rotation,
+            ..
+        } => (width.get(), height.get(), 0, rotation.get()),
+        ApertureShape::Obround {
+            width,
+            height,
+            rotation,
+        } => (width.get(), height.get(), 0, rotation.get()),
+        ApertureShape::RoundedRectangle {
+            width,
+            height,
+            radius,
+            rotation,
+        } => (width.get(), height.get(), radius.get(), rotation.get()),
+        ApertureShape::HomePlate {
+            width,
+            height,
+            rotation,
+            ..
+        } => (width.get(), height.get(), 0, rotation.get()),
+        ApertureShape::Thermal { outer, .. } => (outer.get(), outer.get(), 0, 0.0),
+        ApertureShape::DPack { width, height, .. } => (width.get(), height.get(), 0, 0.0),
+        _ => (0, 0, 0, 0.0),
+    }
+}
+
+/// The library items and built-in presets the Library mode offers.
+pub(super) fn stencil_choices(shell: &Shell) -> Vec<(String, ApertureShape)> {
+    let mut choices = Vec::new();
+    for item in shell
+        .board
+        .library
+        .by_kind(etcharion_model::LibraryKind::Aperture)
+    {
+        if let Some(shape) = etcharion_ops::aperture_shape_of(item) {
+            choices.push((item.name.clone(), shape));
+        }
+    }
+    let nm = |value: f64| Nm::new((value * 1e6).round() as i64);
+    for (name, shape) in [
+        ("Circle 0.50", ApertureShape::Circle { diameter: nm(0.5) }),
+        (
+            "Rectangle 0.60",
+            ApertureShape::Rectangle {
+                width: nm(0.6),
+                height: nm(0.6),
+                rotation: Deg::ZERO,
+                corner: CornerStyle::Square,
+                mirror: Mirror::None,
+                corner_size: Nm::ZERO,
+            },
+        ),
+        (
+            "Rounded 0.60 r0.10",
+            ApertureShape::RoundedRectangle {
+                width: nm(0.6),
+                height: nm(0.6),
+                radius: nm(0.1),
+                rotation: Deg::ZERO,
+            },
+        ),
+        (
+            "Obround 0.75",
+            ApertureShape::Obround {
+                width: nm(0.75),
+                height: nm(0.23),
+                rotation: Deg::ZERO,
+            },
+        ),
+        (
+            "Inverted home plate 0.60",
+            ApertureShape::HomePlate {
+                width: nm(0.6),
+                height: nm(0.6),
+                cut: nm(0.2),
+                rotation: Deg::ZERO,
+                variant: HomePlateVariant::Inverted,
+            },
+        ),
+        (
+            "Thermal 1.20 / 0.60",
+            ApertureShape::Thermal {
+                outer: nm(1.2),
+                inner: nm(0.6),
+                spokes: 4,
+                spoke_angle: Deg::new(45.0),
+                gap: nm(0.2),
+                rotation: Deg::ZERO,
+            },
+        ),
+        (
+            "D-pack 3 x 2",
+            ApertureShape::DPack {
+                width: nm(0.3),
+                height: nm(0.3),
+                gap_x: nm(0.2),
+                gap_y: nm(0.2),
+                columns: 3,
+                rows: 2,
+                rotation: Deg::ZERO,
+            },
+        ),
+    ] {
+        choices.push((name.to_owned(), shape));
+    }
+    choices
+}
+
+/// A millimetre row used by the paste editor.
+pub(super) fn mm_row(
+    ui: &mut egui::Ui,
+    localizer: &Localizer,
+    theme: Theme,
+    key: &str,
+    value: &mut f32,
+) {
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(localizer.tr(key))
+                .size(10.5)
+                .color(theme.text_secondary()),
+        );
+        ui.add(
+            egui::DragValue::new(value)
+                .speed(0.01)
+                .range(0.0..=20.0)
+                .max_decimals(3)
+                .suffix(" mm"),
+        );
+    });
+}
