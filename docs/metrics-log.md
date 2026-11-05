@@ -4794,6 +4794,18 @@ own size.
 
 Default tests 557; locale keys 1868.
 
+## 0.0.310 — Selected paste openings preview again
+
+Seeding from a paste opening left `paste_source` empty, so the preview only
+drew the grid and the Pad row showed a dash. The editor now asks for the source
+flash — a selected paste opening first, then a copper pad — for the seed, the
+show set, the target side and the preview. A pair of selected openings is drawn
+as two dashed ghosts and two amber openings, and Apply rebinds both in place
+instead of writing a second copy at the same point. The Pad row shows the
+source object's size.
+
+Default tests 557; locale keys 1868.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5102,6 +5114,7 @@ Default tests 557; locale keys 1868.
 | 0.0.307 | 551 | 16 | 39 | 1808 |
 | 0.0.308 | 553 | 16 | 39 | 1870 |
 | 0.0.309 | 557 | 16 | 39 | 1868 |
+| 0.0.310 | 557 | 16 | 39 | 1868 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

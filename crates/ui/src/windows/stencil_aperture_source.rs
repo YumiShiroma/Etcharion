@@ -150,7 +150,7 @@ impl Shell {
     /// The line under the selected pad, for example `F.Paste → новый слой Stencil_1`.
     fn stencil_target_text(&self) -> String {
         let side = self
-            .paste_source()
+            .source_flash()
             .map_or(LayerSide::Top, |(index, _)| self.board.layers[index].side);
         let paste = match side {
             LayerSide::Bottom => "B.Paste",

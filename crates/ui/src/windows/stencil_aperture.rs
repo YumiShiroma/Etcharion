@@ -213,6 +213,12 @@ impl Shell {
             .map(|hit| (hit.layer, hit.object))
     }
 
+    /// The object the editor is built from: a selected paste opening first,
+    /// then a copper pad from the same selection.
+    pub(super) fn source_flash(&self) -> Option<(usize, usize)> {
+        self.selected_paste().or_else(|| self.paste_source())
+    }
+
     /// Copies the selected pad or opening into the fields, once per opening.
     fn seed_paste(&mut self) {
         if self.ui.stencil_paste.seeded {
@@ -492,7 +498,7 @@ impl Shell {
     fn stencil_preview_column(&mut self, ui: &mut egui::Ui, height: f32) {
         let (width, height_nm, radius) = self.stencil_opening();
         let circle = self.ui.stencil_paste.shape == PasteShape::Circle;
-        let pad = self.paste_source().and_then(|(layer, object)| {
+        let pad = self.source_flash().and_then(|(layer, object)| {
             let layer = self.board.layers.get(layer)?;
             let aperture = layer.apertures.get(&layer.objects.get(object)?.aperture)?;
             Some(dimensions_of(&aperture.shape))
@@ -502,8 +508,7 @@ impl Shell {
             .outline()
             .unwrap_or_default();
         let source_shape = self
-            .paste_source()
-            .or_else(|| self.selected_paste())
+            .source_flash()
             .and_then(|(layer, object)| {
                 let layer = self.board.layers.get(layer)?;
                 layer
@@ -747,39 +752,62 @@ impl Shell {
         }
     }
 
-    /// Writes the opening into the target paste layer.
-    fn apply_stencil_aperture(&mut self) {
-        let editing = self.ui.stencil_paste.editing;
-        let positions = if let Some((layer, code)) = editing {
-            if self.ui.stencil_paste.scope == PasteScope::Aperture {
-                self.board.layers[layer]
-                    .objects
-                    .iter()
-                    .filter(|object| object.kind == ObjectKind::Flash && object.aperture == code)
-                    .filter_map(|object| {
+    /// The points an edit writes, or every flash that shares the old code.
+    fn editing_positions(&self, layer: usize, code: u32) -> Vec<Point> {
+        if self.ui.stencil_paste.scope == PasteScope::Aperture {
+            return self.board.layers[layer]
+                .objects
+                .iter()
+                .filter(|object| object.kind == ObjectKind::Flash && object.aperture == code)
+                .filter_map(|object| {
+                    self.board.layers[layer]
+                        .object_points(object)
+                        .first()
+                        .copied()
+                })
+                .collect();
+        }
+        self.selected_hits()
+            .into_iter()
+            .filter(|hit| hit.layer == layer)
+            .filter_map(|hit| {
+                let object = self.board.layers[layer].objects.get(hit.object)?;
+                (object.kind == ObjectKind::Flash)
+                    .then(|| {
                         self.board.layers[layer]
                             .object_points(object)
                             .first()
                             .copied()
                     })
-                    .collect::<Vec<_>>()
-            } else {
-                self.selection
-                    .filter(|hit| hit.layer == layer)
-                    .and_then(|hit| {
-                        self.board.layers[layer]
-                            .objects
-                            .get(hit.object)
-                            .and_then(|object| {
-                                self.board.layers[layer]
-                                    .object_points(object)
-                                    .first()
-                                    .copied()
-                            })
-                    })
-                    .into_iter()
-                    .collect()
+                    .flatten()
+            })
+            .collect()
+    }
+
+    /// Rebinds the selected openings, or every opening with the old code, to
+    /// the new aperture.
+    fn rebind_edited(&mut self, layer: usize, old: u32, code: u32) {
+        let selected = self
+            .selected_hits()
+            .into_iter()
+            .filter(|hit| hit.layer == layer)
+            .map(|hit| hit.object)
+            .collect::<Vec<_>>();
+        let all = self.ui.stencil_paste.scope == PasteScope::Aperture;
+        for (index, object) in self.board.layers[layer].objects.iter_mut().enumerate() {
+            if object.kind == ObjectKind::Flash
+                && (all && object.aperture == old || !all && selected.contains(&index))
+            {
+                object.aperture = code;
             }
+        }
+    }
+
+    /// Writes the opening into the target paste layer.
+    fn apply_stencil_aperture(&mut self) {
+        let editing = self.ui.stencil_paste.editing;
+        let positions = if let Some((layer, code)) = editing {
+            self.editing_positions(layer, code)
         } else {
             self.paste_positions()
         };
@@ -798,7 +826,7 @@ impl Shell {
                 let name = self.ui.stencil_paste.new_name.trim();
                 let name = if name.is_empty() { "Stencil_1" } else { name };
                 let side = self
-                    .paste_source()
+                    .source_flash()
                     .map_or(LayerSide::Top, |(index, _)| self.board.layers[index].side);
                 self.board
                     .push(Layer::new(name.to_owned(), LayerKind::Paste, side));
@@ -828,31 +856,30 @@ impl Shell {
                 ((self.ui.stencil_paste.up_mm - self.ui.stencil_paste.down_mm) * 1e6) as i64,
             )
         };
-        for point in &positions {
-            let point = Point::new(
-                Nm::new(point.x.get() + shift.0),
-                Nm::new(point.y.get() + shift.1),
-            );
-            self.board.layers[target].add_object(ObjectKind::Flash, code, Nm::ZERO, &[point], &[]);
+        // Editing in place rebinds the objects; only a move to another layer
+        // needs new flashes, otherwise the same opening would be written twice.
+        let in_place = editing.is_some_and(|(layer, _)| layer == target);
+        if !in_place {
+            for point in &positions {
+                let point = Point::new(
+                    Nm::new(point.x.get() + shift.0),
+                    Nm::new(point.y.get() + shift.1),
+                );
+                self.board.layers[target].add_object(
+                    ObjectKind::Flash,
+                    code,
+                    Nm::ZERO,
+                    &[point],
+                    &[],
+                );
+            }
         }
         // Editing rebinds the old objects to the new code; the old aperture is
         // left in the table because another object may still use it.
         if let Some((layer, old)) = editing
             && layer == target
         {
-            let single = self
-                .selection
-                .filter(|hit| hit.layer == layer)
-                .map(|hit| hit.object);
-            let all = self.ui.stencil_paste.scope == PasteScope::Aperture;
-            for (index, object) in self.board.layers[target].objects.iter_mut().enumerate() {
-                if object.kind == ObjectKind::Flash
-                    && object.aperture == old
-                    && (all || single == Some(index))
-                {
-                    object.aperture = code;
-                }
-            }
+            self.rebind_edited(layer, old, code);
         }
         if let Some(before) = before {
             self.record_layer("paste aperture", before);

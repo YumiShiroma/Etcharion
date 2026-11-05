@@ -12,7 +12,7 @@ use etcharion_model::{Nm, ObjectKind, Point};
 impl Shell {
     /// The primary pad's position.
     pub(super) fn paste_seed(&self) -> Option<Point> {
-        let (layer_index, object_index) = self.paste_source()?;
+        let (layer_index, object_index) = self.source_flash()?;
         let layer = self.board.layers.get(layer_index)?;
         layer
             .objects
@@ -22,7 +22,7 @@ impl Shell {
 
     /// The selected copper pads on the source layer, primary first.
     fn selected_pads(&self) -> Vec<Point> {
-        let Some((layer_index, _)) = self.paste_source() else {
+        let Some((layer_index, _)) = self.source_flash() else {
             return Vec::new();
         };
         let layer = &self.board.layers[layer_index];
@@ -164,7 +164,7 @@ impl Shell {
                 if self.ui.stencil_paste.scope == PasteScope::Single {
                     return self.pads_for_show();
                 }
-                let Some((layer_index, object_index)) = self.paste_source() else {
+                let Some((layer_index, object_index)) = self.source_flash() else {
                     return Vec::new();
                 };
                 let layer = &self.board.layers[layer_index];
