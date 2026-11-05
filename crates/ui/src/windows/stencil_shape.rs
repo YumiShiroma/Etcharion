@@ -1,5 +1,6 @@
 //! Helpers for the stencil paste editor: shapes, presets and dims.
 
+use super::stencil_aperture::PasteShape;
 use crate::*;
 use etcharion_model::{ApertureShape, CornerStyle, Deg, HomePlateVariant, Mirror, Nm};
 
@@ -33,6 +34,16 @@ pub(super) fn dimensions_of(shape: &ApertureShape) -> (i64, i64, i64, f64) {
         ApertureShape::Thermal { outer, .. } => (outer.get(), outer.get(), 0, 0.0),
         ApertureShape::DPack { width, height, .. } => (width.get(), height.get(), 0, 0.0),
         _ => (0, 0, 0, 0.0),
+    }
+}
+
+/// The editor shape that best matches an aperture.
+pub(super) fn paste_shape_of(shape: &ApertureShape) -> PasteShape {
+    match shape {
+        ApertureShape::Circle { .. } => PasteShape::Circle,
+        ApertureShape::Obround { .. } => PasteShape::Obround,
+        ApertureShape::RoundedRectangle { .. } => PasteShape::Rounded,
+        _ => PasteShape::Rectangle,
     }
 }
 

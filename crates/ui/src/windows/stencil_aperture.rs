@@ -5,7 +5,7 @@
 //! mode and a compensation in each direction. Library and preset shapes carry
 //! every aperture the model knows, including the home plate and thermal.
 
-use super::stencil_shape::{dimensions_of, mm_row, stencil_choices};
+use super::stencil_shape::{dimensions_of, mm_row, paste_shape_of, stencil_choices};
 use crate::*;
 use etcharion_model::{
     Aperture, ApertureShape, CornerStyle, Deg, Layer, LayerKind, LayerSide, Mirror, Nm, ObjectKind,
@@ -209,7 +209,7 @@ impl Shell {
         paste.target = self.board.layers.iter().position(|row| {
             row.kind() == LayerKind::Paste && row.side == self.board.layers[layer_index].side
         });
-        paste.shape = PasteShape::Rectangle;
+        paste.shape = paste_shape_of(&aperture.shape);
         let (width, height, radius, angle) = dimensions_of(&aperture.shape);
         paste.base_w = width as f32 / 1e6;
         paste.base_h = height as f32 / 1e6;
@@ -237,12 +237,7 @@ impl Shell {
         paste.height_mm = paste.base_h;
         paste.radius_mm = radius as f32 / 1e6;
         paste.angle_deg = angle as f32;
-        paste.shape = match aperture.shape {
-            ApertureShape::Circle { .. } => PasteShape::Circle,
-            ApertureShape::Obround { .. } => PasteShape::Obround,
-            ApertureShape::RoundedRectangle { .. } => PasteShape::Rounded,
-            _ => PasteShape::Rectangle,
-        };
+        paste.shape = paste_shape_of(&aperture.shape);
         paste.seeded = true;
         self.ui.stencil_paste = paste;
     }

@@ -4702,6 +4702,14 @@ marks the seed only after a pad or a paste opening was actually read.
 
 Default tests 551; locale keys 1792.
 
+## 0.0.302 — The paste editor seeds the pad's shape, not always a rectangle
+
+A circular pad opened the editor with a rectangle of the right diameter. The
+source shape now maps to the editor shape in both the copper and the existing
+paste paths.
+
+Default tests 551; locale keys 1792.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5002,6 +5010,7 @@ Default tests 551; locale keys 1792.
 | 0.0.299 | 550 | 16 | 39 | 1750 |
 | 0.0.300 | 551 | 16 | 39 | 1792 |
 | 0.0.301 | 551 | 16 | 39 | 1792 |
+| 0.0.302 | 551 | 16 | 39 | 1792 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
