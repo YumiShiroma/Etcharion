@@ -4763,6 +4763,20 @@ The footer keeps Reset and Apply on the right, as requested.
 
 Default tests 551; locale keys 1808.
 
+## 0.0.308 — The paste editor is the C mockup, not a near miss
+
+The window was rebuilt inside a plain foreground area at exactly 980×650: a
+44 px header, a 58 px footer, 16 px body padding and 18 px column gaps. Each
+control now paints the mockup's measurements instead of using egui defaults:
+9 px letter-spaced uppercase section labels, 28 px field rows, 24 px boxed
+monospace values, 25 px amber chips, 7 px cards and a 190 px preview well. The
+source column carries the Russian labels and the plain `F.Paste → новый слой`
+line, the centre is one tall preview card, and the right column has the shape
+and compensation cards with `Symm.`/`Asymm.`. Reset and Apply stay on the right,
+Reset first, as requested. A scrim dims the board behind the modal.
+
+Default tests 553; locale keys 1870.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5069,6 +5083,7 @@ Default tests 551; locale keys 1808.
 | 0.0.305 | 551 | 16 | 39 | 1806 |
 | 0.0.306 | 551 | 16 | 39 | 1808 |
 | 0.0.307 | 551 | 16 | 39 | 1808 |
+| 0.0.308 | 553 | 16 | 39 | 1870 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

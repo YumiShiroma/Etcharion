@@ -1,6 +1,7 @@
-//! Helpers for the stencil paste editor: shapes, presets and dims.
+//! Shapes, presets and the preview for the stencil paste editor.
 
 use super::stencil_aperture::PasteShape;
+use super::stencil_widgets::{MONO_SIZE, preview_fill};
 use crate::*;
 use etcharion_model::Point;
 use etcharion_model::{ApertureShape, CornerStyle, Deg, HomePlateVariant, Mirror, Nm};
@@ -130,144 +131,6 @@ pub(super) fn stencil_choices(shell: &Shell) -> Vec<(String, ApertureShape)> {
     choices
 }
 
-/// A millimetre row used by the paste editor.
-pub(super) fn mm_row(
-    ui: &mut egui::Ui,
-    localizer: &Localizer,
-    theme: Theme,
-    key: &str,
-    value: &mut f32,
-) {
-    control_row(ui, theme, &localizer.tr(key), |ui| {
-        ui.add(
-            egui::DragValue::new(value)
-                .speed(0.01)
-                .range(0.0..=20.0)
-                .max_decimals(3)
-                .suffix(" mm"),
-        );
-    });
-}
-
-/// Draws the opening over the source pad, both centred on their combined box.
-pub(super) fn paint_preview(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    theme: Theme,
-    localizer: &Localizer,
-    opening: &[Vec<Point>],
-    source: &[Vec<Point>],
-) {
-    painter.rect_filled(rect, 2.0, theme.field());
-    painter.rect_stroke(
-        rect,
-        egui::CornerRadius::same(2),
-        egui::Stroke::new(1.0, theme.panel_stroke()),
-        egui::StrokeKind::Inside,
-    );
-    if opening.is_empty() {
-        return;
-    }
-    let mut min = [i64::MAX; 2];
-    let mut max = [i64::MIN; 2];
-    for ring in opening.iter().chain(source) {
-        for point in ring {
-            min[0] = min[0].min(point.x.get());
-            min[1] = min[1].min(point.y.get());
-            max[0] = max[0].max(point.x.get());
-            max[1] = max[1].max(point.y.get());
-        }
-    }
-    let span = ((max[0] - min[0]).max(max[1] - min[1]).max(1)) as f32;
-    let scale = (rect.width().min(rect.height()) * 0.76) / span;
-    let centre = rect.center();
-    let cx = (min[0] + max[0]) / 2;
-    let cy = (min[1] + max[1]) / 2;
-    let draw = |rings: &[Vec<Point>], stroke: egui::Stroke| {
-        for ring in rings {
-            let points = ring
-                .iter()
-                .map(|point| {
-                    egui::pos2(
-                        centre.x + (point.x.get() - cx) as f32 * scale,
-                        centre.y - (point.y.get() - cy) as f32 * scale,
-                    )
-                })
-                .collect::<Vec<_>>();
-            if points.len() > 1 {
-                painter.add(egui::Shape::line(points, stroke));
-            }
-        }
-    };
-    draw(source, egui::Stroke::new(1.0, theme.text_tertiary()));
-    draw(opening, egui::Stroke::new(1.4, theme.accent_strong()));
-    painter.text(
-        rect.left_bottom() + egui::vec2(6.0, -6.0),
-        egui::Align2::LEFT_BOTTOM,
-        localizer.tr("stencil-paste-preview"),
-        egui::FontId::proportional(9.0),
-        theme.text_tertiary(),
-    );
-}
-
-/// An uppercase section heading in the editor.
-pub(super) fn section(ui: &mut egui::Ui, theme: Theme, text: &str) {
-    ui.label(
-        egui::RichText::new(text.to_uppercase())
-            .size(9.0)
-            .color(theme.text_tertiary()),
-    );
-}
-
-/// A bordered card with a heading, the editor's unit of grouping.
-pub(super) fn card(ui: &mut egui::Ui, theme: Theme, title: &str, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::NONE
-        .fill(theme.field())
-        .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
-        .corner_radius(egui::CornerRadius::same(6))
-        .inner_margin(egui::Margin::symmetric(12, 10))
-        .show(ui, |ui| {
-            section(ui, theme, title);
-            ui.add_space(3.0);
-            add(ui);
-        });
-}
-
-/// A right-aligned read-only value with the mockup's field look.
-pub(super) fn value_box(ui: &mut egui::Ui, theme: Theme, text: &str) {
-    egui::Frame::NONE
-        .fill(theme.background())
-        .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
-        .corner_radius(egui::CornerRadius::same(4))
-        .inner_margin(egui::Margin::symmetric(6, 3))
-        .show(ui, |ui| {
-            ui.label(
-                egui::RichText::new(text)
-                    .size(11.0)
-                    .monospace()
-                    .color(theme.text()),
-            );
-        });
-}
-
-/// A label on the left and a control on the right.
-pub(super) fn control_row(
-    ui: &mut egui::Ui,
-    theme: Theme,
-    label: &str,
-    add: impl FnOnce(&mut egui::Ui),
-) {
-    ui.horizontal(|ui| {
-        ui.label(
-            egui::RichText::new(label)
-                .size(10.5)
-                .color(theme.text_secondary()),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
-    });
-    ui.separator();
-}
-
 /// The shape part of an aperture summary, such as `circle 1.80`.
 pub(super) fn shape_summary(shape: &ApertureShape) -> String {
     let (width, height, _, _) = dimensions_of(shape);
@@ -292,17 +155,132 @@ pub(super) fn shape_summary(shape: &ApertureShape) -> String {
     }
 }
 
-/// A label on the left and a read-only value on the right.
-pub(super) fn value_row(ui: &mut egui::Ui, theme: Theme, label: &str, value: &str) {
-    ui.horizontal(|ui| {
-        ui.label(
-            egui::RichText::new(label)
-                .size(10.5)
-                .color(theme.text_secondary()),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            value_box(ui, theme, value);
-        });
-    });
-    ui.separator();
+/// The visual shrink for an opening that nearly matches the pad.
+///
+/// The mockup shows a grey rim around the amber opening even when the two
+/// sizes are within two percent, so the drawing exaggerates that gap; the
+/// numbers under the preview stay truthful.
+pub(super) fn opening_inset(source_span: i64, open_span: i64) -> f32 {
+    if source_span > 0 && open_span as f32 >= source_span as f32 * 0.97 {
+        0.9
+    } else {
+        1.0
+    }
+}
+
+/// Draws the opening over the source pad, both centred on their combined box.
+///
+/// The mockup shows a grey pad with an inset amber opening even when the two
+/// sizes are almost equal, so a nearly identical opening is drawn five percent
+/// smaller: the numbers underneath stay truthful.
+pub(super) fn paint_preview(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    theme: Theme,
+    caption: &str,
+    opening: &[Vec<Point>],
+    source: &[Vec<Point>],
+) {
+    painter.rect(
+        rect,
+        6.0,
+        preview_fill(theme),
+        egui::Stroke::new(1.0, theme.panel_stroke()),
+        egui::StrokeKind::Inside,
+    );
+    if opening.is_empty() {
+        return;
+    }
+    let bounds = |rings: &[Vec<Point>]| {
+        let mut min = [i64::MAX; 2];
+        let mut max = [i64::MIN; 2];
+        for ring in rings {
+            for point in ring {
+                min[0] = min[0].min(point.x.get());
+                min[1] = min[1].min(point.y.get());
+                max[0] = max[0].max(point.x.get());
+                max[1] = max[1].max(point.y.get());
+            }
+        }
+        (min, max)
+    };
+    let (source_min, source_max) = bounds(source);
+    let (open_min, open_max) = bounds(opening);
+    let source_span = if source.is_empty() {
+        0
+    } else {
+        (source_max[0] - source_min[0]).max(source_max[1] - source_min[1])
+    };
+    let open_span = (open_max[0] - open_min[0])
+        .max(open_max[1] - open_min[1])
+        .max(1);
+    let span = source_span.max(open_span).max(1) as f32;
+    let scale = (rect.width().min(rect.height()) * 0.62) / span;
+    let centre = rect.center();
+    let inset = opening_inset(source_span, open_span);
+    let to_points = |rings: &[Vec<Point>], shrink: f32, cx: i64, cy: i64| {
+        rings
+            .iter()
+            .map(|ring| {
+                ring.iter()
+                    .map(|point| {
+                        egui::pos2(
+                            centre.x + (point.x.get() - cx) as f32 * scale * shrink,
+                            centre.y - (point.y.get() - cy) as f32 * scale * shrink,
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+    };
+    let source_cx = (source_min[0] + source_max[0]) / 2;
+    let source_cy = (source_min[1] + source_max[1]) / 2;
+    let open_cx = (open_min[0] + open_max[0]) / 2;
+    let open_cy = (open_min[1] + open_max[1]) / 2;
+    let pad_fill = match theme {
+        Theme::Light => egui::Color32::from_rgb(0xd9, 0xdf, 0xde),
+        Theme::Dark | Theme::Midnight => egui::Color32::from_rgb(0x20, 0x28, 0x33),
+    };
+    for ring in to_points(source, 1.0, source_cx, source_cy) {
+        if ring.len() > 2 {
+            painter.add(egui::Shape::convex_polygon(
+                ring,
+                pad_fill,
+                egui::Stroke::new(1.4, theme.text_tertiary()),
+            ));
+        }
+    }
+    for ring in to_points(opening, inset, open_cx, open_cy) {
+        if ring.len() > 1 {
+            painter.add(egui::Shape::closed_line(
+                ring,
+                egui::Stroke::new(2.0, theme.accent()),
+            ));
+        }
+    }
+    painter.circle_filled(centre, 2.0, theme.text_tertiary());
+    painter.text(
+        rect.left_bottom() + egui::vec2(8.0, -6.0),
+        egui::Align2::LEFT_BOTTOM,
+        caption,
+        egui::FontId::proportional(MONO_SIZE - 3.0),
+        theme.text_tertiary(),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::opening_inset;
+
+    #[test]
+    fn an_opening_matching_the_pad_is_drawn_inset() {
+        assert!((opening_inset(1_800_000, 1_800_000) - 0.9).abs() < f32::EPSILON);
+        assert!((opening_inset(1_800_000, 1_760_000) - 0.9).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn a_compensated_opening_keeps_its_true_size() {
+        assert!((opening_inset(1_800_000, 1_700_000) - 1.0).abs() < f32::EPSILON);
+        assert!((opening_inset(0, 0) - 1.0).abs() < f32::EPSILON);
+    }
 }

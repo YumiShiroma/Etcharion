@@ -318,6 +318,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.305 | **done** — the paste editor is carded like the C mockup |
 | 0.0.306 | **done** — the paste editor matches the C mockup layout |
 | 0.0.307 | **done** — the paste editor uses the mockup typography and field rhythm |
+| 0.0.308 | **done** — the paste editor matches the C mockup one to one |
 
 ## Stages
 

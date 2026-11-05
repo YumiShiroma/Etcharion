@@ -1,109 +1,132 @@
 //! The source column of the stencil paste editor.
 
 use super::stencil_aperture::{PasteScope, PasteSelect, ShowPads};
-use super::stencil_shape::{card, section, shape_summary, stencil_choices, value_row};
+use super::stencil_shape::{shape_summary, stencil_choices};
+use super::stencil_widgets::{BODY_SIZE, caption, chips, field, line_button, plain_card, section};
 use crate::*;
-use etcharion_model::ApertureShape;
+use etcharion_model::{ApertureShape, LayerSide};
 
 impl Shell {
+    /// The left column: source, pads and the selected-pad card.
     pub(super) fn stencil_source_rows(&mut self, ui: &mut egui::Ui) {
+        let source = self.stencil_source_info();
         section(
             ui,
             self.theme,
-            &self.localizer.tr("stencil-paste-source-title"),
+            &self.localizer.tr("stencil-paste-design-source"),
         );
-        let source =
-            self.selected_paste()
-                .or_else(|| self.paste_source())
-                .map(|(layer, object)| {
-                    let layer = &self.board.layers[layer];
-                    let code = layer.objects[object].aperture;
-                    let shape = layer
-                        .apertures
-                        .get(&code)
-                        .map(|aperture| aperture.shape.clone());
-                    (layer.name.clone(), code, shape)
-                });
         match &source {
-            Some((name, code, _)) => value_row(ui, self.theme, name, &format!("D{code}")),
-            None => {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("stencil-paste-no-pad"))
-                        .size(10.5)
-                        .color(self.theme.warn()),
-                );
-            }
+            Some((name, code, _)) => field(ui, self.theme, name, &format!("D{code}")),
+            None => caption(
+                ui,
+                self.theme,
+                &self.localizer.tr("stencil-paste-no-pad"),
+                BODY_SIZE,
+            ),
         }
-        ui.horizontal(|ui| {
-            for (mode, key) in [
-                (PasteSelect::Graphic, "stencil-paste-graphic"),
-                (PasteSelect::Footprint, "stencil-paste-footprint"),
-                (PasteSelect::Library, "stencil-paste-library"),
-            ] {
-                if ui
-                    .selectable_label(self.ui.stencil_paste.select == mode, self.localizer.tr(key))
-                    .clicked()
-                {
-                    self.ui.stencil_paste.select = mode;
-                }
-            }
-        });
+        self.stencil_select_chips(ui);
+        ui.add_space(8.0);
         section(
             ui,
             self.theme,
-            &self.localizer.tr("stencil-paste-section-pads"),
+            &self.localizer.tr("stencil-paste-design-pads"),
         );
-        ui.horizontal(|ui| {
-            for (show, key) in [
-                (ShowPads::Single, "stencil-paste-single"),
-                (ShowPads::PairX, "stencil-paste-pair-x"),
-                (ShowPads::PairY, "stencil-paste-pair-y"),
-                (ShowPads::Quad, "stencil-paste-quad"),
-            ] {
-                if ui
-                    .selectable_label(self.ui.stencil_paste.show == show, self.localizer.tr(key))
-                    .clicked()
-                {
-                    self.ui.stencil_paste.show = show;
-                }
-            }
-        });
+        self.stencil_show_chips(ui);
+        ui.add_space(8.0);
         self.stencil_selected_card(ui, &source);
-        if self.ui.stencil_paste.select == PasteSelect::Library {
-            self.stencil_library_choice(ui);
-        }
-        section(ui, self.theme, &self.localizer.tr("stencil-paste-scope"));
-        ui.horizontal(|ui| {
-            for (scope, key) in [
-                (PasteScope::Single, "stencil-paste-single"),
-                (PasteScope::Aperture, "stencil-paste-all"),
-            ] {
-                if ui
-                    .selectable_label(self.ui.stencil_paste.scope == scope, self.localizer.tr(key))
-                    .clicked()
-                {
-                    self.ui.stencil_paste.scope = scope;
-                }
-            }
-        });
+        ui.add_space(8.0);
+        section(
+            ui,
+            self.theme,
+            &self.localizer.tr("stencil-paste-design-apply-to"),
+        );
+        self.stencil_scope_chips(ui);
     }
 
-    /// The selected-pad card under the pads row.
+    /// The source pad's layer, D-code and shape, if one is selected.
+    fn stencil_source_info(&self) -> Option<(String, u32, Option<ApertureShape>)> {
+        self.selected_paste()
+            .or_else(|| self.paste_source())
+            .map(|(layer, object)| {
+                let layer = &self.board.layers[layer];
+                let code = layer.objects[object].aperture;
+                let shape = layer
+                    .apertures
+                    .get(&code)
+                    .map(|aperture| aperture.shape.clone());
+                (layer.name.clone(), code, shape)
+            })
+    }
+
+    /// Graphic, Footprint or Library.
+    fn stencil_select_chips(&mut self, ui: &mut egui::Ui) {
+        let options = [
+            (PasteSelect::Graphic, "stencil-paste-design-graphic"),
+            (PasteSelect::Footprint, "stencil-paste-design-footprint"),
+            (PasteSelect::Library, "stencil-paste-design-library"),
+        ]
+        .map(|(mode, key)| (self.localizer.tr(key), self.ui.stencil_paste.select == mode))
+        .to_vec();
+        if let Some(index) = chips(ui, self.theme, &options) {
+            self.ui.stencil_paste.select = [
+                PasteSelect::Graphic,
+                PasteSelect::Footprint,
+                PasteSelect::Library,
+            ][index];
+        }
+    }
+
+    /// Single, Pair X, Pair Y or Quad.
+    fn stencil_show_chips(&mut self, ui: &mut egui::Ui) {
+        let options = [
+            (ShowPads::Single, "stencil-paste-design-show-single"),
+            (ShowPads::PairX, "stencil-paste-pair-x"),
+            (ShowPads::PairY, "stencil-paste-pair-y"),
+            (ShowPads::Quad, "stencil-paste-quad"),
+        ]
+        .map(|(mode, key)| (self.localizer.tr(key), self.ui.stencil_paste.show == mode))
+        .to_vec();
+        if let Some(index) = chips(ui, self.theme, &options) {
+            self.ui.stencil_paste.show = [
+                ShowPads::Single,
+                ShowPads::PairX,
+                ShowPads::PairY,
+                ShowPads::Quad,
+            ][index];
+        }
+    }
+
+    /// This pad or every pad with the aperture.
+    fn stencil_scope_chips(&mut self, ui: &mut egui::Ui) {
+        let options = [
+            (PasteScope::Single, "stencil-paste-design-scope-single"),
+            (PasteScope::Aperture, "stencil-paste-design-scope-all"),
+        ]
+        .map(|(scope, key)| (self.localizer.tr(key), self.ui.stencil_paste.scope == scope))
+        .to_vec();
+        if let Some(index) = chips(ui, self.theme, &options) {
+            self.ui.stencil_paste.scope = [PasteScope::Single, PasteScope::Aperture][index];
+        }
+    }
+
+    /// The selected-pad card: shape summary and the paste target line.
     fn stencil_selected_card(
         &mut self,
         ui: &mut egui::Ui,
         source: &Option<(String, u32, Option<ApertureShape>)>,
     ) {
-        let title = self.localizer.tr("stencil-paste-selected");
+        let title = self.localizer.tr("stencil-paste-design-selected");
         let summary = source.as_ref().and_then(|(_, code, shape)| {
             shape
                 .as_ref()
                 .map(|shape| format!("D{code} · {}", shape_summary(shape)))
         });
         let target = self.stencil_target_text();
-        card(ui, self.theme, &title, |ui| {
+        plain_card(ui, self.theme, |ui| {
+            caption(ui, self.theme, &title, 9.5);
             match &summary {
                 Some(summary) => {
+                    ui.add_space(3.0);
                     ui.label(
                         egui::RichText::new(summary)
                             .size(12.0)
@@ -111,75 +134,81 @@ impl Shell {
                             .color(self.theme.text()),
                     );
                 }
-                None => {
-                    ui.label(
-                        egui::RichText::new(self.localizer.tr("stencil-paste-no-pad"))
-                            .size(10.0)
-                            .color(self.theme.warn()),
-                    );
-                }
+                None => caption(
+                    ui,
+                    self.theme,
+                    &self.localizer.tr("stencil-paste-no-pad"),
+                    9.5,
+                ),
             }
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(target)
-                        .size(9.5)
-                        .color(self.theme.text_tertiary()),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let layers = self.paste_layers();
-                    ui.menu_button("…", |ui| {
-                        if ui
-                            .selectable_label(
-                                self.ui.stencil_paste.target.is_none(),
-                                self.localizer.tr("stencil-paste-new-layer"),
-                            )
-                            .clicked()
-                        {
-                            self.ui.stencil_paste.target = None;
-                            ui.close();
-                        }
-                        for index in layers {
-                            let name = self.board.layers[index].name.clone();
-                            if ui
-                                .selectable_label(self.ui.stencil_paste.target == Some(index), name)
-                                .clicked()
-                            {
-                                self.ui.stencil_paste.target = Some(index);
-                                ui.close();
-                            }
-                        }
-                    });
-                });
-            });
-            if self.ui.stencil_paste.target.is_none() {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.ui.stencil_paste.new_name)
-                        .frame(egui::Frame::NONE)
-                        .desired_width(120.0),
-                );
-            }
+            ui.add_space(4.0);
+            let response = line_button(ui, self.theme, &target);
+            egui::Popup::menu(&response).show(|ui| self.stencil_target_menu(ui));
         });
     }
 
-    /// The target line inside the selected-pad card.
+    /// The line under the selected pad, for example `F.Paste → новый слой Stencil_1`.
     fn stencil_target_text(&self) -> String {
-        let name = self
+        let side = self
+            .paste_source()
+            .map_or(LayerSide::Top, |(index, _)| self.board.layers[index].side);
+        let paste = match side {
+            LayerSide::Bottom => "B.Paste",
+            _ => "F.Paste",
+        };
+        match self
             .ui
             .stencil_paste
             .target
             .and_then(|index| self.board.layers.get(index))
-            .map_or_else(
-                || self.ui.stencil_paste.new_name.clone(),
-                |layer| layer.name.clone(),
-            );
-        if self.ui.stencil_paste.target.is_some() {
-            name
-        } else {
-            format!("→ {} {name}", self.localizer.tr("stencil-paste-new-layer"))
+        {
+            Some(layer) => format!("{paste} {} {}", crate::fonts::ICON_ARROW_RIGHT, layer.name),
+            None => format!(
+                "{paste} {} {} {}",
+                crate::fonts::ICON_ARROW_RIGHT,
+                self.localizer.tr("stencil-paste-design-new-layer"),
+                self.ui.stencil_paste.new_name
+            ),
         }
     }
 
-    pub(super) fn stencil_library_choice(&mut self, ui: &mut egui::Ui) {
+    /// The popup that chooses a target paste layer or names a new one.
+    fn stencil_target_menu(&mut self, ui: &mut egui::Ui) {
+        ui.set_min_width(210.0);
+        if ui
+            .selectable_label(
+                self.ui.stencil_paste.target.is_none(),
+                self.localizer.tr("stencil-paste-new-layer"),
+            )
+            .clicked()
+        {
+            self.ui.stencil_paste.target = None;
+            ui.close();
+        }
+        for index in self.paste_layers() {
+            let name = self.board.layers[index].name.clone();
+            if ui
+                .selectable_label(self.ui.stencil_paste.target == Some(index), name)
+                .clicked()
+            {
+                self.ui.stencil_paste.target = Some(index);
+                ui.close();
+            }
+        }
+        ui.separator();
+        caption(
+            ui,
+            self.theme,
+            &self.localizer.tr("stencil-paste-design-new-name"),
+            9.5,
+        );
+        ui.add(
+            egui::TextEdit::singleline(&mut self.ui.stencil_paste.new_name).desired_width(180.0),
+        );
+    }
+
+    /// The library shape chooser, drawn as the Shape row of the right card.
+    pub(super) fn stencil_library_menu(&mut self, ui: &mut egui::Ui) {
         let choices = stencil_choices(self);
         let selected = self
             .ui
@@ -187,20 +216,25 @@ impl Shell {
             .library_index
             .min(choices.len().saturating_sub(1));
         let label = choices.get(selected).map_or_else(
-            || self.localizer.tr("stencil-paste-no-library"),
+            || self.localizer.tr("stencil-paste-design-library-empty"),
             |(name, _)| name.clone(),
         );
-        egui::ComboBox::from_id_salt("stencil-paste-library")
-            .selected_text(label)
-            .width(230.0)
-            .show_ui(ui, |ui| {
-                for (index, (name, _)) in choices.iter().enumerate() {
-                    if ui.selectable_label(selected == index, name).clicked() {
-                        self.ui.stencil_paste.library_index = index;
-                        self.ui.stencil_paste.library_shape =
-                            choices.get(index).map(|(_, shape)| shape.clone());
-                    }
+        let response = super::stencil_widgets::menu_field(
+            ui,
+            self.theme,
+            &self.localizer.tr("stencil-paste-design-shape"),
+            &label,
+            false,
+        );
+        egui::Popup::menu(&response).show(|ui| {
+            ui.set_min_width(220.0);
+            for (index, (name, shape)) in choices.iter().enumerate() {
+                if ui.selectable_label(selected == index, name).clicked() {
+                    self.ui.stencil_paste.library_index = index;
+                    self.ui.stencil_paste.library_shape = Some(shape.clone());
+                    ui.close();
                 }
-            });
+            }
+        });
     }
 }

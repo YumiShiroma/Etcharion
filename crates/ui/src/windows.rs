@@ -25,6 +25,7 @@ mod save;
 mod stencil_aperture;
 mod stencil_aperture_source;
 mod stencil_shape;
+mod stencil_widgets;
 mod text;
 mod via;
 pub(crate) use align::AlignUi;
