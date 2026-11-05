@@ -752,13 +752,53 @@ impl Shell {
         }
     }
 
+    /// The codes on a layer whose aperture has the same shape as `code`.
+    ///
+    /// A paste layer written before identical apertures were merged can hold
+    /// one D-code per opening; "all with aperture" still has to reach them.
+    fn similar_codes(&self, layer: usize, code: u32) -> Vec<u32> {
+        self.board
+            .layers
+            .get(layer)
+            .map_or_else(|| vec![code], |layer| similar_aperture_codes(layer, code))
+    }
+
+    /// An aperture with this exact shape, reused when it already exists.
+    fn aperture_code_for(&mut self, layer: usize, shape: &ApertureShape) -> u32 {
+        if let Some(code) = self.board.layers[layer]
+            .apertures
+            .iter()
+            .find_map(|(code, aperture)| (aperture.shape == *shape).then_some(*code))
+        {
+            return code;
+        }
+        let code = self.board.layers[layer]
+            .apertures
+            .keys()
+            .max()
+            .copied()
+            .unwrap_or(0)
+            + 1;
+        self.board.layers[layer].apertures.insert(
+            code,
+            Aperture {
+                code,
+                shape: shape.clone(),
+            },
+        );
+        code
+    }
+
     /// The points an edit writes, or every flash that shares the old code.
     fn editing_positions(&self, layer: usize, code: u32) -> Vec<Point> {
         if self.ui.stencil_paste.scope == PasteScope::Aperture {
+            let codes = self.similar_codes(layer, code);
             return self.board.layers[layer]
                 .objects
                 .iter()
-                .filter(|object| object.kind == ObjectKind::Flash && object.aperture == code)
+                .filter(|object| {
+                    object.kind == ObjectKind::Flash && codes.contains(&object.aperture)
+                })
                 .filter_map(|object| {
                     self.board.layers[layer]
                         .object_points(object)
@@ -794,10 +834,12 @@ impl Shell {
             .map(|hit| hit.object)
             .collect::<Vec<_>>();
         let all = self.ui.stencil_paste.scope == PasteScope::Aperture;
+        let codes = all.then(|| self.similar_codes(layer, old));
         for (index, object) in self.board.layers[layer].objects.iter_mut().enumerate() {
-            if object.kind == ObjectKind::Flash
-                && (all && object.aperture == old || !all && selected.contains(&index))
-            {
+            let matches = codes
+                .as_ref()
+                .is_some_and(|codes| codes.contains(&object.aperture));
+            if object.kind == ObjectKind::Flash && (matches || !all && selected.contains(&index)) {
                 object.aperture = code;
             }
         }
@@ -833,16 +875,7 @@ impl Shell {
                 (before_len, None)
             }
         };
-        let code = self.board.layers[target]
-            .apertures
-            .keys()
-            .max()
-            .copied()
-            .unwrap_or(0)
-            + 1;
-        self.board.layers[target]
-            .apertures
-            .insert(code, Aperture { code, shape });
+        let code = self.aperture_code_for(target, &shape);
         let shift = if self.ui.stencil_paste.creation == PasteCreation::HeelToe {
             (
                 ((self.ui.stencil_paste.toe_mm - self.ui.stencil_paste.heel_mm) * 0.5 * 1e6) as i64,
@@ -890,5 +923,48 @@ impl Shell {
         self.ui.stencil_paste.target = Some(target);
         self.ui.stencil_paste.editing = Some((target, code));
         self.saved = Some(self.localizer.tr("stencil-paste-created"));
+    }
+}
+
+/// The codes on a layer whose aperture has exactly the same shape.
+pub(super) fn similar_aperture_codes(layer: &Layer, code: u32) -> Vec<u32> {
+    let Some(shape) = layer
+        .apertures
+        .get(&code)
+        .map(|aperture| aperture.shape.clone())
+    else {
+        return vec![code];
+    };
+    layer
+        .apertures
+        .iter()
+        .filter(|(_, aperture)| aperture.shape == shape)
+        .map(|(code, _)| *code)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::similar_aperture_codes;
+    use etcharion_model::{Aperture, ApertureShape, Layer, LayerKind, LayerSide, Nm};
+
+    #[test]
+    fn all_with_aperture_reaches_identical_shapes_with_other_codes() {
+        let mut layer = Layer::new("F.Paste", LayerKind::Paste, LayerSide::Top);
+        let circle = ApertureShape::Circle {
+            diameter: Nm::new(1_000_000),
+        };
+        let square = ApertureShape::Rectangle {
+            width: Nm::new(1_000_000),
+            height: Nm::new(1_000_000),
+            rotation: etcharion_model::Deg::ZERO,
+            corner: etcharion_model::CornerStyle::Square,
+            mirror: etcharion_model::Mirror::None,
+            corner_size: Nm::ZERO,
+        };
+        for (code, shape) in [(10, circle.clone()), (11, circle), (12, square)] {
+            layer.apertures.insert(code, Aperture { code, shape });
+        }
+        assert_eq!(similar_aperture_codes(&layer, 10), vec![10, 11]);
     }
 }

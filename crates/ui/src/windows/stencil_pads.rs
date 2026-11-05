@@ -5,7 +5,7 @@
 //! than the show mode needs, so a manual two-pad selection is never widened
 //! back to the whole part.
 
-use super::stencil_aperture::{PasteScope, PasteSelect, ShowPads};
+use super::stencil_aperture::{PasteScope, PasteSelect, ShowPads, similar_aperture_codes};
 use crate::*;
 use etcharion_model::{Nm, ObjectKind, Point};
 
@@ -169,10 +169,13 @@ impl Shell {
                 };
                 let layer = &self.board.layers[layer_index];
                 let code = layer.objects[object_index].aperture;
+                let codes = similar_aperture_codes(layer, code);
                 layer
                     .objects
                     .iter()
-                    .filter(|object| object.kind == ObjectKind::Flash && object.aperture == code)
+                    .filter(|object| {
+                        object.kind == ObjectKind::Flash && codes.contains(&object.aperture)
+                    })
                     .filter_map(|object| layer.object_points(object).first().copied())
                     .collect()
             }

@@ -321,6 +321,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.308 | **done** — the paste editor matches the C mockup one to one |
 | 0.0.309 | **done** — pair modes follow the selection and the preview matches the aperture editor |
 | 0.0.310 | **done** — selected paste openings preview and edit in place |
+| 0.0.311 | **done** — all-with-aperture reaches identical openings with other codes |
 
 ## Stages
 

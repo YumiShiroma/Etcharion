@@ -167,8 +167,19 @@ pub fn generate_paste_with(
                 });
             }
 
-            let code = 10 + layer.apertures.len() as u32;
-            layer.apertures.insert(code, Aperture { code, shape });
+            // Identical pads share a D-code, so a later "all with aperture"
+            // edit reaches every similar opening instead of one.
+            let existing = layer
+                .apertures
+                .iter()
+                .find_map(|(code, aperture)| (aperture.shape == shape).then_some(*code));
+            let code = if let Some(code) = existing {
+                code
+            } else {
+                let code = 10 + layer.apertures.len() as u32;
+                layer.apertures.insert(code, Aperture { code, shape });
+                code
+            };
             layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], false);
             summary.pads += 1;
         }
@@ -369,6 +380,31 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn identical_pads_share_one_paste_aperture() {
+        let mut board = board();
+        board.layers[0].add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(2_000_000), Nm::new(1_000_000))],
+            &[],
+        );
+        let summary = generate_paste(&mut board, 50_000, 120_000).unwrap();
+        assert_eq!(summary.pads, 2);
+        let paste = board
+            .layers
+            .iter()
+            .find(|layer| layer.kind() == LayerKind::Paste)
+            .unwrap();
+        assert_eq!(
+            paste.apertures.len(),
+            1,
+            "identical pads should share a D-code"
+        );
+        assert_eq!(paste.objects.len(), 2);
     }
 
     #[test]

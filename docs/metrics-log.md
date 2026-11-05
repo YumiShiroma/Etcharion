@@ -4806,6 +4806,17 @@ source object's size.
 
 Default tests 557; locale keys 1868.
 
+## 0.0.311 — All with aperture means all similar openings
+
+Generated paste gave every pad its own D-code, so "All with aperture" could only
+reach the one opening the editor was seeded from. Paste generation now reuses a
+D-code for an identical shape, the editor reuses an existing aperture when it
+writes a new opening, and "All with aperture" matches every aperture on the
+layer with the same shape, including files that already hold one code per
+opening. Tests pin both the shared D-code and the shape match.
+
+Default tests 559; locale keys 1868.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5115,6 +5126,7 @@ Default tests 557; locale keys 1868.
 | 0.0.308 | 553 | 16 | 39 | 1870 |
 | 0.0.309 | 557 | 16 | 39 | 1868 |
 | 0.0.310 | 557 | 16 | 39 | 1868 |
+| 0.0.311 | 559 | 16 | 39 | 1868 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
