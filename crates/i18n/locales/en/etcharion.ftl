@@ -546,6 +546,7 @@ stencil-paste-source-title = Source
 stencil-paste-section-pads = Pads
 stencil-paste-selected = Selected pad
 stencil-paste-result = Sizes
+stencil-paste-mode = Mode
 panel-instances = Instances
 
 action-collect = Collect from board

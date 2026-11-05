@@ -138,12 +138,7 @@ pub(super) fn mm_row(
     key: &str,
     value: &mut f32,
 ) {
-    ui.horizontal(|ui| {
-        ui.label(
-            egui::RichText::new(localizer.tr(key))
-                .size(10.5)
-                .color(theme.text_secondary()),
-        );
+    control_row(ui, theme, &localizer.tr(key), |ui| {
         ui.add(
             egui::DragValue::new(value)
                 .speed(0.01)
@@ -253,6 +248,47 @@ pub(super) fn value_box(ui: &mut egui::Ui, theme: Theme, text: &str) {
                     .color(theme.text()),
             );
         });
+}
+
+/// A label on the left and a control on the right.
+pub(super) fn control_row(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    label: &str,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(label)
+                .size(10.5)
+                .color(theme.text_secondary()),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add);
+    });
+}
+
+/// The shape part of an aperture summary, such as `circle 1.80`.
+pub(super) fn shape_summary(shape: &ApertureShape) -> String {
+    let (width, height, _, _) = dimensions_of(shape);
+    let kind = match shape {
+        ApertureShape::Circle { .. } => "circle",
+        ApertureShape::Rectangle { .. } => "rectangle",
+        ApertureShape::RoundedRectangle { .. } => "rounded",
+        ApertureShape::Obround { .. } => "obround",
+        ApertureShape::HomePlate { .. } => "home plate",
+        ApertureShape::Thermal { .. } => "thermal",
+        ApertureShape::DPack { .. } => "D-pack",
+        _ => "aperture",
+    };
+    if matches!(shape, ApertureShape::Circle { .. }) {
+        format!("{kind} {:.2}", width as f32 / 1e6)
+    } else {
+        format!(
+            "{kind} {:.2} × {:.2}",
+            width as f32 / 1e6,
+            height as f32 / 1e6
+        )
+    }
 }
 
 /// A label on the left and a read-only value on the right.

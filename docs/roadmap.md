@@ -316,6 +316,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.303 | **done** — the paste preview centres pad and opening together |
 | 0.0.304 | **done** — the paste editor uses the three-column variant |
 | 0.0.305 | **done** — the paste editor is carded like the C mockup |
+| 0.0.306 | **done** — the paste editor matches the C mockup layout |
 
 ## Stages
 

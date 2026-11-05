@@ -4739,6 +4739,18 @@ boxes, and Reset and Apply to paste stay on the right, Reset first.
 
 Default tests 551; locale keys 1806.
 
+## 0.0.306 — The paste editor matches the C mockup line for line
+
+The columns now follow the mockup: a bare SOURCE column with the layer and
+D-code row, selection and pads chips and the SELECTED PAD card holding the shape
+summary and the target line; a single PREVIEW card that fills the middle column
+and holds the drawing, Pad and Opening rows and the legend; PATTERN and
+COMPENSATION cards on the right with labelled field rows. The window is
+980×650, the title and footer stay on screen, and Reset/Apply remain on the
+right as requested, Reset first.
+
+Default tests 551; locale keys 1808.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5043,6 +5055,7 @@ Default tests 551; locale keys 1806.
 | 0.0.303 | 551 | 16 | 39 | 1792 |
 | 0.0.304 | 551 | 16 | 39 | 1798 |
 | 0.0.305 | 551 | 16 | 39 | 1806 |
+| 0.0.306 | 551 | 16 | 39 | 1808 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -546,6 +546,7 @@ stencil-paste-source-title = Источник
 stencil-paste-section-pads = Площадки
 stencil-paste-selected = Выбранная площадка
 stencil-paste-result = Размеры
+stencil-paste-mode = Режим
 panel-instances = Экземпляры
 
 action-collect = Собрать с платы
