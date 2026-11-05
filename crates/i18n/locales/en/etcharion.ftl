@@ -542,6 +542,10 @@ panel-paste-warning = paste on the panel is lost when it is rebuilt
 stencil-paste-pad = Pad
 stencil-paste-opening = Opening
 stencil-paste-preview-hint = grey is the pad, amber the opening
+stencil-paste-source-title = Source
+stencil-paste-section-pads = Pads
+stencil-paste-selected = Selected pad
+stencil-paste-result = Sizes
 panel-instances = Instances
 
 action-collect = Collect from board

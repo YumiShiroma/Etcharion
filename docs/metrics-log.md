@@ -4717,7 +4717,7 @@ rectangle hung in the upper-left corner and a home plate could leave the box.
 It now takes the combined box of the source pad and the opening, centres both,
 and draws the pad outline in grey behind the amber opening.
 
-Default tests 551; locale keys 1792.
+Default tests 551; locale keys 1798.
 
 ## 0.0.304 — The paste editor becomes the three-column variant
 
@@ -4728,6 +4728,16 @@ last. The window has a fixed 1080×620 size, so the title and footer stay on
 screen.
 
 Default tests 551; locale keys 1792.
+
+## 0.0.305 — The paste editor follows the three-column mockup
+
+The window is laid out as the C mockup: a SOURCE column with selection and pad
+cards, a PREVIEW column with the large pad-versus-opening drawing and a SIZES
+card, and a narrower PATTERN and COMPENSATION column, all as bordered cards with
+uppercase headings. Creation is a combo box, the read-only numbers sit in field
+boxes, and Reset and Apply to paste stay on the right, Reset first.
+
+Default tests 551; locale keys 1806.
 
 ## Test and build health
 
@@ -5031,7 +5041,8 @@ Default tests 551; locale keys 1792.
 | 0.0.301 | 551 | 16 | 39 | 1792 |
 | 0.0.302 | 551 | 16 | 39 | 1792 |
 | 0.0.303 | 551 | 16 | 39 | 1792 |
-| 0.0.304 | 551 | 16 | 39 | 1792 |
+| 0.0.304 | 551 | 16 | 39 | 1798 |
+| 0.0.305 | 551 | 16 | 39 | 1806 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

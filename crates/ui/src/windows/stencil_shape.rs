@@ -214,3 +214,57 @@ pub(super) fn paint_preview(
         theme.text_tertiary(),
     );
 }
+
+/// An uppercase section heading in the editor.
+pub(super) fn section(ui: &mut egui::Ui, theme: Theme, text: &str) {
+    ui.label(
+        egui::RichText::new(text.to_uppercase())
+            .size(9.0)
+            .color(theme.text_tertiary()),
+    );
+}
+
+/// A bordered card with a heading, the editor's unit of grouping.
+pub(super) fn card(ui: &mut egui::Ui, theme: Theme, title: &str, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::NONE
+        .fill(theme.field())
+        .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
+        .corner_radius(egui::CornerRadius::same(6))
+        .inner_margin(egui::Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            section(ui, theme, title);
+            ui.add_space(3.0);
+            add(ui);
+        });
+}
+
+/// A right-aligned read-only value with the mockup's field look.
+pub(super) fn value_box(ui: &mut egui::Ui, theme: Theme, text: &str) {
+    egui::Frame::NONE
+        .fill(theme.background())
+        .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
+        .corner_radius(egui::CornerRadius::same(4))
+        .inner_margin(egui::Margin::symmetric(6, 3))
+        .show(ui, |ui| {
+            ui.label(
+                egui::RichText::new(text)
+                    .size(10.5)
+                    .monospace()
+                    .color(theme.text()),
+            );
+        });
+}
+
+/// A label on the left and a read-only value on the right.
+pub(super) fn value_row(ui: &mut egui::Ui, theme: Theme, label: &str, value: &str) {
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(label)
+                .size(10.5)
+                .color(theme.text_secondary()),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            value_box(ui, theme, value);
+        });
+    });
+}

@@ -542,6 +542,10 @@ panel-paste-warning = паста на панели пропадёт при пе�
 stencil-paste-pad = Площадка
 stencil-paste-opening = Отверстие
 stencil-paste-preview-hint = серый — площадка, жёлтый — отверстие
+stencil-paste-source-title = Источник
+stencil-paste-section-pads = Площадки
+stencil-paste-selected = Выбранная площадка
+stencil-paste-result = Размеры
 panel-instances = Экземпляры
 
 action-collect = Собрать с платы
