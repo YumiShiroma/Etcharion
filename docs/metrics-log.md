@@ -4828,6 +4828,15 @@ accident.
 
 Default tests 560; locale keys 1872.
 
+## 0.0.313 — Select or clear every aperture at once
+
+The Apertures tab now pairs "Select checked" with "Select all" and "Clear
+selected": the first checks every D-code, the second unchecks them all and drops
+the selection that no longer passes the filter. A whole layer class can be
+narrowed or restored in one click before an Edit command.
+
+Default tests 560; locale keys 1880.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5139,6 +5148,7 @@ Default tests 560; locale keys 1872.
 | 0.0.310 | 557 | 16 | 39 | 1868 |
 | 0.0.311 | 559 | 16 | 39 | 1868 |
 | 0.0.312 | 560 | 16 | 39 | 1872 |
+| 0.0.313 | 560 | 16 | 39 | 1880 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

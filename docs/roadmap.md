@@ -323,6 +323,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.310 | **done** — selected paste openings preview and edit in place |
 | 0.0.311 | **done** — all-with-aperture reaches identical openings with other codes |
 | 0.0.312 | **done** — the aperture filter selects checked openings for Edit |
+| 0.0.313 | **done** — the aperture list selects or clears every code at once |
 
 ## Stages
 

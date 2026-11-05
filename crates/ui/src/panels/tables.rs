@@ -83,13 +83,29 @@ impl Shell {
     /// that carries it.
     fn table_apertures(&mut self, ui: &mut egui::Ui, needle: &str) {
         let mut select = false;
-        ui.horizontal(|ui| {
+        let mut select_all = false;
+        let mut clear = false;
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .small_button(self.localizer.tr("tab-select-apertures"))
                 .on_hover_text(self.localizer.tr("tab-select-apertures-hint"))
                 .clicked()
             {
                 select = true;
+            }
+            if ui
+                .small_button(self.localizer.tr("tab-select-apertures-all"))
+                .on_hover_text(self.localizer.tr("tab-select-apertures-all-hint"))
+                .clicked()
+            {
+                select_all = true;
+            }
+            if ui
+                .small_button(self.localizer.tr("tab-clear-apertures"))
+                .on_hover_text(self.localizer.tr("tab-clear-apertures-hint"))
+                .clicked()
+            {
+                clear = true;
             }
         });
         ui.add_space(4.0);
@@ -117,6 +133,7 @@ impl Shell {
                 entry.3 += 1;
             }
         }
+        let all_codes = codes.keys().copied().collect::<Vec<_>>();
         let mut toggle = None;
         for (code, (shape, aperture_shape, uses, layers)) in codes {
             if !needle.is_empty()
@@ -168,6 +185,13 @@ impl Shell {
             } else {
                 self.filter.apertures_off.insert(code);
             }
+            self.drop_filtered_selection();
+        }
+        if select_all {
+            self.filter.apertures_off.clear();
+        }
+        if clear {
+            self.filter.apertures_off.extend(all_codes);
             self.drop_filtered_selection();
         }
         if select {
