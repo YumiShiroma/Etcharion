@@ -4669,6 +4669,16 @@ default tool on entry. Pan and Measure are not offered in this mode.
 
 Default tests 550; locale keys 1750.
 
+## 0.0.299 — Every toolbar is content sized and centred
+
+DFM measured its icon row and centred the strip; the other modes used a fixed
+width, so a Stencil toolbar with eight icons sat at the left of a full-width
+frame. The whole toolbar is now measured with the same code that draws it —
+without the right-side status — and the strip is as wide as its content and
+centred. The old toolbar-width preference only caps a long ribbon.
+
+Default tests 550; locale keys 1750.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4966,6 +4976,7 @@ Default tests 550; locale keys 1750.
 | 0.0.296 | 550 | 16 | 39 | 1750 |
 | 0.0.297 | 550 | 16 | 39 | 1750 |
 | 0.0.298 | 550 | 16 | 39 | 1750 |
+| 0.0.299 | 550 | 16 | 39 | 1750 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

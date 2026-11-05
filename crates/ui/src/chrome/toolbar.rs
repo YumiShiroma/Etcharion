@@ -16,6 +16,11 @@ impl Shell {
     /// workflow. Every other mode gets only the actions it owns, which is the
     /// point of a contextual toolbar: no dead buttons from another workspace.
     pub(crate) fn toolbar(&mut self, ui: &mut egui::Ui) {
+        self.toolbar_body(ui, false);
+    }
+
+    /// The toolbar body, with the right-side status left out while measuring.
+    fn toolbar_body(&mut self, ui: &mut egui::Ui, measuring: bool) {
         if self.mode == Mode::Dfm {
             self.dfm_toolbar(ui);
             return;
@@ -80,7 +85,7 @@ impl Shell {
                 );
             }
 
-            if wide {
+            if wide && !measuring {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     egui::Frame::NONE
                         .fill(self.theme.field())
@@ -174,6 +179,29 @@ impl Shell {
     /// sizing pass — no paint, no clicks — and the result cached. Measuring
     /// before the panel is placed keeps the panel the right size on the first
     /// frame instead of snapping after one.
+    /// The natural width of the whole toolbar, measured with the same code that
+    /// draws it, without the right-side status.
+    pub(crate) fn toolbar_panel_width(&mut self, ctx: &egui::Context, screen: egui::Rect) -> f32 {
+        if self.mode == Mode::Dfm {
+            return self.dfm_panel_width(ctx, screen);
+        }
+        let max_rect =
+            egui::Rect::from_min_size(screen.min, egui::vec2(screen.width().max(1200.0), 64.0));
+        let mut ui = egui::Ui::new(
+            ctx.clone(),
+            egui::Id::new("toolbar-measure"),
+            egui::UiBuilder::new()
+                .max_rect(max_rect)
+                .sizing_pass()
+                .invisible(),
+        );
+        ui.horizontal(|ui| self.toolbar_body(ui, true))
+            .response
+            .rect
+            .width()
+            + 2.0 * FRAME_PAD
+    }
+
     pub(crate) fn dfm_panel_width(&mut self, ctx: &egui::Context, screen: egui::Rect) -> f32 {
         if self.ui.dfm_toolbar_w <= 0.0 {
             self.ui.dfm_toolbar_w = self.dfm_measure(ctx, screen, "dfm-toolbar-measure", false);
