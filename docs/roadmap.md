@@ -322,6 +322,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.309 | **done** — pair modes follow the selection and the preview matches the aperture editor |
 | 0.0.310 | **done** — selected paste openings preview and edit in place |
 | 0.0.311 | **done** — all-with-aperture reaches identical openings with other codes |
+| 0.0.312 | **done** — the aperture filter selects checked openings for Edit |
 
 ## Stages
 

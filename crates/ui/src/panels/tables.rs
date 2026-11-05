@@ -82,6 +82,17 @@ impl Shell {
     /// per file, but the dock lists a code once and the shape of the first layer
     /// that carries it.
     fn table_apertures(&mut self, ui: &mut egui::Ui, needle: &str) {
+        let mut select = false;
+        ui.horizontal(|ui| {
+            if ui
+                .small_button(self.localizer.tr("tab-select-apertures"))
+                .on_hover_text(self.localizer.tr("tab-select-apertures-hint"))
+                .clicked()
+            {
+                select = true;
+            }
+        });
+        ui.add_space(4.0);
         let mut codes: std::collections::BTreeMap<
             u32,
             (String, etcharion_model::ApertureShape, usize, usize),
@@ -158,6 +169,9 @@ impl Shell {
                 self.filter.apertures_off.insert(code);
             }
             self.drop_filtered_selection();
+        }
+        if select {
+            self.select_checked_apertures();
         }
     }
 

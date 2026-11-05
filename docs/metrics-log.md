@@ -4817,6 +4817,17 @@ opening. Tests pin both the shared D-code and the shape match.
 
 Default tests 559; locale keys 1868.
 
+## 0.0.312 — The aperture filter can make the selection
+
+The Apertures tab now has a "Select checked" action: it selects every visible
+object whose D-code is enabled and whose layer passes the layer filter, giving
+the Edit commands a set to rotate, mirror or delete without clicking each
+opening. Edit commands also skip objects outside the current filter, so a
+selection made before an aperture was switched off cannot be changed by
+accident.
+
+Default tests 560; locale keys 1872.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5127,6 +5138,7 @@ Default tests 559; locale keys 1868.
 | 0.0.309 | 557 | 16 | 39 | 1868 |
 | 0.0.310 | 557 | 16 | 39 | 1868 |
 | 0.0.311 | 559 | 16 | 39 | 1868 |
+| 0.0.312 | 560 | 16 | 39 | 1872 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

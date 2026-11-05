@@ -26,6 +26,16 @@ impl Shell {
             hits.push(hit);
         }
         hits.into_iter()
+            .filter(|hit| {
+                self.board.layers.get(hit.layer).is_some_and(|layer| {
+                    let code = layer
+                        .objects
+                        .get(hit.object)
+                        .map_or(0, |object| object.aperture);
+                    self.filter.allows_layer(hit.layer, layer.kind())
+                        && self.filter.allows_aperture(code)
+                })
+            })
             .map(|hit| (hit.layer, hit.object))
             .collect()
     }

@@ -248,6 +248,35 @@ impl Shell {
         self.refresh_overlay();
     }
 
+    /// Selects every object whose aperture is enabled in the selection filter.
+    ///
+    /// Regions and zero-code objects are left out: the Apertures tab lists
+    /// D-codes, and "checked" only means a code that appears there.
+    pub(crate) fn select_checked_apertures(&mut self) {
+        let visible = self.visible_flags();
+        let mut hits = Vec::new();
+        for (index, layer) in self.board.layers.iter().enumerate() {
+            if !visible.get(index).copied().unwrap_or(true)
+                || !self.filter.allows_layer(index, layer.kind())
+            {
+                continue;
+            }
+            for (object_index, object) in layer.objects.iter().enumerate() {
+                if object.aperture != 0 && self.filter.allows_aperture(object.aperture) {
+                    hits.push(Hit {
+                        layer: index,
+                        object: object_index,
+                    });
+                }
+            }
+        }
+        hits.sort_by_key(|hit| self.index.rank(&self.board, *hit));
+        self.pick_cycle = PickCycle::default();
+        self.selection = hits.first().copied();
+        self.multi_selection = hits;
+        self.refresh_overlay();
+    }
+
     /// Selects every visible object whose bounds intersect the rubber band.
     pub(crate) fn select_area(
         &mut self,
@@ -351,5 +380,15 @@ mod tests {
         toggle_hit(&mut primary, &mut multi, first);
         assert_eq!(primary, None);
         assert!(multi.is_empty(), "an empty set has no primary");
+    }
+
+    #[test]
+    fn a_switched_off_aperture_is_out_of_reach() {
+        let mut filter = crate::SelectionFilter::default();
+        assert!(filter.allows_aperture(167));
+        filter.apertures_off.insert(167);
+        assert!(!filter.allows_aperture(167));
+        assert!(filter.allows_aperture(168));
+        assert!(filter.allows_aperture(0), "regions stay reachable");
     }
 }
