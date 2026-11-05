@@ -100,14 +100,7 @@ impl Shell {
         } else {
             (self.aperture_width_mm, self.aperture_height_mm)
         };
-        let circle = matches!(
-            self.aperture_shape,
-            ShapeChoice::Circle | ShapeChoice::Polygon
-        );
-        dimension_width(&painter, self.theme, rect, bounds, width_mm, circle);
-        if !circle {
-            dimension_height(&painter, self.theme, rect, bounds, height_mm);
-        }
+        self.aperture_dimensions(&painter, rect, bounds, width_mm, height_mm);
         if self.field_marks().any() {
             painter.text(
                 egui::pos2(rect.left() + 10.0, rect.top() + 12.0),
@@ -115,6 +108,42 @@ impl Shell {
                 self.localizer.tr("aperture-original"),
                 egui::FontId::proportional(10.0),
                 self.theme.text_tertiary(),
+            );
+        }
+    }
+}
+
+impl Shell {
+    /// The width above the shape and the height on the right.
+    fn aperture_dimensions(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        bounds: egui::Rect,
+        width_mm: f32,
+        height_mm: f32,
+    ) {
+        let circle = matches!(
+            self.aperture_shape,
+            ShapeChoice::Circle | ShapeChoice::Polygon
+        );
+        dimension_width(
+            painter,
+            self.theme,
+            rect,
+            bounds,
+            width_mm,
+            circle,
+            self.theme.field(),
+        );
+        if !circle {
+            dimension_height(
+                painter,
+                self.theme,
+                rect,
+                bounds,
+                height_mm,
+                self.theme.field(),
             );
         }
     }
@@ -128,6 +157,7 @@ pub(super) fn dimension_width(
     bounds: egui::Rect,
     value: f32,
     circle: bool,
+    background: egui::Color32,
 ) {
     let y = (bounds.top() - 24.0).max(rect.top() + 26.0);
     let stroke = egui::Stroke::new(1.0, theme.text_tertiary());
@@ -148,7 +178,7 @@ pub(super) fn dimension_width(
         egui::pos2(bounds.center().x, y - 11.0),
         &text,
         theme.text_secondary(),
-        theme.field(),
+        background,
     );
 }
 
@@ -159,6 +189,7 @@ pub(super) fn dimension_height(
     rect: egui::Rect,
     bounds: egui::Rect,
     value: f32,
+    background: egui::Color32,
 ) {
     let x = (bounds.right() + 26.0).min(rect.right() - 30.0);
     let stroke = egui::Stroke::new(1.0, theme.text_tertiary());
@@ -174,7 +205,7 @@ pub(super) fn dimension_height(
         egui::pos2(x + 12.0, bounds.center().y),
         &format!("{value:.3} mm"),
         theme.text_secondary(),
-        theme.field(),
+        background,
     );
 }
 

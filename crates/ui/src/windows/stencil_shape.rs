@@ -159,18 +159,8 @@ pub(super) fn shape_summary(shape: &ApertureShape) -> String {
     }
 }
 
-/// The visual shrink for an opening that nearly matches the pad.
-///
-/// The mockup and the aperture editor both show a rim around the amber shape
-/// even when the sizes are within two percent, so the drawing exaggerates that
-/// gap; the numbers under the preview stay truthful.
-pub(super) fn opening_inset(source_span: i64, open_span: i64) -> f32 {
-    if source_span > 0 && open_span as f32 >= source_span as f32 * 0.97 {
-        0.9
-    } else {
-        1.0
-    }
-}
+/// One pad in the preview: its source outline and its opening outline.
+pub(super) type PreviewGroup = (Vec<Vec<Point>>, Vec<Vec<Point>>);
 
 /// Moves every ring by a nanometre offset.
 pub(super) fn translate_rings(rings: &[Vec<Point>], dx: i64, dy: i64) -> Vec<Vec<Point>> {
@@ -184,54 +174,13 @@ pub(super) fn translate_rings(rings: &[Vec<Point>], dx: i64, dy: i64) -> Vec<Vec
         .collect()
 }
 
-/// The bounding box of a set of rings: `(min_x, min_y, max_x, max_y)`.
-fn ring_bounds(rings: &[Vec<Point>]) -> Option<(i64, i64, i64, i64)> {
-    let mut min = [i64::MAX; 2];
-    let mut max = [i64::MIN; 2];
-    let mut seen = false;
-    for ring in rings {
-        for point in ring {
-            min[0] = min[0].min(point.x.get());
-            min[1] = min[1].min(point.y.get());
-            max[0] = max[0].max(point.x.get());
-            max[1] = max[1].max(point.y.get());
-            seen = true;
-        }
-    }
-    seen.then_some((min[0], min[1], max[0], max[1]))
+/// Keeps the opening exactly at its computed size.
+///
+/// The mockup exaggerated a small rim around the opening; the editor should
+/// show the pad and the opening at their real sizes instead.
+pub(super) fn inset_opening(opening: &[Vec<Point>], _source: &[Vec<Point>]) -> Vec<Vec<Point>> {
+    opening.to_vec()
 }
-
-/// Shrinks an opening that nearly matches its pad, per pad.
-pub(super) fn inset_opening(opening: &[Vec<Point>], source: &[Vec<Point>]) -> Vec<Vec<Point>> {
-    let (Some((omin_x, omin_y, omax_x, omax_y)), Some((smin_x, smin_y, smax_x, smax_y))) =
-        (ring_bounds(opening), ring_bounds(source))
-    else {
-        return opening.to_vec();
-    };
-    let open_span = (omax_x - omin_x).max(omax_y - omin_y).max(1);
-    let source_span = (smax_x - smin_x).max(smax_y - smin_y);
-    if (opening_inset(source_span, open_span) - 1.0).abs() < f32::EPSILON {
-        return opening.to_vec();
-    }
-    let cx = (omin_x + omax_x) / 2;
-    let cy = (omin_y + omax_y) / 2;
-    opening
-        .iter()
-        .map(|ring| {
-            ring.iter()
-                .map(|point| {
-                    Point::new(
-                        Nm::new(cx + (point.x.get() - cx) * 9 / 10),
-                        Nm::new(cy + (point.y.get() - cy) * 9 / 10),
-                    )
-                })
-                .collect()
-        })
-        .collect()
-}
-
-/// One pad in the preview: its source outline and its opening outline.
-pub(super) type PreviewGroup = (Vec<Vec<Point>>, Vec<Vec<Point>>);
 
 /// Draws the pad ghosts, the openings, the grid and the dimensions.
 ///
@@ -261,10 +210,10 @@ pub(super) fn paint_preview(
         preview_grid(painter, theme, ppp, rect, rect.center());
         return;
     }
-    let scale = ((rect.width() - 64.0 - 92.0).max(40.0) / extent.width().max(1_000_000.0))
-        .min((rect.height() - 48.0 - 40.0).max(40.0) / extent.height().max(1_000_000.0));
+    let scale = ((rect.width() - 150.0).max(40.0) / extent.width().max(1_000_000.0))
+        .min((rect.height() - 112.0).max(40.0) / extent.height().max(1_000_000.0));
     let centre = egui::pos2(
-        rect.center().x - 14.0 - extent.centre().0 * scale,
+        rect.center().x - extent.centre().0 * scale,
         rect.center().y + extent.centre().1 * scale,
     );
     preview_grid(painter, theme, ppp, rect, centre);
@@ -274,14 +223,6 @@ pub(super) fn paint_preview(
             centre.y - point.y.get() as f32 * scale,
         )
     };
-    for (source, _) in groups {
-        for ring in source {
-            let points = ring.iter().map(to_screen).collect::<Vec<_>>();
-            for segment in dashed(&points, 6.0, 4.0) {
-                painter.line_segment(segment, egui::Stroke::new(1.4, GHOST));
-            }
-        }
-    }
     let fill = theme.accent_soft();
     let stroke = egui::Stroke::new(1.5, theme.accent());
     for (_, opening) in groups {
@@ -294,6 +235,14 @@ pub(super) fn paint_preview(
                     egui::Stroke::NONE,
                 ));
                 painter.add(egui::Shape::closed_line(points, stroke));
+            }
+        }
+    }
+    for (source, _) in groups {
+        for ring in source {
+            let points = ring.iter().map(to_screen).collect::<Vec<_>>();
+            for segment in dashed(&points, 6.0, 4.0) {
+                painter.line_segment(segment, egui::Stroke::new(1.4, GHOST));
             }
         }
     }
@@ -319,13 +268,28 @@ pub(super) fn paint_preview(
                 egui::pos2(bounds.left(), combined.top()),
                 egui::pos2(bounds.right(), bounds.bottom()),
             );
-            dimension_width(painter, theme, rect, width_bounds, width_mm, circle);
+            dimension_width(
+                painter,
+                theme,
+                rect,
+                width_bounds,
+                width_mm,
+                circle,
+                egui::Color32::TRANSPARENT,
+            );
             if let Some(height) = height_mm {
                 let height_bounds = egui::Rect::from_min_max(
                     bounds.min,
                     egui::pos2(combined.right(), bounds.max.y),
                 );
-                dimension_height(painter, theme, rect, height_bounds, height);
+                dimension_height(
+                    painter,
+                    theme,
+                    rect,
+                    height_bounds,
+                    height,
+                    egui::Color32::TRANSPARENT,
+                );
             }
         }
     }
@@ -336,21 +300,4 @@ pub(super) fn paint_preview(
         egui::FontId::proportional(10.0),
         theme.text_tertiary(),
     );
-}
-
-#[cfg(test)]
-mod tests {
-    use super::opening_inset;
-
-    #[test]
-    fn an_opening_matching_the_pad_is_drawn_inset() {
-        assert!((opening_inset(1_800_000, 1_800_000) - 0.9).abs() < f32::EPSILON);
-        assert!((opening_inset(1_800_000, 1_760_000) - 0.9).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn a_compensated_opening_keeps_its_true_size() {
-        assert!((opening_inset(1_800_000, 1_700_000) - 1.0).abs() < f32::EPSILON);
-        assert!((opening_inset(0, 0) - 1.0).abs() < f32::EPSILON);
-    }
 }

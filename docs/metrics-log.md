@@ -4848,6 +4848,17 @@ last applied shift, so applying twice does not accumulate.
 
 Default tests 564; locale keys 1880.
 
+## 0.0.315 — The preview is centred and the pad keeps its size
+
+The aperture editor's 14 px left offset made a single pad sit left of centre;
+the stencil preview now centres the drawn extent and reserves equal margins.
+The dimension labels no longer paint a plate over the grid, so the grid stays
+continuous around a pair. The visual five percent inset is gone: the dashed pad
+and the opening are drawn at the same size, with the violet dashes over the
+amber edge when they coincide.
+
+Default tests 562; locale keys 1880.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5161,6 +5172,7 @@ Default tests 564; locale keys 1880.
 | 0.0.312 | 560 | 16 | 39 | 1872 |
 | 0.0.313 | 560 | 16 | 39 | 1880 |
 | 0.0.314 | 564 | 16 | 39 | 1880 |
+| 0.0.315 | 562 | 16 | 39 | 1880 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
