@@ -5,7 +5,7 @@
 //! mode and a compensation in each direction. Library and preset shapes carry
 //! every aperture the model knows, including the home plate and thermal.
 
-use super::stencil_shape::{dimensions_of, mm_row, paste_shape_of, stencil_choices};
+use super::stencil_shape::{dimensions_of, mm_row, paint_preview, paste_shape_of, stencil_choices};
 use crate::*;
 use etcharion_model::{
     Aperture, ApertureShape, CornerStyle, Deg, Layer, LayerKind, LayerSide, Mirror, Nm, ObjectKind,
@@ -646,54 +646,27 @@ impl Shell {
 
     fn stencil_aperture_preview(&mut self, ui: &mut egui::Ui) {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(250.0, 160.0), egui::Sense::hover());
-        let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 2.0, self.theme.field());
-        painter.rect_stroke(
-            rect,
-            egui::CornerRadius::same(2),
-            egui::Stroke::new(1.0, self.theme.panel_stroke()),
-            egui::StrokeKind::Inside,
-        );
         let (width, height, radius) = self.stencil_opening();
-        let shape = self.paste_shape(width, height, radius);
-        let Some(rings) = shape.outline() else {
-            return;
-        };
-        let Some(ring) = rings.first() else {
-            return;
-        };
-        let mut min = [i64::MAX; 2];
-        let mut max = [i64::MIN; 2];
-        for point in ring {
-            min[0] = min[0].min(point.x.get());
-            min[1] = min[1].min(point.y.get());
-            max[0] = max[0].max(point.x.get());
-            max[1] = max[1].max(point.y.get());
-        }
-        let span = ((max[0] - min[0]).max(max[1] - min[1]).max(1)) as f32;
-        let scale = (rect.width().min(rect.height()) * 0.78) / span;
-        let centre = rect.center();
-        let points = ring
-            .iter()
-            .map(|point| {
-                egui::pos2(
-                    centre.x + point.x.get() as f32 * scale,
-                    centre.y - point.y.get() as f32 * scale,
-                )
+        let opening = self
+            .paste_shape(width, height, radius)
+            .outline()
+            .unwrap_or_default();
+        let source = self
+            .paste_source()
+            .or_else(|| self.selected_paste())
+            .and_then(|(layer, object)| {
+                let layer = self.board.layers.get(layer)?;
+                let aperture = layer.apertures.get(&layer.objects.get(object)?.aperture)?;
+                aperture.shape.outline()
             })
-            .collect::<Vec<_>>();
-        if points.len() > 1 {
-            painter.add(egui::Shape::line(
-                points,
-                egui::Stroke::new(1.4, self.theme.accent_strong()),
-            ));
-        }
-        painter.text(
-            rect.left_bottom() + egui::vec2(6.0, -6.0),
-            egui::Align2::LEFT_BOTTOM,
-            self.localizer.tr("stencil-paste-preview"),
-            egui::FontId::proportional(9.0),
-            self.theme.text_tertiary(),
+            .unwrap_or_default();
+        paint_preview(
+            &ui.painter_at(rect),
+            rect,
+            self.theme,
+            &self.localizer,
+            &opening,
+            &source,
         );
     }
 

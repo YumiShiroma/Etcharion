@@ -2,6 +2,7 @@
 
 use super::stencil_aperture::PasteShape;
 use crate::*;
+use etcharion_model::Point;
 use etcharion_model::{ApertureShape, CornerStyle, Deg, HomePlateVariant, Mirror, Nm};
 
 /// Width, height, radius and angle of a shape for seeding.
@@ -151,4 +152,65 @@ pub(super) fn mm_row(
                 .suffix(" mm"),
         );
     });
+}
+
+/// Draws the opening over the source pad, both centred on their combined box.
+pub(super) fn paint_preview(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    theme: Theme,
+    localizer: &Localizer,
+    opening: &[Vec<Point>],
+    source: &[Vec<Point>],
+) {
+    painter.rect_filled(rect, 2.0, theme.field());
+    painter.rect_stroke(
+        rect,
+        egui::CornerRadius::same(2),
+        egui::Stroke::new(1.0, theme.panel_stroke()),
+        egui::StrokeKind::Inside,
+    );
+    if opening.is_empty() {
+        return;
+    }
+    let mut min = [i64::MAX; 2];
+    let mut max = [i64::MIN; 2];
+    for ring in opening.iter().chain(source) {
+        for point in ring {
+            min[0] = min[0].min(point.x.get());
+            min[1] = min[1].min(point.y.get());
+            max[0] = max[0].max(point.x.get());
+            max[1] = max[1].max(point.y.get());
+        }
+    }
+    let span = ((max[0] - min[0]).max(max[1] - min[1]).max(1)) as f32;
+    let scale = (rect.width().min(rect.height()) * 0.76) / span;
+    let centre = rect.center();
+    let cx = (min[0] + max[0]) / 2;
+    let cy = (min[1] + max[1]) / 2;
+    let draw = |rings: &[Vec<Point>], stroke: egui::Stroke| {
+        for ring in rings {
+            let points = ring
+                .iter()
+                .map(|point| {
+                    egui::pos2(
+                        centre.x + (point.x.get() - cx) as f32 * scale,
+                        centre.y - (point.y.get() - cy) as f32 * scale,
+                    )
+                })
+                .collect::<Vec<_>>();
+            if points.len() > 1 {
+                painter.add(egui::Shape::line(points, stroke));
+            }
+        }
+    };
+    draw(source, egui::Stroke::new(1.0, theme.text_tertiary()));
+    draw(opening, egui::Stroke::new(1.4, theme.accent_strong()));
+    painter.text(
+        rect.left_bottom() + egui::vec2(6.0, -6.0),
+        egui::Align2::LEFT_BOTTOM,
+        localizer.tr("stencil-paste-preview"),
+        egui::FontId::proportional(9.0),
+        theme.text_tertiary(),
+    );
 }

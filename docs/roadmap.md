@@ -313,6 +313,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.300 | **done** — Stencil: footprint/library sources, recipes, issues, undo |
 | 0.0.301 | **done** — the paste editor seeds after the pad is picked |
 | 0.0.302 | **done** — the paste editor seeds the pad shape |
+| 0.0.303 | **done** — the paste preview centres pad and opening together |
 
 ## Stages
 
