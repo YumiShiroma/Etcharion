@@ -193,7 +193,6 @@ impl Shell {
         if self.ui.stencil_paste.seeded {
             return;
         }
-        self.ui.stencil_paste.seeded = true;
         if let Some((layer_index, object_index)) = self.selected_paste() {
             self.seed_from_opening(layer_index, object_index);
             return;

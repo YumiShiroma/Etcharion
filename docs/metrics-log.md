@@ -4694,6 +4694,14 @@ Building a panel warns that paste made on the panel is lost when it is rebuilt.
 
 Default tests 551; locale keys 1792.
 
+## 0.0.301 — The paste editor waits for the pad that is chosen after it opens
+
+The window marked itself seeded before it had a source, so opening it on an empty
+selection and then clicking a copper pad left the fields at their defaults. It
+marks the seed only after a pad or a paste opening was actually read.
+
+Default tests 551; locale keys 1792.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -4993,6 +5001,7 @@ Default tests 551; locale keys 1792.
 | 0.0.298 | 550 | 16 | 39 | 1750 |
 | 0.0.299 | 550 | 16 | 39 | 1750 |
 | 0.0.300 | 551 | 16 | 39 | 1792 |
+| 0.0.301 | 551 | 16 | 39 | 1792 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
