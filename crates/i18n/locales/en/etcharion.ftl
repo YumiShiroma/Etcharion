@@ -539,6 +539,9 @@ stencil-paste-heel = Heel
 stencil-paste-toe = Toe
 stencil-paste-below = openings below the release threshold
 panel-paste-warning = paste on the panel is lost when it is rebuilt
+stencil-paste-pad = Pad
+stencil-paste-opening = Opening
+stencil-paste-preview-hint = grey is the pad, amber the opening
 panel-instances = Instances
 
 action-collect = Collect from board

@@ -4719,6 +4719,16 @@ and draws the pad outline in grey behind the amber opening.
 
 Default tests 551; locale keys 1792.
 
+## 0.0.304 — The paste editor becomes the three-column variant
+
+The window from the mockup variant C: source and pads on the left, a large
+pad-versus-opening preview in the middle, form and compensation on the right,
+with Reset and Apply to paste in the footer on the right, Reset first and Apply
+last. The window has a fixed 1080×620 size, so the title and footer stay on
+screen.
+
+Default tests 551; locale keys 1792.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5021,6 +5031,7 @@ Default tests 551; locale keys 1792.
 | 0.0.301 | 551 | 16 | 39 | 1792 |
 | 0.0.302 | 551 | 16 | 39 | 1792 |
 | 0.0.303 | 551 | 16 | 39 | 1792 |
+| 0.0.304 | 551 | 16 | 39 | 1792 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

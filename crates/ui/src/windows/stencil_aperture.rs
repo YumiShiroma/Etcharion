@@ -5,7 +5,7 @@
 //! mode and a compensation in each direction. Library and preset shapes carry
 //! every aperture the model knows, including the home plate and thermal.
 
-use super::stencil_shape::{dimensions_of, mm_row, paint_preview, paste_shape_of, stencil_choices};
+use super::stencil_shape::{dimensions_of, mm_row, paint_preview, paste_shape_of};
 use crate::*;
 use etcharion_model::{
     Aperture, ApertureShape, CornerStyle, Deg, Layer, LayerKind, LayerSide, Mirror, Nm, ObjectKind,
@@ -118,7 +118,7 @@ pub(crate) struct StencilPasteUi {
     pub(crate) new_name: String,
     /// Index into the library/preset list when Library is selected.
     pub(crate) library_index: usize,
-    library_shape: Option<ApertureShape>,
+    pub(super) library_shape: Option<ApertureShape>,
     /// A paste opening being edited: its layer and code.
     editing: Option<(usize, u32)>,
 }
@@ -165,7 +165,7 @@ impl Shell {
     }
 
     /// The selected copper pad, if the selection is one.
-    fn paste_source(&self) -> Option<(usize, usize)> {
+    pub(super) fn paste_source(&self) -> Option<(usize, usize)> {
         let hit = self.selection?;
         let layer = self.board.layers.get(hit.layer)?;
         if layer.kind() != LayerKind::Copper
@@ -178,7 +178,7 @@ impl Shell {
     }
 
     /// The selected paste opening, if the selection is one.
-    fn selected_paste(&self) -> Option<(usize, usize)> {
+    pub(super) fn selected_paste(&self) -> Option<(usize, usize)> {
         let hit = self.selection?;
         let layer = self.board.layers.get(hit.layer)?;
         if layer.kind() != LayerKind::Paste {
@@ -243,7 +243,7 @@ impl Shell {
     }
 
     /// The paste layers the target combo offers.
-    fn paste_layers(&self) -> Vec<usize> {
+    pub(super) fn paste_layers(&self) -> Vec<usize> {
         self.board
             .layers
             .iter()
@@ -452,31 +452,62 @@ impl Shell {
         egui::Window::new(self.localizer.tr("stencil-paste-title"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_width(660.0)
-            .min_width(560.0)
-            .resizable(true)
+            .fixed_size(egui::vec2(1080.0, 620.0))
+            .collapsible(false)
+            .resizable(false)
             .show(ctx, |ui| self.stencil_aperture_body(ui));
         self.ui.stencil_paste.open = open;
     }
 
     fn stencil_aperture_body(&mut self, ui: &mut egui::Ui) {
-        self.stencil_source_rows(ui);
-        ui.separator();
+        let height = 500.0;
         ui.horizontal_top(|ui| {
-            self.stencil_aperture_preview(ui);
-            ui.vertical(|ui| self.stencil_aperture_pattern(ui));
+            ui.allocate_ui_with_layout(
+                egui::vec2(310.0, height),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| self.stencil_source_rows(ui),
+            );
+            ui.separator();
+            ui.allocate_ui_with_layout(
+                egui::vec2(360.0, height),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| self.stencil_preview_column(ui),
+            );
+            ui.separator();
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width().min(370.0), height),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    self.stencil_aperture_pattern(ui);
+                    ui.add_space(8.0);
+                    self.stencil_aperture_compensation(ui);
+                },
+            );
         });
         ui.separator();
-        self.stencil_aperture_compensation(ui);
-        ui.separator();
-        ui.horizontal(|ui| {
-            if ui
-                .button(self.localizer.tr("stencil-paste-apply"))
-                .clicked()
-            {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let apply = ui.add(
+                egui::Button::new(
+                    egui::RichText::new(self.localizer.tr("stencil-paste-apply"))
+                        .size(11.5)
+                        .color(self.theme.accent_strong()),
+                )
+                .fill(self.theme.accent_soft())
+                .stroke(egui::Stroke::new(1.0, self.theme.accent_line()))
+                .min_size(egui::vec2(110.0, 28.0)),
+            );
+            if apply.clicked() {
                 self.apply_stencil_aperture();
             }
-            if ui.button(self.localizer.tr("panel-reset")).clicked() {
+            if ui
+                .add(
+                    egui::Button::new(
+                        egui::RichText::new(self.localizer.tr("panel-reset")).size(11.0),
+                    )
+                    .min_size(egui::vec2(0.0, 28.0)),
+                )
+                .clicked()
+            {
                 self.ui.stencil_paste = StencilPasteUi {
                     open: true,
                     ..StencilPasteUi::default()
@@ -485,167 +516,62 @@ impl Shell {
         });
     }
 
-    fn stencil_source_rows(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.label(self.localizer.tr("stencil-paste-source"));
-            if let Some((layer, object)) = self.selected_paste() {
-                let code = self.board.layers[layer].objects[object].aperture;
+    /// Preview and the two sizes that matter at a glance.
+    fn stencil_preview_column(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            egui::RichText::new(self.localizer.tr("stencil-paste-preview"))
+                .size(9.5)
+                .color(self.theme.text_tertiary()),
+        );
+        self.stencil_aperture_preview(ui);
+        let (width, height, _) = self.stencil_opening();
+        let pad = self.paste_source().and_then(|(layer, object)| {
+            let layer = self.board.layers.get(layer)?;
+            let aperture = layer.apertures.get(&layer.objects.get(object)?.aperture)?;
+            Some(crate::windows::stencil_shape::dimensions_of(
+                &aperture.shape,
+            ))
+        });
+        ui.add_space(6.0);
+        if let Some((pad_w, pad_h, _, _)) = pad {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("stencil-paste-pad"))
+                        .size(10.0)
+                        .color(self.theme.text_secondary()),
+                );
                 ui.label(
                     egui::RichText::new(format!(
-                        "{} · D{code} · {}",
-                        self.board.layers[layer].name,
-                        self.localizer.tr("stencil-paste-editing")
+                        "{:.2} × {:.2} mm",
+                        pad_w as f32 / 1e6,
+                        pad_h as f32 / 1e6
                     ))
-                    .size(10.5)
+                    .size(10.0)
                     .monospace(),
                 );
-            } else if let Some((layer, object)) = self.paste_source() {
-                let code = self.board.layers[layer].objects[object].aperture;
-                ui.label(
-                    egui::RichText::new(format!("{} · D{code}", self.board.layers[layer].name))
-                        .size(10.5)
-                        .monospace(),
-                );
-            } else {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("stencil-paste-no-pad"))
-                        .size(10.5)
-                        .color(self.theme.warn()),
-                );
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label(self.localizer.tr("stencil-paste-select"));
-            for (mode, key) in [
-                (PasteSelect::Graphic, "stencil-paste-graphic"),
-                (PasteSelect::Footprint, "stencil-paste-footprint"),
-                (PasteSelect::Library, "stencil-paste-library"),
-            ] {
-                if ui
-                    .selectable_label(self.ui.stencil_paste.select == mode, self.localizer.tr(key))
-                    .clicked()
-                {
-                    self.ui.stencil_paste.select = mode;
-                }
-            }
-        });
-        match self.ui.stencil_paste.select {
-            PasteSelect::Graphic => {
-                ui.horizontal(|ui| {
-                    ui.label(self.localizer.tr("stencil-paste-scope"));
-                    for (scope, key) in [
-                        (PasteScope::Single, "stencil-paste-single"),
-                        (PasteScope::Aperture, "stencil-paste-all"),
-                    ] {
-                        if ui
-                            .selectable_label(
-                                self.ui.stencil_paste.scope == scope,
-                                self.localizer.tr(key),
-                            )
-                            .clicked()
-                        {
-                            self.ui.stencil_paste.scope = scope;
-                        }
-                    }
-                });
-            }
-            PasteSelect::Footprint => {
-                ui.horizontal(|ui| {
-                    ui.label(self.localizer.tr("stencil-paste-show"));
-                    for (show, key) in [
-                        (ShowPads::Single, "stencil-paste-single"),
-                        (ShowPads::PairX, "stencil-paste-pair-x"),
-                        (ShowPads::PairY, "stencil-paste-pair-y"),
-                        (ShowPads::Quad, "stencil-paste-quad"),
-                        (ShowPads::All, "stencil-paste-all-pads"),
-                    ] {
-                        if ui
-                            .selectable_label(
-                                self.ui.stencil_paste.show == show,
-                                self.localizer.tr(key),
-                            )
-                            .clicked()
-                        {
-                            self.ui.stencil_paste.show = show;
-                        }
-                    }
-                });
-            }
-            PasteSelect::Library => self.stencil_library_choice(ui),
-        }
-        self.stencil_paste_target_row(ui);
-    }
-
-    fn stencil_paste_target_row(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.label(self.localizer.tr("stencil-paste-target"));
-            let layers = self.paste_layers();
-            let label = self
-                .ui
-                .stencil_paste
-                .target
-                .and_then(|index| self.board.layers.get(index))
-                .map_or_else(
-                    || self.localizer.tr("stencil-paste-new-layer"),
-                    |layer| layer.name.clone(),
-                );
-            egui::ComboBox::from_id_salt("stencil-paste-target")
-                .selected_text(label)
-                .show_ui(ui, |ui| {
-                    if ui
-                        .selectable_label(
-                            self.ui.stencil_paste.target.is_none(),
-                            self.localizer.tr("stencil-paste-new-layer"),
-                        )
-                        .clicked()
-                    {
-                        self.ui.stencil_paste.target = None;
-                    }
-                    for index in layers {
-                        let name = self.board.layers[index].name.clone();
-                        if ui
-                            .selectable_label(self.ui.stencil_paste.target == Some(index), name)
-                            .clicked()
-                        {
-                            self.ui.stencil_paste.target = Some(index);
-                        }
-                    }
-                });
-            if self.ui.stencil_paste.target.is_none() {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.ui.stencil_paste.new_name)
-                        .desired_width(120.0),
-                );
-            }
-        });
-    }
-
-    fn stencil_library_choice(&mut self, ui: &mut egui::Ui) {
-        let choices = stencil_choices(self);
-        let selected = self
-            .ui
-            .stencil_paste
-            .library_index
-            .min(choices.len().saturating_sub(1));
-        let label = choices.get(selected).map_or_else(
-            || self.localizer.tr("stencil-paste-no-library"),
-            |(name, _)| name.clone(),
-        );
-        egui::ComboBox::from_id_salt("stencil-paste-library")
-            .selected_text(label)
-            .show_ui(ui, |ui| {
-                for (index, (name, _)) in choices.iter().enumerate() {
-                    if ui.selectable_label(selected == index, name).clicked() {
-                        self.ui.stencil_paste.library_index = index;
-                        self.ui.stencil_paste.library_shape =
-                            choices.get(index).map(|(_, shape)| shape.clone());
-                    }
-                }
             });
+        }
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("stencil-paste-opening"))
+                    .size(10.0)
+                    .color(self.theme.text_secondary()),
+            );
+            ui.label(
+                egui::RichText::new(format!("{width:.2} × {height:.2} mm"))
+                    .size(10.0)
+                    .monospace(),
+            );
+        });
+        ui.label(
+            egui::RichText::new(self.localizer.tr("stencil-paste-preview-hint"))
+                .size(9.0)
+                .color(self.theme.text_tertiary()),
+        );
     }
 
     fn stencil_aperture_preview(&mut self, ui: &mut egui::Ui) {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(250.0, 160.0), egui::Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(330.0, 240.0), egui::Sense::hover());
         let (width, height, radius) = self.stencil_opening();
         let opening = self
             .paste_shape(width, height, radius)

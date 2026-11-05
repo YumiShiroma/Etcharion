@@ -539,6 +539,9 @@ stencil-paste-heel = Пятка
 stencil-paste-toe = Носок
 stencil-paste-below = отверстия ниже порога переноса
 panel-paste-warning = паста на панели пропадёт при пересборке
+stencil-paste-pad = Площадка
+stencil-paste-opening = Отверстие
+stencil-paste-preview-hint = серый — площадка, жёлтый — отверстие
 panel-instances = Экземпляры
 
 action-collect = Собрать с платы
