@@ -449,72 +449,113 @@ impl Shell {
         self.seed_paste();
         let mut open = self.ui.stencil_paste.open;
         egui::Window::new(self.localizer.tr("stencil-paste-title"))
-            .open(&mut open)
+            .title_bar(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .fixed_size(egui::vec2(980.0, 650.0))
             .collapsible(false)
             .resizable(false)
-            .show(ctx, |ui| self.stencil_aperture_body(ui));
+            .show(ctx, |ui| {
+                ui.style_mut()
+                    .text_styles
+                    .insert(egui::TextStyle::Body, egui::FontId::proportional(11.5));
+                ui.style_mut()
+                    .text_styles
+                    .insert(egui::TextStyle::Button, egui::FontId::proportional(11.5));
+                ui.style_mut().spacing.item_spacing = egui::vec2(8.0, 5.0);
+                ui.style_mut().spacing.interact_size.y = 24.0;
+                egui::Frame::NONE
+                    .inner_margin(egui::Margin::symmetric(16, 10))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(self.localizer.tr("stencil-paste-title"))
+                                    .size(13.0)
+                                    .strong(),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui
+                                        .add(
+                                            egui::Button::new(egui::RichText::new("×").size(14.0))
+                                                .frame(false)
+                                                .min_size(egui::vec2(22.0, 22.0)),
+                                        )
+                                        .clicked()
+                                    {
+                                        open = false;
+                                    }
+                                },
+                            );
+                        });
+                    });
+                ui.separator();
+                self.stencil_aperture_body(ui);
+            });
         self.ui.stencil_paste.open = open;
     }
 
     fn stencil_aperture_body(&mut self, ui: &mut egui::Ui) {
-        let height = (ui.available_height() - 36.0).max(360.0);
-        let width = ui.available_width();
+        let height = (ui.available_height() - 66.0).max(360.0);
+        let width = (ui.available_width() - 32.0).max(400.0);
         let centre = (width - 280.0 - 300.0 - 36.0).max(280.0);
-        ui.horizontal_top(|ui| {
-            ui.allocate_ui_with_layout(
-                egui::vec2(280.0, height),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| self.stencil_source_rows(ui),
-            );
-            ui.separator();
-            ui.allocate_ui_with_layout(
-                egui::vec2(centre, height),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| self.stencil_preview_column(ui, height),
-            );
-            ui.separator();
-            ui.allocate_ui_with_layout(
-                egui::vec2(300.0, height),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    self.stencil_aperture_pattern(ui);
-                    ui.add_space(8.0);
-                    self.stencil_aperture_compensation(ui);
-                },
-            );
-        });
-        ui.separator();
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let apply = ui.add(
-                egui::Button::new(
-                    egui::RichText::new(self.localizer.tr("stencil-paste-apply"))
-                        .size(11.5)
-                        .color(self.theme.accent_strong()),
-                )
-                .fill(self.theme.accent_soft())
-                .stroke(egui::Stroke::new(1.0, self.theme.accent_line()))
-                .min_size(egui::vec2(110.0, 28.0)),
-            );
-            if apply.clicked() {
-                self.apply_stencil_aperture();
-            }
-            if ui
-                .add(
-                    egui::Button::new(
-                        egui::RichText::new(self.localizer.tr("panel-reset")).size(11.0),
-                    )
-                    .min_size(egui::vec2(0.0, 28.0)),
-                )
-                .clicked()
-            {
-                self.ui.stencil_paste = StencilPasteUi {
-                    open: true,
-                    ..StencilPasteUi::default()
-                };
-            }
-        });
+        egui::Frame::NONE
+            .inner_margin(egui::Margin::symmetric(16, 10))
+            .show(ui, |ui| {
+                ui.horizontal_top(|ui| {
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(280.0, height),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| self.stencil_source_rows(ui),
+                    );
+                    ui.separator();
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(centre, height),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| self.stencil_preview_column(ui, height),
+                    );
+                    ui.separator();
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(300.0, height),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            self.stencil_aperture_pattern(ui);
+                            ui.add_space(8.0);
+                            self.stencil_aperture_compensation(ui);
+                        },
+                    );
+                });
+                ui.separator();
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let apply = ui.add(
+                        egui::Button::new(
+                            egui::RichText::new(self.localizer.tr("stencil-paste-apply"))
+                                .size(11.5)
+                                .color(self.theme.accent_strong()),
+                        )
+                        .fill(self.theme.accent_soft())
+                        .stroke(egui::Stroke::new(1.0, self.theme.accent_line()))
+                        .min_size(egui::vec2(110.0, 28.0)),
+                    );
+                    if apply.clicked() {
+                        self.apply_stencil_aperture();
+                    }
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(self.localizer.tr("panel-reset")).size(11.0),
+                            )
+                            .min_size(egui::vec2(0.0, 28.0)),
+                        )
+                        .clicked()
+                    {
+                        self.ui.stencil_paste = StencilPasteUi {
+                            open: true,
+                            ..StencilPasteUi::default()
+                        };
+                    }
+                });
+            });
     }
 
     /// The preview card: the drawing, the two sizes and the legend.

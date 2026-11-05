@@ -4751,6 +4751,18 @@ right as requested, Reset first.
 
 Default tests 551; locale keys 1808.
 
+## 0.0.307 — The paste editor reads like the mockup, not a form
+
+The layout was right but the drawing was a default egui stack: 9–10 px text,
+controls with no field rhythm, and a target combo that read as two checkboxes.
+The window now has its own 13 px header with a single close mark, 11.5 px body
+text, 24 px control height, field rows with a rule under each value, a carded
+source column with the shape summary and a small target menu, a single full-height
+preview card, and pattern/compensation cards whose labels and values line up.
+The footer keeps Reset and Apply on the right, as requested.
+
+Default tests 551; locale keys 1808.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5056,6 +5068,7 @@ Default tests 551; locale keys 1808.
 | 0.0.304 | 551 | 16 | 39 | 1798 |
 | 0.0.305 | 551 | 16 | 39 | 1806 |
 | 0.0.306 | 551 | 16 | 39 | 1808 |
+| 0.0.307 | 551 | 16 | 39 | 1808 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

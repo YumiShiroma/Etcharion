@@ -119,43 +119,45 @@ impl Shell {
                     );
                 }
             }
-            let mut chosen = self.ui.stencil_paste.target;
-            let layers = self.paste_layers();
-            egui::ComboBox::from_id_salt("stencil-target-card")
-                .selected_text(
+            ui.horizontal(|ui| {
+                ui.label(
                     egui::RichText::new(target)
                         .size(9.5)
                         .color(self.theme.text_tertiary()),
-                )
-                .width(ui.available_width())
-                .show_ui(ui, |ui| {
-                    if ui
-                        .selectable_label(
-                            self.ui.stencil_paste.target.is_none(),
-                            self.localizer.tr("stencil-paste-new-layer"),
-                        )
-                        .clicked()
-                    {
-                        chosen = None;
-                    }
-                    for index in layers {
-                        let name = self.board.layers[index].name.clone();
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let layers = self.paste_layers();
+                    ui.menu_button("…", |ui| {
                         if ui
-                            .selectable_label(self.ui.stencil_paste.target == Some(index), name)
+                            .selectable_label(
+                                self.ui.stencil_paste.target.is_none(),
+                                self.localizer.tr("stencil-paste-new-layer"),
+                            )
                             .clicked()
                         {
-                            chosen = Some(index);
+                            self.ui.stencil_paste.target = None;
+                            ui.close();
                         }
-                    }
+                        for index in layers {
+                            let name = self.board.layers[index].name.clone();
+                            if ui
+                                .selectable_label(self.ui.stencil_paste.target == Some(index), name)
+                                .clicked()
+                            {
+                                self.ui.stencil_paste.target = Some(index);
+                                ui.close();
+                            }
+                        }
+                    });
                 });
-            self.ui.stencil_paste.target = chosen;
-            if chosen.is_none() {
+            });
+            if self.ui.stencil_paste.target.is_none() {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.ui.stencil_paste.new_name)
+                        .frame(egui::Frame::NONE)
                         .desired_width(120.0),
                 );
             }
-            let _ = &mut chosen;
         });
     }
 
