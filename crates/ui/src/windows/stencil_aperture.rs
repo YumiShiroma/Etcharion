@@ -110,8 +110,8 @@ pub(crate) struct StencilPasteUi {
     pub(crate) scale_percent: f32,
     pub(crate) heel_mm: f32,
     pub(crate) toe_mm: f32,
-    base_w: f32,
-    base_h: f32,
+    pub(crate) base_w: f32,
+    pub(crate) base_h: f32,
     pub(crate) compensation_mm: f32,
     pub(crate) left_mm: f32,
     pub(crate) right_mm: f32,
@@ -125,6 +125,8 @@ pub(crate) struct StencilPasteUi {
     pub(super) library_shape: Option<ApertureShape>,
     /// A paste opening being edited: its layer and code.
     editing: Option<(usize, u32)>,
+    /// The shift already written into the edited objects, in nanometres.
+    applied_shift: (i64, i64),
 }
 
 impl Default for StencilPasteUi {
@@ -157,6 +159,7 @@ impl Default for StencilPasteUi {
             library_index: 0,
             library_shape: None,
             editing: None,
+            applied_shift: (0, 0),
         }
     }
 }
@@ -248,6 +251,7 @@ impl Shell {
         paste.height_mm = paste.base_h;
         paste.radius_mm = radius as f32 / 1e6;
         paste.angle_deg = angle as f32;
+        paste.applied_shift = (0, 0);
         paste.seeded = true;
         self.ui.stencil_paste = paste;
     }
@@ -269,6 +273,7 @@ impl Shell {
         paste.radius_mm = radius as f32 / 1e6;
         paste.angle_deg = angle as f32;
         paste.shape = paste_shape_of(&aperture.shape);
+        paste.applied_shift = (0, 0);
         paste.seeded = true;
         self.ui.stencil_paste = paste;
     }
@@ -285,41 +290,6 @@ impl Shell {
     }
 
     /// The opening size after the creation mode and the compensation.
-    fn stencil_opening(&self) -> (f32, f32, f32) {
-        let (mut width, mut height, mut radius) = match self.ui.stencil_paste.creation {
-            PasteCreation::ChangeShape | PasteCreation::Offset => (
-                self.ui.stencil_paste.width_mm,
-                self.ui.stencil_paste.height_mm,
-                self.ui.stencil_paste.radius_mm,
-            ),
-            PasteCreation::Scale => {
-                let scale = self.ui.stencil_paste.scale_percent / 100.0;
-                (
-                    self.ui.stencil_paste.base_w * scale,
-                    self.ui.stencil_paste.base_h * scale,
-                    self.ui.stencil_paste.radius_mm * scale,
-                )
-            }
-            PasteCreation::HeelToe => (
-                self.ui.stencil_paste.base_w
-                    + self.ui.stencil_paste.heel_mm
-                    + self.ui.stencil_paste.toe_mm,
-                self.ui.stencil_paste.base_h,
-                self.ui.stencil_paste.radius_mm,
-            ),
-        };
-        if self.ui.stencil_paste.symmetrical {
-            let compensation = self.ui.stencil_paste.compensation_mm;
-            width += compensation * 2.0;
-            height += compensation * 2.0;
-            radius += compensation;
-        } else {
-            width += self.ui.stencil_paste.left_mm + self.ui.stencil_paste.right_mm;
-            height += self.ui.stencil_paste.up_mm + self.ui.stencil_paste.down_mm;
-        }
-        (width.max(0.001), height.max(0.001), radius.max(0.0))
-    }
-
     fn paste_shape(&self, width: f32, height: f32, radius: f32) -> ApertureShape {
         if let Some(shape) = &self.ui.stencil_paste.library_shape {
             return shape.clone();
@@ -518,13 +488,14 @@ impl Shell {
                     .outline()
             })
             .unwrap_or_default();
+        let (shift_x, shift_y) = self.stencil_shift_nm();
         let mut groups = Vec::new();
         if let Some(seed) = self.paste_seed() {
             for position in self.preview_positions() {
                 let dx = position.x.get() - seed.x.get();
                 let dy = position.y.get() - seed.y.get();
                 let source = translate_rings(&source_shape, dx, dy);
-                let opening = translate_rings(&opening_shape, dx, dy);
+                let opening = translate_rings(&opening_shape, dx + shift_x, dy + shift_y);
                 let opening = inset_opening(&opening, &source);
                 groups.push((source, opening));
             }
@@ -536,7 +507,7 @@ impl Shell {
         let hint = self.localizer.tr("stencil-paste-design-hint");
         tall_card(ui, self.theme, &title, height, |ui| {
             let (rect, _) = ui.allocate_exact_size(
-                egui::vec2(ui.available_width(), 190.0),
+                egui::vec2(ui.available_width(), (height - 170.0).max(240.0)),
                 egui::Sense::hover(),
             );
             paint_preview(
@@ -600,15 +571,9 @@ impl Shell {
                 " %",
                 10.0..=200.0,
             ),
-            PasteCreation::HeelToe => drag_pair_in(
-                ui,
-                self.theme,
-                &self.localizer.tr("stencil-paste-design-heel-toe"),
-                &mut self.ui.stencil_paste.heel_mm,
-                &mut self.ui.stencil_paste.toe_mm,
-                -1.0..=1.0,
-            ),
-            PasteCreation::ChangeShape | PasteCreation::Offset => self.stencil_shape_body(ui),
+            PasteCreation::HeelToe => self.stencil_heel_toe_body(ui),
+            PasteCreation::Offset => self.stencil_offset_body(ui),
+            PasteCreation::ChangeShape => self.stencil_shape_body(ui),
         }
     }
 
@@ -634,10 +599,10 @@ impl Shell {
         }
     }
 
-    fn stencil_shape_body(&mut self, ui: &mut egui::Ui) {
+    fn stencil_shape_menu(&mut self, ui: &mut egui::Ui) -> bool {
         if self.ui.stencil_paste.select == PasteSelect::Library {
             self.stencil_library_menu(ui);
-            return;
+            return false;
         }
         let shape = self.ui.stencil_paste.shape;
         let response = menu_field(
@@ -665,6 +630,14 @@ impl Shell {
                 }
             }
         });
+        true
+    }
+
+    fn stencil_shape_body(&mut self, ui: &mut egui::Ui) {
+        if !self.stencil_shape_menu(ui) {
+            return;
+        }
+        let shape = self.ui.stencil_paste.shape;
         let length_width = self.localizer.tr("stencil-paste-design-length-width");
         match shape {
             PasteShape::Circle => drag_field(
@@ -698,6 +671,28 @@ impl Shell {
                 &mut self.ui.stencil_paste.height_mm,
             ),
         }
+    }
+
+    fn stencil_offset_body(&mut self, ui: &mut egui::Ui) {
+        if !self.stencil_shape_menu(ui) {
+            return;
+        }
+        self.stencil_base_dims(ui);
+    }
+
+    fn stencil_heel_toe_body(&mut self, ui: &mut egui::Ui) {
+        if !self.stencil_shape_menu(ui) {
+            return;
+        }
+        drag_pair_in(
+            ui,
+            self.theme,
+            &self.localizer.tr("stencil-paste-design-heel-toe"),
+            &mut self.ui.stencil_paste.heel_mm,
+            &mut self.ui.stencil_paste.toe_mm,
+            -1.0..=1.0,
+        );
+        self.stencil_base_dims(ui);
     }
 
     /// The compensation card on the right.
@@ -845,6 +840,42 @@ impl Shell {
         }
     }
 
+    /// Moves the edited openings by the difference between the requested shift
+    /// and the one already written, so appending an edit does not accumulate.
+    fn shift_edited(&mut self, layer: usize, old: u32, shift: (i64, i64)) {
+        let (old_x, old_y) = self.ui.stencil_paste.applied_shift;
+        let delta = (shift.0 - old_x, shift.1 - old_y);
+        if delta == (0, 0) {
+            return;
+        }
+        let targets = if self.ui.stencil_paste.scope == PasteScope::Aperture {
+            let codes = self.similar_codes(layer, old);
+            self.board.layers[layer]
+                .objects
+                .iter()
+                .enumerate()
+                .filter(|(_, object)| {
+                    object.kind == ObjectKind::Flash && codes.contains(&object.aperture)
+                })
+                .map(|(index, _)| (layer, index))
+                .collect::<Vec<_>>()
+        } else {
+            self.selected_hits()
+                .into_iter()
+                .filter(|hit| hit.layer == layer)
+                .map(|hit| (layer, hit.object))
+                .collect()
+        };
+        let mut scratch = etcharion_ops::History::new(1);
+        let _ = etcharion_ops::translate_many(
+            &mut self.board,
+            &mut scratch,
+            &targets,
+            Nm::new(delta.0),
+            Nm::new(delta.1),
+        );
+    }
+
     /// Writes the opening into the target paste layer.
     fn apply_stencil_aperture(&mut self) {
         let editing = self.ui.stencil_paste.editing;
@@ -876,19 +907,7 @@ impl Shell {
             }
         };
         let code = self.aperture_code_for(target, &shape);
-        let shift = if self.ui.stencil_paste.creation == PasteCreation::HeelToe {
-            (
-                ((self.ui.stencil_paste.toe_mm - self.ui.stencil_paste.heel_mm) * 0.5 * 1e6) as i64,
-                0,
-            )
-        } else if self.ui.stencil_paste.symmetrical {
-            (0, 0)
-        } else {
-            (
-                ((self.ui.stencil_paste.right_mm - self.ui.stencil_paste.left_mm) * 1e6) as i64,
-                ((self.ui.stencil_paste.up_mm - self.ui.stencil_paste.down_mm) * 1e6) as i64,
-            )
-        };
+        let shift = self.stencil_shift_nm();
         // Editing in place rebinds the objects; only a move to another layer
         // needs new flashes, otherwise the same opening would be written twice.
         let in_place = editing.is_some_and(|(layer, _)| layer == target);
@@ -913,6 +932,7 @@ impl Shell {
             && layer == target
         {
             self.rebind_edited(layer, old, code);
+            self.shift_edited(layer, old, shift);
         }
         if let Some(before) = before {
             self.record_layer("paste aperture", before);
@@ -922,6 +942,7 @@ impl Shell {
         self.rebuild();
         self.ui.stencil_paste.target = Some(target);
         self.ui.stencil_paste.editing = Some((target, code));
+        self.ui.stencil_paste.applied_shift = shift;
         self.saved = Some(self.localizer.tr("stencil-paste-created"));
     }
 }

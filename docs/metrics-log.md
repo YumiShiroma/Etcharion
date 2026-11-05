@@ -4837,6 +4837,17 @@ narrowed or restored in one click before an Edit command.
 
 Default tests 560; locale keys 1880.
 
+## 0.0.314 — Offset and heel/toe use the pad as their base
+
+Offset now starts from the pad's own size and lets the compensation grow and
+move the opening; the fields show that base read-only, so they cannot drift
+from the preview. Heel and toe run along the pad's long axis, with half the
+difference as the centre shift. The preview draws the shift, and the centre
+well is taller. An in-place edit moves the objects by the difference from the
+last applied shift, so applying twice does not accumulate.
+
+Default tests 564; locale keys 1880.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5149,6 +5160,7 @@ Default tests 560; locale keys 1880.
 | 0.0.311 | 559 | 16 | 39 | 1868 |
 | 0.0.312 | 560 | 16 | 39 | 1872 |
 | 0.0.313 | 560 | 16 | 39 | 1880 |
+| 0.0.314 | 564 | 16 | 39 | 1880 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

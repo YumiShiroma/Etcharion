@@ -143,7 +143,9 @@ impl Shell {
             }
             ui.add_space(4.0);
             let response = line_button(ui, self.theme, &target);
-            egui::Popup::menu(&response).show(|ui| self.stencil_target_menu(ui));
+            egui::Popup::menu(&response)
+                .kind(egui::PopupKind::Tooltip)
+                .show(|ui| self.stencil_target_menu(ui));
         });
     }
 
@@ -226,15 +228,17 @@ impl Shell {
             &label,
             false,
         );
-        egui::Popup::menu(&response).show(|ui| {
-            ui.set_min_width(220.0);
-            for (index, (name, shape)) in choices.iter().enumerate() {
-                if ui.selectable_label(selected == index, name).clicked() {
-                    self.ui.stencil_paste.library_index = index;
-                    self.ui.stencil_paste.library_shape = Some(shape.clone());
-                    ui.close();
+        egui::Popup::menu(&response)
+            .kind(egui::PopupKind::Tooltip)
+            .show(|ui| {
+                ui.set_min_width(220.0);
+                for (index, (name, shape)) in choices.iter().enumerate() {
+                    if ui.selectable_label(selected == index, name).clicked() {
+                        self.ui.stencil_paste.library_index = index;
+                        self.ui.stencil_paste.library_shape = Some(shape.clone());
+                        ui.close();
+                    }
                 }
-            }
-        });
+            });
     }
 }

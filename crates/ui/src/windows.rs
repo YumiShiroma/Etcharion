@@ -24,6 +24,7 @@ mod reports;
 mod save;
 mod stencil_aperture;
 mod stencil_aperture_source;
+mod stencil_opening;
 mod stencil_pads;
 mod stencil_shape;
 mod stencil_widgets;
