@@ -5,7 +5,9 @@
 //! mode and a compensation in each direction. Library and preset shapes carry
 //! every aperture the model knows, including the home plate and thermal.
 
-use super::stencil_shape::{dimensions_of, paint_preview, paste_shape_of};
+use super::stencil_shape::{
+    dimensions_of, inset_opening, paint_preview, paste_shape_of, translate_rings,
+};
 use super::stencil_widgets::{
     FOOTER_H, HEADER_H, button, caption, card, chip_field, close_mark, dialog_surface, drag_field,
     drag_field_in, drag_pair, drag_pair_in, field, menu_field, tall_card,
@@ -166,28 +168,49 @@ impl Shell {
         self.ui.stencil_paste.seeded = false;
     }
 
-    /// The selected copper pad, if the selection is one.
+    /// The selected copper pad, primary first, then the rest of the set.
+    ///
+    /// A pad can be in the set without being primary: picking a copper pour
+    /// last must not hide the two pads the user actually selected.
     pub(super) fn paste_source(&self) -> Option<(usize, usize)> {
-        let hit = self.selection?;
-        let layer = self.board.layers.get(hit.layer)?;
-        if layer.kind() != LayerKind::Copper
-            || !matches!(layer.side, LayerSide::Top | LayerSide::Bottom)
-        {
-            return None;
-        }
-        let object = layer.objects.get(hit.object)?;
-        (object.kind == ObjectKind::Flash).then_some((hit.layer, hit.object))
+        self.selection
+            .into_iter()
+            .chain(self.multi_selection.iter().copied())
+            .find(|hit| {
+                let Some(layer) = self.board.layers.get(hit.layer) else {
+                    return false;
+                };
+                if layer.kind() != LayerKind::Copper
+                    || !matches!(layer.side, LayerSide::Top | LayerSide::Bottom)
+                {
+                    return false;
+                }
+                layer
+                    .objects
+                    .get(hit.object)
+                    .is_some_and(|object| object.kind == ObjectKind::Flash)
+            })
+            .map(|hit| (hit.layer, hit.object))
     }
 
-    /// The selected paste opening, if the selection is one.
+    /// The selected paste opening, primary first, then the rest of the set.
     pub(super) fn selected_paste(&self) -> Option<(usize, usize)> {
-        let hit = self.selection?;
-        let layer = self.board.layers.get(hit.layer)?;
-        if layer.kind() != LayerKind::Paste {
-            return None;
-        }
-        let object = layer.objects.get(hit.object)?;
-        (object.kind == ObjectKind::Flash).then_some((hit.layer, hit.object))
+        self.selection
+            .into_iter()
+            .chain(self.multi_selection.iter().copied())
+            .find(|hit| {
+                let Some(layer) = self.board.layers.get(hit.layer) else {
+                    return false;
+                };
+                if layer.kind() != LayerKind::Paste {
+                    return false;
+                }
+                layer
+                    .objects
+                    .get(hit.object)
+                    .is_some_and(|object| object.kind == ObjectKind::Flash)
+            })
+            .map(|hit| (hit.layer, hit.object))
     }
 
     /// Copies the selected pad or opening into the fields, once per opening.
@@ -253,126 +276,6 @@ impl Shell {
             .filter(|(_, layer)| layer.kind() == LayerKind::Paste)
             .map(|(index, _)| index)
             .collect()
-    }
-
-    /// The pads a Footprint selection covers.
-    fn footprint_pads(&self) -> Vec<Point> {
-        let Some((layer_index, object_index)) = self.paste_source() else {
-            return Vec::new();
-        };
-        let layer = &self.board.layers[layer_index];
-        let Some(seed) = layer
-            .objects
-            .get(object_index)
-            .and_then(|object| layer.object_points(object).first().copied())
-        else {
-            return Vec::new();
-        };
-        let side = layer.side;
-        let Some(component) = self
-            .board
-            .components
-            .iter()
-            .filter(|component| component.side == side)
-            .min_by_key(|component| {
-                (component.position.x.get() - seed.x.get()).abs()
-                    + (component.position.y.get() - seed.y.get()).abs()
-            })
-        else {
-            return vec![seed];
-        };
-        let (mut min_x, mut max_x) = (i64::MAX, i64::MIN);
-        let (mut min_y, mut max_y) = (i64::MAX, i64::MIN);
-        for pin in &component.pins {
-            min_x = min_x.min(pin.position.x.get());
-            max_x = max_x.max(pin.position.x.get());
-            min_y = min_y.min(pin.position.y.get());
-            max_y = max_y.max(pin.position.y.get());
-        }
-        if min_x > max_x {
-            // A part without pins is a small box around its origin.
-            let r = 4_000_000;
-            min_x = component.position.x.get() - r;
-            max_x = component.position.x.get() + r;
-            min_y = component.position.y.get() - r;
-            max_y = component.position.y.get() + r;
-        }
-        let margin = 1_000_000;
-        let mut pads = Vec::new();
-        for object in &layer.objects {
-            if object.kind != ObjectKind::Flash {
-                continue;
-            }
-            let Some(point) = layer.object_points(object).first().copied() else {
-                continue;
-            };
-            if point.x.get() >= min_x - margin
-                && point.x.get() <= max_x + margin
-                && point.y.get() >= min_y - margin
-                && point.y.get() <= max_y + margin
-            {
-                pads.push(point);
-            }
-        }
-        if pads.is_empty() {
-            pads.push(seed);
-        }
-        self.filter_show_pads(pads, seed, component.position)
-    }
-
-    /// The pads a Show Pads mode keeps.
-    fn filter_show_pads(&self, mut pads: Vec<Point>, seed: Point, centre: Point) -> Vec<Point> {
-        match self.ui.stencil_paste.show {
-            ShowPads::Single => vec![seed],
-            ShowPads::PairX => {
-                pads.sort_by_key(|point| ((point.y.get() - seed.y.get()).abs(), point.x.get()));
-                pads.truncate(2);
-                pads
-            }
-            ShowPads::PairY => {
-                pads.sort_by_key(|point| ((point.x.get() - seed.x.get()).abs(), point.y.get()));
-                pads.truncate(2);
-                pads
-            }
-            ShowPads::Quad => {
-                pads.sort_by_key(|point| {
-                    (point.x.get() - centre.x.get()).abs() + (point.y.get() - centre.y.get()).abs()
-                });
-                pads.truncate(4);
-                pads
-            }
-        }
-    }
-
-    /// The positions the opening is written at.
-    fn paste_positions(&mut self) -> Vec<Point> {
-        let Some((layer_index, object_index)) = self.paste_source() else {
-            return Vec::new();
-        };
-        let layer = &self.board.layers[layer_index];
-        let Some(seed) = layer
-            .objects
-            .get(object_index)
-            .and_then(|object| layer.object_points(object).first().copied())
-        else {
-            return Vec::new();
-        };
-        match self.ui.stencil_paste.select {
-            PasteSelect::Footprint => self.footprint_pads(),
-            PasteSelect::Library => vec![seed],
-            PasteSelect::Graphic => {
-                if self.ui.stencil_paste.scope == PasteScope::Single {
-                    return vec![seed];
-                }
-                let code = layer.objects[object_index].aperture;
-                layer
-                    .objects
-                    .iter()
-                    .filter(|object| object.kind == ObjectKind::Flash && object.aperture == code)
-                    .filter_map(|object| layer.object_points(object).first().copied())
-                    .collect()
-            }
-        }
     }
 
     /// The opening size after the creation mode and the compensation.
@@ -588,16 +491,17 @@ impl Shell {
     /// The preview card: the drawing, the two sizes and the legend.
     fn stencil_preview_column(&mut self, ui: &mut egui::Ui, height: f32) {
         let (width, height_nm, radius) = self.stencil_opening();
+        let circle = self.ui.stencil_paste.shape == PasteShape::Circle;
         let pad = self.paste_source().and_then(|(layer, object)| {
             let layer = self.board.layers.get(layer)?;
             let aperture = layer.apertures.get(&layer.objects.get(object)?.aperture)?;
             Some(dimensions_of(&aperture.shape))
         });
-        let opening = self
+        let opening_shape = self
             .paste_shape(width, height_nm, radius)
             .outline()
             .unwrap_or_default();
-        let source = self
+        let source_shape = self
             .paste_source()
             .or_else(|| self.selected_paste())
             .and_then(|(layer, object)| {
@@ -609,7 +513,18 @@ impl Shell {
                     .outline()
             })
             .unwrap_or_default();
-        let caption_text = self.localizer.tr("stencil-paste-design-preview-cap");
+        let mut groups = Vec::new();
+        if let Some(seed) = self.paste_seed() {
+            for position in self.preview_positions() {
+                let dx = position.x.get() - seed.x.get();
+                let dy = position.y.get() - seed.y.get();
+                let source = translate_rings(&source_shape, dx, dy);
+                let opening = translate_rings(&opening_shape, dx, dy);
+                let opening = inset_opening(&opening, &source);
+                groups.push((source, opening));
+            }
+        }
+        let caption_text = self.localizer.tr("aperture-original");
         let title = self.localizer.tr("stencil-paste-preview");
         let pad_label = self.localizer.tr("stencil-paste-design-pad");
         let opening_label = self.localizer.tr("stencil-paste-design-opening");
@@ -623,9 +538,12 @@ impl Shell {
                 &ui.painter_at(rect),
                 rect,
                 self.theme,
+                self.ppp,
                 &caption_text,
-                &opening,
-                &source,
+                &groups,
+                width,
+                (!circle).then_some(height_nm),
+                circle,
             );
             ui.add_space(10.0);
             let pad_value = pad.map_or_else(

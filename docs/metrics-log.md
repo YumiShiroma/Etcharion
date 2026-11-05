@@ -4777,6 +4777,23 @@ Reset first, as requested. A scrim dims the board behind the modal.
 
 Default tests 553; locale keys 1870.
 
+## 0.0.309 — Pair X/Y follows the pads the user selected
+
+The show mode filtered only a footprint around the primary pad, so two pads
+picked by hand collapsed to one and Pair Y looked empty. The editor now reads
+the whole selection, keeps every flash on the source layer, falls back to the
+part only when the set is too small, and uses the same set for the preview and
+for Apply — a pair writes two openings. `paste_source` also finds a pad in the
+set when the last pick was a copper pour, so the window no longer opens empty.
+
+The preview is the aperture editor's: a grid anchored on the shape, the pad as
+a violet dashed ghost, the opening filled amber, width and height dimensions
+around the group, and the `dashed: as loaded` caption. A pair keeps the
+dimension lines outside the whole group while the labels stay the aperture's
+own size.
+
+Default tests 557; locale keys 1868.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5084,6 +5101,7 @@ Default tests 553; locale keys 1870.
 | 0.0.306 | 551 | 16 | 39 | 1808 |
 | 0.0.307 | 551 | 16 | 39 | 1808 |
 | 0.0.308 | 553 | 16 | 39 | 1870 |
+| 0.0.309 | 557 | 16 | 39 | 1868 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

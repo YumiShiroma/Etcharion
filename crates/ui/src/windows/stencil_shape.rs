@@ -1,7 +1,11 @@
 //! Shapes, presets and the preview for the stencil paste editor.
 
+use super::aperture_preview::{
+    Extent, bounds_of, dashed, dimension_height, dimension_width, preview_grid,
+};
+use super::aperture_state::GHOST;
 use super::stencil_aperture::PasteShape;
-use super::stencil_widgets::{MONO_SIZE, preview_fill};
+use super::stencil_widgets::preview_fill;
 use crate::*;
 use etcharion_model::Point;
 use etcharion_model::{ApertureShape, CornerStyle, Deg, HomePlateVariant, Mirror, Nm};
@@ -157,9 +161,9 @@ pub(super) fn shape_summary(shape: &ApertureShape) -> String {
 
 /// The visual shrink for an opening that nearly matches the pad.
 ///
-/// The mockup shows a grey rim around the amber opening even when the two
-/// sizes are within two percent, so the drawing exaggerates that gap; the
-/// numbers under the preview stay truthful.
+/// The mockup and the aperture editor both show a rim around the amber shape
+/// even when the sizes are within two percent, so the drawing exaggerates that
+/// gap; the numbers under the preview stay truthful.
 pub(super) fn opening_inset(source_span: i64, open_span: i64) -> f32 {
     if source_span > 0 && open_span as f32 >= source_span as f32 * 0.97 {
         0.9
@@ -168,102 +172,168 @@ pub(super) fn opening_inset(source_span: i64, open_span: i64) -> f32 {
     }
 }
 
-/// Draws the opening over the source pad, both centred on their combined box.
+/// Moves every ring by a nanometre offset.
+pub(super) fn translate_rings(rings: &[Vec<Point>], dx: i64, dy: i64) -> Vec<Vec<Point>> {
+    rings
+        .iter()
+        .map(|ring| {
+            ring.iter()
+                .map(|point| Point::new(Nm::new(point.x.get() + dx), Nm::new(point.y.get() + dy)))
+                .collect()
+        })
+        .collect()
+}
+
+/// The bounding box of a set of rings: `(min_x, min_y, max_x, max_y)`.
+fn ring_bounds(rings: &[Vec<Point>]) -> Option<(i64, i64, i64, i64)> {
+    let mut min = [i64::MAX; 2];
+    let mut max = [i64::MIN; 2];
+    let mut seen = false;
+    for ring in rings {
+        for point in ring {
+            min[0] = min[0].min(point.x.get());
+            min[1] = min[1].min(point.y.get());
+            max[0] = max[0].max(point.x.get());
+            max[1] = max[1].max(point.y.get());
+            seen = true;
+        }
+    }
+    seen.then_some((min[0], min[1], max[0], max[1]))
+}
+
+/// Shrinks an opening that nearly matches its pad, per pad.
+pub(super) fn inset_opening(opening: &[Vec<Point>], source: &[Vec<Point>]) -> Vec<Vec<Point>> {
+    let (Some((omin_x, omin_y, omax_x, omax_y)), Some((smin_x, smin_y, smax_x, smax_y))) =
+        (ring_bounds(opening), ring_bounds(source))
+    else {
+        return opening.to_vec();
+    };
+    let open_span = (omax_x - omin_x).max(omax_y - omin_y).max(1);
+    let source_span = (smax_x - smin_x).max(smax_y - smin_y);
+    if (opening_inset(source_span, open_span) - 1.0).abs() < f32::EPSILON {
+        return opening.to_vec();
+    }
+    let cx = (omin_x + omax_x) / 2;
+    let cy = (omin_y + omax_y) / 2;
+    opening
+        .iter()
+        .map(|ring| {
+            ring.iter()
+                .map(|point| {
+                    Point::new(
+                        Nm::new(cx + (point.x.get() - cx) * 9 / 10),
+                        Nm::new(cy + (point.y.get() - cy) * 9 / 10),
+                    )
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// One pad in the preview: its source outline and its opening outline.
+pub(super) type PreviewGroup = (Vec<Vec<Point>>, Vec<Vec<Point>>);
+
+/// Draws the pad ghosts, the openings, the grid and the dimensions.
 ///
-/// The mockup shows a grey pad with an inset amber opening even when the two
-/// sizes are almost equal, so a nearly identical opening is drawn five percent
-/// smaller: the numbers underneath stay truthful.
+/// Each group is one pad: the source outline in violet dashes and the opening
+/// filled amber. The first group carries the dimension lines, so a pair or a
+/// quad stays readable without repeating the same label four times.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn paint_preview(
     painter: &egui::Painter,
     rect: egui::Rect,
     theme: Theme,
+    ppp: f32,
     caption: &str,
-    opening: &[Vec<Point>],
-    source: &[Vec<Point>],
+    groups: &[PreviewGroup],
+    width_mm: f32,
+    height_mm: Option<f32>,
+    circle: bool,
 ) {
-    painter.rect(
-        rect,
-        6.0,
-        preview_fill(theme),
-        egui::Stroke::new(1.0, theme.panel_stroke()),
-        egui::StrokeKind::Inside,
-    );
-    if opening.is_empty() {
+    painter.rect_filled(rect, 6.0, preview_fill(theme));
+    let mut extent = Extent::default();
+    for (source, opening) in groups {
+        for ring in source.iter().chain(opening) {
+            extent.add(ring);
+        }
+    }
+    if groups.is_empty() {
+        preview_grid(painter, theme, ppp, rect, rect.center());
         return;
     }
-    let bounds = |rings: &[Vec<Point>]| {
-        let mut min = [i64::MAX; 2];
-        let mut max = [i64::MIN; 2];
-        for ring in rings {
-            for point in ring {
-                min[0] = min[0].min(point.x.get());
-                min[1] = min[1].min(point.y.get());
-                max[0] = max[0].max(point.x.get());
-                max[1] = max[1].max(point.y.get());
+    let scale = ((rect.width() - 64.0 - 92.0).max(40.0) / extent.width().max(1_000_000.0))
+        .min((rect.height() - 48.0 - 40.0).max(40.0) / extent.height().max(1_000_000.0));
+    let centre = egui::pos2(
+        rect.center().x - 14.0 - extent.centre().0 * scale,
+        rect.center().y + extent.centre().1 * scale,
+    );
+    preview_grid(painter, theme, ppp, rect, centre);
+    let to_screen = |point: &Point| {
+        egui::pos2(
+            centre.x + point.x.get() as f32 * scale,
+            centre.y - point.y.get() as f32 * scale,
+        )
+    };
+    for (source, _) in groups {
+        for ring in source {
+            let points = ring.iter().map(to_screen).collect::<Vec<_>>();
+            for segment in dashed(&points, 6.0, 4.0) {
+                painter.line_segment(segment, egui::Stroke::new(1.4, GHOST));
             }
         }
-        (min, max)
-    };
-    let (source_min, source_max) = bounds(source);
-    let (open_min, open_max) = bounds(opening);
-    let source_span = if source.is_empty() {
-        0
-    } else {
-        (source_max[0] - source_min[0]).max(source_max[1] - source_min[1])
-    };
-    let open_span = (open_max[0] - open_min[0])
-        .max(open_max[1] - open_min[1])
-        .max(1);
-    let span = source_span.max(open_span).max(1) as f32;
-    let scale = (rect.width().min(rect.height()) * 0.62) / span;
-    let centre = rect.center();
-    let inset = opening_inset(source_span, open_span);
-    let to_points = |rings: &[Vec<Point>], shrink: f32, cx: i64, cy: i64| {
-        rings
+    }
+    let fill = theme.accent_soft();
+    let stroke = egui::Stroke::new(1.5, theme.accent());
+    for (_, opening) in groups {
+        for ring in opening {
+            let points = ring.iter().map(to_screen).collect::<Vec<_>>();
+            if points.len() >= 3 {
+                painter.add(egui::Shape::convex_polygon(
+                    points.clone(),
+                    fill,
+                    egui::Stroke::NONE,
+                ));
+                painter.add(egui::Shape::closed_line(points, stroke));
+            }
+        }
+    }
+    if let Some((_, opening)) = groups.first() {
+        let drawn = opening
             .iter()
-            .map(|ring| {
-                ring.iter()
-                    .map(|point| {
-                        egui::pos2(
-                            centre.x + (point.x.get() - cx) as f32 * scale * shrink,
-                            centre.y - (point.y.get() - cy) as f32 * scale * shrink,
-                        )
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .collect::<Vec<_>>()
-    };
-    let source_cx = (source_min[0] + source_max[0]) / 2;
-    let source_cy = (source_min[1] + source_max[1]) / 2;
-    let open_cx = (open_min[0] + open_max[0]) / 2;
-    let open_cy = (open_min[1] + open_max[1]) / 2;
-    let pad_fill = match theme {
-        Theme::Light => egui::Color32::from_rgb(0xd9, 0xdf, 0xde),
-        Theme::Dark | Theme::Midnight => egui::Color32::from_rgb(0x20, 0x28, 0x33),
-    };
-    for ring in to_points(source, 1.0, source_cx, source_cy) {
-        if ring.len() > 2 {
-            painter.add(egui::Shape::convex_polygon(
-                ring,
-                pad_fill,
-                egui::Stroke::new(1.4, theme.text_tertiary()),
-            ));
+            .flat_map(|ring| ring.iter().map(to_screen))
+            .collect::<Vec<_>>();
+        if !drawn.is_empty() {
+            let bounds = bounds_of(&drawn);
+            let combined = groups
+                .iter()
+                .flat_map(|(_, opening)| opening.iter())
+                .flat_map(|ring| ring.iter())
+                .map(to_screen)
+                .fold(bounds, |acc, point| {
+                    acc.union(egui::Rect::from_min_max(point, point))
+                });
+            // The labels sit outside the whole group: above its top and to the
+            // right of its right edge, while the lines keep the aperture's own
+            // extent so a pair does not turn the size into a group size.
+            let width_bounds = egui::Rect::from_min_max(
+                egui::pos2(bounds.left(), combined.top()),
+                egui::pos2(bounds.right(), bounds.bottom()),
+            );
+            dimension_width(painter, theme, rect, width_bounds, width_mm, circle);
+            if let Some(height) = height_mm {
+                let height_bounds = egui::Rect::from_min_max(
+                    bounds.min,
+                    egui::pos2(combined.right(), bounds.max.y),
+                );
+                dimension_height(painter, theme, rect, height_bounds, height);
+            }
         }
     }
-    for ring in to_points(opening, inset, open_cx, open_cy) {
-        if ring.len() > 1 {
-            painter.add(egui::Shape::closed_line(
-                ring,
-                egui::Stroke::new(2.0, theme.accent()),
-            ));
-        }
-    }
-    painter.circle_filled(centre, 2.0, theme.text_tertiary());
     painter.text(
-        rect.left_bottom() + egui::vec2(8.0, -6.0),
-        egui::Align2::LEFT_BOTTOM,
+        egui::pos2(rect.left() + 10.0, rect.top() + 12.0),
+        egui::Align2::LEFT_CENTER,
         caption,
-        egui::FontId::proportional(MONO_SIZE - 3.0),
+        egui::FontId::proportional(10.0),
         theme.text_tertiary(),
     );
 }

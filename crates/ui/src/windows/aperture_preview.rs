@@ -17,7 +17,7 @@ impl Shell {
         painter.rect_filled(rect, egui::CornerRadius::same(6), self.theme.field());
         let edited = self.aperture_shape();
         let Some(rings) = edited.outline() else {
-            self.preview_grid(&painter, rect, rect.center());
+            preview_grid(&painter, self.theme, self.ppp, rect, rect.center());
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
@@ -53,7 +53,7 @@ impl Shell {
         );
         // The grid is anchored to the shape, not to the panel: the pad sits on a
         // crossing, which is what makes "centred" visible at a glance.
-        self.preview_grid(&painter, rect, centre);
+        preview_grid(&painter, self.theme, self.ppp, rect, centre);
         let to_screen = |point: &Point| {
             egui::pos2(
                 centre.x + point.x.get() as f32 * scale,
@@ -100,12 +100,13 @@ impl Shell {
         } else {
             (self.aperture_width_mm, self.aperture_height_mm)
         };
-        self.dimension_width(&painter, rect, bounds, width_mm);
-        if !matches!(
+        let circle = matches!(
             self.aperture_shape,
             ShapeChoice::Circle | ShapeChoice::Polygon
-        ) {
-            self.dimension_height(&painter, rect, bounds, height_mm);
+        );
+        dimension_width(&painter, self.theme, rect, bounds, width_mm, circle);
+        if !circle {
+            dimension_height(&painter, self.theme, rect, bounds, height_mm);
         }
         if self.field_marks().any() {
             painter.text(
@@ -117,130 +118,134 @@ impl Shell {
             );
         }
     }
+}
 
-    /// The width above the shape, or the diameter when that is the parameter.
-    fn dimension_width(
-        &self,
-        painter: &egui::Painter,
-        rect: egui::Rect,
-        bounds: egui::Rect,
-        value: f32,
-    ) {
-        let y = (bounds.top() - 24.0).max(rect.top() + 26.0);
-        let stroke = egui::Stroke::new(1.0, self.theme.text_tertiary());
-        painter.line_segment(
-            [egui::pos2(bounds.left(), y), egui::pos2(bounds.right(), y)],
-            stroke,
-        );
-        for x in [bounds.left(), bounds.right()] {
-            painter.line_segment([egui::pos2(x, y - 4.0), egui::pos2(x, y + 4.0)], stroke);
+/// The width above the shape, or the diameter when that is the parameter.
+pub(super) fn dimension_width(
+    painter: &egui::Painter,
+    theme: Theme,
+    rect: egui::Rect,
+    bounds: egui::Rect,
+    value: f32,
+    circle: bool,
+) {
+    let y = (bounds.top() - 24.0).max(rect.top() + 26.0);
+    let stroke = egui::Stroke::new(1.0, theme.text_tertiary());
+    painter.line_segment(
+        [egui::pos2(bounds.left(), y), egui::pos2(bounds.right(), y)],
+        stroke,
+    );
+    for x in [bounds.left(), bounds.right()] {
+        painter.line_segment([egui::pos2(x, y - 4.0), egui::pos2(x, y + 4.0)], stroke);
+    }
+    let text = if circle {
+        format!("Ø {value:.3} mm")
+    } else {
+        format!("{value:.3} mm")
+    };
+    dimension_label(
+        painter,
+        egui::pos2(bounds.center().x, y - 11.0),
+        &text,
+        theme.text_secondary(),
+        theme.field(),
+    );
+}
+
+/// The height on the right, for shapes that carry one.
+pub(super) fn dimension_height(
+    painter: &egui::Painter,
+    theme: Theme,
+    rect: egui::Rect,
+    bounds: egui::Rect,
+    value: f32,
+) {
+    let x = (bounds.right() + 26.0).min(rect.right() - 30.0);
+    let stroke = egui::Stroke::new(1.0, theme.text_tertiary());
+    painter.line_segment(
+        [egui::pos2(x, bounds.top()), egui::pos2(x, bounds.bottom())],
+        stroke,
+    );
+    for y in [bounds.top(), bounds.bottom()] {
+        painter.line_segment([egui::pos2(x - 4.0, y), egui::pos2(x + 4.0, y)], stroke);
+    }
+    dimension_label(
+        painter,
+        egui::pos2(x + 12.0, bounds.center().y),
+        &format!("{value:.3} mm"),
+        theme.text_secondary(),
+        theme.field(),
+    );
+}
+
+/// The grid behind the preview, anchored on the shape's centre.
+///
+/// Indexed from the centre outwards: every line is an integer multiple of
+/// the step, so nothing coincides or lands a float error away from its
+/// major, and the centre is a crossing by construction.
+pub(super) fn preview_grid(
+    painter: &egui::Painter,
+    theme: Theme,
+    ppp: f32,
+    rect: egui::Rect,
+    centre: egui::Pos2,
+) {
+    const MAJOR: i32 = 5;
+    // Whole device pixels: a 0.6 px line at a fractional coordinate covers
+    // two columns at half strength, which reads as a doubled, broken grid.
+    let ppp = ppp.max(1.0);
+    let pixel = 1.0 / ppp;
+    let step = (10.0 * ppp).round() / ppp;
+    let snap = |value: f32| ((value * ppp).floor() + 0.5) * pixel;
+    let minor = egui::Stroke::new(pixel, theme.panel_stroke().linear_multiply(0.5));
+    let major = egui::Stroke::new(pixel, theme.panel_stroke());
+    let axis = egui::Stroke::new(pixel, theme.text_tertiary().linear_multiply(0.6));
+    let columns = (rect.width() * 0.5 / step).ceil() as i32 + 1;
+    for index in -columns..=columns {
+        let x = snap(centre.x + index as f32 * step);
+        if x < rect.left() || x > rect.right() {
+            continue;
         }
-        let text = if matches!(
-            self.aperture_shape,
-            ShapeChoice::Circle | ShapeChoice::Polygon
-        ) {
-            format!("Ø {value:.3} mm")
+        let stroke = if index == 0 {
+            axis
+        } else if index % MAJOR == 0 {
+            major
         } else {
-            format!("{value:.3} mm")
+            minor
         };
-        dimension_label(
-            painter,
-            egui::pos2(bounds.center().x, y - 11.0),
-            &text,
-            self.theme.text_secondary(),
-            self.theme.field(),
-        );
-    }
-
-    /// The height on the right, for shapes that carry one.
-    fn dimension_height(
-        &self,
-        painter: &egui::Painter,
-        rect: egui::Rect,
-        bounds: egui::Rect,
-        value: f32,
-    ) {
-        let x = (bounds.right() + 26.0).min(rect.right() - 30.0);
-        let stroke = egui::Stroke::new(1.0, self.theme.text_tertiary());
         painter.line_segment(
-            [egui::pos2(x, bounds.top()), egui::pos2(x, bounds.bottom())],
+            [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
             stroke,
         );
-        for y in [bounds.top(), bounds.bottom()] {
-            painter.line_segment([egui::pos2(x - 4.0, y), egui::pos2(x + 4.0, y)], stroke);
+    }
+    let rows = (rect.height() * 0.5 / step).ceil() as i32 + 1;
+    for index in -rows..=rows {
+        let y = snap(centre.y + index as f32 * step);
+        if y < rect.top() || y > rect.bottom() {
+            continue;
         }
-        dimension_label(
-            painter,
-            egui::pos2(x + 12.0, bounds.center().y),
-            &format!("{value:.3} mm"),
-            self.theme.text_secondary(),
-            self.theme.field(),
+        let stroke = if index == 0 {
+            axis
+        } else if index % MAJOR == 0 {
+            major
+        } else {
+            minor
+        };
+        painter.line_segment(
+            [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+            stroke,
         );
     }
-
-    /// The grid behind the preview, anchored on the shape's centre.
-    ///
-    /// Indexed from the centre outwards: every line is an integer multiple of
-    /// the step, so nothing coincides or lands a float error away from its
-    /// major, and the centre is a crossing by construction.
-    fn preview_grid(&self, painter: &egui::Painter, rect: egui::Rect, centre: egui::Pos2) {
-        const MAJOR: i32 = 5;
-        // Whole device pixels: a 0.6 px line at a fractional coordinate covers
-        // two columns at half strength, which reads as a doubled, broken grid.
-        let ppp = self.ppp.max(1.0);
-        let pixel = 1.0 / ppp;
-        let step = (10.0 * ppp).round() / ppp;
-        let snap = |value: f32| ((value * ppp).floor() + 0.5) * pixel;
-        let minor = egui::Stroke::new(pixel, self.theme.panel_stroke().linear_multiply(0.5));
-        let major = egui::Stroke::new(pixel, self.theme.panel_stroke());
-        let axis = egui::Stroke::new(pixel, self.theme.text_tertiary().linear_multiply(0.6));
-        let columns = (rect.width() * 0.5 / step).ceil() as i32 + 1;
-        for index in -columns..=columns {
-            let x = snap(centre.x + index as f32 * step);
-            if x < rect.left() || x > rect.right() {
-                continue;
-            }
-            let stroke = if index == 0 {
-                axis
-            } else if index % MAJOR == 0 {
-                major
-            } else {
-                minor
-            };
-            painter.line_segment(
-                [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
-                stroke,
-            );
-        }
-        let rows = (rect.height() * 0.5 / step).ceil() as i32 + 1;
-        for index in -rows..=rows {
-            let y = snap(centre.y + index as f32 * step);
-            if y < rect.top() || y > rect.bottom() {
-                continue;
-            }
-            let stroke = if index == 0 {
-                axis
-            } else if index % MAJOR == 0 {
-                major
-            } else {
-                minor
-            };
-            painter.line_segment(
-                [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
-                stroke,
-            );
-        }
-        painter.rect_stroke(
-            rect,
-            egui::CornerRadius::same(6),
-            egui::Stroke::new(1.0, self.theme.panel_stroke()),
-            egui::StrokeKind::Inside,
-        );
-    }
+    painter.rect_stroke(
+        rect,
+        egui::CornerRadius::same(6),
+        egui::Stroke::new(1.0, theme.panel_stroke()),
+        egui::StrokeKind::Inside,
+    );
 }
 
 /// A label on a filled plate, so a dimension reads over the grid.
-fn dimension_label(
+pub(super) fn dimension_label(
     painter: &egui::Painter,
     centre: egui::Pos2,
     text: &str,
@@ -264,14 +269,14 @@ fn dimension_label(
 
 /// The corners of everything drawn, in nanometres.
 #[derive(Default)]
-struct Extent {
+pub(super) struct Extent {
     min: (i64, i64),
     max: (i64, i64),
     seen: bool,
 }
 
 impl Extent {
-    fn add(&mut self, ring: &[Point]) {
+    pub(super) fn add(&mut self, ring: &[Point]) {
         for point in ring {
             let (x, y) = (point.x.get(), point.y.get());
             if !self.seen {
@@ -288,17 +293,17 @@ impl Extent {
     }
 
     /// The width of the box, in nanometres.
-    fn width(&self) -> f32 {
+    pub(super) fn width(&self) -> f32 {
         (self.max.0 - self.min.0) as f32
     }
 
     /// The height of the box, in nanometres.
-    fn height(&self) -> f32 {
+    pub(super) fn height(&self) -> f32 {
         (self.max.1 - self.min.1) as f32
     }
 
     /// The centre of the box, in nanometres.
-    fn centre(&self) -> (f32, f32) {
+    pub(super) fn centre(&self) -> (f32, f32) {
         (
             (self.min.0 + self.max.0) as f32 * 0.5,
             (self.min.1 + self.max.1) as f32 * 0.5,
@@ -307,7 +312,7 @@ impl Extent {
 }
 
 /// The screen box around a set of points.
-fn bounds_of(points: &[egui::Pos2]) -> egui::Rect {
+pub(super) fn bounds_of(points: &[egui::Pos2]) -> egui::Rect {
     let mut min = points[0];
     let mut max = points[0];
     for point in points {
@@ -323,7 +328,7 @@ fn bounds_of(points: &[egui::Pos2]) -> egui::Rect {
 ///
 /// egui has no dashed stroke, and a second colour alone was not enough to tell
 /// "as loaded" from "as edited".
-fn dashed(points: &[egui::Pos2], dash: f32, gap: f32) -> Vec<[egui::Pos2; 2]> {
+pub(super) fn dashed(points: &[egui::Pos2], dash: f32, gap: f32) -> Vec<[egui::Pos2; 2]> {
     let mut segments = Vec::new();
     if points.len() < 2 {
         return segments;
