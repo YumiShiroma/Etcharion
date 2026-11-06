@@ -8,7 +8,7 @@ impl Shell {
         ui.separator();
         let label = format!("{}    Ctrl+,", self.localizer.tr("menu-preferences"));
         if ui.button(label).clicked() {
-            self.show_preferences = true;
+            self.preferences.open = true;
             ui.close();
         }
     }

@@ -4888,6 +4888,17 @@ rows, which the resolver handled but the table did not list.
 
 Default tests 568; locale keys 1914.
 
+## 0.0.319 — A shortcut is recorded, not typed
+
+Typing a spec recorded the character the layout produced: under the Cyrillic
+layout a press of the physical `G` key arrived as `п` and parsed as a bad key.
+A row now arms on click and stores the next key press, modifiers included, with
+`Esc` cancelling and no shortcut firing while the table is listening. The list
+also collapsed behind a disclosure and stopped growing inside the window
+scroll, which had made every section below it unreachable.
+
+Default tests 572; locale keys 1922.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5205,6 +5216,7 @@ Default tests 568; locale keys 1914.
 | 0.0.316 | 565 | 16 | 39 | 1900 |
 | 0.0.317 | 565 | 16 | 39 | 1904 |
 | 0.0.318 | 568 | 16 | 39 | 1914 |
+| 0.0.319 | 572 | 16 | 39 | 1922 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

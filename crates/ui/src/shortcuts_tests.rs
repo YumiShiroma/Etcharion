@@ -278,3 +278,58 @@ fn a_focused_text_field_suppresses_the_letter_bindings() {
     harness.run_steps(2);
     assert!(!*harness.state(), "a search box must not toggle labels");
 }
+#[test]
+fn a_single_letter_is_a_valid_binding() {
+    assert!(valid_text("g"));
+}
+
+fn key_event(key: Key, command: bool, shift: bool) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers {
+            command,
+            shift,
+            ..Modifiers::default()
+        },
+    }
+}
+
+#[test]
+fn a_captured_key_becomes_a_spec_that_resolves_back() {
+    let Some(Capture::Bind(text)) = capture(&[key_event(Key::R, true, true)]) else {
+        panic!("expected a binding");
+    };
+    assert_eq!(text, "Ctrl+Shift+R");
+    let parsed = parse_keys(&text);
+    assert_eq!(parsed.len(), 1);
+    let both = Modifiers {
+        command: true,
+        shift: true,
+        ..Modifiers::default()
+    };
+    let command_only = Modifiers {
+        command: true,
+        ..Modifiers::default()
+    };
+    assert!(parsed[0].matches(&|key| key == Key::R, both));
+    assert!(!parsed[0].matches(&|key| key == Key::R, command_only));
+}
+
+#[test]
+fn escape_cancels_a_capture() {
+    assert_eq!(
+        capture(&[key_event(Key::Escape, false, false)]),
+        Some(Capture::Cancel)
+    );
+}
+
+#[test]
+fn shift_on_a_symbol_is_not_a_modifier() {
+    let Some(Capture::Bind(text)) = capture(&[key_event(Key::Plus, false, true)]) else {
+        panic!("expected a binding");
+    };
+    assert_eq!(text, "Plus");
+}

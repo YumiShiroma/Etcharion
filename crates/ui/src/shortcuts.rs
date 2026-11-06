@@ -499,6 +499,68 @@ fn parse_keys(text: &str) -> Vec<KeySpec> {
     text.split('/').filter_map(parse_spec).collect()
 }
 
+/// What a key press means while a binding is being recorded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Capture {
+    /// `Esc` was pressed: keep the old binding.
+    Cancel,
+    /// The key spec to store.
+    Bind(String),
+}
+
+/// The name shown for a key in the binding text.
+fn display_key(key: egui::Key) -> &'static str {
+    match key {
+        egui::Key::ArrowLeft => "←",
+        egui::Key::ArrowRight => "→",
+        egui::Key::ArrowUp => "↑",
+        egui::Key::ArrowDown => "↓",
+        other => other.name(),
+    }
+}
+
+/// Whether Shift changes the character a key produces.
+///
+/// Shift is part of the key for these, not a modifier of it, so it is not
+/// recorded as one; the resolver already accepts them with or without it.
+fn shift_is_the_key(key: egui::Key) -> bool {
+    matches!(key, egui::Key::Plus | egui::Key::Minus | egui::Key::Equals)
+}
+
+/// Reads this frame's key events, ignoring repeats and modifiers alone.
+///
+/// The first real key wins; the caller only listens while a row is armed.
+pub(crate) fn capture(events: &[egui::Event]) -> Option<Capture> {
+    for event in events {
+        let egui::Event::Key {
+            key,
+            pressed: true,
+            repeat: false,
+            modifiers,
+            ..
+        } = event
+        else {
+            continue;
+        };
+        if *key == egui::Key::Escape {
+            return Some(Capture::Cancel);
+        }
+        let mut parts: Vec<&str> = Vec::new();
+        if modifiers.command {
+            parts.push("Ctrl");
+        }
+        if modifiers.shift && !shift_is_the_key(*key) {
+            parts.push("Shift");
+        }
+        if modifiers.alt {
+            parts.push("Alt");
+        }
+        parts.push(display_key(*key));
+        return Some(Capture::Bind(parts.join("+")));
+    }
+    None
+}
+
 /// The effective text of a binding, default or override.
 pub(crate) fn effective_text(binding: &Binding, overrides: &BTreeMap<String, String>) -> String {
     overrides
@@ -606,7 +668,7 @@ impl Shell {
             || self.ui.parts_open
             || self.show_footprint_editor
             || self.show_about
-            || self.show_preferences
+            || self.preferences.open
             || self.show_stackup
             || self.show_tables
             || self.show_dfm
@@ -630,7 +692,7 @@ impl Shell {
         self.ui.parts_open = false;
         self.show_footprint_editor = false;
         self.show_about = false;
-        self.show_preferences = false;
+        self.preferences.open = false;
         self.show_stackup = false;
         self.show_tables = false;
         self.show_dfm = false;
@@ -694,7 +756,7 @@ impl Shell {
             self.show_shortcuts = true;
         }
         if keys.has(Shortcut::Preferences) {
-            self.show_preferences = true;
+            self.preferences.open = true;
         }
         self.apply_file_shortcuts(keys);
         if keys.has(Shortcut::CloseWindows) {

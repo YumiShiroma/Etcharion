@@ -744,7 +744,7 @@ struct Shell {
     /// What a click or a rubber band may pick.
     filter: SelectionFilter,
 
-    show_preferences: bool,
+    preferences: preferences::PreferencesUi,
     palette_open: bool,
     palette_focus: bool,
     palette_query: String,
@@ -921,7 +921,7 @@ impl Shell {
             rebuild_ms: 0.0,
             show_about: false,
             show_help: false,
-            show_preferences: false,
+            preferences: preferences::PreferencesUi::default(),
             show_shortcuts: false,
             renaming: None,
             filter: SelectionFilter::default(),

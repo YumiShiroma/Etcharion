@@ -112,15 +112,21 @@ impl Shell {
             self.open_board(path);
         }
         let modifiers = ui.ctx().input(|input| input.modifiers);
-        let typing = ui.ctx().egui_wants_keyboard_input();
-        let keys = ui.ctx().input(|input| {
-            shortcuts_with(
-                &self.layout.shortcut_overrides,
-                |key| input.key_pressed(key),
-                input.modifiers,
-                typing,
-            )
-        });
+        // A binding being recorded must not fire anything: the key pressed for
+        // a row is the key the table is listening for, not a command.
+        let keys = if self.preferences.capture.is_some() {
+            crate::shortcuts::Shortcuts::default()
+        } else {
+            let typing = ui.ctx().egui_wants_keyboard_input();
+            ui.ctx().input(|input| {
+                shortcuts_with(
+                    &self.layout.shortcut_overrides,
+                    |key| input.key_pressed(key),
+                    input.modifiers,
+                    typing,
+                )
+            })
+        };
 
         self.apply_shortcuts(keys, modifiers);
     }

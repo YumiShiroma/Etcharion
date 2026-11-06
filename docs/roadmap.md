@@ -329,6 +329,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.316 | **done** — Preferences: Common settings and Typography |
 | 0.0.317 | **done** — the interface scale uses steps instead of a dragged slider |
 | 0.0.318 | **done** — Preferences: the shortcut editor with conflict checks and reset |
+| 0.0.319 | **done** — a shortcut is recorded from the keyboard, not typed |
 
 ## Stages
 
