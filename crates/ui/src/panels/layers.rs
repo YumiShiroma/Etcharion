@@ -458,11 +458,11 @@ impl Shell {
 }
 
 /// A stored layer colour as an egui colour.
-fn colour32(colour: [u8; 4]) -> egui::Color32 {
+pub(crate) fn colour32(colour: [u8; 4]) -> egui::Color32 {
     egui::Color32::from_rgba_unmultiplied(colour[0], colour[1], colour[2], colour[3])
 }
 
 /// An egui colour as a stored layer colour.
-fn rgba(colour: egui::Color32) -> [u8; 4] {
+pub(crate) fn rgba(colour: egui::Color32) -> [u8; 4] {
     colour.to_srgba_unmultiplied()
 }

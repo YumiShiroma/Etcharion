@@ -7,7 +7,7 @@
 mod coords;
 mod drill;
 mod inspector;
-mod layers;
+pub(crate) mod layers;
 mod modes;
 mod panel_mode;
 mod status;

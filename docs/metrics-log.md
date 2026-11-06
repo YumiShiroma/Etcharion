@@ -4899,6 +4899,17 @@ scroll, which had made every section below it unreachable.
 
 Default tests 572; locale keys 1922.
 
+## 0.0.320 — Layer colours become editable defaults
+
+`LayerColors::default_for` only ever branched on the kind and, for copper, the
+side, so the 44 types share 10 colour sets. Those sets are now a `ColourSlot`
+with a stable name, and Preferences edits one row per set. An edit repaints the
+layers that still show the old colour, a row reset and the section reset put
+them back, and `Apply to board` forces every stored set, including layers
+coloured by hand. Stored sets live in `Layout.layer_defaults`.
+
+Default tests 576; locale keys 1958.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5217,6 +5228,7 @@ Default tests 572; locale keys 1922.
 | 0.0.317 | 565 | 16 | 39 | 1904 |
 | 0.0.318 | 568 | 16 | 39 | 1914 |
 | 0.0.319 | 572 | 16 | 39 | 1922 |
+| 0.0.320 | 576 | 16 | 39 | 1958 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

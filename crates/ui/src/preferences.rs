@@ -6,6 +6,23 @@
 
 use super::*;
 use crate::layout::ZoomAnchor;
+use crate::panels::layers::{colour32, rgba};
+
+/// The locale key naming a colour set.
+fn colour_slot_key(slot: etcharion_model::ColourSlot) -> &'static str {
+    match slot {
+        etcharion_model::ColourSlot::TopCopper => "colour-slot-top-copper",
+        etcharion_model::ColourSlot::BottomCopper => "colour-slot-bottom-copper",
+        etcharion_model::ColourSlot::InnerCopper => "colour-slot-inner-copper",
+        etcharion_model::ColourSlot::SolderMask => "colour-slot-solder-mask",
+        etcharion_model::ColourSlot::Silkscreen => "colour-slot-silkscreen",
+        etcharion_model::ColourSlot::Paste => "colour-slot-paste",
+        etcharion_model::ColourSlot::Drill => "colour-slot-drill",
+        etcharion_model::ColourSlot::Outline => "colour-slot-outline",
+        etcharion_model::ColourSlot::Mechanical => "colour-slot-mechanical",
+        etcharion_model::ColourSlot::Other => "colour-slot-other",
+    }
+}
 
 /// The Preferences window: whether it is open, and which binding is recording.
 #[derive(Debug, Default)]
@@ -42,6 +59,7 @@ impl Shell {
         self.preferences_appearance(ui);
         self.preferences_common(ui);
         self.preferences_typography(ui);
+        self.preferences_layer_colours(ui);
         self.preferences_shortcuts(ui);
         self.preferences_view(ui);
         self.preferences_input(ui);
@@ -161,6 +179,152 @@ impl Shell {
             }
         });
         self.prefs_hint(ui, "prefs-ui-scale-hint");
+    }
+
+    fn preferences_layer_colours(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(10.0);
+        ui.strong(self.localizer.tr("prefs-layer-colours"));
+        ui.separator();
+        ui.horizontal(|ui| {
+            if ui
+                .button(self.localizer.tr("prefs-layer-colours-reset"))
+                .on_hover_text(self.localizer.tr("prefs-layer-colours-reset-hint"))
+                .clicked()
+            {
+                self.reset_layer_defaults();
+            }
+            if ui
+                .button(self.localizer.tr("prefs-layer-colours-apply"))
+                .on_hover_text(self.localizer.tr("prefs-layer-colours-apply-hint"))
+                .clicked()
+            {
+                self.apply_layer_defaults();
+            }
+        });
+        self.prefs_hint(ui, "prefs-layer-colours-hint");
+        // Sixty rows of swatches would bury the sections below, so the sets
+        // live behind a disclosure like the bindings do.
+        let count = etcharion_model::ColourSlot::ALL.len();
+        egui::CollapsingHeader::new(format!(
+            "{} ({count})",
+            self.localizer.tr("prefs-layer-colours-list")
+        ))
+        .id_salt("prefs-layer-colours-list")
+        .default_open(false)
+        .show(ui, |ui| self.layer_colour_rows(ui));
+    }
+
+    fn layer_colour_rows(&mut self, ui: &mut egui::Ui) {
+        let localizer = &self.localizer;
+        let stored_map = &mut self.layout.layer_defaults;
+        let mut edited = None;
+        for slot in etcharion_model::ColourSlot::ALL {
+            let before = stored_map
+                .get(slot.name())
+                .copied()
+                .unwrap_or_else(|| slot.colours());
+            let mut flash = colour32(before.flash);
+            let mut draw = colour32(before.draw);
+            let mut reset = false;
+            let mut touched = false;
+            ui.horizontal(|ui| {
+                ui.add_sized(
+                    [150.0, 16.0],
+                    egui::Label::new(localizer.tr(colour_slot_key(slot))).truncate(),
+                );
+                touched |= ui
+                    .color_edit_button_srgba(&mut flash)
+                    .on_hover_text(localizer.tr("layer-flash-colour"))
+                    .changed();
+                touched |= ui
+                    .color_edit_button_srgba(&mut draw)
+                    .on_hover_text(localizer.tr("layer-draw-colour"))
+                    .changed();
+                if stored_map.contains_key(slot.name())
+                    && ui
+                        .small_button("↺")
+                        .on_hover_text(localizer.tr("prefs-layer-colours-reset-one"))
+                        .clicked()
+                {
+                    reset = true;
+                }
+            });
+            if reset {
+                stored_map.remove(slot.name());
+                edited = Some((slot, before, slot.colours()));
+            } else if touched {
+                let after = etcharion_model::LayerColors {
+                    flash: rgba(flash),
+                    draw: rgba(draw),
+                };
+                stored_map.insert(slot.name().to_owned(), after);
+                edited = Some((slot, before, after));
+            }
+        }
+        if let Some((slot, before, after)) = edited {
+            self.recolour_slot(slot, before, after);
+        }
+    }
+
+    /// Repaints the layers that still draw with the old colour.
+    ///
+    /// A layer the user coloured by hand keeps that colour; only the ones that
+    /// still match the previous default follow the new one.
+    fn recolour_slot(
+        &mut self,
+        slot: etcharion_model::ColourSlot,
+        before: etcharion_model::LayerColors,
+        after: etcharion_model::LayerColors,
+    ) {
+        let mut changed = false;
+        for layer in &mut self.board.layers {
+            if etcharion_model::ColourSlot::of(layer.ty) == slot && layer.colors == before {
+                layer.colors = after;
+                changed = true;
+            }
+        }
+        if changed {
+            self.rebuild();
+        }
+    }
+
+    /// Forgets every stored set and paints the board back with the built-ins.
+    ///
+    /// As with a single row, a layer coloured by hand keeps its colour: only
+    /// the layers still showing the abandoned set follow it back.
+    fn reset_layer_defaults(&mut self) {
+        let stored = std::mem::take(&mut self.layout.layer_defaults);
+        let mut changed = false;
+        for layer in &mut self.board.layers {
+            let slot = etcharion_model::ColourSlot::of(layer.ty);
+            let Some(custom) = stored.get(slot.name()) else {
+                continue;
+            };
+            if layer.colors == *custom {
+                layer.colors = slot.colours();
+                changed = true;
+            }
+        }
+        if changed {
+            self.rebuild();
+        }
+    }
+
+    /// Forces every stored set onto the layers of that set.
+    fn apply_layer_defaults(&mut self) {
+        let mut changed = false;
+        for layer in &mut self.board.layers {
+            let slot = etcharion_model::ColourSlot::of(layer.ty);
+            if let Some(colours) = self.layout.layer_defaults.get(slot.name()).copied()
+                && layer.colors != colours
+            {
+                layer.colors = colours;
+                changed = true;
+            }
+        }
+        if changed {
+            self.rebuild();
+        }
     }
 
     fn preferences_shortcuts(&mut self, ui: &mut egui::Ui) {

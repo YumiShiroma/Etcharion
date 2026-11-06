@@ -258,6 +258,9 @@ pub struct Layout {
     /// Per-shortcut key overrides, keyed by the binding's stable name.
     #[serde(default)]
     pub shortcut_overrides: std::collections::BTreeMap<String, String>,
+    /// Layer colours that replace the built-in set, keyed by `ColourSlot::name`.
+    #[serde(default)]
+    pub layer_defaults: std::collections::BTreeMap<String, etcharion_model::LayerColors>,
     /// Layer table: show the type column.
     #[serde(default = "yes")]
     pub layer_types: bool,
@@ -316,6 +319,7 @@ impl Default for Layout {
             project_folder: String::new(),
             ui_scale: default_ui_scale(),
             shortcut_overrides: std::collections::BTreeMap::new(),
+            layer_defaults: std::collections::BTreeMap::new(),
             layer_types: true,
             layer_colours: true,
             layer_side: false,
@@ -600,6 +604,24 @@ mod tests {
             remember(&mut recent, &format!("/{index}"), 99);
         }
         assert_eq!(recent.len(), 20);
+    }
+
+    #[test]
+    fn layer_defaults_survive_a_round_trip() {
+        let mut layout = Layout::default();
+        let colours = etcharion_model::LayerColors {
+            flash: [1, 2, 3, 255],
+            draw: [4, 5, 6, 128],
+        };
+        layout
+            .layer_defaults
+            .insert("top_copper".to_owned(), colours);
+        let json = serde_json::to_string(&layout).unwrap();
+        let back: Layout = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            back.layer_defaults.get("top_copper").copied(),
+            Some(colours)
+        );
     }
 
     #[test]
