@@ -120,16 +120,33 @@ impl Shell {
         ui.separator();
         ui.horizontal(|ui| {
             ui.label(self.localizer.tr("prefs-ui-scale"));
-            ui.add(
-                egui::Slider::new(&mut self.layout.ui_scale, 0.8..=1.4)
-                    .step_by(0.05)
-                    .suffix("×"),
-            );
+            if ui
+                .button(self.localizer.tr("prefs-ui-scale-down"))
+                .clicked()
+            {
+                self.layout.ui_scale = (self.layout.ui_scale - 0.05).max(0.8);
+            }
+            ui.label(format!("{:.0}%", self.layout.ui_scale * 100.0));
+            if ui.button(self.localizer.tr("prefs-ui-scale-up")).clicked() {
+                self.layout.ui_scale = (self.layout.ui_scale + 0.05).min(1.4);
+            }
             if ui
                 .button(self.localizer.tr("prefs-ui-scale-reset"))
                 .clicked()
             {
                 self.layout.ui_scale = 1.0;
+            }
+        });
+        ui.horizontal(|ui| {
+            for percent in [85, 100, 115, 130] {
+                let value = percent as f32 / 100.0;
+                let selected = (self.layout.ui_scale - value).abs() < 0.001;
+                if ui
+                    .selectable_label(selected, format!("{percent}%"))
+                    .clicked()
+                {
+                    self.layout.ui_scale = value;
+                }
             }
         });
         self.prefs_hint(ui, "prefs-ui-scale-hint");

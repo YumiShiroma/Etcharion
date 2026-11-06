@@ -4869,6 +4869,15 @@ from 0.80 to 1.40 with a 100% reset.
 
 Default tests 565; locale keys 1900.
 
+## 0.0.317 — The interface scale is stepped, not dragged
+
+Changing the egui zoom while dragging a slider moved the slider under the
+pointer, so the value jumped between the ends. The slider is replaced by − / +
+steps, a percentage readout and the 85/100/115/130 presets; a click applies the
+scale and nothing is being dragged while the layout resizes.
+
+Default tests 565; locale keys 1904.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5184,6 +5193,7 @@ Default tests 565; locale keys 1900.
 | 0.0.314 | 564 | 16 | 39 | 1880 |
 | 0.0.315 | 562 | 16 | 39 | 1880 |
 | 0.0.316 | 565 | 16 | 39 | 1900 |
+| 0.0.317 | 565 | 16 | 39 | 1904 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
