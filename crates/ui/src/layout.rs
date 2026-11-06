@@ -255,6 +255,9 @@ pub struct Layout {
     /// Interface scale, applied as the egui zoom factor.
     #[serde(default = "default_ui_scale")]
     pub ui_scale: f32,
+    /// Per-shortcut key overrides, keyed by the binding's stable name.
+    #[serde(default)]
+    pub shortcut_overrides: std::collections::BTreeMap<String, String>,
     /// Layer table: show the type column.
     #[serde(default = "yes")]
     pub layer_types: bool,
@@ -312,6 +315,7 @@ impl Default for Layout {
             recent_count: default_recent_count(),
             project_folder: String::new(),
             ui_scale: default_ui_scale(),
+            shortcut_overrides: std::collections::BTreeMap::new(),
             layer_types: true,
             layer_colours: true,
             layer_side: false,

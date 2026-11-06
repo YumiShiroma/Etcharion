@@ -14,4 +14,3 @@ crates/odbpp/src/lib.rs	fn	write	182
 crates/project/src/job.rs	depth	run	8
 crates/render/src/board_gpu.rs	fn	new	159
 crates/ui/src/lib.rs	fn	new	135
-crates/ui/src/shortcuts.rs	fn	shortcuts	121

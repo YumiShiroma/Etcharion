@@ -32,6 +32,7 @@ impl Shell {
         self.preferences_appearance(ui);
         self.preferences_common(ui);
         self.preferences_typography(ui);
+        self.preferences_shortcuts(ui);
         self.preferences_view(ui);
         self.preferences_input(ui);
         self.preferences_performance(ui);
@@ -150,6 +151,97 @@ impl Shell {
             }
         });
         self.prefs_hint(ui, "prefs-ui-scale-hint");
+    }
+
+    fn preferences_shortcuts(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(10.0);
+        ui.strong(self.localizer.tr("prefs-shortcuts"));
+        ui.separator();
+        let conflicts = crate::shortcuts::conflicts(&self.layout.shortcut_overrides);
+        if !conflicts.is_empty() {
+            let pairs = conflicts
+                .iter()
+                .map(|(first, second)| {
+                    format!(
+                        "{} / {}",
+                        self.localizer.tr(crate::shortcuts::help_key(first)),
+                        self.localizer.tr(crate::shortcuts::help_key(second))
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            ui.label(
+                egui::RichText::new(format!(
+                    "{}: {pairs}",
+                    self.localizer.tr("prefs-shortcuts-conflict")
+                ))
+                .size(9.0)
+                .color(self.theme.danger()),
+            );
+        }
+        ui.horizontal(|ui| {
+            if ui
+                .button(self.localizer.tr("prefs-shortcuts-reset"))
+                .clicked()
+            {
+                self.layout.shortcut_overrides.clear();
+            }
+            if ui.button(self.localizer.tr("help-shortcuts")).clicked() {
+                self.show_shortcuts = true;
+            }
+        });
+        self.prefs_hint(ui, "prefs-shortcuts-hint");
+        let localizer = &self.localizer;
+        let theme = self.theme;
+        let overrides = &mut self.layout.shortcut_overrides;
+        egui::ScrollArea::vertical()
+            .id_salt("prefs-shortcuts-scroll")
+            .max_height(280.0)
+            .show(ui, |ui| {
+                let mut group = "";
+                for binding in crate::shortcuts::BINDINGS {
+                    if binding.group != group {
+                        if !group.is_empty() {
+                            ui.add_space(6.0);
+                        }
+                        group = binding.group;
+                        ui.label(
+                            egui::RichText::new(localizer.tr(group).to_uppercase())
+                                .size(9.0)
+                                .color(theme.text_tertiary()),
+                        );
+                    }
+                    let key = binding.shortcut.key();
+                    let default = binding.keys.join(" / ");
+                    let text = overrides
+                        .entry(key.to_owned())
+                        .or_insert_with(|| default.clone());
+                    ui.horizontal(|ui| {
+                        ui.add_sized(
+                            [150.0, 16.0],
+                            egui::Label::new(
+                                egui::RichText::new(localizer.tr(binding.help)).size(10.5),
+                            )
+                            .truncate(),
+                        );
+                        ui.add(egui::TextEdit::singleline(text).desired_width(180.0));
+                        if !crate::shortcuts::valid_text(text) {
+                            ui.label(
+                                egui::RichText::new(localizer.tr("prefs-shortcuts-invalid"))
+                                    .size(9.0)
+                                    .color(theme.danger()),
+                            );
+                        }
+                    });
+                }
+            });
+        // Keep the layout file to real changes only.
+        overrides.retain(|key, value| {
+            crate::shortcuts::BINDINGS
+                .iter()
+                .find(|binding| binding.shortcut.key() == key)
+                .is_some_and(|binding| binding.keys.join(" / ") != *value)
+        });
     }
 
     fn preferences_view(&mut self, ui: &mut egui::Ui) {

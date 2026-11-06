@@ -4878,6 +4878,16 @@ scale and nothing is being dragged while the layout resizes.
 
 Default tests 565; locale keys 1904.
 
+## 0.0.318 — Shortcuts become a table the user can edit
+
+The resolver now evaluates the binding table plus
+`Layout.shortcut_overrides` instead of a chain of `if`s. Preferences lists
+every binding, marks malformed entries and duplicate key specs, and can reset
+the table. The reference also gained the Aperture editor and Tab/Shift+Tab
+rows, which the resolver handled but the table did not list.
+
+Default tests 568; locale keys 1914.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5194,6 +5204,7 @@ Default tests 565; locale keys 1904.
 | 0.0.315 | 562 | 16 | 39 | 1880 |
 | 0.0.316 | 565 | 16 | 39 | 1900 |
 | 0.0.317 | 565 | 16 | 39 | 1904 |
+| 0.0.318 | 568 | 16 | 39 | 1914 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -67,7 +67,7 @@ use etcharion_render::{
 use files::Files;
 pub use layout::{Density, InputProfile, Layout, Mode, ToolbarWidth};
 use recipe::{RecipeBook, StencilRecipe};
-use shortcuts::shortcuts;
+use shortcuts::shortcuts_with;
 use workspace::WorkspaceBook;
 
 /// Options for the shell.

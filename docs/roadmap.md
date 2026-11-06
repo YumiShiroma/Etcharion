@@ -328,6 +328,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.315 | **done** — the preview is centred and the pad keeps its real size |
 | 0.0.316 | **done** — Preferences: Common settings and Typography |
 | 0.0.317 | **done** — the interface scale uses steps instead of a dragged slider |
+| 0.0.318 | **done** — Preferences: the shortcut editor with conflict checks and reset |
 
 ## Stages
 

@@ -113,9 +113,14 @@ impl Shell {
         }
         let modifiers = ui.ctx().input(|input| input.modifiers);
         let typing = ui.ctx().egui_wants_keyboard_input();
-        let keys = ui
-            .ctx()
-            .input(|input| shortcuts(|key| input.key_pressed(key), input.modifiers, typing));
+        let keys = ui.ctx().input(|input| {
+            shortcuts_with(
+                &self.layout.shortcut_overrides,
+                |key| input.key_pressed(key),
+                input.modifiers,
+                typing,
+            )
+        });
 
         self.apply_shortcuts(keys, modifiers);
     }
