@@ -547,3 +547,51 @@ fn the_ratio_warning_follows_its_tolerance() {
         "{loose:?}"
     );
 }
+
+#[test]
+fn mixed_scores_the_boards_and_routes_the_frame() {
+    let board = board();
+    let spec = PanelSpec {
+        columns: 2,
+        rows: 2,
+        attachment: FrameAttachment::Mixed,
+        tab_mm: 4.0,
+        tabs_per_edge: 2,
+        gap_mm: 3.0,
+        ..PanelSpec::default()
+    };
+    let (panel, summary) = panelize(&board, &spec).unwrap();
+    assert!(summary.seams > 0, "the internal seams are scored");
+    assert!(summary.tabs > 0, "the frame is held by tabs");
+    assert!(
+        layer(&panel, "Panel_Route").is_some(),
+        "the border is routed"
+    );
+    let seams = layer(&panel, "V-Cut").expect("scored seams");
+    let rail = mm(spec.rail_mm).get();
+    let right = summary.width_nm - rail;
+    let bottom = summary.height_nm - rail;
+    for object in &seams.objects {
+        let points = seams.object_points(object);
+        let first = points[0];
+        let (x, y) = (first.x.get(), first.y.get());
+        let on_border = x == rail || x == right || y == rail || y == bottom;
+        assert!(!on_border, "a seam sits on the routed border: ({x}, {y})");
+    }
+}
+
+#[test]
+fn a_single_board_in_a_frame_has_no_seams_to_score() {
+    let board = board();
+    let spec = PanelSpec {
+        columns: 1,
+        rows: 1,
+        attachment: FrameAttachment::Mixed,
+        tab_mm: 4.0,
+        tabs_per_edge: 2,
+        ..PanelSpec::default()
+    };
+    let metrics = measure_panel(&board, &spec).unwrap();
+    assert_eq!(metrics.seams, 0, "nothing to separate from itself");
+    assert!(metrics.tabs > 0);
+}

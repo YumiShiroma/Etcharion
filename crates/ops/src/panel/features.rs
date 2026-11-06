@@ -37,6 +37,16 @@ pub fn vcut_lines(
     xs.dedup();
     ys.sort_unstable();
     ys.dedup();
+    if spec.attachment == FrameAttachment::Mixed {
+        // The outer border belongs to the route; scoring it as well would cut
+        // the frame free of the tabs that are meant to hold it.
+        let left = rail_x;
+        let right = rail_x + i64::from(spec.columns) * (cell_w + gap) - gap;
+        let bottom = rail_y;
+        let top = rail_y + i64::from(spec.rows) * (cell_h + gap) - gap;
+        xs.retain(|x| *x > left && *x < right);
+        ys.retain(|y| *y > bottom && *y < top);
+    }
     // The lines go through the process fields as well: a rail has to be cut
     // along the same straight line as the boards it frames, or it stays one
     // piece with them.
@@ -92,7 +102,10 @@ pub(super) fn add_fixtures(
     }
 
     let mut seams = 0;
-    if spec.attachment == FrameAttachment::VCut {
+    if matches!(
+        spec.attachment,
+        FrameAttachment::VCut | FrameAttachment::Mixed
+    ) {
         let mut layer = Layer::new("V-Cut", LayerKind::Mechanical, LayerSide::None);
         let lines = vcut_lines(
             spec,
@@ -128,7 +141,12 @@ pub(super) fn add_fixtures(
 /// frame: one reach for both would run the tab into the board next door.
 pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> Vec<Tab> {
     let width = mm(spec.tab_mm).get();
-    if spec.attachment != FrameAttachment::Tabs || width <= 0 || spec.tabs_per_edge == 0 {
+    if !matches!(
+        spec.attachment,
+        FrameAttachment::Tabs | FrameAttachment::Mixed
+    ) || width <= 0
+        || spec.tabs_per_edge == 0
+    {
         return Vec::new();
     }
     let columns = i64::from(spec.columns);
@@ -282,8 +300,10 @@ pub(super) fn tab(layer: &mut Layer, x0: i64, y0: i64, x1: i64, y1: i64, horizon
 /// Without the route the rail is one piece with every board on the perimeter;
 /// the tabs are what remains of that material after the cut.
 pub(super) fn add_route(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {
-    if spec.attachment != FrameAttachment::Tabs
-        || spec.tab_mm <= 0.0
+    if !matches!(
+        spec.attachment,
+        FrameAttachment::Tabs | FrameAttachment::Mixed
+    ) || spec.tab_mm <= 0.0
         || spec.tabs_per_edge == 0
         || (geometry.rail_x <= 0 && geometry.rail_y <= 0)
     {

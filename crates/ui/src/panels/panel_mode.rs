@@ -283,6 +283,7 @@ impl Shell {
         let summary = self.localizer.tr(match self.panel_spec.attachment {
             FrameAttachment::VCut => "panel-attach-vcut",
             FrameAttachment::Tabs => "panel-attach-tabs",
+            FrameAttachment::Mixed => "panel-attach-mixed",
         });
         self.panel_step(
             ui,
@@ -368,23 +369,30 @@ impl Shell {
                         .color(self.theme.text_secondary()),
                 ),
             );
-            for (choice, key) in [
-                (FrameAttachment::VCut, "panel-attach-vcut"),
-                (FrameAttachment::Tabs, "panel-attach-tabs"),
-            ] {
-                if ui
-                    .selectable_label(chosen == choice, self.localizer.tr(key))
-                    .clicked()
-                {
-                    chosen = choice;
-                }
-            }
+            // A dropdown, not three chips: the column is 300 points wide and a
+            // third fixed chip leaves no room for the labels.
+            egui::ComboBox::from_id_salt("panel-attach")
+                .selected_text(self.localizer.tr(attachment_key(chosen)))
+                .width(150.0)
+                .show_ui(ui, |ui| {
+                    for choice in [
+                        FrameAttachment::VCut,
+                        FrameAttachment::Tabs,
+                        FrameAttachment::Mixed,
+                    ] {
+                        ui.selectable_value(
+                            &mut chosen,
+                            choice,
+                            self.localizer.tr(attachment_key(choice)),
+                        );
+                    }
+                });
         });
         if chosen == self.panel_spec.attachment {
             return;
         }
         self.panel_spec.attachment = chosen;
-        if chosen == FrameAttachment::Tabs {
+        if matches!(chosen, FrameAttachment::Tabs | FrameAttachment::Mixed) {
             // A routed border with no bridges would drop the boards out; a
             // first choice comes with a usable tab and its break line, and a
             // gap for the bridges between the boards.
@@ -415,6 +423,10 @@ impl Shell {
                 let attachment_row = match shell.panel_spec.attachment {
                     FrameAttachment::VCut => ("panel-vcut", format!("{}", metrics.seams)),
                     FrameAttachment::Tabs => ("panel-tabs", format!("{}", metrics.tabs)),
+                    FrameAttachment::Mixed => (
+                        "panel-vcut-tabs",
+                        format!("{} · {}", metrics.seams, metrics.tabs),
+                    ),
                 };
                 ui.horizontal_top(|ui| {
                     let (rect, _) =
@@ -577,21 +589,24 @@ impl Shell {
                 painter.rect_stroke(cell, 1.0, line, egui::StrokeKind::Inside);
             }
         }
-        match self.panel_spec.attachment {
-            FrameAttachment::VCut => {
-                let seam = egui::Stroke::new(1.0, self.theme.warn());
-                for ((x0, y0), (x1, y1)) in etcharion_ops::vcut_lines(
-                    &self.panel_spec,
-                    metrics.panel_w_nm,
-                    metrics.panel_h_nm,
-                    metrics.cell_w_nm,
-                    metrics.cell_h_nm,
-                ) {
-                    painter
-                        .line_segment([map(x0 as f32, y0 as f32), map(x1 as f32, y1 as f32)], seam);
-                }
+        let scored = matches!(
+            self.panel_spec.attachment,
+            FrameAttachment::VCut | FrameAttachment::Mixed
+        );
+        if scored {
+            let seam = egui::Stroke::new(1.0, self.theme.warn());
+            for ((x0, y0), (x1, y1)) in etcharion_ops::vcut_lines(
+                &self.panel_spec,
+                metrics.panel_w_nm,
+                metrics.panel_h_nm,
+                metrics.cell_w_nm,
+                metrics.cell_h_nm,
+            ) {
+                painter.line_segment([map(x0 as f32, y0 as f32), map(x1 as f32, y1 as f32)], seam);
             }
-            FrameAttachment::Tabs
+        }
+        match self.panel_spec.attachment {
+            FrameAttachment::Tabs | FrameAttachment::Mixed
                 if self.panel_spec.tab_mm > 0.0 && self.panel_spec.tabs_per_edge > 0 =>
             {
                 let route = egui::Stroke::new(1.0, self.theme.accent_strong());
@@ -710,6 +725,15 @@ impl Shell {
 }
 
 /// Which sides get a rail: all round, a pair, or none.
+/// The locale key naming an attachment.
+fn attachment_key(choice: FrameAttachment) -> &'static str {
+    match choice {
+        FrameAttachment::VCut => "panel-attach-vcut",
+        FrameAttachment::Tabs => "panel-attach-tabs",
+        FrameAttachment::Mixed => "panel-attach-mixed",
+    }
+}
+
 fn rails_row(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, rails: &mut RailSides) {
     ui.horizontal(|ui| {
         ui.add_sized(

@@ -334,6 +334,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.321 | **done** — the panel is read-only for every command |
 | 0.0.322 | **done** — the Stencil target is remembered across a restart |
 | 0.0.323 | **done** — fiducial-clearance and 3:2 warnings with an adjustable threshold |
+| 0.0.324 | **done** — mixed separation: scored boards in a routed frame |
 
 ## Stages
 

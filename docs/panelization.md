@@ -39,7 +39,9 @@ board:
   3 mm. They sit between the panel edge and the V-cut line, at three corners of
   a full frame or along the two rails when the frame is on two sides, so they
   survive depanelization;
-- the attachment is either V-cut or tabs. V-cut follows **the board
+- the attachment is V-cut, tabs or mixed. Mixed scores the internal seams and
+  routes the array border, so the frame leaves with the tabs while the boards
+  split along straight lines. V-cut follows **the board
   border**: one line along every board edge, and the lines continue across the
   gaps and through the process fields to the panel edge, so the scrap strip
   between two boards is cut at both ends and the rails break on the same line.

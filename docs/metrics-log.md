@@ -4945,6 +4945,18 @@ stale hints it already had.
 
 Default tests 584; locale keys 1966.
 
+## 0.0.324 — Mixed separation: scored boards in a routed frame
+
+`FrameAttachment::Mixed` scores the internal seams with V-cut and routes the
+array border with tabs, the split the Rezonit note asks for. The scorer skips
+the field border so it cannot cut the frame free of its bridges, boxing still
+runs because a non-rectangular board needs a straight edge to score, and the
+metrics and the map show both kinds. The attachment row is now a dropdown: a
+third chip did not fit the 300-point column and its hit area sat on the edge of
+the scroll viewport.
+
+Default tests 586; locale keys 1970.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5267,6 +5279,7 @@ Default tests 584; locale keys 1966.
 | 0.0.321 | 578 | 16 | 39 | 1960 |
 | 0.0.322 | 580 | 16 | 39 | 1960 |
 | 0.0.323 | 584 | 16 | 39 | 1966 |
+| 0.0.324 | 586 | 16 | 39 | 1970 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

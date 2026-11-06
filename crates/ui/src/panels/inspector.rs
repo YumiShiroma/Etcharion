@@ -290,6 +290,10 @@ impl Shell {
                             ui.label(self.localizer.tr("panel-tabs"));
                             ui.label(format!("{}", summary.tabs));
                         }
+                        etcharion_ops::FrameAttachment::Mixed => {
+                            ui.label(self.localizer.tr("panel-vcut-tabs"));
+                            ui.label(format!("{} · {}", summary.seams, summary.tabs));
+                        }
                     }
                     ui.end_row();
                     ui.label(self.localizer.tr("panel-size"));

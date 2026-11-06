@@ -27,6 +27,9 @@ pub enum FrameAttachment {
     /// The array border is routed out and bridged by tabs, optionally drilled
     /// at the break line.
     Tabs,
+    /// The boards are scored apart, the array is routed out of the frame and
+    /// held by tabs: the Rezonit note's split for a straight array in a frame.
+    Mixed,
 }
 
 /// Which sides of the array get a rail.
@@ -263,7 +266,10 @@ const FIDUCIAL_INNER: i64 = 2_500_000;
 pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, PanelError> {
     let geometry = measure(board, spec)?;
     let instances = (i64::from(spec.columns) * i64::from(spec.rows)) as usize;
-    let vcut = spec.attachment == FrameAttachment::VCut;
+    let vcut = matches!(
+        spec.attachment,
+        FrameAttachment::VCut | FrameAttachment::Mixed
+    );
     let seams = if vcut {
         vcut_lines(
             spec,
@@ -276,8 +282,10 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
     } else {
         0
     };
-    let tabs = if spec.attachment == FrameAttachment::Tabs
-        && spec.tab_mm > 0.0
+    let tabs = if matches!(
+        spec.attachment,
+        FrameAttachment::Tabs | FrameAttachment::Mixed
+    ) && spec.tab_mm > 0.0
         && spec.tabs_per_edge > 0
     {
         count_tabs(spec, &geometry)
@@ -434,7 +442,11 @@ fn add_inner_borders(
     spec: &PanelSpec,
     geometry: &Geometry,
 ) -> usize {
-    if spec.attachment != FrameAttachment::VCut || source_is_rectangular(source) {
+    if !matches!(
+        spec.attachment,
+        FrameAttachment::VCut | FrameAttachment::Mixed
+    ) || source_is_rectangular(source)
+    {
         return 0;
     }
     let mut layer = Layer::new("Panel_Inner_Border", LayerKind::Outline, LayerSide::None);
