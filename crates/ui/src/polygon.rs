@@ -125,6 +125,9 @@ impl Shell {
 
     /// Turns the ring into a filled region or a closed frame.
     fn place_polygon(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let Some(layer) = self.ui.polygon.layer else {
             return;
         };

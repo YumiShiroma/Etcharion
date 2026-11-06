@@ -297,6 +297,9 @@ impl Shell {
 
     /// Defines a D-code with the shape exactly as the file had it.
     fn add_imported_aperture(&mut self, shape: ApertureShape) {
+        if self.panel_read_only() {
+            return;
+        }
         let Some(layer) = self.aperture_layer() else {
             return;
         };
@@ -319,6 +322,9 @@ impl Shell {
 
     /// Adds the shape as an editable outline and opens the editor on it.
     fn edit_imported_aperture(&mut self, ring: Vec<Point>) {
+        if self.panel_read_only() {
+            return;
+        }
         let Some(layer) = self.aperture_layer() else {
             return;
         };

@@ -141,10 +141,49 @@ impl Shell {
         self.switch_document(target);
     }
 
+    /// Closes every window and tool that would write the board.
+    ///
+    /// Called when the panel takes the front: a dialog left open from CAM would
+    /// otherwise keep its Apply pointed at the derived board.
+    pub(crate) fn leave_editing(&mut self) {
+        self.pending = None;
+        self.cancel_move();
+        if self.ui.flash.armed() {
+            self.leave_flash_place();
+        }
+        if self.ui.text.layer.is_some() {
+            self.leave_text_tool();
+        }
+        if self.polygon_armed() {
+            self.leave_polygon();
+        }
+        if self.trace_armed() {
+            self.leave_trace();
+        }
+        self.ui.text = windows::TextUi::default();
+        self.ui.cut.open = false;
+        self.ui.cut.armed = false;
+        self.ui.cut.pending = None;
+        self.ui.cut.region_ready = false;
+        self.ui.oversize.open = false;
+        self.ui.align.open = false;
+        self.ui.quick.open = false;
+        self.ui.quick.warning = false;
+        self.ui.net.open = false;
+        self.ui.via.open = false;
+        self.ui.connect.open = false;
+        self.aperture_state.editor_open = false;
+        self.show_footprint_editor = false;
+        self.refresh_overlay();
+    }
+
     /// Moves the requested document into the shell and parks the other one.
     pub(crate) fn switch_document(&mut self, target: DocumentId) {
         if target == self.ui.documents.active {
             return;
+        }
+        if target == DocumentId::Panel {
+            self.leave_editing();
         }
         let camera = self.camera;
         let keep =
@@ -205,6 +244,19 @@ impl Shell {
     }
 
     /// Chooses the document Stencil works on and shows it at once.
+    /// Refuses a command while the panel is in front.
+    ///
+    /// The panel is built from the source and rebuilt on every Build, so an
+    /// edit made on it would vanish without a trace. Commands that write the
+    /// board ask this first; the status line says where the edit belongs.
+    pub(crate) fn panel_read_only(&mut self) -> bool {
+        if self.ui.documents.active != DocumentId::Panel {
+            return false;
+        }
+        self.saved = Some(self.localizer.tr("panel-source-edit"));
+        true
+    }
+
     pub(crate) fn set_stencil_target(&mut self, target: StencilTarget) {
         if target == StencilTarget::Panel && self.ui.documents.panel.is_none() {
             return;

@@ -96,6 +96,9 @@ impl Shell {
     /// move in progress, so the next clicks add objects to the command's set
     /// instead of starting something else.
     pub(crate) fn arm_pending(&mut self, command: Pending) {
+        if self.panel_read_only() {
+            return;
+        }
         self.cancel_move();
         self.tool_mode = ToolMode::Select;
         if command == Pending::Align {
@@ -150,6 +153,9 @@ impl Shell {
     /// first and then acts on whatever the selection holds, so a rubber band
     /// over several layers rotates, mirrors or deletes as one object.
     pub(crate) fn edit_selected(&mut self, action: EditAction, amount: f32) {
+        if self.panel_read_only() {
+            return;
+        }
         let targets = self.selection_list();
         let Some(&(layer, object)) = targets.first() else {
             // Command first, objects second: remember it for the next pick.
@@ -226,6 +232,9 @@ impl Shell {
     /// One commit per layer: the command is per layer by nature, and a selection
     /// that spans layers is rare.
     pub(crate) fn draw_selection_to_flash(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let mut by_layer: std::collections::BTreeMap<usize, Vec<usize>> =
             std::collections::BTreeMap::new();
         for (layer, object) in self.selection_list() {
@@ -253,6 +262,9 @@ impl Shell {
 
     /// Duplicates the selected object in place and selects the copy.
     pub(crate) fn copy_selected(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let Some((layer, object)) = self.selection_targets() else {
             self.arm_pending(Pending::Copy);
             return;
@@ -274,6 +286,9 @@ impl Shell {
 
     /// Pours the selected layer, or the first visible copper layer.
     pub(crate) fn pour(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let target = self.selection.map(|hit| hit.layer).or_else(|| {
             self.layers
                 .iter()

@@ -108,6 +108,7 @@ impl Shell {
         });
 
         if apply
+            && !self.panel_read_only()
             && let Err(error) = etcharion_ops::set_layer_properties(
                 &mut self.board,
                 &mut self.history,
@@ -161,6 +162,7 @@ impl Shell {
         });
 
         if aperture_changed
+            && !self.panel_read_only()
             && etcharion_ops::set_object_aperture(
                 &mut self.board,
                 &mut self.history,
@@ -173,6 +175,7 @@ impl Shell {
             self.rebuild();
         }
         if polarity_changed
+            && !self.panel_read_only()
             && etcharion_ops::set_object_polarity(
                 &mut self.board,
                 &mut self.history,

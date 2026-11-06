@@ -210,6 +210,7 @@ impl Shell {
 
     /// Import, export, delete and the path they work on.
     fn library_actions(&mut self, ui: &mut egui::Ui) {
+        let read_only = self.ui.documents.active == crate::documents::DocumentId::Panel;
         if let Some(note) = &self.aperture_state.manager.note {
             ui.add(
                 egui::Label::new(
@@ -226,7 +227,13 @@ impl Shell {
                     .hint_text(self.localizer.tr("aperture-library-file"))
                     .desired_width(250.0),
             );
-            if ui.button(self.localizer.tr("aperture-import")).clicked() {
+            if ui
+                .add_enabled(
+                    !read_only,
+                    egui::Button::new(self.localizer.tr("aperture-import")),
+                )
+                .clicked()
+            {
                 let path = self.aperture_state.manager.path.clone();
                 match etcharion_ops::import_apertures_from(
                     &mut self.board,
@@ -264,7 +271,7 @@ impl Shell {
             let selected = self.aperture_state.manager.selection.clone();
             if ui
                 .add_enabled(
-                    selected.is_some(),
+                    selected.is_some() && !read_only,
                     egui::Button::new(self.localizer.tr("action-apply")),
                 )
                 .on_hover_text(self.localizer.tr("aperture-apply-layer-hint"))
@@ -275,7 +282,7 @@ impl Shell {
             }
             if ui
                 .add_enabled(
-                    selected.is_some(),
+                    selected.is_some() && !read_only,
                     egui::Button::new(self.localizer.tr("aperture-delete")),
                 )
                 .clicked()
@@ -287,7 +294,13 @@ impl Shell {
                     Some(self.localizer.tr("aperture-deleted").to_owned());
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(self.localizer.tr("action-collect")).clicked() {
+                if ui
+                    .add_enabled(
+                        !read_only,
+                        egui::Button::new(self.localizer.tr("action-collect")),
+                    )
+                    .clicked()
+                {
                     let added = etcharion_ops::collect_apertures(&mut self.board);
                     self.aperture_state.manager.note =
                         Some(format!("{added} {}", self.localizer.tr("aperture-added")));

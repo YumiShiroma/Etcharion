@@ -790,10 +790,16 @@ impl Shell {
         if keys.has(Shortcut::PanTool) {
             self.tool_mode = ToolMode::Pan;
         }
-        if keys.has(Shortcut::Undo) && self.history.undo(&mut self.board).is_some() {
+        if keys.has(Shortcut::Undo)
+            && !self.panel_read_only()
+            && self.history.undo(&mut self.board).is_some()
+        {
             self.rebuild();
         }
-        if keys.has(Shortcut::Redo) && self.history.redo(&mut self.board).is_some() {
+        if keys.has(Shortcut::Redo)
+            && !self.panel_read_only()
+            && self.history.redo(&mut self.board).is_some()
+        {
             self.rebuild();
         }
         if keys.has(Shortcut::Delete) {

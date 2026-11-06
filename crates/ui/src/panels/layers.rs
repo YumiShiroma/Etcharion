@@ -73,6 +73,7 @@ impl Shell {
             if ui.ctx().input(|input| input.pointer.any_released()) {
                 if let Some(to) = self.cursor.drop_layer
                     && to != from
+                    && !self.panel_read_only()
                     && etcharion_ops::move_layer(&mut self.board, &mut self.history, from, to)
                         .is_ok()
                 {
@@ -196,6 +197,7 @@ impl Shell {
                     .on_hover_text(self.localizer.tr("action-layer-delete"))
                     .clicked()
                     && let Some(index) = self.active_layer
+                    && !self.panel_read_only()
                     && etcharion_ops::delete_layer(&mut self.board, &mut self.history, index)
                         .is_ok()
                 {
@@ -206,6 +208,7 @@ impl Shell {
                     .small_button(fonts::ICON_PLUS)
                     .on_hover_text(self.localizer.tr("action-layer-add"))
                     .clicked()
+                    && !self.panel_read_only()
                 {
                     let index = etcharion_ops::add_layer(
                         &mut self.board,
@@ -342,6 +345,7 @@ impl Shell {
                             });
                     });
                 if let Some(candidate) = picked
+                    && !self.panel_read_only()
                     && etcharion_ops::set_layer_type(
                         &mut self.board,
                         &mut self.history,
@@ -412,15 +416,16 @@ impl Shell {
             self.renaming = None;
             let side = self.board.layers[index].side;
             let kind = self.board.layers[index].kind();
-            if etcharion_ops::set_layer_properties(
-                &mut self.board,
-                &mut self.history,
-                index,
-                &name,
-                kind,
-                side,
-            )
-            .is_ok()
+            if !self.panel_read_only()
+                && etcharion_ops::set_layer_properties(
+                    &mut self.board,
+                    &mut self.history,
+                    index,
+                    &name,
+                    kind,
+                    side,
+                )
+                .is_ok()
             {
                 self.rebuild();
             }

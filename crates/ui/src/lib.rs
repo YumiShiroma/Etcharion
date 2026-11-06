@@ -350,6 +350,30 @@ enum Tool {
     DrawTrace,
 }
 impl Tool {
+    /// Whether the tool writes the board.
+    ///
+    /// The panel is built from the source, so these must not run while it is
+    /// in front; view commands, the build and the stencil export stay.
+    const fn edits_board(self) -> bool {
+        matches!(
+            self,
+            Self::Pour
+                | Self::Undo
+                | Self::Redo
+                | Self::NewAperture
+                | Self::NewFootprint
+                | Self::AddSample
+                | Self::Apply
+                | Self::Move
+                | Self::Delete
+                | Self::Net
+                | Self::Via
+                | Self::Connect
+                | Self::Cut
+                | Self::DrawTrace
+        )
+    }
+
     fn key(self) -> &'static str {
         match self {
             Self::Fit => "action-fit",
@@ -972,21 +996,5 @@ impl Shell {
 }
 
 #[cfg(test)]
-mod filter_tests {
-    use super::*;
-
-    #[test]
-    fn a_closed_bucket_is_out_of_reach_and_an_open_one_is_not() {
-        let mut filter = SelectionFilter::default();
-        assert!(filter.allows(LayerKind::Copper));
-        assert!(filter.allows(LayerKind::SolderMask));
-
-        let index = SelectionFilter::KINDS
-            .iter()
-            .position(|kind| *kind == LayerKind::SolderMask)
-            .unwrap();
-        filter.kinds[index] = false;
-        assert!(!filter.allows(LayerKind::SolderMask));
-        assert!(filter.allows(LayerKind::Copper));
-    }
-}
+#[path = "lib_tests.rs"]
+mod tests;

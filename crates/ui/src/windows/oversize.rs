@@ -236,6 +236,9 @@ impl Shell {
 
     /// Applies the window's numbers to the selection, one commit per layer.
     pub(crate) fn apply_oversize(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let grow = Nm::new((f64::from(self.ui.oversize.grow_mm) * 1e6).round() as i64);
         let percent = f64::from(self.ui.oversize.percent);
         let name = match self.ui.oversize.layer_name.trim() {

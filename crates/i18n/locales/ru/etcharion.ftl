@@ -526,6 +526,7 @@ panel-fiducial-mask = Маска
 panel-fiducial-margin = Боковой отступ
 panel-size-warn = вне габаритов сборки 70 × 70 – 460 × 390 мм
 panel-source-edit = Панель производная — правьте исходную плату в CAM
+panel-read-only = ПАНЕЛЬ · ТОЛЬКО ЧТЕНИЕ
 panel-stale = панель устарела — постройте заново
 panel-stencil-target = Трафарет
 panel-stencil-source = Плата

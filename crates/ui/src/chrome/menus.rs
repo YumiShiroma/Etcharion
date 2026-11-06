@@ -40,7 +40,7 @@ impl Shell {
                 self.origins_ui.show = true;
                 ui.close();
             }
-            if ui.button(self.localizer.tr("origin-reset")).clicked() {
+            if ui.button(self.localizer.tr("origin-reset")).clicked() && !self.panel_read_only() {
                 self.board.origins.reset();
                 self.refresh_overlay();
                 ui.close();
@@ -56,8 +56,7 @@ impl Shell {
                 .button(format!("{}    Ctrl+Z", self.localizer.tr("action-undo")))
                 .clicked()
             {
-                if self.ui.documents.active == crate::documents::DocumentId::Panel {
-                    self.saved = Some(self.localizer.tr("panel-source-edit"));
+                if self.panel_read_only() {
                 } else if self.history.undo(&mut self.board).is_some() {
                     self.rebuild();
                 }
@@ -66,8 +65,7 @@ impl Shell {
                 .button(format!("{}    Ctrl+U", self.localizer.tr("action-redo")))
                 .clicked()
             {
-                if self.ui.documents.active == crate::documents::DocumentId::Panel {
-                    self.saved = Some(self.localizer.tr("panel-source-edit"));
+                if self.panel_read_only() {
                 } else if self.history.redo(&mut self.board).is_some() {
                     self.rebuild();
                 }

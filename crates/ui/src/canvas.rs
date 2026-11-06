@@ -702,6 +702,12 @@ viewport {:.0} x {:.0}",
             self.refresh_overlay();
         }
         if response.drag_stopped_by(egui::PointerButton::Primary) {
+            if self.panel_read_only() {
+                self.cursor.move_from = None;
+                self.cursor.move_delta = [0.0, 0.0];
+                self.refresh_overlay();
+                return;
+            }
             let delta = self.cursor.move_delta;
             self.cursor.move_from = None;
             self.cursor.move_delta = [0.0, 0.0];

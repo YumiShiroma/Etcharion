@@ -95,6 +95,9 @@ impl Shell {
 
     /// The right button or Enter: place the trace.
     pub(crate) fn finish_trace(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let Some(layer) = self.ui.trace.layer else {
             return;
         };

@@ -48,9 +48,39 @@ impl Shell {
                     self.set_mode(mode);
                 }
 
+                self.panel_badge(ui);
                 self.dfm_badge(ui);
             });
         });
+    }
+
+    /// The panel chip: the derived document says so, and clicking leaves it.
+    pub(crate) fn panel_badge(&mut self, ui: &mut egui::Ui) {
+        if self.ui.documents.active != crate::documents::DocumentId::Panel {
+            return;
+        }
+        let label = self.localizer.tr("panel-read-only");
+        if ui
+            .add(
+                egui::Button::new(
+                    egui::RichText::new(label)
+                        .size(9.5)
+                        .monospace()
+                        .color(self.theme.warn()),
+                )
+                .fill(egui::Color32::from_rgba_unmultiplied(0xf6, 0xc4, 0x53, 20))
+                .stroke(egui::Stroke::new(
+                    1.0,
+                    egui::Color32::from_rgba_unmultiplied(0xf6, 0xc4, 0x53, 86),
+                ))
+                .corner_radius(4)
+                .min_size(egui::vec2(0.0, 22.0)),
+            )
+            .on_hover_text(self.localizer.tr("panel-source-edit"))
+            .clicked()
+        {
+            self.switch_document(crate::documents::DocumentId::Source);
+        }
     }
 
     /// The DFM chip: warning count when a report exists, a quiet label before.

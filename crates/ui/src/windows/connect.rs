@@ -38,6 +38,9 @@ impl Default for ConnectUi {
 impl Shell {
     /// Opens Connect for exactly two objects on one copper layer.
     pub(crate) fn open_connect_repair(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let hits = self.selected_hits();
         if hits.len() != 2 {
             self.saved = Some(self.localizer.tr("connect-two"));

@@ -4910,6 +4910,19 @@ coloured by hand. Stored sets live in `Layout.layer_defaults`.
 
 Default tests 576; locale keys 1958.
 
+## 0.0.321 — The panel refuses every edit
+
+Undo and Redo were guarded in the toolbar and the Edit menu but not on the
+keyboard, so Ctrl+Z while the panel was in front ran the source's history over
+the derived board. One `panel_read_only` now answers for every command that
+writes the board: shortcuts, delete/rotate/mirror/nudge, pending commands, the
+move drag, the four drawing tools, the layer panel, the inspector fields, the
+library and the repair dialogs. `Tool::edits_board` keeps the edit tools from
+opening at all, switching to the panel closes the dialogs that were open, and a
+`PANEL · READ-ONLY` chip in the top bar returns to the source on a click.
+
+Default tests 578; locale keys 1960.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5229,6 +5242,7 @@ Default tests 576; locale keys 1958.
 | 0.0.318 | 568 | 16 | 39 | 1914 |
 | 0.0.319 | 572 | 16 | 39 | 1922 |
 | 0.0.320 | 576 | 16 | 39 | 1958 |
+| 0.0.321 | 578 | 16 | 39 | 1960 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

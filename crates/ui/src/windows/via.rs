@@ -32,6 +32,9 @@ impl Default for ViaUi {
 impl Shell {
     /// Opens the via dialog at the centre of the selected object.
     pub(crate) fn open_via_repair(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let Some(hit) = self.selected_hits().first().copied() else {
             self.saved = Some(self.localizer.tr("via-needs-selection"));
             return;

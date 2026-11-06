@@ -332,6 +332,9 @@ impl Shell {
 
     /// Defines the current shape under a fresh code and switches to it.
     fn create_aperture_code(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let Some(layer) = self.aperture_layer() else {
             return;
         };
@@ -571,6 +574,7 @@ impl Shell {
 
     /// Revert, library and apply, pinned under the window.
     fn aperture_actions(&mut self, ui: &mut egui::Ui, close: &mut bool) {
+        let read_only = self.ui.documents.active == crate::documents::DocumentId::Panel;
         let shape = self.aperture_shape();
         let marks = self.field_marks();
         let code = self.aperture_state.code;
@@ -610,7 +614,7 @@ impl Shell {
                 .stroke(egui::Stroke::new(1.0, self.theme.accent_line()))
                 .min_size(egui::vec2(0.0, 30.0));
                 let applied = ui
-                    .add_enabled(marks.any() && code != 0, apply)
+                    .add_enabled(marks.any() && code != 0 && !read_only, apply)
                     .on_hover_text(self.localizer.tr("aperture-apply-hint"))
                     .clicked();
                 if applied
@@ -633,7 +637,8 @@ impl Shell {
                     *close = true;
                 }
                 if ui
-                    .add(
+                    .add_enabled(
+                        !read_only,
                         egui::Button::new(
                             egui::RichText::new(self.localizer.tr("action-add-library")).size(11.0),
                         )

@@ -284,6 +284,9 @@ impl Shell {
 
     /// Creates the component; false keeps the dialog open.
     fn apply_quick_part(&mut self) -> bool {
+        if self.panel_read_only() {
+            return false;
+        }
         let reference = self.ui.quick.reference.trim().to_owned();
         if reference.is_empty() {
             self.saved = Some(self.localizer.tr("quick-empty"));

@@ -16,6 +16,9 @@ pub(crate) struct NetUi {
 impl Shell {
     /// Opens the net dialog for the current selection.
     pub(crate) fn open_net_repair(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let targets = self.selected_hits();
         if targets.is_empty() {
             self.saved = Some(self.localizer.tr("net-needs-selection"));

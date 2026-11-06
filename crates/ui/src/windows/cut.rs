@@ -243,6 +243,9 @@ impl Shell {
 
     /// Applies the region cut through the two points the tool collected.
     fn apply_region_cut(&mut self, gap: Nm) {
+        if self.panel_read_only() {
+            return;
+        }
         let point = |world: [f32; 2]| {
             Point::new(
                 Nm::new((world[0] * 1_000_000.0) as i64),

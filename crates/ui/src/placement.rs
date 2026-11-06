@@ -78,6 +78,9 @@ impl Shell {
 
     /// Places one pad at `at`, one commit; the tool stays armed.
     pub(crate) fn place_flash(&mut self, at: Point) {
+        if self.panel_read_only() {
+            return;
+        }
         let (Some(layer), Some(code)) = (self.ui.flash.layer, self.ui.flash.code) else {
             return;
         };

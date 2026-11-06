@@ -226,6 +226,9 @@ impl Shell {
 
     /// Moves the source layer once both objects are picked.
     pub(crate) fn apply_align(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let (Some(reference), Some(source), Some(reference_object), Some(source_object)) = (
             self.ui.align.reference,
             self.ui.align.source,

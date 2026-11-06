@@ -6,6 +6,9 @@ use etcharion_model::Layer;
 
 impl Shell {
     pub(crate) fn run_tool(&mut self, tool: Tool) {
+        if tool.edits_board() && self.panel_read_only() {
+            return;
+        }
         match tool {
             Tool::Fit => self.fit(),
             Tool::FitWindow => self.fit_window(),
@@ -15,16 +18,12 @@ impl Shell {
             Tool::Tables => self.show_tables = true,
             Tool::Labels => self.show_labels = !self.show_labels,
             Tool::Undo => {
-                if self.ui.documents.active == DocumentId::Panel {
-                    self.saved = Some(self.localizer.tr("panel-source-edit"));
-                } else if self.history.undo(&mut self.board).is_some() {
+                if self.history.undo(&mut self.board).is_some() {
                     self.rebuild();
                 }
             }
             Tool::Redo => {
-                if self.ui.documents.active == DocumentId::Panel {
-                    self.saved = Some(self.localizer.tr("panel-source-edit"));
-                } else if self.history.redo(&mut self.board).is_some() {
+                if self.history.redo(&mut self.board).is_some() {
                     self.rebuild();
                 }
             }
@@ -108,6 +107,9 @@ impl Shell {
     }
 
     pub(crate) fn apply_library_item(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let Some(id) = self.library_selection.clone() else {
             return;
         };
@@ -191,6 +193,9 @@ impl Shell {
 
     /// Compensates copper for etch and film shrink, keeping the layers for undo.
     pub(crate) fn film_compensate(&mut self, offset_nm: i64, scale: f64) {
+        if self.panel_read_only() {
+            return;
+        }
         let touches: Vec<(usize, Option<Layer>)> = self
             .board
             .layers
@@ -278,6 +283,7 @@ impl Shell {
                 if self.ui.documents.active == DocumentId::Panel {
                     self.board = panel;
                 } else {
+                    self.leave_editing();
                     self.ui.documents.source_camera = Some(self.camera);
                     self.cache_source_view();
                     let source = std::mem::replace(&mut self.board, panel);

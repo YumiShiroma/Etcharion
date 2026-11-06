@@ -259,6 +259,9 @@ impl Shell {
 
     /// Turns the dialog into regions on the layer; false keeps it open.
     fn place_text(&mut self) -> bool {
+        if self.panel_read_only() {
+            return false;
+        }
         let (Some(layer), Some(area)) = (self.ui.text.layer, self.ui.text.area) else {
             return false;
         };

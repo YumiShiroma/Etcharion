@@ -331,6 +331,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.318 | **done** — Preferences: the shortcut editor with conflict checks and reset |
 | 0.0.319 | **done** — a shortcut is recorded from the keyboard, not typed |
 | 0.0.320 | **done** — Preferences: layer colours as editable sets |
+| 0.0.321 | **done** — the panel is read-only for every command |
 
 ## Stages
 
