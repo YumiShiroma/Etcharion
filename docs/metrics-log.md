@@ -4957,6 +4957,18 @@ the scroll viewport.
 
 Default tests 586; locale keys 1970.
 
+## 0.0.325 — A rotated panel turns its pads' apertures
+
+`place_instances` rotated a board's points and left its apertures alone, so a
+flash kept its original angle: after a quarter turn a rectangular pad's mask
+opening still pointed the old way and drifted off the copper it belongs to,
+which reads as the mask being shifted or doubled. `ApertureShape::rotated` and
+`MacroShape::rotated` turn every shape that has an angle or a point list, and
+the panel rotates each layer's aperture table once, because every instance
+shares it.
+
+Default tests 591; locale keys 1970.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5280,6 +5292,7 @@ Default tests 586; locale keys 1970.
 | 0.0.322 | 580 | 16 | 39 | 1960 |
 | 0.0.323 | 584 | 16 | 39 | 1966 |
 | 0.0.324 | 586 | 16 | 39 | 1970 |
+| 0.0.325 | 591 | 16 | 39 | 1970 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

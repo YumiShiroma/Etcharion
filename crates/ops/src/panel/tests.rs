@@ -595,3 +595,78 @@ fn a_single_board_in_a_frame_has_no_seams_to_score() {
     assert_eq!(metrics.seams, 0, "nothing to separate from itself");
     assert!(metrics.tabs > 0);
 }
+
+/// A board whose one pad is a rotated rectangle flash on copper and mask.
+fn pad_board() -> Board {
+    let shape = ApertureShape::Rectangle {
+        width: Nm::new(6_000_000),
+        height: Nm::new(4_000_000),
+        rotation: etcharion_model::Deg::ZERO,
+        corner: etcharion_model::CornerStyle::Square,
+        mirror: etcharion_model::Mirror::None,
+        corner_size: Nm::ZERO,
+    };
+    let mut board = Board::new();
+    for (name, kind, side) in [
+        ("F.CU", LayerKind::Copper, LayerSide::Top),
+        ("F.MASK", LayerKind::SolderMask, LayerSide::Top),
+    ] {
+        let mut layer = Layer::new(name, kind, side);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: shape.clone(),
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(2_000_000), Nm::new(1_000_000))],
+            &[],
+        );
+        board.push(layer);
+    }
+    board
+}
+
+#[test]
+fn a_rotated_panel_turns_the_apertures_with_the_pads() {
+    let board = pad_board();
+    let spec = PanelSpec {
+        columns: 1,
+        rows: 1,
+        rotation_deg: 90.0,
+        ..PanelSpec::default()
+    };
+    let (panel, _) = panelize(&board, &spec).unwrap();
+    for name in ["F.CU", "F.MASK"] {
+        let layer = layer(&panel, name).expect(name);
+        let shape = &layer.apertures.get(&10).expect("D10 survived").shape;
+        let ApertureShape::Rectangle { rotation, .. } = shape else {
+            panic!("{name} lost its rectangle");
+        };
+        assert!(
+            (rotation.get() - 90.0).abs() < 1e-9,
+            "{name} kept the old angle: {}",
+            rotation.get()
+        );
+    }
+}
+
+#[test]
+fn an_unrotated_panel_leaves_the_apertures_alone() {
+    let board = pad_board();
+    let spec = PanelSpec {
+        columns: 1,
+        rows: 1,
+        ..PanelSpec::default()
+    };
+    let (panel, _) = panelize(&board, &spec).unwrap();
+    let layer = layer(&panel, "F.CU").expect("copper");
+    let ApertureShape::Rectangle { rotation, .. } = &layer.apertures.get(&10).unwrap().shape else {
+        panic!("lost the rectangle");
+    };
+    assert!(rotation.get().abs() < 1e-9);
+}

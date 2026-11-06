@@ -21,6 +21,7 @@ pub mod layer_colour;
 mod layer_type;
 pub mod library;
 pub mod origins;
+mod rotation;
 pub mod stackup;
 pub mod units;
 

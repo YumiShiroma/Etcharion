@@ -561,7 +561,21 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
             let mut out = Layer::with_type(&layer.name, layer.ty, layer.side);
             out.colors = layer.colors;
             out.polarity = layer.polarity;
-            out.apertures = layer.apertures.clone();
+            // Apertures are shared by every instance, so they turn once here
+            // rather than once per copy.
+            out.apertures = layer
+                .apertures
+                .iter()
+                .map(|(code, aperture)| {
+                    (
+                        *code,
+                        Aperture {
+                            code: aperture.code,
+                            shape: aperture.shape.rotated(geometry.quarter),
+                        },
+                    )
+                })
+                .collect();
             out.drill_tools = layer.drill_tools.clone();
             out.attributes = layer.attributes.clone();
             out.attribute_sets = layer.attribute_sets.clone();
