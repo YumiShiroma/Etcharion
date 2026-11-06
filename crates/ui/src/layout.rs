@@ -264,6 +264,9 @@ pub struct Layout {
     /// Whether Stencil prefers the panel; honoured once a panel exists.
     #[serde(default)]
     pub(crate) stencil_target: crate::documents::StencilTarget,
+    /// How far a panel may stray from 3:2 before the result warns, in percent.
+    #[serde(default = "default_panel_ratio_tolerance")]
+    pub(crate) panel_ratio_tolerance: f64,
     /// Layer table: show the type column.
     #[serde(default = "yes")]
     pub layer_types: bool,
@@ -324,6 +327,7 @@ impl Default for Layout {
             shortcut_overrides: std::collections::BTreeMap::new(),
             layer_defaults: std::collections::BTreeMap::new(),
             stencil_target: crate::documents::StencilTarget::default(),
+            panel_ratio_tolerance: default_panel_ratio_tolerance(),
             layer_types: true,
             layer_colours: true,
             layer_side: false,
@@ -419,15 +423,18 @@ impl Layout {
         let right = layout.right.width.clamp(SIDE_MIN, SIDE_MAX);
         let recent = layout.recent_count.clamp(3, 20);
         let scale = layout.ui_scale.clamp(0.8, 1.4);
+        let ratio = layout.panel_ratio_tolerance.clamp(0.0, 100.0);
         if left != layout.left.width
             || right != layout.right.width
             || recent != layout.recent_count
             || scale != layout.ui_scale
+            || ratio != layout.panel_ratio_tolerance
         {
             layout.left.width = left;
             layout.right.width = right;
             layout.recent_count = recent;
             layout.ui_scale = scale;
+            layout.panel_ratio_tolerance = ratio;
             layout.save();
         }
         layout
@@ -499,6 +506,10 @@ fn default_recent_count() -> usize {
 
 fn default_ui_scale() -> f32 {
     1.0
+}
+
+fn default_panel_ratio_tolerance() -> f64 {
+    15.0
 }
 
 fn yes() -> bool {
@@ -608,6 +619,17 @@ mod tests {
             remember(&mut recent, &format!("/{index}"), 99);
         }
         assert_eq!(recent.len(), 20);
+    }
+
+    #[test]
+    fn a_layout_without_a_ratio_tolerance_uses_fifteen_percent() {
+        let layout = Layout::default();
+        let mut json = serde_json::to_value(&layout).unwrap();
+        json.as_object_mut()
+            .unwrap()
+            .remove("panel_ratio_tolerance");
+        let back: Layout = serde_json::from_value(json).unwrap();
+        assert!((back.panel_ratio_tolerance - 15.0).abs() < f64::EPSILON);
     }
 
     #[test]

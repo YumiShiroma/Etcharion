@@ -4934,6 +4934,17 @@ build and had sent Stencil back to the source.
 
 Default tests 580; locale keys 1960.
 
+## 0.0.323 — The panel warns about fiducials and proportions
+
+`panel_warnings` compares every fiducial's distance to the nearest instance edge
+and to the panel edge with the 2.5 mm radius of the 5 mm clear area the process
+note asks for, and the panel's long-over-short ratio with 3:2. The ratio
+tolerance is a setting in the array step, 15% by default and stored in `Layout`.
+The result step lists the warnings in the warning colour, beside the size and
+stale hints it already had.
+
+Default tests 584; locale keys 1966.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5255,6 +5266,7 @@ Default tests 580; locale keys 1960.
 | 0.0.320 | 576 | 16 | 39 | 1958 |
 | 0.0.321 | 578 | 16 | 39 | 1960 |
 | 0.0.322 | 580 | 16 | 39 | 1960 |
+| 0.0.323 | 584 | 16 | 39 | 1966 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

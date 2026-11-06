@@ -333,6 +333,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.320 | **done** — Preferences: layer colours as editable sets |
 | 0.0.321 | **done** — the panel is read-only for every command |
 | 0.0.322 | **done** — the Stencil target is remembered across a restart |
+| 0.0.323 | **done** — fiducial-clearance and 3:2 warnings with an adjustable threshold |
 
 ## Stages
 

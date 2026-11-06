@@ -35,8 +35,9 @@ pub use library::{
     import_library_report, is_archive, place_footprint,
 };
 pub use panel::{
-    FrameAttachment, PanelError, PanelMetrics, PanelSpec, PanelSummary, RailSides, fiducial_points,
-    measure_panel, panelize, vcut_lines,
+    FIDUCIAL_CLEAR_MM, FrameAttachment, PANEL_RATIO, PanelError, PanelMetrics, PanelSpec,
+    PanelSummary, PanelWarning, RailSides, fiducial_points, measure_panel, panel_warnings,
+    panelize, vcut_lines,
 };
 pub use pour::{PourError, PourSummary, pour_layer};
 pub use reports::{

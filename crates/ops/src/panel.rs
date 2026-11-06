@@ -301,6 +301,92 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
     })
 }
 
+/// Radius of the free area a fiducial needs around it, in millimetres.
+///
+/// The process note asks for 5 mm clear around the mark; the check measures from
+/// the centre, so half of that is the number to beat.
+pub const FIDUCIAL_CLEAR_MM: f64 = 2.5;
+
+/// The panel shape the handling equipment expects: three wide for two high.
+pub const PANEL_RATIO: f64 = 1.5;
+
+/// Something about the specification the process note would object to.
+///
+/// These are warnings, not errors: a panel with a tight fiducial is still
+/// manufacturable, and the user may know the fab's own rules.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum PanelWarning {
+    /// A fiducial sits closer to the field or the panel edge than its clear area.
+    FiducialClearance {
+        /// Distance from the mark's centre to the nearest edge, millimetres.
+        clearance_mm: f64,
+        /// The distance it needs, millimetres.
+        needed_mm: f64,
+    },
+    /// The panel is further from 3:2 than the tolerance allows.
+    AspectRatio {
+        /// Width over height.
+        ratio: f64,
+        /// How far it is from [`PANEL_RATIO`], in percent.
+        off_pct: f64,
+        /// The tolerance the check used, in percent.
+        tolerance_pct: f64,
+    },
+}
+
+/// The warnings a specification earns, with its ratio tolerance in percent.
+///
+/// The fiducial check is distance to the nearest instance edge and to the panel
+/// edge, whichever is closer: a mark in a rail is bounded by both.
+#[must_use]
+pub fn panel_warnings(
+    spec: &PanelSpec,
+    metrics: &PanelMetrics,
+    ratio_tolerance_pct: f64,
+) -> Vec<PanelWarning> {
+    let mut warnings = Vec::new();
+    let rail_x = if spec.rails.left_right() {
+        mm(spec.rail_mm).get()
+    } else {
+        0
+    };
+    let rail_y = if spec.rails.top_bottom() {
+        mm(spec.rail_mm).get()
+    } else {
+        0
+    };
+    let (w, h) = (metrics.panel_w_nm, metrics.panel_h_nm);
+    for point in fiducial_points(spec, w, h) {
+        let (x, y) = (point.x.get(), point.y.get());
+        // The field is where the instances are; past its edge is bare rail.
+        let field_x = (rail_x - x).max(x - (w - rail_x)).max(0);
+        let field_y = (rail_y - y).max(y - (h - rail_y)).max(0);
+        let to_field = ((field_x * field_x + field_y * field_y) as f64).sqrt() / 1e6;
+        let to_edge = x.min(y).min(w - x).min(h - y) as f64 / 1e6;
+        let clearance = to_field.min(to_edge);
+        if clearance + 1e-9 < FIDUCIAL_CLEAR_MM {
+            warnings.push(PanelWarning::FiducialClearance {
+                clearance_mm: clearance,
+                needed_mm: FIDUCIAL_CLEAR_MM,
+            });
+        }
+    }
+    if h > 0 && w > 0 {
+        // Handling cares how far the panel is from 3:2, not which side is
+        // longer, so the long side goes over the short one.
+        let ratio = w.max(h) as f64 / w.min(h) as f64;
+        let off_pct = (ratio - PANEL_RATIO).abs() / PANEL_RATIO * 100.0;
+        if off_pct > ratio_tolerance_pct {
+            warnings.push(PanelWarning::AspectRatio {
+                ratio,
+                off_pct,
+                tolerance_pct: ratio_tolerance_pct,
+            });
+        }
+    }
+    warnings
+}
+
 /// Builds a panel from a source board.
 ///
 /// # Errors

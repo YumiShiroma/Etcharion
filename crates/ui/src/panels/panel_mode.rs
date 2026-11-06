@@ -237,6 +237,25 @@ impl Shell {
                     shell.theme,
                     &mut shell.panel_spec.rails,
                 );
+                // The tolerance the result step warns with; kept here where the
+                // shape it describes is chosen, and above the fold of the
+                // panel's scroll area.
+                ui.horizontal(|ui| {
+                    ui.add_sized(
+                        [96.0, 20.0],
+                        egui::Label::new(
+                            egui::RichText::new(shell.localizer.tr("panel-ratio-tolerance"))
+                                .size(10.5)
+                                .color(shell.theme.text_secondary()),
+                        ),
+                    );
+                    ui.add(
+                        egui::DragValue::new(&mut shell.layout.panel_ratio_tolerance)
+                            .range(0.0..=100.0)
+                            .speed(1.0)
+                            .suffix(" %"),
+                    );
+                });
                 rotation_row(
                     ui,
                     &shell.localizer,
@@ -461,6 +480,7 @@ impl Shell {
                             .color(shell.theme.warn()),
                     );
                 }
+                shell.panel_warning_rows(ui, metrics);
                 if shell.panel_is_stale() {
                     ui.label(
                         egui::RichText::new(shell.localizer.tr("panel-stale"))
@@ -485,6 +505,34 @@ impl Shell {
                 ui.weak(shell.localizer.tr("panel-nothing"));
             }
         });
+    }
+
+    /// The process-note warnings, with the ratio tolerance they use.
+    fn panel_warning_rows(&mut self, ui: &mut egui::Ui, metrics: PanelMetrics) {
+        for warning in etcharion_ops::panel_warnings(
+            &self.panel_spec,
+            &metrics,
+            self.layout.panel_ratio_tolerance,
+        ) {
+            let text = match warning {
+                etcharion_ops::PanelWarning::FiducialClearance {
+                    clearance_mm,
+                    needed_mm,
+                } => format!(
+                    "{}: {clearance_mm:.2} / {needed_mm:.2} mm",
+                    self.localizer.tr("panel-warn-fiducial")
+                ),
+                etcharion_ops::PanelWarning::AspectRatio {
+                    ratio,
+                    off_pct,
+                    tolerance_pct,
+                } => format!(
+                    "{}: {ratio:.2} · {off_pct:.0}% / {tolerance_pct:.0}%",
+                    self.localizer.tr("panel-warn-ratio")
+                ),
+            };
+            ui.label(egui::RichText::new(text).size(9.0).color(self.theme.warn()));
+        }
     }
 
     /// The panel as it will be built: rails, cells, seams and fiducials.

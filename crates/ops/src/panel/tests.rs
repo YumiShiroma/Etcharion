@@ -480,3 +480,70 @@ fn an_empty_board_is_rejected() {
         Err(PanelError::EmptySource)
     ));
 }
+
+#[test]
+fn a_narrow_rail_puts_a_fiducial_too_close_to_the_field() {
+    let board = board();
+    let mut spec = PanelSpec {
+        columns: 2,
+        rows: 2,
+        ..PanelSpec::default()
+    };
+    spec.rails = RailSides::All;
+    spec.rail_mm = 3.0;
+    let metrics = measure_panel(&board, &spec).unwrap();
+    let warnings = panel_warnings(&spec, &metrics, 15.0);
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| matches!(warning, PanelWarning::FiducialClearance { .. })),
+        "a 3 mm rail leaves 1.5 mm around the mark: {warnings:?}"
+    );
+}
+
+#[test]
+fn the_default_rail_clears_the_fiducial() {
+    let board = board();
+    let spec = PanelSpec {
+        columns: 2,
+        rows: 2,
+        ..PanelSpec::default()
+    };
+    let metrics = measure_panel(&board, &spec).unwrap();
+    let warnings = panel_warnings(&spec, &metrics, 15.0);
+    assert!(
+        !warnings
+            .iter()
+            .any(|warning| matches!(warning, PanelWarning::FiducialClearance { .. })),
+        "{warnings:?}"
+    );
+}
+
+#[test]
+fn the_ratio_warning_follows_its_tolerance() {
+    let board = board();
+    // 1 x 4 of a 20 x 10 board is tall: far from 3:2 either way.
+    let spec = PanelSpec {
+        columns: 1,
+        rows: 4,
+        ..PanelSpec::default()
+    };
+    let metrics = measure_panel(&board, &spec).unwrap();
+    let ratio = metrics.panel_w_nm.max(metrics.panel_h_nm) as f64
+        / metrics.panel_w_nm.min(metrics.panel_h_nm) as f64;
+    let off = (ratio - PANEL_RATIO).abs() / PANEL_RATIO * 100.0;
+    let strict = panel_warnings(&spec, &metrics, 0.0);
+    assert!(
+        strict
+            .iter()
+            .any(|warning| matches!(warning, PanelWarning::AspectRatio { .. })),
+        "{strict:?}"
+    );
+    let loose = panel_warnings(&spec, &metrics, off + 1.0);
+    assert!(
+        !loose
+            .iter()
+            .any(|warning| matches!(warning, PanelWarning::AspectRatio { .. })),
+        "{loose:?}"
+    );
+}
