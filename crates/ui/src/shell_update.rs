@@ -93,6 +93,10 @@ impl Shell {
         }
         self.last_frame = Some(now);
 
+        let scale = self.layout.ui_scale.clamp(0.8, 1.4);
+        if (ui.ctx().zoom_factor() - scale).abs() > 0.001 {
+            ui.ctx().set_zoom_factor(scale);
+        }
         if self.applied_theme != Some(self.theme) {
             self.theme.apply(ui.ctx());
             self.applied_theme = Some(self.theme);

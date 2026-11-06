@@ -29,6 +29,16 @@ impl Shell {
     }
 
     fn preferences_body(&mut self, ui: &mut egui::Ui) {
+        self.preferences_appearance(ui);
+        self.preferences_common(ui);
+        self.preferences_typography(ui);
+        self.preferences_view(ui);
+        self.preferences_input(ui);
+        self.preferences_performance(ui);
+        self.preferences_footer(ui);
+    }
+
+    fn preferences_appearance(&mut self, ui: &mut egui::Ui) {
         ui.strong(self.localizer.tr("prefs-appearance"));
         ui.separator();
         ui.horizontal(|ui| {
@@ -76,7 +86,56 @@ impl Shell {
                 }
             }
         });
+    }
 
+    fn preferences_common(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(10.0);
+        ui.strong(self.localizer.tr("prefs-common"));
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(self.localizer.tr("prefs-recent-count"));
+            ui.add(egui::DragValue::new(&mut self.layout.recent_count).range(3..=20));
+        });
+        self.prefs_hint(ui, "prefs-recent-count-hint");
+        ui.horizontal(|ui| {
+            ui.label(self.localizer.tr("prefs-project-folder"));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.layout.project_folder)
+                    .desired_width(250.0)
+                    .hint_text(self.localizer.tr("prefs-project-folder-default")),
+            );
+            if ui
+                .button(self.localizer.tr("prefs-project-folder-default"))
+                .clicked()
+            {
+                self.layout.project_folder.clear();
+            }
+        });
+        self.prefs_hint(ui, "prefs-project-folder-hint");
+    }
+
+    fn preferences_typography(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(10.0);
+        ui.strong(self.localizer.tr("prefs-typography"));
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(self.localizer.tr("prefs-ui-scale"));
+            ui.add(
+                egui::Slider::new(&mut self.layout.ui_scale, 0.8..=1.4)
+                    .step_by(0.05)
+                    .suffix("×"),
+            );
+            if ui
+                .button(self.localizer.tr("prefs-ui-scale-reset"))
+                .clicked()
+            {
+                self.layout.ui_scale = 1.0;
+            }
+        });
+        self.prefs_hint(ui, "prefs-ui-scale-hint");
+    }
+
+    fn preferences_view(&mut self, ui: &mut egui::Ui) {
         ui.add_space(10.0);
         ui.strong(self.localizer.tr("prefs-view"));
         ui.separator();
@@ -106,7 +165,9 @@ impl Shell {
             )
             .on_hover_text(self.localizer.tr("prefs-selection-width-hint"));
         });
+    }
 
+    fn preferences_input(&mut self, ui: &mut egui::Ui) {
         ui.add_space(10.0);
         ui.strong(self.localizer.tr("prefs-input"));
         ui.separator();
@@ -123,18 +184,18 @@ impl Shell {
                 }
             }
         });
+    }
 
+    fn preferences_performance(&mut self, ui: &mut egui::Ui) {
         ui.add_space(10.0);
         ui.strong(self.localizer.tr("prefs-performance"));
         ui.separator();
         ui.checkbox(&mut self.layout.vsync, self.localizer.tr("view-vsync"))
             .on_hover_text(self.localizer.tr("view-vsync-hint"));
-        ui.label(
-            egui::RichText::new(self.localizer.tr("view-vsync-hint"))
-                .size(9.0)
-                .color(self.theme.text_tertiary()),
-        );
+        self.prefs_hint(ui, "view-vsync-hint");
+    }
 
+    fn preferences_footer(&mut self, ui: &mut egui::Ui) {
         ui.add_space(12.0);
         ui.separator();
         if ui
@@ -146,5 +207,13 @@ impl Shell {
             self.theme = theme;
             self.show_labels = false;
         }
+    }
+
+    fn prefs_hint(&self, ui: &mut egui::Ui, key: &str) {
+        ui.label(
+            egui::RichText::new(self.localizer.tr(key))
+                .size(9.0)
+                .color(self.theme.text_tertiary()),
+        );
     }
 }

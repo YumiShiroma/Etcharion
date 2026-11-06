@@ -161,15 +161,24 @@ impl Files {
 
 /// The default project path: `~/Documents/Etcharion/Projects/<name>/<name>.etchio`.
 fn default_project_path(name: &str) -> std::path::PathBuf {
+    default_project_path_in(None, name)
+}
+
+/// The same path under a chosen folder, or the built-in one when it is empty.
+fn default_project_path_in(folder: Option<&std::path::Path>, name: &str) -> std::path::PathBuf {
     let stem = name.strip_suffix(".etchio").unwrap_or(name);
-    let home = std::env::var_os("HOME")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_default();
-    home.join("Documents")
-        .join("Etcharion")
-        .join("Projects")
-        .join(stem)
-        .join(format!("{stem}.etchio"))
+    let base = folder
+        .filter(|path| !path.as_os_str().is_empty())
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| {
+            std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_default()
+                .join("Documents")
+                .join("Etcharion")
+                .join("Projects")
+        });
+    base.join(stem).join(format!("{stem}.etchio"))
 }
 
 /// A file being written on its own thread.
@@ -210,10 +219,15 @@ impl Shell {
     /// Where `Save` writes: the project this board came from, if it came from
     /// one, and otherwise the name a first save would propose.
     pub(crate) fn current_save_path(&self) -> std::path::PathBuf {
-        self.files
-            .save_path
-            .clone()
-            .unwrap_or_else(|| default_project_path(&self.default_save_name()))
+        self.files.save_path.clone().unwrap_or_else(|| {
+            let name = self.default_save_name();
+            let folder = self.layout.project_folder.trim();
+            if folder.is_empty() {
+                default_project_path(&name)
+            } else {
+                default_project_path_in(Some(std::path::Path::new(folder)), &name)
+            }
+        })
     }
 
     /// Opens a dialog, pre-filled with the most useful path.
@@ -319,7 +333,12 @@ impl Shell {
             Ok(Ok(done)) => {
                 self.saved = Some(done.note);
                 if let Some(path) = done.recent {
-                    crate::layout::remember(&mut self.layout.recent, &path.display().to_string());
+                    let limit = self.layout.recent_count;
+                    crate::layout::remember(
+                        &mut self.layout.recent,
+                        &path.display().to_string(),
+                        limit,
+                    );
                 }
                 if let Some(path) = done.save_path {
                     self.files.save_path = Some(path);
@@ -469,7 +488,12 @@ impl Shell {
                 self.install_loaded(opened, scene, gpu);
                 let first = self.files.loader.paths.first().cloned();
                 if let Some(first) = first {
-                    crate::layout::remember(&mut self.layout.recent, &first.display().to_string());
+                    let limit = self.layout.recent_count;
+                    crate::layout::remember(
+                        &mut self.layout.recent,
+                        &first.display().to_string(),
+                        limit,
+                    );
                     self.files.save_path = (is_project_file(&first)).then_some(first.clone());
                     self.saved = Some(format!("opened {}", first.display()));
                 }
@@ -616,6 +640,16 @@ mod tests {
             );
         }
         assert!(Files::new(None).save_path.is_none());
+    }
+
+    #[test]
+    fn a_project_folder_replaces_the_built_in_root() {
+        let path =
+            default_project_path_in(Some(std::path::Path::new("/tmp/projects")), "board.etchio");
+        assert_eq!(
+            path,
+            std::path::Path::new("/tmp/projects/board/board.etchio")
+        );
     }
 
     #[test]

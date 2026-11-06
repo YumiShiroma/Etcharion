@@ -246,6 +246,15 @@ pub struct Layout {
     /// Recently opened paths, newest first.
     #[serde(default)]
     pub recent: Vec<String>,
+    /// How many recent paths the File menu keeps.
+    #[serde(default = "default_recent_count")]
+    pub recent_count: usize,
+    /// Default project folder; empty uses the built-in path.
+    #[serde(default)]
+    pub project_folder: String,
+    /// Interface scale, applied as the egui zoom factor.
+    #[serde(default = "default_ui_scale")]
+    pub ui_scale: f32,
     /// Layer table: show the type column.
     #[serde(default = "yes")]
     pub layer_types: bool,
@@ -300,6 +309,9 @@ impl Default for Layout {
             vsync: true,
             selection_px: default_selection_px(),
             recent: Vec::new(),
+            recent_count: default_recent_count(),
+            project_folder: String::new(),
+            ui_scale: default_ui_scale(),
             layer_types: true,
             layer_colours: true,
             layer_side: false,
@@ -351,10 +363,10 @@ pub(crate) fn left_stack(
     }
 }
 
-pub(crate) fn remember(recent: &mut Vec<String>, path: &str) {
+pub(crate) fn remember(recent: &mut Vec<String>, path: &str, limit: usize) {
     recent.retain(|entry| entry != path);
     recent.insert(0, path.to_owned());
-    recent.truncate(5);
+    recent.truncate(limit.clamp(3, 20));
 }
 
 impl Layout {
@@ -365,7 +377,11 @@ impl Layout {
     pub(crate) fn load_for(origin: Option<&std::path::Path>) -> Self {
         let mut layout = Self::load();
         if let Some(path) = origin {
-            remember(&mut layout.recent, &path.display().to_string());
+            remember(
+                &mut layout.recent,
+                &path.display().to_string(),
+                layout.recent_count,
+            );
         }
         layout
     }
@@ -389,9 +405,17 @@ impl Layout {
         // leave the checklist wider than its column. Fix the file once.
         let left = layout.left.width.clamp(SIDE_MIN, SIDE_MAX);
         let right = layout.right.width.clamp(SIDE_MIN, SIDE_MAX);
-        if left != layout.left.width || right != layout.right.width {
+        let recent = layout.recent_count.clamp(3, 20);
+        let scale = layout.ui_scale.clamp(0.8, 1.4);
+        if left != layout.left.width
+            || right != layout.right.width
+            || recent != layout.recent_count
+            || scale != layout.ui_scale
+        {
             layout.left.width = left;
             layout.right.width = right;
+            layout.recent_count = recent;
+            layout.ui_scale = scale;
             layout.save();
         }
         layout
@@ -455,6 +479,14 @@ pub(crate) fn config_path() -> Option<PathBuf> {
 /// Serde default for a switch that is on for a fresh and an old layout.
 fn default_selection_px() -> f32 {
     1.5
+}
+
+fn default_recent_count() -> usize {
+    5
+}
+
+fn default_ui_scale() -> f32 {
+    1.0
 }
 
 fn yes() -> bool {
@@ -542,15 +574,37 @@ mod tests {
     #[test]
     fn recent_paths_are_unique_newest_first_and_capped() {
         let mut recent = Vec::new();
-        remember(&mut recent, "/a");
-        remember(&mut recent, "/b");
-        remember(&mut recent, "/a");
+        remember(&mut recent, "/a", 5);
+        remember(&mut recent, "/b", 5);
+        remember(&mut recent, "/a", 5);
         assert_eq!(recent, vec!["/a".to_owned(), "/b".to_owned()]);
         for index in 0..20 {
-            remember(&mut recent, &format!("/{index}"));
+            remember(&mut recent, &format!("/{index}"), 5);
         }
         assert_eq!(recent.len(), 5);
         assert_eq!(recent[0], "/19");
+    }
+
+    #[test]
+    fn the_recent_limit_is_clamped_to_the_menu_range() {
+        let mut recent = Vec::new();
+        for index in 0..10 {
+            remember(&mut recent, &format!("/{index}"), 1);
+        }
+        assert_eq!(recent.len(), 3);
+        for index in 0..30 {
+            remember(&mut recent, &format!("/{index}"), 99);
+        }
+        assert_eq!(recent.len(), 20);
+    }
+
+    #[test]
+    fn a_layout_without_a_ui_scale_uses_the_native_size() {
+        let layout = Layout::default();
+        let mut json = serde_json::to_value(&layout).unwrap();
+        json.as_object_mut().unwrap().remove("ui_scale");
+        let back: Layout = serde_json::from_value(json).unwrap();
+        assert!((back.ui_scale - 1.0).abs() < f32::EPSILON);
     }
 
     #[test]

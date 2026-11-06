@@ -4859,6 +4859,16 @@ amber edge when they coincide.
 
 Default tests 562; locale keys 1880.
 
+## 0.0.316 — Preferences gain Common and Typography
+
+Common sets the recent-file limit and the default project folder. The limit now
+feeds the recent list instead of a hard-coded five, and the folder replaces the
+built-in `~/Documents/Etcharion/Projects` root when it is not empty. Typography
+is an interface scale stored in `Layout` and applied as the egui zoom factor,
+from 0.80 to 1.40 with a 100% reset.
+
+Default tests 565; locale keys 1900.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5173,6 +5183,7 @@ Default tests 562; locale keys 1880.
 | 0.0.313 | 560 | 16 | 39 | 1880 |
 | 0.0.314 | 564 | 16 | 39 | 1880 |
 | 0.0.315 | 562 | 16 | 39 | 1880 |
+| 0.0.316 | 565 | 16 | 39 | 1900 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
