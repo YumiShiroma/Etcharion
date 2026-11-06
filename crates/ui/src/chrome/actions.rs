@@ -293,6 +293,9 @@ impl Shell {
                     self.ui.documents.panel_view = None;
                 }
                 self.panel_build.summary = Some(summary);
+                // The preference is only real while a panel exists.
+                self.ui.stencil_target =
+                    crate::documents::resolve_target(self.layout.stencil_target, true);
                 // Freeze the numbers with the build: the source they came from
                 // is no longer the active board.
                 self.panel_build.metrics = metrics;

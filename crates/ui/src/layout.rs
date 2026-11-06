@@ -261,6 +261,9 @@ pub struct Layout {
     /// Layer colours that replace the built-in set, keyed by `ColourSlot::name`.
     #[serde(default)]
     pub layer_defaults: std::collections::BTreeMap<String, etcharion_model::LayerColors>,
+    /// Whether Stencil prefers the panel; honoured once a panel exists.
+    #[serde(default)]
+    pub(crate) stencil_target: crate::documents::StencilTarget,
     /// Layer table: show the type column.
     #[serde(default = "yes")]
     pub layer_types: bool,
@@ -320,6 +323,7 @@ impl Default for Layout {
             ui_scale: default_ui_scale(),
             shortcut_overrides: std::collections::BTreeMap::new(),
             layer_defaults: std::collections::BTreeMap::new(),
+            stencil_target: crate::documents::StencilTarget::default(),
             layer_types: true,
             layer_colours: true,
             layer_side: false,
@@ -604,6 +608,19 @@ mod tests {
             remember(&mut recent, &format!("/{index}"), 99);
         }
         assert_eq!(recent.len(), 20);
+    }
+
+    #[test]
+    fn the_stencil_target_survives_a_restart() {
+        let mut layout = Layout::default();
+        assert_eq!(
+            layout.stencil_target,
+            crate::documents::StencilTarget::Source
+        );
+        layout.stencil_target = crate::documents::StencilTarget::Panel;
+        let json = serde_json::to_string(&layout).unwrap();
+        let back: Layout = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.stencil_target, crate::documents::StencilTarget::Panel);
     }
 
     #[test]

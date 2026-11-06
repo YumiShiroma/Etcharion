@@ -409,7 +409,8 @@ impl Shell {
         self.history = History::new(100);
         self.ui.documents = crate::documents::Documents::default();
         self.panel_build = crate::panels::PanelBuild::default();
-        self.ui.stencil_target = crate::documents::StencilTarget::Source;
+        self.ui.stencil_target =
+            crate::documents::resolve_target(self.layout.stencil_target, false);
         self.ui.stencil_overrides.clear();
         self.selection = None;
         self.multi_selection.clear();

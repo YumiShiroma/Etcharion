@@ -17,13 +17,26 @@ pub(crate) enum DocumentId {
 }
 
 /// Which document Stencil works on.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum StencilTarget {
     /// A single board, the source.
     #[default]
     Source,
     /// The panel build.
     Panel,
+}
+
+/// The target a session can honour: a panel that was never built is not one.
+///
+/// The preference survives a restart, but the panel does not, so the stored
+/// `Panel` resolves to the source until a build exists again.
+pub(crate) fn resolve_target(preference: StencilTarget, panel_exists: bool) -> StencilTarget {
+    if preference == StencilTarget::Panel && !panel_exists {
+        StencilTarget::Source
+    } else {
+        preference
+    }
 }
 
 /// The parked boards and which one is active.
@@ -132,7 +145,7 @@ impl Shell {
         self.mode = mode;
         let wants_panel = (mode == Mode::Panelize
             || (mode == Mode::Stencil && self.ui.stencil_target == StencilTarget::Panel))
-            && self.ui.documents.panel.is_some();
+            && self.has_panel();
         let target = if wants_panel {
             DocumentId::Panel
         } else {
@@ -237,6 +250,14 @@ impl Shell {
         self.ui.stencil_overrides.clear();
     }
 
+    /// Whether a panel exists, parked or in front.
+    ///
+    /// A build leaves the panel active and the parked slot empty, so testing
+    /// the slot alone would claim there is no panel right after a build.
+    pub(crate) fn has_panel(&self) -> bool {
+        self.ui.documents.panel.is_some() || self.ui.documents.active == DocumentId::Panel
+    }
+
     /// Parks the active source view before the panel takes its place.
     pub(crate) fn cache_source_view(&mut self) {
         let view = ViewSnapshot::take(self);
@@ -258,10 +279,11 @@ impl Shell {
     }
 
     pub(crate) fn set_stencil_target(&mut self, target: StencilTarget) {
-        if target == StencilTarget::Panel && self.ui.documents.panel.is_none() {
+        if target == StencilTarget::Panel && !self.has_panel() {
             return;
         }
         self.ui.stencil_target = target;
+        self.layout.stencil_target = target;
         if self.mode == Mode::Stencil {
             self.switch_document(match target {
                 StencilTarget::Source => DocumentId::Source,
@@ -307,5 +329,26 @@ impl Shell {
             self.board.revision()
         };
         self.ui.documents.panel_revision != revision
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panel_preference_waits_for_a_panel() {
+        assert_eq!(
+            resolve_target(StencilTarget::Panel, false),
+            StencilTarget::Source
+        );
+        assert_eq!(
+            resolve_target(StencilTarget::Panel, true),
+            StencilTarget::Panel
+        );
+        assert_eq!(
+            resolve_target(StencilTarget::Source, true),
+            StencilTarget::Source
+        );
     }
 }

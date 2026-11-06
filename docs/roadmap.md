@@ -332,6 +332,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.319 | **done** — a shortcut is recorded from the keyboard, not typed |
 | 0.0.320 | **done** — Preferences: layer colours as editable sets |
 | 0.0.321 | **done** — the panel is read-only for every command |
+| 0.0.322 | **done** — the Stencil target is remembered across a restart |
 
 ## Stages
 

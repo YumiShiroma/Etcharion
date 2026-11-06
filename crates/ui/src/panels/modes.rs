@@ -595,8 +595,7 @@ impl Shell {
                     "panel-stencil-panel",
                 ),
             ] {
-                let enabled = target == crate::documents::StencilTarget::Source
-                    || self.ui.documents.panel.is_some();
+                let enabled = target == crate::documents::StencilTarget::Source || self.has_panel();
                 if ui
                     .add_enabled(
                         enabled,

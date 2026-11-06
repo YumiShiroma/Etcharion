@@ -4923,6 +4923,17 @@ opening at all, switching to the panel closes the dialogs that were open, and a
 
 Default tests 578; locale keys 1960.
 
+## 0.0.322 — The Stencil target survives a restart
+
+`StencilTarget` is stored in `Layout` as a preference. The panel is not saved,
+so the preference resolves to the source until a build exists again, and a
+build applies it: a session that worked on the panel comes back to the panel
+once it is rebuilt. The `has_panel` test also stopped calling a panel that is in
+front "missing", which had made the target row disable itself right after a
+build and had sent Stencil back to the source.
+
+Default tests 580; locale keys 1960.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5243,6 +5254,7 @@ Default tests 578; locale keys 1960.
 | 0.0.319 | 572 | 16 | 39 | 1922 |
 | 0.0.320 | 576 | 16 | 39 | 1958 |
 | 0.0.321 | 578 | 16 | 39 | 1960 |
+| 0.0.322 | 580 | 16 | 39 | 1960 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
