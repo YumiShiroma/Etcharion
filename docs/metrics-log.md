@@ -4969,6 +4969,16 @@ shares it.
 
 Default tests 591; locale keys 1970.
 
+## 0.0.326 — Paste openings keep their pad's angle
+
+`grow` reset a rectangle or obround opening to zero rotation, so generating
+paste on a rotated panel gave every opening the pad's size but not its angle:
+the copper left through an opening that pointed the old way. The opening now
+inherits the pad's rotation, and the test covers the whole path — panelize at
+90°, generate paste, read the opening's angle back.
+
+Default tests 593; locale keys 1970.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5293,6 +5303,7 @@ Default tests 591; locale keys 1970.
 | 0.0.323 | 584 | 16 | 39 | 1966 |
 | 0.0.324 | 586 | 16 | 39 | 1970 |
 | 0.0.325 | 591 | 16 | 39 | 1970 |
+| 0.0.326 | 593 | 16 | 39 | 1970 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

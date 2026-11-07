@@ -214,18 +214,29 @@ fn grow(shape: &ApertureShape, expansion: i64) -> Option<ApertureShape> {
         ApertureShape::Circle { diameter } => Some(ApertureShape::Circle {
             diameter: grown(*diameter)?,
         }),
-        ApertureShape::Rectangle { width, height, .. } => Some(ApertureShape::Rectangle {
+        // The opening keeps the pad's angle: a rotated pad whose paste is not
+        // rotated leaves the copper through an opening that points elsewhere.
+        ApertureShape::Rectangle {
+            width,
+            height,
+            rotation,
+            ..
+        } => Some(ApertureShape::Rectangle {
             width: grown(*width)?,
             height: grown(*height)?,
-            rotation: etcharion_model::Deg::ZERO,
+            rotation: *rotation,
             corner: etcharion_model::CornerStyle::Square,
             mirror: etcharion_model::Mirror::None,
             corner_size: etcharion_model::Nm::ZERO,
         }),
-        ApertureShape::Obround { width, height, .. } => Some(ApertureShape::Obround {
+        ApertureShape::Obround {
+            width,
+            height,
+            rotation,
+        } => Some(ApertureShape::Obround {
             width: grown(*width)?,
             height: grown(*height)?,
-            rotation: etcharion_model::Deg::ZERO,
+            rotation: *rotation,
         }),
         ApertureShape::RoundedRectangle {
             width,
@@ -333,6 +344,65 @@ mod tests {
             }
             ref other => panic!("expected a rectangle, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_rotated_pad_gets_a_rotated_opening() {
+        let mut board = board();
+        board.layers[0].apertures.get_mut(&10).unwrap().shape = ApertureShape::Rectangle {
+            width: Nm::new(600_000),
+            height: Nm::new(300_000),
+            rotation: etcharion_model::Deg::new(90.0),
+            corner: etcharion_model::CornerStyle::Square,
+            mirror: etcharion_model::Mirror::None,
+            corner_size: etcharion_model::Nm::ZERO,
+        };
+        generate_paste(&mut board, 50_000, 120_000).unwrap();
+        let paste = board
+            .layers
+            .iter()
+            .find(|layer| layer.kind() == LayerKind::Paste)
+            .unwrap();
+        let ApertureShape::Rectangle { rotation, .. } =
+            &paste.apertures.values().next().unwrap().shape
+        else {
+            panic!("expected a rectangle");
+        };
+        assert!(
+            (rotation.get() - 90.0).abs() < 1e-9,
+            "the opening lost the pad's angle: {}",
+            rotation.get()
+        );
+    }
+
+    #[test]
+    fn a_rotated_panel_keeps_its_openings_turned() {
+        // The panel turns a pad's aperture; the stencil has to follow, or the
+        // opening points the old way on the rotated array.
+        let source = board();
+        let spec = crate::PanelSpec {
+            columns: 1,
+            rows: 1,
+            rotation_deg: 90.0,
+            ..crate::PanelSpec::default()
+        };
+        let (mut panel, _) = crate::panelize(&source, &spec).unwrap();
+        generate_paste(&mut panel, 50_000, 120_000).unwrap();
+        let paste = panel
+            .layers
+            .iter()
+            .find(|layer| layer.kind() == LayerKind::Paste)
+            .expect("a paste layer");
+        let ApertureShape::Rectangle { rotation, .. } =
+            &paste.apertures.values().next().unwrap().shape
+        else {
+            panic!("expected a rectangle");
+        };
+        assert!(
+            (rotation.get() - 90.0).abs() < 1e-9,
+            "the panel's turn was lost: {}",
+            rotation.get()
+        );
     }
 
     #[test]
