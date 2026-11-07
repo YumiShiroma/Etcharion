@@ -5039,6 +5039,16 @@ with the group heading above it.
 
 Default tests 612; locale keys 2354.
 
+## 0.0.332 — The Russian help text is written, not translated
+
+The help pages read as calques: "Колесо масштабирует у курсора", "Ремонт живёт
+в Tools", "правда о том, что на плате". All 151 Russian strings of the help
+section were rewritten as Russian rather than as English with Russian words.
+The language switch also left the top bar: it is a row in Preferences >
+Appearance now, where the rest of the interface settings live.
+
+Default tests 612; locale keys 2354.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5369,6 +5379,7 @@ Default tests 612; locale keys 2354.
 | 0.0.329 | 611 | 16 | 39 | 2324 |
 | 0.0.330 | 611 | 16 | 39 | 2352 |
 | 0.0.331 | 612 | 16 | 39 | 2354 |
+| 0.0.332 | 612 | 16 | 39 | 2354 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

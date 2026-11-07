@@ -50,32 +50,8 @@ impl Shell {
 
                 self.panel_badge(ui);
                 self.dfm_badge(ui);
-                self.language_toggle(ui);
             });
         });
-    }
-
-    /// One chip naming the language it switches to.
-    ///
-    /// A single chip rather than a pair: the bar lays widgets out from the
-    /// right, and a pair would mirror with the language, moving the target
-    /// under the pointer.
-    fn language_toggle(&mut self, ui: &mut egui::Ui) {
-        let (target, label) = if self.layout.language == "ru" {
-            ("en", "EN")
-        } else {
-            ("ru", "RU")
-        };
-        if ui
-            .add(
-                egui::Button::new(egui::RichText::new(label).size(10.0).monospace())
-                    .min_size(egui::vec2(28.0, 20.0)),
-            )
-            .on_hover_text(self.localizer.tr("prefs-language"))
-            .clicked()
-        {
-            self.set_language(target);
-        }
     }
 
     /// The panel chip: the derived document says so, and clicking leaves it.
