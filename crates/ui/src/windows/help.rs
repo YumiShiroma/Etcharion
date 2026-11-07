@@ -379,6 +379,11 @@ impl Shell {
                             .hint_text(self.localizer.tr("help-search"))
                             .desired_width(220.0),
                     );
+                    // The switch lives here too: a page read in the other
+                    // language is one click away, not a trip to Preferences.
+                    if let Some(chosen) = language::language_chips(ui, &self.layout.language) {
+                        self.set_language(chosen);
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .button(format!("{}  Shift+F1", self.localizer.tr("help-shortcuts")))

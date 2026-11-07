@@ -343,6 +343,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.330 | **done** — captions under the help pictures, and recognition shown as a fit |
 | 0.0.331 | **done** — the interface language is a chip in the top bar and survives a restart |
 | 0.0.332 | **done** — the Russian help text rewritten; the language choice moved to Preferences |
+| 0.0.333 | **done** — `EN | RU` inside the Help window |
 
 ## Stages
 

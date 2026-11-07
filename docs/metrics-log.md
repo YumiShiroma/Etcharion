@@ -5049,6 +5049,15 @@ Appearance now, where the rest of the interface settings live.
 
 Default tests 612; locale keys 2354.
 
+## 0.0.333 — The help page switches language where it is read
+
+`EN | RU` sits beside the search field in the Help window, so a page can be read
+in the other language without leaving it; the same chips are shared with any
+other place that offers a switch, and they refuse to report the language that is
+already current. Preferences keeps the full names, where room is not an issue.
+
+Default tests 614; locale keys 2354.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5380,6 +5389,7 @@ Default tests 612; locale keys 2354.
 | 0.0.330 | 611 | 16 | 39 | 2352 |
 | 0.0.331 | 612 | 16 | 39 | 2354 |
 | 0.0.332 | 612 | 16 | 39 | 2354 |
+| 0.0.333 | 614 | 16 | 39 | 2354 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
