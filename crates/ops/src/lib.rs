@@ -13,6 +13,7 @@ pub mod film;
 pub mod library;
 pub mod panel;
 pub mod pour;
+pub mod recognition;
 pub mod reports;
 pub mod shapes;
 pub mod stencil;
@@ -40,6 +41,10 @@ pub use panel::{
     panelize, vcut_lines,
 };
 pub use pour::{PourError, PourSummary, pour_layer};
+pub use recognition::{
+    RecognisedAperture, Recognition, TOLERANCE_NM, all_layers, apply as apply_recognition,
+    recognise, scan as scan_recognition,
+};
 pub use reports::{
     Report, bom_report, centroid_report, d_code_report, nc_tools_report, netlist_report,
 };

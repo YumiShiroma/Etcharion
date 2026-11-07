@@ -350,30 +350,6 @@ enum Tool {
     DrawTrace,
 }
 impl Tool {
-    /// Whether the tool writes the board.
-    ///
-    /// The panel is built from the source, so these must not run while it is
-    /// in front; view commands, the build and the stencil export stay.
-    const fn edits_board(self) -> bool {
-        matches!(
-            self,
-            Self::Pour
-                | Self::Undo
-                | Self::Redo
-                | Self::NewAperture
-                | Self::NewFootprint
-                | Self::AddSample
-                | Self::Apply
-                | Self::Move
-                | Self::Delete
-                | Self::Net
-                | Self::Via
-                | Self::Connect
-                | Self::Cut
-                | Self::DrawTrace
-        )
-    }
-
     fn key(self) -> &'static str {
         match self {
             Self::Fit => "action-fit",
@@ -633,6 +609,8 @@ struct Hooks {
 struct ShellUi {
     /// The oversize window, its numbers and whether it is open.
     oversize: windows::OversizeUi,
+    /// The aperture recognition window and its last scan.
+    recognition: windows::RecognitionUi,
     /// The align dialog, the two layers and the picks.
     align: windows::AlignUi,
     /// The measure popup of Panel mode.

@@ -4,6 +4,32 @@ use crate::documents::DocumentId;
 use crate::*;
 use etcharion_model::Layer;
 
+impl Tool {
+    /// Whether the tool writes the board.
+    ///
+    /// The panel is built from the source, so these must not run while it is
+    /// in front; view commands, the build and the stencil export stay.
+    pub(crate) const fn edits_board(self) -> bool {
+        matches!(
+            self,
+            Self::Pour
+                | Self::Undo
+                | Self::Redo
+                | Self::NewAperture
+                | Self::NewFootprint
+                | Self::AddSample
+                | Self::Apply
+                | Self::Move
+                | Self::Delete
+                | Self::Net
+                | Self::Via
+                | Self::Connect
+                | Self::Cut
+                | Self::DrawTrace
+        )
+    }
+}
+
 impl Shell {
     pub(crate) fn run_tool(&mut self, tool: Tool) {
         if tool.edits_board() && self.panel_read_only() {

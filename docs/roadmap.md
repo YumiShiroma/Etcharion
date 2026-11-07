@@ -337,6 +337,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.324 | **done** — mixed separation: scored boards in a routed frame |
 | 0.0.325 | **done** — a rotated panel turns its pads' apertures |
 | 0.0.326 | **done** — paste openings follow the pad's angle |
+| 0.0.327 | **done** — aperture recognition and its scan window |
 
 ## Stages
 

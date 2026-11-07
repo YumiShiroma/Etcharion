@@ -334,6 +334,13 @@ impl Shell {
             {
                 self.aperture_state.manager_open = true;
             }
+            if ui
+                .button(self.localizer.tr("action-recognise"))
+                .on_hover_text(self.localizer.tr("recognise-hint"))
+                .clicked()
+            {
+                self.ui.recognition.open = true;
+            }
             if ui.button(self.localizer.tr("action-collect")).clicked() {
                 self.run_tool(Tool::Collect);
             }

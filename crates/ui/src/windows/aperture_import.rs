@@ -272,9 +272,28 @@ impl Shell {
                     egui::Button::new(self.localizer.tr("aperture-import-add")),
                 )
                 .clicked()
-                && let Some(shape) = shape
+                && let Some(shape) = shape.clone()
             {
                 self.add_imported_aperture(shape);
+            }
+            // A macro that is really a standard pad: offer it as that shape,
+            // which is the only way the editor can change it later.
+            let standard = shape.as_ref().and_then(|shape| {
+                etcharion_ops::recognise(shape, etcharion_ops::TOLERANCE_NM)
+                    .map(|found| found.shape)
+                    .filter(|standard| standard != shape)
+            });
+            if let Some(standard) = &standard
+                && ui
+                    .add(egui::Button::new(format!(
+                        "{} {}",
+                        self.localizer.tr("aperture-import-as"),
+                        self.localizer.tr(windows::shape_key(standard))
+                    )))
+                    .on_hover_text(self.localizer.tr("aperture-import-as-hint"))
+                    .clicked()
+            {
+                self.add_imported_aperture(standard.clone());
             }
             let edit = ui
                 .add_enabled(

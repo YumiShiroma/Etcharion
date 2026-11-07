@@ -4979,6 +4979,20 @@ inherits the pad's rotation, and the test covers the whole path — panelize at
 
 Default tests 593; locale keys 1970.
 
+## 0.0.327 — Aperture recognition finds the pad inside an outline
+
+`recognise` fits a standard shape to an imported outline and reports how much
+of the tolerance the fit used: circle, rotated rectangle, rounded rectangle,
+obround, regular polygon, all measured against the sampled outline both ways so
+a hexagon is not mistaken for a circle. An outline that is not a standard pad,
+or one drawn away from the flash origin (replacing it would move the copper), is
+left alone. The window scans the active layer, the visible layers or the board,
+lists what it would replace, and applies the lot as one undo step. The import
+window grew the matching action: a macro that is really a rounded pad can be
+added as that shape, which is what keeps it editable afterwards.
+
+Default tests 603; locale keys 2012.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5304,6 +5318,7 @@ Default tests 593; locale keys 1970.
 | 0.0.324 | 586 | 16 | 39 | 1970 |
 | 0.0.325 | 591 | 16 | 39 | 1970 |
 | 0.0.326 | 593 | 16 | 39 | 1970 |
+| 0.0.327 | 603 | 16 | 39 | 2012 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

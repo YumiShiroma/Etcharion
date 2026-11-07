@@ -514,6 +514,10 @@ impl Shell {
             self.oversize_window(ctx);
         }
 
+        if self.ui.recognition.open {
+            self.recognition_window(ctx);
+        }
+
         if self.ui.align.open {
             self.align_window(ctx);
         }

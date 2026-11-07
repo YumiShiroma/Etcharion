@@ -698,6 +698,7 @@ impl Shell {
         self.show_dfm = false;
         self.show_film = false;
         self.ui.oversize.open = false;
+        self.ui.recognition.open = false;
         self.ui.align.open = false;
         self.ui.measure_ui.popup = false;
         self.ui.text = windows::TextUi::default();
