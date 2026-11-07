@@ -217,6 +217,26 @@ impl HelpTopic {
         }
     }
 
+    /// A line under the picture saying what to watch.
+    fn demo(self) -> &'static str {
+        match self {
+            Self::Start => "help-start-demo",
+            Self::Window => "help-window-demo",
+            Self::Cam => "help-cam-demo",
+            Self::Edit => "help-edit-demo",
+            Self::Apertures => "help-apertures-demo",
+            Self::Panel => "help-panel-demo",
+            Self::Stencil => "help-stencil-demo",
+            Self::Dfm => "help-dfm-demo",
+            Self::Reports => "help-reports-demo",
+            Self::Files => "help-files-demo",
+            Self::Origins => "help-origins-demo",
+            Self::Prefs => "help-preferences-demo",
+            Self::Keys => "help-keys-demo",
+            Self::Limits => "help-limits-demo",
+        }
+    }
+
     /// The windows this page talks about, as (name key, purpose key).
     fn windows(self) -> &'static [(&'static str, &'static str)] {
         match self {
@@ -475,6 +495,12 @@ impl Shell {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(40));
         self.help_diagram(ui, rect, topic.diagram(), phase);
+        ui.add_space(4.0);
+        ui.label(
+            egui::RichText::new(self.localizer.tr(topic.demo()))
+                .size(9.5)
+                .color(self.theme.text_tertiary()),
+        );
         if topic == HelpTopic::Keys {
             ui.add_space(6.0);
             ui.weak(self.localizer.tr("help-keys-hint"));
@@ -626,6 +652,7 @@ mod tests {
                     topic.intro(),
                     topic.keywords(),
                     topic.group(),
+                    topic.demo(),
                 ] {
                     assert!(
                         !localizer.tr(key).starts_with('⟦'),

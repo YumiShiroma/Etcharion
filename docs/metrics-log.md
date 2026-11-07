@@ -5017,6 +5017,17 @@ still, with no binary assets to go stale.
 
 Default tests 611; locale keys 2324.
 
+## 0.0.330 — Help says what to watch, and shows recognition
+
+Every diagram now carries a one-line caption under it, so a loop that moves is
+not a puzzle: "an imported outline is fitted to a standard shape", "board cells
+land first, then the seams are scored". The apertures picture was rebuilt around
+that sentence — a rough outline, a scan line, the standard shape fading in under
+it and a tick when the fit is accepted — instead of a ring walking across a row
+of shapes.
+
+Default tests 611; locale keys 2352.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5345,6 +5356,7 @@ Default tests 611; locale keys 2324.
 | 0.0.327 | 603 | 16 | 39 | 2012 |
 | 0.0.328 | 610 | 16 | 39 | 2114 |
 | 0.0.329 | 611 | 16 | 39 | 2324 |
+| 0.0.330 | 611 | 16 | 39 | 2352 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

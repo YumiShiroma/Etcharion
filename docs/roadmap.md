@@ -340,6 +340,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.327 | **done** — aperture recognition and its scan window |
 | 0.0.328 | **done** — Help: walkthrough topics, search and diagrams |
 | 0.0.329 | **done** — Help covers every window and the pictures animate |
+| 0.0.330 | **done** — captions under the help pictures, and recognition shown as a fit |
 
 ## Stages
 

@@ -230,53 +230,84 @@ impl Shell {
         );
     }
 
-    /// The standard shapes, with the one being recognised ringed in turn.
+    /// An imported outline being fitted to a standard shape.
+    ///
+    /// The loop walks three pads: the rough outline arrives first, then the
+    /// standard shape fades in over it with a tick, which is what the scan in
+    /// the recognition window does.
     fn diagram_shapes(&self, painter: &egui::Painter, field: egui::Rect, phase: f32) {
-        let copper = self.theme.danger();
-        let y = field.center().y;
-        let step = field.width() / 5.0;
-        let active = (phase * 5.0) as usize % 5;
-        painter.circle_filled(egui::pos2(field.left() + step * 0.7, y), 14.0, copper);
-        painter.rect_filled(
-            egui::Rect::from_center_size(
-                egui::pos2(field.left() + step * 1.8, y),
-                egui::vec2(30.0, 14.0),
-            ),
-            2.0,
-            copper,
-        );
-        painter.rect_filled(
-            egui::Rect::from_center_size(
-                egui::pos2(field.left() + step * 2.8, y),
-                egui::vec2(30.0, 14.0),
-            ),
-            7.0,
-            copper,
-        );
-        let points = (0..6)
-            .map(|index| {
-                let angle = std::f32::consts::TAU * index as f32 / 6.0;
-                egui::pos2(
-                    field.left() + step * 3.8 + 13.0 * angle.cos(),
-                    y + 13.0 * angle.sin(),
-                )
-            })
-            .collect::<Vec<_>>();
+        let stations = 3;
+        let station = ((phase * stations as f32) as usize) % stations;
+        let local = (phase * stations as f32).fract();
+        let centre = field.center();
+        let size = (field.height() * 0.28).min(28.0);
+        // The fitted shape fades in after the outline has been read.
+        let fit = ((local - 0.35) / 0.35).clamp(0.0, 1.0);
+        let read = (local / 0.35).clamp(0.0, 1.0);
+        let outline = rough_outline(station, centre, size);
         painter.add(egui::Shape::closed_line(
-            points,
-            egui::Stroke::new(6.0, copper),
+            outline.clone(),
+            egui::Stroke::new(
+                1.5,
+                self.theme.text_secondary().gamma_multiply(1.0 - fit * 0.8),
+            ),
         ));
-        painter.circle_stroke(
-            egui::pos2(field.left() + step * 4.7, y),
-            10.0,
-            egui::Stroke::new(5.0, copper),
-        );
-        let centre = egui::pos2(field.left() + step * (0.2 + active as f32), y);
-        painter.circle_stroke(
-            centre,
-            20.0,
-            egui::Stroke::new(1.0, self.theme.accent().gamma_multiply(0.7)),
-        );
+        // A scan line sweeps across while the outline is being read.
+        if read < 1.0 {
+            let x = field.left() + field.width() * read;
+            painter.line_segment(
+                [
+                    egui::pos2(x, field.top() + 10.0),
+                    egui::pos2(x, field.bottom() - 10.0),
+                ],
+                egui::Stroke::new(1.0, self.theme.accent().gamma_multiply(0.7)),
+            );
+        }
+        if fit > 0.0 {
+            let fill = self.theme.danger().gamma_multiply(0.25 * fit);
+            let line = egui::Stroke::new(2.0, self.theme.accent().gamma_multiply(fit));
+            match station {
+                0 => {
+                    painter.circle_filled(centre, size * fit, fill);
+                    painter.circle_stroke(centre, size * fit, line);
+                }
+                1 => {
+                    let rect = egui::Rect::from_center_size(
+                        centre,
+                        egui::vec2(size * 2.0, size * 1.2) * fit,
+                    );
+                    painter.rect_filled(rect, 2.0, fill);
+                    painter.rect_stroke(rect, 2.0, line, egui::StrokeKind::Inside);
+                }
+                _ => {
+                    let points = (0..6)
+                        .map(|index| {
+                            let angle = std::f32::consts::TAU * index as f32 / 6.0;
+                            egui::pos2(
+                                centre.x + size * fit * angle.cos(),
+                                centre.y + size * fit * angle.sin(),
+                            )
+                        })
+                        .collect::<Vec<_>>();
+                    painter.add(egui::Shape::convex_polygon(points, fill, line));
+                }
+            }
+            // The tick says the fit is accepted, and only near the end of the
+            // station, so it reads as a result rather than decoration.
+            let tick = ((local - 0.7) / 0.2).clamp(0.0, 1.0);
+            if tick > 0.0 {
+                let at = egui::pos2(centre.x + size + 12.0, centre.y - size - 4.0);
+                let stroke = egui::Stroke::new(2.0, self.theme.ok().gamma_multiply(tick));
+                painter.line_segment([at, at + egui::vec2(4.0, 5.0 * tick)], stroke);
+                painter.line_segment(
+                    [
+                        at + egui::vec2(4.0, 5.0 * tick),
+                        at + egui::vec2(12.0, -6.0 * tick),
+                    ],
+                    stroke,
+                );
+            }
+        }
     }
 
     /// A sheet that drops into the folder, then the next one follows.
@@ -614,4 +645,27 @@ impl Shell {
             self.theme.warn(),
         );
     }
+}
+
+/// A hand-drawn approximation of the shape at `station`.
+///
+/// The wobble is what makes the picture read as "an outline that is not yet a
+/// standard shape": the fit is the event the loop demonstrates.
+fn rough_outline(station: usize, centre: egui::Pos2, size: f32) -> Vec<egui::Pos2> {
+    let corners = match station {
+        0 => 24,
+        1 => 8,
+        _ => 6,
+    };
+    (0..corners)
+        .map(|index| {
+            let angle = std::f32::consts::TAU * index as f32 / corners as f32;
+            let wobble = 1.0 + 0.08 * (index as f32 * 2.3).sin();
+            let (rx, ry) = match station {
+                1 => (size * 1.1 * wobble, size * 0.68 * wobble),
+                _ => (size * wobble, size * wobble),
+            };
+            egui::pos2(centre.x + rx * angle.cos(), centre.y + ry * angle.sin())
+        })
+        .collect()
 }
