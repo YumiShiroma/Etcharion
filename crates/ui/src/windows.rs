@@ -56,6 +56,7 @@ mod dfm;
 mod film;
 mod footprint_editor;
 mod help;
+mod help_diagram;
 mod palette;
 mod shortcuts;
 mod stackup;

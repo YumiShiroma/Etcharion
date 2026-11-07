@@ -13,60 +13,129 @@ pub(crate) enum HelpTopic {
     /// Opening a board and finding your way around.
     #[default]
     Start,
-    /// Editing copper, layers and selections.
+    /// basics page.
+    Window,
+    /// basics page.
     Cam,
-    /// Building an array.
-    Panel,
-    /// Paste and the stencil.
-    Stencil,
-    /// Design-rule checks and repairs.
-    Dfm,
-    /// Apertures: library, editor and recognition.
+    /// basics page.
+    Edit,
+    /// basics page.
     Apertures,
-    /// Files, export and print.
+    /// modes page.
+    Panel,
+    /// modes page.
+    Stencil,
+    /// modes page.
+    Dfm,
+    /// modes page.
+    Reports,
+    /// system page.
     Files,
-    /// Where the keys are.
+    /// system page.
+    Origins,
+    /// system page.
+    Prefs,
+    /// system page.
     Keys,
+    /// system page.
+    Limits,
 }
-
 impl HelpTopic {
     /// Every topic, in reading order.
-    pub(crate) const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 14] = [
         Self::Start,
+        Self::Window,
         Self::Cam,
+        Self::Edit,
+        Self::Apertures,
         Self::Panel,
         Self::Stencil,
         Self::Dfm,
-        Self::Apertures,
+        Self::Reports,
         Self::Files,
+        Self::Origins,
+        Self::Prefs,
         Self::Keys,
+        Self::Limits,
     ];
+
+    /// The group heading above the topic in the list.
+    fn group(self) -> &'static str {
+        match self {
+            Self::Start => "help-group-basics",
+            Self::Window => "help-group-basics",
+            Self::Cam => "help-group-basics",
+            Self::Edit => "help-group-basics",
+            Self::Apertures => "help-group-basics",
+            Self::Panel => "help-group-modes",
+            Self::Stencil => "help-group-modes",
+            Self::Dfm => "help-group-modes",
+            Self::Reports => "help-group-modes",
+            Self::Files => "help-group-system",
+            Self::Origins => "help-group-system",
+            Self::Prefs => "help-group-system",
+            Self::Keys => "help-group-system",
+            Self::Limits => "help-group-system",
+        }
+    }
 
     /// Title key.
     fn title(self) -> &'static str {
         match self {
             Self::Start => "help-topic-start",
+            Self::Window => "help-topic-window",
             Self::Cam => "help-topic-cam",
+            Self::Edit => "help-topic-edit",
+            Self::Apertures => "help-topic-apertures",
             Self::Panel => "help-topic-panel",
             Self::Stencil => "help-topic-stencil",
             Self::Dfm => "help-topic-dfm",
-            Self::Apertures => "help-topic-apertures",
+            Self::Reports => "help-topic-reports",
             Self::Files => "help-topic-files",
+            Self::Origins => "help-topic-origins",
+            Self::Prefs => "help-topic-preferences",
             Self::Keys => "help-topic-keys",
+            Self::Limits => "help-topic-limits",
+        }
+    }
+
+    /// One line saying what the page is for.
+    fn intro(self) -> &'static str {
+        match self {
+            Self::Start => "help-start-intro",
+            Self::Window => "help-window-intro",
+            Self::Cam => "help-cam-intro",
+            Self::Edit => "help-edit-intro",
+            Self::Apertures => "help-apertures-intro",
+            Self::Panel => "help-panel-intro",
+            Self::Stencil => "help-stencil-intro",
+            Self::Dfm => "help-dfm-intro",
+            Self::Reports => "help-reports-intro",
+            Self::Files => "help-files-intro",
+            Self::Origins => "help-origins-intro",
+            Self::Prefs => "help-preferences-intro",
+            Self::Keys => "help-keys-intro",
+            Self::Limits => "help-limits-intro",
         }
     }
 
     /// The words a search should match beyond the title.
     fn keywords(self) -> &'static str {
         match self {
-            Self::Start => "help-words-start",
-            Self::Cam => "help-words-cam",
-            Self::Panel => "help-words-panel",
-            Self::Stencil => "help-words-stencil",
-            Self::Dfm => "help-words-dfm",
-            Self::Apertures => "help-words-apertures",
-            Self::Files => "help-words-files",
-            Self::Keys => "help-words-keys",
+            Self::Start => "help-start-keywords",
+            Self::Window => "help-window-keywords",
+            Self::Cam => "help-cam-keywords",
+            Self::Edit => "help-edit-keywords",
+            Self::Apertures => "help-apertures-keywords",
+            Self::Panel => "help-panel-keywords",
+            Self::Stencil => "help-stencil-keywords",
+            Self::Dfm => "help-dfm-keywords",
+            Self::Reports => "help-reports-keywords",
+            Self::Files => "help-files-keywords",
+            Self::Origins => "help-origins-keywords",
+            Self::Prefs => "help-preferences-keywords",
+            Self::Keys => "help-keys-keywords",
+            Self::Limits => "help-limits-keywords",
         }
     }
 
@@ -79,25 +148,46 @@ impl HelpTopic {
                 "help-start-3",
                 "help-start-4",
             ],
+            Self::Window => &[
+                "help-window-1",
+                "help-window-2",
+                "help-window-3",
+                "help-window-4",
+            ],
             Self::Cam => &["help-cam-1", "help-cam-2", "help-cam-3", "help-cam-4"],
+            Self::Edit => &[
+                "help-edit-1",
+                "help-edit-2",
+                "help-edit-3",
+                "help-edit-4",
+                "help-edit-5",
+            ],
+            Self::Apertures => &[
+                "help-apertures-1",
+                "help-apertures-2",
+                "help-apertures-3",
+                "help-apertures-4",
+            ],
             Self::Panel => &[
                 "help-panel-1",
                 "help-panel-2",
                 "help-panel-3",
                 "help-panel-4",
+                "help-panel-5",
             ],
             Self::Stencil => &[
                 "help-stencil-1",
                 "help-stencil-2",
                 "help-stencil-3",
                 "help-stencil-4",
+                "help-stencil-5",
             ],
             Self::Dfm => &["help-dfm-1", "help-dfm-2", "help-dfm-3", "help-dfm-4"],
-            Self::Apertures => &[
-                "help-apertures-1",
-                "help-apertures-2",
-                "help-apertures-3",
-                "help-apertures-4",
+            Self::Reports => &[
+                "help-reports-1",
+                "help-reports-2",
+                "help-reports-3",
+                "help-reports-4",
             ],
             Self::Files => &[
                 "help-files-1",
@@ -105,7 +195,69 @@ impl HelpTopic {
                 "help-files-3",
                 "help-files-4",
             ],
+            Self::Origins => &[
+                "help-origins-1",
+                "help-origins-2",
+                "help-origins-3",
+                "help-origins-4",
+            ],
+            Self::Prefs => &[
+                "help-preferences-1",
+                "help-preferences-2",
+                "help-preferences-3",
+                "help-preferences-4",
+            ],
             Self::Keys => &["help-keys-1", "help-keys-2", "help-keys-3", "help-keys-4"],
+            Self::Limits => &[
+                "help-limits-1",
+                "help-limits-2",
+                "help-limits-3",
+                "help-limits-4",
+            ],
+        }
+    }
+
+    /// The windows this page talks about, as (name key, purpose key).
+    fn windows(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Self::Start => &[("help-start-w1n", "help-start-w1p")],
+            Self::Window => &[("help-window-w1n", "help-window-w1p")],
+            Self::Cam => &[
+                ("help-cam-w1n", "help-cam-w1p"),
+                ("help-cam-w2n", "help-cam-w2p"),
+            ],
+            Self::Edit => &[
+                ("help-edit-w1n", "help-edit-w1p"),
+                ("help-edit-w2n", "help-edit-w2p"),
+                ("help-edit-w3n", "help-edit-w3p"),
+                ("help-edit-w4n", "help-edit-w4p"),
+            ],
+            Self::Apertures => &[
+                ("help-apertures-w1n", "help-apertures-w1p"),
+                ("help-apertures-w2n", "help-apertures-w2p"),
+                ("help-apertures-w3n", "help-apertures-w3p"),
+            ],
+            Self::Panel => &[("help-panel-w1n", "help-panel-w1p")],
+            Self::Stencil => &[
+                ("help-stencil-w1n", "help-stencil-w1p"),
+                ("help-stencil-w2n", "help-stencil-w2p"),
+            ],
+            Self::Dfm => &[
+                ("help-dfm-w1n", "help-dfm-w1p"),
+                ("help-dfm-w2n", "help-dfm-w2p"),
+            ],
+            Self::Reports => &[
+                ("help-reports-w1n", "help-reports-w1p"),
+                ("help-reports-w2n", "help-reports-w2p"),
+            ],
+            Self::Files => &[
+                ("help-files-w1n", "help-files-w1p"),
+                ("help-files-w2n", "help-files-w2p"),
+            ],
+            Self::Origins => &[("help-origins-w1n", "help-origins-w1p")],
+            Self::Prefs => &[("help-preferences-w1n", "help-preferences-w1p")],
+            Self::Keys => &[("help-keys-w1n", "help-keys-w1p")],
+            Self::Limits => &[("help-limits-w1n", "help-limits-w1p")],
         }
     }
 
@@ -113,20 +265,26 @@ impl HelpTopic {
     fn diagram(self) -> Diagram {
         match self {
             Self::Start => Diagram::Board,
+            Self::Window => Diagram::Panels,
             Self::Cam => Diagram::Layers,
+            Self::Edit => Diagram::Tools,
+            Self::Apertures => Diagram::Shapes,
             Self::Panel => Diagram::Array,
             Self::Stencil => Diagram::Paste,
             Self::Dfm => Diagram::Finding,
-            Self::Apertures => Diagram::Shapes,
+            Self::Reports => Diagram::Table,
             Self::Files => Diagram::Files,
+            Self::Origins => Diagram::Crosshair,
+            Self::Prefs => Diagram::Toggles,
             Self::Keys => Diagram::Keys,
+            Self::Limits => Diagram::Note,
         }
     }
 }
 
 /// The small picture beside a walkthrough.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Diagram {
+pub(crate) enum Diagram {
     /// A board under the cursor, with the fit frame.
     Board,
     /// A layer stack with one row picked.
@@ -143,6 +301,18 @@ enum Diagram {
     Files,
     /// A key cap.
     Keys,
+    /// The shell: two stacks and the board between them.
+    Panels,
+    /// A row of tool buttons.
+    Tools,
+    /// A report table.
+    Table,
+    /// Axes and a snapped crosshair.
+    Crosshair,
+    /// Three switches, one of them on.
+    Toggles,
+    /// A page with a warning.
+    Note,
 }
 
 /// Help window state: the search and the open topic.
@@ -241,7 +411,12 @@ impl Shell {
     fn help_body(&mut self, ui: &mut egui::Ui) {
         let topic = self.ui.help.topic;
         ui.heading(self.localizer.tr(topic.title()));
-        ui.add_space(4.0);
+        ui.label(
+            egui::RichText::new(self.localizer.tr(topic.intro()))
+                .size(11.5)
+                .color(self.theme.text_secondary()),
+        );
+        ui.add_space(6.0);
         for (index, key) in topic.steps().iter().enumerate() {
             ui.horizontal_top(|ui| {
                 ui.add_sized(
@@ -262,261 +437,48 @@ impl Shell {
             ui.add_space(3.0);
         }
         ui.add_space(8.0);
+        let windows = topic.windows();
+        if !windows.is_empty() {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("help-windows").to_uppercase())
+                    .size(8.5)
+                    .color(self.theme.text_tertiary()),
+            );
+            egui::Grid::new("help-window-rows")
+                .num_columns(2)
+                .spacing([10.0, 2.0])
+                .show(ui, |ui| {
+                    for (name, purpose) in windows {
+                        ui.label(
+                            egui::RichText::new(self.localizer.tr(name))
+                                .size(10.5)
+                                .strong()
+                                .color(self.theme.text()),
+                        );
+                        ui.label(
+                            egui::RichText::new(self.localizer.tr(purpose))
+                                .size(10.0)
+                                .color(self.theme.text_secondary()),
+                        );
+                        ui.end_row();
+                    }
+                });
+            ui.add_space(8.0);
+        }
         let (rect, _) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width().min(420.0), 150.0),
+            egui::vec2(ui.available_width().min(420.0), 170.0),
             egui::Sense::hover(),
         );
-        self.help_diagram(ui, rect, topic.diagram());
+        // The picture is a loop rather than a still: one cycle every 2.4 s, and
+        // the window asks for the next frame only while it is open.
+        let phase = (ui.input(|input| input.time) as f32 % 2.4) / 2.4;
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(40));
+        self.help_diagram(ui, rect, topic.diagram(), phase);
         if topic == HelpTopic::Keys {
             ui.add_space(6.0);
             ui.weak(self.localizer.tr("help-keys-hint"));
         }
-    }
-
-    /// Draws the topic's picture: board furniture, not a screenshot.
-    fn help_diagram(&self, ui: &egui::Ui, rect: egui::Rect, diagram: Diagram) {
-        let painter = ui.painter_at(rect);
-        let field = rect.shrink(6.0);
-        painter.rect_filled(field, 4.0, self.theme.field());
-        painter.rect_stroke(
-            field,
-            egui::CornerRadius::same(4),
-            egui::Stroke::new(1.0, self.theme.panel_stroke()),
-            egui::StrokeKind::Inside,
-        );
-        match diagram {
-            Diagram::Board => self.diagram_board(&painter, field),
-            Diagram::Layers => self.diagram_layers(&painter, field),
-            Diagram::Array => self.diagram_array(&painter, field),
-            Diagram::Paste => self.diagram_paste(&painter, field),
-            Diagram::Finding => self.diagram_finding(&painter, field),
-            Diagram::Shapes => self.diagram_shapes(&painter, field),
-            Diagram::Files => self.diagram_files(&painter, field),
-            Diagram::Keys => self.diagram_keys(&painter, field),
-        }
-    }
-
-    fn diagram_board(&self, painter: &egui::Painter, field: egui::Rect) {
-        let copper = self.theme.danger();
-        let ink = self.theme.text();
-        let outline = egui::Rect::from_center_size(field.center(), field.size() * 0.62);
-        painter.rect_filled(outline, 2.0, copper.gamma_multiply(0.25));
-        painter.rect_stroke(
-            outline,
-            2.0,
-            egui::Stroke::new(1.5, self.theme.warn()),
-            egui::StrokeKind::Inside,
-        );
-        for step in 1..=3 {
-            let inner = outline.shrink(step as f32 * 14.0);
-            painter.rect_stroke(
-                inner,
-                1.0,
-                egui::Stroke::new(0.75, ink.gamma_multiply(0.35)),
-                egui::StrokeKind::Inside,
-            );
-        }
-        painter.circle_filled(field.center(), 3.0, self.theme.accent());
-    }
-
-    fn diagram_layers(&self, painter: &egui::Painter, field: egui::Rect) {
-        let board = self.theme.text_secondary();
-        for row in 0..5 {
-            let y = field.top() + 12.0 + row as f32 * 22.0;
-            let row_rect = egui::Rect::from_min_size(
-                egui::pos2(field.left() + 14.0, y),
-                egui::vec2(field.width() - 28.0, 16.0),
-            );
-            let colour = if row == 1 { self.theme.danger() } else { board };
-            painter.rect_filled(row_rect, 2.0, colour.gamma_multiply(0.35));
-            if row == 1 {
-                painter.rect_stroke(
-                    row_rect,
-                    2.0,
-                    egui::Stroke::new(1.0, self.theme.accent()),
-                    egui::StrokeKind::Inside,
-                );
-            }
-        }
-    }
-
-    fn diagram_array(&self, painter: &egui::Painter, field: egui::Rect) {
-        let cell = egui::vec2(field.width() * 0.36, field.height() * 0.36);
-        for column in 0..2 {
-            for row in 0..2 {
-                let origin = egui::pos2(
-                    field.left() + field.width() * 0.08 + column as f32 * (cell.x + 12.0),
-                    field.top() + field.height() * 0.08 + row as f32 * (cell.y + 12.0),
-                );
-                let cell_rect = egui::Rect::from_min_size(origin, cell);
-                painter.rect_filled(cell_rect, 2.0, self.theme.danger().gamma_multiply(0.25));
-                painter.rect_stroke(
-                    cell_rect,
-                    2.0,
-                    egui::Stroke::new(1.0, self.theme.text_secondary()),
-                    egui::StrokeKind::Inside,
-                );
-            }
-        }
-        let seam = egui::Stroke::new(1.0, self.theme.warn());
-        painter.line_segment(
-            [
-                egui::pos2(field.center().x, field.top() + 10.0),
-                egui::pos2(field.center().x, field.top() + field.height() * 0.5),
-            ],
-            seam,
-        );
-        painter.line_segment(
-            [
-                egui::pos2(field.left() + 10.0, field.center().y),
-                egui::pos2(field.left() + field.width() * 0.5, field.center().y),
-            ],
-            seam,
-        );
-    }
-
-    fn diagram_paste(&self, painter: &egui::Painter, field: egui::Rect) {
-        let copper = self.theme.danger();
-        let accent = self.theme.accent();
-        let base = egui::Rect::from_center_size(field.center(), field.size() * 0.62);
-        painter.rect_stroke(
-            base,
-            2.0,
-            egui::Stroke::new(1.0, copper),
-            egui::StrokeKind::Inside,
-        );
-        for row in 0..2 {
-            for column in 0..3 {
-                let pad = egui::Rect::from_center_size(
-                    egui::pos2(
-                        base.left() + base.width() * (0.22 + 0.28 * column as f32),
-                        base.top() + base.height() * (0.35 + 0.3 * row as f32),
-                    ),
-                    egui::vec2(26.0, 16.0),
-                );
-                painter.rect_filled(pad, 1.0, copper.gamma_multiply(0.5));
-                painter.rect_stroke(
-                    pad.expand(3.0),
-                    1.0,
-                    egui::Stroke::new(1.5, accent),
-                    egui::StrokeKind::Outside,
-                );
-            }
-        }
-    }
-
-    fn diagram_finding(&self, painter: &egui::Painter, field: egui::Rect) {
-        let outline = egui::Rect::from_center_size(field.center(), field.size() * 0.66);
-        painter.rect_stroke(
-            outline,
-            2.0,
-            egui::Stroke::new(1.0, self.theme.text_secondary()),
-            egui::StrokeKind::Inside,
-        );
-        let trace =
-            egui::Rect::from_center_size(outline.center(), egui::vec2(outline.width() * 0.7, 6.0));
-        painter.rect_filled(trace, 2.0, self.theme.danger().gamma_multiply(0.6));
-        let mark = egui::pos2(outline.center().x + 20.0, outline.center().y - 22.0);
-        painter.circle_stroke(mark, 10.0, egui::Stroke::new(1.5, self.theme.warn()));
-        painter.text(
-            mark,
-            egui::Align2::CENTER_CENTER,
-            "!",
-            egui::FontId::monospace(12.0),
-            self.theme.warn(),
-        );
-    }
-
-    fn diagram_shapes(&self, painter: &egui::Painter, field: egui::Rect) {
-        let copper = self.theme.danger();
-        let y = field.center().y;
-        let step = field.width() / 5.0;
-        painter.circle_filled(egui::pos2(field.left() + step * 0.7, y), 14.0, copper);
-        painter.rect_filled(
-            egui::Rect::from_center_size(
-                egui::pos2(field.left() + step * 1.8, y),
-                egui::vec2(30.0, 14.0),
-            ),
-            2.0,
-            copper,
-        );
-        painter.rect_filled(
-            egui::Rect::from_center_size(
-                egui::pos2(field.left() + step * 2.8, y),
-                egui::vec2(30.0, 14.0),
-            ),
-            7.0,
-            copper,
-        );
-        let points = (0..6)
-            .map(|index| {
-                let angle = std::f32::consts::TAU * index as f32 / 6.0;
-                egui::pos2(
-                    field.left() + step * 3.8 + 13.0 * angle.cos(),
-                    y + 13.0 * angle.sin(),
-                )
-            })
-            .collect::<Vec<_>>();
-        painter.add(egui::Shape::closed_line(
-            points,
-            egui::Stroke::new(6.0, copper),
-        ));
-        painter.circle_stroke(
-            egui::pos2(field.left() + step * 4.7, y),
-            10.0,
-            egui::Stroke::new(5.0, copper),
-        );
-    }
-
-    fn diagram_files(&self, painter: &egui::Painter, field: egui::Rect) {
-        let board = self.theme.text_secondary();
-        let ink = self.theme.text();
-        painter.rect_filled(
-            egui::Rect::from_min_size(
-                egui::pos2(field.left() + 20.0, field.top() + 18.0),
-                egui::vec2(46.0, 30.0),
-            ),
-            2.0,
-            self.theme.warn().gamma_multiply(0.4),
-        );
-        for row in 0..3 {
-            let sheet = egui::Rect::from_min_size(
-                egui::pos2(field.left() + 86.0, field.top() + 20.0 + row as f32 * 34.0),
-                egui::vec2(64.0, 26.0),
-            );
-            painter.rect_filled(sheet, 2.0, board.gamma_multiply(0.25));
-            painter.rect_stroke(
-                sheet,
-                2.0,
-                egui::Stroke::new(1.0, board),
-                egui::StrokeKind::Inside,
-            );
-            painter.line_segment(
-                [
-                    egui::pos2(sheet.left() + 8.0, sheet.center().y),
-                    egui::pos2(sheet.right() - 8.0, sheet.center().y),
-                ],
-                egui::Stroke::new(1.0, ink.gamma_multiply(0.5)),
-            );
-        }
-    }
-
-    fn diagram_keys(&self, painter: &egui::Painter, field: egui::Rect) {
-        let key = egui::Rect::from_center_size(field.center(), egui::vec2(96.0, 44.0));
-        painter.rect_filled(key, 5.0, self.theme.text_secondary().gamma_multiply(0.3));
-        painter.rect_stroke(
-            key,
-            5.0,
-            egui::Stroke::new(1.0, self.theme.text_secondary()),
-            egui::StrokeKind::Inside,
-        );
-        painter.text(
-            key.center(),
-            egui::Align2::CENTER_CENTER,
-            "Ctrl+Z",
-            egui::FontId::monospace(13.0),
-            self.theme.text(),
-        );
     }
 }
 
@@ -527,11 +489,23 @@ fn topic_list(
     matches: &[HelpTopic],
     localizer: &Localizer,
 ) {
+    let mut group = "";
     for &choice in matches {
+        if choice.group() != group {
+            if !group.is_empty() {
+                ui.add_space(6.0);
+            }
+            group = choice.group();
+            ui.label(
+                egui::RichText::new(localizer.tr(group).to_uppercase())
+                    .size(8.5)
+                    .color(egui::Color32::from_gray(120)),
+            );
+        }
         let selected = *topic == choice;
         if ui
             .add_sized(
-                [160.0, 24.0],
+                [160.0, 22.0],
                 egui::Button::selectable(selected, localizer.tr(choice.title())),
             )
             .clicked()
@@ -603,12 +577,18 @@ mod tests {
 
     #[test]
     fn a_word_in_a_step_finds_its_topic() {
-        assert_eq!(matching_topics(&en(), "paste"), vec![HelpTopic::Stencil]);
-        // Undo is promised in two places, and the search says so.
+        // The word appears in the window map, the filter list, the stencil
+        // page and the known limits; every one of them is a fair hit.
         assert_eq!(
-            matching_topics(&en(), "ctrl+z"),
-            vec![HelpTopic::Cam, HelpTopic::Dfm]
+            matching_topics(&en(), "paste"),
+            vec![
+                HelpTopic::Window,
+                HelpTopic::Cam,
+                HelpTopic::Stencil,
+                HelpTopic::Limits
+            ]
         );
+        assert_eq!(matching_topics(&en(), "ctrl+z"), vec![HelpTopic::Dfm]);
     }
 
     #[test]
@@ -628,8 +608,46 @@ mod tests {
             "paste".to_owned(),
         );
         harness.run();
-        assert!(harness.query_by_label("Paste and the stencil").is_some());
+        assert!(
+            harness
+                .query_by_label("Paste and the stencil window")
+                .is_some()
+        );
         assert!(harness.query_by_label("Keyboard").is_none());
+    }
+
+    #[test]
+    fn every_help_key_exists_in_both_languages() {
+        for locale in ["en", "ru"] {
+            let localizer = Localizer::new(locale).unwrap();
+            for topic in HelpTopic::ALL {
+                for key in [
+                    topic.title(),
+                    topic.intro(),
+                    topic.keywords(),
+                    topic.group(),
+                ] {
+                    assert!(
+                        !localizer.tr(key).starts_with('⟦'),
+                        "{locale}: {key} is missing"
+                    );
+                }
+                for key in topic.steps() {
+                    assert!(
+                        !localizer.tr(key).starts_with('⟦'),
+                        "{locale}: {key} is missing"
+                    );
+                }
+                for (name, purpose) in topic.windows() {
+                    for key in [name, purpose] {
+                        assert!(
+                            !localizer.tr(key).starts_with('⟦'),
+                            "{locale}: {key} is missing"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -640,6 +658,14 @@ mod tests {
     #[test]
     fn the_search_follows_the_interface_language() {
         let ru = Localizer::new("ru").unwrap();
-        assert_eq!(matching_topics(&ru, "паста"), vec![HelpTopic::Stencil]);
+        assert_eq!(
+            matching_topics(&ru, "паста"),
+            vec![
+                HelpTopic::Window,
+                HelpTopic::Cam,
+                HelpTopic::Stencil,
+                HelpTopic::Limits
+            ]
+        );
     }
 }

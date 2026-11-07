@@ -5004,6 +5004,19 @@ reference.
 
 Default tests 610; locale keys 2114.
 
+## 0.0.329 — Help documents every window, and the pictures move
+
+Fourteen topics in three groups cover the window itself, layers and picking, the
+edit commands and their dialogs, apertures, panel, stencil, DFM, reports, files,
+origins, preferences, the keyboard and the known limits. Every page says what it
+is for in one line, lists four or five steps, and names the windows involved
+with a purpose each. The diagrams are now loops: the cursor walks the board,
+cells land and seams are scored, paste openings grow and settle, the repair
+sweeps the trace, and the chips light up in turn — a demonstration rather than a
+still, with no binary assets to go stale.
+
+Default tests 611; locale keys 2324.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5331,6 +5344,7 @@ Default tests 610; locale keys 2114.
 | 0.0.326 | 593 | 16 | 39 | 1970 |
 | 0.0.327 | 603 | 16 | 39 | 2012 |
 | 0.0.328 | 610 | 16 | 39 | 2114 |
+| 0.0.329 | 611 | 16 | 39 | 2324 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
