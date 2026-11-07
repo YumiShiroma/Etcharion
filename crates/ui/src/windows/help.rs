@@ -529,10 +529,15 @@ fn topic_list(
             );
         }
         let selected = *topic == choice;
+        // A button sized to its label starts on the same edge as the group
+        // heading above it; a fixed width would centre the text instead.
         if ui
-            .add_sized(
-                [160.0, 22.0],
-                egui::Button::selectable(selected, localizer.tr(choice.title())),
+            .add(
+                egui::Button::selectable(
+                    selected,
+                    egui::RichText::new(localizer.tr(choice.title())).size(11.5),
+                )
+                .min_size(egui::vec2(0.0, 22.0)),
             )
             .clicked()
         {

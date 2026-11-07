@@ -264,6 +264,9 @@ pub struct Layout {
     /// Whether Stencil prefers the panel; honoured once a panel exists.
     #[serde(default)]
     pub(crate) stencil_target: crate::documents::StencilTarget,
+    /// Interface language; empty follows the command line.
+    #[serde(default)]
+    pub(crate) language: String,
     /// How far a panel may stray from 3:2 before the result warns, in percent.
     #[serde(default = "default_panel_ratio_tolerance")]
     pub(crate) panel_ratio_tolerance: f64,
@@ -327,6 +330,7 @@ impl Default for Layout {
             shortcut_overrides: std::collections::BTreeMap::new(),
             layer_defaults: std::collections::BTreeMap::new(),
             stencil_target: crate::documents::StencilTarget::default(),
+            language: String::new(),
             panel_ratio_tolerance: default_panel_ratio_tolerance(),
             layer_types: true,
             layer_colours: true,
@@ -643,6 +647,16 @@ mod tests {
         let json = serde_json::to_string(&layout).unwrap();
         let back: Layout = serde_json::from_str(&json).unwrap();
         assert_eq!(back.stencil_target, crate::documents::StencilTarget::Panel);
+    }
+
+    #[test]
+    fn the_language_survives_a_restart() {
+        let mut layout = Layout::default();
+        assert!(layout.language.is_empty(), "the command line seeds it");
+        layout.language = "ru".to_owned();
+        let json = serde_json::to_string(&layout).unwrap();
+        let back: Layout = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.language, "ru");
     }
 
     #[test]

@@ -15,6 +15,7 @@ menu-edit = Правка
 menu-preferences = Настройки…
 prefs-title = Настройки
 prefs-appearance = Внешний вид
+prefs-language = Язык
 prefs-theme = Тема
 prefs-density = Плотность
 prefs-toolbar = Панель

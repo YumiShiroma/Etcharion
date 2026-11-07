@@ -71,6 +71,15 @@ impl Shell {
         ui.strong(self.localizer.tr("prefs-appearance"));
         ui.separator();
         ui.horizontal(|ui| {
+            ui.label(self.localizer.tr("prefs-language"));
+            for (code, label) in [("en", "English"), ("ru", "Русский")] {
+                let chosen = self.layout.language == code;
+                if ui.selectable_label(chosen, label).clicked() && !chosen {
+                    self.set_language(code);
+                }
+            }
+        });
+        ui.horizontal(|ui| {
             ui.label(self.localizer.tr("prefs-theme"));
             for (theme, key) in [
                 (Theme::Dark, "theme-dark"),

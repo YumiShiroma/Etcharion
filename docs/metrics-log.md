@@ -5028,6 +5028,17 @@ of shapes.
 
 Default tests 611; locale keys 2352.
 
+## 0.0.331 — The language switches where you can see it
+
+A single chip in the top bar names the language it switches to: RU while the
+interface is English, EN while it is Russian. The choice is stored in `Layout`
+and reloaded on the next start, so a language picked once stays picked; the
+command line only seeds the first run. The Help topic list also stops centring
+its labels: each row is a button sized to its text, which lines every title up
+with the group heading above it.
+
+Default tests 612; locale keys 2354.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5357,6 +5368,7 @@ Default tests 611; locale keys 2352.
 | 0.0.328 | 610 | 16 | 39 | 2114 |
 | 0.0.329 | 611 | 16 | 39 | 2324 |
 | 0.0.330 | 611 | 16 | 39 | 2352 |
+| 0.0.331 | 612 | 16 | 39 | 2354 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

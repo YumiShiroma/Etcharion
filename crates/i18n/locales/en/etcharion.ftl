@@ -15,6 +15,7 @@ menu-edit = Edit
 menu-preferences = Preferences…
 prefs-title = Preferences
 prefs-appearance = Appearance
+prefs-language = Language
 prefs-theme = Theme
 prefs-density = Density
 prefs-toolbar = Toolbar

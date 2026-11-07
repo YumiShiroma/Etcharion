@@ -30,6 +30,7 @@ mod import;
 mod input;
 mod jobs;
 pub(crate) use jobs::{JobKind, JobResult};
+mod language;
 mod layer_row;
 mod layout;
 mod object_info;
@@ -822,7 +823,7 @@ impl Shell {
     }
 
     /// The layout for this board, with its origins adopted from the saved data.
-    fn initial_layout(board: &mut Board, options: &ViewOptions) -> Layout {
+    pub(crate) fn initial_layout(board: &mut Board, options: &ViewOptions) -> Layout {
         let layout = Layout::load_for(options.path.as_deref());
         origins_ui::OriginsUi::adopt_layout(board, &layout);
         layout
@@ -856,7 +857,7 @@ impl Shell {
         let visible = default_visibility(gpu.layers());
         let camera = Self::initial_camera(gpu.bounds(), options.zoom);
         let (layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
-        let layout = Self::initial_layout(&mut board, options);
+        let (layout, localizer) = language::start(&mut board, options, localizer);
         render_state.renderer.write().callback_resources.insert(gpu);
         let render_state: egui_wgpu::RenderState = (*render_state).clone();
         Ok(Self {
