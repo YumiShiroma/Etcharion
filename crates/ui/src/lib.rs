@@ -611,6 +611,8 @@ struct ShellUi {
     oversize: windows::OversizeUi,
     /// The aperture recognition window and its last scan.
     recognition: windows::RecognitionUi,
+    /// Help's search field and the open topic.
+    help: windows::HelpUi,
     /// The align dialog, the two layers and the picks.
     align: windows::AlignUi,
     /// The measure popup of Panel mode.

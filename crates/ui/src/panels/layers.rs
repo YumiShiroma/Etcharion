@@ -244,6 +244,7 @@ impl Shell {
                     }
                 }
                 ui.weak(egui::RichText::new(format!("{}", self.layers.len())).size(10.0));
+                self.help_link(ui, windows::HelpTopic::Cam);
             });
         });
     }

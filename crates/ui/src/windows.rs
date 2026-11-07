@@ -36,6 +36,7 @@ pub(crate) use connect::ConnectUi;
 pub(crate) use cut::CutUi;
 pub(crate) use dfm::DfmUi;
 pub(crate) use export::ExportUi;
+pub(crate) use help::{HelpTopic, HelpUi};
 pub(crate) use measure::{MeasureUi, available as measure_available};
 pub(crate) use net::NetUi;
 pub(crate) use print::PrintUi;

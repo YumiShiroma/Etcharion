@@ -22,12 +22,18 @@ impl Shell {
                             .color(self.theme.accent_strong()),
                     );
                     if let Some(profile) = &profile {
+                        let name = profile.name.clone();
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            self.help_link(ui, windows::HelpTopic::Dfm);
                             ui.label(
-                                egui::RichText::new(&profile.name)
+                                egui::RichText::new(name)
                                     .size(10.0)
                                     .color(self.theme.text_tertiary()),
                             );
+                        });
+                    } else {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            self.help_link(ui, windows::HelpTopic::Dfm);
                         });
                     }
                 });
@@ -712,7 +718,12 @@ impl Shell {
 
     /// Left panel in Stencil mode: expansion, thickness and the build button.
     pub(crate) fn stencil_panel(&mut self, ui: &mut egui::Ui) {
-        ui.strong(self.localizer.tr("mode-stencil"));
+        ui.horizontal(|ui| {
+            ui.strong(self.localizer.tr("mode-stencil"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.help_link(ui, windows::HelpTopic::Stencil);
+            });
+        });
         ui.separator();
 
         self.stencil_target_row(ui);

@@ -4993,6 +4993,17 @@ added as that shape, which is what keeps it editable afterwards.
 
 Default tests 603; locale keys 2012.
 
+## 0.0.328 — Help becomes walkthroughs with pictures
+
+The single scrolling page is now a topic list beside one walkthrough: eight
+topics, four numbered steps each, a search that matches titles, keywords and the
+steps themselves, and a diagram per topic drawn with the same painter as the
+board so it cannot go stale like a screenshot. The mode panels grew a "?" that
+opens their topic, and Shift+F1 still hands over to the generated shortcut
+reference.
+
+Default tests 610; locale keys 2114.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5319,6 +5330,7 @@ Default tests 603; locale keys 2012.
 | 0.0.325 | 591 | 16 | 39 | 1970 |
 | 0.0.326 | 593 | 16 | 39 | 1970 |
 | 0.0.327 | 603 | 16 | 39 | 2012 |
+| 0.0.328 | 610 | 16 | 39 | 2114 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
