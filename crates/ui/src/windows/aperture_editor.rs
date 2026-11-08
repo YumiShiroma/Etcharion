@@ -354,16 +354,9 @@ impl Shell {
     /// The shape families as tiles: every one is visible and one click away.
     fn aperture_tiles(&mut self, ui: &mut egui::Ui) {
         // "Rounded rectangle" is not a family of its own: the rectangle's round
-        // corners with a corner size draw the same pad (0.0.173).
-        const TILES: [ShapeChoice; 7] = [
-            ShapeChoice::Circle,
-            ShapeChoice::Rectangle,
-            ShapeChoice::Obround,
-            ShapeChoice::Polygon,
-            ShapeChoice::Outline,
-            ShapeChoice::Donut,
-            ShapeChoice::DPack,
-        ];
+        // corners with a corner size draw the same pad (0.0.173). Thermal and
+        // home plate are families, and were only missing from this list.
+        const TILES: [ShapeChoice; 9] = ShapeChoice::ALL;
         ui.add_space(10.0);
         ui.separator();
         ui.add_space(6.0);
@@ -375,15 +368,17 @@ impl Shell {
         ui.add_space(4.0);
         let outline = self.aperture_state.outline.clone();
         let mut chosen = None;
+        // Three columns: nine families make a square block, and a wider tile
+        // leaves room for a two-word label like "Home plate".
         egui::Grid::new("aperture-shapes")
-            .num_columns(4)
+            .num_columns(3)
             .spacing([5.0, 5.0])
             .show(ui, |ui| {
                 for (index, choice) in TILES.iter().enumerate() {
                     if self.shape_tile(ui, *choice, &outline).clicked() {
                         chosen = Some(*choice);
                     }
-                    if index % 4 == 3 {
+                    if index % 3 == 2 {
                         ui.end_row();
                     }
                 }
@@ -410,7 +405,8 @@ impl Shell {
         choice: ShapeChoice,
         outline: &[[f32; 2]],
     ) -> egui::Response {
-        let (rect, response) = ui.allocate_exact_size(egui::vec2(77.0, 50.0), egui::Sense::click());
+        let (rect, response) =
+            ui.allocate_exact_size(egui::vec2(100.0, 50.0), egui::Sense::click());
         let selected = self.aperture_shape == choice;
         let painter = ui.painter();
         painter.rect_filled(
@@ -463,12 +459,12 @@ impl Shell {
                 painter.add(egui::Shape::line(points, egui::Stroke::new(1.2, colour)));
             }
         }
-        let label = self.shape_label(choice);
-        let short = label.split(' ').next().unwrap_or(&label);
+        // The whole label, not its first word: three columns are wide enough
+        // for "Home plate" and the tile should name the shape it draws.
         painter.text(
             egui::pos2(rect.center().x, rect.bottom() - 10.0),
             egui::Align2::CENTER_CENTER,
-            short,
+            self.shape_label(choice),
             egui::FontId::proportional(8.5),
             if selected {
                 self.theme.accent_strong()
@@ -785,4 +781,17 @@ fn caret(ui: &mut egui::Ui, open: bool, colour: egui::Color32) {
         colour,
         egui::Stroke::NONE,
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_shape_tile_has_a_picture() {
+        for choice in ShapeChoice::ALL {
+            let rings = shape_icon(choice, &[]);
+            assert!(!rings.is_empty(), "{choice:?} draws nothing in the picker");
+        }
+    }
 }

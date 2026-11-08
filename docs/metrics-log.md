@@ -5058,6 +5058,18 @@ already current. Preferences keeps the full names, where room is not an issue.
 
 Default tests 614; locale keys 2354.
 
+## 0.0.334 — Thermal and home plate are back in the picker
+
+They left the editor's shape list in 0.0.174 and only the model kept them. The
+tile list is now `ShapeChoice::ALL`, so the two families cannot fall out of it
+again, and the grid is three columns rather than four: nine tiles make a square
+block, each tile is wide enough for a two-word label, and "Home plate" is no
+longer shortened to its first word. The test draws every tile's picture. Russian
+names the thermal relief "Тепловой контакт" with "Перемычки" instead of calque
+"спицы", and the home plate "Пластина с вырезом".
+
+Default tests 615; locale keys 2354.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5390,6 +5402,7 @@ Default tests 614; locale keys 2354.
 | 0.0.331 | 612 | 16 | 39 | 2354 |
 | 0.0.332 | 612 | 16 | 39 | 2354 |
 | 0.0.333 | 614 | 16 | 39 | 2354 |
+| 0.0.334 | 615 | 16 | 39 | 2354 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

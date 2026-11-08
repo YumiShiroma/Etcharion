@@ -265,6 +265,21 @@ enum ShapeChoice {
     HomePlate,
 }
 
+impl ShapeChoice {
+    /// Every family the editor offers, in the order the tiles are laid out.
+    const ALL: [Self; 9] = [
+        Self::Circle,
+        Self::Rectangle,
+        Self::Obround,
+        Self::Polygon,
+        Self::Outline,
+        Self::Donut,
+        Self::Thermal,
+        Self::DPack,
+        Self::HomePlate,
+    ];
+}
+
 /// The tool selected before acting on the canvas.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum ToolMode {
