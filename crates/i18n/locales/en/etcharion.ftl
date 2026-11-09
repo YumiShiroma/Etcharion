@@ -1175,6 +1175,39 @@ action-set-origin = Set
 action-reset-origin = Reset
 
 panel-layers = Layers
+unit-layer = { $count ->
+    [one] layer
+   *[other] layers
+}
+unit-aperture = { $count ->
+    [one] aperture
+   *[other] apertures
+}
+unit-net = { $count ->
+    [one] net
+   *[other] nets
+}
+unit-finding = { $count ->
+    [one] finding
+   *[other] findings
+}
+unit-tool = { $count ->
+    [one] tool
+   *[other] tools
+}
+unit-hit = { $count ->
+    [one] hit
+   *[other] hits
+}
+unit-slot = { $count ->
+    [one] slot
+   *[other] slots
+}
+unit-pad = { $count ->
+    [one] pad
+   *[other] pads
+}
+panel-below-count = below threshold
 
 about-title = About Etcharion
 about-verify = Lit pixels:

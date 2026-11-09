@@ -9,7 +9,7 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
-use fluent_bundle::{FluentBundle, FluentResource};
+use fluent_bundle::{FluentArgs, FluentBundle, FluentResource};
 use unic_langid::LanguageIdentifier;
 
 /// Locales compiled into the binary.
@@ -95,6 +95,27 @@ impl Localizer {
     #[must_use]
     pub fn has(&self, key: &str) -> bool {
         self.bundle.get_message(key).is_some()
+    }
+
+    /// Formats a message whose plural form depends on `count`.
+    ///
+    /// The locale picks the form: Russian needs one, few and many, English only
+    /// one and other. The resource supplies them; a missing key renders the same
+    /// visible marker as [`Self::tr`].
+    #[must_use]
+    pub fn tr_count(&self, key: &str, count: i64) -> String {
+        let Some(message) = self.bundle.get_message(key) else {
+            return format!("⟦{key}⟧");
+        };
+        let Some(value) = message.value() else {
+            return format!("⟦{key}⟧");
+        };
+        let mut args = FluentArgs::new();
+        args.set("count", count);
+        let mut errors = Vec::new();
+        self.bundle
+            .format_pattern(value, Some(&args), &mut errors)
+            .to_string()
     }
 
     /// Formats `key`, or returns a visible `⟦key⟧` marker when it is missing.
@@ -226,5 +247,21 @@ mod bench {
             elapsed.as_secs_f64() * 1_000.0,
             elapsed.as_secs_f64() * 1_000_000.0 / (20_000.0 * keys.len() as f64)
         );
+    }
+
+    #[test]
+    fn russian_picks_all_three_count_forms() {
+        let localizer = Localizer::new("ru").unwrap();
+        assert_eq!(localizer.tr_count("unit-layer", 1), "слой");
+        assert_eq!(localizer.tr_count("unit-layer", 2), "слоя");
+        assert_eq!(localizer.tr_count("unit-layer", 5), "слоёв");
+        assert_eq!(localizer.tr_count("unit-layer", 21), "слой");
+    }
+
+    #[test]
+    fn english_picks_one_or_other() {
+        let localizer = Localizer::new("en").unwrap();
+        assert_eq!(localizer.tr_count("unit-layer", 1), "layer");
+        assert_eq!(localizer.tr_count("unit-layer", 2), "layers");
     }
 }

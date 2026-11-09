@@ -5321,6 +5321,18 @@ are corrected in both locales.
 
 Default tests 624; locale keys 2290.
 
+## 0.0.359 — Counts agree with the number beside them
+
+`tr` had no plural form, so the toolbar wrote "1 слои" and "5 слоя", the drill
+footer "1 инструмент" and "1 отверстия", and the tables "1 апертуры" or "1 цепи".
+`Localizer::tr_count` formats a Fluent message with `$count`; the Russian resource
+now carries one, few and many forms for layers, apertures, nets, findings, tools,
+hits, slots and pads. The English resource carries one and other. The tables also
+lost their last literal "warn" and the stencil hero says "ниже порога: N" rather
+than "N below".
+
+Default tests 626; locale keys 2308.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5678,6 +5690,7 @@ Default tests 624; locale keys 2290.
 | 0.0.356 | 624 | 16 | 39 | 2290 |
 | 0.0.357 | 624 | 16 | 39 | 2290 |
 | 0.0.358 | 624 | 16 | 39 | 2290 |
+| 0.0.359 | 626 | 16 | 39 | 2308 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

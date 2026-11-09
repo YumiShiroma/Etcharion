@@ -182,16 +182,24 @@ impl Shell {
             };
             self.inspector_hero(
                 ui,
-                &format!("{} {}", summary.pads, self.localizer.tr("panel-pads")),
+                &format!(
+                    "{} {}",
+                    summary.pads,
+                    self.localizer.tr_count("unit-pad", summary.pads as i64)
+                ),
                 &format!(
                     "{} {} · {:.2}",
                     summary.layers,
-                    self.localizer.tr("panel-layers").to_lowercase(),
+                    self.localizer.tr_count("unit-layer", summary.layers as i64),
                     ratio
                 ),
                 &[(
                     if summary.below_area > 0 || summary.below_aspect > 0 {
-                        format!("{} below", summary.below_area + summary.below_aspect)
+                        format!(
+                            "{}: {}",
+                            self.localizer.tr("panel-below-count"),
+                            summary.below_area + summary.below_aspect
+                        )
                     } else {
                         "OK".to_owned()
                     },

@@ -1175,6 +1175,55 @@ action-set-origin = Задать
 action-reset-origin = Сброс
 
 panel-layers = Слои
+unit-layer = { $count ->
+    [one] слой
+    [few] слоя
+    [many] слоёв
+   *[other] слоёв
+}
+unit-aperture = { $count ->
+    [one] апертура
+    [few] апертуры
+    [many] апертур
+   *[other] апертур
+}
+unit-net = { $count ->
+    [one] цепь
+    [few] цепи
+    [many] цепей
+   *[other] цепей
+}
+unit-finding = { $count ->
+    [one] находка
+    [few] находки
+    [many] находок
+   *[other] находок
+}
+unit-tool = { $count ->
+    [one] инструмент
+    [few] инструмента
+    [many] инструментов
+   *[other] инструментов
+}
+unit-hit = { $count ->
+    [one] отверстие
+    [few] отверстия
+    [many] отверстий
+   *[other] отверстий
+}
+unit-slot = { $count ->
+    [one] слот
+    [few] слота
+    [many] слотов
+   *[other] слотов
+}
+unit-pad = { $count ->
+    [one] площадка
+    [few] площадки
+    [many] площадок
+   *[other] площадок
+}
+panel-below-count = ниже порога
 
 about-title = О программе
 about-verify = Закрашено пикселей:

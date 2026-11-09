@@ -698,37 +698,41 @@ impl Shell {
                 format!(
                     "{} {} · {hits} {} · {slots} {}",
                     rows.len(),
-                    self.localizer.tr("panel-tool").to_lowercase(),
-                    self.localizer.tr("panel-hits").to_lowercase(),
-                    self.localizer.tr("panel-slots").to_lowercase()
+                    self.localizer.tr_count("unit-tool", rows.len() as i64),
+                    self.localizer.tr_count("unit-hit", hits as i64),
+                    self.localizer.tr_count("unit-slot", slots as i64)
                 )
             }
             1 => {
                 let total: usize = self.layers.iter().map(|layer| layer.apertures.len()).sum();
                 format!(
                     "{total} {}",
-                    self.localizer.tr("tab-apertures").to_lowercase()
+                    self.localizer.tr_count("unit-aperture", total as i64)
                 )
             }
-            4 => format!(
-                "{} {}",
-                etcharion_ops::netlist_report(&self.board).rows.len(),
-                self.localizer.tr("tab-nets").to_lowercase()
-            ),
+            4 => {
+                let total = etcharion_ops::netlist_report(&self.board).rows.len();
+                format!(
+                    "{total} {}",
+                    self.localizer.tr_count("unit-net", total as i64)
+                )
+            }
             5 => match &self.dfm {
                 Some(report) => format!(
                     "{} {} · {} {}",
                     report.findings.len(),
-                    self.localizer.tr("tab-findings").to_lowercase(),
+                    self.localizer
+                        .tr_count("unit-finding", report.findings.len() as i64),
                     report.count(etcharion_dfm::Severity::Warning),
-                    "warn"
+                    self.localizer.tr("dfm-warn-short").to_lowercase()
                 ),
                 None => "—".to_owned(),
             },
             _ => format!(
                 "{} {}",
                 self.layers.len(),
-                self.localizer.tr("panel-layers").to_lowercase()
+                self.localizer
+                    .tr_count("unit-layer", self.layers.len() as i64)
             ),
         };
         ui.label(

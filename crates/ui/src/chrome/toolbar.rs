@@ -104,7 +104,8 @@ impl Shell {
                                     egui::RichText::new(format!(
                                         "{} · {} · {}",
                                         self.layers.len(),
-                                        self.localizer.tr("panel-layers").to_lowercase(),
+                                        self.localizer
+                                            .tr_count("unit-layer", self.layers.len() as i64),
                                         if self.units_mil { "mil" } else { "mm" }
                                     ))
                                     .size(9.5)

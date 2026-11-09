@@ -369,6 +369,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.356 | **done** — DFM acceptance pass on the sample fixture; #42 closed |
 | 0.0.357 | **done** — hidden drill tools are cleared when another board is opened |
 | 0.0.358 | **done** — Russian wording pass over the chrome and CAM panels |
+| 0.0.359 | **done** — count strings take their Russian plural form |
 
 ## Stages
 
