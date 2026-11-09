@@ -5226,6 +5226,16 @@ setup and field initialisation. No behaviour change.
 
 Default tests 623; locale keys 2290.
 
+## 0.0.350 — `convert boolean` parses, loads sides and prints separately
+
+The 152-line command parsed four flags, loaded both boards, picked the layers,
+collected their rings, ran the boolean and printed two report formats. It is now
+`parse_boolean_args`, `pick_layer`, `load_boolean_sides`, `layer_rings`,
+`compound_area` and `print_boolean_report`, with `boolean_between` 41 lines of
+sequence. Output and exit codes are unchanged.
+
+Default tests 623; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5574,6 +5584,7 @@ Default tests 623; locale keys 2290.
 | 0.0.347 | 623 | 16 | 39 | 2290 |
 | 0.0.348 | 623 | 16 | 39 | 2290 |
 | 0.0.349 | 623 | 16 | 39 | 2290 |
+| 0.0.350 | 623 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

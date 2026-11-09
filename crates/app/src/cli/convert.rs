@@ -271,7 +271,15 @@ pub(crate) fn boolean(args: &[String]) -> i32 {
     0
 }
 
-pub(crate) fn boolean_between(args: &[String], op: etcharion_geom::BooleanOp) -> i32 {
+/// What the boolean command was asked for.
+struct BooleanArgs {
+    paths: Vec<String>,
+    json: bool,
+    subject_layer: Option<usize>,
+    cutter_layer: Option<usize>,
+}
+
+fn parse_boolean_args(args: &[String]) -> Result<BooleanArgs, i32> {
     let mut paths = Vec::new();
     let mut json = false;
     let mut subject_layer: Option<usize> = None;
@@ -286,7 +294,7 @@ pub(crate) fn boolean_between(args: &[String], op: etcharion_geom::BooleanOp) ->
             "--subject-layer" => {
                 let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
                     eprintln!("--subject-layer expects an index");
-                    return 2;
+                    return Err(2);
                 };
                 subject_layer = Some(value);
                 index += 2;
@@ -294,14 +302,14 @@ pub(crate) fn boolean_between(args: &[String], op: etcharion_geom::BooleanOp) ->
             "--cutter-layer" => {
                 let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
                     eprintln!("--cutter-layer expects an index");
-                    return 2;
+                    return Err(2);
                 };
                 cutter_layer = Some(value);
                 index += 2;
             }
             other if other.starts_with("--") => {
                 eprintln!("unknown option `{other}`");
-                return 2;
+                return Err(2);
             }
             other => {
                 paths.push(other.to_owned());
@@ -311,67 +319,78 @@ pub(crate) fn boolean_between(args: &[String], op: etcharion_geom::BooleanOp) ->
     }
     if paths.len() != 2 {
         eprintln!("expected <subject> <cutter>");
-        return 2;
+        return Err(2);
     }
+    Ok(BooleanArgs {
+        paths,
+        json,
+        subject_layer,
+        cutter_layer,
+    })
+}
+
+/// The requested layer, else the first copper one, else the first non-empty.
+fn pick_layer(board: &etcharion_model::Board, requested: Option<usize>) -> Option<usize> {
+    requested
+        .or_else(|| {
+            board
+                .layers
+                .iter()
+                .position(|layer| layer.kind() == etcharion_model::LayerKind::Copper)
+        })
+        .or_else(|| board.layers.iter().position(|layer| !layer.is_empty()))
+}
+
+/// The two boards and the layer each operation reads.
+fn load_boolean_sides(
+    paths: &[String],
+    subject_layer: Option<usize>,
+    cutter_layer: Option<usize>,
+) -> Result<(Loaded, usize, Loaded, usize), i32> {
     let subject = match load(std::path::Path::new(&paths[0])) {
         Ok(loaded) => loaded,
         Err(message) => {
             eprintln!("{message}");
-            return 1;
+            return Err(1);
         }
     };
     let cutter = match load(std::path::Path::new(&paths[1])) {
         Ok(loaded) => loaded,
         Err(message) => {
             eprintln!("{message}");
-            return 1;
+            return Err(1);
         }
-    };
-    let pick = |board: &etcharion_model::Board, requested: Option<usize>| {
-        requested
-            .or_else(|| {
-                board
-                    .layers
-                    .iter()
-                    .position(|layer| layer.kind() == etcharion_model::LayerKind::Copper)
-            })
-            .or_else(|| board.layers.iter().position(|layer| !layer.is_empty()))
     };
     let (Some(subject_index), Some(cutter_index)) = (
-        pick(&subject.board, subject_layer),
-        pick(&cutter.board, cutter_layer),
+        pick_layer(&subject.board, subject_layer),
+        pick_layer(&cutter.board, cutter_layer),
     ) else {
         eprintln!("no copper layer to operate on");
-        return 1;
+        return Err(1);
     };
-    let Some(subject_layer_ref) = subject.board.layers.get(subject_index) else {
+    if subject.board.layers.get(subject_index).is_none() {
         eprintln!("no subject layer {subject_index}");
-        return 1;
-    };
-    let Some(cutter_layer_ref) = cutter.board.layers.get(cutter_index) else {
+        return Err(1);
+    }
+    if cutter.board.layers.get(cutter_index).is_none() {
         eprintln!("no cutter layer {cutter_index}");
-        return 1;
-    };
-    let subject_rings = subject_layer_ref
-        .objects
-        .iter()
-        .flat_map(|object| etcharion_ops::object_rings(subject_layer_ref, object))
-        .collect::<Vec<_>>();
-    let cutter_rings = cutter_layer_ref
-        .objects
-        .iter()
-        .flat_map(|object| etcharion_ops::object_rings(cutter_layer_ref, object))
-        .collect::<Vec<_>>();
+        return Err(1);
+    }
+    Ok((subject, subject_index, cutter, cutter_index))
+}
 
-    let started = std::time::Instant::now();
-    let compounds = match etcharion_geom::boolean::boolean(&subject_rings, &cutter_rings, op) {
-        Ok(compounds) => compounds,
-        Err(error) => {
-            eprintln!("boolean: {error}");
-            return 1;
-        }
-    };
-    let area: i128 = compounds
+/// Every outline of a layer, object by object.
+fn layer_rings(layer: &etcharion_model::Layer) -> Vec<Vec<etcharion_model::Point>> {
+    layer
+        .objects
+        .iter()
+        .flat_map(|object| etcharion_ops::object_rings(layer, object))
+        .collect()
+}
+
+/// Signed area of a compound set, holes subtracted.
+fn compound_area(compounds: &[etcharion_geom::boolean::Compound]) -> i128 {
+    compounds
         .iter()
         .map(|compound| {
             etcharion_geom::boolean::area(&compound.outer)
@@ -381,7 +400,83 @@ pub(crate) fn boolean_between(args: &[String], op: etcharion_geom::BooleanOp) ->
                     .map(|hole| etcharion_geom::boolean::area(hole))
                     .sum::<i128>()
         })
-        .sum();
+        .sum()
+}
+
+/// Everything the boolean report states, measured once.
+struct BooleanReport {
+    subject_rings: usize,
+    cutter_rings: usize,
+    compounds: Vec<etcharion_geom::boolean::Compound>,
+    area: i128,
+    bounds: Option<[f64; 4]>,
+    elapsed_ms: f64,
+}
+
+/// Prints the result as JSON or as one line and its bounds.
+fn print_boolean_report(json: bool, op: etcharion_geom::BooleanOp, report: &BooleanReport) -> i32 {
+    let BooleanReport {
+        subject_rings,
+        cutter_rings,
+        compounds,
+        area,
+        bounds,
+        elapsed_ms,
+    } = report;
+    if json {
+        let value = serde_json::json!({
+            "operation": format!("{op:?}").to_lowercase(),
+            "subject_rings": subject_rings,
+            "cutter_rings": cutter_rings,
+            "compounds": compounds.len(),
+            "area_mm2": *area as f64 / 1e12,
+            "bbox_mm": bounds,
+            "elapsed_ms": elapsed_ms,
+        });
+        return match serde_json::to_string_pretty(&value) {
+            Ok(text) => {
+                println!("{text}");
+                0
+            }
+            Err(error) => {
+                eprintln!("boolean: {error}");
+                1
+            }
+        };
+    }
+    println!(
+        "{op:?}: {subject_rings} subject rings, {cutter_rings} cutter rings -> {} compounds, {:.3} mm2 in {elapsed_ms:.0} ms",
+        compounds.len(),
+        *area as f64 / 1e12,
+    );
+    if let Some([min_x, min_y, max_x, max_y]) = bounds {
+        println!("  bounds: {:.3} × {:.3} mm", max_x - min_x, max_y - min_y);
+    }
+    0
+}
+
+pub(crate) fn boolean_between(args: &[String], op: etcharion_geom::BooleanOp) -> i32 {
+    let args = match parse_boolean_args(args) {
+        Ok(args) => args,
+        Err(code) => return code,
+    };
+    let (subject, subject_index, cutter, cutter_index) =
+        match load_boolean_sides(&args.paths, args.subject_layer, args.cutter_layer) {
+            Ok(sides) => sides,
+            Err(code) => return code,
+        };
+    let subject_rings = layer_rings(&subject.board.layers[subject_index]);
+    let cutter_rings = layer_rings(&cutter.board.layers[cutter_index]);
+
+    let started = std::time::Instant::now();
+    let compounds = match etcharion_geom::boolean::boolean(&subject_rings, &cutter_rings, op) {
+        Ok(compounds) => compounds,
+        Err(error) => {
+            eprintln!("boolean: {error}");
+            return 1;
+        }
+    };
+    let area = compound_area(&compounds);
     let bounds = etcharion_geom::boolean::bounds(&compounds).map(|bounds| {
         [
             bounds.min().x.get() as f64 / 1e6,
@@ -390,38 +485,18 @@ pub(crate) fn boolean_between(args: &[String], op: etcharion_geom::BooleanOp) ->
             bounds.max().y.get() as f64 / 1e6,
         ]
     });
-
-    if json {
-        let value = serde_json::json!({
-            "operation": format!("{op:?}").to_lowercase(),
-            "subject_rings": subject_rings.len(),
-            "cutter_rings": cutter_rings.len(),
-            "compounds": compounds.len(),
-            "area_mm2": area as f64 / 1e12,
-            "bbox_mm": bounds,
-            "elapsed_ms": started.elapsed().as_secs_f64() * 1_000.0,
-        });
-        match serde_json::to_string_pretty(&value) {
-            Ok(text) => println!("{text}"),
-            Err(error) => {
-                eprintln!("boolean: {error}");
-                return 1;
-            }
-        }
-    } else {
-        println!(
-            "{op:?}: {} subject rings, {} cutter rings -> {} compounds, {:.3} mm2 in {:.0} ms",
-            subject_rings.len(),
-            cutter_rings.len(),
-            compounds.len(),
-            area as f64 / 1e12,
-            started.elapsed().as_secs_f64() * 1_000.0
-        );
-        if let Some([min_x, min_y, max_x, max_y]) = bounds {
-            println!("  bounds: {:.3} × {:.3} mm", max_x - min_x, max_y - min_y);
-        }
-    }
-    0
+    print_boolean_report(
+        args.json,
+        op,
+        &BooleanReport {
+            subject_rings: subject_rings.len(),
+            cutter_rings: cutter_rings.len(),
+            compounds,
+            area,
+            bounds,
+            elapsed_ms: started.elapsed().as_secs_f64() * 1_000.0,
+        },
+    )
 }
 
 pub(crate) fn pour(args: &[String]) -> i32 {
