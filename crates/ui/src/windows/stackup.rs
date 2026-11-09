@@ -10,19 +10,26 @@ impl Shell {
     /// above it, so a thickness change is visible in the same window.
     pub(crate) fn stackup_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_stackup;
-        egui::Window::new(self.localizer.tr("action-stackup"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_size([600.0, 640.0])
-            .show(ctx, |ui| {
-                self.stackup_header(ui);
-                ui.separator();
-                self.stackup_rows(ui);
-                self.stackup_actions(ui);
-                self.stackup_issues(ui);
-                ui.separator();
-                self.stackup_preview(ui);
-            });
+        let window = floating_window(
+            self.layout.windows.get("stackup").copied(),
+            "stackup",
+            self.localizer.tr("action-stackup"),
+            [600.0, 640.0],
+        );
+        let shown = window.open(&mut open).show(ctx, |ui| {
+            self.stackup_header(ui);
+            ui.separator();
+            self.stackup_rows(ui);
+            self.stackup_actions(ui);
+            self.stackup_issues(ui);
+            ui.separator();
+            self.stackup_preview(ui);
+        });
+        if let Some(rect) = window_rect(&shown)
+            && self.layout.windows.get("stackup") != Some(&rect)
+        {
+            self.layout.windows.insert("stackup".to_owned(), rect);
+        }
         self.show_stackup = open;
     }
 

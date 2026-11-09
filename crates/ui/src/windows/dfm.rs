@@ -38,51 +38,58 @@ pub(crate) struct DfmUi {
 impl Shell {
     pub(crate) fn dfm_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_dfm;
-        egui::Window::new(self.localizer.tr("action-dfm"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_size([620.0, 420.0])
-            .show(ctx, |ui| {
-                if self.job == Some(JobKind::Dfm) {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(self.localizer.tr("job-running-dfm"));
-                    });
-                    ui.separator();
-                }
-                let Some(report) = self.dfm.as_ref() else {
-                    return;
-                };
-                ui.label(format!(
-                    "{}: {} findings",
-                    report.profile,
-                    report.findings.len()
-                ));
-                ui.separator();
-                let mut jump: Option<[i64; 2]> = None;
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    egui::Grid::new("dfm").striped(true).show(ui, |ui| {
-                        for finding in &report.findings {
-                            if ui.button(format!("{:?}", finding.severity)).clicked() {
-                                jump = Some(finding.position_nm);
-                            }
-                            ui.label(&finding.rule);
-                            ui.label(&finding.layer);
-                            ui.label(format!(
-                                "{:.4} / {:.4} mm",
-                                finding.measured_nm as f64 / 1e6,
-                                finding.limit_nm as f64 / 1e6
-                            ));
-                            ui.label(&finding.message);
-                            ui.end_row();
-                        }
-                    });
+        let window = floating_window(
+            self.layout.windows.get("dfm").copied(),
+            "dfm",
+            self.localizer.tr("action-dfm"),
+            [620.0, 420.0],
+        );
+        let shown = window.open(&mut open).show(ctx, |ui| {
+            if self.job == Some(JobKind::Dfm) {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(self.localizer.tr("job-running-dfm"));
                 });
-                if let Some(position) = jump {
-                    self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
-                    self.camera.scale = self.camera.scale.max(40.0);
-                }
+                ui.separator();
+            }
+            let Some(report) = self.dfm.as_ref() else {
+                return;
+            };
+            ui.label(format!(
+                "{}: {} findings",
+                report.profile,
+                report.findings.len()
+            ));
+            ui.separator();
+            let mut jump: Option<[i64; 2]> = None;
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                egui::Grid::new("dfm").striped(true).show(ui, |ui| {
+                    for finding in &report.findings {
+                        if ui.button(format!("{:?}", finding.severity)).clicked() {
+                            jump = Some(finding.position_nm);
+                        }
+                        ui.label(&finding.rule);
+                        ui.label(&finding.layer);
+                        ui.label(format!(
+                            "{:.4} / {:.4} mm",
+                            finding.measured_nm as f64 / 1e6,
+                            finding.limit_nm as f64 / 1e6
+                        ));
+                        ui.label(&finding.message);
+                        ui.end_row();
+                    }
+                });
             });
+            if let Some(position) = jump {
+                self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
+                self.camera.scale = self.camera.scale.max(40.0);
+            }
+        });
+        if let Some(rect) = window_rect(&shown)
+            && self.layout.windows.get("dfm") != Some(&rect)
+        {
+            self.layout.windows.insert("dfm".to_owned(), rect);
+        }
         self.show_dfm = open;
     }
 }

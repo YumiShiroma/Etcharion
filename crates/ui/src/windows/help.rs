@@ -367,64 +367,69 @@ impl Shell {
     /// The help window: topics on the left, the walkthrough on the right.
     pub(crate) fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_help;
-        egui::Window::new(self.localizer.tr("action-help"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_size([720.0, 560.0])
-            .min_width(560.0)
-            .resizable(true)
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.ui.help.query)
-                            .hint_text(self.localizer.tr("help-search"))
-                            .desired_width(220.0),
-                    );
-                    // The switch lives here too: a page read in the other
-                    // language is one click away, not a trip to Preferences.
-                    if let Some(chosen) = language::language_chips(ui, &self.layout.language) {
-                        self.set_language(chosen);
+        let window = floating_window(
+            self.layout.windows.get("help").copied(),
+            "help",
+            self.localizer.tr("action-help"),
+            [720.0, 560.0],
+        );
+        let shown = window.open(&mut open).min_width(560.0).show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.ui.help.query)
+                        .hint_text(self.localizer.tr("help-search"))
+                        .desired_width(220.0),
+                );
+                // The switch lives here too: a page read in the other
+                // language is one click away, not a trip to Preferences.
+                if let Some(chosen) = language::language_chips(ui, &self.layout.language) {
+                    self.set_language(chosen);
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .button(format!("{}  Shift+F1", self.localizer.tr("help-shortcuts")))
+                        .clicked()
+                    {
+                        self.show_help = false;
+                        self.show_shortcuts = true;
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .button(format!("{}  Shift+F1", self.localizer.tr("help-shortcuts")))
-                            .clicked()
-                        {
-                            self.show_help = false;
-                            self.show_shortcuts = true;
-                        }
-                    });
-                });
-                ui.add_space(6.0);
-                let matches = self.help_matches();
-                if matches.is_empty() {
-                    ui.weak(self.localizer.tr("help-no-match"));
-                    return;
-                }
-                // The topic on screen has to be one of the matches, or the
-                // right column would show a page the list no longer offers.
-                if !matches.contains(&self.ui.help.topic) {
-                    self.ui.help.topic = matches[0];
-                }
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(170.0);
-                        egui::ScrollArea::vertical()
-                            .id_salt("help-topics")
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                topic_list(ui, &mut self.ui.help.topic, &matches, &self.localizer);
-                            });
-                    });
-                    ui.separator();
-                    ui.vertical(|ui| {
-                        egui::ScrollArea::vertical()
-                            .id_salt("help-body")
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| self.help_body(ui));
-                    });
                 });
             });
+            ui.add_space(6.0);
+            let matches = self.help_matches();
+            if matches.is_empty() {
+                ui.weak(self.localizer.tr("help-no-match"));
+                return;
+            }
+            // The topic on screen has to be one of the matches, or the
+            // right column would show a page the list no longer offers.
+            if !matches.contains(&self.ui.help.topic) {
+                self.ui.help.topic = matches[0];
+            }
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(170.0);
+                    egui::ScrollArea::vertical()
+                        .id_salt("help-topics")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            topic_list(ui, &mut self.ui.help.topic, &matches, &self.localizer);
+                        });
+                });
+                ui.separator();
+                ui.vertical(|ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("help-body")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.help_body(ui));
+                });
+            });
+        });
+        if let Some(rect) = window_rect(&shown)
+            && self.layout.windows.get("help") != Some(&rect)
+        {
+            self.layout.windows.insert("help".to_owned(), rect);
+        }
         self.show_help = open;
     }
 

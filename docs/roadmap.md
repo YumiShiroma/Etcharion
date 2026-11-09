@@ -391,6 +391,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.379 | **done** — the stencil pattern card uses standard combos for Creation and Shape |
 | 0.0.380 | **done** — the import browser remembers its folders and reopens in the last one |
 | 0.0.381 | **done** — the export dialog refuses an unwritable destination before the job starts |
+| 0.0.382 | **done** — seven floating editors keep their place and size across runs |
 
 ## Stages
 

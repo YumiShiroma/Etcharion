@@ -5,13 +5,20 @@ use crate::*;
 impl Shell {
     pub(crate) fn tables_window(&mut self, ctx: &egui::Context) {
         let mut open = self.show_tables;
-        egui::Window::new(self.localizer.tr("action-tables"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_size([520.0, 420.0])
-            .show(ctx, |ui| {
-                self.tables_body(ui);
-            });
+        let window = floating_window(
+            self.layout.windows.get("tables").copied(),
+            "tables",
+            self.localizer.tr("action-tables"),
+            [520.0, 420.0],
+        );
+        let shown = window.open(&mut open).show(ctx, |ui| {
+            self.tables_body(ui);
+        });
+        if let Some(rect) = window_rect(&shown)
+            && self.layout.windows.get("tables") != Some(&rect)
+        {
+            self.layout.windows.insert("tables".to_owned(), rect);
+        }
         self.show_tables = open;
     }
 

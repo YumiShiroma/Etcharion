@@ -41,17 +41,22 @@ impl Shell {
             return;
         }
         let mut open = self.preferences.open;
-        egui::Window::new(self.localizer.tr("prefs-title"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_width(470.0)
-            .min_width(390.0)
-            .resizable(true)
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical()
-                    .max_height(620.0)
-                    .show(ui, |ui| self.preferences_body(ui));
-            });
+        let window = floating_window(
+            self.layout.windows.get("preferences").copied(),
+            "preferences",
+            self.localizer.tr("prefs-title"),
+            [470.0, 620.0],
+        );
+        let shown = window.open(&mut open).min_width(390.0).show(ctx, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(620.0)
+                .show(ui, |ui| self.preferences_body(ui));
+        });
+        if let Some(rect) = window_rect(&shown)
+            && self.layout.windows.get("preferences") != Some(&rect)
+        {
+            self.layout.windows.insert("preferences".to_owned(), rect);
+        }
         self.preferences.open = open;
     }
 

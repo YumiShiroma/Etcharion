@@ -6,6 +6,46 @@
 
 use super::*;
 
+/// A floating window that reopens where it was last left.
+///
+/// egui remembers a window's place for the session; the layout keeps it across
+/// runs, because a technician who parks the reports window on the second screen
+/// expects to find it there tomorrow. A window that has never been moved keeps
+/// the anchored place it was designed with, and egui still constrains a
+/// remembered rectangle onto the visible screen when the monitor has changed.
+///
+/// The caller keeps the result of [`window_rect`] in the layout. A body that
+/// fills the frame — a table or a scroll area, as the editors have — keeps the
+/// height it was given; a body that is only a row of fields still shrink-wraps,
+/// which is what egui does for every window.
+pub(crate) fn floating_window(
+    remembered: Option<[f32; 4]>,
+    id: &'static str,
+    title: impl Into<egui::WidgetText>,
+    size: [f32; 2],
+) -> egui::Window<'static> {
+    let window = egui::Window::new(title)
+        .id(egui::Id::new(("floating-window", id)))
+        .resizable(true);
+    match remembered {
+        // `default_rect` sets the outer rect, the same rectangle `window_rect`
+        // reads back, so a window reopens at exactly the size it closed at.
+        Some([x, y, width, height]) => window.default_rect(egui::Rect::from_min_size(
+            egui::pos2(x, y),
+            egui::vec2(width, height),
+        )),
+        None => window
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .default_size(size),
+    }
+}
+
+/// The rectangle a shown window ended on, in the layout's order.
+pub(crate) fn window_rect<R>(shown: &Option<egui::InnerResponse<R>>) -> Option<[f32; 4]> {
+    let rect = shown.as_ref()?.response.rect;
+    Some([rect.min.x, rect.min.y, rect.width(), rect.height()])
+}
+
 /// The five CAM preparation stages, in ribbon order.
 const STAGES: [(&str, Mode); 5] = [
     ("stage-import", Mode::Cam),
@@ -433,6 +473,58 @@ mod tests {
 
     fn localizer() -> Localizer {
         Localizer::new("en").unwrap()
+    }
+
+    /// One frame of a floating window, recording where it ended.
+    ///
+    /// The body fills the frame the way the real dialogs do — their tables and
+    /// scroll areas take the height they are given, which is what lets a window
+    /// keep the height it was resized to. A label alone would shrink-wrap.
+    fn probe(ui: &mut egui::Ui, place: &mut Option<[f32; 4]>) {
+        let mut open = true;
+        let window = floating_window(*place, "probe", "Probe", [300.0, 200.0]);
+        let shown = window.open(&mut open).show(ui.ctx(), |ui| {
+            let room = ui.available_size();
+            ui.allocate_space(room);
+        });
+        if let Some(rect) = window_rect(&shown) {
+            *place = Some(rect);
+        }
+    }
+
+    #[test]
+    fn a_floating_window_reopens_where_it_was_left() {
+        // The first run has nothing to go on and anchors in the middle.
+        let mut first = Harness::new_ui_state(probe, None);
+        first.run();
+        let kept = first.state().expect("the window was shown");
+        drop(first);
+        // A later run, given the rectangle the earlier one closed on, opens
+        // there instead of in the middle: this is what survives a restart.
+        let mut second = Harness::new_ui_state(probe, Some(kept));
+        second.run();
+        let back = second.state().expect("the window was shown");
+        for (before, after) in kept.iter().zip(back.iter()) {
+            assert!(
+                (before - after).abs() < 1.0,
+                "the window forgot its place: {kept:?} then {back:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_floating_window_takes_the_size_and_place_it_is_given() {
+        let mut harness = Harness::new_ui_state(probe, Some([11.0, 22.0, 340.0, 210.0]));
+        harness.run();
+        let placed = harness.state().expect("the window was shown");
+        assert!(
+            (placed[0] - 11.0).abs() < 1.0 && (placed[1] - 22.0).abs() < 1.0,
+            "the window ignored its place: {placed:?}"
+        );
+        assert!(
+            (placed[2] - 340.0).abs() < 2.0 && (placed[3] - 210.0).abs() < 2.0,
+            "the window ignored its size: {placed:?}"
+        );
     }
 
     #[test]

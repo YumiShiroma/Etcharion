@@ -5566,6 +5566,21 @@ the job read one rule.
 
 Default tests 643; locale keys 2348.
 
+## 0.0.382 — Floating editors reopen where they were left
+
+Reports, DFM, Help, Preferences, Stackup, Tables and the shortcut list keep their
+rectangle in the layout and open at it next time instead of in the middle of the
+screen. A window that has never been moved keeps its anchored place, and egui
+still pulls a remembered rectangle back onto the visible screen when the monitor
+has changed, so a rect from a monitor that is no longer attached cannot hide a
+window. The rectangle is the outer one egui reports, which is also the one
+`default_rect` sets, so a window reopens at the size it closed at.
+
+The helper in `widgets.rs` takes no `&mut Shell`, so each window body still
+borrows the shell the way it did.
+
+Default tests 646; locale keys 2348.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -252,6 +252,10 @@ pub struct Layout {
     /// Selection and measurement stroke, in screen pixels.
     #[serde(default = "default_selection_px")]
     pub selection_px: f32,
+    /// Floating window rectangles, keyed by a stable name: x, y, width and
+    /// height in points. A window that is absent has never been moved.
+    #[serde(default)]
+    pub windows: std::collections::BTreeMap<String, [f32; 4]>,
     /// Folders the import browser showed recently, newest first.
     #[serde(default)]
     pub import_folders: Vec<String>,
@@ -338,6 +342,7 @@ impl Default for Layout {
             export_format: 0,
             panel_camera: None,
             selection_px: default_selection_px(),
+            windows: std::collections::BTreeMap::new(),
             import_folders: Vec::new(),
             recent: Vec::new(),
             recent_count: default_recent_count(),
@@ -742,6 +747,26 @@ mod tests {
         let text = serde_json::to_string(&layout).unwrap();
         let back: Layout = serde_json::from_str(&text).unwrap();
         assert_eq!(back, layout);
+    }
+
+    #[test]
+    fn window_places_survive_a_restart() {
+        let mut layout = Layout::default();
+        assert!(layout.windows.is_empty(), "nothing has been moved yet");
+        layout
+            .windows
+            .insert("reports".to_owned(), [12.0, 40.0, 720.0, 520.0]);
+        let json = serde_json::to_string(&layout).unwrap();
+        let back: Layout = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            back.windows.get("reports").copied(),
+            Some([12.0, 40.0, 720.0, 520.0])
+        );
+        // A layout written before windows had places still loads.
+        let mut value = serde_json::to_value(Layout::default()).unwrap();
+        value.as_object_mut().unwrap().remove("windows");
+        let back: Layout = serde_json::from_value(value).unwrap();
+        assert!(back.windows.is_empty());
     }
 
     #[test]

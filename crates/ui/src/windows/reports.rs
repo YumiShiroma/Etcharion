@@ -197,116 +197,121 @@ impl Shell {
     pub(crate) fn reports_window(&mut self, ctx: &egui::Context) {
         let mut open = self.ui.reports.open;
         let quiet = self.theme.text_tertiary();
-        egui::Window::new(self.localizer.tr("action-reports"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_width(720.0)
-            .default_height(520.0)
-            .resizable(true)
-            .show(ctx, |ui| {
-                let mut tab_focused = false;
-                let mut wanted_tab = None;
-                ui.horizontal_wrapped(|ui| {
-                    for (index, key) in TABS.iter().enumerate() {
-                        let response = ui
-                            .selectable_label(self.ui.reports.tab == index, self.localizer.tr(key));
-                        tab_focused |= response.has_focus();
-                        if response.clicked() && self.ui.reports.tab != index {
-                            wanted_tab = Some(index);
-                        }
-                    }
-                });
-                if tab_focused {
-                    if ui.input(|input| input.key_pressed(egui::Key::ArrowRight)) {
-                        wanted_tab = Some((self.ui.reports.tab + 1).min(TABS.len() - 1));
-                    }
-                    if ui.input(|input| input.key_pressed(egui::Key::ArrowLeft)) {
-                        wanted_tab = Some(self.ui.reports.tab.saturating_sub(1));
+        let window = floating_window(
+            self.layout.windows.get("reports").copied(),
+            "reports",
+            self.localizer.tr("action-reports"),
+            [720.0, 520.0],
+        );
+        let shown = window.open(&mut open).show(ctx, |ui| {
+            let mut tab_focused = false;
+            let mut wanted_tab = None;
+            ui.horizontal_wrapped(|ui| {
+                for (index, key) in TABS.iter().enumerate() {
+                    let response =
+                        ui.selectable_label(self.ui.reports.tab == index, self.localizer.tr(key));
+                    tab_focused |= response.has_focus();
+                    if response.clicked() && self.ui.reports.tab != index {
+                        wanted_tab = Some(index);
                     }
                 }
-                if let Some(index) = wanted_tab
-                    && index != self.ui.reports.tab
-                {
-                    // A tab shows its own table at once; leaving the previous
-                    // one on screen read as a duplicated layer list.
-                    self.ui.reports.tab = index;
-                    self.run_report();
+            });
+            if tab_focused {
+                if ui.input(|input| input.key_pressed(egui::Key::ArrowRight)) {
+                    wanted_tab = Some((self.ui.reports.tab + 1).min(TABS.len() - 1));
                 }
-                ui.separator();
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new(self.localizer.tr("reports-scope"))
-                            .size(11.0)
-                            .color(quiet),
+                if ui.input(|input| input.key_pressed(egui::Key::ArrowLeft)) {
+                    wanted_tab = Some(self.ui.reports.tab.saturating_sub(1));
+                }
+            }
+            if let Some(index) = wanted_tab
+                && index != self.ui.reports.tab
+            {
+                // A tab shows its own table at once; leaving the previous
+                // one on screen read as a duplicated layer list.
+                self.ui.reports.tab = index;
+                self.run_report();
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("reports-scope"))
+                        .size(11.0)
+                        .color(quiet),
+                );
+                let selected = self
+                    .ui
+                    .reports
+                    .scope
+                    .and_then(|index| self.board.layers.get(index))
+                    .map_or_else(
+                        || self.localizer.tr("reports-all-layers"),
+                        |layer| layer.name.clone(),
                     );
-                    let selected = self
-                        .ui
-                        .reports
-                        .scope
-                        .and_then(|index| self.board.layers.get(index))
-                        .map_or_else(
-                            || self.localizer.tr("reports-all-layers"),
-                            |layer| layer.name.clone(),
+                egui::ComboBox::from_id_salt("reports-scope")
+                    .selected_text(egui::RichText::new(selected).size(11.0))
+                    .width(180.0)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut self.ui.reports.scope,
+                            None,
+                            self.localizer.tr("reports-all-layers"),
                         );
-                    egui::ComboBox::from_id_salt("reports-scope")
-                        .selected_text(egui::RichText::new(selected).size(11.0))
-                        .width(180.0)
-                        .show_ui(ui, |ui| {
+                        for (index, layer) in self.board.layers.iter().enumerate() {
                             ui.selectable_value(
                                 &mut self.ui.reports.scope,
-                                None,
-                                self.localizer.tr("reports-all-layers"),
+                                Some(index),
+                                layer.name.clone(),
                             );
-                            for (index, layer) in self.board.layers.iter().enumerate() {
-                                ui.selectable_value(
-                                    &mut self.ui.reports.scope,
-                                    Some(index),
-                                    layer.name.clone(),
-                                );
-                            }
-                        });
-                    ui.checkbox(
-                        &mut self.ui.reports.undefined_only,
-                        self.localizer.tr("reports-undefined"),
-                    );
-                    if ui.button(self.localizer.tr("reports-run")).clicked() {
-                        self.run_report();
-                    }
-                });
-                let rows = self.ui.reports.report.rows.len();
-                ui.label(
-                    egui::RichText::new(format!(
-                        "{rows} {}",
-                        self.localizer.tr_count("unit-row", rows as i64)
-                    ))
-                    .size(10.0)
-                    .color(quiet),
+                        }
+                    });
+                ui.checkbox(
+                    &mut self.ui.reports.undefined_only,
+                    self.localizer.tr("reports-undefined"),
                 );
-                ui.add_space(6.0);
-                self.reports_table(ui);
-                ui.separator();
-                ui.horizontal(|ui| {
-                    if ui.button(self.localizer.tr("reports-save")).clicked() {
-                        // Save asks where to put the file, like the project does.
-                        self.start_dialog(FileDialog::SaveReport);
-                    }
-                    let available = printer_available();
-                    if ui
-                        .add_enabled(
-                            available,
-                            egui::Button::new(self.localizer.tr("reports-print")),
-                        )
-                        .on_disabled_hover_text(self.localizer.tr(if available {
-                            "reports-print-hint"
-                        } else {
-                            "reports-print-later"
-                        }))
-                        .clicked()
-                    {
-                        self.print_report();
-                    }
-                });
+                if ui.button(self.localizer.tr("reports-run")).clicked() {
+                    self.run_report();
+                }
             });
+            let rows = self.ui.reports.report.rows.len();
+            ui.label(
+                egui::RichText::new(format!(
+                    "{rows} {}",
+                    self.localizer.tr_count("unit-row", rows as i64)
+                ))
+                .size(10.0)
+                .color(quiet),
+            );
+            ui.add_space(6.0);
+            self.reports_table(ui);
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button(self.localizer.tr("reports-save")).clicked() {
+                    // Save asks where to put the file, like the project does.
+                    self.start_dialog(FileDialog::SaveReport);
+                }
+                let available = printer_available();
+                if ui
+                    .add_enabled(
+                        available,
+                        egui::Button::new(self.localizer.tr("reports-print")),
+                    )
+                    .on_disabled_hover_text(self.localizer.tr(if available {
+                        "reports-print-hint"
+                    } else {
+                        "reports-print-later"
+                    }))
+                    .clicked()
+                {
+                    self.print_report();
+                }
+            });
+        });
+        if let Some(rect) = window_rect(&shown)
+            && self.layout.windows.get("reports") != Some(&rect)
+        {
+            self.layout.windows.insert("reports".to_owned(), rect);
+        }
         self.ui.reports.open = open;
     }
 
