@@ -13,7 +13,7 @@
 pub mod ipc356;
 pub mod testpoints;
 
-pub use ipc356::{Comparison, Record, compare, parse as parse_ipc356};
+pub use ipc356::{Comparison, Record, compare, parse as parse_ipc356, write as write_ipc356};
 
 use std::collections::BTreeMap;
 

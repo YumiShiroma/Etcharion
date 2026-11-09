@@ -133,7 +133,10 @@ fn usage() {
     println!("  debris <path> [--json]           report zero-length, duplicate and stray objects");
     println!("  accept <path> [--profile <id>]   release gate over DFM findings");
     println!("  batch <root> --recipe <file>     run one recipe on every board directory");
-    println!("  testpoints <path> [--min mm] [--csv file] [--json]  list probe candidates");
+    println!(
+        "  testpoints <path> [--min mm] [--csv file] [--ipc356 file] [--json]
+                list probe candidates; --ipc356 writes a test netlist"
+    );
     println!("  export-3d <path> -o <file> [--format obj|stl]  extrude the board solid");
     println!("  bom <path> [-o file.csv]         list the bill of materials");
     println!("  positions <path> [-o file.csv]   export pick-and-place positions");

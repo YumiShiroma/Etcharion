@@ -9,7 +9,7 @@
 //! the check is that every record claiming the same net lands on the same
 //! extracted net, and that records claiming different nets do not.
 
-use etcharion_model::{Board, LayerKind, Nm, Point};
+use etcharion_model::{Board, LayerKind, LayerSide, Nm, Point};
 
 /// One test-point record.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -127,6 +127,62 @@ fn locate(board: &Board, netlist: &crate::Netlist, point: Point) -> Option<u32> 
     None
 }
 
+/// Writes test points as an IPC-D-356A netlist our own reader reads back.
+///
+/// Coordinates go out in micrometres, the unit the `CUST 1` header declares, so
+/// `parse(text, 1_000)` gives the points back exactly. Access layers are read
+/// from the board: a bottom pad is layer 2, everything else is layer 1.
+///
+/// Nets are numbered by the connectivity pass, which does not keep the names a
+/// board house wrote: the records therefore carry `N<id>`. The file is a
+/// position check, not a netlist the fabricator can name parts by.
+#[must_use]
+pub fn write(board: &Board, points: &[&crate::testpoints::TestPoint]) -> String {
+    let mut rows = points.to_vec();
+    rows.sort_by(|left, right| {
+        left.net
+            .cmp(&right.net)
+            .then(left.layer_index.cmp(&right.layer_index))
+            .then(left.position[0].cmp(&right.position[0]))
+            .then(left.position[1].cmp(&right.position[1]))
+    });
+    let mut text = String::from("C  IPC-D-356A\nP  UNITS CUST 1\nP  JOB Etcharion test points\n");
+    for point in rows {
+        let net = point
+            .net
+            .map_or_else(|| "NONE".to_owned(), |id| format!("N{id}"));
+        let layer = if board
+            .layers
+            .get(point.layer_index)
+            .is_some_and(|layer| layer.side == LayerSide::Bottom)
+        {
+            2
+        } else {
+            1
+        };
+        text.push_str(&record(&net, layer, point.position[0], point.position[1]));
+        text.push('\n');
+    }
+    text.push_str("999\n");
+    text
+}
+
+/// One fixed-width record: `317` at 0, net at 3, refdes at 20, pin at 27,
+/// access layer at 38, X at 41 and Y at 49, which is what `parse` reads.
+fn record(net: &str, layer: u32, x_nm: i64, y_nm: i64) -> String {
+    // Micrometres: a millimetre file states `CUST 1`, so one unit is a
+    // thousandth of a millimetre.
+    let x = x_nm / 1_000;
+    let y = y_nm / 1_000;
+    let clipped = |value: &str, width: usize| value.chars().take(width).collect::<String>();
+    format!(
+        "317{:<14}   {:<6} {:<4}       A{layer:02}X{x:+07}Y{y:+07} ",
+        clipped(net, 14),
+        "VIA",
+        "",
+    )
+}
+
 fn field(line: &str, start: usize, end: usize) -> String {
     line.get(start..end).unwrap_or("").trim().to_owned()
 }
@@ -164,6 +220,75 @@ mod tests {
         assert_eq!(records[0].net, "GND");
         assert_eq!(records[0].refdes, "R1");
         assert_eq!(records[0].point.x.get(), 10_000 * 25_400);
+    }
+
+    #[test]
+    fn a_written_netlist_reads_back_to_the_same_points() {
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(4_000_000),
+                },
+            },
+        );
+        layer.add_object(
+            etcharion_model::ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[
+                Point::new(Nm::new(10_000_000), Nm::new(20_000_000)),
+                Point::new(Nm::new(-3_500_000), Nm::new(4_250_000)),
+            ],
+            &[],
+        );
+        let mut bottom = Layer::new("B.CU", LayerKind::Copper, LayerSide::Bottom);
+        bottom.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(4_000_000),
+                },
+            },
+        );
+        bottom.add_object(
+            etcharion_model::ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(1_000_000), Nm::new(2_000_000))],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        board.push(bottom);
+
+        let mut points = crate::testpoints::select(&board, 500_000);
+        for (index, point) in points.iter_mut().enumerate() {
+            point.net = Some(index as u32 + 1);
+        }
+        let borrowed = points.iter().collect::<Vec<_>>();
+        let text = write(&board, &borrowed);
+        assert!(text.starts_with("C  IPC-D-356A\nP  UNITS CUST 1\n"));
+        assert!(text.ends_with("999\n"), "the file ends with its terminator");
+
+        let back = parse(&text, 1_000);
+        assert_eq!(back.len(), points.len());
+        for record in &back {
+            assert!(
+                points.iter().any(|point| point.position
+                    == [record.point.x.get(), record.point.y.get()]
+                    && record.net == format!("N{}", point.net.unwrap())),
+                "a record came back as {:?} at {:?}",
+                record.net,
+                record.point
+            );
+        }
+        // The bottom pad says so, and the net the caller gave is the name.
+        assert!(text.lines().any(|line| line.contains("A02")));
+        assert!(back.iter().any(|record| record.net.starts_with('N')));
     }
 
     #[test]

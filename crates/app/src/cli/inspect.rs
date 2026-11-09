@@ -676,6 +676,7 @@ struct TestpointArgs<'a> {
     path: &'a str,
     minimum_mm: f64,
     csv: Option<PathBuf>,
+    ipc356: Option<PathBuf>,
     json: bool,
 }
 
@@ -684,6 +685,7 @@ fn parse_testpoint_args(args: &[String]) -> Result<TestpointArgs<'_>, i32> {
     let mut path: Option<&str> = None;
     let mut minimum_mm = etcharion_netlist::testpoints::DEFAULT_MINIMUM_MM;
     let mut csv: Option<PathBuf> = None;
+    let mut ipc356: Option<PathBuf> = None;
     let mut json = false;
     let mut index = 0;
     while index < args.len() {
@@ -702,6 +704,14 @@ fn parse_testpoint_args(args: &[String]) -> Result<TestpointArgs<'_>, i32> {
                     return Err(2);
                 };
                 csv = Some(PathBuf::from(value));
+                index += 2;
+            }
+            "--ipc356" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--ipc356 needs a path, or - for stdout");
+                    return Err(2);
+                };
+                ipc356 = Some(PathBuf::from(value));
                 index += 2;
             }
             "--json" => {
@@ -726,6 +736,7 @@ fn parse_testpoint_args(args: &[String]) -> Result<TestpointArgs<'_>, i32> {
         path,
         minimum_mm,
         csv,
+        ipc356,
         json,
     })
 }
@@ -751,6 +762,9 @@ pub(crate) fn testpoints(args: &[String]) -> i32 {
         point.net = nets.get(&(point.layer_index, point.object)).copied();
     }
 
+    if let Some(path) = &args.ipc356 {
+        return write_testpoint_netlist(path, &loaded.board, &points);
+    }
     if let Some(path) = &args.csv {
         return write_testpoint_csv(path, &points);
     }
@@ -758,6 +772,30 @@ pub(crate) fn testpoints(args: &[String]) -> i32 {
         return print_testpoint_json(&points);
     }
     print_testpoint_table(&points, args.minimum_mm);
+    0
+}
+
+/// Writes an IPC-D-356A netlist the reader can round-trip, or says why not.
+fn write_testpoint_netlist(
+    path: &std::path::Path,
+    board: &Board,
+    points: &[etcharion_netlist::testpoints::TestPoint],
+) -> i32 {
+    let borrowed = points.iter().collect::<Vec<_>>();
+    let text = etcharion_netlist::write_ipc356(board, &borrowed);
+    if path.as_os_str() == "-" {
+        print!("{text}");
+        return 0;
+    }
+    if let Err(error) = std::fs::write(path, &text) {
+        eprintln!("testpoints: cannot write {}: {error}", path.display());
+        return 1;
+    }
+    println!(
+        "testpoints: {} record(s) -> {}",
+        points.len(),
+        path.display()
+    );
     0
 }
 

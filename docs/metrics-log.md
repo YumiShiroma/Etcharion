@@ -5605,6 +5605,20 @@ severity, the number of places and the limit.
 
 Default tests 653; locale keys 2348.
 
+## 0.0.384 — Test points come back as an IPC-D-356 netlist
+
+`testpoints --ipc356 <file>` writes the probe candidates as an IPC-D-356A
+netlist, and `--ipc356 -` prints it. The records go out in micrometres under the
+`CUST 1` header, so `netlist-compare --scale 1000` reads them back to the same
+nanometres; access layers come from the board, a bottom pad saying `A02`.
+
+Nets are numbered `N<id>`: connectivity assigns identifiers and does not keep the
+names a board house wrote, so the file is a position check rather than a netlist
+by name. The test writes a board with a top and a bottom pad, reads the file back
+and compares the points.
+
+Default tests 654; locale keys 2348.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
