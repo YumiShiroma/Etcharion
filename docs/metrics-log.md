@@ -5487,6 +5487,14 @@ the hidden codes and hides the rest.
 
 Default tests 637; locale keys 2330.
 
+## 0.0.375 — Info copies, reports count
+
+Every row in Info is a button now: clicking it copies the value and a hover hint
+says so, which saves retyping coordinates and D-codes. The Reports window shows
+the row count under the scope controls, in the locale's plural form.
+
+Default tests 637; locale keys 2334.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

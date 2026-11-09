@@ -173,13 +173,17 @@ impl Shell {
         // values did not line up with the panel edge.
         let height = 19.0;
         for (index, (label, value)) in rows.iter().enumerate() {
-            let (rect, _) = ui.allocate_exact_size(
+            let (rect, response) = ui.allocate_exact_size(
                 egui::vec2(ui.available_width(), height),
-                egui::Sense::hover(),
+                egui::Sense::click(),
             );
-            if index % 2 == 1 {
+            if index % 2 == 1 || response.hovered() {
                 ui.painter().rect_filled(rect, 0.0, self.theme.field());
             }
+            if response.clicked() {
+                ui.ctx().copy_text(value.clone());
+            }
+            response.on_hover_text(self.localizer.tr("panel-copy-hint"));
             let padding = 6.0;
             ui.painter().text(
                 egui::pos2(rect.left() + padding, rect.center().y),

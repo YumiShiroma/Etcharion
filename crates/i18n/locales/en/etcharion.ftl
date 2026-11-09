@@ -1132,6 +1132,7 @@ panel-aperture = Aperture
 panel-tool = Tool
 panel-stroke = Stroke
 panel-polarity = Polarity
+panel-copy-hint = Click to copy
 polarity-dark = Dark
 polarity-clear = Clear
 panel-points = Points
@@ -1217,6 +1218,10 @@ unit-slot = { $count ->
 unit-pad = { $count ->
     [one] pad
    *[other] pads
+}
+unit-row = { $count ->
+    [one] row
+   *[other] rows
 }
 panel-below-count = below threshold
 

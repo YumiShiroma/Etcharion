@@ -1132,6 +1132,7 @@ panel-aperture = Апертура
 panel-tool = Инструмент
 panel-stroke = Толщина линии
 panel-polarity = Полярность
+panel-copy-hint = Клик — скопировать
 polarity-dark = Тёмная
 polarity-clear = Светлая
 panel-points = Точки
@@ -1233,6 +1234,12 @@ unit-pad = { $count ->
     [few] площадки
     [many] площадок
    *[other] площадок
+}
+unit-row = { $count ->
+    [one] строка
+    [few] строки
+    [many] строк
+   *[other] строк
 }
 panel-below-count = ниже порога
 

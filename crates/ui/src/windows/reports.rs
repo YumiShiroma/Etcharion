@@ -254,6 +254,15 @@ impl Shell {
                         self.run_report();
                     }
                 });
+                let rows = self.ui.reports.report.rows.len();
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{rows} {}",
+                        self.localizer.tr_count("unit-row", rows as i64)
+                    ))
+                    .size(10.0)
+                    .color(quiet),
+                );
                 ui.add_space(6.0);
                 self.reports_table(ui);
                 ui.separator();
