@@ -400,6 +400,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.388 | **done** — an arc carries the circle it was sampled from, as an export hint |
 | 0.0.389 | **done** — the writer emits real arcs, and the corpus compares their shape |
 | 0.0.390 | **done** — the stencil editor counts its openings, and the English locale is checked for Cyrillic |
+| 0.0.391 | **done** — the selection filter gains its type chips |
 
 ## Stages
 

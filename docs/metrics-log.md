@@ -5724,6 +5724,22 @@ the source module beside the card that shows them.
 
 Default tests 665; locale keys 2350.
 
+## 0.0.391 — The selection filter has its type chips
+
+The filter's per-kind gates existed since the dock was built and had no control:
+the only way to stop picking silkscreen was to switch every silkscreen layer off
+one by one. A row of chips above the tabs now names each kind with the number of
+layers it has, shows which kinds may be picked, and flips one gate per click.
+
+The chip row is a widget in `kind_chips.rs`, taking kinds, flags and counts and
+returning the index clicked, so the panel only applies the choice. Two kittest
+scenarios cover it: the label carries the count, and a click reports which chip.
+
+The backlog's `Ctrl+F` row was already true — the key focuses this dock's search
+field, not the layer filter — and the row is corrected.
+
+Default tests 667; locale keys 2354.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

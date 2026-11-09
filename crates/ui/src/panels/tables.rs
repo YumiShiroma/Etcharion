@@ -32,6 +32,30 @@ impl Shell {
             field.request_focus();
             self.filters.focus_table = false;
         }
+        // The type chips gate picking, so they sit above the tabs rather than
+        // inside the Layers tab: a technician who wants only the copper reaches
+        // it without hunting.
+        let counts = crate::SelectionFilter::KINDS
+            .iter()
+            .map(|kind| {
+                self.board
+                    .layers
+                    .iter()
+                    .filter(|layer| layer.kind() == *kind)
+                    .count()
+            })
+            .collect::<Vec<_>>();
+        if let Some(index) = kind_chips(
+            ui,
+            self.theme,
+            &self.localizer,
+            &crate::SelectionFilter::KINDS,
+            &self.filter.kinds,
+            &counts,
+        ) {
+            // A click flips the gate and nothing else: the flags are the state.
+            self.filter.kinds[index] = !self.filter.kinds[index];
+        }
         ui.horizontal_wrapped(|ui| {
             for (index, key) in [
                 (0, "tab-layers"),

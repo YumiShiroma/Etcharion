@@ -29,6 +29,7 @@ mod hatch;
 mod import;
 mod input;
 mod jobs;
+mod kind_chips;
 
 mod api;
 
@@ -417,6 +418,7 @@ pub enum Theme {
     Light,
 }
 
+pub(crate) use kind_chips::kind_chips;
 pub(crate) use layer_row::LayerRow;
 pub(crate) use widgets::{floating_window, window_rect};
 /// Opens the shell on a board and blocks until the window closes.
