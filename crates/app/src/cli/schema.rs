@@ -124,6 +124,27 @@ fn info() -> Value {
 }
 
 fn diff() -> Value {
+    let layer = json!({
+        "type": "object",
+        "required": ["name", "kind", "before", "after", "added", "removed"],
+        "properties": {
+            "name": {"type": "string"},
+            "kind": {
+                "type": "string",
+                "description": "Layer kind as `info` spells it: copper, drill, outline, silkscreen, ..."
+            },
+            "before": {"type": "integer", "description": "Objects before"},
+            "after": {"type": "integer", "description": "Objects after"},
+            "added": {"type": "integer"},
+            "removed": {"type": "integer"},
+            "retyped": {"type": "boolean"},
+            "before_bounds": {"type": ["array", "null"], "items": {"type": "number"}},
+            "after_bounds": {"type": ["array", "null"], "items": {"type": "number"}},
+            "apertures_added": {"type": "array", "items": {"type": "integer"}},
+            "apertures_removed": {"type": "array", "items": {"type": "integer"}},
+            "apertures_changed": {"type": "array", "items": {"type": "integer"}}
+        }
+    });
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "$id": "https://etcharion.dev/schema/diff.schema.json",
@@ -132,7 +153,7 @@ fn diff() -> Value {
         "required": ["summary", "layers", "components", "nets"],
         "properties": {
             "summary": {"type": "object"},
-            "layers": {"type": "array", "items": {"type": "object"}},
+            "layers": {"type": "array", "items": layer},
             "components": {"type": "object"},
             "nets": {"type": "object"}
         }

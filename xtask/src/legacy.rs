@@ -92,7 +92,8 @@ fn compare_fixture(
 
     let report_failures = compare_info_report(app, &input, fixture, name)?
         + compare_dfm_report(app, &input, fixture, name)?
-        + compare_panel_reports(app, &input, fixture, name)?;
+        + compare_panel_reports(app, &input, fixture, name)?
+        + compare_diff_reports(app, &input, fixture, name)?;
     let actual = scratch.join(name);
     let _ = std::fs::remove_dir_all(&actual);
     std::fs::create_dir_all(&actual).map_err(|error| error.to_string())?;
@@ -254,6 +255,131 @@ fn compare_dfm_report(
         }
         Ok(differences.len())
     }
+}
+
+/// The revision cases a fixture carries: `report/diff-self.json` compares the
+/// fixture with itself and `report/diff-<fixture>.json` with another fixture.
+///
+/// A diff needs two boards, and the corpus has one directory per board, so the
+/// file names the other side instead of duplicating the input.
+fn compare_diff_reports(
+    app: &Path,
+    input: &Path,
+    fixture: &Path,
+    name: &str,
+) -> Result<usize, String> {
+    let mut differences = 0;
+    for (file, other_input) in diff_cases(fixture) {
+        let expected_path = fixture.join("report").join(&file);
+        let expected: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(&expected_path).map_err(|error| error.to_string())?,
+        )
+        .map_err(|error| format!("legacy: {}: {error}", expected_path.display()))?;
+        let output = Command::new(app)
+            .arg("diff")
+            .arg(input)
+            .arg(&other_input)
+            .arg("--json")
+            .output()
+            .map_err(|error| format!("legacy: cannot run diff: {error}"))?;
+        let actual: serde_json::Value = match serde_json::from_slice(&output.stdout) {
+            Ok(value) => value,
+            Err(_) => {
+                println!("{name}: diff report {file} was not written");
+                differences += 1;
+                continue;
+            }
+        };
+        let found = compare_facts(&expected, &project_diff(&actual));
+        if found.is_empty() {
+            println!("{name}: diff report {file} matches");
+        } else {
+            for difference in &found {
+                println!("{name}: diff report {file}: {difference}");
+            }
+            differences += found.len();
+        }
+    }
+    Ok(differences)
+}
+
+/// The diff cases in a fixture's `report` folder, with the board each compares
+/// against.
+fn diff_cases(fixture: &Path) -> Vec<(String, std::path::PathBuf)> {
+    let Ok(entries) = std::fs::read_dir(fixture.join("report")) else {
+        return Vec::new();
+    };
+    let mut cases = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let file = entry.file_name().to_string_lossy().into_owned();
+            let other = file.strip_prefix("diff-")?.strip_suffix(".json")?;
+            let input = if other == "self" {
+                fixture.join("input")
+            } else {
+                fixture.parent()?.join(other).join("input")
+            };
+            input.is_dir().then_some((file, input))
+        })
+        .collect::<Vec<_>>();
+    cases.sort();
+    cases
+}
+
+/// The revision facts both implementations must agree on.
+///
+/// Layer names are not among them: this port keeps the file name, the reference
+/// keeps the stem without its extension, and a label is not a fact about the
+/// copper. A layer that exists on both sides but changed is left out as well:
+/// the two engines describe that case with different detail, so the projection
+/// compares whole layers appearing and disappearing.
+pub(crate) fn project_diff(value: &serde_json::Value) -> serde_json::Value {
+    let mut rows = Vec::new();
+    if let Some(layers) = value["layers"].as_array() {
+        for layer in layers {
+            if layer["kind"].as_str() == Some("drill") {
+                continue;
+            }
+            let before = layer["before"].as_u64().unwrap_or(0);
+            let after = layer["after"].as_u64().unwrap_or(0);
+            let change = match (before, after) {
+                (0, after) if after > 0 => "added",
+                (before, 0) if before > 0 => "removed",
+                _ => continue,
+            };
+            rows.push(serde_json::json!({"change": change, "objects": if change == "removed" { before } else { after }}));
+        }
+    } else if let Some(entries) = value["entries"].as_array() {
+        for entry in entries {
+            if entry["category"].as_str() != Some("layer") {
+                continue;
+            }
+            let Some(change) = entry["change"].as_str() else {
+                continue;
+            };
+            if change != "added" && change != "removed" {
+                continue;
+            }
+            // The reference states the count inside its detail lines.
+            let objects = entry["details"].as_array().and_then(|details| {
+                details.iter().find_map(|line| {
+                    line.as_str()?
+                        .strip_prefix("objects ")?
+                        .trim()
+                        .parse::<u64>()
+                        .ok()
+                })
+            });
+            rows.push(serde_json::json!({"change": change, "objects": objects}));
+        }
+    }
+    rows.sort_by(|left, right| {
+        left["change"]
+            .as_str()
+            .cmp(&right["change"].as_str())
+            .then(left["objects"].as_u64().cmp(&right["objects"].as_u64()))
+    });
+    serde_json::json!({ "layers": rows })
 }
 
 /// The panel cases a fixture carries: `report/panel.json` for the default
@@ -559,6 +685,38 @@ fn compare_at(
     }
 }
 
+/// Rewrites the revision cases from the oracle's `diff`.
+fn regenerate_diffs(
+    python: &Path,
+    oracle: &Path,
+    input: &Path,
+    fixture: &Path,
+) -> Result<(), String> {
+    for (file, other_input) in diff_cases(fixture) {
+        let output = Command::new(python)
+            .current_dir(oracle)
+            .args(["-m", "etcharion.cli.main", "diff"])
+            .arg(input)
+            .arg(&other_input)
+            .arg("--json")
+            .output()
+            .map_err(|error| format!("legacy: cannot run the oracle: {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "legacy: the oracle diff failed on {}",
+                input.display()
+            ));
+        }
+        let value: serde_json::Value = serde_json::from_slice(&output.stdout)
+            .map_err(|error| format!("legacy: oracle diff is not JSON: {error}"))?;
+        let text = serde_json::to_string_pretty(&project_diff(&value))
+            .map_err(|error| error.to_string())?;
+        std::fs::write(fixture.join("report").join(&file), text + "\n")
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
 fn regenerate(root: &Path, fixtures: &[PathBuf]) -> Result<(), String> {
     let oracle = std::env::var("ETCHARION_ORACLE")
         .map(PathBuf::from)
@@ -669,6 +827,8 @@ fn regenerate(root: &Path, fixtures: &[PathBuf]) -> Result<(), String> {
             std::fs::write(report.join(file), text + "\n").map_err(|error| error.to_string())?;
             let _ = std::fs::remove_file(&output_path);
         }
+
+        regenerate_diffs(&python, &oracle, &input, fixture)?;
         println!("{}: regenerated", fixture.display());
     }
     Ok(())

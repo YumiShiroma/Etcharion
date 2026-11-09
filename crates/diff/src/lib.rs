@@ -46,6 +46,9 @@ pub struct DiffSummary {
 pub struct LayerDiff {
     /// Layer name.
     pub name: String,
+    /// What kind of layer it is, in the same spelling `info` uses, so a report
+    /// reader can tell artwork from drill without guessing by file name.
+    pub kind: String,
     /// Objects before.
     pub before: usize,
     /// Objects after.
@@ -271,6 +274,8 @@ fn compare_layer(before: &Layer, after: &Layer) -> LayerDiff {
 
     LayerDiff {
         name: after.name.clone(),
+        // A layer that changed kind is named by what it is now.
+        kind: kind_name(after.kind()),
         before: before.len(),
         after: after.len(),
         added,
@@ -431,6 +436,11 @@ fn compare_nets(
 }
 
 /// Compares geometry only.
+/// The layer kind as the reports spell it.
+fn kind_name(kind: etcharion_model::LayerKind) -> String {
+    format!("{kind:?}").to_lowercase()
+}
+
 fn compare_geometry(before: &Board, after: &Board) -> BoardDiff {
     let left = before
         .layers
@@ -463,6 +473,7 @@ fn compare_geometry(before: &Board, after: &Board) -> BoardDiff {
             (None, Some(new)) => {
                 let diff = LayerDiff {
                     name: new.name.clone(),
+                    kind: kind_name(new.kind()),
                     before: 0,
                     after: new.len(),
                     added: new.len(),
@@ -482,6 +493,7 @@ fn compare_geometry(before: &Board, after: &Board) -> BoardDiff {
             (Some(old), None) => {
                 let diff = LayerDiff {
                     name: old.name.clone(),
+                    kind: kind_name(old.kind()),
                     before: old.len(),
                     after: 0,
                     added: 0,

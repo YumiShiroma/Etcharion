@@ -5633,6 +5633,21 @@ moved out of `package`, which had grown past the length limit.
 
 Default tests 655; locale keys 2348.
 
+## 0.0.386 — A revision joins the parity corpus
+
+`diff` now reports the kind of each layer in the same spelling `info` uses, so a
+report reader can tell artwork from drill without guessing by file name, and
+`schema diff` describes the layer rows it writes.
+
+The corpus gains `report/diff-self.json` for both fixtures and
+`report/diff-x2.json` on `simple`: a diff needs two boards and the corpus keeps
+one directory per board, so the file names the other side. The projection
+compares the layers that appear and disappear with the object count each
+carried, and deliberately not names, drill layers or layers that changed in
+place, where the two engines describe the change in different words.
+
+Default tests 655; locale keys 2348.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

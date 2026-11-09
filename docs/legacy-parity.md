@@ -33,6 +33,8 @@ tests/legacy/
     report/dfm.json   the outcome of `dfm` per rule
     report/panel.json the handling rules of the default array, per rule
     report/panel-no-rails.json  the same array asked for no rails
+    report/diff-self.json       the board against itself, so no layer moved
+    report/diff-<fixture>.json  the board against another fixture's input
 ```
 
 The fixtures are synthetic and redistributable; they are copied from the
@@ -90,9 +92,21 @@ dropped from the comparison when the reference engine did not record them
 (`board.size` reports a limit but no measurement), because a number against "not
 recorded" is not an outcome difference.
 
-`diff.json` is still open: the two engines describe a revision differently — this
-port counts objects per layer against a geometry multiset, the reference lists
-named entries — so the projection has to be designed before it can be committed.
+A revision is compared on the layers that appear and disappear, and on how many
+objects they carried:
+
+| Fact | Why |
+|---|---|
+| `change` | added or removed |
+| `objects` | how many objects the layer carried on the side that has it |
+
+Layer names are left out for the same reason as in the `info` projection: this
+port keeps the file name and the reference keeps the stem, and a label is not a
+fact about the copper. Drill layers are left out of the layer list because the
+reference reports them as a category of their own, and a layer that exists on
+both sides but changed is left out too: the two engines describe that case with
+different detail — per-layer counts here, named entries there — so comparing it
+would compare vocabulary. A self-diff guards the empty case.
 
 The panel projection compares the rule, its severity, how many places it found
 and the limit it broke, and deliberately not the measured distance: this port
