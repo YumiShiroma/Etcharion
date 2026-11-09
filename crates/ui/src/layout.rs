@@ -240,6 +240,9 @@ pub struct Layout {
     /// Whether the swap chain waits for vertical blank.
     #[serde(default = "yes")]
     pub vsync: bool,
+    /// Objects a parked panel may keep cached before its scene is rebuilt.
+    #[serde(default = "default_panel_scene_limit")]
+    pub panel_scene_limit: usize,
     /// Selection and measurement stroke, in screen pixels.
     #[serde(default = "default_selection_px")]
     pub selection_px: f32,
@@ -322,6 +325,7 @@ impl Default for Layout {
             show_pin_numbers: false,
             show_part_centroids: true,
             vsync: true,
+            panel_scene_limit: default_panel_scene_limit(),
             selection_px: default_selection_px(),
             recent: Vec::new(),
             recent_count: default_recent_count(),
@@ -506,6 +510,10 @@ fn default_selection_px() -> f32 {
 
 fn default_recent_count() -> usize {
     5
+}
+
+fn default_panel_scene_limit() -> usize {
+    500_000
 }
 
 fn default_ui_scale() -> f32 {
@@ -722,5 +730,13 @@ mod tests {
         let text = serde_json::to_string(&layout).unwrap();
         let back: Layout = serde_json::from_str(&text).unwrap();
         assert_eq!(back, layout);
+    }
+
+    #[test]
+    fn a_layout_without_a_panel_cache_gets_the_default() {
+        let mut value = serde_json::to_value(Layout::default()).unwrap();
+        value.as_object_mut().unwrap().remove("panel_scene_limit");
+        let back: Layout = serde_json::from_value(value).unwrap();
+        assert_eq!(back.panel_scene_limit, 500_000);
     }
 }

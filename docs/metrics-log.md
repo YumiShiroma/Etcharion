@@ -5427,6 +5427,15 @@ public, 21 fabricator, 3 own.
 
 Default tests 629; locale keys 2320.
 
+## 0.0.369 — The panel scene-cache limit is a setting
+
+The parked-panel limit was a constant of 500 000 objects in `documents.rs`,
+invisible and different on every machine's memory. It is a row in Preferences >
+Performance now, stored in `Layout`, and old layouts without the key get 500 000.
+The dialog tests also moved out of `export.rs` into `export_tests.rs`.
+
+Default tests 632; locale keys 2324.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

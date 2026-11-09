@@ -76,10 +76,6 @@ pub(crate) struct ViewSnapshot {
     needs_fit: bool,
 }
 
-/// Above this many objects a parked panel drops its geometry and rebuilds on
-/// return; the source scene is always kept.
-const PANEL_SCENE_LIMIT: usize = 500_000;
-
 impl ViewSnapshot {
     fn fresh(board: &Board) -> Self {
         let scene = Scene::build(board);
@@ -199,8 +195,8 @@ impl Shell {
             self.leave_editing();
         }
         let camera = self.camera;
-        let keep =
-            self.ui.documents.active == DocumentId::Source || self.objects <= PANEL_SCENE_LIMIT;
+        let keep = self.ui.documents.active == DocumentId::Source
+            || self.objects <= self.layout.panel_scene_limit;
         let view = ViewSnapshot::take(self);
         match self.ui.documents.active {
             DocumentId::Source => self.ui.documents.source_view = keep.then_some(view),

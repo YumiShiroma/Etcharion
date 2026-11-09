@@ -551,6 +551,15 @@ impl Shell {
         ui.checkbox(&mut self.layout.vsync, self.localizer.tr("view-vsync"))
             .on_hover_text(self.localizer.tr("view-vsync-hint"));
         self.prefs_hint(ui, "view-vsync-hint");
+        ui.horizontal(|ui| {
+            ui.label(self.localizer.tr("prefs-panel-cache"));
+            ui.add(
+                egui::DragValue::new(&mut self.layout.panel_scene_limit)
+                    .range(10_000..=5_000_000)
+                    .speed(10_000),
+            );
+        });
+        self.prefs_hint(ui, "prefs-panel-cache-hint");
     }
 
     fn preferences_footer(&mut self, ui: &mut egui::Ui) {
