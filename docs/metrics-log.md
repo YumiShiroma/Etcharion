@@ -5070,6 +5070,18 @@ names the thermal relief "Тепловой контакт" with "Перемыч�
 
 Default tests 615; locale keys 2354.
 
+## 0.0.335 — The review debt is re-audited before it is paid
+
+The list was recorded after 0.0.224 and had drifted. DFM waivers are filed in
+`waiver_book.json` by board content now, and `cargo machete` is installed and
+runs in CI, so both leave the list. What remains is sharper: four UI-thread calls
+(report save and print, the folder listing, the Gerber read behind aperture
+import), 14 long functions and five files within 30 lines of the limit, the
+region and Excellon tails, the opt-in snapshot and unused-key gates. Jetson
+performance stays deliberately deferred.
+
+Default tests 615; locale keys 2354.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5403,6 +5415,7 @@ Default tests 615; locale keys 2354.
 | 0.0.332 | 612 | 16 | 39 | 2354 |
 | 0.0.333 | 614 | 16 | 39 | 2354 |
 | 0.0.334 | 615 | 16 | 39 | 2354 |
+| 0.0.335 | 615 | 16 | 39 | 2354 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

@@ -345,6 +345,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.332 | **done** — the Russian help text rewritten; the language choice moved to Preferences |
 | 0.0.333 | **done** — `EN | RU` inside the Help window |
 | 0.0.334 | **done** — thermal and home plate are tiles in the aperture editor again |
+| 0.0.335 | **done** — review debt #51 re-audited; fixed items removed, the rest sharpened |
 
 ## Stages
 
