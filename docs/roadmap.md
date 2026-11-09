@@ -350,6 +350,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.337 | **done** — drill holes are cut out of copper pours too |
 | 0.0.338 | **done** — report, print, folder listing and aperture read run off the render thread |
 | 0.0.339 | **done** — the export keeps its path; a new folder name cannot escape |
+| 0.0.340 | **done** — the region pass shares the board vertex upload |
 
 ## Stages
 

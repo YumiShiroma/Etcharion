@@ -5130,6 +5130,14 @@ each switch and the name check.
 
 Default tests 621; locale keys 2360.
 
+## 0.0.340 — One vertex upload for the board and its pours
+
+`regions::upload` was a byte-for-byte copy of `board_gpu::upload`; the region pass
+now calls the board one. Two uploads that must agree cannot drift apart if there
+is only one.
+
+Default tests 621; locale keys 2360.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5468,6 +5476,7 @@ Default tests 621; locale keys 2360.
 | 0.0.337 | 617 | 16 | 39 | 2354 |
 | 0.0.338 | 619 | 16 | 39 | 2358 |
 | 0.0.339 | 621 | 16 | 39 | 2360 |
+| 0.0.340 | 621 | 16 | 39 | 2360 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
