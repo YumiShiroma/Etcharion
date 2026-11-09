@@ -383,7 +383,15 @@ pub(crate) fn bench(args: &[String]) -> i32 {
     }
 }
 
-pub(crate) fn pick(args: &[String]) -> i32 {
+/// What the pick command was asked for.
+struct PickArgs {
+    x: Option<f64>,
+    y: Option<f64>,
+    tolerance_mm: f64,
+    path: PathBuf,
+}
+
+fn parse_pick_args(args: &[String]) -> Result<PickArgs, i32> {
     let mut x: Option<f64> = None;
     let mut y: Option<f64> = None;
     let mut tolerance_mm = 0.05f64;
@@ -395,7 +403,7 @@ pub(crate) fn pick(args: &[String]) -> i32 {
             "--x" => {
                 let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
                     eprintln!("--x expects millimetres");
-                    return 2;
+                    return Err(2);
                 };
                 x = Some(value);
                 index += 2;
@@ -403,7 +411,7 @@ pub(crate) fn pick(args: &[String]) -> i32 {
             "--y" => {
                 let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
                     eprintln!("--y expects millimetres");
-                    return 2;
+                    return Err(2);
                 };
                 y = Some(value);
                 index += 2;
@@ -411,14 +419,14 @@ pub(crate) fn pick(args: &[String]) -> i32 {
             "--tolerance" => {
                 let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
                     eprintln!("--tolerance expects millimetres");
-                    return 2;
+                    return Err(2);
                 };
                 tolerance_mm = value;
                 index += 2;
             }
             other if other.starts_with("--") => {
                 eprintln!("unknown option `{other}`");
-                return 2;
+                return Err(2);
             }
             other => {
                 path = Some(PathBuf::from(other));
@@ -429,10 +437,60 @@ pub(crate) fn pick(args: &[String]) -> i32 {
 
     let Some(path) = path else {
         eprintln!("pick needs a file or directory");
-        return 2;
+        return Err(2);
+    };
+    Ok(PickArgs {
+        x,
+        y,
+        tolerance_mm,
+        path,
+    })
+}
+
+/// The point the command probes: the flags, or the board centre.
+fn pick_point(
+    board: &etcharion_model::Board,
+    x: Option<f64>,
+    y: Option<f64>,
+) -> etcharion_model::Point {
+    let bounds = board
+        .bounds()
+        .unwrap_or_else(|| etcharion_model::BBox::from_point(etcharion_model::Point::ORIGIN));
+    let centre = [bounds.centre().x.get(), bounds.centre().y.get()];
+    let px = x.map_or(centre[0], |value| (value * 1_000_000.0) as i64);
+    let py = y.map_or(centre[1], |value| (value * 1_000_000.0) as i64);
+    etcharion_model::Point::new(etcharion_model::Nm::new(px), etcharion_model::Nm::new(py))
+}
+
+/// Prints the hit and returns the exit code: 0 found, 1 nothing.
+fn print_pick_hit(board: &etcharion_model::Board, hit: Option<etcharion_render::Hit>) -> i32 {
+    let Some(hit) = hit else {
+        println!("hit: nothing");
+        return 1;
+    };
+    let layer = &board.layers[hit.layer];
+    let object = &layer.objects[hit.object];
+    let bounds = layer.object_bounds_geometry(object);
+    println!(
+        "hit: layer {} ({:?}), object {} ({:?}), D{}, {:.3} x {:.3} mm",
+        layer.name,
+        layer.kind(),
+        hit.object,
+        object.kind,
+        object.aperture,
+        bounds.map_or(0.0, |b| b.width().get() as f64 / 1_000_000.0),
+        bounds.map_or(0.0, |b| b.height().get() as f64 / 1_000_000.0),
+    );
+    0
+}
+
+pub(crate) fn pick(args: &[String]) -> i32 {
+    let args = match parse_pick_args(args) {
+        Ok(args) => args,
+        Err(code) => return code,
     };
 
-    let loaded = match load(&path) {
+    let loaded = match load(&args.path) {
         Ok(loaded) => loaded,
         Err(message) => {
             eprintln!("{message}");
@@ -444,17 +502,11 @@ pub(crate) fn pick(args: &[String]) -> i32 {
     let index = etcharion_render::PickIndex::build(&loaded.board);
     let elapsed = started.elapsed();
 
-    let bounds = loaded
-        .board
-        .bounds()
-        .unwrap_or_else(|| etcharion_model::BBox::from_point(etcharion_model::Point::ORIGIN));
-    let centre = [bounds.centre().x.get(), bounds.centre().y.get()];
-    let px = x.map_or(centre[0], |value| (value * 1_000_000.0) as i64);
-    let py = y.map_or(centre[1], |value| (value * 1_000_000.0) as i64);
-    let point =
-        etcharion_model::Point::new(etcharion_model::Nm::new(px), etcharion_model::Nm::new(py));
+    let point = pick_point(&loaded.board, args.x, args.y);
+    let px = point.x.get();
+    let py = point.y.get();
+    let tolerance = (args.tolerance_mm * 1_000_000.0) as i64;
     let visible = vec![true; loaded.board.layers.len()];
-    let tolerance = (tolerance_mm * 1_000_000.0) as i64;
 
     println!(
         "index: {} objects in {:.0} ms",
@@ -465,7 +517,7 @@ pub(crate) fn pick(args: &[String]) -> i32 {
         "point: {:.3}, {:.3} mm (tolerance {:.3} mm)",
         px as f64 / 1_000_000.0,
         py as f64 / 1_000_000.0,
-        tolerance_mm
+        args.tolerance_mm
     );
 
     let iterations = 50u32;
@@ -482,28 +534,8 @@ pub(crate) fn pick(args: &[String]) -> i32 {
     let per_pick = started.elapsed().as_secs_f64() * 1_000.0 / f64::from(iterations);
     println!("pick: {hits}/{iterations} hits, {per_pick:.3} ms each");
 
-    match index.pick(&loaded.board, point, tolerance, &visible) {
-        Some(hit) => {
-            let layer = &loaded.board.layers[hit.layer];
-            let object = &layer.objects[hit.object];
-            let bounds = layer.object_bounds_geometry(object);
-            println!(
-                "hit: layer {} ({:?}), object {} ({:?}), D{}, {:.3} x {:.3} mm",
-                layer.name,
-                layer.kind(),
-                hit.object,
-                object.kind,
-                object.aperture,
-                bounds.map_or(0.0, |b| b.width().get() as f64 / 1_000_000.0),
-                bounds.map_or(0.0, |b| b.height().get() as f64 / 1_000_000.0),
-            );
-            0
-        }
-        None => {
-            println!("hit: nothing");
-            1
-        }
-    }
+    let hit = index.pick(&loaded.board, point, tolerance, &visible);
+    print_pick_hit(&loaded.board, hit)
 }
 
 pub(crate) fn edit(args: &[String]) -> i32 {

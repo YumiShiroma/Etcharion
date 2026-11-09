@@ -3,7 +3,6 @@
 crates/app/src/cli/convert.rs	fn	boolean_between	152
 crates/app/src/cli/net.rs	fn	dfm	142
 crates/app/src/cli/render.rs	fn	edit	229
-crates/app/src/cli/render.rs	fn	pick	122
 crates/dfm/src/rules/copper.rs	fn	check_region_spacing	148
 crates/ipc2581/src/lib.rs	fn	to_string	136
 crates/odbpp/src/lib.rs	fn	write	182

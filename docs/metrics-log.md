@@ -5179,6 +5179,14 @@ sequence. The printed text and exit codes are unchanged.
 
 Default tests 623; locale keys 2290.
 
+## 0.0.345 — `render pick` parses, probes and prints separately
+
+The command mixed four flags, the board-centre fallback, the timing loop and the
+hit line. It is now `parse_pick_args`, `pick_point` and `print_pick_hit`, with
+`pick` 53 lines of sequence. Output and exit codes are unchanged.
+
+Default tests 623; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5522,6 +5530,7 @@ Default tests 623; locale keys 2290.
 | 0.0.342 | 623 | 16 | 39 | 2290 |
 | 0.0.343 | 623 | 16 | 39 | 2290 |
 | 0.0.344 | 623 | 16 | 39 | 2290 |
+| 0.0.345 | 623 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

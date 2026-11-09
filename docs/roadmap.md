@@ -355,6 +355,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.342 | **done** — `netlist::extract` split into four named parts |
 | 0.0.343 | **done** — the two IPC-2581 parser handlers split into named steps |
 | 0.0.344 | **done** — `inspect testpoints` split into parse, CSV, JSON and table |
+| 0.0.345 | **done** — `render pick` split into parse, point and hit report |
 
 ## Stages
 
