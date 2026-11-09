@@ -5245,6 +5245,16 @@ exit code still says whether any error finding survived.
 
 Default tests 623; locale keys 2290.
 
+## 0.0.352 — Pour spacing checks each layer with one helper
+
+`check_region_spacing` (148 lines) built the layer index, walked every pad and
+trace against it and then every pour pair, with the net and limit checks repeated
+in both loops. It is now a short layer loop over a `PourSpacing` value whose
+`against_copper`, `between_pours`, `same_net` and `finding` methods carry the
+shared rules. The DFM tests pass untouched.
+
+Default tests 623; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5595,6 +5605,7 @@ Default tests 623; locale keys 2290.
 | 0.0.349 | 623 | 16 | 39 | 2290 |
 | 0.0.350 | 623 | 16 | 39 | 2290 |
 | 0.0.351 | 623 | 16 | 39 | 2290 |
+| 0.0.352 | 623 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

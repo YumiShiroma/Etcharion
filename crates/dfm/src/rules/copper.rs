@@ -201,74 +201,112 @@ fn pour_segments(layer: &etcharion_model::Layer) -> Vec<PourSegment> {
     segments
 }
 
-/// Clearance between a pour boundary and pads or traces.
+/// Clearance between a pour boundary and pads, traces or another pour.
 ///
-/// Only the boundary is indexed, including holes: a trace inside a pour hole is
-/// near the hole ring, which is exactly where the rule should look. Pour-to-pour
-/// spacing is not checked yet.
+/// Only boundaries are indexed, including holes: a trace inside a pour hole is
+/// near the hole ring, which is exactly where the rule should look.
 pub(crate) fn check_region_spacing(
     board: &Board,
     profile: &Profile,
     nets: Option<&NetMap>,
     findings: &mut Vec<Finding>,
 ) {
-    use rstar::RTree;
-
     let limit_nm = profile.spacing_nm;
     if limit_nm <= 0 {
         return;
     }
-    let limit = limit_nm as f64 / 1e6;
-
     for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::Copper {
             continue;
         }
-
         let segments = pour_segments(layer);
         if segments.is_empty() {
             continue;
         }
-        let tree = RTree::bulk_load(segments);
+        let tree = rstar::RTree::bulk_load(segments);
+        let check = PourSpacing {
+            layer,
+            layer_index,
+            nets,
+            limit_nm,
+            limit: limit_nm as f64 / 1e6,
+        };
+        check.against_copper(&tree, findings);
+        check.between_pours(&tree, findings);
+    }
+}
 
-        for (index, object) in layer.objects.iter().enumerate() {
+/// One layer's pour spacing, with the limit and net map it is judged against.
+struct PourSpacing<'a> {
+    layer: &'a etcharion_model::Layer,
+    layer_index: usize,
+    nets: Option<&'a NetMap>,
+    limit_nm: i64,
+    limit: f64,
+}
+
+impl PourSpacing<'_> {
+    /// Copper on the same net is not a clearance problem.
+    fn same_net(&self, left: usize, right: usize) -> bool {
+        let Some(nets) = self.nets else {
+            return false;
+        };
+        match (
+            nets.get(&(self.layer_index, left)),
+            nets.get(&(self.layer_index, right)),
+        ) {
+            (Some(left), Some(right)) => left == right,
+            _ => false,
+        }
+    }
+
+    /// One finding, with the layer and limit this check carries.
+    fn finding(&self, measured_nm: i64, position_nm: [i64; 2], message: &str) -> Finding {
+        Finding {
+            rule: "copper.pour_spacing".to_owned(),
+            severity: Severity::Error,
+            count: 1,
+            layer: self.layer.name.clone(),
+            measured_nm,
+            limit_nm: self.limit_nm,
+            position_nm,
+            message: message.to_owned(),
+            sites: Vec::new(),
+        }
+    }
+
+    /// Pads and traces against every pour boundary.
+    fn against_copper(&self, tree: &rstar::RTree<PourSegment>, findings: &mut Vec<Finding>) {
+        for (index, object) in self.layer.objects.iter().enumerate() {
             if !matches!(
                 object.kind,
                 ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Flash
             ) {
                 continue;
             }
-            let ring = object_ring(layer, object);
+            let ring = object_ring(self.layer, object);
             if ring.is_empty() {
                 continue;
             }
-            let Some(bounds) = layer.object_bounds_geometry(object) else {
+            let Some(bounds) = self.layer.object_bounds_geometry(object) else {
                 continue;
             };
             let query = rstar::AABB::from_corners(
                 [
-                    bounds.min().x.get() as f64 / 1e6 - limit,
-                    bounds.min().y.get() as f64 / 1e6 - limit,
+                    bounds.min().x.get() as f64 / 1e6 - self.limit,
+                    bounds.min().y.get() as f64 / 1e6 - self.limit,
                 ],
                 [
-                    bounds.max().x.get() as f64 / 1e6 + limit,
-                    bounds.max().y.get() as f64 / 1e6 + limit,
+                    bounds.max().x.get() as f64 / 1e6 + self.limit,
+                    bounds.max().y.get() as f64 / 1e6 + self.limit,
                 ],
             );
             let reach = object.width.get() / 2;
 
             for segment in tree.locate_in_envelope_intersecting(query) {
-                if segment.object as usize == index {
+                if segment.object as usize == index || self.same_net(index, segment.object as usize)
+                {
                     continue;
-                }
-                if let Some(nets) = nets {
-                    let left = nets.get(&(layer_index, index));
-                    let right = nets.get(&(layer_index, segment.object as usize));
-                    if let (Some(left), Some(right)) = (left, right)
-                        && left == right
-                    {
-                        continue;
-                    }
                 }
                 let mut best = i64::MAX;
                 for (c, d) in ring_segments(&ring) {
@@ -278,40 +316,37 @@ pub(crate) fn check_region_spacing(
                     continue;
                 }
                 let gap = (best - reach).max(0);
-                if gap >= limit_nm {
+                if gap >= self.limit_nm {
                     continue;
                 }
-                let position = layer
+                let position = self
+                    .layer
                     .object_points(object)
                     .first()
                     .copied()
                     .unwrap_or(Point::ORIGIN);
-                findings.push(Finding {
-                    rule: "copper.pour_spacing".to_owned(),
-                    severity: Severity::Error,
-                    count: 1,
-                    layer: layer.name.clone(),
-                    measured_nm: gap,
-                    limit_nm,
-                    position_nm: [position.x.get(), position.y.get()],
-                    message: "copper is closer to a pour than the profile allows".to_owned(),
-                    sites: Vec::new(),
-                });
+                findings.push(self.finding(
+                    gap,
+                    [position.x.get(), position.y.get()],
+                    "copper is closer to a pour than the profile allows",
+                ));
                 break;
             }
         }
+    }
 
-        // Pour against pour: one finding per pair of region objects.
+    /// Pour against pour: one finding per pair of region objects.
+    fn between_pours(&self, tree: &rstar::RTree<PourSegment>, findings: &mut Vec<Finding>) {
         let mut reported = BTreeSet::new();
         for segment in tree.iter() {
             let query = rstar::AABB::from_corners(
                 [
-                    segment.a.x.get().min(segment.b.x.get()) as f64 / 1e6 - limit,
-                    segment.a.y.get().min(segment.b.y.get()) as f64 / 1e6 - limit,
+                    segment.a.x.get().min(segment.b.x.get()) as f64 / 1e6 - self.limit,
+                    segment.a.y.get().min(segment.b.y.get()) as f64 / 1e6 - self.limit,
                 ],
                 [
-                    segment.a.x.get().max(segment.b.x.get()) as f64 / 1e6 + limit,
-                    segment.a.y.get().max(segment.b.y.get()) as f64 / 1e6 + limit,
+                    segment.a.x.get().max(segment.b.x.get()) as f64 / 1e6 + self.limit,
+                    segment.a.y.get().max(segment.b.y.get()) as f64 / 1e6 + self.limit,
                 ],
             );
             for other in tree.locate_in_envelope_intersecting(query) {
@@ -322,34 +357,22 @@ pub(crate) fn check_region_spacing(
                 if reported.contains(&pair) {
                     continue;
                 }
-                if let Some(nets) = nets {
-                    let left = nets.get(&(layer_index, segment.object as usize));
-                    let right = nets.get(&(layer_index, other.object as usize));
-                    if let (Some(left), Some(right)) = (left, right)
-                        && left == right
-                    {
-                        continue;
-                    }
+                if self.same_net(segment.object as usize, other.object as usize) {
+                    continue;
                 }
                 let gap = segment_distance(segment.a, segment.b, other.a, other.b);
-                if gap >= limit_nm {
+                if gap >= self.limit_nm {
                     continue;
                 }
                 reported.insert(pair);
-                findings.push(Finding {
-                    rule: "copper.pour_spacing".to_owned(),
-                    severity: Severity::Error,
-                    count: 1,
-                    layer: layer.name.clone(),
-                    measured_nm: gap,
-                    limit_nm,
-                    position_nm: [
+                findings.push(self.finding(
+                    gap,
+                    [
                         (segment.a.x.get() + segment.b.x.get()) / 2,
                         (segment.a.y.get() + segment.b.y.get()) / 2,
                     ],
-                    message: "pours are closer than the profile allows".to_owned(),
-                    sites: Vec::new(),
-                });
+                    "pours are closer than the profile allows",
+                ));
             }
         }
     }
