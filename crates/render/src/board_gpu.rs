@@ -183,112 +183,8 @@ impl BoardGpu {
             bind_group_layouts: &[Some(&bind_group_layout)],
             immediate_size: 0,
         });
-        let blend = Some(wgpu::BlendState::ALPHA_BLENDING);
-        let segments = build_pipeline(
-            device,
-            &layout,
-            SEGMENT_SHADER,
-            "segment",
-            &[Some(wgpu::VertexBufferLayout {
-                array_stride: SegmentInstance::SIZE,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &[
-                    wgpu::VertexAttribute {
-                        format: wgpu::VertexFormat::Float32x2,
-                        offset: 0,
-                        shader_location: 0,
-                    },
-                    wgpu::VertexAttribute {
-                        format: wgpu::VertexFormat::Float32x2,
-                        offset: 8,
-                        shader_location: 1,
-                    },
-                    wgpu::VertexAttribute {
-                        format: wgpu::VertexFormat::Float32,
-                        offset: 16,
-                        shader_location: 2,
-                    },
-                    wgpu::VertexAttribute {
-                        format: wgpu::VertexFormat::Float32x4,
-                        offset: 24,
-                        shader_location: 3,
-                    },
-                ],
-            })],
-            blend,
-            format,
-        );
-        let shapes = build_pipeline(
-            device,
-            &layout,
-            SHAPE_SHADER,
-            "shape",
-            &[Some(wgpu::VertexBufferLayout {
-                array_stride: ShapeInstance::SIZE,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &[
-                    wgpu::VertexAttribute {
-                        format: wgpu::VertexFormat::Float32x2,
-                        offset: 0,
-                        shader_location: 0,
-                    },
-                    wgpu::VertexAttribute {
-                        format: wgpu::VertexFormat::Float32x2,
-                        offset: 8,
-                        shader_location: 1,
-                    },
-                    wgpu::VertexAttribute {
-                        format: wgpu::VertexFormat::Float32,
-                        offset: 16,
-                        shader_location: 2,
-                    },
-                    wgpu::VertexAttribute {
-                        format: wgpu::VertexFormat::Float32,
-                        offset: 20,
-                        shader_location: 3,
-                    },
-                    wgpu::VertexAttribute {
-                        format: wgpu::VertexFormat::Float32x4,
-                        offset: 24,
-                        shader_location: 4,
-                    },
-                ],
-            })],
-            blend,
-            format,
-        );
-        let regions = build_pipeline(
-            device,
-            &layout,
-            REGION_SHADER,
-            "region",
-            &[Some(wgpu::VertexBufferLayout {
-                array_stride: RegionVertex::SIZE,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &[
-                    wgpu::VertexAttribute {
-                        format: wgpu::VertexFormat::Float32x2,
-                        offset: 0,
-                        shader_location: 0,
-                    },
-                    wgpu::VertexAttribute {
-                        format: wgpu::VertexFormat::Float32x4,
-                        offset: 8,
-                        shader_location: 1,
-                    },
-                ],
-            })],
-            blend,
-            format,
-        );
-        let segment_buffer = upload(
-            device,
-            queue,
-            "segments",
-            bytemuck::cast_slice(&scene.segments),
-        );
-        let shape_buffer = upload(device, queue, "shapes", bytemuck::cast_slice(&scene.shapes));
-        let triangle_chunks = upload_triangle_chunks(device, queue, scene);
+        let (segments, shapes, regions) = build_pipelines(device, &layout, format);
+        let (segment_buffer, shape_buffer, triangle_chunks) = upload_scene(device, queue, scene);
         Self {
             segments,
             shapes,
@@ -829,6 +725,139 @@ pub fn default_visibility(layers: &[LayerRange]) -> Vec<bool> {
 /// World half-width that draws `pixels` at the given zoom.
 fn overlay_half_width(scale: f32, pixels: f32) -> f32 {
     0.5 * pixels.max(0.25) / scale.max(0.000_1)
+}
+
+/// The segment instance's four attributes, in buffer order.
+const SEGMENT_ATTRIBUTES: [wgpu::VertexAttribute; 4] = [
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x2,
+        offset: 0,
+        shader_location: 0,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x2,
+        offset: 8,
+        shader_location: 1,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32,
+        offset: 16,
+        shader_location: 2,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x4,
+        offset: 24,
+        shader_location: 3,
+    },
+];
+
+/// The shape instance's five attributes, in buffer order.
+const SHAPE_ATTRIBUTES: [wgpu::VertexAttribute; 5] = [
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x2,
+        offset: 0,
+        shader_location: 0,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x2,
+        offset: 8,
+        shader_location: 1,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32,
+        offset: 16,
+        shader_location: 2,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32,
+        offset: 20,
+        shader_location: 3,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x4,
+        offset: 24,
+        shader_location: 4,
+    },
+];
+
+/// The region vertex's position and colour.
+const REGION_ATTRIBUTES: [wgpu::VertexAttribute; 2] = [
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x2,
+        offset: 0,
+        shader_location: 0,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x4,
+        offset: 8,
+        shader_location: 1,
+    },
+];
+
+/// The segment, shape and region pipelines, sharing one layout.
+fn build_pipelines(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    format: wgpu::TextureFormat,
+) -> (RenderPipeline, RenderPipeline, RenderPipeline) {
+    let blend = Some(wgpu::BlendState::ALPHA_BLENDING);
+    let segments = build_pipeline(
+        device,
+        layout,
+        SEGMENT_SHADER,
+        "segment",
+        &[Some(wgpu::VertexBufferLayout {
+            array_stride: SegmentInstance::SIZE,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &SEGMENT_ATTRIBUTES,
+        })],
+        blend,
+        format,
+    );
+    let shapes = build_pipeline(
+        device,
+        layout,
+        SHAPE_SHADER,
+        "shape",
+        &[Some(wgpu::VertexBufferLayout {
+            array_stride: ShapeInstance::SIZE,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &SHAPE_ATTRIBUTES,
+        })],
+        blend,
+        format,
+    );
+    let regions = build_pipeline(
+        device,
+        layout,
+        REGION_SHADER,
+        "region",
+        &[Some(wgpu::VertexBufferLayout {
+            array_stride: RegionVertex::SIZE,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &REGION_ATTRIBUTES,
+        })],
+        blend,
+        format,
+    );
+    (segments, shapes, regions)
+}
+
+/// The three vertex buffers a scene needs.
+fn upload_scene(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    scene: &Scene,
+) -> (Option<wgpu::Buffer>, Option<wgpu::Buffer>, TriangleChunks) {
+    let segment_buffer = upload(
+        device,
+        queue,
+        "segments",
+        bytemuck::cast_slice(&scene.segments),
+    );
+    let shape_buffer = upload(device, queue, "shapes", bytemuck::cast_slice(&scene.shapes));
+    let triangle_chunks = upload_triangle_chunks(device, queue, scene);
+    (segment_buffer, shape_buffer, triangle_chunks)
 }
 
 fn build_pipeline(

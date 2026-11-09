@@ -5217,6 +5217,15 @@ untouched.
 
 Default tests 623; locale keys 2290.
 
+## 0.0.349 — `BoardGpu::new` builds pipelines and uploads a scene, separately
+
+The 159-line constructor wrote the vertex attributes for three pipelines inline,
+built them and uploaded three buffers. The attribute tables are constants now,
+and `build_pipelines` and `upload_scene` do the two halves; `new` is 55 lines of
+setup and field initialisation. No behaviour change.
+
+Default tests 623; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5564,6 +5573,7 @@ Default tests 623; locale keys 2290.
 | 0.0.346 | 623 | 16 | 39 | 2290 |
 | 0.0.347 | 623 | 16 | 39 | 2290 |
 | 0.0.348 | 623 | 16 | 39 | 2290 |
+| 0.0.349 | 623 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
