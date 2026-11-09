@@ -352,6 +352,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.339 | **done** — the export keeps its path; a new folder name cannot escape |
 | 0.0.340 | **done** — the region pass shares the board vertex upload |
 | 0.0.341 | **done** — `i18n-check` gates unused locale keys against a shrinking baseline |
+| 0.0.342 | **done** — `netlist::extract` split into four named parts |
 
 ## Stages
 

@@ -119,31 +119,7 @@ pub fn extract(board: &Board) -> Netlist {
         if layer.kind() != LayerKind::Copper {
             continue;
         }
-        let mut candidates = Vec::new();
-        for (object_index, object) in layer.objects.iter().enumerate() {
-            if !matches!(
-                object.kind,
-                ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Region | ObjectKind::Flash
-            ) {
-                continue;
-            }
-            let Some(bounds) = layer.object_bounds_geometry(object) else {
-                continue;
-            };
-            candidates.push(Candidate {
-                envelope: AABB::from_corners(
-                    [
-                        bounds.min().x.get() as f64 / 1e6,
-                        bounds.min().y.get() as f64 / 1e6,
-                    ],
-                    [
-                        bounds.max().x.get() as f64 / 1e6,
-                        bounds.max().y.get() as f64 / 1e6,
-                    ],
-                ),
-                object: object_index as u32,
-            });
-        }
+        let candidates = candidates_on(layer);
         if candidates.len() < 2 {
             for candidate in &candidates {
                 entries.push((layer_index, candidate.object as usize));
@@ -157,97 +133,149 @@ pub fn extract(board: &Board) -> Netlist {
             entries.push((layer_index, candidate.object as usize));
             parent.push(entries.len() - 1);
         }
-
-        // Contact is decided on segments, through one index per layer. The
-        // pairwise sweep this replaces was O(vertices * vertices) and could not
-        // finish the Jetson board. The slot is the candidate position: object
-        // indices skip anything that is not a candidate, and the union arrays
-        // are sized by candidates.
-        let mut segments = Vec::new();
-        for (slot, candidate) in candidates.iter().enumerate() {
-            let object = &layer.objects[candidate.object as usize];
-            for ring in rings(layer, object) {
-                for pair in ring.windows(2) {
-                    segments.push(Segment {
-                        envelope: AABB::from_corners(
-                            [
-                                pair[0].x.get().min(pair[1].x.get()) as f64 / 1e6,
-                                pair[0].y.get().min(pair[1].y.get()) as f64 / 1e6,
-                            ],
-                            [
-                                pair[0].x.get().max(pair[1].x.get()) as f64 / 1e6,
-                                pair[0].y.get().max(pair[1].y.get()) as f64 / 1e6,
-                            ],
-                        ),
-                        slot,
-                        a: pair[0],
-                        b: pair[1],
-                    });
-                }
-            }
-        }
-        let tree = RTree::bulk_load(segments);
-
-        for segment in tree.iter() {
-            for other in tree.locate_in_envelope_intersecting(segment.envelope) {
-                if other.slot == segment.slot {
-                    continue;
-                }
-                if segment_distance(segment.a, segment.b, other.a, other.b) == 0 {
-                    union(&mut parent, base + segment.slot, base + other.slot);
-                }
-            }
-        }
-
-        // A trace lying wholly inside a pour has no boundary contact at all, so
-        // containment is a separate question from contact. It needs its own
-        // index: querying the segment tree would miss a pour whose boundary is
-        // far from the object.
-        let regions = candidates
-            .iter()
-            .enumerate()
-            .filter(|(_, candidate)| {
-                layer.objects[candidate.object as usize].kind == ObjectKind::Region
-            })
-            .map(|(slot, candidate)| Indexed {
-                envelope: candidate.envelope,
-                index: slot,
-            })
-            .collect::<Vec<_>>();
-
-        if !regions.is_empty() {
-            let region_tree = RTree::bulk_load(regions);
-            for (slot, candidate) in candidates.iter().enumerate() {
-                let object = &layer.objects[candidate.object as usize];
-                if object.kind == ObjectKind::Region {
-                    continue;
-                }
-                let Some(own) = rings(layer, object).into_iter().next() else {
-                    continue;
-                };
-                let Some(mid) = midpoint(&own) else {
-                    continue;
-                };
-                for other in region_tree.locate_in_envelope_intersecting(candidate.envelope) {
-                    let neighbour = &layer.objects[other.index];
-                    let Some(outer) = rings(layer, neighbour).into_iter().next() else {
-                        continue;
-                    };
-                    if point_in_polygon(mid, &outer) {
-                        union(&mut parent, base + slot, base + other.index);
-                        break;
-                    }
-                }
-            }
-        }
+        join_touching(layer, &candidates, base, &mut parent);
+        join_contained(layer, &candidates, base, &mut parent);
     }
 
     join_drills(board, &entries, &mut parent);
+    group_nets(entries, &mut parent)
+}
 
-    // Group by root, then order deterministically.
+/// The copper objects of one layer that can carry connectivity.
+fn candidates_on(layer: &etcharion_model::Layer) -> Vec<Candidate> {
+    let mut candidates = Vec::new();
+    for (object_index, object) in layer.objects.iter().enumerate() {
+        if !matches!(
+            object.kind,
+            ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Region | ObjectKind::Flash
+        ) {
+            continue;
+        }
+        let Some(bounds) = layer.object_bounds_geometry(object) else {
+            continue;
+        };
+        candidates.push(Candidate {
+            envelope: AABB::from_corners(
+                [
+                    bounds.min().x.get() as f64 / 1e6,
+                    bounds.min().y.get() as f64 / 1e6,
+                ],
+                [
+                    bounds.max().x.get() as f64 / 1e6,
+                    bounds.max().y.get() as f64 / 1e6,
+                ],
+            ),
+            object: object_index as u32,
+        });
+    }
+    candidates
+}
+
+/// Joins candidates whose outlines touch, through one segment index per layer.
+///
+/// The pairwise sweep this replaces was O(vertices * vertices) and could not
+/// finish the Jetson board. The slot is the candidate position: object indices
+/// skip anything that is not a candidate, and the union arrays are sized by
+/// candidates.
+fn join_touching(
+    layer: &etcharion_model::Layer,
+    candidates: &[Candidate],
+    base: usize,
+    parent: &mut [usize],
+) {
+    let mut segments = Vec::new();
+    for (slot, candidate) in candidates.iter().enumerate() {
+        let object = &layer.objects[candidate.object as usize];
+        for ring in rings(layer, object) {
+            for pair in ring.windows(2) {
+                segments.push(Segment {
+                    envelope: AABB::from_corners(
+                        [
+                            pair[0].x.get().min(pair[1].x.get()) as f64 / 1e6,
+                            pair[0].y.get().min(pair[1].y.get()) as f64 / 1e6,
+                        ],
+                        [
+                            pair[0].x.get().max(pair[1].x.get()) as f64 / 1e6,
+                            pair[0].y.get().max(pair[1].y.get()) as f64 / 1e6,
+                        ],
+                    ),
+                    slot,
+                    a: pair[0],
+                    b: pair[1],
+                });
+            }
+        }
+    }
+    let tree = RTree::bulk_load(segments);
+
+    for segment in tree.iter() {
+        for other in tree.locate_in_envelope_intersecting(segment.envelope) {
+            if other.slot == segment.slot {
+                continue;
+            }
+            if segment_distance(segment.a, segment.b, other.a, other.b) == 0 {
+                union(parent, base + segment.slot, base + other.slot);
+            }
+        }
+    }
+}
+
+/// Joins a trace that lies wholly inside a pour.
+///
+/// Such a trace has no boundary contact at all, so containment is a separate
+/// question from contact. It needs its own index: querying the segment tree
+/// would miss a pour whose boundary is far from the object.
+fn join_contained(
+    layer: &etcharion_model::Layer,
+    candidates: &[Candidate],
+    base: usize,
+    parent: &mut [usize],
+) {
+    let regions = candidates
+        .iter()
+        .enumerate()
+        .filter(|(_, candidate)| {
+            layer.objects[candidate.object as usize].kind == ObjectKind::Region
+        })
+        .map(|(slot, candidate)| Indexed {
+            envelope: candidate.envelope,
+            index: slot,
+        })
+        .collect::<Vec<_>>();
+
+    if regions.is_empty() {
+        return;
+    }
+    let region_tree = RTree::bulk_load(regions);
+    for (slot, candidate) in candidates.iter().enumerate() {
+        let object = &layer.objects[candidate.object as usize];
+        if object.kind == ObjectKind::Region {
+            continue;
+        }
+        let Some(own) = rings(layer, object).into_iter().next() else {
+            continue;
+        };
+        let Some(mid) = midpoint(&own) else {
+            continue;
+        };
+        for other in region_tree.locate_in_envelope_intersecting(candidate.envelope) {
+            let neighbour = &layer.objects[other.index];
+            let Some(outer) = rings(layer, neighbour).into_iter().next() else {
+                continue;
+            };
+            if point_in_polygon(mid, &outer) {
+                union(parent, base + slot, base + other.index);
+                break;
+            }
+        }
+    }
+}
+
+/// Groups the union roots into nets, largest first, numbered by that order.
+fn group_nets(entries: Vec<(usize, usize)>, parent: &mut [usize]) -> Netlist {
     let mut groups: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
     for (index, entry) in entries.iter().enumerate() {
-        let root = find(&mut parent, index);
+        let root = find(parent, index);
         groups.entry(root).or_default().push(*entry);
     }
 

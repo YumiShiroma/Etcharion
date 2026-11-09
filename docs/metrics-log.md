@@ -5150,6 +5150,16 @@ sit in the baseline until they are either wired up or removed.
 
 Default tests 623; locale keys 2290.
 
+## 0.0.342 — `netlist::extract` says what it does, in four parts
+
+The 162-line function was one loop that collected copper, indexed segments,
+unioned contacts, indexed pours, unioned containment and numbered nets. It is now
+`candidates_on`, `join_touching`, `join_contained` and `group_nets`, with `extract`
+29 lines of sequence. No behaviour change: the netlist tests pass untouched, and
+the style baseline loses its entry instead of gaining a smaller number.
+
+Default tests 623; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5490,6 +5500,7 @@ Default tests 623; locale keys 2290.
 | 0.0.339 | 621 | 16 | 39 | 2360 |
 | 0.0.340 | 621 | 16 | 39 | 2360 |
 | 0.0.341 | 623 | 16 | 39 | 2290 |
+| 0.0.342 | 623 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
