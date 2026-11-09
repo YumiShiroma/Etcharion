@@ -5457,6 +5457,16 @@ the format version stays 6 because the manifest already reserved the field.
 
 Default tests 635; locale keys 2326.
 
+## 0.0.372 — A reopened panel opens with its own numbers
+
+Rebuilding a panel from an archive now also restores what the build produced:
+the frozen summary and metrics, so Panel mode does not measure the panel as if it
+were a source board, and the `PanelSpec` row, so the sliders show the recipe the
+panel was made from instead of the local layout. A unit test builds a 2 × 2 panel
+from a small board and checks the restored counts.
+
+Default tests 636; locale keys 2326.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

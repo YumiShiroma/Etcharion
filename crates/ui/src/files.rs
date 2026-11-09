@@ -454,11 +454,7 @@ impl Shell {
             sources,
             panel_spec,
         } = opened;
-        let rebuilt = panel_spec.and_then(|spec| {
-            etcharion_ops::panelize(&board, &spec)
-                .ok()
-                .map(|(panel, _)| (panel, spec))
-        });
+        let rebuilt = panel_spec.and_then(|spec| crate::documents::restored_panel(&board, spec));
         self.lit_pixels = gpu.verify(&self.render_state.device, &self.render_state.queue);
         self.bounds = gpu.bounds();
         self.drawn_instances = gpu.drawn_instances();
@@ -494,9 +490,16 @@ impl Shell {
         self.library_selection = None;
         self.nets = None;
         self.dfm = None;
-        if let Some((panel, spec)) = rebuilt {
-            self.ui.documents.panel = Some(shared::SharedBoard::new(panel));
-            self.ui.documents.built_spec = Some(spec);
+        if let Some(panel) = rebuilt {
+            self.ui.documents.panel = Some(shared::SharedBoard::new(panel.board));
+            // The settings follow the archive, so Build starts from the recipe
+            // that made the panel on screen rather than from the local layout.
+            self.panel_spec = panel.spec.clone();
+            self.ui.documents.built_spec = Some(panel.spec);
+            // The numbers are frozen with the build, exactly as after pressing
+            // Build: measuring the panel itself would array the array.
+            self.panel_build.summary = Some(panel.summary);
+            self.panel_build.metrics = panel.metrics;
             self.ui.stencil_target =
                 crate::documents::resolve_target(self.layout.stencil_target, true);
         }

@@ -6,6 +6,8 @@
 
 use crate::*;
 
+use etcharion_ops::{PanelMetrics, PanelSpec, PanelSummary};
+
 /// Which document is in front.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) enum DocumentId {
@@ -114,6 +116,31 @@ impl ViewSnapshot {
         shell.needs_fit = self.needs_fit;
         shell.filter.layers.resize(shell.layers.len(), true);
     }
+}
+
+/// A panel rebuilt from a saved specification, with the numbers frozen with it.
+pub(crate) struct RestoredPanel {
+    /// The derived board.
+    pub(crate) board: Board,
+    /// The specification it was built from.
+    pub(crate) spec: PanelSpec,
+    /// Counts of what the build made.
+    pub(crate) summary: PanelSummary,
+    /// Size and feature counts for the settings panel.
+    pub(crate) metrics: Option<PanelMetrics>,
+}
+
+/// Rebuilds a panel from a project archive, or nothing when the spec no longer
+/// describes a buildable panel.
+pub(crate) fn restored_panel(source: &Board, spec: PanelSpec) -> Option<RestoredPanel> {
+    let metrics = etcharion_ops::measure_panel(source, &spec).ok();
+    let (board, summary) = etcharion_ops::panelize(source, &spec).ok()?;
+    Some(RestoredPanel {
+        board,
+        spec,
+        summary,
+        metrics,
+    })
 }
 
 impl Shell {
@@ -346,5 +373,48 @@ mod tests {
             resolve_target(StencilTarget::Source, true),
             StencilTarget::Source
         );
+    }
+
+    fn small_board() -> Board {
+        let mut board = Board::new();
+        board.push(etcharion_model::Layer::new(
+            "F.Cu",
+            etcharion_model::LayerKind::Copper,
+            etcharion_model::LayerSide::Top,
+        ));
+        let mut outline = etcharion_model::Layer::new(
+            "Outline",
+            etcharion_model::LayerKind::Outline,
+            etcharion_model::LayerSide::None,
+        );
+        let mm = |value: i64| etcharion_model::Nm::new(value * 1_000_000);
+        outline.add_object(
+            etcharion_model::ObjectKind::Region,
+            0,
+            etcharion_model::Nm::ZERO,
+            &[
+                etcharion_model::Point::new(etcharion_model::Nm::ZERO, etcharion_model::Nm::ZERO),
+                etcharion_model::Point::new(mm(10), etcharion_model::Nm::ZERO),
+                etcharion_model::Point::new(mm(10), mm(10)),
+                etcharion_model::Point::new(etcharion_model::Nm::ZERO, mm(10)),
+            ],
+            &[],
+        );
+        board.push(outline);
+        board
+    }
+
+    #[test]
+    fn a_restored_panel_keeps_the_numbers_of_its_build() {
+        let spec = PanelSpec {
+            columns: 2,
+            rows: 2,
+            ..PanelSpec::default()
+        };
+        let restored = restored_panel(&small_board(), spec.clone()).expect("panel");
+        assert_eq!(restored.spec, spec);
+        assert_eq!(restored.summary.instances, 4);
+        assert!(restored.board.layers.len() > 2);
+        assert!(restored.metrics.is_some());
     }
 }
