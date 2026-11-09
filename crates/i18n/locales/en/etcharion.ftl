@@ -1124,6 +1124,7 @@ job-running-nets = Extracting netlist…
 
 panel-placed = Placed
 panel-no-components = No components in the source
+panel-nets-picked = Nets in the copper: a switched-off net cannot be picked
 panel-no-nets = No nets named by the pins yet
 panel-library = Library
 panel-side = Side

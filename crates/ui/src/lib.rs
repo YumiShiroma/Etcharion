@@ -30,6 +30,7 @@ mod import;
 mod input;
 mod jobs;
 mod kind_chips;
+mod net_cache;
 
 mod api;
 
@@ -170,6 +171,11 @@ pub(crate) struct SelectionFilter {
     /// layers; the dock lists codes once, as the reference does, and a switched
     /// code is switched wherever it appears.
     pub apertures_off: std::collections::BTreeSet<u32>,
+    /// Nets the user switched off, by the connectivity pass's identifier.
+    ///
+    /// A net is not a layer or an aperture: it crosses both, and a technician
+    /// who wants to pick everything but the ground plane needs this gate.
+    pub nets_off: std::collections::BTreeSet<u32>,
 }
 
 impl Default for SelectionFilter {
@@ -178,6 +184,7 @@ impl Default for SelectionFilter {
             kinds: [true; 8],
             layers: Vec::new(),
             apertures_off: std::collections::BTreeSet::new(),
+            nets_off: std::collections::BTreeSet::new(),
         }
     }
 }
@@ -214,6 +221,15 @@ impl SelectionFilter {
     #[must_use]
     pub(crate) fn allows_aperture(&self, code: u32) -> bool {
         code == 0 || !self.apertures_off.contains(&code)
+    }
+
+    /// Whether an object on this net may be picked.
+    ///
+    /// An object the connectivity pass could not place in a net is always
+    /// reachable: a switched-off net must not take the whole board with it.
+    #[must_use]
+    pub(crate) fn allows_net(&self, net: Option<u32>) -> bool {
+        net.is_none_or(|id| !self.nets_off.contains(&id))
     }
 }
 
@@ -420,6 +436,7 @@ pub enum Theme {
 
 pub(crate) use kind_chips::kind_chips;
 pub(crate) use layer_row::LayerRow;
+pub(crate) use net_cache::NetCache;
 pub(crate) use widgets::{floating_window, window_rect};
 /// Opens the shell on a board and blocks until the window closes.
 ///
@@ -662,6 +679,8 @@ struct Shell {
     renaming: Option<usize>,
     /// What a click or a rubber band may pick.
     filter: SelectionFilter,
+    /// Object-to-net answers, rebuilt when the board changes.
+    net_cache: NetCache,
 
     preferences: preferences::PreferencesUi,
     palette_open: bool,
@@ -762,10 +781,9 @@ impl Shell {
         export: ExportHook,
         print: PrintHook,
     ) -> Result<Self, String> {
-        let render_state = cc
-            .wgpu_render_state
-            .as_ref()
-            .ok_or_else(|| "the wgpu render state is unavailable".to_owned())?;
+        let Some(render_state) = cc.wgpu_render_state.as_ref() else {
+            return Err("the wgpu render state is unavailable".to_owned());
+        };
         let (gpu, scene, lit_pixels, drawn_instances, adapter) =
             Self::build_gpu(render_state, &board);
         let visible = default_visibility(gpu.layers());
@@ -844,6 +862,7 @@ impl Shell {
             show_shortcuts: false,
             renaming: None,
             filter: SelectionFilter::default(),
+            net_cache: NetCache::default(),
             palette_open: false,
             palette_focus: false,
             palette_query: String::new(),

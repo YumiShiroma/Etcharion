@@ -10,6 +10,10 @@ impl eframe::App for Shell {
         self.poll_load();
         self.poll_write();
         self.poll_io(ui.ctx());
+        // The selection filter asks which net an object belongs to on every
+        // hover; the answers are rebuilt here, once per board revision.
+        let revision = self.board.revision();
+        self.net_cache.refresh(&self.board, revision);
         self.frame_start(ui);
         self.sync_waivers();
         if self.mode != Mode::Dfm && self.ui.dfm.locate.is_some() {

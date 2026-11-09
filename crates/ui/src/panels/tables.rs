@@ -696,6 +696,38 @@ impl Shell {
 
     /// Nets named by the component pins, with their pins and references.
     fn table_nets(&mut self, ui: &mut egui::Ui, needle: &str) {
+        // The extracted connectivity first: those are the nets a click can be
+        // gated by, so they carry the Show boxes. The pin report below keeps the
+        // names the source gave.
+        let sizes = self.net_cache.sizes().to_vec();
+        if sizes.is_empty() {
+            ui.weak(self.localizer.tr("panel-no-nets"));
+        } else {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("panel-nets-picked"))
+                    .size(9.0)
+                    .color(self.theme.text_tertiary()),
+            );
+            egui::Grid::new("nets-picked-grid")
+                .num_columns(2)
+                .spacing([10.0, 2.0])
+                .striped(true)
+                .show(ui, |ui| {
+                    for (id, count) in sizes.iter().enumerate() {
+                        let mut on = self.filter.allows_net(Some(id as u32));
+                        if ui.checkbox(&mut on, format!("N{id} · {count}")).changed() {
+                            if on {
+                                self.filter.nets_off.remove(&(id as u32));
+                            } else {
+                                self.filter.nets_off.insert(id as u32);
+                            }
+                        }
+                        ui.end_row();
+                    }
+                });
+            ui.add_space(8.0);
+            ui.separator();
+        }
         let report = etcharion_ops::netlist_report(&self.board);
         if report.rows.is_empty() {
             ui.weak(self.localizer.tr("panel-no-nets"));

@@ -5773,6 +5773,25 @@ audit re-reads it as the plan. Each row now says what shipped and when.
 
 Default tests 667; locale keys 2354.
 
+## 0.0.394 — Picking can be gated by net
+
+The selection filter knew layers, apertures and types; it did not know nets, so
+"everything but the ground plane" was impossible. `SelectionFilter.nets_off` adds
+the gate, and the Nets tab lists the extracted nets with a Show box each. A net
+is not a layer or an aperture: it crosses both, which is why the gate is its own.
+
+The answers are expensive — the connectivity pass, not a lookup — so `NetCache`
+computes them once per board revision and the frame refreshes it; picking only
+reads. Four places share the gate: the click, the rubber band, the bulk
+"select checked apertures" and the properties list, so nothing selects what the
+filter has switched off.
+
+An object the connectivity pass could not place in a net stays reachable: a
+switched-off net must not take the rest of the board with it, and there is a test
+for exactly that.
+
+Default tests 669; locale keys 2355.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

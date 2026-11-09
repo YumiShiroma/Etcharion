@@ -59,4 +59,21 @@ mod tool_tests {
             assert!(!tool.edits_board(), "{tool:?} is not an edit");
         }
     }
+
+    #[test]
+    fn a_switched_off_net_is_not_picked_but_objects_outside_a_net_stay() {
+        let mut filter = SelectionFilter::default();
+        assert!(
+            filter.allows_net(None),
+            "an unconnected pad stays reachable"
+        );
+        assert!(filter.allows_net(Some(3)));
+        filter.nets_off.insert(3);
+        assert!(!filter.allows_net(Some(3)));
+        assert!(filter.allows_net(Some(4)));
+        assert!(
+            filter.allows_net(None),
+            "a switched-off net must not take the rest of the board with it"
+        );
+    }
 }

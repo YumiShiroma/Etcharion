@@ -34,6 +34,9 @@ impl Shell {
                         .map_or(0, |object| object.aperture);
                     self.filter.allows_layer(hit.layer, layer.kind())
                         && self.filter.allows_aperture(code)
+                        && self
+                            .filter
+                            .allows_net(self.net_cache.net_of(hit.layer, hit.object))
                 })
             })
             .map(|hit| (hit.layer, hit.object))

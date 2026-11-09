@@ -262,7 +262,12 @@ impl Shell {
                 continue;
             }
             for (object_index, object) in layer.objects.iter().enumerate() {
-                if object.aperture != 0 && self.filter.allows_aperture(object.aperture) {
+                if object.aperture != 0
+                    && self.filter.allows_aperture(object.aperture)
+                    && self
+                        .filter
+                        .allows_net(self.net_cache.net_of(index, object_index))
+                {
                     hits.push(Hit {
                         layer: index,
                         object: object_index,
@@ -317,6 +322,9 @@ impl Shell {
                     && bounds.max().y.get() >= min_y
                     && bounds.min().y.get() <= max_y
                     && self.filter.allows_aperture(object.aperture)
+                    && self
+                        .filter
+                        .allows_net(self.net_cache.net_of(index, object_index))
                 {
                     hits.push(Hit {
                         layer: index,

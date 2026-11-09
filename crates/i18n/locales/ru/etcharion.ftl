@@ -1124,6 +1124,7 @@ job-running-nets = Построение списка цепей…
 
 panel-placed = На плате
 panel-no-components = В источнике нет компонентов
+panel-nets-picked = Цепи в меди: выключенная цепь не выбирается
 panel-no-nets = У выводов пока нет имён сетей
 panel-library = Библиотека
 panel-side = Сторона
