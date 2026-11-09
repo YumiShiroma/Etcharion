@@ -5740,6 +5740,23 @@ field, not the layer filter — and the row is corrected.
 
 Default tests 667; locale keys 2354.
 
+## 0.0.392 — The context menu is not coming, and the backlog says so
+
+The right-click context menu sat in the backlog since the first audit as "still
+open from the original scope". It is now recorded as **not doing**: this shell
+keeps the command-first rule — pick the objects, confirm with the right button —
+and a menu on that button would fire a command before the set is complete, which
+is the bug the rule exists to prevent. A modifier would work and nobody would
+find it.
+
+The places that described it as pending now say what happened and why: the
+backlog paragraph, the "deliberately not UI work" list, and the paragraph in
+`shell.md` that documents the right button. The two-finger tap half of that item
+turned out to be done already (0.0.183): a touchpad sends it as a right-button
+press, and the confirmation reads the press.
+
+Default tests 667; locale keys 2354.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -62,8 +62,10 @@ While a tool waits for objects:
 - a left drag adds a whole area to the same set;
 - the status line names the armed command, counts the picks, and says that the
   right button confirms and `Esc` cancels;
-- the right button runs the command on everything picked so far; on a touchpad
-  a two-finger tap is the same confirmation;
+- the right button runs the command on everything picked so far — and that is
+  why there is no context menu on it: a menu would have to fire a command before
+  the set is complete, which is exactly what this rule prevents;
+- on a touchpad a two-finger tap is the same confirmation;
 - `Esc` leaves the tool, keeps the picks, and a second `Esc` clears them.
 
 The confirmation is read from the button **press**, not from a click. A touchpad
