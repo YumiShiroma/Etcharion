@@ -394,6 +394,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.382 | **done** — seven floating editors keep their place and size across runs |
 | 0.0.383 | **done** — panel handling rules run from the CLI and join the parity corpus |
 | 0.0.384 | **done** — test points are written as an IPC-D-356 netlist that reads back |
+| 0.0.385 | **done** — the release gate runs the panel handling rules and ships their report |
 
 ## Stages
 

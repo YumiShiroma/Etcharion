@@ -84,6 +84,7 @@ pub(crate) fn release(args: &[String]) -> i32 {
         &loaded.board_name,
         &profile_id,
         waivers.as_deref(),
+        loaded.panel_spec.as_ref(),
         force,
         &output,
     ) {
@@ -112,6 +113,7 @@ fn package(
     board_name: &str,
     profile_id: &str,
     waivers: Option<&Path>,
+    panel: Option<&etcharion_ops::PanelSpec>,
     force: bool,
     output: &Path,
 ) -> Result<serde_json::Value, String> {
@@ -124,26 +126,15 @@ fn package(
         report.apply_waivers(&accepted);
     }
 
-    let errors = report.count(etcharion_dfm::Severity::Error);
-    let warnings = report.count(etcharion_dfm::Severity::Warning);
-    let gate = if errors == 0 {
-        "pass"
-    } else if force {
-        "forced"
-    } else {
-        let rules = report
-            .findings
-            .iter()
-            .filter(|finding| finding.severity == etcharion_dfm::Severity::Error)
-            .map(|finding| finding.rule.as_str())
-            .take(3)
-            .collect::<Vec<_>>()
-            .join(", ");
-        return Err(format!(
-            "gate HOLD: {errors} errors ({rules}), {} findings; fix them or pass --force",
-            report.findings.len()
-        ));
+    // A panel is released as an array, so its handling rules are part of the
+    // same gate: a rail the fabricator will not hold blocks the package as
+    // surely as copper closer than the profile allows.
+    let panel_report = match panel {
+        Some(spec) => Some(crate::cli::panel::handling_report(board, spec)?),
+        None => None,
     };
+
+    let (errors, warnings, gate) = release_gate(&report, panel_report.as_ref(), force)?;
 
     let archive = output
         .extension()
@@ -155,23 +146,8 @@ fn package(
     std::fs::create_dir_all(&directory)
         .map_err(|error| format!("cannot create {}: {error}", directory.display()))?;
 
-    let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
-    write_layers(board, &directory, &software).map_err(|error| format!("layers: {error}"))?;
+    let files = write_contents(board, &directory, &report, panel_report.as_ref())?;
 
-    let dfm_json = report
-        .to_json()
-        .map_err(|error| format!("report: {error}"))?;
-    write_file(&directory.join("dfm.json"), dfm_json.as_bytes())?;
-    write_file(&directory.join("dfm.md"), report.to_markdown().as_bytes())?;
-    write_file(
-        &directory.join("bom.csv"),
-        crate::cli::bom_csv(board).as_bytes(),
-    )?;
-    if let Some(positions) = crate::cli::positions_csv(board) {
-        write_file(&directory.join("positions.csv"), positions.as_bytes())?;
-    }
-
-    let files = file_entries(&directory)?;
     let manifest = json!({
         "tool": format!("Etcharion {}", env!("CARGO_PKG_VERSION")),
         "board": board_name,
@@ -182,6 +158,12 @@ fn package(
             "errors": errors,
             "warnings": warnings,
         },
+        "panel": panel_report.as_ref().map_or(serde_json::Value::Null, |panel| {
+            json!({
+                "findings": panel.findings.len(),
+                "errors": panel.count(etcharion_dfm::Severity::Error),
+            })
+        }),
         "geometry": {
             "layers": board.layers.len(),
             "objects": board.object_count(),
@@ -199,6 +181,79 @@ fn package(
             .map_err(|error| format!("cannot remove {}: {error}", directory.display()))?;
     }
     Ok(manifest)
+}
+
+/// The gate, from the board report and the array's.
+///
+/// A panel is released as an array, so its handling rules are part of the same
+/// gate: a rail the fabricator will not hold blocks the package as surely as
+/// copper closer than the profile allows.
+fn release_gate(
+    report: &etcharion_dfm::Report,
+    panel: Option<&etcharion_dfm::Report>,
+    force: bool,
+) -> Result<(usize, usize, &'static str), String> {
+    let errors = report.count(etcharion_dfm::Severity::Error)
+        + panel.map_or(0, |panel| panel.count(etcharion_dfm::Severity::Error));
+    let warnings = report.count(etcharion_dfm::Severity::Warning);
+    if errors == 0 {
+        return Ok((errors, warnings, "pass"));
+    }
+    if force {
+        return Ok((errors, warnings, "forced"));
+    }
+    let panel_rules = panel.map_or_else(Vec::new, |panel| {
+        panel
+            .findings
+            .iter()
+            .filter(|finding| finding.severity == etcharion_dfm::Severity::Error)
+            .map(|finding| finding.rule.as_str())
+            .collect::<Vec<_>>()
+    });
+    let rules = report
+        .findings
+        .iter()
+        .filter(|finding| finding.severity == etcharion_dfm::Severity::Error)
+        .map(|finding| finding.rule.as_str())
+        .chain(panel_rules)
+        .take(3)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let findings = report.findings.len() + panel.map_or(0, |panel| panel.findings.len());
+    Err(format!(
+        "gate HOLD: {errors} errors ({rules}), {findings} findings; fix them or pass --force"
+    ))
+}
+
+/// Writes the artwork and the reports, and lists what went in.
+fn write_contents(
+    board: &Board,
+    directory: &Path,
+    report: &etcharion_dfm::Report,
+    panel: Option<&etcharion_dfm::Report>,
+) -> Result<Vec<serde_json::Value>, String> {
+    let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
+    write_layers(board, directory, &software).map_err(|error| format!("layers: {error}"))?;
+
+    let dfm_json = report
+        .to_json()
+        .map_err(|error| format!("report: {error}"))?;
+    write_file(&directory.join("dfm.json"), dfm_json.as_bytes())?;
+    write_file(&directory.join("dfm.md"), report.to_markdown().as_bytes())?;
+    if let Some(panel) = panel {
+        let text = panel
+            .to_json()
+            .map_err(|error| format!("panel report: {error}"))?;
+        write_file(&directory.join("panel.json"), text.as_bytes())?;
+    }
+    write_file(
+        &directory.join("bom.csv"),
+        crate::cli::bom_csv(board).as_bytes(),
+    )?;
+    if let Some(positions) = crate::cli::positions_csv(board) {
+        write_file(&directory.join("positions.csv"), positions.as_bytes())?;
+    }
+    file_entries(directory)
 }
 
 fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -359,7 +414,7 @@ mod tests {
     #[test]
     fn a_package_has_the_artwork_reports_and_a_manifest() {
         let dir = workdir("full");
-        let manifest = package(&good_board(), "board", "jlcpcb", None, false, &dir).unwrap();
+        let manifest = package(&good_board(), "board", "jlcpcb", None, None, false, &dir).unwrap();
         assert_eq!(manifest["gate"], "pass");
         assert!(dir.join("manifest.json").exists());
         assert!(dir.join("dfm.json").exists());
@@ -385,14 +440,52 @@ mod tests {
     #[test]
     fn a_failing_gate_blocks_unless_forced() {
         let dir = workdir("gate");
-        let error = package(&failing_board(), "board", "jlcpcb", None, false, &dir).unwrap_err();
+        let error =
+            package(&failing_board(), "board", "jlcpcb", None, None, false, &dir).unwrap_err();
         assert!(error.contains("gate HOLD"), "{error}");
         assert!(!dir.join("manifest.json").exists());
 
-        let manifest = package(&failing_board(), "board", "jlcpcb", None, true, &dir).unwrap();
+        let manifest =
+            package(&failing_board(), "board", "jlcpcb", None, None, true, &dir).unwrap();
         assert_eq!(manifest["gate"], "forced");
         assert!(manifest["findings"]["errors"].as_u64().unwrap() > 0);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_panel_without_rails_holds_the_package() {
+        let dir = workdir("panel-gate");
+        let spec = etcharion_ops::PanelSpec {
+            rails: etcharion_ops::RailSides::None,
+            ..etcharion_ops::PanelSpec::default()
+        };
+        let error = package(
+            &good_board(),
+            "board",
+            "jlcpcb",
+            None,
+            Some(&spec),
+            false,
+            &dir,
+        )
+        .unwrap_err();
+        assert!(error.contains("panel.rail_clearance"), "{error}");
+        assert!(error.contains("gate HOLD"), "{error}");
+
+        // Forced, the package still says what the gate saw.
+        let manifest = package(
+            &good_board(),
+            "board",
+            "jlcpcb",
+            None,
+            Some(&spec),
+            true,
+            &dir,
+        )
+        .unwrap();
+        assert_eq!(manifest["gate"], "forced");
+        assert!(dir.join("panel.json").exists());
+        assert!(manifest["panel"]["errors"].as_u64().unwrap() >= 1);
     }
 
     #[test]
@@ -400,7 +493,16 @@ mod tests {
         let dir = workdir("zip");
         std::fs::create_dir_all(&dir).unwrap();
         let zip_path = dir.join("package.zip");
-        let manifest = package(&good_board(), "board", "jlcpcb", None, false, &zip_path).unwrap();
+        let manifest = package(
+            &good_board(),
+            "board",
+            "jlcpcb",
+            None,
+            None,
+            false,
+            &zip_path,
+        )
+        .unwrap();
         assert!(zip_path.exists());
         assert!(!zip_path.with_extension("tmp").exists(), "temp dir removed");
         let file = std::fs::File::open(&zip_path).unwrap();

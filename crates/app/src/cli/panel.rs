@@ -236,49 +236,68 @@ fn count<T: std::str::FromStr>(args: &[String], index: usize, flag: &str) -> Res
     })
 }
 
-/// Runs the handling rules and writes or prints their report.
-fn panel_check(board: &etcharion_model::Board, settings: &Settings) -> i32 {
-    let cells = match etcharion_ops::panel::panel_cells(board, &settings.spec) {
-        Ok(cells) => cells,
-        Err(error) => {
-            eprintln!("panel: {error}");
-            return 1;
-        }
-    };
-    let metrics = match etcharion_ops::panel::measure_panel(board, &settings.spec) {
-        Ok(metrics) => metrics,
-        Err(error) => {
-            eprintln!("panel: {error}");
-            return 1;
-        }
-    };
-    let layout = etcharion_dfm::panel::Layout {
+/// The array as the handling rules see it, built from the specification.
+///
+/// The panel command and the release gate ask the same question, so they build
+/// the same layout: a second copy would drift the day one of them learns a rule.
+pub(crate) fn handling_layout(
+    board: &etcharion_model::Board,
+    spec: &PanelSpec,
+) -> Result<etcharion_dfm::panel::Layout, String> {
+    let cells =
+        etcharion_ops::panel::panel_cells(board, spec).map_err(|error| error.to_string())?;
+    let metrics =
+        etcharion_ops::panel::measure_panel(board, spec).map_err(|error| error.to_string())?;
+    let vscore = matches!(
+        spec.attachment,
+        FrameAttachment::VCut | FrameAttachment::Mixed
+    );
+    Ok(etcharion_dfm::panel::Layout {
         panel: etcharion_dfm::panel::outline(metrics.panel_w_nm, metrics.panel_h_nm),
         cells,
-        rail_mm: if settings.spec.rails == RailSides::None {
+        rail_mm: if spec.rails == RailSides::None {
             0.0
         } else {
-            settings.spec.rail_mm
+            spec.rail_mm
         },
-        rails: settings.spec.rails != RailSides::None,
-        tab_mm: settings.spec.tab_mm,
+        rails: spec.rails != RailSides::None,
+        tab_mm: spec.tab_mm,
         tabs: matches!(
-            settings.spec.attachment,
+            spec.attachment,
             FrameAttachment::Tabs | FrameAttachment::Mixed
         ),
-        vscore_mm: match settings.spec.attachment {
-            FrameAttachment::VCut | FrameAttachment::Mixed => 0.2,
-            _ => 0.0,
-        },
-        mouse_bite_mm: settings.spec.mouse_bite_mm,
+        // The seam width follows the attachment: a scored array cuts one, and
+        // the specification has no field for it yet.
+        vscore_mm: if vscore { 0.2 } else { 0.0 },
+        mouse_bite_mm: spec.mouse_bite_mm,
         // A mark goes on a rail; no rail, no mark, so nothing to count.
-        fiducials_enabled: settings.spec.fiducial_mm > 0.0
-            && settings.spec.rails != RailSides::None,
-        fiducials: fiducial_centres(&settings.spec, &metrics),
-        bad: settings.spec.bad_instances.len(),
+        fiducials_enabled: spec.fiducial_mm > 0.0 && spec.rails != RailSides::None,
+        fiducials: fiducial_centres(spec, &metrics),
+        bad: spec.bad_instances.len(),
+    })
+}
+
+/// Runs the handling rules over an array.
+pub(crate) fn handling_report(
+    board: &etcharion_model::Board,
+    spec: &PanelSpec,
+) -> Result<etcharion_dfm::Report, String> {
+    let layout = handling_layout(board, spec)?;
+    Ok(etcharion_dfm::panel::check(
+        &layout,
+        &etcharion_dfm::panel::Limits::default(),
+    ))
+}
+
+/// Runs the handling rules and writes or prints their report.
+fn panel_check(board: &etcharion_model::Board, settings: &Settings) -> i32 {
+    let report = match handling_report(board, &settings.spec) {
+        Ok(report) => report,
+        Err(error) => {
+            eprintln!("panel: {error}");
+            return 1;
+        }
     };
-    let limits = etcharion_dfm::panel::Limits::default();
-    let report = etcharion_dfm::panel::check(&layout, &limits);
     let text = match serde_json::to_string_pretty(&report) {
         Ok(text) => text,
         Err(error) => {

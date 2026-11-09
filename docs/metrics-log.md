@@ -5619,6 +5619,20 @@ and compares the points.
 
 Default tests 654; locale keys 2348.
 
+## 0.0.385 — A panel is part of the release gate
+
+`release` now runs the handling rules when the board carries a panel
+specification, and its errors hold the package next to the board's own: a rail
+the fabricator will not hold blocks the release as surely as copper closer than
+the profile allows. The package gains `panel.json` and the manifest a `panel`
+block with its finding and error counts.
+
+The layout the rules read is built once, in `cli::panel::handling_layout`, so the
+`panel` command and the gate cannot drift; the gate itself and the file writing
+moved out of `package`, which had grown past the length limit.
+
+Default tests 655; locale keys 2348.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
