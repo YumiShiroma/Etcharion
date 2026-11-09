@@ -241,9 +241,21 @@ impl Scene {
                         );
                     }
                     ObjectKind::Region => {
-                        let holes = layer.object_holes(object).collect::<Vec<_>>();
-                        if !push_region(&mut scene.triangles, points, &holes, draw, &mut bounds) {
-                            scene.failed_regions += 1;
+                        // A pour is a single outer boundary: drills cut into it
+                        // the same way they cut into a flash, and a hole that
+                        // covers it whole removes it.
+                        let (drills, covered) = holes.cut_region(layer, object, points);
+                        if !covered {
+                            let mut rings = layer
+                                .object_holes(object)
+                                .map(<[Point]>::to_vec)
+                                .collect::<Vec<_>>();
+                            rings.extend(drills);
+                            let refs = rings.iter().map(Vec::as_slice).collect::<Vec<_>>();
+                            if !push_region(&mut scene.triangles, points, &refs, draw, &mut bounds)
+                            {
+                                scene.failed_regions += 1;
+                            }
                         }
                     }
                 }

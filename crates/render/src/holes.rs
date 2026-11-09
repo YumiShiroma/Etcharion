@@ -235,6 +235,32 @@ impl HoleIndex {
             .collect()
     }
 
+    /// The drill holes to subtract from a pour, and whether one covers it
+    /// whole.
+    ///
+    /// A pour is one outer boundary, so a hole that crosses the edge is a defect
+    /// rather than an inner ring and is left alone, exactly as a flash leaves it
+    /// alone. A hole as large as the pour removes the pour outright, which is
+    /// what an NPTH under a copper island needs.
+    pub(crate) fn cut_region(
+        &self,
+        layer: &Layer,
+        object: &GraphicObject,
+        ring: &[Point],
+    ) -> (Vec<Vec<Point>>, bool) {
+        let mut inside = Vec::new();
+        for hole in self.query_object(layer, object) {
+            if hole_covers(hole, ring) {
+                return (Vec::new(), true);
+            }
+            let boundary = hole.ring();
+            if boundary.iter().all(|point| point_in_ring(ring, *point)) {
+                inside.push(boundary);
+            }
+        }
+        (inside, false)
+    }
+
     /// The holes that can meet a flash's aperture box.
     pub(crate) fn query_object<'a>(
         &'a self,

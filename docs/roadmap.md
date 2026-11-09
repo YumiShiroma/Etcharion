@@ -347,6 +347,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.334 | **done** — thermal and home plate are tiles in the aperture editor again |
 | 0.0.335 | **done** — review debt #51 re-audited; fixed items removed, the rest sharpened |
 | 0.0.336 | **done** — same-size drill tools keep their plating and hole class |
+| 0.0.337 | **done** — drill holes are cut out of copper pours too |
 
 ## Stages
 

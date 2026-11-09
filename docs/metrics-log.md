@@ -5093,6 +5093,18 @@ A test writes two 1.000 mm tools with different plating and reads both back.
 
 Default tests 616; locale keys 2354.
 
+## 0.0.337 — A drilled pour gets its hole
+
+A copper pour under a drill kept its copper: flashes were cut by the drill index
+when the scene was built, but the region branch only used holes stored on the
+object. The region branch now asks the same index for holes that sit fully inside
+the pour and subtracts them; a hole that covers the pour whole removes it, as an
+NPTH opening removes a flash. A hole crossing the edge is left alone, the same way
+a flash leaves it alone. A test pours a square over one drill and checks the
+triangulation grew without a failed region.
+
+Default tests 617; locale keys 2354.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5428,6 +5440,7 @@ Default tests 616; locale keys 2354.
 | 0.0.334 | 615 | 16 | 39 | 2354 |
 | 0.0.335 | 615 | 16 | 39 | 2354 |
 | 0.0.336 | 616 | 16 | 39 | 2354 |
+| 0.0.337 | 617 | 16 | 39 | 2354 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

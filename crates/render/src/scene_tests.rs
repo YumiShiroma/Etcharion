@@ -245,6 +245,48 @@ fn regions_triangulate() {
 }
 
 #[test]
+fn a_drilled_pour_gets_the_hole() {
+    let mut copper = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+    copper.add_object(
+        ObjectKind::Region,
+        0,
+        Nm::ZERO,
+        &[
+            point(0, 0),
+            point(10_000_000, 0),
+            point(10_000_000, 10_000_000),
+            point(0, 10_000_000),
+        ],
+        &[],
+    );
+    let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+    drill.apertures.insert(
+        7,
+        Aperture {
+            code: 7,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(2_000_000),
+            },
+        },
+    );
+    drill.add_object(
+        ObjectKind::Flash,
+        7,
+        Nm::ZERO,
+        &[point(5_000_000, 5_000_000)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(copper);
+    board.push(drill);
+
+    let scene = Scene::build(&board);
+    // The square alone is six triangles; the ring needs a fan around the hole.
+    assert!(scene.triangles.len() > 6, "{:?}", scene.triangles.len());
+    assert_eq!(scene.failed_regions, 0);
+}
+
+#[test]
 fn a_drilled_pad_becomes_a_ring() {
     let mut copper = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
     copper.apertures.insert(
