@@ -5355,6 +5355,18 @@ says «Экспорт».
 
 Default tests 626; locale keys 2316.
 
+## 0.0.363 — Two own rules gain executable cases
+
+`etcharion.mask-opening-to-trace` and `etcharion.paste-stencil-wall` were checked by
+reading the code and nothing else. Each now has a violation and a clean twin: a
+1.1 mm mask opening 0.05 mm from a trace against the same opening 0.12 mm away, and
+a 0.2 mm square paste opening with a 0.05 mm wall against 0.3 mm with 0.075 mm. The
+fixtures are hand-written Gerber, exact where the limits are exact — squares and
+rectangles rather than polygon circles. Conformance: 53 cases, 24 of 30
+requirements covered, 45 links.
+
+Default tests 626; locale keys 2316.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -20,8 +20,11 @@
         "checked": true,
         "kind": "own"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-mask-trace-narrow",
+        "dfm-mask-trace-clean"
+      ],
       "source_checked": false,
       "id": "etcharion.mask-opening-to-trace",
       "limit": {
@@ -44,8 +47,11 @@
         "checked": true,
         "kind": "own"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-paste-wall-narrow",
+        "dfm-paste-wall-clean"
+      ],
       "source_checked": false,
       "id": "etcharion.paste-stencil-wall",
       "limit": {

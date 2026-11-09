@@ -1,0 +1,20 @@
+{
+  "id": "dfm-mask-trace-clean",
+  "title": "The same opening 0.12 mm from the trace is clear",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-mask-trace-clean/input"
+  },
+  "expect": {
+    "rule": "mask.trace_clearance",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "etcharion.mask-opening-to-trace"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber written by hand for the boundary of one cited limit"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "dfm-paste-wall-clean",
+  "title": "A 0.3 mm square paste opening has a 0.075 mm wall, above the same minimum",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-paste-wall-clean/input"
+  },
+  "expect": {
+    "rule": "paste.stencil_wall",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "etcharion.paste-stencil-wall"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber written by hand for the boundary of one cited limit"
+  }
+}

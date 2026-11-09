@@ -9,9 +9,9 @@ A requirement is a cited limit, a case is an executable check.
 |---|---:|
 | Requirements | 30 |
 | Public / fabricator / own | 6 / 17 / 7 |
-| Covered by a case | 22 |
+| Covered by a case | 24 |
 | Checked against the source | 9 |
-| Cases | 49 |
+| Cases | 53 |
 | Cases with a known gap | 2 |
 
 ### Reading the table
@@ -43,8 +43,8 @@ A requirement is a cited limit, a case is an executable check.
 | `jlcpcb.silkscreen-min-width` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.silkscreen-pad-clearance` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.hole-to-hole.pad` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
-| `etcharion.mask-opening-to-trace` | ⚠ own | this project 0.0.79 | yes | 0 | open |
-| `etcharion.paste-stencil-wall` | ⚠ own | this project 0.0.79 | yes | 0 | open |
+| `etcharion.mask-opening-to-trace` | ⚠ own | this project 0.0.79 | yes | 2 | covered |
+| `etcharion.paste-stencil-wall` | ⚠ own | this project 0.0.79 | yes | 2 | covered |
 | `etcharion.pour-spacing` | ⚠ own | this project 0.0.79 | yes | 0 | open |
 | `etcharion.rezonit.trace-width` | ⚠ own | this project 0.0.79 | no | 0 | open |
 | `etcharion.rezonit.spacing` | ⚠ own | this project 0.0.79 | no | 0 | open |
@@ -79,6 +79,8 @@ A requirement is a cited limit, a case is an executable check.
 | `dfm-mask-expansion-large` | dfm | facts `—` | `jlcpcb.mask-expansion-max` | — |
 | `dfm-mask-opening-equal-pad` | dfm | facts `—` | `jlcpcb.mask-expansion-min` | — |
 | `dfm-mask-opening-under-pad` | dfm | facts `—` | `jlcpcb.mask-expansion-min` | — |
+| `dfm-mask-trace-clean` | dfm | facts `—` | `etcharion.mask-opening-to-trace` | — |
+| `dfm-mask-trace-narrow` | dfm | facts `—` | `etcharion.mask-opening-to-trace` | — |
 | `dfm-multilayer-drill-clean` | dfm | facts `—` | `jlcpcb.drill-min.multilayer` | — |
 | `dfm-multilayer-drill-small` | dfm | facts `—` | `jlcpcb.drill-min.multilayer` | — |
 | `dfm-multilayer-ring-clean` | dfm | facts `—` | `jlcpcb.annular-ring.pth.multilayer.1oz` | — |
@@ -87,6 +89,8 @@ A requirement is a cited limit, a case is an executable check.
 | `dfm-multilayer-spacing-tight` | dfm | facts `—` | `jlcpcb.spacing.multilayer.1oz` | — |
 | `dfm-multilayer-width-clean` | dfm | facts `—` | `jlcpcb.trace-width.multilayer.1oz` | — |
 | `dfm-multilayer-width-narrow` | dfm | facts `—` | `jlcpcb.trace-width.multilayer.1oz` | — |
+| `dfm-paste-wall-clean` | dfm | facts `—` | `etcharion.paste-stencil-wall` | — |
+| `dfm-paste-wall-narrow` | dfm | facts `—` | `etcharion.paste-stencil-wall` | — |
 | `dfm-silkscreen-pad-clear` | dfm | facts `—` | `jlcpcb.silkscreen-pad-clearance` | — |
 | `dfm-silkscreen-pad-touch` | dfm | facts `—` | `jlcpcb.silkscreen-pad-clearance` | — |
 | `dfm-silkscreen-width-clean` | dfm | facts `—` | `jlcpcb.silkscreen-min-width` | — |
