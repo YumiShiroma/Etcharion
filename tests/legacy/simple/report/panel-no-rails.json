@@ -1,0 +1,16 @@
+{
+  "rules": [
+    {
+      "limit_mm": 0.5,
+      "rows": 1,
+      "rule": "panel.edge_clearance",
+      "severity": "error"
+    },
+    {
+      "limit_mm": 2.0,
+      "rows": 1,
+      "rule": "panel.rail_clearance",
+      "severity": "error"
+    }
+  ]
+}

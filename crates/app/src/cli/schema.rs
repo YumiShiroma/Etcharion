@@ -11,7 +11,8 @@ pub(crate) fn schema(args: &[String]) -> i32 {
     let kind = args.first().map_or("dfm", String::as_str);
     let Some(value) = document(kind) else {
         eprintln!(
-            "schema: unknown report `{kind}`; use dfm, info, diff, debris, parts, testpoints, check-nets, boolean or stencil"
+            "schema: unknown report `{kind}`; use dfm, info, diff, debris, parts, testpoints, check-nets, boolean, panel or
+stencil"
         );
         return 2;
     };
@@ -36,6 +37,7 @@ fn document(kind: &str) -> Option<Value> {
         "testpoints" => testpoints(),
         "check-nets" => check_nets(),
         "boolean" => boolean(),
+        "panel" => panel_report(),
         "stencil" => stencil(),
         _ => return None,
     };
@@ -308,6 +310,50 @@ fn boolean() -> Value {
                 "maxItems": 4
             },
             "elapsed_ms": {"type": "number"}
+        }
+    })
+}
+
+fn panel_report() -> Value {
+    let finding = json!({
+        "type": "object",
+        "required": [
+            "rule",
+            "severity",
+            "layer",
+            "count",
+            "measured_nm",
+            "limit_nm",
+            "position_nm",
+            "message"
+        ],
+        "properties": {
+            "rule": {"type": "string", "description": "Dotted rule identifier, panel.-prefixed"},
+            "severity": {"type": "string", "enum": ["info", "warning", "error"]},
+            "layer": {"type": "string", "description": "Empty for a handling rule"},
+            "count": {"type": "integer", "minimum": 1},
+            "measured_nm": {"type": "integer"},
+            "limit_nm": {"type": "integer"},
+            "position_nm": {
+                "type": "array",
+                "items": {"type": "integer"},
+                "minItems": 2,
+                "maxItems": 2
+            },
+            "message": {"type": "string"}
+        }
+    });
+    let waiver = json!({"type": "object"});
+    json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://etcharion.dev/schema/panel.schema.json",
+        "title": "Panel handling report",
+        "type": "object",
+        "required": ["profile", "findings", "waived"],
+        "properties": {
+            "profile": {"type": "string", "const": "panel"},
+            "findings": {"type": "array", "items": finding},
+            "waived": {"type": "array", "items": waiver}
         }
     })
 }

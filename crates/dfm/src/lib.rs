@@ -19,6 +19,7 @@ use etcharion_model::{Board, LayerKind, LayerSide, Nm, ObjectKind, Point};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+pub mod panel;
 mod profile;
 mod rules;
 mod shape;

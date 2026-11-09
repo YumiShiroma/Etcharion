@@ -47,6 +47,25 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `outline.missing` | no outline layer at all | warning |
 | `copper.pour_spacing` | clearance between a pour's boundary and copper (this port only) | error |
 
+Panel handling rules run on the array rather than on the artwork, through
+`dfm::panel::check`, which takes the panel outline, one box per image and the
+numbers the specification carries. They are separate from `Board` rules because
+an array is not a board: the same source may be panelized a dozen ways.
+
+| Rule | What it measures | Severity |
+|---|---|---|
+| `panel.edge_clearance` | material between an image and the panel edge | error |
+| `panel.rail_clearance` | rail width, or the absence of rails when a profile requires them | error |
+| `panel.board_to_board` | narrowest gap between neighbouring images | error |
+| `panel.tab_width` | width of a bridging tab | error |
+| `panel.fiducial_count` | fiducials against the assembly minimum | error |
+| `panel.vscore` | V-score seam width | error |
+| `panel.mouse_bite` | perforation drill against the fabrication minimum and maximum | error |
+| `panel.bad_board` | images deliberately marked bad, recorded for the fabricator | info |
+
+An array with no rails is not asked to carry fiducials: there is nowhere to put
+one, and a finding for a mark nobody requested is noise.
+
 `copper.to_edge` uses bounding boxes, which is conservative: a rotated object
 whose box touches the edge is reported even if its copper does not.
 

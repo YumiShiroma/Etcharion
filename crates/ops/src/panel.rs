@@ -7,7 +7,7 @@
 //! reference implementation made.
 
 use etcharion_model::{
-    Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
+    Aperture, ApertureShape, BBox, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -197,6 +197,41 @@ pub struct PanelMetrics {
     pub fiducials: usize,
     /// Whether the outline forces an inner border around every cell.
     pub boxed: bool,
+}
+
+/// One box per image, in panel coordinates.
+///
+/// The handling checks need to know how far each image sits from the panel edge
+/// and from its neighbours; that is geometry of the array, so it is asked of the
+/// array builder rather than recomputed from the specification elsewhere.
+///
+/// # Errors
+///
+/// Returns [`PanelError`] under the same conditions as [`panelize`].
+pub fn panel_cells(source: &Board, spec: &PanelSpec) -> Result<Vec<BBox>, PanelError> {
+    let geometry = measure(source, spec)?;
+    let mut cells = Vec::new();
+    for column in 0..i64::from(spec.columns) {
+        for row in 0..i64::from(spec.rows) {
+            let origin = Point::new(
+                Nm::new(geometry.rail_x + column * (geometry.cell_w + geometry.gap)),
+                Nm::new(geometry.rail_y + row * (geometry.cell_h + geometry.gap)),
+            );
+            // The corners are built from positive widths, so the box cannot be
+            // inverted; a degenerate one is rejected by `measure` already.
+            cells.push(
+                BBox::new(
+                    origin,
+                    Point::new(
+                        Nm::new(origin.x.get() + geometry.cell_w),
+                        Nm::new(origin.y.get() + geometry.cell_h),
+                    ),
+                )
+                .map_err(|_| PanelError::InvalidSpec)?,
+            );
+        }
+    }
+    Ok(cells)
 }
 
 /// The panel grid, computed once and reused by every feature.

@@ -91,7 +91,8 @@ fn compare_fixture(
     }
 
     let report_failures = compare_info_report(app, &input, fixture, name)?
-        + compare_dfm_report(app, &input, fixture, name)?;
+        + compare_dfm_report(app, &input, fixture, name)?
+        + compare_panel_reports(app, &input, fixture, name)?;
     let actual = scratch.join(name);
     let _ = std::fs::remove_dir_all(&actual);
     std::fs::create_dir_all(&actual).map_err(|error| error.to_string())?;
@@ -253,6 +254,115 @@ fn compare_dfm_report(
         }
         Ok(differences.len())
     }
+}
+
+/// The panel cases a fixture carries: `report/panel.json` for the default
+/// array and `report/panel-no-rails.json` for the same board without rails.
+///
+/// The second case exists because the first one is clean on both fixtures: a
+/// corpus that only agrees on "nothing to report" would not notice a rule that
+/// never fires.
+const PANEL_CASES: [(&str, &[&str]); 2] = [
+    ("panel.json", &[]),
+    ("panel-no-rails.json", &["--rails", "none"]),
+];
+
+fn compare_panel_reports(
+    app: &Path,
+    input: &Path,
+    fixture: &Path,
+    name: &str,
+) -> Result<usize, String> {
+    let mut differences = 0;
+    for (file, extra) in PANEL_CASES {
+        let expected_path = fixture.join("report").join(file);
+        if !expected_path.is_file() {
+            continue;
+        }
+        let expected: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(&expected_path).map_err(|error| error.to_string())?,
+        )
+        .map_err(|error| format!("legacy: {}: {error}", expected_path.display()))?;
+        let actual_path = std::env::temp_dir().join(format!("etcharion-panel-{name}-{file}"));
+        let output = Command::new(app)
+            .arg("panel")
+            .arg(input)
+            .arg("--check")
+            .arg("--report")
+            .arg(&actual_path)
+            .args(extra)
+            .output()
+            .map_err(|error| format!("legacy: cannot run panel: {error}"))?;
+        // `panel` exits 1 when the handling rules find an error, which is a
+        // finding, not a broken run: the report on disk is what is compared.
+        let actual: serde_json::Value = match std::fs::read_to_string(&actual_path)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+        {
+            Some(value) => value,
+            None => {
+                println!("{name}: panel report {file} was not written");
+                differences += 1;
+                let _ = std::fs::remove_file(&actual_path);
+                continue;
+            }
+        };
+        let _ = std::fs::remove_file(&actual_path);
+        let found = compare_facts(&expected, &project_panel(&actual));
+        if found.is_empty() {
+            println!("{name}: panel report {file} matches");
+        } else {
+            for difference in &found {
+                println!("{name}: panel report {file}: {difference}");
+            }
+            differences += found.len();
+        }
+        let _ = output;
+    }
+    Ok(differences)
+}
+
+/// The panel facts both implementations must agree on.
+///
+/// The measured distance is not among them: this port places the field of
+/// images at the panel edge, while the reference insets it by a tenth of a
+/// millimetre, so the same finding carries a different number on each side. The
+/// rule, its severity, how many places it found and the limit it broke are the
+/// facts a shop acts on.
+pub(crate) fn project_panel(value: &serde_json::Value) -> serde_json::Value {
+    let empty = Vec::new();
+    let rows = value
+        .get("violations")
+        .or_else(|| value.get("findings"))
+        .and_then(serde_json::Value::as_array)
+        .unwrap_or(&empty);
+    let mut rules: BTreeMap<String, (String, usize, Option<f64>)> = BTreeMap::new();
+    for row in rows {
+        let rule = row["rule"].as_str().unwrap_or_default().to_owned();
+        let severity = row["severity"].as_str().unwrap_or_default().to_owned();
+        let limit = row
+            .get("limit_mm")
+            .and_then(serde_json::Value::as_f64)
+            .or_else(|| {
+                row.get("limit_nm")
+                    .and_then(serde_json::Value::as_f64)
+                    .map(|value| value / 1e6)
+            });
+        let entry = rules.entry(rule).or_insert((severity, 0, limit));
+        entry.1 += 1;
+    }
+    let rules = rules
+        .into_iter()
+        .map(|(rule, (severity, rows, limit))| {
+            serde_json::json!({
+                "rule": rule,
+                "severity": severity,
+                "rows": rows,
+                "limit_mm": limit.map(|number| (number * 1_000.0).round() / 1_000.0),
+            })
+        })
+        .collect::<Vec<_>>();
+    serde_json::json!({ "rules": rules })
 }
 
 /// Clears a measurement the reference engine did not record.
@@ -530,6 +640,35 @@ fn regenerate(root: &Path, fixtures: &[PathBuf]) -> Result<(), String> {
         let text = serde_json::to_string_pretty(&project_dfm(&value))
             .map_err(|error| error.to_string())?;
         std::fs::write(report.join("dfm.json"), text + "\n").map_err(|error| error.to_string())?;
+
+        for (file, extra) in PANEL_CASES {
+            let output_path = std::env::temp_dir().join(format!("etcharion-panel-regen-{file}"));
+            let status = Command::new(&python)
+                .current_dir(&oracle)
+                .args(["-m", "etcharion.cli.main", "panel"])
+                .arg(&input)
+                .arg("-o")
+                .arg(output_path.with_extension("tgz"))
+                .args(extra)
+                .arg("--report")
+                .arg(&output_path)
+                .status()
+                .map_err(|error| format!("legacy: cannot run the oracle: {error}"))?;
+            if !status.success() {
+                return Err(format!(
+                    "legacy: the oracle panel failed on {}",
+                    input.display()
+                ));
+            }
+            let value: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(&output_path).map_err(|error| error.to_string())?,
+            )
+            .map_err(|error| format!("legacy: oracle panel is not JSON: {error}"))?;
+            let text = serde_json::to_string_pretty(&project_panel(&value))
+                .map_err(|error| error.to_string())?;
+            std::fs::write(report.join(file), text + "\n").map_err(|error| error.to_string())?;
+            let _ = std::fs::remove_file(&output_path);
+        }
         println!("{}: regenerated", fixture.display());
     }
     Ok(())

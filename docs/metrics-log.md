@@ -5581,6 +5581,30 @@ borrows the shell the way it did.
 
 Default tests 646; locale keys 2348.
 
+## 0.0.383 — A panel is checked as the fabricator handles it
+
+`panel --check` runs the handling rules on the array: material between an image
+and the panel edge, rail width, the gap between neighbours, tab width, fiducial
+count, V-score width and mouse-bite diameter, plus an informational row for
+images marked bad. The engine lives in `dfm::panel` and takes plain data — the
+panel outline, one box per image, the specification's numbers — so the DFM crate
+still knows nothing about the panel builder, and `ops::panel::panel_cells`
+supplies the boxes the builder already computes.
+
+`--report <path>` writes the findings as JSON and `--report -` prints them, in
+which case the summary line moves out of the way so stdout stays parsable. The
+exit code follows errors, like every other gate. `schema panel` describes the
+report.
+
+The parity corpus gains `report/panel.json` and `report/panel-no-rails.json` for
+both fixtures: the first is clean on both sides, and the second names
+`panel.edge_clearance` and `panel.rail_clearance` on both. The measured distance
+is not compared — this port places the field at the panel edge and the reference
+insets it by a tenth of a millimetre — so the projection keeps the rule, its
+severity, the number of places and the limit.
+
+Default tests 653; locale keys 2348.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -392,6 +392,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.380 | **done** — the import browser remembers its folders and reopens in the last one |
 | 0.0.381 | **done** — the export dialog refuses an unwritable destination before the job starts |
 | 0.0.382 | **done** — seven floating editors keep their place and size across runs |
+| 0.0.383 | **done** — panel handling rules run from the CLI and join the parity corpus |
 
 ## Stages
 
