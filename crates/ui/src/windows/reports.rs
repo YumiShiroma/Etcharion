@@ -126,32 +126,20 @@ impl Shell {
             text.push_str(&row.join("\t"));
             text.push('\n');
         }
+        let rows = report.rows.len();
+        let title = self.localizer.tr(TABS[self.ui.reports.tab]);
         let path =
             std::env::temp_dir().join(format!("etcharion-report-{}.txt", std::process::id()));
-        if let Err(error) = std::fs::write(&path, text) {
-            self.saved = Some(format!("{}: {error}", path.display()));
-            return;
+        let work_path = path.clone();
+        match self.files.io.start(move || {
+            let result = print_sheet(&work_path, &title, &text);
+            std::fs::remove_file(&work_path).ok();
+            IoResult::ReportPrinted { rows, result }
+        }) {
+            IoStart::Started => {}
+            IoStart::Busy => self.saved = Some(self.localizer.tr("status-busy").to_owned()),
+            IoStart::Failed(error) => self.saved = Some(format!("print: {error}")),
         }
-        let output = std::process::Command::new("lp")
-            .arg("-t")
-            .arg(self.localizer.tr(TABS[self.ui.reports.tab]))
-            .arg(&path)
-            .output();
-        std::fs::remove_file(&path).ok();
-        self.saved = Some(match output {
-            Ok(result) if result.status.success() => {
-                format!(
-                    "{}: {}",
-                    self.localizer.tr("status-printed"),
-                    report.rows.len()
-                )
-            }
-            Ok(result) => {
-                let text = String::from_utf8_lossy(&result.stderr).trim().to_owned();
-                format!("lp: {text}")
-            }
-            Err(error) => format!("lp: {error}"),
-        });
     }
 
     /// Writes the current table as CSV to the chosen path.
@@ -185,18 +173,17 @@ impl Shell {
             );
             text.push('\n');
         }
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        match std::fs::write(&path, text) {
-            Ok(()) => {
-                self.saved = Some(format!(
-                    "{} · {}",
-                    self.localizer.tr("status-report-saved"),
-                    path.display()
-                ));
+        let work_path = path.clone();
+        match self.files.io.start(move || {
+            let result = write_sheet(&work_path, &text);
+            IoResult::ReportSaved {
+                path: work_path,
+                result,
             }
-            Err(error) => self.saved = Some(format!("{}: {error}", path.display())),
+        }) {
+            IoStart::Started => {}
+            IoStart::Busy => self.saved = Some(self.localizer.tr("status-busy").to_owned()),
+            IoStart::Failed(error) => self.saved = Some(format!("report: {error}")),
         }
     }
 
@@ -328,6 +315,30 @@ impl Shell {
                 }
             });
     }
+}
+
+/// Writes one sheet, creating its folder, and reports the error as text.
+fn write_sheet(path: &std::path::Path, text: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::write(path, text).map_err(|error| error.to_string())
+}
+
+/// Sends one sheet to the default printer, returning `lp`'s complaint.
+fn print_sheet(path: &std::path::Path, title: &str, text: &str) -> Result<(), String> {
+    std::fs::write(path, text).map_err(|error| error.to_string())?;
+    let output = std::process::Command::new("lp")
+        .arg("-t")
+        .arg(title)
+        .arg(path)
+        .output()
+        .map_err(|error| format!("lp: {error}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let complaint = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    Err(format!("lp: {complaint}"))
 }
 
 #[cfg(test)]

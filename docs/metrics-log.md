@@ -5105,6 +5105,19 @@ triangulation grew without a failed region.
 
 Default tests 617; locale keys 2354.
 
+## 0.0.338 — File work leaves the render thread
+
+The report write, the print, the folder listing and the Gerber read behind the
+aperture import all ran in the frame that asked for them. They now run on their
+own threads: `jobs::Io` holds one file task at a time and reports through a
+channel, the report window sends the CSV text and `lp` to it, and the import
+window applies a read only if the path field still names the same file. The
+browser keeps the last listing per folder and asks a worker for the next one, so
+a network or removable folder no longer freezes the interface. Tests cover the
+listing filter and that hidden files stay out.
+
+Default tests 619; locale keys 2358.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5441,6 +5454,7 @@ Default tests 617; locale keys 2354.
 | 0.0.335 | 615 | 16 | 39 | 2354 |
 | 0.0.336 | 616 | 16 | 39 | 2354 |
 | 0.0.337 | 617 | 16 | 39 | 2354 |
+| 0.0.338 | 619 | 16 | 39 | 2358 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

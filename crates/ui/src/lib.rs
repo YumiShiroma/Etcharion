@@ -29,7 +29,7 @@ mod hatch;
 mod import;
 mod input;
 mod jobs;
-pub(crate) use jobs::{JobKind, JobResult};
+pub(crate) use jobs::{IoResult, IoStart, JobKind, JobResult};
 mod language;
 mod layer_row;
 mod layout;

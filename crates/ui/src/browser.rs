@@ -9,7 +9,7 @@
 use super::*;
 
 /// One directory entry as the list shows it.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct Entry {
     name: String,
     path: std::path::PathBuf,
@@ -38,6 +38,10 @@ pub(crate) struct Browser {
     pub(crate) selection: Vec<std::path::PathBuf>,
     /// Name filter.
     query: String,
+    /// The last folder read, and everything it held.
+    loaded: Option<(std::path::PathBuf, Vec<Entry>)>,
+    /// A folder being read on its own thread.
+    loading: Option<(std::path::PathBuf, crossbeam_channel::Receiver<Vec<Entry>>)>,
 }
 
 impl Browser {
@@ -82,6 +86,10 @@ impl Browser {
         self.search_row(ui, localizer);
         self.recent_row(ui, theme, localizer, recent);
         let entries = self.entries(&dir);
+        if self.is_loading() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+        }
         let folders = entries.iter().filter(|entry| entry.folder).count();
         let files = entries.len() - folders;
         ui.label(
@@ -148,6 +156,10 @@ impl Browser {
             .into_iter()
             .filter(|entry| entry.folder || crate::files::is_project_file(&entry.path))
             .collect::<Vec<_>>();
+        if self.is_loading() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
+        }
         let folders = entries.iter().filter(|entry| entry.folder).count();
         let files = entries.len() - folders;
         ui.label(
@@ -425,43 +437,107 @@ impl Browser {
     }
 
     /// The entries of a folder, folders first, filtered and sorted.
-    fn entries(&self, dir: &std::path::Path) -> Vec<Entry> {
-        let query = self.query.trim().to_lowercase();
-        let mut folders = Vec::new();
-        let mut files = Vec::new();
-        if let Ok(entries) = std::fs::read_dir(dir) {
-            for entry in entries.flatten().take(2_000) {
-                let name = entry.file_name().to_string_lossy().to_string();
-                if name.starts_with('.') {
-                    continue;
-                }
-                if !query.is_empty() && !name.to_lowercase().contains(&query) {
-                    continue;
-                }
-                let path = entry.path();
-                let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
-                let metadata = entry.metadata().ok();
-                let item = Entry {
-                    name,
-                    path,
-                    folder,
-                    size: metadata.as_ref().map_or(0, std::fs::Metadata::len),
-                    modified: metadata
-                        .as_ref()
-                        .and_then(|metadata| metadata.modified().ok()),
-                };
-                if folder {
-                    folders.push(item);
-                } else {
-                    files.push(item);
-                }
-            }
+    ///
+    /// The folder is read on its own thread: a network or removable one can
+    /// take seconds, and the interface must not wait. Until the answer arrives
+    /// the list is empty; the caller keeps repainting through `is_loading`.
+    fn entries(&mut self, dir: &std::path::Path) -> Vec<Entry> {
+        self.poll_listing();
+        if self.loaded.as_ref().is_none_or(|(path, _)| path != dir) {
+            self.request_listing(dir);
+            return Vec::new();
         }
-        folders.sort_by(|left, right| left.name.cmp(&right.name));
-        files.sort_by(|left, right| left.name.cmp(&right.name));
-        folders.extend(files);
-        folders
+        let query = self.query.trim().to_lowercase();
+        let entries = self
+            .loaded
+            .as_ref()
+            .map_or(&[][..], |(_, entries)| entries.as_slice());
+        filter_entries(entries, &query)
     }
+
+    /// Asks the worker for a folder unless that folder is already on its way.
+    fn request_listing(&mut self, dir: &std::path::Path) {
+        if self.loading.as_ref().is_some_and(|(path, _)| path == dir) {
+            return;
+        }
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        let path = dir.to_path_buf();
+        let scan = path.clone();
+        let spawned = std::thread::Builder::new()
+            .name("listing".to_owned())
+            .spawn(move || {
+                let _ = tx.send(read_entries(&scan));
+            });
+        if spawned.is_ok() {
+            self.loading = Some((path, rx));
+        }
+    }
+
+    /// Takes a finished listing, with the folder it belongs to.
+    fn poll_listing(&mut self) {
+        let Some((dir, receiver)) = &self.loading else {
+            return;
+        };
+        match receiver.try_recv() {
+            Ok(entries) => {
+                self.loaded = Some((dir.clone(), entries));
+                self.loading = None;
+            }
+            Err(crossbeam_channel::TryRecvError::Empty) => {}
+            Err(crossbeam_channel::TryRecvError::Disconnected) => self.loading = None,
+        }
+    }
+
+    /// Whether a folder is being read, so the caller can keep repainting.
+    pub(crate) fn is_loading(&self) -> bool {
+        self.loading.is_some()
+    }
+}
+
+/// Reads a folder on a worker thread: hidden files out, at most 2 000 rows.
+fn read_entries(dir: &std::path::Path) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    if let Ok(read) = std::fs::read_dir(dir) {
+        for entry in read.flatten().take(2_000) {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') {
+                continue;
+            }
+            let path = entry.path();
+            let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
+            let metadata = entry.metadata().ok();
+            entries.push(Entry {
+                name,
+                path,
+                folder,
+                size: metadata.as_ref().map_or(0, std::fs::Metadata::len),
+                modified: metadata
+                    .as_ref()
+                    .and_then(|metadata| metadata.modified().ok()),
+            });
+        }
+    }
+    entries
+}
+
+/// Folders first, then files, each by name, keeping what matches `query`.
+fn filter_entries(entries: &[Entry], query: &str) -> Vec<Entry> {
+    let mut folders = Vec::new();
+    let mut files = Vec::new();
+    for entry in entries {
+        if !query.is_empty() && !entry.name.to_lowercase().contains(query) {
+            continue;
+        }
+        if entry.folder {
+            folders.push(entry.clone());
+        } else {
+            files.push(entry.clone());
+        }
+    }
+    folders.sort_by(|left, right| left.name.cmp(&right.name));
+    files.sort_by(|left, right| left.name.cmp(&right.name));
+    folders.extend(files);
+    folders
 }
 
 /// A short file size: bytes, kilobytes or megabytes.
@@ -516,6 +592,56 @@ mod tests {
         assert_eq!(size_text(512), "512 B");
         assert_eq!(size_text(184 * 1024), "184 KB");
         assert_eq!(size_text(3 * 1024 * 1024 / 2), "1.5 MB");
+    }
+
+    #[test]
+    fn folders_come_first_and_the_query_filters() {
+        let entry = |name: &str, folder: bool| Entry {
+            name: name.to_owned(),
+            path: std::path::PathBuf::from(name),
+            folder,
+            size: 0,
+            modified: None,
+        };
+        let entries = vec![
+            entry("b.gbr", false),
+            entry("drafts", true),
+            entry("a.gbr", false),
+            entry("archive", true),
+        ];
+        let all = filter_entries(&entries, "");
+        let names = all
+            .iter()
+            .map(|entry| entry.name.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["archive", "drafts", "a.gbr", "b.gbr"]);
+
+        let some = filter_entries(&entries, "ar");
+        let names = some
+            .iter()
+            .map(|entry| entry.name.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["archive"]);
+    }
+
+    #[test]
+    fn a_folder_is_read_without_hidden_files() {
+        let dir = std::env::temp_dir().join(format!("etcharion-browser-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("pad.gbr"), "x").unwrap();
+        std::fs::write(dir.join(".hidden"), "x").unwrap();
+        std::fs::create_dir(dir.join("nested")).unwrap();
+
+        let entries = read_entries(&dir);
+        let names = entries
+            .iter()
+            .map(|entry| entry.name.as_str())
+            .collect::<Vec<_>>();
+        assert!(names.contains(&"pad.gbr"));
+        assert!(names.contains(&"nested"));
+        assert!(!names.contains(&".hidden"));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

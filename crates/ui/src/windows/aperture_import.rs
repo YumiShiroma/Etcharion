@@ -139,10 +139,40 @@ impl Shell {
         }
     }
 
-    /// Reads the file and keeps its apertures with their outlines.
+    /// Reads the file on its own thread and keeps its apertures.
     fn read_gerber_apertures(&mut self) {
         let path = self.aperture_state.import.path.clone();
-        match etcharion_project::read_gerber_apertures(std::path::Path::new(&path)) {
+        self.aperture_state.import.note = Some(self.localizer.tr("aperture-import-reading"));
+        let probe = std::path::PathBuf::from(&path);
+        match self.files.io.start(move || {
+            let result = etcharion_project::read_gerber_apertures(&probe);
+            IoResult::Apertures {
+                path: probe,
+                result,
+            }
+        }) {
+            IoStart::Started => {}
+            IoStart::Busy => {
+                self.aperture_state.import.note = Some(self.localizer.tr("status-busy").to_owned());
+            }
+            IoStart::Failed(error) => {
+                self.aperture_state.import.note = Some(format!("read: {error}"));
+            }
+        }
+    }
+
+    /// Puts a finished read where the window shows it, unless it is stale.
+    pub(crate) fn apply_imported(
+        &mut self,
+        path: &std::path::Path,
+        result: Result<Vec<etcharion_project::FileAperture>, String>,
+    ) {
+        // The field may name another file by now; that answer is for a read
+        // nobody is looking at.
+        if std::path::Path::new(&self.aperture_state.import.path) != path {
+            return;
+        }
+        match result {
             Ok(apertures) => {
                 let entries = apertures
                     .into_iter()

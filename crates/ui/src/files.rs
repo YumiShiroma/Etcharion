@@ -119,6 +119,8 @@ pub(crate) struct Files {
     pub(crate) loader: Loader,
     /// The file being written on its own thread, if any.
     pub(crate) writer: Writer,
+    /// A report, a print or a Gerber read that left the render thread.
+    pub(crate) io: crate::jobs::Io,
 }
 
 impl Files {
@@ -351,6 +353,36 @@ impl Shell {
             Err(crossbeam_channel::TryRecvError::Disconnected) => {
                 self.saved = Some(self.localizer.tr("status-write-lost").to_owned());
             }
+        }
+    }
+
+    /// Reads the answers of file tasks and puts them where the window shows.
+    pub(crate) fn poll_io(&mut self, ctx: &egui::Context) {
+        match self.files.io.poll() {
+            Some(IoResult::ReportSaved { path, result }) => {
+                self.saved = Some(match result {
+                    Ok(()) => format!(
+                        "{} · {}",
+                        self.localizer.tr("status-report-saved"),
+                        path.display()
+                    ),
+                    Err(error) => format!("{}: {error}", path.display()),
+                });
+            }
+            Some(IoResult::ReportPrinted { rows, result }) => {
+                self.saved = Some(match result {
+                    Ok(()) => format!("{}: {rows}", self.localizer.tr("status-printed")),
+                    Err(error) => error,
+                });
+            }
+            Some(IoResult::Apertures { path, result }) => self.apply_imported(&path, result),
+            Some(IoResult::Lost) => {
+                self.saved = Some(self.localizer.tr("status-io-lost").to_owned());
+            }
+            None => {}
+        }
+        if self.files.io.busy() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
     }
 
