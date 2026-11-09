@@ -48,6 +48,9 @@ impl eframe::App for Shell {
     }
 
     fn on_exit(&mut self) {
+        if self.ui.documents.active == crate::documents::DocumentId::Panel {
+            self.layout.panel_camera = Some(crate::documents::camera_value(*self.camera));
+        }
         self.layout.save();
         let mut times = self.frame_times.clone();
         times.sort_unstable();

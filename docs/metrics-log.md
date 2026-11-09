@@ -5467,6 +5467,16 @@ from a small board and checks the restored counts.
 
 Default tests 636; locale keys 2326.
 
+## 0.0.373 — The panel camera survives the session
+
+Leaving Panel or closing the window stores its centre and scale in `Layout`, and
+a panel reopened from a project starts from that camera instead of the fitted
+view. Non-finite or non-positive values are rejected, so a hand-edited layout
+cannot put the view nowhere. The camera is a local view preference, not part of
+the archive; ADR 0010 now says so.
+
+Default tests 637; locale keys 2326.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

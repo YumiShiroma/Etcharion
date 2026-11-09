@@ -496,6 +496,8 @@ impl Shell {
             // that made the panel on screen rather than from the local layout.
             self.panel_spec = panel.spec.clone();
             self.ui.documents.built_spec = Some(panel.spec);
+            self.ui.documents.panel_camera =
+                crate::documents::saved_camera(self.layout.panel_camera);
             // The numbers are frozen with the build, exactly as after pressing
             // Build: measuring the panel itself would array the array.
             self.panel_build.summary = Some(panel.summary);

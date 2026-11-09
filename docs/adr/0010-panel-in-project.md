@@ -36,16 +36,18 @@ is needed; the field is reserved and already part of version 6.
 - The reader returns the spec next to the board. The UI builds the panel from
   the loaded source and spec on open, using the same `panelize` call as the
   Build button, and parks it as the panel document.
-- The built panel layers, the panel camera and paste generated into a panel are
-  not stored: the first two are derived, and paste belongs to the document that
-  owns the paste layers.
+- The built panel layers and paste generated into a panel are not stored: the
+  first is derived, and paste belongs to the document that owns the paste
+  layers. The panel camera is a local view preference and lives in `Layout`, not
+  in the archive.
 - Version 6 is unchanged. An archive with `panel_spec: null` opens without a
   panel, exactly as before.
 
 ## Consequences
 
 A reopened panel is always the panel of the source in the same archive, so it
-cannot be stale on open. After opening, the existing revision check marks it
+cannot be stale on open. Its camera comes from the local layout: opening the
+same project on another machine starts the panel at the fitted view. After opening, the existing revision check marks it
 stale when the source is edited, and Build refreshes it. The archive stays
 small and the format keeps its reserved fields.
 

@@ -246,6 +246,9 @@ pub struct Layout {
     /// Format the export dialog last chose, by its card index.
     #[serde(default)]
     pub export_format: usize,
+    /// Last panel camera: centre x, centre y and pixels per millimetre.
+    #[serde(default)]
+    pub panel_camera: Option<[f32; 3]>,
     /// Selection and measurement stroke, in screen pixels.
     #[serde(default = "default_selection_px")]
     pub selection_px: f32,
@@ -330,6 +333,7 @@ impl Default for Layout {
             vsync: true,
             panel_scene_limit: default_panel_scene_limit(),
             export_format: 0,
+            panel_camera: None,
             selection_px: default_selection_px(),
             recent: Vec::new(),
             recent_count: default_recent_count(),

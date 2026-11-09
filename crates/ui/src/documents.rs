@@ -143,6 +143,23 @@ pub(crate) fn restored_panel(source: &Board, spec: PanelSpec) -> Option<Restored
     })
 }
 
+/// Turns a camera into the three numbers the layout stores.
+pub(crate) fn camera_value(camera: etcharion_render::Camera) -> [f32; 3] {
+    [camera.centre[0], camera.centre[1], camera.scale]
+}
+
+/// Restores a saved camera, rejecting values that would make the view unusable.
+pub(crate) fn saved_camera(value: Option<[f32; 3]>) -> Option<CameraController> {
+    let [x, y, scale] = value?;
+    if !x.is_finite() || !y.is_finite() || !scale.is_finite() || scale <= 0.0 {
+        return None;
+    }
+    Some(CameraController::new(etcharion_render::Camera {
+        centre: [x, y],
+        scale,
+    }))
+}
+
 impl Shell {
     /// Uploads the active view's scene; the geometry is already in `self.scene`.
     fn install_view(&mut self) {
@@ -222,6 +239,9 @@ impl Shell {
             self.leave_editing();
         }
         let camera = self.camera;
+        if self.ui.documents.active == DocumentId::Panel {
+            self.layout.panel_camera = Some(camera_value(*camera));
+        }
         let keep = self.ui.documents.active == DocumentId::Source
             || self.objects <= self.layout.panel_scene_limit;
         let view = ViewSnapshot::take(self);
@@ -402,6 +422,19 @@ mod tests {
         );
         board.push(outline);
         board
+    }
+
+    #[test]
+    fn a_saved_camera_round_trips_or_is_rejected() {
+        let camera = etcharion_render::Camera {
+            centre: [12.5, -3.0],
+            scale: 8.0,
+        };
+        let restored = saved_camera(Some(camera_value(camera))).expect("camera");
+        assert_eq!(restored.centre, camera.centre);
+        assert_eq!(restored.scale, camera.scale);
+        assert!(saved_camera(Some([1.0, 2.0, 0.0])).is_none());
+        assert!(saved_camera(Some([1.0, 2.0, f32::NAN])).is_none());
     }
 
     #[test]
