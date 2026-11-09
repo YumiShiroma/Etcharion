@@ -211,6 +211,7 @@ save-report-subtitle = CSV рядом с проектом
 save-name = Имя файла
 save-name-hint = board
 save-new-folder = Новая папка
+save-folder-invalid = Имя папки не может содержать «/» или «..»
 save-folder-name = Имя папки
 save-create = Создать
 save-recent-projects = НЕДАВНИЕ ПРОЕКТЫ

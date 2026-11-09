@@ -875,7 +875,11 @@ fn build_pipeline(
     })
 }
 
-fn upload(
+/// Makes one vertex buffer, or nothing when there are no bytes to hold.
+///
+/// Shared with the region pass: the two uploads were identical, and one copy
+/// cannot drift from the other.
+pub(crate) fn upload(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     label: &str,

@@ -211,6 +211,7 @@ save-report-subtitle = CSV beside the project
 save-name = File name
 save-name-hint = board
 save-new-folder = New folder
+save-folder-invalid = A folder name cannot contain a slash or ".."
 save-folder-name = Folder name
 save-create = Create
 save-recent-projects = RECENT PROJECTS

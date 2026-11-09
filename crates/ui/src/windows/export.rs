@@ -264,8 +264,16 @@ impl Shell {
             ui.add_space(gap);
         }
         if let Some(index) = clicked {
-            self.ui.export.format = index;
-            self.ui.export.path = self.default_export_path();
+            if index != self.ui.export.format {
+                let previous = self.ui.export.format;
+                let typed = std::mem::take(&mut self.ui.export.path);
+                self.ui.export.format = index;
+                // A destination typed by hand is not thrown away: the folder
+                // stays and only the name or extension the new format needs
+                // changes. An empty one still starts from the default.
+                self.ui.export.path = switched_path(&typed, previous, index)
+                    .unwrap_or_else(|| self.default_export_path());
+            }
             self.ui.export.browse_open = false;
         }
     }
@@ -604,6 +612,41 @@ impl Shell {
     }
 }
 
+/// The destination after a format switch, keeping what the user typed.
+///
+/// Formats disagree about whether the destination is a folder or a file, so the
+/// move keeps the directory and changes only the part the new format owns.
+/// `None` means there was nothing typed and the caller should use its default.
+fn switched_path(current: &str, previous: usize, chosen: usize) -> Option<String> {
+    let typed = current.trim();
+    if typed.is_empty() {
+        return None;
+    }
+    let path = std::path::PathBuf::from(typed);
+    let kept = if folder_destination(chosen) {
+        if path.is_dir() {
+            path
+        } else {
+            path.parent()
+                .map_or(path.clone(), std::path::Path::to_path_buf)
+        }
+    } else if folder_destination(previous) || path.extension().is_none() {
+        path.join(default_file_name(chosen))
+    } else {
+        path.with_extension(file_extension(chosen))
+    };
+    Some(kept.display().to_string())
+}
+
+/// The extension a single-file format writes.
+fn file_extension(format: usize) -> &'static str {
+    match format {
+        2 => "ipc2581",
+        4 => "dxf",
+        _ => "",
+    }
+}
+
 /// The file name used when a file format has no path yet.
 fn default_file_name(format: usize) -> std::ffi::OsString {
     match format {
@@ -813,6 +856,27 @@ mod tests {
         assert_eq!(selected, vec![true; 3]);
         fit_selection(&mut selected, 2);
         assert_eq!(selected, vec![true; 2]);
+    }
+
+    #[test]
+    fn a_typed_destination_survives_a_format_switch() {
+        // Folder to file: the folder stays, the format's name is added.
+        assert_eq!(
+            switched_path("/tmp/out", 0, 2).as_deref(),
+            Some("/tmp/out/board.ipc2581")
+        );
+        // File to file: the stem stays, the extension follows the format.
+        assert_eq!(
+            switched_path("/tmp/out/panel.ipc2581", 2, 4).as_deref(),
+            Some("/tmp/out/panel.dxf")
+        );
+        // File to folder: the file's folder is the new destination.
+        assert_eq!(
+            switched_path("/tmp/out/panel.dxf", 4, 0).as_deref(),
+            Some("/tmp/out")
+        );
+        // Nothing typed: the caller's default is used.
+        assert_eq!(switched_path("  ", 0, 2), None);
     }
 
     #[test]

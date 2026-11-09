@@ -147,13 +147,18 @@ impl Shell {
             if stopped {
                 self.files.new_folder = None;
             } else if made && !name.trim().is_empty() {
+                let Some(folder) = folder_name(&name) else {
+                    self.saved = Some(self.localizer.tr("save-folder-invalid"));
+                    self.files.new_folder = Some(name.clone());
+                    return;
+                };
                 let target = self
                     .files
                     .browser
                     .dir
                     .clone()
                     .unwrap_or_else(|| dir.clone())
-                    .join(name.trim());
+                    .join(folder);
                 match std::fs::create_dir_all(&target) {
                     Ok(()) => {
                         self.files.browser.dir = Some(target.clone());
@@ -279,5 +284,36 @@ impl Shell {
                     .color(self.theme.danger()),
             );
         }
+    }
+}
+
+/// A folder name that cannot leave the folder it was typed in.
+///
+/// A name is one component: no separator and no `..`. The caller keeps the
+/// field open and says why instead of creating something outside the view.
+fn folder_name(raw: &str) -> Option<&str> {
+    let name = raw.trim();
+    if name.is_empty() || name == "." || name == ".." {
+        return None;
+    }
+    if name.contains('/') || name.contains('\\') {
+        return None;
+    }
+    Some(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_name_is_one_component() {
+        assert_eq!(folder_name("panel"), Some("panel"));
+        assert_eq!(folder_name("  panel  "), Some("panel"));
+        assert_eq!(folder_name(".."), None);
+        assert_eq!(folder_name("../escape"), None);
+        assert_eq!(folder_name("a/b"), None);
+        assert_eq!(folder_name("a\\b"), None);
+        assert_eq!(folder_name("   "), None);
     }
 }

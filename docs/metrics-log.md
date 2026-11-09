@@ -5118,6 +5118,18 @@ listing filter and that hidden files stay out.
 
 Default tests 619; locale keys 2358.
 
+## 0.0.339 — The export keeps the path you typed; the folder stays in bounds
+
+Clicking another format card used to throw the destination away and start again
+from the project folder. It now keeps the directory and changes only the part the
+new format owns: a folder format keeps the folder, a file format keeps the stem
+and swaps the extension, and a file-to-folder move keeps the file's folder. The
+new-folder field is one path component: `/`, `\` and `..` are refused with a
+message instead of creating something outside the folder on screen. A test covers
+each switch and the name check.
+
+Default tests 621; locale keys 2360.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5455,6 +5467,7 @@ Default tests 619; locale keys 2358.
 | 0.0.336 | 616 | 16 | 39 | 2354 |
 | 0.0.337 | 617 | 16 | 39 | 2354 |
 | 0.0.338 | 619 | 16 | 39 | 2358 |
+| 0.0.339 | 621 | 16 | 39 | 2360 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

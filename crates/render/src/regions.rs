@@ -4,7 +4,7 @@
 //! hold, so triangles are uploaded in fixed chunks. Draw ranges stay global;
 //! the renderer maps a range onto each chunk it crosses.
 
-use wgpu::{Buffer, BufferUsages, Device, Queue};
+use wgpu::{Buffer, Device, Queue};
 
 use crate::scene::RegionVertex;
 
@@ -47,7 +47,7 @@ pub(crate) fn upload_regions(
         .chunks(REGION_CHUNK)
         .enumerate()
         .filter_map(|(index, slice)| {
-            let buffer = upload(
+            let buffer = crate::board_gpu::upload(
                 device,
                 queue,
                 &format!("regions-{index}"),
@@ -61,20 +61,6 @@ pub(crate) fn upload_regions(
             })
         })
         .collect()
-}
-
-fn upload(device: &Device, queue: &Queue, label: &str, bytes: &[u8]) -> Option<Buffer> {
-    if bytes.is_empty() {
-        return None;
-    }
-    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size: bytes.len() as u64,
-        usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    queue.write_buffer(&buffer, 0, bytes);
-    Some(buffer)
 }
 
 #[cfg(test)]
