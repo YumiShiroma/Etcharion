@@ -370,6 +370,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.357 | **done** — hidden drill tools are cleared when another board is opened |
 | 0.0.358 | **done** — Russian wording pass over the chrome and CAM panels |
 | 0.0.359 | **done** — count strings take their Russian plural form |
+| 0.0.360 | **done** — the stencil source cards stop showing English in the Russian locale |
 
 ## Stages
 

@@ -5333,6 +5333,16 @@ than "N below".
 
 Default tests 626; locale keys 2308.
 
+## 0.0.360 — The stencil cards finish their Russian
+
+The paste editor's source cards still carried English words in the Russian
+locale: Graphic, Footprint, Library, Single, This pad, All with aperture. They now
+read Графика, Посадочное место, Библиотека, Одна, Эта площадка and Все с этой
+апертурой. The polarity row says «Негатив (светлый)» to match «Светлая» in the
+filter, instead of the half-English «Негатив (clear)».
+
+Default tests 626; locale keys 2308.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5691,6 +5701,7 @@ Default tests 626; locale keys 2308.
 | 0.0.357 | 624 | 16 | 39 | 2290 |
 | 0.0.358 | 624 | 16 | 39 | 2290 |
 | 0.0.359 | 626 | 16 | 39 | 2308 |
+| 0.0.360 | 626 | 16 | 39 | 2308 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
