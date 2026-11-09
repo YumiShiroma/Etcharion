@@ -1,0 +1,22 @@
+{
+  "id": "dfm-pour-spacing-narrow",
+  "title": "A trace 0.05 mm from a pour boundary is below the 0.10 mm profile spacing",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-pour-spacing-narrow/input"
+  },
+  "expect": {
+    "rule": "copper.pour_spacing",
+    "present": true,
+    "measured_nm": 50000,
+    "limit_nm": 100000,
+    "kind": "rule"
+  },
+  "requires": [
+    "etcharion.pour-spacing"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber written by hand for the boundary of one cited limit"
+  }
+}

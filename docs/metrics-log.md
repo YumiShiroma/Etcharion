@@ -5367,6 +5367,17 @@ requirements covered, 45 links.
 
 Default tests 626; locale keys 2316.
 
+## 0.0.364 — The pour rule gets the same two cases, and its number stops drifting
+
+`etcharion.pour-spacing` was the last own DFM rule without a case, and its recorded
+limit did not match what the rule applies: the requirement said 0.09 mm while
+`copper.pour_spacing` takes the profile's copper spacing, 0.10 mm on the reference
+two-layer profile. The requirement now says 0.10, and a trace 0.05 mm from a pour
+boundary fails while the same trace 0.17 mm away passes. Conformance: 55 cases, 25
+of 30 requirements covered, 47 links.
+
+Default tests 626; locale keys 2316.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

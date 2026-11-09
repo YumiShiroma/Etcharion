@@ -74,12 +74,15 @@
         "checked": true,
         "kind": "own"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-pour-spacing-narrow",
+        "dfm-pour-spacing-clean"
+      ],
       "source_checked": false,
       "id": "etcharion.pour-spacing",
       "limit": {
-        "value": 0.09,
+        "value": 0.1,
         "unit": "mm",
         "kind": "minimum"
       }
