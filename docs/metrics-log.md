@@ -5530,6 +5530,16 @@ never points past a shorter table.
 
 Default tests 640; locale keys 2336.
 
+## 0.0.379 — The stencil pattern card uses standard combos
+
+Creation and Shape in the paste pattern card are `egui::ComboBox` controls now
+instead of the custom value box with a hand-made menu. The dropdown opens at the
+widget, follows the keyboard the way every other combo does, and the card no
+longer carries a popup that could be clipped by the card it sits in. Changing
+either one still clears the library opening.
+
+Default tests 640; locale keys 2336.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -10,7 +10,7 @@ use super::stencil_shape::{
 };
 use super::stencil_widgets::{
     FOOTER_H, HEADER_H, button, caption, card, chip_field, close_mark, dialog_surface, drag_field,
-    drag_field_in, drag_pair, drag_pair_in, field, menu_field, tall_card,
+    drag_field_in, drag_pair, drag_pair_in, field, tall_card,
 };
 use crate::*;
 use etcharion_model::{
@@ -554,15 +554,36 @@ impl Shell {
             PasteCreation::Scale => "stencil-paste-scale",
             PasteCreation::HeelToe => "stencil-paste-heel-toe",
         };
-        let response = menu_field(
-            ui,
-            self.theme,
-            &self.localizer.tr("stencil-paste-design-creation"),
-            &self.localizer.tr(label),
-            true,
-        );
-        egui::Popup::menu(&response).show(|ui| self.stencil_creation_menu(ui));
-        match creation {
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("stencil-paste-design-creation"))
+                    .size(11.0)
+                    .color(self.theme.text_secondary()),
+            );
+            egui::ComboBox::from_id_salt("stencil-creation")
+                .selected_text(egui::RichText::new(self.localizer.tr(label)).size(11.5))
+                .width((ui.available_width() - 150.0).max(120.0))
+                .show_ui(ui, |ui| {
+                    for (mode, key) in [
+                        (PasteCreation::ChangeShape, "stencil-paste-shape-mode"),
+                        (PasteCreation::Offset, "stencil-paste-offset"),
+                        (PasteCreation::Scale, "stencil-paste-scale"),
+                        (PasteCreation::HeelToe, "stencil-paste-heel-toe"),
+                    ] {
+                        ui.selectable_value(
+                            &mut self.ui.stencil_paste.creation,
+                            mode,
+                            self.localizer.tr(key),
+                        );
+                    }
+                });
+        });
+        if creation != self.ui.stencil_paste.creation {
+            // Another creation mode builds its own shape, so the library
+            // opening no longer describes what the card will draw.
+            self.ui.stencil_paste.library_shape = None;
+        }
+        match self.ui.stencil_paste.creation {
             PasteCreation::Scale => drag_field_in(
                 ui,
                 self.theme,
@@ -577,59 +598,39 @@ impl Shell {
         }
     }
 
-    fn stencil_creation_menu(&mut self, ui: &mut egui::Ui) {
-        ui.set_min_width(180.0);
-        for (mode, key) in [
-            (PasteCreation::ChangeShape, "stencil-paste-shape-mode"),
-            (PasteCreation::Offset, "stencil-paste-offset"),
-            (PasteCreation::Scale, "stencil-paste-scale"),
-            (PasteCreation::HeelToe, "stencil-paste-heel-toe"),
-        ] {
-            if ui
-                .selectable_label(
-                    self.ui.stencil_paste.creation == mode,
-                    self.localizer.tr(key),
-                )
-                .clicked()
-            {
-                self.ui.stencil_paste.creation = mode;
-                self.ui.stencil_paste.library_shape = None;
-                ui.close();
-            }
-        }
-    }
-
     fn stencil_shape_menu(&mut self, ui: &mut egui::Ui) -> bool {
         if self.ui.stencil_paste.select == PasteSelect::Library {
             self.stencil_library_menu(ui);
             return false;
         }
         let shape = self.ui.stencil_paste.shape;
-        let response = menu_field(
-            ui,
-            self.theme,
-            &self.localizer.tr("stencil-paste-design-shape"),
-            &self.localizer.tr(shape.key()),
-            false,
-        );
-        egui::Popup::menu(&response).show(|ui| {
-            ui.set_min_width(170.0);
-            for option in [
-                PasteShape::Rectangle,
-                PasteShape::Rounded,
-                PasteShape::Circle,
-                PasteShape::Obround,
-            ] {
-                if ui
-                    .selectable_label(shape == option, self.localizer.tr(option.key()))
-                    .clicked()
-                {
-                    self.ui.stencil_paste.shape = option;
-                    self.ui.stencil_paste.library_shape = None;
-                    ui.close();
-                }
-            }
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("stencil-paste-design-shape"))
+                    .size(11.0)
+                    .color(self.theme.text_secondary()),
+            );
+            egui::ComboBox::from_id_salt("stencil-shape")
+                .selected_text(egui::RichText::new(self.localizer.tr(shape.key())).size(11.5))
+                .width((ui.available_width() - 110.0).max(110.0))
+                .show_ui(ui, |ui| {
+                    for option in [
+                        PasteShape::Rectangle,
+                        PasteShape::Rounded,
+                        PasteShape::Circle,
+                        PasteShape::Obround,
+                    ] {
+                        ui.selectable_value(
+                            &mut self.ui.stencil_paste.shape,
+                            option,
+                            self.localizer.tr(option.key()),
+                        );
+                    }
+                });
         });
+        if shape != self.ui.stencil_paste.shape {
+            self.ui.stencil_paste.library_shape = None;
+        }
         true
     }
 

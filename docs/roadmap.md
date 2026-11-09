@@ -371,6 +371,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.358 | **done** — Russian wording pass over the chrome and CAM panels |
 | 0.0.359 | **done** — count strings take their Russian plural form |
 | 0.0.360 | **done** — the stencil source cards stop showing English in the Russian locale |
+| 0.0.379 | **done** — the stencil pattern card uses standard combos for Creation and Shape |
 
 ## Stages
 
