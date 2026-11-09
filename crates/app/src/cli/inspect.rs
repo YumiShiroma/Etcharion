@@ -659,7 +659,16 @@ pub(crate) fn check_nets(args: &[String]) -> i32 {
     }
 }
 
-pub(crate) fn testpoints(args: &[String]) -> i32 {
+/// What the testpoint command was asked for.
+struct TestpointArgs<'a> {
+    path: &'a str,
+    minimum_mm: f64,
+    csv: Option<PathBuf>,
+    json: bool,
+}
+
+/// Reads the flags, printing the complaint and returning the exit code.
+fn parse_testpoint_args(args: &[String]) -> Result<TestpointArgs<'_>, i32> {
     let mut path: Option<&str> = None;
     let mut minimum_mm = etcharion_netlist::testpoints::DEFAULT_MINIMUM_MM;
     let mut csv: Option<PathBuf> = None;
@@ -670,7 +679,7 @@ pub(crate) fn testpoints(args: &[String]) -> i32 {
             "--min" => {
                 let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
                     eprintln!("--min expects millimetres");
-                    return 2;
+                    return Err(2);
                 };
                 minimum_mm = value;
                 index += 2;
@@ -678,7 +687,7 @@ pub(crate) fn testpoints(args: &[String]) -> i32 {
             "--csv" => {
                 let Some(value) = args.get(index + 1) else {
                     eprintln!("--csv needs a path");
-                    return 2;
+                    return Err(2);
                 };
                 csv = Some(PathBuf::from(value));
                 index += 2;
@@ -689,7 +698,7 @@ pub(crate) fn testpoints(args: &[String]) -> i32 {
             }
             other if other.starts_with("--") => {
                 eprintln!("unknown option `{other}`");
-                return 2;
+                return Err(2);
             }
             other => {
                 path = Some(other);
@@ -699,9 +708,22 @@ pub(crate) fn testpoints(args: &[String]) -> i32 {
     }
     let Some(path) = path else {
         eprintln!("testpoints needs a file or directory");
-        return 2;
+        return Err(2);
     };
-    let loaded = match load(std::path::Path::new(path)) {
+    Ok(TestpointArgs {
+        path,
+        minimum_mm,
+        csv,
+        json,
+    })
+}
+
+pub(crate) fn testpoints(args: &[String]) -> i32 {
+    let args = match parse_testpoint_args(args) {
+        Ok(args) => args,
+        Err(code) => return code,
+    };
+    let loaded = match load(std::path::Path::new(args.path)) {
         Ok(loaded) => loaded,
         Err(message) => {
             eprintln!("{message}");
@@ -710,56 +732,73 @@ pub(crate) fn testpoints(args: &[String]) -> i32 {
     };
 
     let mut points =
-        etcharion_netlist::testpoints::select(&loaded.board, (minimum_mm * 1e6) as i64);
+        etcharion_netlist::testpoints::select(&loaded.board, (args.minimum_mm * 1e6) as i64);
     let netlist = etcharion_netlist::extract(&loaded.board);
     let nets = netlist.net_map();
     for point in &mut points {
         point.net = nets.get(&(point.layer_index, point.object)).copied();
     }
 
-    if let Some(path) = csv {
-        let mut text = String::from("x_mm,y_mm,diameter_mm,layer,net\n");
-        for point in &points {
-            text.push_str(&format!(
-                "{:.4},{:.4},{:.4},{},{}\n",
-                point.position[0] as f64 / 1e6,
-                point.position[1] as f64 / 1e6,
-                point.diameter_nm as f64 / 1e6,
-                point.layer,
-                point.net.map_or_else(String::new, |net| net.to_string())
-            ));
-        }
-        if let Err(error) = std::fs::write(&path, text) {
-            eprintln!("testpoints: cannot write {}: {error}", path.display());
-            return 1;
-        }
-        println!("wrote {} points to {}", points.len(), path.display());
-        return 0;
+    if let Some(path) = &args.csv {
+        return write_testpoint_csv(path, &points);
     }
+    if args.json {
+        return print_testpoint_json(&points);
+    }
+    print_testpoint_table(&points, args.minimum_mm);
+    0
+}
 
-    if json {
-        let values = points
-            .iter()
-            .map(|point| {
-                serde_json::json!({
-                    "x_mm": point.position[0] as f64 / 1e6,
-                    "y_mm": point.position[1] as f64 / 1e6,
-                    "diameter_mm": point.diameter_nm as f64 / 1e6,
-                    "layer": point.layer,
-                    "net": point.net,
-                })
+/// Writes the CSV, or says why it could not.
+fn write_testpoint_csv(
+    path: &std::path::Path,
+    points: &[etcharion_netlist::testpoints::TestPoint],
+) -> i32 {
+    let mut text = String::from("x_mm,y_mm,diameter_mm,layer,net\n");
+    for point in points {
+        text.push_str(&format!(
+            "{:.4},{:.4},{:.4},{},{}\n",
+            point.position[0] as f64 / 1e6,
+            point.position[1] as f64 / 1e6,
+            point.diameter_nm as f64 / 1e6,
+            point.layer,
+            point.net.map_or_else(String::new, |net| net.to_string())
+        ));
+    }
+    if let Err(error) = std::fs::write(path, text) {
+        eprintln!("testpoints: cannot write {}: {error}", path.display());
+        return 1;
+    }
+    println!("wrote {} points to {}", points.len(), path.display());
+    0
+}
+
+fn print_testpoint_json(points: &[etcharion_netlist::testpoints::TestPoint]) -> i32 {
+    let values = points
+        .iter()
+        .map(|point| {
+            serde_json::json!({
+                "x_mm": point.position[0] as f64 / 1e6,
+                "y_mm": point.position[1] as f64 / 1e6,
+                "diameter_mm": point.diameter_nm as f64 / 1e6,
+                "layer": point.layer,
+                "net": point.net,
             })
-            .collect::<Vec<_>>();
-        match serde_json::to_string_pretty(&values) {
-            Ok(text) => println!("{text}"),
-            Err(error) => {
-                eprintln!("testpoints: {error}");
-                return 1;
-            }
+        })
+        .collect::<Vec<_>>();
+    match serde_json::to_string_pretty(&values) {
+        Ok(text) => {
+            println!("{text}");
+            0
         }
-        return 0;
+        Err(error) => {
+            eprintln!("testpoints: {error}");
+            1
+        }
     }
+}
 
+fn print_testpoint_table(points: &[etcharion_netlist::testpoints::TestPoint], minimum_mm: f64) {
     println!(
         "{} probe candidates at {:.2} mm or larger",
         points.len(),
@@ -780,7 +819,6 @@ pub(crate) fn testpoints(args: &[String]) -> i32 {
     if points.len() > 20 {
         println!("  ... {} more", points.len() - 20);
     }
-    0
 }
 
 pub(crate) fn parse_files(args: &[String]) -> i32 {

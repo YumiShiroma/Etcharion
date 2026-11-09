@@ -5170,6 +5170,15 @@ pass untouched.
 
 Default tests 623; locale keys 2290.
 
+## 0.0.344 — `inspect testpoints` parses, writes and prints separately
+
+The command mixed flag parsing, the net lookup, CSV output, JSON output and the
+20-line table in one body. It is now `parse_testpoint_args`, `write_testpoint_csv`,
+`print_testpoint_json` and `print_testpoint_table`, with `testpoints` 30 lines of
+sequence. The printed text and exit codes are unchanged.
+
+Default tests 623; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5512,6 +5521,7 @@ Default tests 623; locale keys 2290.
 | 0.0.341 | 623 | 16 | 39 | 2290 |
 | 0.0.342 | 623 | 16 | 39 | 2290 |
 | 0.0.343 | 623 | 16 | 39 | 2290 |
+| 0.0.344 | 623 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
