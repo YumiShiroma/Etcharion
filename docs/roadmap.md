@@ -361,6 +361,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.348 | **done** — the IPC-2581 writer split into its sections |
 | 0.0.349 | **done** — `BoardGpu::new` split into pipelines and scene upload |
 | 0.0.350 | **done** — `convert boolean` split into parse, sides, rings and report |
+| 0.0.351 | **done** — `net dfm` split into parse, run and report |
 
 ## Stages
 

@@ -1,6 +1,5 @@
 # Code-shape baseline. May only move down; see `cargo xtask check-style`.
 # path	kind	name	value
-crates/app/src/cli/net.rs	fn	dfm	142
 crates/dfm/src/rules/copper.rs	fn	check_region_spacing	148
 crates/project/src/job.rs	depth	run	8
 crates/ui/src/lib.rs	fn	new	135

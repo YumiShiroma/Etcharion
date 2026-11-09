@@ -5236,6 +5236,15 @@ sequence. Output and exit codes are unchanged.
 
 Default tests 623; locale keys 2290.
 
+## 0.0.351 — `net dfm` parses, runs and reports separately
+
+The 142-line command parsed six flags, built the profile, extracted nets, ran the
+report, applied waivers and printed JSON, Markdown or a file. It is now
+`parse_dfm_args`, `dfm_text` and `emit_dfm`, with `dfm` 54 lines of sequence. The
+exit code still says whether any error finding survived.
+
+Default tests 623; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5585,6 +5594,7 @@ Default tests 623; locale keys 2290.
 | 0.0.348 | 623 | 16 | 39 | 2290 |
 | 0.0.349 | 623 | 16 | 39 | 2290 |
 | 0.0.350 | 623 | 16 | 39 | 2290 |
+| 0.0.351 | 623 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

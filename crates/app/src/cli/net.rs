@@ -112,7 +112,17 @@ pub(crate) fn netlist_compare(args: &[String]) -> i32 {
     if comparison.is_consistent() { 0 } else { 1 }
 }
 
-pub(crate) fn dfm(args: &[String]) -> i32 {
+/// What the DFM command was asked for.
+struct DfmArgs {
+    path: PathBuf,
+    output: Option<PathBuf>,
+    profile_id: String,
+    json: bool,
+    net_aware: bool,
+    waivers_path: Option<PathBuf>,
+}
+
+fn parse_dfm_args(args: &[String]) -> Result<DfmArgs, i32> {
     let mut path: Option<PathBuf> = None;
     let mut output: Option<PathBuf> = None;
     let mut profile_id = String::from("jlcpcb");
@@ -126,7 +136,7 @@ pub(crate) fn dfm(args: &[String]) -> i32 {
             "--profile" => {
                 let Some(value) = args.get(index + 1) else {
                     eprintln!("--profile needs a value");
-                    return 2;
+                    return Err(2);
                 };
                 profile_id = value.clone();
                 index += 2;
@@ -142,7 +152,7 @@ pub(crate) fn dfm(args: &[String]) -> i32 {
             "--waivers" => {
                 let Some(value) = args.get(index + 1) else {
                     eprintln!("--waivers needs a path");
-                    return 2;
+                    return Err(2);
                 };
                 waivers_path = Some(PathBuf::from(value));
                 index += 2;
@@ -154,14 +164,14 @@ pub(crate) fn dfm(args: &[String]) -> i32 {
             "-o" | "--output" => {
                 let Some(value) = args.get(index + 1) else {
                     eprintln!("-o needs a value");
-                    return 2;
+                    return Err(2);
                 };
                 output = Some(PathBuf::from(value));
                 index += 2;
             }
             other if other.starts_with("--") => {
                 eprintln!("unknown option `{other}`");
-                return 2;
+                return Err(2);
             }
             other => {
                 path = Some(PathBuf::from(other));
@@ -172,18 +182,69 @@ pub(crate) fn dfm(args: &[String]) -> i32 {
 
     let Some(path) = path else {
         eprintln!("dfm needs a file or directory");
-        return 2;
+        return Err(2);
     };
+    Ok(DfmArgs {
+        path,
+        output,
+        profile_id,
+        json,
+        net_aware,
+        waivers_path,
+    })
+}
 
-    let profile = match etcharion_dfm::Profile::built_in(&profile_id) {
+/// The report as JSON or as Markdown, without printing anything.
+fn dfm_text(report: &etcharion_dfm::Report, json: bool) -> Result<String, String> {
+    if json {
+        report.to_json().map_err(|error| error.to_string())
+    } else {
+        Ok(report.to_markdown())
+    }
+}
+
+/// Writes the report to a file, or prints it, then the one-line summary.
+fn emit_dfm(
+    text: &str,
+    report: &etcharion_dfm::Report,
+    profile_id: &str,
+    elapsed_ms: f64,
+    output: Option<&std::path::Path>,
+) -> i32 {
+    if let Some(output) = output {
+        if let Err(error) = std::fs::write(output, text) {
+            eprintln!("dfm: cannot write {}: {error}", output.display());
+            return 1;
+        }
+        println!(
+            "{profile_id}: {} findings in {elapsed_ms:.0} ms -> {}",
+            report.findings.len(),
+            output.display()
+        );
+    } else {
+        println!("{text}");
+        eprintln!(
+            "{profile_id}: {} findings, {} waived, in {elapsed_ms:.0} ms",
+            report.findings.len(),
+            report.waived_count(),
+        );
+    }
+    i32::from(report.count(etcharion_dfm::Severity::Error) > 0)
+}
+
+pub(crate) fn dfm(args: &[String]) -> i32 {
+    let args = match parse_dfm_args(args) {
+        Ok(args) => args,
+        Err(code) => return code,
+    };
+    let profile = match etcharion_dfm::Profile::built_in(&args.profile_id) {
         Ok(profile) => profile,
         Err(error) => {
             eprintln!("dfm: {error}");
             return 2;
         }
     };
-
-    let loaded = match load(&path) {
+    let loaded = match load(&args.path) {
         Ok(loaded) => loaded,
         Err(message) => {
             eprintln!("{message}");
@@ -192,14 +253,14 @@ pub(crate) fn dfm(args: &[String]) -> i32 {
     };
 
     let started = std::time::Instant::now();
-    let nets = if net_aware {
+    let nets = if args.net_aware {
         Some(etcharion_netlist::extract(&loaded.board).net_map())
     } else {
         None
     };
     let mut report = etcharion_dfm::run_with_nets(&loaded.board, &profile, nets.as_ref());
-    if let Some(path) = waivers_path {
-        let waivers = match read_waivers(&path) {
+    if let Some(path) = &args.waivers_path {
+        let waivers = match read_waivers(path) {
             Ok(waivers) => waivers,
             Err(message) => {
                 eprintln!("dfm: {message}");
@@ -208,51 +269,22 @@ pub(crate) fn dfm(args: &[String]) -> i32 {
         };
         report.apply_waivers(&waivers);
     }
-    let elapsed = started.elapsed();
+    let elapsed_ms = started.elapsed().as_secs_f64() * 1_000.0;
 
-    let text = if json {
-        match report.to_json() {
-            Ok(text) => text,
-            Err(error) => {
-                eprintln!("dfm: {error}");
-                return 1;
-            }
+    let text = match dfm_text(&report, args.json) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("dfm: {error}");
+            return 1;
         }
-    } else {
-        report.to_markdown()
     };
-
-    match output {
-        Some(output) => {
-            if let Err(error) = std::fs::write(&output, &text) {
-                eprintln!("dfm: cannot write {}: {error}", output.display());
-                return 1;
-            }
-            println!(
-                "{}: {} findings in {:.0} ms -> {}",
-                profile_id,
-                report.findings.len(),
-                elapsed.as_secs_f64() * 1_000.0,
-                output.display()
-            );
-        }
-        None => {
-            println!("{text}");
-            eprintln!(
-                "{}: {} findings, {} waived, in {:.0} ms",
-                profile_id,
-                report.findings.len(),
-                report.waived_count(),
-                elapsed.as_secs_f64() * 1_000.0
-            );
-        }
-    }
-
-    if report.count(etcharion_dfm::Severity::Error) > 0 {
-        1
-    } else {
-        0
-    }
+    emit_dfm(
+        &text,
+        &report,
+        &args.profile_id,
+        elapsed_ms,
+        args.output.as_deref(),
+    )
 }
 
 pub(crate) fn accept(args: &[String]) -> i32 {
