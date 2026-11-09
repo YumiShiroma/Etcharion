@@ -51,6 +51,7 @@ impl Shell {
         let rows = drill_rows(&self.board);
         let mut shown = 0usize;
         let mut current_layer = None;
+        let mut toggled: Option<(String, u32, bool)> = None;
         for row in &rows {
             let plating = crate::object_info::plating_name(&self.localizer, row.plating);
             let hole = crate::object_info::hole_kind_name(&self.localizer, row.hole);
@@ -70,7 +71,23 @@ impl Shell {
                 ui.label(egui::RichText::new(&row.layer_name).size(9.0).color(quiet));
             }
             shown += 1;
+            let hidden = self
+                .ui
+                .drill
+                .hidden
+                .get(&row.layer_name)
+                .is_some_and(|codes| codes.contains(&row.code));
             ui.horizontal(|ui| {
+                // The eye belongs to the tool, not the layer: two tools of one
+                // file may sit on different boards and deserve separate shows.
+                let mut visible = !hidden;
+                if ui
+                    .checkbox(&mut visible, "")
+                    .on_hover_text(self.localizer.tr("filter-show"))
+                    .changed()
+                {
+                    toggled = Some((row.layer_name.clone(), row.code, visible));
+                }
                 ui.monospace(format!("T{}", row.code));
                 if row.kind == etcharion_model::DrillKind::Mill {
                     ui.label(egui::RichText::new(kind).size(9.0).color(secondary));
@@ -92,10 +109,28 @@ impl Shell {
                 });
             });
         }
+        if let Some((layer, code, visible)) = toggled {
+            let codes = self.ui.drill.hidden.entry(layer).or_default();
+            if visible {
+                codes.remove(&code);
+            } else {
+                codes.insert(code);
+            }
+            // The scene drops hidden tools at build time, so one toggle means
+            // one rebuild; the dock is not a per-frame switch.
+            self.rebuild();
+        }
         if shown == 0 {
             ui.weak(self.localizer.tr("panel-no-drill"));
         }
     }
+}
+
+/// Which drill tools the dock hides.
+#[derive(Default)]
+pub(crate) struct DrillUi {
+    /// Hidden tools, by layer name and D-code; the name survives a reload.
+    pub(crate) hidden: std::collections::BTreeMap<String, std::collections::BTreeSet<u32>>,
 }
 
 /// One tool of a drill or mill layer, with the counts the dock shows.

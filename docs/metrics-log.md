@@ -5265,6 +5265,17 @@ dispatches to `dfm_step`, `pour_step`, `panel_step`, `netlist_step` and
 
 Default tests 623; locale keys 2290.
 
+## 0.0.354 — Every drill tool can be shown on its own
+
+The drill dock listed its tools but could only hide the whole layer. Each row now
+carries a Show toggle, keyed by layer name and D-code; a toggle rebuilds the
+scene without that tool's hits and slots, and the picker, the cycle and object
+snapping ignore it too. The key is the layer name, so a tool stays hidden across
+a project reload instead of pointing at whatever took its index. A scene test
+builds two drill tools, hides one and checks that one flash is left.
+
+Default tests 624; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5617,6 +5628,7 @@ Default tests 623; locale keys 2290.
 | 0.0.351 | 623 | 16 | 39 | 2290 |
 | 0.0.352 | 623 | 16 | 39 | 2290 |
 | 0.0.353 | 623 | 16 | 39 | 2290 |
+| 0.0.354 | 624 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

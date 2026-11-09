@@ -45,7 +45,7 @@ impl Shell {
     /// Rebuilds the scene, the pick index and the GPU buffers after an edit.
     pub(crate) fn rebuild(&mut self) {
         let started = Instant::now();
-        self.scene = Scene::build(&self.board);
+        self.scene = Scene::build_with(&self.board, &self.ui.drill.hidden);
         let gpu = BoardGpu::new(
             &self.render_state.device,
             &self.render_state.queue,

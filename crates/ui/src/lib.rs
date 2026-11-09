@@ -651,6 +651,8 @@ struct ShellUi {
     profiles: windows::ProfileUi,
     /// The DFM checklist search and waivers.
     dfm: windows::DfmUi,
+    /// The drill dock and the tools it hides.
+    drill: panels::DrillUi,
     /// Whether the parts window is open.
     parts_open: bool,
     /// Panel mode's steps, folded when true: array, features, result.

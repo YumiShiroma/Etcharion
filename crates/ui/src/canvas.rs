@@ -81,6 +81,15 @@ pub(crate) fn next_pick_index(same_spot: bool, previous: usize, len: usize) -> u
 }
 
 impl Shell {
+    /// Whether the dock hid this tool.
+    pub(crate) fn tool_hidden(&self, layer: &str, code: u32) -> bool {
+        self.ui
+            .drill
+            .hidden
+            .get(layer)
+            .is_some_and(|codes| codes.contains(&code))
+    }
+
     /// Applies object and grid snapping to a world position.
     ///
     /// Object snapping wins: a vertex or an edge within ten points is a stronger
@@ -98,11 +107,19 @@ impl Shell {
                 self.index
                     .nearest_snap(&self.board, point, tolerance_nm, &self.visible_flags())
             {
-                let world = [
-                    snap.point.x.get() as f32 / 1e6,
-                    snap.point.y.get() as f32 / 1e6,
-                ];
-                return (Some(snap), world);
+                let hidden = self.board.layers.get(snap.hit.layer).is_some_and(|layer| {
+                    layer
+                        .objects
+                        .get(snap.hit.object)
+                        .is_some_and(|object| self.tool_hidden(&layer.name, object.aperture))
+                });
+                if !hidden {
+                    let world = [
+                        snap.point.x.get() as f32 / 1e6,
+                        snap.point.y.get() as f32 / 1e6,
+                    ];
+                    return (Some(snap), world);
+                }
             }
         }
         if self.snap_grid && self.snap_step_mm > 0.0 {
@@ -262,6 +279,9 @@ impl Shell {
             let Some(object) = layer.objects.get(hit.object) else {
                 continue;
             };
+            if self.tool_hidden(&layer.name, object.aperture) {
+                continue;
+            }
             if owner
                 .get(&object.aperture)
                 .is_some_and(|layer| *layer != hit.layer)
@@ -421,7 +441,9 @@ impl Shell {
                 .objects
                 .get(hit.object)
                 .map_or(0, |object| object.aperture);
-            self.filter.allows_layer(hit.layer, layer.kind()) && self.filter.allows_aperture(code)
+            self.filter.allows_layer(hit.layer, layer.kind())
+                && self.filter.allows_aperture(code)
+                && !self.tool_hidden(&layer.name, code)
         });
         hits
     }
@@ -468,9 +490,21 @@ impl Shell {
             Nm::new((cursor[1] * 1_000_000.0) as i64),
         );
         let tolerance = ((4.0 / self.camera.scale.max(0.000_1)) * 1_000_000.0) as i64;
-        let hits = self
+        let mut hits = self
             .index
             .pick_all(&self.board, point, tolerance, &self.visible_flags());
+        hits.retain(|hit| {
+            self.board
+                .layers
+                .get(hit.layer)
+                .zip(
+                    self.board
+                        .layers
+                        .get(hit.layer)
+                        .and_then(|layer| layer.objects.get(hit.object)),
+                )
+                .is_none_or(|(layer, object)| !self.tool_hidden(&layer.name, object.aperture))
+        });
         if hits.is_empty() {
             return;
         }

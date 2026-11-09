@@ -177,6 +177,18 @@ impl Scene {
     /// Builds the scene from a board.
     #[must_use]
     pub fn build(board: &Board) -> Self {
+        Self::build_with(board, &std::collections::BTreeMap::new())
+    }
+
+    /// Builds the scene, leaving out the tools the dock hid.
+    ///
+    /// Hidden tools are keyed by layer name and D-code: a drill tool is shared
+    /// by its whole layer, and the name survives a project reload.
+    #[must_use]
+    pub fn build_with(
+        board: &Board,
+        hidden: &std::collections::BTreeMap<String, std::collections::BTreeSet<u32>>,
+    ) -> Self {
         let mut scene = Self::default();
         let mut bounds: Option<[f32; 4]> = None;
         // Every drill hit and slot, so a top pad can carry a real hole instead
@@ -185,6 +197,7 @@ impl Scene {
         let holes = HoleIndex::build(board);
 
         for layer in &board.layers {
+            let hidden_codes = hidden.get(&layer.name);
             // A pad and the trace that reaches it are both copper; the layer
             // keeps one colour for each so they stay apart on screen.
             let flash = linear(layer.colors.flash);
@@ -201,6 +214,9 @@ impl Scene {
             };
 
             for object in &layer.objects {
+                if hidden_codes.is_some_and(|codes| codes.contains(&object.aperture)) {
+                    continue;
+                }
                 if object.clear {
                     scene.skipped_clear += 1;
                     continue;

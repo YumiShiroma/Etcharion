@@ -245,6 +245,33 @@ fn regions_triangulate() {
 }
 
 #[test]
+fn a_hidden_tool_leaves_its_flashes_out() {
+    let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+    for (code, x) in [(7u32, 1_000_000i64), (8, 5_000_000)] {
+        drill.apertures.insert(
+            code,
+            Aperture {
+                code,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(500_000),
+                },
+            },
+        );
+        drill.add_object(ObjectKind::Flash, code, Nm::ZERO, &[point(x, 0)], &[]);
+    }
+    let mut board = Board::new();
+    board.push(drill);
+
+    let all = Scene::build(&board);
+    assert_eq!(all.shapes.len(), 2);
+
+    let mut hidden = std::collections::BTreeMap::new();
+    hidden.insert("drill".to_owned(), std::collections::BTreeSet::from([7]));
+    let filtered = Scene::build_with(&board, &hidden);
+    assert_eq!(filtered.shapes.len(), 1);
+}
+
+#[test]
 fn a_drilled_pour_gets_the_hole() {
     let mut copper = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
     copper.add_object(
