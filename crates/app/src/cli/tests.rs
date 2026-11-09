@@ -193,3 +193,19 @@ fn stencil_output_writes_only_paste_layers() {
     let _ = std::fs::remove_dir_all(&root);
     let _ = std::fs::remove_dir_all(&out);
 }
+
+#[test]
+fn a_cancelled_export_writes_no_files() {
+    let mut board = Board::new();
+    board.push(Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top));
+    let progress = etcharion_ui::Progress::new(1);
+    progress.cancel();
+    let out = std::env::temp_dir().join(format!("etcharion-cancelled-{}", std::process::id()));
+    std::fs::create_dir_all(&out).expect("output directory");
+    let error =
+        crate::cli::export::write_selected_with(&board, &out, "test", &[0], Some(&progress))
+            .expect_err("cancelled");
+    assert_eq!(error, "cancelled");
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
+    let _ = std::fs::remove_dir_all(&out);
+}

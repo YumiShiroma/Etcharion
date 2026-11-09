@@ -63,6 +63,17 @@ pub(crate) fn write_selected(
     software: &str,
     selected: &[usize],
 ) -> Result<usize, String> {
+    write_selected_with(board, output, software, selected, None)
+}
+
+/// The same writer with a progress handle the dialog can cancel.
+pub(crate) fn write_selected_with(
+    board: &etcharion_model::Board,
+    output: &std::path::Path,
+    software: &str,
+    selected: &[usize],
+    progress: Option<&etcharion_ui::Progress>,
+) -> Result<usize, String> {
     let layers = selected
         .iter()
         .filter_map(|index| board.layers.get(*index))
@@ -94,6 +105,9 @@ pub(crate) fn write_selected(
     let mut seen = std::collections::BTreeSet::new();
     let mut written = 0;
     for ((layer, extension), name) in layers.iter().zip(&extensions).zip(names) {
+        if progress.is_some_and(etcharion_ui::Progress::cancelled) {
+            return Err("cancelled".to_owned());
+        }
         if !seen.insert(name.clone()) {
             return Err(format!(
                 "two layers map to {}; rename one before exporting",
@@ -109,6 +123,9 @@ pub(crate) fn write_selected(
         std::fs::write(&target, text)
             .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
         written += 1;
+        if let Some(progress) = progress {
+            progress.advance();
+        }
     }
     Ok(written)
 }

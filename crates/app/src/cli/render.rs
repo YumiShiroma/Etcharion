@@ -244,19 +244,42 @@ fn export_hook() -> etcharion_ui::ExportHook {
         |board: &etcharion_model::Board,
          layers: &[usize],
          format: etcharion_ui::ExportFormat,
-         path: &std::path::Path|
+         path: &std::path::Path,
+         progress: &etcharion_ui::Progress|
          -> Result<usize, String> {
             match format {
-                etcharion_ui::ExportFormat::Gerber => {
-                    crate::cli::export::write_selected(board, path, "etcharion", layers)
+                etcharion_ui::ExportFormat::Gerber => crate::cli::export::write_selected_with(
+                    board,
+                    path,
+                    "etcharion",
+                    layers,
+                    Some(progress),
+                ),
+                etcharion_ui::ExportFormat::Odb => {
+                    if progress.cancelled() {
+                        return Err("cancelled".to_owned());
+                    }
+                    etcharion_odbpp::write(board, path)
+                        .map(|()| {
+                            progress.advance();
+                            board.layers.len()
+                        })
+                        .map_err(|error| error.to_string())
                 }
-                etcharion_ui::ExportFormat::Odb => etcharion_odbpp::write(board, path)
-                    .map(|()| board.layers.len())
-                    .map_err(|error| error.to_string()),
-                etcharion_ui::ExportFormat::Ipc => etcharion_ipc2581::write(board, path)
-                    .map(|()| 1)
-                    .map_err(|error| error.to_string()),
-                etcharion_ui::ExportFormat::Dxf => crate::dxf::write_dxf(board, layers, path),
+                etcharion_ui::ExportFormat::Ipc => {
+                    if progress.cancelled() {
+                        return Err("cancelled".to_owned());
+                    }
+                    etcharion_ipc2581::write(board, path)
+                        .map(|()| {
+                            progress.advance();
+                            1
+                        })
+                        .map_err(|error| error.to_string())
+                }
+                etcharion_ui::ExportFormat::Dxf => {
+                    crate::dxf::write_dxf_with(board, layers, path, Some(progress))
+                }
                 etcharion_ui::ExportFormat::NcDrill => {
                     let drills = layers
                         .iter()
@@ -270,7 +293,13 @@ fn export_hook() -> etcharion_ui::ExportHook {
                     if drills.is_empty() {
                         return Err("no drill layers on this board".to_owned());
                     }
-                    crate::cli::export::write_selected(board, path, "etcharion", &drills)
+                    crate::cli::export::write_selected_with(
+                        board,
+                        path,
+                        "etcharion",
+                        &drills,
+                        Some(progress),
+                    )
                 }
             }
         },

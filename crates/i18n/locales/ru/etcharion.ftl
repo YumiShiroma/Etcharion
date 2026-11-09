@@ -7,6 +7,7 @@ status-busy = Идёт другая файловая операция
 status-io-lost = файловая операция прервалась без результата
 status-write-lost = запись прервалась без результата
 status-loading = Загрузка
+status-cancelled = Отменено
 status-load-lost = чтение прервалось, плата не загружена
 status-ready = Готово
 status-no-board = Плата не открыта

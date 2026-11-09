@@ -663,8 +663,19 @@ impl Shell {
         let export = std::sync::Arc::clone(&self.hooks.export);
         let note = self.localizer.tr("status-exported");
         let target = path.clone();
-        if self.write_in_background(move |board| {
-            let count = export(&board, &layers, format, &path)?;
+        let units = if matches!(
+            format,
+            ExportFormat::Gerber | ExportFormat::Dxf | ExportFormat::NcDrill
+        ) {
+            layers.len().max(1)
+        } else {
+            1
+        };
+        let progress = std::sync::Arc::new(crate::jobs::Progress::new(units));
+        let label = path.display().to_string();
+        let board = self.board.snapshot();
+        if self.write_with_progress(board, progress, label, move |board, progress| {
+            let count = export(&board, &layers, format, &path, &progress)?;
             Ok(crate::files::WriteDone {
                 note: format!("{note}: {count} · {}", target.display()),
                 ..crate::files::WriteDone::default()

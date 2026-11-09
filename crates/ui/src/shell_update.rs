@@ -41,6 +41,7 @@ impl eframe::App for Shell {
 
         self.canvas(ui, pixels_per_point);
         self.loading_card(&ctx, screen);
+        self.writing_card(&ctx);
 
         self.draw_stage(&ctx, screen, &layout);
         self.draw_windows(&ctx);
@@ -582,10 +583,16 @@ impl Shell {
     }
 
     /// The card that covers the empty board while a load runs.
-    fn loading_card(&self, ctx: &egui::Context, screen: egui::Rect) {
-        let Some(path) = &self.files.loader.label else {
+    fn loading_card(&mut self, ctx: &egui::Context, screen: egui::Rect) {
+        let Some(path) = self.files.loader.label.clone() else {
             return;
         };
+        let elapsed = self
+            .files
+            .loader
+            .started
+            .map_or(0.0, |started| started.elapsed().as_secs_f32());
+        let mut cancel = false;
         egui::Area::new(egui::Id::new("loading"))
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .order(egui::Order::Foreground)
@@ -615,10 +622,107 @@ impl Shell {
                             )
                             .truncate(),
                         );
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(format!("{elapsed:.0} s"))
+                                    .size(10.0)
+                                    .monospace()
+                                    .color(self.theme.text_tertiary()),
+                            );
+                            if ui.button(self.localizer.tr("cancel")).clicked() {
+                                cancel = true;
+                            }
+                        });
                     });
             });
+        if cancel {
+            // The thread cannot be stopped mid-parse, but its answer is no
+            // longer wanted: drop the channel and free the interface.
+            self.files.loader.rx = None;
+            self.files.loader.label = None;
+            self.files.loader.started = None;
+            self.files.loader.paths.clear();
+            self.files.dialog = FileDialog::None;
+            self.saved = Some(self.localizer.tr("status-cancelled").to_owned());
+        }
         // The spinner animates, so the empty window keeps repainting while the
         // worker reads.
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
+    }
+
+    /// The card for a write that is still running.
+    fn writing_card(&mut self, ctx: &egui::Context) {
+        let Some(progress) = self.files.writer.progress.clone() else {
+            return;
+        };
+        let label = self.files.writer.label.clone().unwrap_or_default();
+        let elapsed = self
+            .files
+            .writer
+            .started
+            .map_or(0.0, |started| started.elapsed().as_secs_f32());
+        let total = progress.total();
+        let done = progress.done();
+        let mut cancel = false;
+        egui::Area::new(egui::Id::new("writing"))
+            .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-16.0, 96.0))
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(self.theme.panel())
+                    .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+                    .corner_radius(egui::CornerRadius::same(7))
+                    .inner_margin(egui::Margin::same(12))
+                    .show(ui, |ui| {
+                        ui.set_max_width(260.0);
+                        ui.horizontal(|ui| {
+                            if total == 0 {
+                                ui.add(egui::Spinner::new().size(14.0));
+                            }
+                            ui.label(
+                                egui::RichText::new(self.localizer.tr("status-writing"))
+                                    .size(11.5)
+                                    .color(self.theme.text()),
+                            );
+                        });
+                        if total > 0 {
+                            ui.add(
+                                egui::ProgressBar::new(done as f32 / total as f32)
+                                    .desired_width(230.0)
+                                    .show_percentage(),
+                            );
+                        }
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(label)
+                                    .size(9.5)
+                                    .monospace()
+                                    .color(self.theme.text_tertiary()),
+                            )
+                            .truncate(),
+                        );
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(format!("{elapsed:.0} s"))
+                                    .size(10.0)
+                                    .monospace()
+                                    .color(self.theme.text_tertiary()),
+                            );
+                            if total > 0 && ui.button(self.localizer.tr("cancel")).clicked() {
+                                cancel = true;
+                            }
+                        });
+                    });
+            });
+        if cancel {
+            progress.cancel();
+            self.files.writer.rx = None;
+            self.files.writer.progress = None;
+            self.files.writer.label = None;
+            self.files.writer.started = None;
+            self.saved = Some(self.localizer.tr("status-cancelled").to_owned());
+        }
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
     }
 

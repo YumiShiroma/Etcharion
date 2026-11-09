@@ -188,6 +188,12 @@ fn default_project_path_in(folder: Option<&std::path::Path>, name: &str) -> std:
 pub(crate) struct Writer {
     /// Where the worker reports, while a write runs.
     pub(crate) rx: Option<crossbeam_channel::Receiver<Result<WriteDone, String>>>,
+    /// How far the write has come, when it can say.
+    pub(crate) progress: Option<std::sync::Arc<crate::jobs::Progress>>,
+    /// What the task card names.
+    pub(crate) label: Option<String>,
+    /// When the write started, for the elapsed line.
+    pub(crate) started: Option<std::time::Instant>,
 }
 
 /// What a finished write wants the shell to do besides saying so.
@@ -210,6 +216,8 @@ pub(crate) struct Loader {
     pub(crate) paths: Vec<std::path::PathBuf>,
     /// What the loading card says.
     pub(crate) label: Option<String>,
+    /// When the load started, for the elapsed line.
+    pub(crate) started: Option<std::time::Instant>,
 }
 
 impl Shell {
@@ -336,15 +344,40 @@ impl Shell {
         + Send
         + 'static,
     ) -> bool {
+        self.write_with_progress(
+            board,
+            std::sync::Arc::new(crate::jobs::Progress::new(0)),
+            String::new(),
+            move |board, _| work(board),
+        )
+    }
+
+    /// Writes a board and reports how far it has come.
+    pub(crate) fn write_with_progress(
+        &mut self,
+        board: std::sync::Arc<etcharion_model::Board>,
+        progress: std::sync::Arc<crate::jobs::Progress>,
+        label: String,
+        work: impl FnOnce(
+            std::sync::Arc<etcharion_model::Board>,
+            std::sync::Arc<crate::jobs::Progress>,
+        ) -> Result<WriteDone, String>
+        + Send
+        + 'static,
+    ) -> bool {
         if self.files.writer.rx.is_some() || self.files.loader.rx.is_some() {
             self.saved = Some(self.localizer.tr("status-busy").to_owned());
             return false;
         }
+        self.files.writer.progress = Some(std::sync::Arc::clone(&progress));
+        self.files.writer.label = Some(label);
+        self.files.writer.started = Some(std::time::Instant::now());
         let (tx, rx) = crossbeam_channel::bounded(1);
+        let worker = std::sync::Arc::clone(&progress);
         let spawned = std::thread::Builder::new()
             .name("write".to_owned())
             .spawn(move || {
-                let _ = tx.send(work(board));
+                let _ = tx.send(work(board, worker));
             });
         match spawned {
             Ok(_) => {
@@ -353,6 +386,9 @@ impl Shell {
                 true
             }
             Err(error) => {
+                self.files.writer.progress = None;
+                self.files.writer.label = None;
+                self.files.writer.started = None;
                 self.saved = Some(format!("write: {error}"));
                 false
             }
@@ -366,6 +402,9 @@ impl Shell {
         };
         match receiver.try_recv() {
             Ok(Ok(done)) => {
+                self.files.writer.progress = None;
+                self.files.writer.label = None;
+                self.files.writer.started = None;
                 self.saved = Some(done.note);
                 if let Some(path) = done.recent {
                     let limit = self.layout.recent_count;
@@ -379,7 +418,16 @@ impl Shell {
                     self.files.save_path = Some(path);
                 }
             }
-            Ok(Err(message)) => self.saved = Some(message),
+            Ok(Err(message)) => {
+                self.saved = Some(if message == "cancelled" {
+                    self.localizer.tr("status-cancelled").to_owned()
+                } else {
+                    message
+                });
+                self.files.writer.progress = None;
+                self.files.writer.label = None;
+                self.files.writer.started = None;
+            }
             Err(crossbeam_channel::TryRecvError::Empty) => {
                 self.files.writer.rx = Some(receiver);
             }
@@ -560,6 +608,7 @@ impl Shell {
             .first()
             .map(|path| path.display().to_string());
         self.files.loader.rx = Some(rx);
+        self.files.loader.started = Some(std::time::Instant::now());
         self.saved = Some(self.localizer.tr("status-loading").to_owned());
     }
 
@@ -585,11 +634,13 @@ impl Shell {
                 }
                 self.files.dialog = FileDialog::None;
                 self.files.loader.label = None;
+                self.files.loader.started = None;
                 self.files.loader.paths.clear();
             }
             Ok(Err(message)) => {
                 self.saved = Some(message);
                 self.files.loader.label = None;
+                self.files.loader.started = None;
                 self.files.loader.paths.clear();
                 self.files.dialog = FileDialog::None;
             }
@@ -599,6 +650,7 @@ impl Shell {
             Err(crossbeam_channel::TryRecvError::Disconnected) => {
                 self.saved = Some(self.localizer.tr("status-load-lost").to_owned());
                 self.files.loader.label = None;
+                self.files.loader.started = None;
                 self.files.loader.paths.clear();
             }
         }

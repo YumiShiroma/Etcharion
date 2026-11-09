@@ -5507,6 +5507,19 @@ on the selection fill, so the numbers cannot drift back.
 
 Default tests 638; locale keys 2334.
 
+## 0.0.377 — Long jobs show where they are and can be cancelled
+
+Exports report one unit per written file: the dialog closes to a card with a
+progress bar, the target path, elapsed seconds and Cancel, and the writer stops
+between layers when it is pressed. Imports show elapsed time and Cancel; the
+parser cannot be interrupted mid-file, so cancelling drops its answer and frees
+the interface while the thread finishes on its own. Saves and prints have no
+unit count and therefore show elapsed time without a Cancel button. The writer's
+progress handle is `etcharion_ui::Progress`, and the types the application passes
+in moved to `api.rs` so `lib.rs` stays under the shape limit.
+
+Default tests 639; locale keys 2336.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

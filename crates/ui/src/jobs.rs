@@ -1,6 +1,59 @@
 //! Background work: what runs off the render thread and what it sends back.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+/// Progress of a job that can be cancelled.
+///
+/// The total is zero for work whose size is unknown; the card then shows a
+/// spinner and the elapsed time instead of a bar. Cancellation is cooperative:
+/// the worker checks it between units and stops on its own.
+#[derive(Debug, Default)]
+pub struct Progress {
+    total: AtomicUsize,
+    done: AtomicUsize,
+    cancelled: AtomicBool,
+}
+
+impl Progress {
+    /// Starts a job of `total` units; zero means "size unknown".
+    #[must_use]
+    pub fn new(total: usize) -> Self {
+        Self {
+            total: AtomicUsize::new(total),
+            done: AtomicUsize::new(0),
+            cancelled: AtomicBool::new(false),
+        }
+    }
+
+    /// Units the job said it has, or zero when it cannot say.
+    #[must_use]
+    pub fn total(&self) -> usize {
+        self.total.load(Ordering::Relaxed)
+    }
+
+    /// Units finished so far.
+    #[must_use]
+    pub fn done(&self) -> usize {
+        self.done.load(Ordering::Relaxed)
+    }
+
+    /// Marks one unit finished.
+    pub fn advance(&self) {
+        self.done.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Whether the user asked the job to stop.
+    #[must_use]
+    pub fn cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Relaxed)
+    }
+
+    /// Asks the job to stop at its next unit.
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Relaxed);
+    }
+}
 
 /// Long work that runs off the render thread.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

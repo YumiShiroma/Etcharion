@@ -13,10 +13,21 @@ use std::fmt::Write as _;
 /// # Errors
 ///
 /// Returns a message when nothing is selected or the file cannot be written.
+#[cfg(test)]
 pub(crate) fn write_dxf(
     board: &Board,
     layers: &[usize],
     path: &std::path::Path,
+) -> Result<usize, String> {
+    write_dxf_with(board, layers, path, None)
+}
+
+/// The same writer with a progress handle the dialog can cancel.
+pub(crate) fn write_dxf_with(
+    board: &Board,
+    layers: &[usize],
+    path: &std::path::Path,
+    progress: Option<&etcharion_ui::Progress>,
 ) -> Result<usize, String> {
     let layers = layers
         .iter()
@@ -32,7 +43,13 @@ pub(crate) fn write_dxf(
     );
     text.push_str("0\nSECTION\n2\nENTITIES\n");
     for layer in &layers {
+        if progress.is_some_and(etcharion_ui::Progress::cancelled) {
+            return Err("cancelled".to_owned());
+        }
         write_layer(&mut text, layer);
+        if let Some(progress) = progress {
+            progress.advance();
+        }
     }
     text.push_str("0\nENDSEC\n0\nEOF\n");
     std::fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))?;

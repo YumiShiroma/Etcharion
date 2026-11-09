@@ -7,6 +7,7 @@ status-busy = Busy with another file
 status-io-lost = the file task stopped without a result
 status-write-lost = the writer stopped without a result
 status-loading = Loading
+status-cancelled = Cancelled
 status-load-lost = the loader stopped without a board
 status-ready = Ready
 status-no-board = No board open
