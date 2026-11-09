@@ -5301,6 +5301,15 @@ closes with this run as its evidence.
 
 Default tests 624; locale keys 2290.
 
+## 0.0.357 — Hidden drill tools do not follow a project
+
+The Show toggles are keyed by layer name, so a new board with a layer of the same
+name would inherit the old board's hidden tools: the dock would draw them
+unchecked while the scene, built without the filter on load, still showed them.
+Installing a board clears the set.
+
+Default tests 624; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5656,6 +5665,7 @@ Default tests 624; locale keys 2290.
 | 0.0.354 | 624 | 16 | 39 | 2290 |
 | 0.0.355 | 624 | 16 | 39 | 2290 |
 | 0.0.356 | 624 | 16 | 39 | 2290 |
+| 0.0.357 | 624 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

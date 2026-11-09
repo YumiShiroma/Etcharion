@@ -440,6 +440,8 @@ impl Shell {
         self.title = format!("Etcharion — {name}");
         self.history = History::new(100);
         self.ui.documents = crate::documents::Documents::default();
+        // Another board's layer names must not hide tools in this one.
+        self.ui.drill.hidden.clear();
         self.panel_build = crate::panels::PanelBuild::default();
         self.ui.stencil_target =
             crate::documents::resolve_target(self.layout.stencil_target, false);
