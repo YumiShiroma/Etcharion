@@ -22,6 +22,10 @@ pub(crate) struct ReportsUi {
     pub(crate) undefined_only: bool,
     /// The table `Run` produced.
     pub(crate) report: Report,
+    /// Row the keyboard cursor sits on, if any.
+    pub(crate) selected_row: Option<usize>,
+    /// Row the table should scroll to on this frame.
+    scroll_row: Option<usize>,
 }
 
 /// The tabs, in the reference's order.
@@ -101,6 +105,8 @@ impl Shell {
             5 => testpoint_report(board, scope),
             _ => Report::default(),
         };
+        self.ui.reports.selected_row = None;
+        self.ui.reports.scroll_row = None;
         self.saved = Some(format!(
             "{} · {}",
             self.localizer.tr(TABS[self.ui.reports.tab]),
@@ -198,21 +204,34 @@ impl Shell {
             .default_height(520.0)
             .resizable(true)
             .show(ctx, |ui| {
+                let mut tab_focused = false;
+                let mut wanted_tab = None;
                 ui.horizontal_wrapped(|ui| {
                     for (index, key) in TABS.iter().enumerate() {
-                        if ui
-                            .selectable_label(self.ui.reports.tab == index, self.localizer.tr(key))
-                            .clicked()
-                            && self.ui.reports.tab != index
-                        {
-                            // A tab shows its own table at once; leaving the
-                            // previous one on screen read as a duplicated layer
-                            // list.
-                            self.ui.reports.tab = index;
-                            self.run_report();
+                        let response = ui
+                            .selectable_label(self.ui.reports.tab == index, self.localizer.tr(key));
+                        tab_focused |= response.has_focus();
+                        if response.clicked() && self.ui.reports.tab != index {
+                            wanted_tab = Some(index);
                         }
                     }
                 });
+                if tab_focused {
+                    if ui.input(|input| input.key_pressed(egui::Key::ArrowRight)) {
+                        wanted_tab = Some((self.ui.reports.tab + 1).min(TABS.len() - 1));
+                    }
+                    if ui.input(|input| input.key_pressed(egui::Key::ArrowLeft)) {
+                        wanted_tab = Some(self.ui.reports.tab.saturating_sub(1));
+                    }
+                }
+                if let Some(index) = wanted_tab
+                    && index != self.ui.reports.tab
+                {
+                    // A tab shows its own table at once; leaving the previous
+                    // one on screen read as a duplicated layer list.
+                    self.ui.reports.tab = index;
+                    self.run_report();
+                }
                 ui.separator();
                 ui.horizontal(|ui| {
                     ui.label(
@@ -301,16 +320,23 @@ impl Shell {
         let theme = self.theme;
         let columns = report.headers.len();
         let height = (ui.available_height() - 44.0).max(80.0);
+        let selected = self.ui.reports.selected_row;
+        let scroll = self.ui.reports.scroll_row.take();
+        let mut clicked = None;
         let mut table = egui_extras::TableBuilder::new(ui)
             .striped(true)
             .resizable(true)
+            .sense(egui::Sense::click())
             .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
             .max_scroll_height(height)
             .auto_shrink([false, false]);
+        if let Some(row) = scroll {
+            table = table.scroll_to_row(row, Some(egui::Align::Center));
+        }
         for _ in 0..columns {
             table = table.column(egui_extras::Column::auto().at_least(60.0).clip(true));
         }
-        table
+        let output = table
             .header(20.0, |mut header| {
                 for name in &report.headers {
                     header.col(|ui| {
@@ -323,8 +349,12 @@ impl Shell {
                 }
             })
             .body(|mut body| {
-                for row in &report.rows {
+                for (index, row) in report.rows.iter().enumerate() {
                     body.row(18.0, |mut table_row| {
+                        table_row.set_selected(selected == Some(index));
+                        if table_row.response().clicked() {
+                            clicked = Some(index);
+                        }
                         for cell in row {
                             table_row.col(|ui| {
                                 ui.label(egui::RichText::new(cell).size(10.0).monospace());
@@ -333,7 +363,52 @@ impl Shell {
                     });
                 }
             });
+        // The table is one focus stop: Tab reaches it, arrows move the cursor,
+        // and a row click puts the keyboard there as well.
+        let keys = ui.interact(
+            output.inner_rect,
+            ui.id().with("reports-rows"),
+            egui::Sense::focusable_noninteractive(),
+        );
+        if let Some(index) = clicked {
+            self.ui.reports.selected_row = Some(index);
+            ui.memory_mut(|memory| memory.request_focus(keys.id));
+        }
+        if keys.has_focus() {
+            let rows = report.rows.len();
+            let mut wanted = None;
+            ui.input(|input| {
+                if input.key_pressed(egui::Key::ArrowDown) {
+                    wanted = row_after(selected, 1, rows);
+                } else if input.key_pressed(egui::Key::ArrowUp) {
+                    wanted = row_after(selected, -1, rows);
+                } else if input.key_pressed(egui::Key::PageDown) {
+                    wanted = row_after(selected, 10, rows);
+                } else if input.key_pressed(egui::Key::PageUp) {
+                    wanted = row_after(selected, -10, rows);
+                } else if input.key_pressed(egui::Key::Home) {
+                    wanted = row_after(None, 0, rows);
+                } else if input.key_pressed(egui::Key::End) && rows > 0 {
+                    wanted = Some(rows - 1);
+                }
+            });
+            if let Some(row) = wanted {
+                self.ui.reports.selected_row = Some(row);
+                self.ui.reports.scroll_row = Some(row);
+            }
+        }
     }
+}
+
+/// The row a keyboard step lands on, clamped to the table.
+fn row_after(current: Option<usize>, delta: i64, rows: usize) -> Option<usize> {
+    if rows == 0 {
+        return None;
+    }
+    let Some(current) = current else {
+        return Some(if delta < 0 { rows - 1 } else { 0 });
+    };
+    Some((current as i64 + delta).clamp(0, rows as i64 - 1) as usize)
 }
 
 /// Writes one sheet, creating its folder, and reports the error as text.
@@ -363,6 +438,16 @@ fn print_sheet(path: &std::path::Path, title: &str, text: &str) -> Result<(), St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keyboard_rows_clamp_to_the_table() {
+        assert_eq!(row_after(None, 1, 5), Some(0));
+        assert_eq!(row_after(None, -1, 5), Some(4));
+        assert_eq!(row_after(Some(3), 1, 5), Some(4));
+        assert_eq!(row_after(Some(4), 1, 5), Some(4));
+        assert_eq!(row_after(Some(0), -1, 5), Some(0));
+        assert_eq!(row_after(None, 0, 0), None);
+    }
 
     #[test]
     fn a_csv_cell_is_quoted_only_when_it_has_to_be() {

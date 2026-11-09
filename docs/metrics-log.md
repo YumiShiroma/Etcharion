@@ -5520,6 +5520,16 @@ in moved to `api.rs` so `lib.rs` stays under the shape limit.
 
 Default tests 639; locale keys 2336.
 
+## 0.0.378 — Reports answer the keyboard
+
+The report table is one focus stop: Tab reaches it, a row click puts the
+keyboard there, and Up/Down, PageUp/PageDown, Home and End move a highlighted
+row, scrolling it into view. Left and Right switch the report tabs when one of
+the tabs has focus. The cursor is cleared whenever a report is rebuilt, so it
+never points past a shorter table.
+
+Default tests 640; locale keys 2336.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
