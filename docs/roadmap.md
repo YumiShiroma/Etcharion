@@ -371,6 +371,23 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.358 | **done** — Russian wording pass over the chrome and CAM panels |
 | 0.0.359 | **done** — count strings take their Russian plural form |
 | 0.0.360 | **done** — the stencil source cards stop showing English in the Russian locale |
+| 0.0.362 | **done** — export and print dialogs read like dialogs, not menu items |
+| 0.0.363 | **done** — two own rules gain executable cases |
+| 0.0.364 | **done** — the pour rule gets the same cases, and its number stops drifting |
+| 0.0.365 | **done** — object attributes become visible and checked |
+| 0.0.366 | **done** — every cited standard requirement has a case |
+| 0.0.367 | **done** — panel and stencil exports get their own folders |
+| 0.0.368 | **done** — the Rezonit limits cite the published capability table |
+| 0.0.369 | **done** — the panel scene-cache limit is a setting |
+| 0.0.370 | **done** — a stencil exports as Gerber, and the dialog remembers the format |
+| 0.0.371 | **done** — a saved project reopens its panel |
+| 0.0.372 | **done** — a reopened panel opens with its own numbers |
+| 0.0.373 | **done** — the panel camera survives the session |
+| 0.0.374 | **done** — the report table keeps its header, and apertures invert |
+| 0.0.375 | **done** — Info copies a field, and reports count their rows |
+| 0.0.376 | **done** — the light theme passes WCAG AA |
+| 0.0.377 | **done** — long jobs show progress and can be cancelled |
+| 0.0.378 | **done** — reports have a keyboard row cursor and arrow-switched tabs |
 | 0.0.379 | **done** — the stencil pattern card uses standard combos for Creation and Shape |
 | 0.0.380 | **done** — the import browser remembers its folders and reopens in the last one |
 
