@@ -27,3 +27,60 @@ pub(crate) use schema::schema;
 
 #[cfg(test)]
 mod tests;
+
+/// The `assembly` command: an assembly drawing of a board.
+pub(crate) fn assembly(args: &[String]) -> i32 {
+    let mut path: Option<std::path::PathBuf> = None;
+    let mut output: Option<std::path::PathBuf> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a PDF path");
+                    return 2;
+                };
+                output = Some(std::path::PathBuf::from(value));
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(std::path::PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("assembly needs a file or directory");
+        return 2;
+    };
+    let Some(output) = output else {
+        eprintln!("assembly needs -o <file.pdf>");
+        return 2;
+    };
+    let loaded = match load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    let options = crate::drawing::DrawingOptions::new(&loaded.board, loaded.board_name, output);
+    match crate::drawing::write_assembly_drawing(&loaded.board, &options) {
+        Ok(path) => {
+            println!(
+                "assembly: {} layers -> {}",
+                options.layers.len(),
+                path.display()
+            );
+            0
+        }
+        Err(message) => {
+            eprintln!("assembly: {message}");
+            1
+        }
+    }
+}

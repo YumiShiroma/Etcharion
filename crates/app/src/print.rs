@@ -184,7 +184,7 @@ fn build_pdf(board: &Board, options: &PrintOptions) -> Result<(Vec<u8>, usize), 
 }
 
 /// The fill and stroke colours of one layer.
-fn colour_operators(layer: &Layer, colour: bool) -> String {
+pub(crate) fn colour_operators(layer: &Layer, colour: bool) -> String {
     let (fill, stroke) = if colour {
         (layer.colors.flash, layer.colors.draw)
     } else {
@@ -243,7 +243,11 @@ fn transform_point(
 }
 
 /// The path operators of one layer.
-fn layer_content(layer: &Layer, scale: f32, map: &impl Fn(Point) -> (f32, f32)) -> String {
+pub(crate) fn layer_content(
+    layer: &Layer,
+    scale: f32,
+    map: &impl Fn(Point) -> (f32, f32),
+) -> String {
     let mut out = String::new();
     for object in &layer.objects {
         match object.kind {
@@ -358,8 +362,40 @@ fn layer_content(layer: &Layer, scale: f32, map: &impl Fn(Point) -> (f32, f32)) 
     out
 }
 
+/// One line of text in the base-14 font, which needs no embedding.
+///
+/// The sheet writes titles, reference designators and notes with it; the plot
+/// itself stays paths only.
+pub(crate) fn text_operator(x: f32, y: f32, size: f32, text: &str) -> String {
+    format!(
+        "BT /F1 {size:.1} Tf {x:.3} {y:.3} Td ({}) Tj ET\n",
+        escape_text(text)
+    )
+}
+
+/// Escapes the three characters a PDF string takes literally.
+pub(crate) fn escape_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '(' | ')' | '\\' => {
+                out.push('\\');
+                out.push(character);
+            }
+            // A byte above ASCII in a base-14 font is not the character the
+            // caller meant, so it is replaced rather than guessed.
+            character if character.is_ascii() => out.push(character),
+            _ => out.push('?'),
+        }
+    }
+    out
+}
+
 /// Wraps content streams into a PDF, one page per stream.
-fn assemble(pages: &[(String, (f32, f32))]) -> Vec<u8> {
+///
+/// Every page carries the same base-14 font resource: a plot that does not use
+/// it costs one object, and a drawing that does needs no second writer.
+pub(crate) fn assemble(pages: &[(String, (f32, f32))]) -> Vec<u8> {
     let mut pdf = String::from("%PDF-1.4\n");
     let mut offsets = Vec::new();
     let push = |pdf: &mut String, offsets: &mut Vec<usize>, body: String| {
@@ -368,7 +404,7 @@ fn assemble(pages: &[(String, (f32, f32))]) -> Vec<u8> {
     };
     let count = pages.len();
     let kids = (0..count)
-        .map(|index| format!("{} 0 R", 3 + 2 * index))
+        .map(|index| format!("{} 0 R", 4 + 2 * index))
         .collect::<Vec<_>>()
         .join(" ");
     push(
@@ -381,14 +417,19 @@ fn assemble(pages: &[(String, (f32, f32))]) -> Vec<u8> {
         &mut offsets,
         format!("2 0 obj\n<</Type /Pages /Kids [{kids}] /Count {count}>>\nendobj\n"),
     );
+    push(
+        &mut pdf,
+        &mut offsets,
+        "3 0 obj\n<</Type /Font /Subtype /Type1 /BaseFont /Helvetica>>\nendobj\n".to_owned(),
+    );
     for (index, (content, (width, height))) in pages.iter().enumerate() {
         push(
             &mut pdf,
             &mut offsets,
             format!(
-                "{} 0 obj\n<</Type /Page /Parent 2 0 R /MediaBox [0 0 {width:.0} {height:.0}] /Contents {} 0 R /Resources <<>>>>\nendobj\n",
-                3 + 2 * index,
-                4 + 2 * index
+                "{} 0 obj\n<</Type /Page /Parent 2 0 R /MediaBox [0 0 {width:.0} {height:.0}] /Contents {} 0 R /Resources <</Font <</F1 3 0 R>>>>>>\nendobj\n",
+                4 + 2 * index,
+                5 + 2 * index
             ),
         );
         push(
@@ -396,14 +437,14 @@ fn assemble(pages: &[(String, (f32, f32))]) -> Vec<u8> {
             &mut offsets,
             format!(
                 "{} 0 obj\n<</Length {}>>\nstream\n{}\nendstream\nendobj\n",
-                4 + 2 * index,
+                5 + 2 * index,
                 content.len() + 1,
                 content
             ),
         );
     }
     let xref = pdf.len();
-    let size = 3 + 2 * count;
+    let size = 4 + 2 * count;
     let mut table = format!("xref\n0 {size}\n0000000000 65535 f \n");
     for offset in &offsets {
         let _ = writeln!(table, "{offset:010} 00000 n ");

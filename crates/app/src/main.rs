@@ -11,6 +11,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod cli;
+mod drawing;
 mod dxf;
 mod print;
 
@@ -51,6 +52,7 @@ fn main() {
         Some("info") => cli::info(&args[1..]),
         Some("debris") => cli::debris(&args[1..]),
         Some("accept") => cli::accept(&args[1..]),
+        Some("assembly") => cli::assembly(&args[1..]),
         Some("batch") => cli::batch(&args[1..]),
         Some("testpoints") => cli::testpoints(&args[1..]),
         Some("export-3d") => cli::export_3d(&args[1..]),
@@ -134,7 +136,8 @@ fn usage() {
     println!("  accept <path> [--profile <id>]   release gate over DFM findings");
     println!("  batch <root> --recipe <file>     run one recipe on every board directory");
     println!(
-        "  testpoints <path> [--min mm] [--csv file] [--ipc356 file] [--json]
+        "  assembly <path> -o <file.pdf>   an assembly drawing: frame, parts, notes
+  testpoints <path> [--min mm] [--csv file] [--ipc356 file] [--json]
                 list probe candidates; --ipc356 writes a test netlist"
     );
     println!("  export-3d <path> -o <file> [--format obj|stl]  extrude the board solid");

@@ -146,7 +146,13 @@ fn package(
     std::fs::create_dir_all(&directory)
         .map_err(|error| format!("cannot create {}: {error}", directory.display()))?;
 
-    let files = write_contents(board, &directory, &report, panel_report.as_ref())?;
+    let files = write_contents(
+        board,
+        board_name,
+        &directory,
+        &report,
+        panel_report.as_ref(),
+    )?;
 
     let manifest = json!({
         "tool": format!("Etcharion {}", env!("CARGO_PKG_VERSION")),
@@ -228,6 +234,7 @@ fn release_gate(
 /// Writes the artwork and the reports, and lists what went in.
 fn write_contents(
     board: &Board,
+    board_name: &str,
     directory: &Path,
     report: &etcharion_dfm::Report,
     panel: Option<&etcharion_dfm::Report>,
@@ -246,6 +253,13 @@ fn write_contents(
             .map_err(|error| format!("panel report: {error}"))?;
         write_file(&directory.join("panel.json"), text.as_bytes())?;
     }
+    let drawing = crate::drawing::drawing_path(directory, board_name);
+    let options =
+        crate::drawing::DrawingOptions::new(board, board_name.to_owned(), drawing.clone());
+    // A drawing the technician cannot open is worse than no drawing, so a board
+    // with no geometry fails here rather than producing a blank sheet.
+    crate::drawing::write_assembly_drawing(board, &options)
+        .map_err(|error| format!("assembly drawing: {error}"))?;
     write_file(
         &directory.join("bom.csv"),
         crate::cli::bom_csv(board).as_bytes(),
@@ -426,6 +440,16 @@ mod tests {
         assert!(dir.join("board.gm1.gbr").exists());
         assert!(dir.join("board.drl").exists());
         assert!(!dir.join("positions.csv").exists(), "no components");
+        // The drawing is a deliverable, not a preview: a technician assembles
+        // from it.
+        let drawing = dir.join("board-assembly.pdf");
+        assert!(drawing.exists(), "the assembly drawing is in the package");
+        let bytes = std::fs::read(&drawing).unwrap();
+        assert!(bytes.starts_with(b"%PDF-1.4"), "the drawing opens as a PDF");
+        assert!(
+            String::from_utf8_lossy(&bytes).contains("(board) Tj"),
+            "the title block names the board"
+        );
         let files = manifest["files"].as_array().unwrap();
         let names = files
             .iter()

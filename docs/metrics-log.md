@@ -5648,6 +5648,23 @@ place, where the two engines describe the change in different words.
 
 Default tests 655; locale keys 2348.
 
+## 0.0.387 — The release carries an assembly drawing
+
+A package without a drawing left the technician with CSVs and a plot. `release`
+now writes `<board>-assembly.pdf` into the package, and `assembly <board> -o
+file.pdf` writes it on its own: A4 landscape, a border and a title block with the
+board name, the fit ratio, the tool version and the notes; the silkscreen and
+outline layers fitted and centred in what is left; a marker and a reference
+designator at every component.
+
+The PDF writer gained the base-14 font it never had — the plot needed no text, a
+drawing does — so the text is one `BT`/`Tj` pair per string, escaped, with the
+same object numbering for both documents. Notes say the sheet is not to scale and
+how many parts it carries; a board with no geometry fails rather than shipping a
+blank sheet.
+
+Default tests 661; locale keys 2348.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
