@@ -5413,6 +5413,20 @@ without the window. Help says all of this in one line.
 
 Default tests 629; locale keys 2320.
 
+## 0.0.368 — Rezonit stops being a set of assumptions
+
+The four Rezonit limits were marked "this project assumes" because no source was
+read. The technology capabilities table answers all four: trace width and spacing
+0.15 mm in the advanced class on 35 µm foil, an annular ring of 0.15 mm for a pad
+in the same class, and at least 0.20 mm edge to edge between two holes in every
+class. The entries moved from `standards/own/rezonit.json` to
+`standards/fabricator/rezonit.json`, got the page as their citation, and the
+profile's hole spacing dropped from 0.45 to 0.20 mm. The hole fixtures were rebuilt
+at the new boundary. Checked against a source: 9 → 13; the matrix now reads 6
+public, 21 fabricator, 3 own.
+
+Default tests 629; locale keys 2320.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -1,6 +1,6 @@
 {
   "id": "dfm-rezonit-hole-spacing-clean",
-  "title": "The same holes 0.6 mm apart are clear",
+  "title": "The same holes 0.30 mm apart are clear",
   "operation": {
     "kind": "dfm",
     "input": "conformance/cases/dfm-rezonit-hole-spacing-clean/input",
@@ -12,7 +12,7 @@
     "kind": "rule"
   },
   "requires": [
-    "etcharion.rezonit.hole-spacing"
+    "rezonit.hole-spacing"
   ],
   "provenance": {
     "origin": "authored for this project",

@@ -12,7 +12,7 @@
     "kind": "rule"
   },
   "requires": [
-    "etcharion.rezonit.annular-ring"
+    "rezonit.annular-ring"
   ],
   "provenance": {
     "origin": "authored for this project",

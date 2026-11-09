@@ -27,13 +27,13 @@
   "silkscreen_width_nm": 150000,
   "silkscreen_clearance_nm": 150000,
   "mask_web_nm": 100000,
-  "hole_spacing_nm": 450000,
+  "hole_spacing_nm": 200000,
   "mask_trace_clearance_nm": 150000,
   "paste_wall_nm": 60000,
   "requirements": {
-    "trace_width_nm": "etcharion.rezonit.trace-width",
-    "spacing_nm": "etcharion.rezonit.spacing",
-    "annular_nm": "etcharion.rezonit.annular-ring",
-    "hole_spacing_nm": "etcharion.rezonit.hole-spacing"
+    "trace_width_nm": "rezonit.trace-width",
+    "spacing_nm": "rezonit.spacing",
+    "annular_nm": "rezonit.annular-ring",
+    "hole_spacing_nm": "rezonit.hole-spacing"
   }
 }

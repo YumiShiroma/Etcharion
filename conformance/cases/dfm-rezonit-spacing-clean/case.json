@@ -12,7 +12,7 @@
     "kind": "rule"
   },
   "requires": [
-    "etcharion.rezonit.spacing"
+    "rezonit.spacing"
   ],
   "provenance": {
     "origin": "authored for this project",

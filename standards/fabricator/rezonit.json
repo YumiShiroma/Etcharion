@@ -1,0 +1,122 @@
+{
+  "document": {
+    "title": "Rezonit technology capabilities",
+    "source": {
+      "name": "Rezonit PCB capabilities",
+      "revision": "fetched 2026-11-09",
+      "url": "https://www.rezonit.ru/directory/tekhnologicheskie-osobennosti-proizvodstva/",
+      "checked": true,
+      "kind": "fabricator"
+    }
+  },
+  "requirements": [
+    {
+      "title": "Minimum trace width for Rezonit, advanced class, 35 \u00b5m foil",
+      "kind": "fabricator",
+      "source": {
+        "name": "Rezonit PCB capabilities",
+        "revision": "fetched 2026-11-09",
+        "url": "https://www.rezonit.ru/directory/tekhnologicheskie-osobennosti-proizvodstva/",
+        "checked": true,
+        "kind": "fabricator"
+      },
+      "status": "covered",
+      "verified_by": [
+        "dfm-rezonit-trace-width-narrow",
+        "dfm-rezonit-trace-width-clean"
+      ],
+      "source_checked": false,
+      "id": "rezonit.trace-width",
+      "limit": {
+        "value": 0.15,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "rezonit",
+        "field": "trace_width_nm"
+      }
+    },
+    {
+      "title": "Minimum spacing between conductors for Rezonit, advanced class, 35 \u00b5m foil",
+      "kind": "fabricator",
+      "source": {
+        "name": "Rezonit PCB capabilities",
+        "revision": "fetched 2026-11-09",
+        "url": "https://www.rezonit.ru/directory/tekhnologicheskie-osobennosti-proizvodstva/",
+        "checked": true,
+        "kind": "fabricator"
+      },
+      "status": "covered",
+      "verified_by": [
+        "dfm-rezonit-spacing-tight",
+        "dfm-rezonit-spacing-clean"
+      ],
+      "source_checked": false,
+      "id": "rezonit.spacing",
+      "limit": {
+        "value": 0.15,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "rezonit",
+        "field": "spacing_nm"
+      }
+    },
+    {
+      "title": "Minimum annular ring of a pad for Rezonit, advanced class",
+      "kind": "fabricator",
+      "source": {
+        "name": "Rezonit PCB capabilities",
+        "revision": "fetched 2026-11-09",
+        "url": "https://www.rezonit.ru/directory/tekhnologicheskie-osobennosti-proizvodstva/",
+        "checked": true,
+        "kind": "fabricator"
+      },
+      "status": "covered",
+      "verified_by": [
+        "dfm-rezonit-annular-ring-narrow",
+        "dfm-rezonit-annular-ring-clean"
+      ],
+      "source_checked": false,
+      "id": "rezonit.annular-ring",
+      "limit": {
+        "value": 0.15,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "rezonit",
+        "field": "annular_nm"
+      }
+    },
+    {
+      "title": "Minimum edge-to-edge distance between two holes at Rezonit",
+      "kind": "fabricator",
+      "source": {
+        "name": "Rezonit PCB capabilities",
+        "revision": "fetched 2026-11-09",
+        "url": "https://www.rezonit.ru/directory/tekhnologicheskie-osobennosti-proizvodstva/",
+        "checked": true,
+        "kind": "fabricator"
+      },
+      "status": "covered",
+      "verified_by": [
+        "dfm-rezonit-hole-spacing-tight",
+        "dfm-rezonit-hole-spacing-clean"
+      ],
+      "source_checked": false,
+      "id": "rezonit.hole-spacing",
+      "limit": {
+        "value": 0.2,
+        "unit": "mm",
+        "kind": "minimum"
+      },
+      "profile": {
+        "id": "rezonit",
+        "field": "hole_spacing_nm"
+      }
+    }
+  ]
+}

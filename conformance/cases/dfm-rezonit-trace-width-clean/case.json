@@ -12,7 +12,7 @@
     "kind": "rule"
   },
   "requires": [
-    "etcharion.rezonit.trace-width"
+    "rezonit.trace-width"
   ],
   "provenance": {
     "origin": "authored for this project",

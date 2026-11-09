@@ -1,6 +1,6 @@
 {
   "id": "dfm-rezonit-hole-spacing-tight",
-  "title": "Two 0.3 mm holes 0.3 mm apart are below the 0.45 mm Rezonit assumption",
+  "title": "Two 0.3 mm holes 0.15 mm apart are below the 0.20 mm Rezonit minimum",
   "operation": {
     "kind": "dfm",
     "input": "conformance/cases/dfm-rezonit-hole-spacing-tight/input",
@@ -9,12 +9,12 @@
   "expect": {
     "rule": "drill.hole_to_hole",
     "present": true,
-    "measured_nm": 300000,
-    "limit_nm": 450000,
+    "measured_nm": 150000,
+    "limit_nm": 200000,
     "kind": "rule"
   },
   "requires": [
-    "etcharion.rezonit.hole-spacing"
+    "rezonit.hole-spacing"
   ],
   "provenance": {
     "origin": "authored for this project",
