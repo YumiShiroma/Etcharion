@@ -5276,6 +5276,19 @@ builds two drill tools, hides one and checks that one flash is left.
 
 Default tests 624; locale keys 2290.
 
+## 0.0.355 — Review debt #51 is closed
+
+What is done: file work left the UI thread, the Excellon merge, region pours and
+the drill Show landed, the export path and folder names were bounded, the
+duplicate upload is gone, the unused-key gate exists, every long function but one
+was split, and the recipe step depth is 4. What is deliberately left: `Shell::new`
+stays at 135 lines because its literal is one line per state field and splitting
+it would scatter the shell's state; snapshots still need a GPU runner and are
+stale, so they stay opt-in; five files sit within 30 lines of the size limit and
+are watched, not split; the Jetson timings stay deferred.
+
+Default tests 624; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5629,6 +5642,7 @@ Default tests 624; locale keys 2290.
 | 0.0.352 | 623 | 16 | 39 | 2290 |
 | 0.0.353 | 623 | 16 | 39 | 2290 |
 | 0.0.354 | 624 | 16 | 39 | 2290 |
+| 0.0.355 | 624 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
