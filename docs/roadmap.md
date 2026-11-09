@@ -368,6 +368,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.355 | **done** — review debt #51 closed; the remainder is named and deferred |
 | 0.0.356 | **done** — DFM acceptance pass on the sample fixture; #42 closed |
 | 0.0.357 | **done** — hidden drill tools are cleared when another board is opened |
+| 0.0.358 | **done** — Russian wording pass over the chrome and CAM panels |
 
 ## Stages
 

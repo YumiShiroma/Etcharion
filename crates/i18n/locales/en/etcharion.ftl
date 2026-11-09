@@ -605,7 +605,7 @@ action-apply = Apply
 action-pick-objects = Pick objects
 
 panel-expansion = Expansion
-panel-thickness = Stencil
+panel-thickness = Stencil thickness
 action-generate-paste = Generate paste
 
 panel-film = Film compensation

@@ -5310,6 +5310,17 @@ Installing a board clears the set.
 
 Default tests 624; locale keys 2290.
 
+## 0.0.358 — The Russian chrome and CAM panels read as Russian
+
+Sixty-eight strings of the top bar, the CAM panels and the dialogs they open were
+rewritten. The jargon and the calques that survived the Help pass are gone: flash
+became a pad, footprint became a посадка, net is a chain everywhere, findings are
+находки, a waiver is исключение, and the stackup is a stack of layers. Two labels
+were also wrong in English — the stencil thickness row said only "Stencil" — and
+are corrected in both locales.
+
+Default tests 624; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5666,6 +5677,7 @@ Default tests 624; locale keys 2290.
 | 0.0.355 | 624 | 16 | 39 | 2290 |
 | 0.0.356 | 624 | 16 | 39 | 2290 |
 | 0.0.357 | 624 | 16 | 39 | 2290 |
+| 0.0.358 | 624 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
