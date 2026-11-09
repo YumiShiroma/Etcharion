@@ -5551,6 +5551,21 @@ did not show are dropped when they are no longer on disk.
 
 Default tests 641; locale keys 2338.
 
+## 0.0.381 — A destination that cannot be written is refused in the dialog
+
+The export dialog reads the typed destination the way the job will: a name that
+ends in a dot or a space, holds a character a Windows share or a FAT stick cannot
+carry, or points at a folder when the format writes a file (and the other way
+round) gets one quiet line under the field, in the warning colour. The click says
+the same thing instead of starting a progress card that fails with an
+operating-system message. An empty field stays quiet until it is used, because
+that is the state a cleared dialog is in.
+
+The check lives in `export_paths.rs` beside the name builders, so the dialog and
+the job read one rule.
+
+Default tests 643; locale keys 2348.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -7,7 +7,7 @@
 
 use crate::*;
 
-use super::export_paths::export_path_for;
+use super::export_paths::{Fault, export_path_for, fault_text, typed_fault};
 
 /// One format as the cards show it.
 struct FormatInfo {
@@ -514,6 +514,20 @@ impl Shell {
                 .size(9.5)
                 .color(quiet),
         );
+        // A destination that cannot be written is said here, before the run,
+        // instead of after a progress card and an operating-system message.
+        // An empty field is the state the dialog opens in after a clear, so it
+        // waits for the click rather than nagging under the field.
+        let folder = folder_destination(self.ui.export.format);
+        if let Some(fault) =
+            typed_fault(&self.ui.export.path, folder).filter(|fault| *fault != Fault::Empty)
+        {
+            ui.label(
+                egui::RichText::new(fault_text(&self.localizer, fault))
+                    .size(9.5)
+                    .color(self.theme.warn()),
+            );
+        }
         if self.ui.export.browse_open {
             self.export_browse(ui);
         }
@@ -644,7 +658,14 @@ impl Shell {
             self.saved = Some(self.localizer.tr("export-nothing"));
             return;
         }
-        let path = std::path::PathBuf::from(&self.ui.export.path);
+        if let Some(fault) = typed_fault(
+            &self.ui.export.path,
+            folder_destination(self.ui.export.format),
+        ) {
+            self.saved = Some(fault_text(&self.localizer, fault));
+            return;
+        }
+        let path = std::path::PathBuf::from(self.ui.export.path.trim());
         let directory = if folder_destination(self.ui.export.format) {
             path.clone()
         } else {
