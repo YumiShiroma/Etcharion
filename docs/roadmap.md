@@ -353,6 +353,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.340 | **done** — the region pass shares the board vertex upload |
 | 0.0.341 | **done** — `i18n-check` gates unused locale keys against a shrinking baseline |
 | 0.0.342 | **done** — `netlist::extract` split into four named parts |
+| 0.0.343 | **done** — the two IPC-2581 parser handlers split into named steps |
 
 ## Stages
 

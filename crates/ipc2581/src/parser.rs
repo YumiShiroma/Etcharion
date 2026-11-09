@@ -166,264 +166,202 @@ impl State {
         }
     }
 
-    #[expect(
-        unused_variables,
-        reason = "the whole state is destructured to keep the handler close to the flat parser"
-    )]
     fn empty(&mut self, empty: &BytesStart<'_>) {
-        let Self {
-            scale,
-            layers,
-            primitives,
-            line_widths,
-            board,
-            stats,
-            layer,
-            primitive_id,
-            pad_primitive,
-            pad_location,
-            line_width,
-            line_ref,
-            pending_width,
-            polygon,
-            polyline,
-            in_polygon,
-            line_start,
-            line_end,
-            component,
-            pin,
-        } = self;
-
-        let name = local(empty);
-        match name.as_str() {
-            "Layer" => {
-                let layer_name = attr(empty, "name").unwrap_or_default();
-                let kind = layer_kind(&attr(empty, "layerFunction").unwrap_or_default());
-                let side = layer_side(&attr(empty, "side").unwrap_or_default());
-                layers.insert(layer_name, (kind, side));
-            }
-            "Circle" => {
-                primitives.insert(
-                    primitive_id.clone().unwrap_or_default(),
-                    ApertureShape::Circle {
-                        diameter: length_attr(empty, "diameter", *scale),
-                    },
-                );
-            }
-            "RectCenter" => {
-                primitives.insert(
-                    primitive_id.clone().unwrap_or_default(),
-                    rectangle_aperture(empty, *scale),
-                );
-            }
-            "RectRound" => {
-                primitives.insert(
-                    primitive_id.clone().unwrap_or_default(),
-                    ApertureShape::RoundedRectangle {
-                        width: length_attr(empty, "width", *scale),
-                        height: length_attr(empty, "height", *scale),
-                        radius: length_attr(empty, "radius", *scale),
-                        rotation: Deg::ZERO,
-                    },
-                );
-            }
-            "Oval" => {
-                primitives.insert(
-                    primitive_id.clone().unwrap_or_default(),
-                    ApertureShape::Obround {
-                        width: length_attr(empty, "width", *scale),
-                        height: length_attr(empty, "height", *scale),
-                        rotation: etcharion_model::Deg::ZERO,
-                    },
-                );
-            }
-            "LineDesc" => {
-                *line_width = Some(length_attr(empty, "lineWidth", *scale));
-                if let Some(id) = line_ref.clone() {
-                    line_widths.insert(id, length_attr(empty, "lineWidth", *scale));
-                }
-            }
-            "Location" => {
-                let point = point_named(empty, "x", "y", *scale);
-                if let Some(pin) = pin.as_mut() {
-                    if let Some(point) = point {
-                        pin.position = point;
-                    }
-                } else if let Some(component) = component.as_mut() {
-                    if let Some(point) = point {
-                        component.position = point;
-                    }
-                } else {
-                    *pad_location = point;
-                }
-            }
-            "PolyBegin" => {
-                if let Some(point) = point_named(empty, "x", "y", *scale) {
-                    if *in_polygon {
-                        polygon.push(point);
-                    } else {
-                        polyline.push(point);
-                    }
-                }
-            }
-            "StandardPrimitiveRef" => *pad_primitive = attr(empty, "id"),
-            "LineDescRef" => {
-                if let Some(width) = attr(empty, "id").and_then(|id| line_widths.get(&id)) {
-                    *pending_width = Some(*width);
-                }
-            }
-            "PolyStepSegment" => {
-                if let Some(point) = point_named(empty, "x", "y", *scale) {
-                    if *in_polygon {
-                        polygon.push(point);
-                    } else {
-                        polyline.push(point);
-                    }
-                }
-            }
-            "Xform" => {
-                if let Some(component) = component.as_mut() {
-                    component.rotation = Deg::new(
-                        attr(empty, "rotation")
-                            .and_then(|value| value.parse().ok())
-                            .unwrap_or(0.0),
-                    );
-                }
-            }
-            "StackupLayer" => stats.stackup_entries += 1,
-            "Arc" => stats.skipped += 1,
+        match local(empty).as_str() {
+            "Layer" => self.empty_layer(empty),
+            "Circle" | "RectCenter" | "RectRound" | "Oval" => self.empty_primitive(empty),
+            "LineDesc" => self.empty_line_desc(empty),
+            "Location" => self.empty_location(empty),
+            "PolyBegin" | "PolyStepSegment" => self.empty_point(empty),
+            "StandardPrimitiveRef" => self.pad_primitive = attr(empty, "id"),
+            "LineDescRef" => self.empty_line_ref(empty),
+            "Xform" => self.empty_rotation(empty),
+            "StackupLayer" => self.stats.stackup_entries += 1,
+            "Arc" => self.stats.skipped += 1,
             _ => {}
         }
     }
 
-    #[expect(
-        unused_variables,
-        reason = "the whole state is destructured to keep the handler close to the flat parser"
-    )]
-    fn end(&mut self, end: &BytesEnd<'_>) {
-        let Self {
-            scale,
-            layers,
-            primitives,
-            line_widths,
-            board,
-            stats,
-            layer,
-            primitive_id,
-            pad_primitive,
-            pad_location,
-            line_width,
-            line_ref,
-            pending_width,
-            polygon,
-            polyline,
-            in_polygon,
-            line_start,
-            line_end,
-            component,
-            pin,
-        } = self;
+    fn empty_layer(&mut self, empty: &BytesStart<'_>) {
+        let layer_name = attr(empty, "name").unwrap_or_default();
+        let kind = layer_kind(&attr(empty, "layerFunction").unwrap_or_default());
+        let side = layer_side(&attr(empty, "side").unwrap_or_default());
+        self.layers.insert(layer_name, (kind, side));
+    }
 
-        let name = local_bytes(end.name().as_ref());
-        match name.as_str() {
-            "EntryLineDesc" => {
-                if let (Some(id), Some(width)) = (line_ref.take(), line_width.take()) {
-                    line_widths.insert(id, width);
-                }
-            }
-            "Pad" => {
-                if let Some(layer) = layer.as_mut()
-                    && let (Some(id), Some(point)) = (pad_primitive.take(), pad_location.take())
-                    && let Some(shape) = primitives.get(&id)
-                {
-                    let code = 10 + layer.apertures.len() as u32;
-                    layer.apertures.entry(code).or_insert_with(|| Aperture {
-                        code,
-                        shape: shape.clone(),
-                    });
-                    layer.add_object_with_polarity(
-                        ObjectKind::Flash,
-                        code,
-                        Nm::ZERO,
-                        &[point],
-                        &[],
-                        false,
-                    );
-                    stats.pads += 1;
-                }
-            }
-            "Polygon" => {
-                if let Some(layer) = layer.as_mut()
-                    && polygon.len() >= 3
-                {
-                    layer.add_object_with_polarity(
-                        ObjectKind::Region,
-                        0,
-                        Nm::ZERO,
-                        polygon,
-                        &[],
-                        false,
-                    );
-                    stats.regions += 1;
-                }
-                polygon.clear();
-            }
-            "Polyline" => {
-                if let Some(layer) = layer.as_mut()
-                    && polyline.len() >= 2
-                {
-                    let width = pending_width.unwrap_or(Nm::new(100_000));
-                    layer.add_object_with_polarity(
-                        ObjectKind::Trace,
-                        0,
-                        width,
-                        polyline,
-                        &[],
-                        false,
-                    );
-                    stats.traces += 1;
-                }
-                polyline.clear();
-            }
-            "Line" => {
-                if let (Some(layer), Some(start), Some(end)) =
-                    (layer.as_mut(), line_start.take(), line_end.take())
-                {
-                    let width = pending_width.unwrap_or(Nm::new(100_000));
-                    layer.add_object_with_polarity(
-                        ObjectKind::Trace,
-                        0,
-                        width,
-                        &[start, end],
-                        &[],
-                        false,
-                    );
-                    stats.traces += 1;
-                }
-            }
-            "Pin" => {
-                if let Some(component) = component.as_mut()
-                    && let Some(pin) = pin.take()
-                {
-                    component.pins.push(pin);
-                    stats.component_pins += 1;
-                }
-            }
-            "Component" => {
-                if let Some(component) = component.take() {
-                    stats.components += 1;
-                    board.components.push(component);
-                }
-            }
-            "LayerFeature" => {
-                if let Some(layer) = layer.take()
-                    && !layer.is_empty()
-                {
-                    stats.layers += 1;
-                    board.push(layer);
-                }
-            }
+    /// The four standard primitives: one id, one shape, one insert.
+    fn empty_primitive(&mut self, empty: &BytesStart<'_>) {
+        let id = self.primitive_id.clone().unwrap_or_default();
+        let shape = match local(empty).as_str() {
+            "Circle" => ApertureShape::Circle {
+                diameter: length_attr(empty, "diameter", self.scale),
+            },
+            "RectCenter" => rectangle_aperture(empty, self.scale),
+            "RectRound" => ApertureShape::RoundedRectangle {
+                width: length_attr(empty, "width", self.scale),
+                height: length_attr(empty, "height", self.scale),
+                radius: length_attr(empty, "radius", self.scale),
+                rotation: Deg::ZERO,
+            },
+            _ => ApertureShape::Obround {
+                width: length_attr(empty, "width", self.scale),
+                height: length_attr(empty, "height", self.scale),
+                rotation: Deg::ZERO,
+            },
+        };
+        self.primitives.insert(id, shape);
+    }
+
+    fn empty_line_desc(&mut self, empty: &BytesStart<'_>) {
+        let width = length_attr(empty, "lineWidth", self.scale);
+        self.line_width = Some(width);
+        if let Some(id) = self.line_ref.clone() {
+            self.line_widths.insert(id, width);
+        }
+    }
+
+    fn empty_location(&mut self, empty: &BytesStart<'_>) {
+        let Some(point) = point_named(empty, "x", "y", self.scale) else {
+            return;
+        };
+        if let Some(pin) = self.pin.as_mut() {
+            pin.position = point;
+        } else if let Some(component) = self.component.as_mut() {
+            component.position = point;
+        } else {
+            self.pad_location = Some(point);
+        }
+    }
+
+    fn empty_point(&mut self, empty: &BytesStart<'_>) {
+        let Some(point) = point_named(empty, "x", "y", self.scale) else {
+            return;
+        };
+        if self.in_polygon {
+            self.polygon.push(point);
+        } else {
+            self.polyline.push(point);
+        }
+    }
+
+    fn empty_line_ref(&mut self, empty: &BytesStart<'_>) {
+        let width = attr(empty, "id").and_then(|id| self.line_widths.get(&id).copied());
+        if let Some(width) = width {
+            self.pending_width = Some(width);
+        }
+    }
+
+    fn empty_rotation(&mut self, empty: &BytesStart<'_>) {
+        if let Some(component) = self.component.as_mut() {
+            component.rotation = Deg::new(
+                attr(empty, "rotation")
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(0.0),
+            );
+        }
+    }
+
+    fn end(&mut self, end: &BytesEnd<'_>) {
+        match local_bytes(end.name().as_ref()).as_str() {
+            "EntryLineDesc" => self.end_line_desc(),
+            "Pad" => self.end_pad(),
+            "Polygon" => self.end_polygon(),
+            "Polyline" => self.end_polyline(),
+            "Line" => self.end_line(),
+            "Pin" => self.end_pin(),
+            "Component" => self.end_component(),
+            "LayerFeature" => self.end_layer(),
             _ => {}
+        }
+    }
+
+    fn end_line_desc(&mut self) {
+        if let (Some(id), Some(width)) = (self.line_ref.take(), self.line_width.take()) {
+            self.line_widths.insert(id, width);
+        }
+    }
+
+    fn end_pad(&mut self) {
+        let (Some(id), Some(point)) = (self.pad_primitive.take(), self.pad_location.take()) else {
+            return;
+        };
+        let Some(shape) = self.primitives.get(&id) else {
+            return;
+        };
+        let Some(layer) = self.layer.as_mut() else {
+            return;
+        };
+        let code = 10 + layer.apertures.len() as u32;
+        layer.apertures.entry(code).or_insert_with(|| Aperture {
+            code,
+            shape: shape.clone(),
+        });
+        layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], false);
+        self.stats.pads += 1;
+    }
+
+    fn end_polygon(&mut self) {
+        if self.polygon.len() >= 3
+            && let Some(layer) = self.layer.as_mut()
+        {
+            layer.add_object_with_polarity(
+                ObjectKind::Region,
+                0,
+                Nm::ZERO,
+                &self.polygon,
+                &[],
+                false,
+            );
+            self.stats.regions += 1;
+        }
+        self.polygon.clear();
+    }
+
+    fn end_polyline(&mut self) {
+        if self.polyline.len() >= 2
+            && let Some(layer) = self.layer.as_mut()
+        {
+            let width = self.pending_width.unwrap_or(Nm::new(100_000));
+            layer.add_object_with_polarity(ObjectKind::Trace, 0, width, &self.polyline, &[], false);
+            self.stats.traces += 1;
+        }
+        self.polyline.clear();
+    }
+
+    fn end_line(&mut self) {
+        let (Some(start), Some(end)) = (self.line_start.take(), self.line_end.take()) else {
+            return;
+        };
+        let Some(layer) = self.layer.as_mut() else {
+            return;
+        };
+        let width = self.pending_width.unwrap_or(Nm::new(100_000));
+        layer.add_object_with_polarity(ObjectKind::Trace, 0, width, &[start, end], &[], false);
+        self.stats.traces += 1;
+    }
+
+    fn end_pin(&mut self) {
+        if let Some(component) = self.component.as_mut()
+            && let Some(pin) = self.pin.take()
+        {
+            component.pins.push(pin);
+            self.stats.component_pins += 1;
+        }
+    }
+
+    fn end_component(&mut self) {
+        if let Some(component) = self.component.take() {
+            self.stats.components += 1;
+            self.board.components.push(component);
+        }
+    }
+
+    fn end_layer(&mut self) {
+        if let Some(layer) = self.layer.take()
+            && !layer.is_empty()
+        {
+            self.stats.layers += 1;
+            self.board.push(layer);
         }
     }
 

@@ -5160,6 +5160,16 @@ the style baseline loses its entry instead of gaining a smaller number.
 
 Default tests 623; locale keys 2290.
 
+## 0.0.343 — The IPC-2581 parser handlers name what they handle
+
+`empty` (125 lines) and `end` (126) were two match blocks that destructured the
+whole state to keep short field names. Each arm now has a method of its own —
+`empty_primitive`, `empty_point`, `end_pad`, `end_polygon`, `end_line` — and the
+handlers are 15 and 13 lines of dispatch. No behaviour change: the parser tests
+pass untouched.
+
+Default tests 623; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5501,6 +5511,7 @@ Default tests 623; locale keys 2290.
 | 0.0.340 | 621 | 16 | 39 | 2360 |
 | 0.0.341 | 623 | 16 | 39 | 2290 |
 | 0.0.342 | 623 | 16 | 39 | 2290 |
+| 0.0.343 | 623 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
