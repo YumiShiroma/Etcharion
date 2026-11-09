@@ -168,27 +168,12 @@ impl Shell {
         let scope = self.export_scope();
         let layers = self.board.layers.len();
         if self.ui.export.selected.len() != layers || self.ui.export.last_scope != scope {
-            self.ui.export.selected = if scope == "stencil"
-                && self
-                    .board
-                    .layers
-                    .iter()
-                    .any(|layer| layer.kind() == etcharion_model::LayerKind::Paste)
-            {
-                self.board
-                    .layers
-                    .iter()
-                    .map(|layer| layer.kind() == etcharion_model::LayerKind::Paste)
-                    .collect()
-            } else {
-                vec![true; layers]
-            };
+            self.ui.export.selected = export_selection(&self.board, scope);
         }
         self.ui.export.last_scope = scope.to_owned();
         let default = self.default_export_path();
-        if self.ui.export.path.is_empty() || self.ui.export.path == self.ui.export.last_default {
-            self.ui.export.path = default.clone();
-        }
+        self.ui.export.path =
+            next_export_path(&self.ui.export.path, &self.ui.export.last_default, &default);
         self.ui.export.last_default = default;
         self.ui.export.search.clear();
         self.ui.export.browse_open = false;
@@ -694,6 +679,32 @@ fn switched_path(current: &str, previous: usize, chosen: usize) -> Option<String
     Some(kept.display().to_string())
 }
 
+/// What the dialog selects when it opens for a document.
+///
+/// A stencil order is the paste layers; everything else starts with the whole
+/// board, and a stencil without paste has nothing to narrow to.
+fn export_selection(board: &Board, scope: &str) -> Vec<bool> {
+    let paste = board
+        .layers
+        .iter()
+        .map(|layer| layer.kind() == etcharion_model::LayerKind::Paste)
+        .collect::<Vec<_>>();
+    if scope == "stencil" && paste.iter().any(|on| *on) {
+        paste
+    } else {
+        vec![true; board.layers.len()]
+    }
+}
+
+/// Keeps a typed destination, replaces one that was only the previous default.
+fn next_export_path(current: &str, last_default: &str, new_default: &str) -> String {
+    if current.trim().is_empty() || current == last_default {
+        new_default.to_owned()
+    } else {
+        current.to_owned()
+    }
+}
+
 /// The extension a single-file format writes.
 fn file_extension(format: usize) -> &'static str {
     match format {
@@ -902,74 +913,5 @@ fn tri_box(ui: &mut egui::Ui, theme: Theme, state: Tri) -> egui::Response {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_stale_layer_selection_is_refilled() {
-        let mut selected = vec![true];
-        fit_selection(&mut selected, 3);
-        assert_eq!(selected, vec![true; 3]);
-        fit_selection(&mut selected, 2);
-        assert_eq!(selected, vec![true; 2]);
-    }
-
-    #[test]
-    fn a_typed_destination_survives_a_format_switch() {
-        // Folder to file: the folder stays, the format's name is added.
-        assert_eq!(
-            switched_path("/tmp/out", 0, 2).as_deref(),
-            Some("/tmp/out/board.ipc2581")
-        );
-        // File to file: the stem stays, the extension follows the format.
-        assert_eq!(
-            switched_path("/tmp/out/panel.ipc2581", 2, 4).as_deref(),
-            Some("/tmp/out/panel.dxf")
-        );
-        // File to folder: the file's folder is the new destination.
-        assert_eq!(
-            switched_path("/tmp/out/panel.dxf", 4, 0).as_deref(),
-            Some("/tmp/out")
-        );
-        // Nothing typed: the caller's default is used.
-        assert_eq!(switched_path("  ", 0, 2), None);
-    }
-
-    #[test]
-    fn formats_know_whether_they_write_a_folder() {
-        assert!(folder_destination(0));
-        assert!(folder_destination(1));
-        assert!(!folder_destination(2));
-        assert!(folder_destination(3));
-        assert!(!folder_destination(4));
-        assert!(per_layer(0));
-        assert!(!per_layer(1));
-        assert!(per_layer(4));
-    }
-
-    #[test]
-    fn a_group_is_all_partial_or_none() {
-        let selected = [true, false, true];
-        assert_eq!(tri_state(&selected, &[0, 2]), Tri::All);
-        assert_eq!(tri_state(&selected, &[0, 1]), Tri::Partial);
-        assert_eq!(tri_state(&selected, &[1]), Tri::None);
-        assert_eq!(tri_state(&selected, &[]), Tri::None);
-    }
-
-    #[test]
-    fn a_layer_matches_a_case_insensitive_query() {
-        assert!(matches_query("Top copper", ""));
-        assert!(matches_query("Top copper", "top"));
-        assert!(!matches_query("Top copper", "mask"));
-    }
-
-    #[test]
-    fn every_format_has_a_card() {
-        assert_eq!(FORMATS.len(), 5);
-        for (index, info) in FORMATS.iter().enumerate() {
-            assert_eq!(folder_destination(index), info.folder);
-            assert!(!info.title.is_empty());
-            assert!(!info.desc.is_empty());
-        }
-    }
-}
+#[path = "export_tests.rs"]
+mod tests;
