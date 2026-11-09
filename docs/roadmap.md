@@ -366,6 +366,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.353 | **done** — recipe steps split into one function per operation |
 | 0.0.354 | **done** — every drill tool has its own Show toggle |
 | 0.0.355 | **done** — review debt #51 closed; the remainder is named and deferred |
+| 0.0.356 | **done** — DFM acceptance pass on the sample fixture; #42 closed |
 
 ## Stages
 

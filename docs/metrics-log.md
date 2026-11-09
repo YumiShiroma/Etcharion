@@ -5289,6 +5289,18 @@ are watched, not split; the Jetson timings stay deferred.
 
 Default tests 624; locale keys 2290.
 
+## 0.0.356 — DFM acceptance: the mode runs the real board
+
+The acceptance pass used the sample fixture. `dfm` loaded it, ran the built-in
+`jlcpcb` profile with nets, and reported 35 findings in 3.9 s, with the exit code
+following the error count. The profile book and the per-board waiver book keep
+their round-trip tests, the repair tools (Move, Delete, Pour, Undo, Cut, Net,
+Connect, Via) write the same board CAM sees, and the checklist filters, search and
+waivers are the 0.0.225–0.248 shell. Nothing in the mode needed a fix, so #42
+closes with this run as its evidence.
+
+Default tests 624; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5643,6 +5655,7 @@ Default tests 624; locale keys 2290.
 | 0.0.353 | 623 | 16 | 39 | 2290 |
 | 0.0.354 | 624 | 16 | 39 | 2290 |
 | 0.0.355 | 624 | 16 | 39 | 2290 |
+| 0.0.356 | 624 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
