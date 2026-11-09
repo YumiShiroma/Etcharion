@@ -538,7 +538,18 @@ pub(crate) fn pick(args: &[String]) -> i32 {
     print_pick_hit(&loaded.board, hit)
 }
 
-pub(crate) fn edit(args: &[String]) -> i32 {
+/// What the edit command was asked for.
+struct EditArgs {
+    x: Option<f64>,
+    y: Option<f64>,
+    rotate_deg: f64,
+    nudge_mm: f64,
+    width_mm: Option<f64>,
+    output: Option<PathBuf>,
+    path: PathBuf,
+}
+
+fn parse_edit_args(args: &[String]) -> Result<EditArgs, i32> {
     let mut x: Option<f64> = None;
     let mut y: Option<f64> = None;
     let mut rotate_deg = 0.0f64;
@@ -553,7 +564,7 @@ pub(crate) fn edit(args: &[String]) -> i32 {
             "--x" => {
                 let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
                     eprintln!("--x expects millimetres");
-                    return 2;
+                    return Err(2);
                 };
                 x = Some(value);
                 index += 2;
@@ -561,7 +572,7 @@ pub(crate) fn edit(args: &[String]) -> i32 {
             "--y" => {
                 let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
                     eprintln!("--y expects millimetres");
-                    return 2;
+                    return Err(2);
                 };
                 y = Some(value);
                 index += 2;
@@ -569,7 +580,7 @@ pub(crate) fn edit(args: &[String]) -> i32 {
             "--rotate" => {
                 let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
                     eprintln!("--rotate expects degrees");
-                    return 2;
+                    return Err(2);
                 };
                 rotate_deg = value;
                 index += 2;
@@ -577,7 +588,7 @@ pub(crate) fn edit(args: &[String]) -> i32 {
             "--nudge" => {
                 let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
                     eprintln!("--nudge expects millimetres");
-                    return 2;
+                    return Err(2);
                 };
                 nudge_mm = value;
                 index += 2;
@@ -585,7 +596,7 @@ pub(crate) fn edit(args: &[String]) -> i32 {
             "--width" => {
                 let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
                     eprintln!("--width expects millimetres");
-                    return 2;
+                    return Err(2);
                 };
                 width_mm = Some(value);
                 index += 2;
@@ -593,14 +604,14 @@ pub(crate) fn edit(args: &[String]) -> i32 {
             "-o" | "--output" => {
                 let Some(value) = args.get(index + 1) else {
                     eprintln!("-o needs a value");
-                    return 2;
+                    return Err(2);
                 };
                 output = Some(PathBuf::from(value));
                 index += 2;
             }
             other if other.starts_with("--") => {
                 eprintln!("unknown option `{other}`");
-                return 2;
+                return Err(2);
             }
             other => {
                 path = Some(PathBuf::from(other));
@@ -611,10 +622,144 @@ pub(crate) fn edit(args: &[String]) -> i32 {
 
     let Some(path) = path else {
         eprintln!("edit needs a file or directory");
-        return 2;
+        return Err(2);
+    };
+    Ok(EditArgs {
+        x,
+        y,
+        rotate_deg,
+        nudge_mm,
+        width_mm,
+        output,
+        path,
+    })
+}
+
+/// The object to edit: the pick, or the first flash when the pick misses.
+///
+/// Headless runs need a deterministic target when the caller has no idea where
+/// the copper is; the first flash is as good as any.
+fn edit_target(
+    index: &etcharion_render::PickIndex,
+    board: &etcharion_model::Board,
+    point: etcharion_model::Point,
+    visible: &[bool],
+) -> Option<etcharion_render::Hit> {
+    if let Some(hit) = index.pick(board, point, 50_000, visible) {
+        return Some(hit);
+    }
+    let bounds = board
+        .bounds()
+        .unwrap_or_else(|| etcharion_model::BBox::from_point(etcharion_model::Point::ORIGIN));
+    let fallback = index.query(
+        board,
+        bounds.min(),
+        bounds.max(),
+        visible,
+        Some(etcharion_model::ObjectKind::Flash),
+        1,
+    );
+    let hit = fallback.first().copied();
+    if let Some(hit) = hit {
+        println!(
+            "no object at {:.3}, {:.3} mm; using the first flash",
+            point.x.get() as f64 / 1e6,
+            point.y.get() as f64 / 1e6
+        );
+        return Some(hit);
+    }
+    eprintln!(
+        "edit: nothing at {:.3}, {:.3} mm",
+        point.x.get() as f64 / 1e6,
+        point.y.get() as f64 / 1e6
+    );
+    None
+}
+
+/// Runs the requested edits as one history step each.
+fn apply_edits(
+    board: &mut etcharion_model::Board,
+    history: &mut etcharion_ops::History,
+    hit: &etcharion_render::Hit,
+    args: &EditArgs,
+    pivot: etcharion_model::Point,
+) -> Result<(), &'static str> {
+    if args.rotate_deg != 0.0
+        && etcharion_ops::rotate(
+            board,
+            history,
+            hit.layer,
+            &[hit.object],
+            pivot,
+            args.rotate_deg,
+        )
+        .is_err()
+    {
+        return Err("rotate failed");
+    }
+    if args.nudge_mm != 0.0
+        && etcharion_ops::translate(
+            board,
+            history,
+            hit.layer,
+            &[hit.object],
+            etcharion_model::Nm::new((args.nudge_mm * 1_000_000.0) as i64),
+            etcharion_model::Nm::ZERO,
+        )
+        .is_err()
+    {
+        return Err("move failed");
+    }
+    if let Some(width) = args.width_mm
+        && etcharion_ops::set_width(
+            board,
+            history,
+            hit.layer,
+            &[hit.object],
+            etcharion_model::Nm::new((width * 1_000_000.0) as i64),
+        )
+        .is_err()
+    {
+        return Err("width change failed");
+    }
+    Ok(())
+}
+
+/// The edited point count, then one undo and one redo as a history check.
+fn report_history(
+    board: &mut etcharion_model::Board,
+    history: &mut etcharion_ops::History,
+    hit: &etcharion_render::Hit,
+    before: &[etcharion_model::Point],
+) {
+    let after = board.layers[hit.layer]
+        .object_points(&board.layers[hit.layer].objects[hit.object])
+        .to_vec();
+    println!(
+        "edited: {} points before, {} after",
+        before.len(),
+        after.len()
+    );
+
+    let undone = history.undo(board).is_some();
+    let restored = board.layers[hit.layer]
+        .object_points(&board.layers[hit.layer].objects[hit.object])
+        .to_vec();
+    let redo_ok = history.redo(board).is_some();
+    println!(
+        "history: undo={undone} restores={} redo={redo_ok} depth={}",
+        restored == before,
+        history.depth()
+    );
+}
+
+pub(crate) fn edit(args: &[String]) -> i32 {
+    let args = match parse_edit_args(args) {
+        Ok(args) => args,
+        Err(code) => return code,
     };
 
-    let mut loaded = match load(&path) {
+    let mut loaded = match load(&args.path) {
         Ok(loaded) => loaded,
         Err(message) => {
             eprintln!("{message}");
@@ -623,52 +768,10 @@ pub(crate) fn edit(args: &[String]) -> i32 {
     };
 
     let index = etcharion_render::PickIndex::build(&loaded.board);
-    let bounds = loaded
-        .board
-        .bounds()
-        .unwrap_or_else(|| etcharion_model::BBox::from_point(etcharion_model::Point::ORIGIN));
-    let centre = [bounds.centre().x.get(), bounds.centre().y.get()];
-    let px = x.map_or(centre[0], |value| (value * 1_000_000.0) as i64);
-    let py = y.map_or(centre[1], |value| (value * 1_000_000.0) as i64);
-    let point =
-        etcharion_model::Point::new(etcharion_model::Nm::new(px), etcharion_model::Nm::new(py));
+    let point = pick_point(&loaded.board, args.x, args.y);
     let visible = vec![true; loaded.board.layers.len()];
-
-    let hit = match index.pick(&loaded.board, point, 50_000, &visible) {
-        Some(hit) => hit,
-        None => {
-            // Headless runs need a deterministic target when the caller has no
-            // idea where the copper is; the first flash is as good as any.
-            let bounds = loaded.board.bounds().unwrap_or_else(|| {
-                etcharion_model::BBox::from_point(etcharion_model::Point::ORIGIN)
-            });
-            let fallback = index.query(
-                &loaded.board,
-                bounds.min(),
-                bounds.max(),
-                &visible,
-                Some(etcharion_model::ObjectKind::Flash),
-                1,
-            );
-            match fallback.first() {
-                Some(hit) => {
-                    println!(
-                        "no object at {:.3}, {:.3} mm; using the first flash",
-                        px as f64 / 1e6,
-                        py as f64 / 1e6
-                    );
-                    *hit
-                }
-                None => {
-                    eprintln!(
-                        "edit: nothing at {:.3}, {:.3} mm",
-                        px as f64 / 1e6,
-                        py as f64 / 1e6
-                    );
-                    return 1;
-                }
-            }
-        }
+    let Some(hit) = edit_target(&index, &loaded.board, point, &visible) else {
+        return 1;
     };
 
     let layer = &loaded.board.layers[hit.layer];
@@ -688,71 +791,16 @@ pub(crate) fn edit(args: &[String]) -> i32 {
     let mut history = etcharion_ops::History::new(100);
     let before = layer.object_points(object).to_vec();
 
-    if rotate_deg != 0.0
-        && etcharion_ops::rotate(
-            &mut loaded.board,
-            &mut history,
-            hit.layer,
-            &[hit.object],
-            pivot,
-            rotate_deg,
-        )
-        .is_err()
-    {
-        eprintln!("edit: rotate failed");
-        return 1;
-    }
-    if nudge_mm != 0.0
-        && etcharion_ops::translate(
-            &mut loaded.board,
-            &mut history,
-            hit.layer,
-            &[hit.object],
-            etcharion_model::Nm::new((nudge_mm * 1_000_000.0) as i64),
-            etcharion_model::Nm::ZERO,
-        )
-        .is_err()
-    {
-        eprintln!("edit: move failed");
-        return 1;
-    }
-    if let Some(width) = width_mm
-        && etcharion_ops::set_width(
-            &mut loaded.board,
-            &mut history,
-            hit.layer,
-            &[hit.object],
-            etcharion_model::Nm::new((width * 1_000_000.0) as i64),
-        )
-        .is_err()
-    {
-        eprintln!("edit: width change failed");
+    if let Err(message) = apply_edits(&mut loaded.board, &mut history, &hit, &args, pivot) {
+        eprintln!("edit: {message}");
         return 1;
     }
 
-    let after = loaded.board.layers[hit.layer]
-        .object_points(&loaded.board.layers[hit.layer].objects[hit.object])
-        .to_vec();
-    println!(
-        "edited: {} points before, {} after",
-        before.len(),
-        after.len()
-    );
+    report_history(&mut loaded.board, &mut history, &hit, &before);
 
-    let undone = history.undo(&mut loaded.board).is_some();
-    let restored = loaded.board.layers[hit.layer]
-        .object_points(&loaded.board.layers[hit.layer].objects[hit.object])
-        .to_vec();
-    let redo_ok = history.redo(&mut loaded.board).is_some();
-    println!(
-        "history: undo={undone} restores={} redo={redo_ok} depth={}",
-        restored == before,
-        history.depth()
-    );
-
-    if let Some(output) = output {
+    if let Some(output) = &args.output {
         match etcharion_project::write_board(
-            &output,
+            output,
             &loaded.board_name,
             &loaded.sources,
             &loaded.board,

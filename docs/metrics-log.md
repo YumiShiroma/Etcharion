@@ -5187,6 +5187,15 @@ hit line. It is now `parse_pick_args`, `pick_point` and `print_pick_hit`, with
 
 Default tests 623; locale keys 2290.
 
+## 0.0.346 — `render edit` is a sequence of named steps
+
+The 229-line command parsed seven flags, picked a target with a fallback to the
+first flash, ran three operations, checked undo/redo and wrote the board. It is
+now `parse_edit_args`, `edit_target`, `apply_edits` and `report_history`, with
+`edit` 62 lines of sequence. Output and exit codes are unchanged.
+
+Default tests 623; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5531,6 +5540,7 @@ Default tests 623; locale keys 2290.
 | 0.0.343 | 623 | 16 | 39 | 2290 |
 | 0.0.344 | 623 | 16 | 39 | 2290 |
 | 0.0.345 | 623 | 16 | 39 | 2290 |
+| 0.0.346 | 623 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
