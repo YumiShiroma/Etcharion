@@ -106,6 +106,7 @@ import-format = Тип импорта
 import-use-path = Использовать путь
 import-use-folder = Использовать эту папку
 import-selected = Выбрано
+import-recent-folders = Недавние папки
 import-sources = Файл или папка
 import-auto = Автоматически
 import-gerber = Gerber X2

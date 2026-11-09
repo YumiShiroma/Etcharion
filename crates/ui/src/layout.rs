@@ -252,6 +252,9 @@ pub struct Layout {
     /// Selection and measurement stroke, in screen pixels.
     #[serde(default = "default_selection_px")]
     pub selection_px: f32,
+    /// Folders the import browser showed recently, newest first.
+    #[serde(default)]
+    pub import_folders: Vec<String>,
     /// Recently opened paths, newest first.
     #[serde(default)]
     pub recent: Vec<String>,
@@ -335,6 +338,7 @@ impl Default for Layout {
             export_format: 0,
             panel_camera: None,
             selection_px: default_selection_px(),
+            import_folders: Vec::new(),
             recent: Vec::new(),
             recent_count: default_recent_count(),
             project_folder: String::new(),

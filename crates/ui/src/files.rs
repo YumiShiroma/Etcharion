@@ -258,7 +258,20 @@ impl Shell {
             }
             FileDialog::Import => {
                 self.files.import.path.clear();
-                self.files.import.browser.home();
+                let browser = &mut self.files.import.browser;
+                browser.history = self
+                    .layout
+                    .import_folders
+                    .iter()
+                    .map(std::path::PathBuf::from)
+                    .filter(|dir| dir.is_dir())
+                    .collect();
+                // The last folder is where the work was; home is the fallback
+                // for a first visit or a folder that has since been removed.
+                match browser.history.first().cloned() {
+                    Some(dir) => browser.dir = Some(dir),
+                    None => browser.home(),
+                }
             }
             FileDialog::Open => {
                 let path = self.files.path.clone();

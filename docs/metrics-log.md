@@ -5540,6 +5540,17 @@ either one still clears the library opening.
 
 Default tests 640; locale keys 2336.
 
+## 0.0.380 — The import browser remembers folders and shows the path
+
+The import dialog keeps the six folders its browser has shown, newest first, in
+the layout, and offers up to four of them as one-click jumps above the list: the
+one on screen and any folder removed since are left out, because a button that
+goes nowhere is worse than no button. The dialog opens in the last folder it used
+instead of home, and the path breadcrumb stays where it was. Folders the import
+did not show are dropped when they are no longer on disk.
+
+Default tests 641; locale keys 2338.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

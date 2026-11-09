@@ -110,6 +110,14 @@ impl Shell {
             }
         }
         if close || !open {
+            self.layout.import_folders = self
+                .files
+                .import
+                .browser
+                .history
+                .iter()
+                .map(|dir| dir.display().to_string())
+                .collect();
             self.files.dialog = FileDialog::None;
         }
     }
@@ -180,6 +188,7 @@ impl Shell {
                     .size(10.0)
                     .color(self.theme.text_tertiary()),
             );
+            self.import_recent_folders(ui);
             let mut path = self.files.import.path.clone();
             ui.horizontal(|ui| {
                 ui.add(
@@ -268,6 +277,35 @@ impl Shell {
             });
         });
         run
+    }
+
+    /// Folders visited before this one, so a fixture reopens in one click.
+    fn import_recent_folders(&mut self, ui: &mut egui::Ui) {
+        let folders = self.files.import.browser.recent_folders(4);
+        if folders.is_empty() {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("import-recent-folders"))
+                    .size(9.0)
+                    .color(self.theme.text_tertiary()),
+            );
+            for dir in folders {
+                let name = dir.file_name().map_or_else(
+                    || dir.display().to_string(),
+                    |name| name.to_string_lossy().to_string(),
+                );
+                if ui
+                    .selectable_label(false, egui::RichText::new(name).size(10.0))
+                    .on_hover_text(dir.display().to_string())
+                    .clicked()
+                {
+                    self.files.import.browser.dir = Some(dir);
+                    self.files.import.browser.selection.clear();
+                }
+            }
+        });
     }
 
     /// The paths an Import click resolves to: the typed path, else the selection.

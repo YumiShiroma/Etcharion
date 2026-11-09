@@ -372,6 +372,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.359 | **done** — count strings take their Russian plural form |
 | 0.0.360 | **done** — the stencil source cards stop showing English in the Russian locale |
 | 0.0.379 | **done** — the stencil pattern card uses standard combos for Creation and Shape |
+| 0.0.380 | **done** — the import browser remembers its folders and reopens in the last one |
 
 ## Stages
 

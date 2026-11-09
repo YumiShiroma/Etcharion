@@ -29,11 +29,16 @@ pub(crate) enum SaveChoice {
     Navigate(std::path::PathBuf),
 }
 
+/// How many folders a browser keeps as jump targets.
+const HISTORY_LIMIT: usize = 6;
+
 /// Browsing state for one dialog.
 #[derive(Debug, Default)]
 pub(crate) struct Browser {
     /// Directory on screen.
     pub(crate) dir: Option<std::path::PathBuf>,
+    /// Folders shown before this one, newest first.
+    pub(crate) history: Vec<std::path::PathBuf>,
     /// Files selected in multi-select mode.
     pub(crate) selection: Vec<std::path::PathBuf>,
     /// Name filter.
@@ -68,6 +73,27 @@ impl Browser {
         self.selection.clear();
     }
 
+    /// Records the folder `dir` as shown, keeping the newest first.
+    fn visit(&mut self, dir: &std::path::Path) {
+        if self.history.first().is_some_and(|seen| seen == dir) {
+            return;
+        }
+        self.history.retain(|seen| seen != dir);
+        self.history.insert(0, dir.to_path_buf());
+        self.history.truncate(HISTORY_LIMIT);
+    }
+
+    /// Folders worth offering as a jump: the ones shown before this one,
+    /// newest first, skipping any that has since been removed.
+    pub(crate) fn recent_folders(&self, limit: usize) -> Vec<std::path::PathBuf> {
+        self.history
+            .iter()
+            .filter(|dir| Some(*dir) != self.dir.as_ref() && dir.is_dir())
+            .take(limit)
+            .cloned()
+            .collect()
+    }
+
     /// Shows the browser. A click on a file is returned in single mode.
     pub(crate) fn show(
         &mut self,
@@ -79,6 +105,7 @@ impl Browser {
         allow_folder: bool,
     ) -> Option<std::path::PathBuf> {
         let dir = self.dir.clone()?;
+        self.visit(&dir);
         let folder_label = allow_folder.then(|| localizer.tr("import-use-folder"));
         if self.breadcrumb(ui, theme, localizer, &dir, folder_label.as_deref()) {
             self.selection = vec![dir.clone()];
@@ -592,6 +619,39 @@ mod tests {
         assert_eq!(size_text(512), "512 B");
         assert_eq!(size_text(184 * 1024), "184 KB");
         assert_eq!(size_text(3 * 1024 * 1024 / 2), "1.5 MB");
+    }
+
+    #[test]
+    fn the_folder_history_keeps_the_newest_six_without_repeats() {
+        let root = std::env::temp_dir().join("etcharion-browser-history");
+        let _ = std::fs::remove_dir_all(&root);
+        let folders = (0..8)
+            .map(|step| {
+                let dir = root.join(step.to_string());
+                std::fs::create_dir_all(&dir).expect("the test owns this folder");
+                dir
+            })
+            .collect::<Vec<_>>();
+        let mut browser = Browser::default();
+        for dir in &folders {
+            browser.visit(dir);
+        }
+        assert_eq!(browser.history.len(), HISTORY_LIMIT);
+        assert_eq!(browser.history[0], folders[7]);
+        // Going back to a seen folder moves it up instead of adding a copy.
+        browser.visit(&folders[4]);
+        assert_eq!(browser.history[0], folders[4]);
+        assert_eq!(browser.history.len(), HISTORY_LIMIT);
+        // The folder on screen is not a jump, a removed one is dropped, and the
+        // list honours its limit.
+        browser.dir = Some(folders[4].clone());
+        std::fs::remove_dir_all(&folders[7]).expect("the test owns this folder");
+        let recent = browser.recent_folders(10);
+        assert!(recent.contains(&folders[6]));
+        assert!(!recent.contains(&folders[4]));
+        assert!(!recent.contains(&folders[7]));
+        assert_eq!(browser.recent_folders(2).len(), 2);
+        std::fs::remove_dir_all(&root).expect("the test owns this folder");
     }
 
     #[test]
