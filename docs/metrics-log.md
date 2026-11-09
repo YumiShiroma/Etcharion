@@ -5495,6 +5495,18 @@ the row count under the scope controls, in the locale's plural form.
 
 Default tests 637; locale keys 2334.
 
+## 0.0.376 — The light theme passes AA
+
+Four light-theme inks were lighter than the 4.5:1 WCAG AA threshold on the panel
+and field surfaces: tertiary metadata (3.7), the accent (4.5 on panel, 4.45 on a
+field), success (4.1) and warning (4.0). They are darker now — `#5f6a78`,
+`#ac4e07`, `#0d7a54`, `#8f5f00` — and the accent's soft fill and line follow the
+new accent. A test converts the palette to relative luminance and checks every
+text/surface pair, including secondary text on hover and press and accent-strong
+on the selection fill, so the numbers cannot drift back.
+
+Default tests 638; locale keys 2334.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

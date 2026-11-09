@@ -162,7 +162,7 @@ impl Theme {
     pub fn text_tertiary(self) -> egui::Color32 {
         match self {
             Self::Dark | Self::Midnight => egui::Color32::from_rgb(0x75, 0x82, 0x94),
-            Self::Light => egui::Color32::from_rgb(0x78, 0x82, 0x91),
+            Self::Light => egui::Color32::from_rgb(0x5f, 0x6a, 0x78),
         }
     }
 
@@ -171,7 +171,7 @@ impl Theme {
     pub fn accent(self) -> egui::Color32 {
         match self {
             Self::Dark | Self::Midnight => egui::Color32::from_rgb(0xfb, 0xbf, 0x24),
-            Self::Light => egui::Color32::from_rgb(0xb4, 0x53, 0x09),
+            Self::Light => egui::Color32::from_rgb(0xac, 0x4e, 0x07),
         }
     }
 
@@ -191,7 +191,7 @@ impl Theme {
             Self::Dark | Self::Midnight => {
                 egui::Color32::from_rgba_unmultiplied(0xfb, 0xbf, 0x24, 34)
             }
-            Self::Light => egui::Color32::from_rgba_unmultiplied(0xb4, 0x53, 0x09, 24),
+            Self::Light => egui::Color32::from_rgba_unmultiplied(0xac, 0x4e, 0x07, 24),
         }
     }
 
@@ -202,7 +202,7 @@ impl Theme {
             Self::Dark | Self::Midnight => {
                 egui::Color32::from_rgba_unmultiplied(0xfb, 0xbf, 0x24, 100)
             }
-            Self::Light => egui::Color32::from_rgba_unmultiplied(0xb4, 0x53, 0x09, 84),
+            Self::Light => egui::Color32::from_rgba_unmultiplied(0xac, 0x4e, 0x07, 84),
         }
     }
 
@@ -250,7 +250,7 @@ impl Theme {
     pub fn ok(self) -> egui::Color32 {
         match self {
             Self::Dark | Self::Midnight => egui::Color32::from_rgb(0x48, 0xd5, 0x97),
-            Self::Light => egui::Color32::from_rgb(0x0f, 0x8a, 0x5f),
+            Self::Light => egui::Color32::from_rgb(0x0d, 0x7a, 0x54),
         }
     }
 
@@ -259,7 +259,7 @@ impl Theme {
     pub fn warn(self) -> egui::Color32 {
         match self {
             Self::Dark | Self::Midnight => egui::Color32::from_rgb(0xf6, 0xc4, 0x53),
-            Self::Light => egui::Color32::from_rgb(0xa9, 0x70, 0x0a),
+            Self::Light => egui::Color32::from_rgb(0x8f, 0x5f, 0x00),
         }
     }
 
@@ -300,5 +300,73 @@ impl Theme {
             Self::Midnight => Self::Light,
             Self::Light => Self::Dark,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn linear(channel: u8) -> f64 {
+        let value = f64::from(channel) / 255.0;
+        if value <= 0.040_45 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    }
+
+    fn luminance(colour: egui::Color32) -> f64 {
+        0.2126 * linear(colour.r()) + 0.7152 * linear(colour.g()) + 0.0722 * linear(colour.b())
+    }
+
+    fn contrast(left: egui::Color32, right: egui::Color32) -> f64 {
+        let (left, right) = (luminance(left), luminance(right));
+        (left.max(right) + 0.05) / (left.min(right) + 0.05)
+    }
+
+    #[test]
+    fn the_light_theme_meets_aa_for_its_text() {
+        let theme = Theme::Light;
+        let surfaces = [
+            theme.panel(),
+            theme.field(),
+            theme.row_alt(),
+            theme.hover(),
+            theme.press(),
+        ];
+        for surface in surfaces {
+            for ink in [theme.text(), theme.text_secondary()] {
+                let ratio = contrast(ink, surface);
+                assert!(ratio >= 4.5, "{ink:?} on {surface:?}: {ratio:.2}");
+            }
+        }
+        for surface in [theme.panel(), theme.field(), theme.row_alt()] {
+            for ink in [
+                theme.text_tertiary(),
+                theme.accent(),
+                theme.accent_strong(),
+                theme.ok(),
+                theme.warn(),
+                theme.danger(),
+            ] {
+                let ratio = contrast(ink, surface);
+                assert!(ratio >= 4.5, "{ink:?} on {surface:?}: {ratio:.2}");
+            }
+        }
+        // Selection paints accent-strong text on the translucent accent fill.
+        let alpha = 24.0 / 255.0;
+        let blend = |accent: u8, panel: u8| {
+            (f64::from(accent) * alpha + f64::from(panel) * (1.0 - alpha)).round() as u8
+        };
+        let accent = theme.accent();
+        let panel = theme.panel();
+        let soft = egui::Color32::from_rgb(
+            blend(accent.r(), panel.r()),
+            blend(accent.g(), panel.g()),
+            blend(accent.b(), panel.b()),
+        );
+        let ratio = contrast(theme.accent_strong(), soft);
+        assert!(ratio >= 4.5, "accent-strong on selection: {ratio:.2}");
     }
 }
