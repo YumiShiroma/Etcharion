@@ -367,6 +367,17 @@ fn info_json(
             bbox.max().y.get() as f64 / 1e6,
         ]
     });
+    let mut object_attributes: std::collections::BTreeMap<String, usize> =
+        std::collections::BTreeMap::new();
+    for layer in &board.layers {
+        for object in &layer.objects {
+            if let Some(set) = layer.object_attributes(object) {
+                for key in set.keys() {
+                    *object_attributes.entry(key.clone()).or_default() += 1;
+                }
+            }
+        }
+    }
     let layers = board
         .layers
         .iter()
@@ -398,6 +409,7 @@ fn info_json(
         "net_count": net_count,
         "bbox_mm": bbox_mm,
         "stackup_thickness_mm": board.stackup.total_thickness().get() as f64 / 1e6,
+        "object_attributes": object_attributes,
         "layers": layers,
     })
 }

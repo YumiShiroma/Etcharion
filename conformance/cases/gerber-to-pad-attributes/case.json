@@ -1,0 +1,22 @@
+{
+  "id": "gerber-to-pad-attributes",
+  "title": "A pad keeps the TO.C attribute and the next object starts clean",
+  "operation": {
+    "kind": "info",
+    "input": "conformance/cases/gerber-to-pad-attributes/input"
+  },
+  "expect": {
+    "kind": "parse",
+    "objects": 2,
+    "object_attributes": {
+      ".C": 1
+    }
+  },
+  "requires": [
+    "gerber.object-attributes"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "two pads, one TO.C block and one TD reset"
+  }
+}

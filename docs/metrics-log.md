@@ -5378,6 +5378,17 @@ of 30 requirements covered, 47 links.
 
 Default tests 626; locale keys 2316.
 
+## 0.0.365 — Object attributes become visible and checked
+
+`gerber.object-attributes` had no case because nothing exposed the parsed TO sets.
+The `info --json` report now carries `object_attributes`, a count per attribute key
+over every artwork object, and a `parse` case asserts that one pad keeps its
+`.C` attribute while the pad after `%TD*%` starts clean. Conformance: 56 cases, 26
+of 30 requirements covered, 48 links; only the four Rezonit assumptions remain
+open.
+
+Default tests 626; locale keys 2316.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

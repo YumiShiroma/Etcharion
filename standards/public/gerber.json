@@ -44,8 +44,10 @@
         "clause": "5.7",
         "kind": "public"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "gerber-to-pad-attributes"
+      ],
       "source_checked": false,
       "id": "gerber.object-attributes",
       "limit": {

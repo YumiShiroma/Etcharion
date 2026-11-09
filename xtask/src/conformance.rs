@@ -48,6 +48,8 @@ pub(crate) struct Case {
     pub(crate) drill_tools: Option<u64>,
     /// Expected number of routed slots for `parse`.
     pub(crate) drill_slots: Option<u64>,
+    /// Expected count of objects carrying each TO object attribute key.
+    pub(crate) object_attributes: std::collections::BTreeMap<String, u64>,
     /// Why the case is known to be incomplete, if it is.
     pub(crate) known_gap: Option<String>,
     /// Board file for a `kicad-drc` case.
@@ -459,6 +461,22 @@ fn compare_parse(case: &Case, actual: &Value) -> Vec<String> {
     expect("drill_count", case.drills);
     expect("drill_tools", case.drill_tools);
     expect("drill_slots", case.drill_slots);
+    if !case.object_attributes.is_empty() {
+        let found: std::collections::BTreeMap<String, u64> = actual["object_attributes"]
+            .as_object()
+            .map(|map| {
+                map.iter()
+                    .filter_map(|(key, value)| value.as_u64().map(|value| (key.clone(), value)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if found != case.object_attributes {
+            differences.push(format!(
+                "object_attributes: expected {:?}, got {found:?}",
+                case.object_attributes
+            ));
+        }
+    }
     let layers = actual["layers"].as_array().cloned().unwrap_or_default();
     if !case.layers.is_empty() {
         let found = layers
@@ -663,6 +681,14 @@ fn case_of(value: &Value, name: &str, problems: &mut Vec<String>) -> Option<Case
     if expect == "rule" && rule.is_none() {
         problems.push(format!("conformance: `{name}` has no rule id"));
     }
+    let object_attributes = value["expect"]["object_attributes"]
+        .as_object()
+        .map(|map| {
+            map.iter()
+                .filter_map(|(key, value)| value.as_u64().map(|value| (key.clone(), value)))
+                .collect()
+        })
+        .unwrap_or_default();
     let input = string(&["operation", "input"]).unwrap_or_default();
     let requires = value["requires"]
         .as_array()
@@ -687,6 +713,7 @@ fn case_of(value: &Value, name: &str, problems: &mut Vec<String>) -> Option<Case
         drills: value["expect"]["drills"].as_u64(),
         drill_tools: value["expect"]["drill_tools"].as_u64(),
         drill_slots: value["expect"]["drill_slots"].as_u64(),
+        object_attributes,
         known_gap: value["known_gap"].as_str().map(str::to_owned),
         board,
         kicad,
