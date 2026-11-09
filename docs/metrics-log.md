@@ -5757,6 +5757,22 @@ press, and the confirmation reads the press.
 
 Default tests 667; locale keys 2354.
 
+## 0.0.393 — The backlog stops describing work that is done
+
+Five rows in the two backlog files asked for things the code had already shipped:
+reopening a panel from its specification (0.0.371–0.373), `panel.json` and
+`diff.json` in the parity corpus (0.0.383, 0.0.386), the scene-cache limit in
+Preferences (0.0.369), the report table's sticky header and the inverse selection
+(0.0.374), and the DFM acceptance pass (0.0.356). A sixth row was half done — the
+export dialog remembers the format since 0.0.370 — and one was simply wrong: the
+dialogs' Tab order worked, and the only keyboard gap was the report table, fixed
+in 0.0.378.
+
+A list that describes other work than the code is worse than no list: the next
+audit re-reads it as the plan. Each row now says what shipped and when.
+
+Default tests 667; locale keys 2354.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

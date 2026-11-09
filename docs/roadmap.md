@@ -402,6 +402,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.390 | **done** — the stencil editor counts its openings, and the English locale is checked for Cyrillic |
 | 0.0.391 | **done** — the selection filter gains its type chips |
 | 0.0.392 | **done** — the right-click context menu is recorded as not doing, with the reason |
+| 0.0.393 | **done** — eight backlog rows stop describing work that shipped |
 
 ## Stages
 
