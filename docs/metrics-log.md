@@ -5138,6 +5138,18 @@ is only one.
 
 Default tests 621; locale keys 2360.
 
+## 0.0.341 — The locale gate reports keys nothing reads
+
+`i18n-check` kept the languages on one key set but never asked whether a key
+reached the interface. It now scans every Rust source for the quoted key, with
+one declared exception for `theme-{}`, and compares the result with
+`xtask/i18n-baseline.txt`: a new unused key fails, and a baselined key that is
+read again must leave the file. The first run found 88 leftovers; the 35 stale
+`stencil-paste-*` keys from the reverted inline design are gone, and the other 53
+sit in the baseline until they are either wired up or removed.
+
+Default tests 623; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5477,6 +5489,7 @@ Default tests 621; locale keys 2360.
 | 0.0.338 | 619 | 16 | 39 | 2358 |
 | 0.0.339 | 621 | 16 | 39 | 2360 |
 | 0.0.340 | 621 | 16 | 39 | 2360 |
+| 0.0.341 | 623 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

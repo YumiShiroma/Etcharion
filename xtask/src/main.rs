@@ -10,6 +10,7 @@
 mod conformance;
 mod dupes;
 mod hooks;
+mod i18n;
 mod links;
 mod literals;
 mod matrix;
@@ -396,8 +397,11 @@ fn i18n_keys() -> Result<(), String> {
 
     if violations.is_empty() {
         let total = locales.values().map(BTreeSet::len).sum::<usize>();
+        let baselined = reference
+            .as_ref()
+            .map_or(Ok(0), |(_, keys)| i18n::check(keys, &workspace_root()))?;
         println!(
-            "i18n-check: {} locales, {total} keys, key sets agree",
+            "i18n-check: {} locales, {total} keys, key sets agree, {baselined} unused baselined",
             locales.len()
         );
         Ok(())
