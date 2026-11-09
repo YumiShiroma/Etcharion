@@ -155,6 +155,7 @@ export-browse-title = Choose a folder
 export-dxf = DXF
 export-layers = Layers
 export-whole-board = This format writes the whole board
+export-stencil-gerber = A stencil is written as Gerber paste layers.
 export-path = Destination
 export-run = Export
 export-nothing = Choose at least one layer

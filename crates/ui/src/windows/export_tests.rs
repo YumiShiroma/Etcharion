@@ -99,3 +99,11 @@ fn every_format_has_a_card() {
         assert!(!info.desc.is_empty());
     }
 }
+
+#[test]
+fn a_stencil_offers_only_gerber() {
+    assert!(format_enabled("board", 1));
+    assert!(format_enabled("panel", 3));
+    assert!(format_enabled("stencil", 0));
+    assert!(!format_enabled("stencil", 1));
+}

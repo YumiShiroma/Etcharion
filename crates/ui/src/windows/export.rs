@@ -166,6 +166,13 @@ impl Shell {
     /// what a stencil order needs.
     pub(crate) fn open_export(&mut self) {
         let scope = self.export_scope();
+        // A stencil order is paste artwork, so the dialog does not offer the
+        // whole-board packages there; the last board format comes back after.
+        self.ui.export.format = if scope == "stencil" {
+            0
+        } else {
+            self.layout.export_format.min(FORMATS.len() - 1)
+        };
         let layers = self.board.layers.len();
         if self.ui.export.selected.len() != layers || self.ui.export.last_scope != scope {
             self.ui.export.selected = export_selection(&self.board, scope);
@@ -279,7 +286,17 @@ impl Shell {
                 for (column, info) in row.iter().enumerate() {
                     let index = row_index * 3 + column;
                     let selected = self.ui.export.format == index;
-                    if format_card(ui, self.theme, &self.localizer, info, width, selected).clicked()
+                    let enabled = format_enabled(self.export_scope(), index);
+                    if format_card(
+                        ui,
+                        self.theme,
+                        &self.localizer,
+                        info,
+                        width,
+                        selected,
+                        enabled,
+                    )
+                    .clicked()
                     {
                         clicked = Some(index);
                     }
@@ -290,11 +307,16 @@ impl Shell {
             });
             ui.add_space(gap);
         }
+        if self.export_scope() == "stencil" {
+            ui.add_space(4.0);
+            ui.weak(self.localizer.tr("export-stencil-gerber"));
+        }
         if let Some(index) = clicked {
             if index != self.ui.export.format {
                 let previous = self.ui.export.format;
                 let typed = std::mem::take(&mut self.ui.export.path);
                 self.ui.export.format = index;
+                self.layout.export_format = index;
                 // A destination typed by hand is not thrown away: the folder
                 // stays and only the name or extension the new format needs
                 // changes. An empty one still starts from the default.
@@ -724,6 +746,11 @@ fn default_file_name(format: usize) -> std::ffi::OsString {
 }
 
 /// Paints one format card and returns its click.
+/// Only Gerber describes a stencil; the whole-board packages do not.
+fn format_enabled(scope: &str, index: usize) -> bool {
+    scope != "stencil" || index == 0
+}
+
 fn format_card(
     ui: &mut egui::Ui,
     theme: Theme,
@@ -731,9 +758,21 @@ fn format_card(
     info: &FormatInfo,
     width: f32,
     selected: bool,
+    enabled: bool,
 ) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 76.0), egui::Sense::click());
-    paint_card(ui, rect, theme, selected, response.hovered());
+    let sense = if enabled {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 76.0), sense);
+    paint_card(
+        ui,
+        rect,
+        theme,
+        selected && enabled,
+        response.hovered() && enabled,
+    );
     let painter = ui.painter_at(rect);
     let pad = 9.0;
     painter.text(
@@ -741,7 +780,11 @@ fn format_card(
         egui::Align2::LEFT_TOP,
         localizer.tr(info.title),
         egui::FontId::proportional(11.5),
-        theme.text(),
+        if enabled {
+            theme.text()
+        } else {
+            theme.text_tertiary()
+        },
     );
     let inner = rect.shrink2(egui::vec2(pad, pad));
     painter.with_clip_rect(inner).text(

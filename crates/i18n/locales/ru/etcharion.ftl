@@ -155,6 +155,7 @@ export-browse-title = Выбрать папку
 export-dxf = DXF
 export-layers = Слои
 export-whole-board = Этот формат пишет всю плату
+export-stencil-gerber = Трафарет выгружается слоями пасты в Gerber.
 export-path = Назначение
 export-run = Экспорт
 export-nothing = Выберите хотя бы один слой

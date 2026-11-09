@@ -243,6 +243,9 @@ pub struct Layout {
     /// Objects a parked panel may keep cached before its scene is rebuilt.
     #[serde(default = "default_panel_scene_limit")]
     pub panel_scene_limit: usize,
+    /// Format the export dialog last chose, by its card index.
+    #[serde(default)]
+    pub export_format: usize,
     /// Selection and measurement stroke, in screen pixels.
     #[serde(default = "default_selection_px")]
     pub selection_px: f32,
@@ -326,6 +329,7 @@ impl Default for Layout {
             show_part_centroids: true,
             vsync: true,
             panel_scene_limit: default_panel_scene_limit(),
+            export_format: 0,
             selection_px: default_selection_px(),
             recent: Vec::new(),
             recent_count: default_recent_count(),

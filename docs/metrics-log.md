@@ -5436,6 +5436,16 @@ The dialog tests also moved out of `export.rs` into `export_tests.rs`.
 
 Default tests 632; locale keys 2324.
 
+## 0.0.370 — A stencil exports as Gerber, and the dialog remembers the format
+
+In Stencil mode the whole-board cards (ODB++, IPC-2581, NC Drill, DXF) are dimmed
+and inert with a line saying a stencil is written as Gerber paste layers; opening
+the dialog there also selects Gerber, while the board's last choice returns when
+the dialog is opened from CAM or Panel. The chosen card is stored in `Layout`, so
+it survives a restart instead of starting at Gerber every time.
+
+Default tests 633; locale keys 2326.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
