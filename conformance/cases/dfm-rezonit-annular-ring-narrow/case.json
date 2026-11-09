@@ -1,0 +1,23 @@
+{
+  "id": "dfm-rezonit-annular-ring-narrow",
+  "title": "A 0.1 mm ring is below the 0.15 mm Rezonit assumption",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-rezonit-annular-ring-narrow/input",
+    "profile": "rezonit"
+  },
+  "expect": {
+    "rule": "drill.annular_ring",
+    "present": true,
+    "measured_nm": 100000,
+    "limit_nm": 150000,
+    "kind": "rule"
+  },
+  "requires": [
+    "etcharion.rezonit.annular-ring"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of the Rezonit assumption"
+  }
+}

@@ -52,6 +52,8 @@ pub(crate) struct Case {
     pub(crate) object_attributes: std::collections::BTreeMap<String, u64>,
     /// Why the case is known to be incomplete, if it is.
     pub(crate) known_gap: Option<String>,
+    /// DFM profile the case runs against, when it is not the default.
+    pub(crate) profile: Option<String>,
     /// Board file for a `kicad-drc` case.
     pub(crate) board: Option<String>,
     /// KiCad violation type the case expects to see, or not see.
@@ -262,9 +264,12 @@ pub(crate) fn run_cases(only: Option<&str>, allow_missing: bool) -> Result<(), S
             skipped.push(case.id.clone());
             continue;
         }
-        let output = Command::new(&app)
-            .arg(&case.operation)
-            .arg(root.join(&case.input))
+        let mut command = Command::new(&app);
+        command.arg(&case.operation).arg(root.join(&case.input));
+        if let Some(profile) = &case.profile {
+            command.arg("--profile").arg(profile);
+        }
+        let output = command
             .arg("--json")
             .output()
             .map_err(|error| format!("conformance: cannot run the app: {error}"))?;
@@ -713,6 +718,7 @@ fn case_of(value: &Value, name: &str, problems: &mut Vec<String>) -> Option<Case
         drills: value["expect"]["drills"].as_u64(),
         drill_tools: value["expect"]["drill_tools"].as_u64(),
         drill_slots: value["expect"]["drill_slots"].as_u64(),
+        profile: string(&["operation", "profile"]),
         object_attributes,
         known_gap: value["known_gap"].as_str().map(str::to_owned),
         board,

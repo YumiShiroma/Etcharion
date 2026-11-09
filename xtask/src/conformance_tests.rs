@@ -30,6 +30,20 @@ fn a_parse_expectation_needs_no_expected_file() {
 }
 
 #[test]
+fn a_case_can_select_a_profile_and_count_attributes() {
+    let value = serde_json::json!({
+        "id": "named",
+        "operation": {"kind": "dfm", "input": "a", "profile": "rezonit"},
+        "expect": {"kind": "parse", "object_attributes": {".C": 1}}
+    });
+    let mut problems = Vec::new();
+    let case = case_of(&value, "named", &mut problems).expect("case");
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(case.profile.as_deref(), Some("rezonit"));
+    assert_eq!(case.object_attributes.get(".C"), Some(&1));
+}
+
+#[test]
 fn an_input_outside_the_tree_needs_a_declared_artifact() {
     let external = vec!["target/conformance/ucamco-gerber".to_owned()];
     assert!(input_ok(
@@ -79,6 +93,7 @@ fn a_rule_expectation_checks_presence_and_numbers() {
         drills: None,
         drill_tools: None,
         drill_slots: None,
+        profile: None,
         object_attributes: std::collections::BTreeMap::new(),
         known_gap: None,
         board: None,
@@ -115,6 +130,7 @@ fn bare_case(id: &str, requires: &[&str]) -> Case {
         drills: None,
         drill_tools: None,
         drill_slots: None,
+        profile: None,
         object_attributes: std::collections::BTreeMap::new(),
         known_gap: None,
         board: None,
@@ -177,6 +193,7 @@ fn a_parse_comparison_reports_each_mismatch() {
         drills: None,
         drill_tools: None,
         drill_slots: None,
+        profile: None,
         object_attributes: std::collections::BTreeMap::new(),
         known_gap: None,
         board: None,

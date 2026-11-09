@@ -1,0 +1,21 @@
+{
+  "id": "dfm-rezonit-hole-spacing-clean",
+  "title": "The same holes 0.6 mm apart are clear",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-rezonit-hole-spacing-clean/input",
+    "profile": "rezonit"
+  },
+  "expect": {
+    "rule": "drill.hole_to_hole",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "etcharion.rezonit.hole-spacing"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of the Rezonit assumption"
+  }
+}

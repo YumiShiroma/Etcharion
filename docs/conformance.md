@@ -9,9 +9,9 @@ A requirement is a cited limit, a case is an executable check.
 |---|---:|
 | Requirements | 30 |
 | Public / fabricator / own | 6 / 17 / 7 |
-| Covered by a case | 26 |
+| Covered by a case | 30 |
 | Checked against the source | 9 |
-| Cases | 56 |
+| Cases | 64 |
 | Cases with a known gap | 2 |
 
 ### Reading the table
@@ -46,10 +46,10 @@ A requirement is a cited limit, a case is an executable check.
 | `etcharion.mask-opening-to-trace` | ⚠ own | this project 0.0.79 | yes | 2 | covered |
 | `etcharion.paste-stencil-wall` | ⚠ own | this project 0.0.79 | yes | 2 | covered |
 | `etcharion.pour-spacing` | ⚠ own | this project 0.0.79 | yes | 2 | covered |
-| `etcharion.rezonit.trace-width` | ⚠ own | this project 0.0.79 | no | 0 | open |
-| `etcharion.rezonit.spacing` | ⚠ own | this project 0.0.79 | no | 0 | open |
-| `etcharion.rezonit.annular-ring` | ⚠ own | this project 0.0.79 | no | 0 | open |
-| `etcharion.rezonit.hole-spacing` | ⚠ own | this project 0.0.79 | no | 0 | open |
+| `etcharion.rezonit.trace-width` | ⚠ own | this project 0.0.79 | no | 2 | covered |
+| `etcharion.rezonit.spacing` | ⚠ own | this project 0.0.79 | no | 2 | covered |
+| `etcharion.rezonit.annular-ring` | ⚠ own | this project 0.0.79 | no | 2 | covered |
+| `etcharion.rezonit.hole-spacing` | ⚠ own | this project 0.0.79 | no | 2 | covered |
 | `gerber.file-attributes` | public | Gerber Layer Format Specification 2026.05 §5.6 | yes | 1 | covered |
 | `gerber.object-attributes` | public | Gerber Layer Format Specification 2026.05 §5.7 | yes | 1 | covered |
 | `gerber.aperture-macro` | public | Gerber Layer Format Specification 2026.05 §4.10 | yes | 2 | covered |
@@ -93,6 +93,14 @@ A requirement is a cited limit, a case is an executable check.
 | `dfm-paste-wall-narrow` | dfm | facts `—` | `etcharion.paste-stencil-wall` | — |
 | `dfm-pour-spacing-clean` | dfm | facts `—` | `etcharion.pour-spacing` | — |
 | `dfm-pour-spacing-narrow` | dfm | facts `—` | `etcharion.pour-spacing` | — |
+| `dfm-rezonit-annular-ring-clean` | dfm | facts `—` | `etcharion.rezonit.annular-ring` | — |
+| `dfm-rezonit-annular-ring-narrow` | dfm | facts `—` | `etcharion.rezonit.annular-ring` | — |
+| `dfm-rezonit-hole-spacing-clean` | dfm | facts `—` | `etcharion.rezonit.hole-spacing` | — |
+| `dfm-rezonit-hole-spacing-tight` | dfm | facts `—` | `etcharion.rezonit.hole-spacing` | — |
+| `dfm-rezonit-spacing-clean` | dfm | facts `—` | `etcharion.rezonit.spacing` | — |
+| `dfm-rezonit-spacing-tight` | dfm | facts `—` | `etcharion.rezonit.spacing` | — |
+| `dfm-rezonit-trace-width-clean` | dfm | facts `—` | `etcharion.rezonit.trace-width` | — |
+| `dfm-rezonit-trace-width-narrow` | dfm | facts `—` | `etcharion.rezonit.trace-width` | — |
 | `dfm-silkscreen-pad-clear` | dfm | facts `—` | `jlcpcb.silkscreen-pad-clearance` | — |
 | `dfm-silkscreen-pad-touch` | dfm | facts `—` | `jlcpcb.silkscreen-pad-clearance` | — |
 | `dfm-silkscreen-width-clean` | dfm | facts `—` | `jlcpcb.silkscreen-min-width` | — |

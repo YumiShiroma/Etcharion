@@ -20,8 +20,11 @@
         "checked": false,
         "kind": "own"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-rezonit-trace-width-narrow",
+        "dfm-rezonit-trace-width-clean"
+      ],
       "source_checked": false,
       "id": "etcharion.rezonit.trace-width",
       "limit": {
@@ -44,8 +47,11 @@
         "checked": false,
         "kind": "own"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-rezonit-spacing-tight",
+        "dfm-rezonit-spacing-clean"
+      ],
       "source_checked": false,
       "id": "etcharion.rezonit.spacing",
       "limit": {
@@ -68,8 +74,11 @@
         "checked": false,
         "kind": "own"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-rezonit-annular-ring-narrow",
+        "dfm-rezonit-annular-ring-clean"
+      ],
       "source_checked": false,
       "id": "etcharion.rezonit.annular-ring",
       "limit": {
@@ -92,8 +101,11 @@
         "checked": false,
         "kind": "own"
       },
-      "status": "open",
-      "verified_by": [],
+      "status": "covered",
+      "verified_by": [
+        "dfm-rezonit-hole-spacing-tight",
+        "dfm-rezonit-hole-spacing-clean"
+      ],
       "source_checked": false,
       "id": "etcharion.rezonit.hole-spacing",
       "limit": {

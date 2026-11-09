@@ -1,0 +1,21 @@
+{
+  "id": "dfm-rezonit-annular-ring-clean",
+  "title": "A 0.2 mm ring is above the same assumption",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-rezonit-annular-ring-clean/input",
+    "profile": "rezonit"
+  },
+  "expect": {
+    "rule": "drill.annular_ring",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "etcharion.rezonit.annular-ring"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of the Rezonit assumption"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "dfm-rezonit-spacing-clean",
+  "title": "The same traces 0.20 mm apart are clear",
+  "operation": {
+    "kind": "dfm",
+    "input": "conformance/cases/dfm-rezonit-spacing-clean/input",
+    "profile": "rezonit"
+  },
+  "expect": {
+    "rule": "copper.spacing",
+    "present": false,
+    "kind": "rule"
+  },
+  "requires": [
+    "etcharion.rezonit.spacing"
+  ],
+  "provenance": {
+    "origin": "authored for this project",
+    "note": "Gerber and Excellon written by hand for the boundary of the Rezonit assumption"
+  }
+}

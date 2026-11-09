@@ -5389,6 +5389,17 @@ open.
 
 Default tests 626; locale keys 2316.
 
+## 0.0.366 — Every cited requirement now has a case
+
+The four Rezonit entries were assumptions nobody exercised. A case can now name
+`operation.profile`, so the runner passes `--profile rezonit`, and eight fixtures
+cover trace width (0.13/0.20 mm), copper spacing (0.05/0.20 mm), annular ring
+(0.10/0.20 mm) and hole spacing (0.30/0.60 mm) against 0.15/0.15/0.15/0.45. All 30
+requirements are covered, 56 links; the Rezonit values are still marked unchecked
+against a published source, which the matrix says plainly.
+
+Default tests 627; locale keys 2316.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

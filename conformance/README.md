@@ -18,7 +18,8 @@ conformance/cases/<id>/case.json
 ```
 
 - `operation.kind` is `info` or `dfm`; the input is a board, a directory of
-  sources or an archive.
+  sources or an archive. `operation.profile` selects the DFM profile; without it
+  the default `jlcpcb` is used.
 - `expect.kind` is `facts`: the report projected to the facts that must agree
   (counts, bounds, per-rule outcomes), compared to a thousandth of a millimetre.
 - `requires` names requirements from `standards/`. A name that no requirement
