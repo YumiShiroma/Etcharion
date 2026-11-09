@@ -115,111 +115,16 @@ pub fn run(board: &mut Board, recipe: &Recipe, dry_run: bool) -> Result<JobRepor
     };
 
     for step in &recipe.steps {
-        if dry_run {
-            report.steps.push(StepResult {
+        let result = if dry_run {
+            StepResult {
                 op: step_name(step).to_owned(),
                 ok: true,
                 detail: "skipped (dry run)".to_owned(),
-            });
-            continue;
-        }
-
-        let result = match step {
-            Step::Dfm { profile } => match etcharion_dfm::Profile::built_in(profile) {
-                Ok(profile) => {
-                    let report = etcharion_dfm::run(board, &profile);
-                    let errors = report.count(etcharion_dfm::Severity::Error);
-                    StepResult {
-                        op: "dfm".to_owned(),
-                        ok: errors == 0,
-                        detail: format!("{} findings, {errors} errors", report.findings.len()),
-                    }
-                }
-                Err(error) => StepResult {
-                    op: "dfm".to_owned(),
-                    ok: false,
-                    detail: error.to_string(),
-                },
-            },
-            Step::Pour { layer } => {
-                let mut history = etcharion_ops::History::new(4);
-                match etcharion_ops::pour_layer(board, &mut history, *layer) {
-                    Ok(summary) => StepResult {
-                        op: "pour".to_owned(),
-                        ok: true,
-                        detail: format!("{} regions, {} holes", summary.compounds, summary.holes),
-                    },
-                    Err(error) => StepResult {
-                        op: "pour".to_owned(),
-                        ok: false,
-                        detail: error.to_string(),
-                    },
-                }
             }
-            Step::Panel { columns, rows } => {
-                let spec = etcharion_ops::PanelSpec {
-                    columns: *columns,
-                    rows: *rows,
-                    ..etcharion_ops::PanelSpec::default()
-                };
-                match etcharion_ops::panelize(board, &spec) {
-                    Ok((panel, summary)) => {
-                        let layers = panel.layers.len();
-                        *board = panel;
-                        StepResult {
-                            op: "panel".to_owned(),
-                            ok: true,
-                            detail: format!("{} instances, {layers} layers", summary.instances),
-                        }
-                    }
-                    Err(error) => StepResult {
-                        op: "panel".to_owned(),
-                        ok: false,
-                        detail: error.to_string(),
-                    },
-                }
-            }
-            Step::Netlist => {
-                let netlist = etcharion_netlist::extract(board);
-                StepResult {
-                    op: "netlist".to_owned(),
-                    ok: true,
-                    detail: format!("{} nets", netlist.nets.len()),
-                }
-            }
-            Step::Export { dir } => {
-                std::fs::create_dir_all(dir).map_err(|source| JobError::Io {
-                    path: dir.display().to_string(),
-                    source,
-                })?;
-                let software = "Etcharion,recipe";
-                let mut written = 0;
-                for layer in &board.layers {
-                    let drill = layer.kind() == LayerKind::Drill;
-                    let text = if drill {
-                        etcharion_excellon::excellon_text(layer)
-                    } else {
-                        etcharion_gerber::gerber_text(layer, software)
-                    };
-                    let extension = if drill { "drl" } else { "gbr" };
-                    let target = dir.join(Path::new(&layer.name).with_extension(extension));
-                    std::fs::write(&target, text).map_err(|source| JobError::Io {
-                        path: target.display().to_string(),
-                        source,
-                    })?;
-                    written += 1;
-                }
-                StepResult {
-                    op: "export".to_owned(),
-                    ok: true,
-                    detail: format!("{written} files"),
-                }
-            }
+        } else {
+            run_step(board, step)?
         };
-
-        if !result.ok {
-            report.passed = false;
-        }
+        report.passed &= result.ok;
         report.steps.push(result);
         if !report.passed {
             break;
@@ -227,6 +132,114 @@ pub fn run(board: &mut Board, recipe: &Recipe, dry_run: bool) -> Result<JobRepor
     }
 
     Ok(report)
+}
+
+/// One recipe step, which may change the board or write files.
+fn run_step(board: &mut Board, step: &Step) -> Result<StepResult, JobError> {
+    match step {
+        Step::Dfm { profile } => Ok(dfm_step(board, profile)),
+        Step::Pour { layer } => Ok(pour_step(board, *layer)),
+        Step::Panel { columns, rows } => Ok(panel_step(board, *columns, *rows)),
+        Step::Netlist => Ok(netlist_step(board)),
+        Step::Export { dir } => export_step(board, dir),
+    }
+}
+
+fn dfm_step(board: &Board, profile: &str) -> StepResult {
+    let (ok, detail) = match etcharion_dfm::Profile::built_in(profile) {
+        Ok(profile) => {
+            let report = etcharion_dfm::run(board, &profile);
+            let errors = report.count(etcharion_dfm::Severity::Error);
+            (
+                errors == 0,
+                format!("{} findings, {errors} errors", report.findings.len()),
+            )
+        }
+        Err(error) => (false, error.to_string()),
+    };
+    StepResult {
+        op: "dfm".to_owned(),
+        ok,
+        detail,
+    }
+}
+
+fn pour_step(board: &mut Board, layer: usize) -> StepResult {
+    let mut history = etcharion_ops::History::new(4);
+    match etcharion_ops::pour_layer(board, &mut history, layer) {
+        Ok(summary) => StepResult {
+            op: "pour".to_owned(),
+            ok: true,
+            detail: format!("{} regions, {} holes", summary.compounds, summary.holes),
+        },
+        Err(error) => StepResult {
+            op: "pour".to_owned(),
+            ok: false,
+            detail: error.to_string(),
+        },
+    }
+}
+
+fn panel_step(board: &mut Board, columns: u32, rows: u32) -> StepResult {
+    let spec = etcharion_ops::PanelSpec {
+        columns,
+        rows,
+        ..etcharion_ops::PanelSpec::default()
+    };
+    match etcharion_ops::panelize(board, &spec) {
+        Ok((panel, summary)) => {
+            let layers = panel.layers.len();
+            *board = panel;
+            StepResult {
+                op: "panel".to_owned(),
+                ok: true,
+                detail: format!("{} instances, {layers} layers", summary.instances),
+            }
+        }
+        Err(error) => StepResult {
+            op: "panel".to_owned(),
+            ok: false,
+            detail: error.to_string(),
+        },
+    }
+}
+
+fn netlist_step(board: &Board) -> StepResult {
+    let netlist = etcharion_netlist::extract(board);
+    StepResult {
+        op: "netlist".to_owned(),
+        ok: true,
+        detail: format!("{} nets", netlist.nets.len()),
+    }
+}
+
+fn export_step(board: &Board, dir: &Path) -> Result<StepResult, JobError> {
+    std::fs::create_dir_all(dir).map_err(|source| JobError::Io {
+        path: dir.display().to_string(),
+        source,
+    })?;
+    let software = "Etcharion,recipe";
+    let mut written = 0;
+    for layer in &board.layers {
+        let drill = layer.kind() == LayerKind::Drill;
+        let text = if drill {
+            etcharion_excellon::excellon_text(layer)
+        } else {
+            etcharion_gerber::gerber_text(layer, software)
+        };
+        let extension = if drill { "drl" } else { "gbr" };
+        let target = dir.join(Path::new(&layer.name).with_extension(extension));
+        std::fs::write(&target, text).map_err(|source| JobError::Io {
+            path: target.display().to_string(),
+            source,
+        })?;
+        written += 1;
+    }
+    Ok(StepResult {
+        op: "export".to_owned(),
+        ok: true,
+        detail: format!("{written} files"),
+    })
 }
 
 fn step_name(step: &Step) -> &'static str {

@@ -1,4 +1,3 @@
 # Code-shape baseline. May only move down; see `cargo xtask check-style`.
 # path	kind	name	value
-crates/project/src/job.rs	depth	run	8
 crates/ui/src/lib.rs	fn	new	135

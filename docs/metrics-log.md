@@ -5255,6 +5255,16 @@ shared rules. The DFM tests pass untouched.
 
 Default tests 623; locale keys 2290.
 
+## 0.0.353 — Recipe steps are one function each
+
+`job::run` nested every operation inside one match, and the export branch added
+two more levels; the depth reached 8. The loop now calls `run_step`, which
+dispatches to `dfm_step`, `pour_step`, `panel_step`, `netlist_step` and
+`export_step`; each is a straight match arm, and the deepest of them is two.
+`run` is depth 4. The recipe tests pass untouched.
+
+Default tests 623; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5606,6 +5616,7 @@ Default tests 623; locale keys 2290.
 | 0.0.350 | 623 | 16 | 39 | 2290 |
 | 0.0.351 | 623 | 16 | 39 | 2290 |
 | 0.0.352 | 623 | 16 | 39 | 2290 |
+| 0.0.353 | 623 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
