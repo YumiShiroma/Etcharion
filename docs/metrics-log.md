@@ -5343,6 +5343,18 @@ filter, instead of the half-English «Негатив (clear)».
 
 Default tests 626; locale keys 2308.
 
+## 0.0.362 — Export and print read like dialogs, not menu items
+
+The export cards described Gerber as "По файлу на каждый выбранный слой" and DXF as
+"Контуры для механиков"; they now say «Файл на каждый выбранный слой» and «Контуры
+для механической обработки». The panel result names the fiducials in the nominative
+(«Реперные метки») like every other row beside it. Four window titles — Align,
+Oversize, Export and Print — were quoting their menu entries, ellipsis included;
+they now use their own title keys, so the menu still says «Экспорт…» and the window
+says «Экспорт».
+
+Default tests 626; locale keys 2316.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

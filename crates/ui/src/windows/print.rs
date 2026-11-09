@@ -87,7 +87,7 @@ impl Shell {
         let mut open = self.ui.print.open;
         let mut run = false;
         let mut printer_wanted = false;
-        egui::Window::new(self.localizer.tr("action-print"))
+        egui::Window::new(self.localizer.tr("print-title"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(860.0)

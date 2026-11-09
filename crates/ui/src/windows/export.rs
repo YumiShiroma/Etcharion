@@ -209,7 +209,7 @@ impl Shell {
         let mut close = false;
         let mut run = false;
         let quiet = self.theme.text_tertiary();
-        egui::Window::new(self.localizer.tr("action-export"))
+        egui::Window::new(self.localizer.tr("export-title"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(780.0)
