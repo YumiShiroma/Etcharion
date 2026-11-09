@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::drill::DrillTool;
 use crate::geometry::{BBox, Point};
+use crate::object::{ArcSpec, Extent, GraphicObject};
 use crate::units::{Deg, Nm};
 
 /// Semantic layer category, used for colour and ordering.
@@ -308,84 +309,6 @@ pub struct Aperture {
     pub shape: ApertureShape,
 }
 
-/// One primitive in a layer.
-///
-/// `start`/`len` index the owning layer's point buffer; `hole_start` and
-/// `hole_count` index its hole ranges.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct GraphicObject {
-    /// Primitive kind.
-    pub kind: ObjectKind,
-    /// D-code, or zero when the object does not use an aperture.
-    pub aperture: u32,
-    /// Stroke width for traces and arcs.
-    pub width: Nm,
-    /// First point index in the layer buffer.
-    pub start: u32,
-    /// Number of points.
-    pub len: u32,
-    /// First hole-range index.
-    pub hole_start: u32,
-    /// Number of holes.
-    pub hole_count: u32,
-    /// True when the object was drawn with clear polarity.
-    pub clear: bool,
-    /// Index into the layer's cached extents.
-    pub bounds_index: u32,
-    /// Index into the layer's attribute pool plus one; zero means none.
-    pub attributes: u32,
-}
-
-/// A cached axis-aligned extent.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
-pub struct Extent {
-    /// Minimum x.
-    pub min_x: i64,
-    /// Minimum y.
-    pub min_y: i64,
-    /// Maximum x.
-    pub max_x: i64,
-    /// Maximum y.
-    pub max_y: i64,
-}
-
-impl Extent {
-    fn of(points: &[Point], grow: i64) -> Self {
-        let mut iter = points.iter();
-        let Some(first) = iter.next() else {
-            return Self::default();
-        };
-        let mut extent = Self {
-            min_x: first.x.get(),
-            min_y: first.y.get(),
-            max_x: first.x.get(),
-            max_y: first.y.get(),
-        };
-        for point in iter {
-            extent.min_x = extent.min_x.min(point.x.get());
-            extent.min_y = extent.min_y.min(point.y.get());
-            extent.max_x = extent.max_x.max(point.x.get());
-            extent.max_y = extent.max_y.max(point.y.get());
-        }
-        extent.min_x -= grow;
-        extent.min_y -= grow;
-        extent.max_x += grow;
-        extent.max_y += grow;
-        extent
-    }
-
-    fn to_bbox(self) -> Option<BBox> {
-        if self.min_x > self.max_x {
-            return None;
-        }
-        BBox::new(
-            Point::new(Nm::new(self.min_x), Nm::new(self.min_y)),
-            Point::new(Nm::new(self.max_x), Nm::new(self.max_y)),
-        )
-        .ok()
-    }
-}
-
 /// Everything about an object except its geometry.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct ObjectSpec {
@@ -537,6 +460,7 @@ impl Layer {
             clear,
             bounds_index: self.object_extents.len() as u32,
             attributes: 0,
+            arc: None,
         };
         if object.len == 0 {
             self.object_extents.push(Extent::default());
@@ -546,6 +470,17 @@ impl Layer {
         }
         self.objects.push(object);
         object
+    }
+
+    /// Records the circle an arc object was sampled from.
+    ///
+    /// The index is the object's position in the layer. An out-of-range index is
+    /// ignored: a caller that has just added the object has the index, and a
+    /// caller that has not is not describing this layer.
+    pub fn set_arc(&mut self, index: usize, arc: Option<ArcSpec>) {
+        if let Some(object) = self.objects.get_mut(index) {
+            object.arc = arc;
+        }
     }
 
     /// Returns the points of an object.
@@ -664,6 +599,7 @@ impl Layer {
             clear: spec.clear,
             bounds_index: self.object_extents.len() as u32,
             attributes: 0,
+            arc: None,
         };
         self.object_extents.push(extent);
         self.objects[index] = object;
@@ -886,6 +822,39 @@ mod tests {
         assert_eq!(layer.len(), 2);
         assert_eq!(layer.object_points(&layer.objects[0]).len(), 2);
         assert_eq!(layer.object_points(&layer.objects[1]), &[point(500, 500)]);
+    }
+
+    #[test]
+    fn an_arc_hint_belongs_to_its_object_and_starts_empty() {
+        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Arc,
+            10,
+            Nm::new(200_000),
+            &[point(1_000_000, 0), point(0, 1_000_000)],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            10,
+            Nm::new(200_000),
+            &[point(0, 0), point(0, 1_000_000)],
+            &[],
+        );
+        // A reader that knows the circle says so; a trace is never given one.
+        assert!(layer.objects[0].arc.is_none(), "the hint starts empty");
+        assert!(layer.objects[1].arc.is_none(), "only arcs carry a hint");
+        let spec = ArcSpec {
+            centre: point(0, 0),
+            clockwise: false,
+        };
+        layer.set_arc(0, Some(spec));
+        assert_eq!(layer.objects[0].arc, Some(spec));
+        // An index that is not in the layer changes nothing.
+        layer.set_arc(7, Some(spec));
+        assert_eq!(layer.objects.len(), 2);
+        layer.set_arc(0, None);
+        assert!(layer.objects[0].arc.is_none());
     }
 
     #[test]

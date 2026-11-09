@@ -5665,6 +5665,21 @@ blank sheet.
 
 Default tests 661; locale keys 2348.
 
+## 0.0.388 — An arc keeps the circle it came from
+
+The model stores geometry as sampled points, which is what makes one set of
+invariants possible, and the price was paid on export: arcs left as chords, one
+sagitta off the drawn curve. `GraphicObject` now carries `arc: Option<ArcSpec>` —
+the centre and the direction the samples cannot express — and nothing else in the
+model, ops, DFM, render or netlist reads it. ADR 0011 records why the hint is not
+a second geometry: the samples stay canonical, the hint is checked against them
+at export, and a stale hint degrades to chords.
+
+`crates/model/src/board.rs` crossed the file limit with the new type, so the
+object model and its extents moved to `object.rs`; `lib.rs` keeps one public path.
+
+Default tests 662; locale keys 2348.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

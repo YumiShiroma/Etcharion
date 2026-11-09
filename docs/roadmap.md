@@ -397,6 +397,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.385 | **done** — the release gate runs the panel handling rules and ships their report |
 | 0.0.386 | **done** — the revision diff joins the parity corpus, and layers carry their kind |
 | 0.0.387 | **done** — the release carries an assembly drawing with parts, designators and notes |
+| 0.0.388 | **done** — an arc carries the circle it was sampled from, as an export hint |
 
 ## Stages
 
