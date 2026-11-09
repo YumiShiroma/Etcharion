@@ -1,8 +1,10 @@
 //! Decimal Excellon writing.
 //!
 //! Only round hits and routed slots are emitted, and tool numbers are
-//! canonicalised by diameter, so reopening a written file does not depend on the
-//! exporter-local numbering. The layout matches the reference writer.
+//! canonicalised by diameter and by the attributes that change what the tool is
+//! — plating, hole class and drill kind — so reopening a written file does not
+//! depend on the exporter-local numbering and two tools that share a size are
+//! not silently merged. The layout matches the reference writer.
 
 use std::collections::BTreeMap;
 
@@ -19,35 +21,69 @@ fn pair(point: etcharion_model::Point) -> String {
     format!("X{}Y{}", length(point.x.get()), length(point.y.get()))
 }
 
+/// What makes two drill tools different: the size and everything that changes
+/// the `TA.AperFunction` hint. Two tools that differ in any field stay apart.
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct ToolKey {
+    diameter: i64,
+    plating: u8,
+    hole: u8,
+    kind: u8,
+}
+
+impl ToolKey {
+    fn new(diameter: i64, info: DrillTool) -> Self {
+        Self {
+            diameter,
+            plating: match info.plating {
+                Plating::Unknown => 0,
+                Plating::Plated => 1,
+                Plating::NonPlated => 2,
+            },
+            hole: match info.hole {
+                HoleKind::Unknown => 0,
+                HoleKind::Via => 1,
+                HoleKind::Component => 2,
+                HoleKind::Through => 3,
+            },
+            kind: match info.kind {
+                etcharion_model::DrillKind::Drill => 0,
+                etcharion_model::DrillKind::Mill => 1,
+            },
+        }
+    }
+}
+
 /// Renders a drill layer as a decimal Excellon document.
 ///
 /// Returns an empty string when the layer holds no drill geometry.
 #[must_use]
 pub fn excellon_text(layer: &Layer) -> String {
     // Only circle apertures become tools; anything else is not drill data.
-    let mut diameters: BTreeMap<u32, i64> = BTreeMap::new();
+    // Codes that agree on size, plating, hole class and kind share one tool.
+    let mut codes: BTreeMap<ToolKey, Vec<u32>> = BTreeMap::new();
     for (code, aperture) in &layer.apertures {
         if let ApertureShape::Circle { diameter } = aperture.shape {
-            diameters.insert(*code, diameter.get());
+            let info = layer.drill_tools.get(code).copied().unwrap_or_default();
+            codes
+                .entry(ToolKey::new(diameter.get(), info))
+                .or_default()
+                .push(*code);
         }
     }
 
-    let mut unique = diameters.values().copied().collect::<Vec<_>>();
-    unique.sort_unstable();
-    unique.dedup();
-
     let mut tool_of: BTreeMap<u32, u32> = BTreeMap::new();
-    for (code, diameter) in &diameters {
-        if let Some(index) = unique.iter().position(|value| value == diameter) {
+    for (index, members) in codes.values().enumerate() {
+        for code in members {
             tool_of.insert(*code, index as u32 + 1);
         }
     }
 
     let mut text = String::from("M48\nMETRIC,TZ\nG90\n");
-    for (index, diameter) in unique.iter().enumerate() {
+    for (index, (key, members)) in codes.iter().enumerate() {
         // Keep the plating hint next to the tool: an Excellon header may mix
         // plated and non-plated tools, and a project reopen must not lose it.
-        if let Some((code, _)) = tool_of.iter().find(|(_, tool)| **tool == index as u32 + 1)
+        if let Some(code) = members.first()
             && let Some(info) = layer.drill_tools.get(code)
         {
             let hint = tool_comment(info);
@@ -55,11 +91,11 @@ pub fn excellon_text(layer: &Layer) -> String {
                 text.push_str(&format!("; #@! TA.AperFunction,{hint}\n"));
             }
         }
-        text.push_str(&format!("T{}C{}\n", index + 1, length(*diameter)));
+        text.push_str(&format!("T{}C{}\n", index + 1, length(key.diameter)));
     }
     text.push_str("%\nG05\n");
 
-    for tool in 1..=unique.len() as u32 {
+    for tool in 1..=codes.len() as u32 {
         text.push_str(&format!("T{tool}\n"));
 
         for object in &layer.objects {
@@ -273,6 +309,73 @@ mod tests {
         let text = excellon_text(&drill_layer());
         assert!(text.contains("T1\nX10.000Y20.000\n"));
         assert!(text.contains("T2\nX0.000Y0.000\nG00X0.000Y0.000\nM15\nG01X5.000Y0.000\nM16\n"));
+    }
+
+    #[test]
+    fn same_size_tools_keep_their_plating() {
+        let mut layer = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        for (code, x) in [(1u32, 1_000_000i64), (2, 5_000_000)] {
+            layer.apertures.insert(
+                code,
+                Aperture {
+                    code,
+                    shape: ApertureShape::Circle {
+                        diameter: Nm::new(1_000_000),
+                    },
+                },
+            );
+            layer.add_object(
+                ObjectKind::Flash,
+                code,
+                Nm::ZERO,
+                &[Point::new(Nm::new(x), Nm::new(0))],
+                &[],
+            );
+        }
+        layer.drill_tools.insert(
+            1,
+            DrillTool {
+                plating: Plating::Plated,
+                kind: DrillKind::Drill,
+                hole: HoleKind::Via,
+            },
+        );
+        layer.drill_tools.insert(
+            2,
+            DrillTool {
+                plating: Plating::NonPlated,
+                kind: DrillKind::Drill,
+                hole: HoleKind::Component,
+            },
+        );
+
+        let text = excellon_text(&layer);
+        // One size, two tools: the attributes are what keeps them apart.
+        assert_eq!(text.matches("C1.000\n").count(), 2, "{text}");
+        assert!(text.contains("TA.AperFunction,Plated,PTH,ViaDrill"));
+        assert!(text.contains("TA.AperFunction,NonPlated,NPTH,ComponentDrill"));
+
+        let parsed = crate::parse("drill", text.as_bytes()).expect("round trip");
+        assert_eq!(parsed.stats.tools, 2);
+        assert_eq!(parsed.stats.hits, 2);
+        assert_eq!(
+            parsed
+                .layer
+                .drill_tools
+                .values()
+                .filter(|tool| tool.plating == Plating::Plated)
+                .count(),
+            1
+        );
+        assert_eq!(
+            parsed
+                .layer
+                .drill_tools
+                .values()
+                .filter(|tool| tool.plating == Plating::NonPlated)
+                .count(),
+            1
+        );
     }
 
     #[test]

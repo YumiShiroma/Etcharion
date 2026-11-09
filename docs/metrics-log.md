@@ -5082,6 +5082,17 @@ performance stays deliberately deferred.
 
 Default tests 615; locale keys 2354.
 
+## 0.0.336 — Two drill tools of one size stay two tools
+
+The Excellon writer numbered tools by diameter alone. A plated via and a
+non-plated component hole of the same size therefore shared one T number, and
+one of the two `TA.AperFunction` hints disappeared on write. The tool key now
+carries plating, hole class and drill kind alongside the diameter; codes that
+agree on all of it still share a tool, and ordering is still by diameter first.
+A test writes two 1.000 mm tools with different plating and reads both back.
+
+Default tests 616; locale keys 2354.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5416,6 +5427,7 @@ Default tests 615; locale keys 2354.
 | 0.0.333 | 614 | 16 | 39 | 2354 |
 | 0.0.334 | 615 | 16 | 39 | 2354 |
 | 0.0.335 | 615 | 16 | 39 | 2354 |
+| 0.0.336 | 616 | 16 | 39 | 2354 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
