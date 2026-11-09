@@ -5196,6 +5196,16 @@ now `parse_edit_args`, `edit_target`, `apply_edits` and `report_history`, with
 
 Default tests 623; locale keys 2290.
 
+## 0.0.347 — The ODB++ writer is one function per file
+
+`write` (182 lines) created the tree, wrote the matrix, every layer's features,
+the net names and both component files. It is now `write_matrix`, `write_layer`,
+`write_components` and `write_component`, with `write` 19 lines of sequence and
+one `io` helper replacing twelve copies of the same error mapping. The writer
+tests pass untouched.
+
+Default tests 623; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5541,6 +5551,7 @@ Default tests 623; locale keys 2290.
 | 0.0.344 | 623 | 16 | 39 | 2290 |
 | 0.0.345 | 623 | 16 | 39 | 2290 |
 | 0.0.346 | 623 | 16 | 39 | 2290 |
+| 0.0.347 | 623 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

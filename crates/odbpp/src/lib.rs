@@ -390,17 +390,28 @@ fn classify(type_name: &str, name: &str) -> (LayerKind, LayerSide) {
 ///
 /// Returns [`OdbError::Io`] when the directory cannot be created or written.
 pub fn write(board: &etcharion_model::Board, root: &Path) -> Result<(), OdbError> {
-    use std::fmt::Write as _;
-
     let steps = root.join("steps").join("pcb");
-    std::fs::create_dir_all(root.join("matrix")).map_err(|source| OdbError::Io {
-        path: root.display().to_string(),
-        source,
-    })?;
-    std::fs::create_dir_all(steps.join("layers")).map_err(|source| OdbError::Io {
-        path: root.display().to_string(),
-        source,
-    })?;
+    std::fs::create_dir_all(root.join("matrix")).map_err(|source| io(root, source))?;
+    std::fs::create_dir_all(steps.join("layers")).map_err(|source| io(root, source))?;
+
+    write_matrix(root, board)?;
+
+    for layer in &board.layers {
+        let directory = steps.join("layers").join(layer.name.to_lowercase());
+        std::fs::create_dir_all(&directory).map_err(|source| io(&directory, source))?;
+        write_layer(&directory, layer)?;
+    }
+
+    if !board.components.is_empty() {
+        write_components(&steps, board)?;
+    }
+
+    Ok(())
+}
+
+/// The `matrix/matrix` file: one LAYER block per board layer.
+fn write_matrix(root: &Path, board: &etcharion_model::Board) -> Result<(), OdbError> {
+    use std::fmt::Write as _;
 
     let mut matrix = String::from("STEP {\n    COL=1\n    NAME=PCB\n}\n\n");
     for (row, layer) in board.layers.iter().enumerate() {
@@ -416,160 +427,161 @@ pub fn write(board: &etcharion_model::Board, root: &Path) -> Result<(), OdbError
             }
         );
     }
-    std::fs::write(root.join("matrix").join("matrix"), matrix).map_err(|source| OdbError::Io {
-        path: root.display().to_string(),
-        source,
-    })?;
+    std::fs::write(root.join("matrix").join("matrix"), matrix).map_err(|source| io(root, source))
+}
 
-    for layer in &board.layers {
-        let directory = steps.join("layers").join(layer.name.to_lowercase());
-        std::fs::create_dir_all(&directory).map_err(|source| OdbError::Io {
-            path: directory.display().to_string(),
-            source,
-        })?;
+/// One layer's `features` file.
+fn write_layer(directory: &Path, layer: &etcharion_model::Layer) -> Result<(), OdbError> {
+    use std::fmt::Write as _;
 
-        let mut text = String::from("UNITS=MM\n");
-        let mut codes = BTreeMap::new();
-        for (index, (code, aperture)) in layer.apertures.iter().enumerate() {
-            if let Some(symbol) = symbol_text(&aperture.shape) {
-                let _ = writeln!(text, "${index} {symbol}");
-                codes.insert(*code, index);
-            }
+    let mut text = String::from("UNITS=MM\n");
+    let mut codes = BTreeMap::new();
+    for (index, (code, aperture)) in layer.apertures.iter().enumerate() {
+        if let Some(symbol) = symbol_text(&aperture.shape) {
+            let _ = writeln!(text, "${index} {symbol}");
+            codes.insert(*code, index);
         }
-        let _ = writeln!(text, "F {}\n", layer.objects.len());
-
-        for object in &layer.objects {
-            match object.kind {
-                ObjectKind::Flash => {
-                    let points = layer.object_points(object);
-                    let Some(centre) = points.first() else {
-                        continue;
-                    };
-                    let Some(index) = codes.get(&object.aperture) else {
-                        continue;
-                    };
-                    let _ = writeln!(
-                        text,
-                        "P {} {} {index} P 0 8 0.0",
-                        mm_text(centre.x.get()),
-                        mm_text(centre.y.get())
-                    );
-                }
-                ObjectKind::Trace | ObjectKind::Arc => {
-                    write_trace_feature(&mut text, layer, object, &codes);
-                }
-                ObjectKind::Polygon => {
-                    write_polygon_feature(&mut text, layer, object, &codes);
-                }
-                ObjectKind::Region => {}
-            }
-        }
-
-        std::fs::write(directory.join("features"), text).map_err(|source| OdbError::Io {
-            path: directory.display().to_string(),
-            source,
-        })?;
     }
+    let _ = writeln!(text, "F {}\n", layer.objects.len());
 
-    // Components and their net names, when the board has any.
-    if !board.components.is_empty() {
-        let mut nets = BTreeMap::new();
-        for component in &board.components {
-            for pin in &component.pins {
-                if let Some(net) = &pin.net
-                    && !nets.contains_key(net)
-                {
-                    let index = nets.len() + 1;
-                    nets.insert(net.clone(), index);
-                }
-            }
-        }
-        if !nets.is_empty() {
-            let directory = steps.join("netlists").join("cadnet");
-            std::fs::create_dir_all(&directory).map_err(|source| OdbError::Io {
-                path: directory.display().to_string(),
-                source,
-            })?;
-            let mut text = String::from("$0 $NONE$\n");
-            for (name, index) in &nets {
-                let _ = writeln!(text, "${index} {name}");
-            }
-            std::fs::write(directory.join("netlist"), text).map_err(|source| OdbError::Io {
-                path: directory.display().to_string(),
-                source,
-            })?;
-        }
-
-        let mut top = String::from("UNITS=MM\n\n");
-        let mut bottom = String::from("UNITS=MM\n\n");
-        let mut top_id = 0;
-        let mut bottom_id = 0;
-        for component in &board.components {
-            let (text, id) = if component.side == etcharion_model::LayerSide::Bottom {
-                bottom_id += 1;
-                (&mut bottom, bottom_id - 1)
-            } else {
-                top_id += 1;
-                (&mut top, top_id - 1)
-            };
-            let side = if component.side == etcharion_model::LayerSide::Bottom {
-                "M"
-            } else {
-                "N"
-            };
-            let _ = writeln!(
-                text,
-                "CMP {id} {} {} {} {side} {} {} ;0=1",
-                mm_text(component.position.x.get()),
-                mm_text(component.position.y.get()),
-                component.rotation.get(),
-                component.reference,
-                component.footprint.replace(' ', "_")
-            );
-            let _ = writeln!(text, "PRP Value '{}'", component.value.replace('\'', ""));
-            for (key, value) in &component.properties {
-                if key == "Value" {
+    for object in &layer.objects {
+        match object.kind {
+            ObjectKind::Flash => {
+                let points = layer.object_points(object);
+                let Some(centre) = points.first() else {
                     continue;
-                }
-                let _ = writeln!(text, "PRP {key} '{}'", value.replace('\'', ""));
-            }
-            for (pin_index, pin) in component.pins.iter().enumerate() {
-                let net = pin
-                    .net
-                    .as_ref()
-                    .and_then(|name| nets.get(name))
-                    .copied()
-                    .unwrap_or(0);
+                };
+                let Some(index) = codes.get(&object.aperture) else {
+                    continue;
+                };
                 let _ = writeln!(
                     text,
-                    "TOP {pin_index} {} {} {} {side} {net} 0 {}",
-                    mm_text(pin.position.x.get()),
-                    mm_text(pin.position.y.get()),
-                    pin.rotation.get(),
-                    pin.number.replace(' ', "_")
+                    "P {} {} {index} P 0 8 0.0",
+                    mm_text(centre.x.get()),
+                    mm_text(centre.y.get())
                 );
             }
-        }
-        for (name, text, count) in [
-            ("comp_+_top", &top, top_id),
-            ("comp_+_bot", &bottom, bottom_id),
-        ] {
-            if count == 0 {
-                continue;
+            ObjectKind::Trace | ObjectKind::Arc => {
+                write_trace_feature(&mut text, layer, object, &codes);
             }
-            let directory = steps.join("layers").join(name);
-            std::fs::create_dir_all(&directory).map_err(|source| OdbError::Io {
-                path: directory.display().to_string(),
-                source,
-            })?;
-            std::fs::write(directory.join("components"), text).map_err(|source| OdbError::Io {
-                path: directory.display().to_string(),
-                source,
-            })?;
+            ObjectKind::Polygon => {
+                write_polygon_feature(&mut text, layer, object, &codes);
+            }
+            ObjectKind::Region => {}
         }
     }
 
+    std::fs::write(directory.join("features"), text).map_err(|source| io(directory, source))
+}
+
+/// The net names and the component files, when the board has components.
+fn write_components(steps: &Path, board: &etcharion_model::Board) -> Result<(), OdbError> {
+    use std::fmt::Write as _;
+
+    let mut nets = BTreeMap::new();
+    for component in &board.components {
+        for pin in &component.pins {
+            if let Some(net) = &pin.net
+                && !nets.contains_key(net)
+            {
+                let index = nets.len() + 1;
+                nets.insert(net.clone(), index);
+            }
+        }
+    }
+    if !nets.is_empty() {
+        let directory = steps.join("netlists").join("cadnet");
+        std::fs::create_dir_all(&directory).map_err(|source| io(&directory, source))?;
+        let mut text = String::from("$0 $NONE$\n");
+        for (name, index) in &nets {
+            let _ = writeln!(text, "${index} {name}");
+        }
+        std::fs::write(directory.join("netlist"), text).map_err(|source| io(&directory, source))?;
+    }
+
+    let mut top = String::from("UNITS=MM\n\n");
+    let mut bottom = String::from("UNITS=MM\n\n");
+    let mut top_id = 0;
+    let mut bottom_id = 0;
+    for component in &board.components {
+        let (text, id) = if component.side == etcharion_model::LayerSide::Bottom {
+            bottom_id += 1;
+            (&mut bottom, bottom_id - 1)
+        } else {
+            top_id += 1;
+            (&mut top, top_id - 1)
+        };
+        write_component(text, component, id, &nets);
+    }
+    for (name, text, count) in [
+        ("comp_+_top", &top, top_id),
+        ("comp_+_bot", &bottom, bottom_id),
+    ] {
+        if count == 0 {
+            continue;
+        }
+        let directory = steps.join("layers").join(name);
+        std::fs::create_dir_all(&directory).map_err(|source| io(&directory, source))?;
+        std::fs::write(directory.join("components"), text)
+            .map_err(|source| io(&directory, source))?;
+    }
     Ok(())
+}
+
+/// One `CMP` record with its properties and `TOP` pins.
+fn write_component(
+    text: &mut String,
+    component: &etcharion_model::Component,
+    id: usize,
+    nets: &BTreeMap<String, usize>,
+) {
+    use std::fmt::Write as _;
+
+    let side = if component.side == etcharion_model::LayerSide::Bottom {
+        "M"
+    } else {
+        "N"
+    };
+    let _ = writeln!(
+        text,
+        "CMP {id} {} {} {} {side} {} {} ;0=1",
+        mm_text(component.position.x.get()),
+        mm_text(component.position.y.get()),
+        component.rotation.get(),
+        component.reference,
+        component.footprint.replace(' ', "_")
+    );
+    let _ = writeln!(text, "PRP Value '{}'", component.value.replace('\'', ""));
+    for (key, value) in &component.properties {
+        if key == "Value" {
+            continue;
+        }
+        let _ = writeln!(text, "PRP {key} '{}'", value.replace('\'', ""));
+    }
+    for (pin_index, pin) in component.pins.iter().enumerate() {
+        let net = pin
+            .net
+            .as_ref()
+            .and_then(|name| nets.get(name))
+            .copied()
+            .unwrap_or(0);
+        let _ = writeln!(
+            text,
+            "TOP {pin_index} {} {} {} {side} {net} 0 {}",
+            mm_text(pin.position.x.get()),
+            mm_text(pin.position.y.get()),
+            pin.rotation.get(),
+            pin.number.replace(' ', "_")
+        );
+    }
+}
+
+/// The I/O error the writer reports, with the path it failed on.
+fn io(path: &Path, source: std::io::Error) -> OdbError {
+    OdbError::Io {
+        path: path.display().to_string(),
+        source,
+    }
 }
 
 /// Writes a trace as one line feature.

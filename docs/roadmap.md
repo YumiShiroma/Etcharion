@@ -357,6 +357,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.344 | **done** — `inspect testpoints` split into parse, CSV, JSON and table |
 | 0.0.345 | **done** — `render pick` split into parse, point and hit report |
 | 0.0.346 | **done** — `render edit` split into parse, target, operations and history |
+| 0.0.347 | **done** — the ODB++ writer split into matrix, layer and component parts |
 
 ## Stages
 
