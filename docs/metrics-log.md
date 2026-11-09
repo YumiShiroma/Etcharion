@@ -5699,6 +5699,31 @@ still passes.
 
 Default tests 664; locale keys 2348.
 
+## 0.0.390 — The stencil editor says how much an edit will touch
+
+Three things the paste editor left a technician to guess:
+
+- "All with this aperture" now shows how many openings Apply will touch, counted
+  the way the edit collects them, so a code that survived as one D-code per pad
+  is counted as the many it is.
+- Pair X, Pair Y and Quad say how many openings they draw. Only the primary one
+  carries dimensions, so the count is what says the other three exist and take
+  the same numbers.
+- A paste opening carried in from a library or an earlier edit showed a dash in
+  the Pad row, which read as missing data. The row now names what it shows —
+  Source — and gives the opening's own size, taken from its outline.
+
+Writing the count turned up a worse problem: the English locale carried six
+Russian values in the stencil block, and every gate passed because the key sets
+agreed and the values were never read. They are fixed, and `i18n-check` now
+rejects a Cyrillic value in the English file, so the next one is caught by the
+build rather than by a reader.
+
+The stencil aperture module hit the file limit, so the two new helpers moved to
+the source module beside the card that shows them.
+
+Default tests 665; locale keys 2350.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

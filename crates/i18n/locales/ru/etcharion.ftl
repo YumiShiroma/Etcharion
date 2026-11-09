@@ -586,6 +586,7 @@ panel-paste-warning = паста на панели пропадёт при пе�
 stencil-paste-design-title = Окно трафарета
 stencil-paste-design-source = Источник
 stencil-paste-design-pads = Площадки
+stencil-paste-openings = Открытий
 stencil-paste-design-selected = Выбранная площадка
 stencil-paste-design-pattern = Форма
 stencil-paste-design-compensation = Компенсация

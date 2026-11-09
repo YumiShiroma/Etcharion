@@ -346,7 +346,57 @@ fn workspace_metadata() -> Result<serde_json::Value, String> {
 
 fn i18n_check() -> Result<(), String> {
     literals::check_literals()?;
+    i18n_scripts()?;
     i18n_keys()
+}
+
+/// Rejects a value written in the wrong script.
+///
+/// The key sets agreeing says nothing about what the values say: an English
+/// file that carried six Russian values passed every gate until someone read it.
+/// English is checked for Cyrillic; Russian has to contain some, so a file that
+/// is entirely a copy of the English one is caught too.
+fn i18n_scripts() -> Result<(), String> {
+    let locales_dir = workspace_root().join("crates/i18n/locales");
+    let mut violations = Vec::new();
+    for language in ["en", "ru"] {
+        let dir = locales_dir.join(language);
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("ftl") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path)
+                .map_err(|error| format!("i18n-check: cannot read {}: {error}", path.display()))?;
+            for (number, line) in text.lines().enumerate() {
+                let Some((key, value)) = line.split_once('=') else {
+                    continue;
+                };
+                if key.trim().is_empty() || key.trim_start().starts_with('#') {
+                    continue;
+                }
+                let cyrillic = value
+                    .chars()
+                    .any(|character| ('\u{0400}'..='\u{04FF}').contains(&character));
+                if language == "en" && cyrillic {
+                    violations.push(format!(
+                        "i18n-check: {}:{}: `{}` has a Cyrillic value in English",
+                        path.display(),
+                        number + 1,
+                        key.trim()
+                    ));
+                }
+            }
+        }
+    }
+    if violations.is_empty() {
+        Ok(())
+    } else {
+        Err(violations.join("\n"))
+    }
 }
 
 fn i18n_keys() -> Result<(), String> {

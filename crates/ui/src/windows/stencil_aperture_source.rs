@@ -7,6 +7,34 @@ use crate::*;
 use etcharion_model::{ApertureShape, LayerSide};
 
 impl Shell {
+    /// The size of the opening the editor was built from, in millimetres.
+    ///
+    /// A copper pad has one, and a paste opening carried in from a library or a
+    /// previous edit has its own: showing a dash for it read as missing data.
+    pub(super) fn source_size_mm(&self) -> Option<(f64, f64)> {
+        let (index, object) = self.paste_source().or_else(|| self.selected_paste())?;
+        let layer = self.board.layers.get(index)?;
+        let code = layer.objects.get(object)?.aperture;
+        aperture_size_mm(layer, code)
+    }
+
+    /// How many flashes on a layer share the edited aperture.
+    ///
+    /// "All with this aperture" applies to every one of them, so the count is
+    /// what Apply will touch; it is the same selection `editing_positions`
+    /// writes.
+    pub(super) fn aperture_flash_count(&self, index: usize, code: u32) -> usize {
+        let Some(layer) = self.board.layers.get(index) else {
+            return 0;
+        };
+        let codes = self.similar_codes(index, code);
+        layer
+            .objects
+            .iter()
+            .filter(|object| object.kind == ObjectKind::Flash && codes.contains(&object.aperture))
+            .count()
+    }
+
     /// The left column: source, pads and the selected-pad card.
     pub(super) fn stencil_source_rows(&mut self, ui: &mut egui::Ui) {
         let source = self.stencil_source_info();
@@ -16,7 +44,7 @@ impl Shell {
             &self.localizer.tr("stencil-paste-design-source"),
         );
         match &source {
-            Some((name, code, _)) => field(ui, self.theme, name, &format!("D{code}")),
+            Some((_, name, code, _)) => field(ui, self.theme, name, &format!("D{code}")),
             None => caption(
                 ui,
                 self.theme,
@@ -32,6 +60,7 @@ impl Shell {
             &self.localizer.tr("stencil-paste-design-pads"),
         );
         self.stencil_show_chips(ui);
+        self.stencil_show_count(ui);
         ui.add_space(8.0);
         self.stencil_selected_card(ui, &source);
         ui.add_space(8.0);
@@ -41,20 +70,60 @@ impl Shell {
             &self.localizer.tr("stencil-paste-design-apply-to"),
         );
         self.stencil_scope_chips(ui);
+        self.stencil_scope_count(ui);
     }
 
-    /// The source pad's layer, D-code and shape, if one is selected.
-    fn stencil_source_info(&self) -> Option<(String, u32, Option<ApertureShape>)> {
+    /// How many openings the chosen show mode draws.
+    ///
+    /// Only the primary opening carries dimensions, so the count is what says
+    /// the other three exist and will take the same numbers.
+    fn stencil_show_count(&mut self, ui: &mut egui::Ui) {
+        let openings = match self.ui.stencil_paste.show {
+            ShowPads::Single => return,
+            ShowPads::PairX | ShowPads::PairY => 2,
+            ShowPads::Quad => 4,
+        };
+        ui.label(
+            egui::RichText::new(format!(
+                "{}: {openings}",
+                self.localizer.tr("stencil-paste-openings")
+            ))
+            .size(9.5)
+            .color(self.theme.text_tertiary()),
+        );
+    }
+
+    /// How many openings `Apply` will touch in the "all with aperture" scope.
+    fn stencil_scope_count(&mut self, ui: &mut egui::Ui) {
+        if self.ui.stencil_paste.scope != PasteScope::Aperture {
+            return;
+        }
+        let Some((index, _, code, _)) = self.stencil_source_info() else {
+            return;
+        };
+        let count = self.aperture_flash_count(index, code);
+        ui.label(
+            egui::RichText::new(format!(
+                "{}: {count}",
+                self.localizer.tr("stencil-paste-openings")
+            ))
+            .size(9.5)
+            .color(self.theme.text_tertiary()),
+        );
+    }
+
+    /// The source's layer index and name, its D-code and its shape.
+    fn stencil_source_info(&self) -> Option<(usize, String, u32, Option<ApertureShape>)> {
         self.selected_paste()
             .or_else(|| self.paste_source())
-            .map(|(layer, object)| {
-                let layer = &self.board.layers[layer];
+            .map(|(index, object)| {
+                let layer = &self.board.layers[index];
                 let code = layer.objects[object].aperture;
                 let shape = layer
                     .apertures
                     .get(&code)
                     .map(|aperture| aperture.shape.clone());
-                (layer.name.clone(), code, shape)
+                (index, layer.name.clone(), code, shape)
             })
     }
 
@@ -113,10 +182,10 @@ impl Shell {
     fn stencil_selected_card(
         &mut self,
         ui: &mut egui::Ui,
-        source: &Option<(String, u32, Option<ApertureShape>)>,
+        source: &Option<(usize, String, u32, Option<ApertureShape>)>,
     ) {
         let title = self.localizer.tr("stencil-paste-design-selected");
-        let summary = source.as_ref().and_then(|(_, code, shape)| {
+        let summary = source.as_ref().and_then(|(_, _, code, shape)| {
             shape
                 .as_ref()
                 .map(|shape| format!("D{code} · {}", shape_summary(shape)))
@@ -240,5 +309,48 @@ impl Shell {
                     }
                 }
             });
+    }
+}
+
+/// The size of an aperture's outline, in millimetres.
+///
+/// The outline is what the pad or the opening looks like, so its extents are its
+/// size; a macro with no outline has none to report.
+pub(super) fn aperture_size_mm(layer: &etcharion_model::Layer, code: u32) -> Option<(f64, f64)> {
+    let rings = layer.apertures.get(&code)?.shape.outline()?;
+    let mut min = (i64::MAX, i64::MAX);
+    let mut max = (i64::MIN, i64::MIN);
+    for point in rings.iter().flatten() {
+        min = (min.0.min(point.x.get()), min.1.min(point.y.get()));
+        max = (max.0.max(point.x.get()), max.1.max(point.y.get()));
+    }
+    (min.0 <= max.0).then(|| ((max.0 - min.0) as f64 / 1e6, (max.1 - min.1) as f64 / 1e6))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{Aperture, ApertureShape, Deg, Layer, LayerKind, LayerSide, Nm};
+
+    #[test]
+    fn a_pads_size_is_its_aperture_outline() {
+        let mut layer = Layer::new("pad", LayerKind::Paste, LayerSide::Top);
+        layer.apertures.insert(
+            4,
+            Aperture {
+                code: 4,
+                shape: ApertureShape::Rectangle {
+                    width: Nm::new(600_000),
+                    height: Nm::new(400_000),
+                    rotation: Deg::ZERO,
+                    corner: etcharion_model::CornerStyle::Square,
+                    mirror: etcharion_model::Mirror::None,
+                    corner_size: Nm::ZERO,
+                },
+            },
+        );
+        assert_eq!(aperture_size_mm(&layer, 4), Some((0.6, 0.4)));
+        // A code the layer does not define has no size to show.
+        assert_eq!(aperture_size_mm(&layer, 9), None);
     }
 }

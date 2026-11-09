@@ -522,12 +522,20 @@ impl Shell {
                 circle,
             );
             ui.add_space(10.0);
-            let pad_value = pad.map_or_else(
-                || "—".to_owned(),
-                |(pad_w, pad_h, _, _)| {
-                    format!("{:.2} × {:.2} mm", pad_w as f32 / 1e6, pad_h as f32 / 1e6)
-                },
-            );
+            // A copper pad has a size; a paste opening carried in from a
+            // library or a previous edit has its own, and a dash for it read as
+            // missing data. The row is named for what it shows.
+            let (pad_label, pad_value) = match (pad, self.source_size_mm()) {
+                (Some((pad_w, pad_h, _, _)), _) => (
+                    pad_label.clone(),
+                    format!("{:.2} × {:.2} mm", pad_w as f32 / 1e6, pad_h as f32 / 1e6),
+                ),
+                (None, Some((width_mm, height_mm))) => (
+                    self.localizer.tr("stencil-paste-design-source"),
+                    format!("{width_mm:.2} × {height_mm:.2} mm"),
+                ),
+                (None, None) => (pad_label.clone(), "—".to_owned()),
+            };
             field(ui, self.theme, &pad_label, &pad_value);
             field(
                 ui,
@@ -752,14 +760,14 @@ impl Shell {
     ///
     /// A paste layer written before identical apertures were merged can hold
     /// one D-code per opening; "all with aperture" still has to reach them.
-    fn similar_codes(&self, layer: usize, code: u32) -> Vec<u32> {
+    pub(super) fn similar_codes(&self, layer: usize, code: u32) -> Vec<u32> {
         self.board
             .layers
             .get(layer)
             .map_or_else(|| vec![code], |layer| similar_aperture_codes(layer, code))
     }
 
-    /// An aperture with this exact shape, reused when it already exists.
+    /// An aperture with this exact shape, reused when one exists.
     fn aperture_code_for(&mut self, layer: usize, shape: &ApertureShape) -> u32 {
         if let Some(code) = self.board.layers[layer]
             .apertures
@@ -785,7 +793,7 @@ impl Shell {
         code
     }
 
-    /// The points an edit writes, or every flash that shares the old code.
+    /// The points an edit writes, or every flash sharing the old code.
     fn editing_positions(&self, layer: usize, code: u32) -> Vec<Point> {
         if self.ui.stencil_paste.scope == PasteScope::Aperture {
             let codes = self.similar_codes(layer, code);
