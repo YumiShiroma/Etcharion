@@ -5206,6 +5206,17 @@ tests pass untouched.
 
 Default tests 623; locale keys 2290.
 
+## 0.0.348 — The IPC-2581 writer is one function per section
+
+`to_string` (136 lines) wrote the header, the layer list, the primitive and
+line-width dictionaries, every component marker and every layer feature. It is
+now `write_layer_list`, `write_standard_dictionary`, `write_component_marker`,
+`line_widths`, `write_layer_features` and `write_region_feature`, with
+`to_string` 13 lines of sequence. The parser tests and the round trip pass
+untouched.
+
+Default tests 623; locale keys 2290.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
@@ -5552,6 +5563,7 @@ Default tests 623; locale keys 2290.
 | 0.0.345 | 623 | 16 | 39 | 2290 |
 | 0.0.346 | 623 | 16 | 39 | 2290 |
 | 0.0.347 | 623 | 16 | 39 | 2290 |
+| 0.0.348 | 623 | 16 | 39 | 2290 |
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

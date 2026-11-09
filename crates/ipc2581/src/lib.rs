@@ -175,6 +175,16 @@ pub fn to_string(board: &Board) -> String {
     text.push_str("<IPC-2581 revision=\"C\" xmlns=\"http://webstds.ipc.org/2581\">\n");
     text.push_str("  <Content>\n    <CadHeader units=\"MILLIMETER\"/>\n    <CadData>\n");
 
+    write_layer_list(&mut text, board);
+    text.push_str("      <Step name=\"board\">\n");
+    write_standard_dictionary(&mut text, board);
+    write_layer_features(&mut text, board);
+    text.push_str("      </Step>\n    </CadData>\n  </Content>\n</IPC-2581>\n");
+    text
+}
+
+/// The flat list of layers the step refers to.
+fn write_layer_list(text: &mut String, board: &Board) {
     for layer in &board.layers {
         text.push_str(&format!(
             "      <Layer name=\"{}\" layerFunction=\"{}\" side=\"{}\"/>\n",
@@ -183,46 +193,14 @@ pub fn to_string(board: &Board) -> String {
             side_name(layer.side)
         ));
     }
+}
 
-    text.push_str("      <Step name=\"board\">\n");
+/// The standard primitive and line-width dictionaries.
+fn write_standard_dictionary(text: &mut String, board: &Board) {
     text.push_str("        <DictionaryStandard units=\"MILLIMETER\">\n");
     for component in &board.components {
-        let layer_ref = board
-            .layers
-            .iter()
-            .find(|layer| layer.kind() == LayerKind::Copper && layer.side == component.side)
-            .map_or("board", |layer| layer.name.as_str());
-        text.push_str(&format!(
-            "        <Component refDes=\"{}\" part=\"{}\" footprint=\"{}\" layerRef=\"{}\">\n",
-            escape(&component.reference),
-            escape(&component.value),
-            escape(&component.footprint),
-            escape(layer_ref)
-        ));
-        text.push_str(&format!(
-            "          <Location x=\"{}\" y=\"{}\"/>\n",
-            mm(component.position.x.get()),
-            mm(component.position.y.get())
-        ));
-        text.push_str(&format!(
-            "          <Xform rotation=\"{}\"/>\n",
-            component.rotation.get()
-        ));
-        for pin in &component.pins {
-            let net = pin
-                .net
-                .as_ref()
-                .map_or_else(String::new, |net| format!(" net=\"{}\"", escape(net)));
-            text.push_str(&format!(
-                "          <Pin number=\"{}\"{net}><Location x=\"{}\" y=\"{}\"/></Pin>\n",
-                escape(&pin.number),
-                mm(pin.position.x.get()),
-                mm(pin.position.y.get())
-            ));
-        }
-        text.push_str("        </Component>\n");
+        write_component_marker(text, board, component);
     }
-
     for (index, layer) in board.layers.iter().enumerate() {
         for (code, aperture) in &layer.apertures {
             if let Some(body) = primitive_body(&aperture.shape) {
@@ -235,6 +213,55 @@ pub fn to_string(board: &Board) -> String {
     text.push_str("        </DictionaryStandard>\n");
 
     text.push_str("        <DictionaryLineDesc units=\"MILLIMETER\">\n");
+    for (width, index) in &line_widths(board) {
+        text.push_str(&format!(
+            "          <EntryLineDesc id=\"l{index}\"><LineDesc lineWidth=\"{}\"/></EntryLineDesc>\n",
+            mm(*width)
+        ));
+    }
+    text.push_str("        </DictionaryLineDesc>\n");
+}
+
+/// One component's marker, its placement and its pins.
+fn write_component_marker(text: &mut String, board: &Board, component: &Component) {
+    let layer_ref = board
+        .layers
+        .iter()
+        .find(|layer| layer.kind() == LayerKind::Copper && layer.side == component.side)
+        .map_or("board", |layer| layer.name.as_str());
+    text.push_str(&format!(
+        "        <Component refDes=\"{}\" part=\"{}\" footprint=\"{}\" layerRef=\"{}\">\n",
+        escape(&component.reference),
+        escape(&component.value),
+        escape(&component.footprint),
+        escape(layer_ref)
+    ));
+    text.push_str(&format!(
+        "          <Location x=\"{}\" y=\"{}\"/>\n",
+        mm(component.position.x.get()),
+        mm(component.position.y.get())
+    ));
+    text.push_str(&format!(
+        "          <Xform rotation=\"{}\"/>\n",
+        component.rotation.get()
+    ));
+    for pin in &component.pins {
+        let net = pin
+            .net
+            .as_ref()
+            .map_or_else(String::new, |net| format!(" net=\"{}\"", escape(net)));
+        text.push_str(&format!(
+            "          <Pin number=\"{}\"{net}><Location x=\"{}\" y=\"{}\"/></Pin>\n",
+            escape(&pin.number),
+            mm(pin.position.x.get()),
+            mm(pin.position.y.get())
+        ));
+    }
+    text.push_str("        </Component>\n");
+}
+
+/// Trace widths, each once, numbered in order of first appearance.
+fn line_widths(board: &Board) -> BTreeMap<i64, usize> {
     let mut widths: BTreeMap<i64, usize> = BTreeMap::new();
     for layer in &board.layers {
         for object in &layer.objects {
@@ -244,14 +271,12 @@ pub fn to_string(board: &Board) -> String {
             }
         }
     }
-    for (width, index) in &widths {
-        text.push_str(&format!(
-            "          <EntryLineDesc id=\"l{index}\"><LineDesc lineWidth=\"{}\"/></EntryLineDesc>\n",
-            mm(*width)
-        ));
-    }
-    text.push_str("        </DictionaryLineDesc>\n");
+    widths
+}
 
+/// One `LayerFeature` block per layer.
+fn write_layer_features(text: &mut String, board: &Board) {
+    let widths = line_widths(board);
     for (index, layer) in board.layers.iter().enumerate() {
         text.push_str(&format!(
             "        <LayerFeature layerRef=\"{}\">\n",
@@ -272,38 +297,42 @@ pub fn to_string(board: &Board) -> String {
                     ));
                 }
                 ObjectKind::Trace | ObjectKind::Arc => {
-                    write_trace_feature(&mut text, layer, object, &widths);
+                    write_trace_feature(text, layer, object, &widths);
                 }
                 ObjectKind::Polygon => {
-                    write_polygon_feature(&mut text, layer, object, &widths);
+                    write_polygon_feature(text, layer, object, &widths);
                 }
-                ObjectKind::Region => {
-                    let points = layer.object_points(object);
-                    if points.len() < 3 {
-                        continue;
-                    }
-                    text.push_str("          <Polygon>\n");
-                    text.push_str(&format!(
-                        "            <PolyBegin x=\"{}\" y=\"{}\"/>\n",
-                        mm(points[0].x.get()),
-                        mm(points[0].y.get())
-                    ));
-                    for point in &points[1..] {
-                        text.push_str(&format!(
-                            "            <PolyStepSegment x=\"{}\" y=\"{}\"/>\n",
-                            mm(point.x.get()),
-                            mm(point.y.get())
-                        ));
-                    }
-                    text.push_str("          </Polygon>\n");
-                }
+                ObjectKind::Region => write_region_feature(text, layer, object),
             }
         }
         text.push_str("        </LayerFeature>\n");
     }
+}
 
-    text.push_str("      </Step>\n    </CadData>\n  </Content>\n</IPC-2581>\n");
-    text
+/// One pour, as a closed polygon of segments.
+fn write_region_feature(
+    text: &mut String,
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+) {
+    let points = layer.object_points(object);
+    if points.len() < 3 {
+        return;
+    }
+    text.push_str("          <Polygon>\n");
+    text.push_str(&format!(
+        "            <PolyBegin x=\"{}\" y=\"{}\"/>\n",
+        mm(points[0].x.get()),
+        mm(points[0].y.get())
+    ));
+    for point in &points[1..] {
+        text.push_str(&format!(
+            "            <PolyStepSegment x=\"{}\" y=\"{}\"/>\n",
+            mm(point.x.get()),
+            mm(point.y.get())
+        ));
+    }
+    text.push_str("          </Polygon>\n");
 }
 
 /// Writes a board to a file.
