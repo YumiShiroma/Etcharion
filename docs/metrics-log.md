@@ -5477,6 +5477,16 @@ the archive; ADR 0010 now says so.
 
 Default tests 637; locale keys 2326.
 
+## 0.0.374 — The report table keeps its header, and apertures invert
+
+The Reports window used a scrolling grid, so the header left with the first
+screen of rows. It is an `egui_extras` table now: the header is pinned, columns
+can be dragged and are clipped when narrow, and the rows are striped. The
+aperture dock gained an Invert button beside Select all and Clear, which shows
+the hidden codes and hides the rest.
+
+Default tests 637; locale keys 2330.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -4,6 +4,15 @@ use crate::*;
 
 use super::drill::drill_rows;
 
+/// What the aperture toolbar asked for this frame.
+#[derive(Default)]
+struct ApertureFilterActions {
+    select: bool,
+    select_all: bool,
+    clear: bool,
+    invert: bool,
+}
+
 impl Shell {
     /// The data dock under Info selected: layers, apertures, parts, nets and
     /// the DFM findings, each row checkable where a row decides what a click may
@@ -78,36 +87,47 @@ impl Shell {
         self.table_footer(ui);
     }
 
-    /// One flat list of D-codes, as the reference has: apertures are numbered
-    /// per file, but the dock lists a code once and the shape of the first layer
-    /// that carries it.
-    fn table_apertures(&mut self, ui: &mut egui::Ui, needle: &str) {
-        let mut select = false;
-        let mut select_all = false;
-        let mut clear = false;
+    /// The buttons above the aperture list.
+    fn aperture_filter_actions(&mut self, ui: &mut egui::Ui) -> ApertureFilterActions {
+        let mut actions = ApertureFilterActions::default();
         ui.horizontal_wrapped(|ui| {
             if ui
                 .small_button(self.localizer.tr("tab-select-apertures"))
                 .on_hover_text(self.localizer.tr("tab-select-apertures-hint"))
                 .clicked()
             {
-                select = true;
+                actions.select = true;
             }
             if ui
                 .small_button(self.localizer.tr("tab-select-apertures-all"))
                 .on_hover_text(self.localizer.tr("tab-select-apertures-all-hint"))
                 .clicked()
             {
-                select_all = true;
+                actions.select_all = true;
             }
             if ui
                 .small_button(self.localizer.tr("tab-clear-apertures"))
                 .on_hover_text(self.localizer.tr("tab-clear-apertures-hint"))
                 .clicked()
             {
-                clear = true;
+                actions.clear = true;
+            }
+            if ui
+                .small_button(self.localizer.tr("tab-invert-apertures"))
+                .on_hover_text(self.localizer.tr("tab-invert-apertures-hint"))
+                .clicked()
+            {
+                actions.invert = true;
             }
         });
+        actions
+    }
+
+    /// One flat list of D-codes, as the reference has: apertures are numbered
+    /// per file, but the dock lists a code once and the shape of the first layer
+    /// that carries it.
+    fn table_apertures(&mut self, ui: &mut egui::Ui, needle: &str) {
+        let actions = self.aperture_filter_actions(ui);
         ui.add_space(4.0);
         let mut codes: std::collections::BTreeMap<
             u32,
@@ -187,14 +207,22 @@ impl Shell {
             }
             self.drop_filtered_selection();
         }
-        if select_all {
+        if actions.select_all {
             self.filter.apertures_off.clear();
         }
-        if clear {
-            self.filter.apertures_off.extend(all_codes);
+        if actions.clear {
+            self.filter.apertures_off.extend(all_codes.iter().copied());
             self.drop_filtered_selection();
         }
-        if select {
+        if actions.invert {
+            for code in &all_codes {
+                if !self.filter.apertures_off.remove(code) {
+                    self.filter.apertures_off.insert(*code);
+                }
+            }
+            self.drop_filtered_selection();
+        }
+        if actions.select {
             self.select_checked_apertures();
         }
     }

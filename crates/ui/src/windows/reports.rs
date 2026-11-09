@@ -255,13 +255,7 @@ impl Shell {
                     }
                 });
                 ui.add_space(6.0);
-                egui::ScrollArea::both()
-                    .id_salt("reports-table")
-                    .max_height(ui.available_height() - 44.0)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        self.reports_table(ui);
-                    });
+                self.reports_table(ui);
                 ui.separator();
                 ui.horizontal(|ui| {
                     if ui.button(self.localizer.tr("reports-save")).clicked() {
@@ -295,23 +289,39 @@ impl Shell {
             ui.weak(self.localizer.tr("reports-empty"));
             return;
         }
-        egui::Grid::new("reports-grid")
+        let theme = self.theme;
+        let columns = report.headers.len();
+        let height = (ui.available_height() - 44.0).max(80.0);
+        let mut table = egui_extras::TableBuilder::new(ui)
             .striped(true)
-            .spacing([12.0, 3.0])
-            .show(ui, |ui| {
-                for header in &report.headers {
-                    ui.label(
-                        egui::RichText::new(header.to_uppercase())
-                            .size(9.0)
-                            .color(self.theme.text_tertiary()),
-                    );
+            .resizable(true)
+            .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+            .max_scroll_height(height)
+            .auto_shrink([false, false]);
+        for _ in 0..columns {
+            table = table.column(egui_extras::Column::auto().at_least(60.0).clip(true));
+        }
+        table
+            .header(20.0, |mut header| {
+                for name in &report.headers {
+                    header.col(|ui| {
+                        ui.label(
+                            egui::RichText::new(name.to_uppercase())
+                                .size(9.0)
+                                .color(theme.text_tertiary()),
+                        );
+                    });
                 }
-                ui.end_row();
+            })
+            .body(|mut body| {
                 for row in &report.rows {
-                    for cell in row {
-                        ui.label(egui::RichText::new(cell).size(10.0).monospace());
-                    }
-                    ui.end_row();
+                    body.row(18.0, |mut table_row| {
+                        for cell in row {
+                            table_row.col(|ui| {
+                                ui.label(egui::RichText::new(cell).size(10.0).monospace());
+                            });
+                        }
+                    });
                 }
             });
     }
