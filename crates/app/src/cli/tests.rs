@@ -163,3 +163,33 @@ fn importing_the_same_file_twice_renames_the_second_layer() {
     assert_eq!(loaded.board.layers.len(), 2);
     assert_eq!(loaded.board.layers[1].name, "F_Cu.gbr (2)");
 }
+
+#[test]
+fn stencil_output_writes_only_paste_layers() {
+    let root = std::env::temp_dir().join(format!("etcharion-stencil-in-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).expect("input directory");
+    std::fs::write(
+        root.join("board.gtl"),
+        "G04 conformance fixture*\n%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\nX10000000Y10000000D03*\nM02*\n",
+    )
+    .expect("input file");
+    let out = std::env::temp_dir().join(format!("etcharion-stencil-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let code = crate::cli::stencil_cli(&[
+        root.display().to_string(),
+        "-o".to_owned(),
+        out.display().to_string(),
+    ]);
+    assert_eq!(code, 0);
+    let names = std::fs::read_dir(&out)
+        .expect("output directory")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    assert_eq!(names.len(), 1, "{names:?}");
+    assert!(names[0].contains("Paste"), "{names:?}");
+    assert!(names[0].ends_with(".gbr"), "{names:?}");
+    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(&out);
+}

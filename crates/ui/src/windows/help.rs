@@ -194,6 +194,7 @@ impl HelpTopic {
                 "help-files-2",
                 "help-files-3",
                 "help-files-4",
+                "help-files-5",
             ],
             Self::Origins => &[
                 "help-origins-1",
@@ -614,13 +615,14 @@ mod tests {
     #[test]
     fn a_word_in_a_step_finds_its_topic() {
         // The word appears in the window map, the filter list, the stencil
-        // page and the known limits; every one of them is a fair hit.
+        // page, the export step and the known limits; every one is a fair hit.
         assert_eq!(
             matching_topics(&en(), "paste"),
             vec![
                 HelpTopic::Window,
                 HelpTopic::Cam,
                 HelpTopic::Stencil,
+                HelpTopic::Files,
                 HelpTopic::Limits
             ]
         );

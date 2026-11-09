@@ -15,6 +15,7 @@ mod aperture_state;
 mod connect;
 mod cut;
 mod export;
+mod export_paths;
 mod measure;
 mod net;
 mod print;

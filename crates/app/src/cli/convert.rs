@@ -783,10 +783,28 @@ pub(crate) fn film(args: &[String]) -> i32 {
     0
 }
 
+/// Writes the generated paste layers and returns how many files were written.
+fn write_paste(board: &etcharion_model::Board, output: &std::path::Path) -> Result<usize, String> {
+    std::fs::create_dir_all(output)
+        .map_err(|error| format!("cannot create {}: {error}", output.display()))?;
+    let paste = board
+        .layers
+        .iter()
+        .enumerate()
+        .filter(|(_, layer)| layer.kind() == etcharion_model::LayerKind::Paste)
+        .map(|(index, _)| index)
+        .collect::<Vec<_>>();
+    if paste.is_empty() {
+        return Err("no paste layers were generated".to_owned());
+    }
+    crate::cli::export::write_selected(board, output, "etcharion", &paste)
+}
+
 pub(crate) fn stencil_cli(args: &[String]) -> i32 {
     let mut path: Option<&str> = None;
     let mut expansion_mm = 0.05_f64;
     let mut thickness_mm = 0.12_f64;
+    let mut output: Option<PathBuf> = None;
     let mut json = false;
     let mut index = 0;
     while index < args.len() {
@@ -810,6 +828,14 @@ pub(crate) fn stencil_cli(args: &[String]) -> i32 {
             "--json" => {
                 json = true;
                 index += 1;
+            }
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a value");
+                    return 2;
+                };
+                output = Some(PathBuf::from(value));
+                index += 2;
             }
             other if other.starts_with("--") => {
                 eprintln!("unknown option `{other}`");
@@ -867,6 +893,15 @@ pub(crate) fn stencil_cli(args: &[String]) -> i32 {
             summary.below_area,
             summary.below_aspect
         );
+    }
+    if let Some(output) = output {
+        match write_paste(&loaded.board, &output) {
+            Ok(written) => println!("wrote {written} paste layers to {}", output.display()),
+            Err(error) => {
+                eprintln!("stencil: {error}");
+                return 1;
+            }
+        }
     }
     0
 }

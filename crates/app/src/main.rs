@@ -141,7 +141,9 @@ fn usage() {
     println!("  parse <path>                     report parsed primitives per file");
     println!("  native <path>                    scan raw commands and hashes");
     println!("  schema [kind]                    print a JSON schema (default dfm; see README)");
-    println!("  stencil <path> [--expansion mm] [--thickness mm]  generate paste and report");
+    println!(
+        "  stencil <path> [--expansion mm] [--thickness mm] [-o dir]  generate paste; write it with -o"
+    );
     println!("  check-nets <path> [--json] [--strict]  connectivity health");
     println!("  subtract <subject> <cutter> [--json]   boolean subtract between boards");
     println!("  intersect <subject> <cutter> [--json]  boolean intersect between boards");

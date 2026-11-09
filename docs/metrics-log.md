@@ -5400,6 +5400,19 @@ against a published source, which the matrix says plainly.
 
 Default tests 627; locale keys 2316.
 
+## 0.0.367 — Panel and stencil exports stop landing in the board's folder
+
+Exporting the panel used to write into the same `export` folder as the source
+board, under the same layer names, so a panel export could quietly replace the
+board's Gerbers. The dialog now follows the document: Panel writes `export-panel`,
+Stencil writes `export-stencil`, and the ODB++ and NC Drill folders and the
+single-file formats tag along. A stencil export starts with the paste layers
+selected, and a Paste button sits beside All and Clear for boards that carry
+paste. The `stencil` command gained `-o`, so a script can write the paste Gerbers
+without the window. Help says all of this in one line.
+
+Default tests 629; locale keys 2320.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

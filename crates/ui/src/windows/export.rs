@@ -7,6 +7,8 @@
 
 use crate::*;
 
+use super::export_paths::export_path_for;
+
 /// One format as the cards show it.
 struct FormatInfo {
     /// Short name in the card.
@@ -131,6 +133,10 @@ pub(crate) struct ExportUi {
     pub(crate) browse: crate::browser::Browser,
     /// Whether the folder picker is open.
     pub(crate) browse_open: bool,
+    /// The scope the dialog was last opened in: board, panel or stencil.
+    last_scope: String,
+    /// The default path computed last time, so a typed path survives a scope change.
+    last_default: String,
 }
 
 impl Default for ExportUi {
@@ -146,20 +152,58 @@ impl Default for ExportUi {
             expanded,
             browse: crate::browser::Browser::default(),
             browse_open: false,
+            last_scope: String::new(),
+            last_default: String::new(),
         }
     }
 }
 
 impl Shell {
-    /// Opens the dialog with every layer selected.
+    /// Opens the dialog with the mode's usual selection.
+    ///
+    /// Panel and Stencil write their own documents, so their exports go to
+    /// separate folders; a stencil export starts on the paste layers, which is
+    /// what a stencil order needs.
     pub(crate) fn open_export(&mut self) {
-        fit_selection(&mut self.ui.export.selected, self.board.layers.len());
-        if self.ui.export.path.is_empty() {
-            self.ui.export.path = self.default_export_path();
+        let scope = self.export_scope();
+        let layers = self.board.layers.len();
+        if self.ui.export.selected.len() != layers || self.ui.export.last_scope != scope {
+            self.ui.export.selected = if scope == "stencil"
+                && self
+                    .board
+                    .layers
+                    .iter()
+                    .any(|layer| layer.kind() == etcharion_model::LayerKind::Paste)
+            {
+                self.board
+                    .layers
+                    .iter()
+                    .map(|layer| layer.kind() == etcharion_model::LayerKind::Paste)
+                    .collect()
+            } else {
+                vec![true; layers]
+            };
         }
+        self.ui.export.last_scope = scope.to_owned();
+        let default = self.default_export_path();
+        if self.ui.export.path.is_empty() || self.ui.export.path == self.ui.export.last_default {
+            self.ui.export.path = default.clone();
+        }
+        self.ui.export.last_default = default;
         self.ui.export.search.clear();
         self.ui.export.browse_open = false;
         self.ui.export.open = true;
+    }
+
+    /// Which document the export will write, as a folder suffix.
+    fn export_scope(&self) -> &'static str {
+        if self.mode == Mode::Stencil {
+            "stencil"
+        } else if self.ui.documents.active == crate::documents::DocumentId::Panel {
+            "panel"
+        } else {
+            "board"
+        }
     }
 
     /// The board name without the project extension, for a file export.
@@ -176,14 +220,12 @@ impl Shell {
             .map(std::path::Path::to_path_buf)
             .or_else(|| std::env::current_dir().ok())
             .unwrap_or_default();
-        let stem = self.export_file_stem();
-        match self.ui.export.format {
-            0 => base.join("export"),
-            1 => base.join("odb"),
-            2 => base.join(format!("{stem}.ipc2581")),
-            3 => base.join("drill"),
-            _ => base.join(format!("{stem}.dxf")),
-        }
+        export_path_for(
+            &base,
+            &self.export_file_stem(),
+            self.ui.export.format,
+            self.export_scope(),
+        )
         .display()
         .to_string()
     }
@@ -304,6 +346,20 @@ impl Shell {
                 }
                 if ui.small_button(self.localizer.tr("export-all")).clicked() {
                     self.ui.export.selected.fill(true);
+                }
+                if self
+                    .board
+                    .layers
+                    .iter()
+                    .any(|layer| layer.kind() == etcharion_model::LayerKind::Paste)
+                    && ui
+                        .small_button(self.localizer.tr("export-select-paste"))
+                        .clicked()
+                {
+                    for (index, layer) in self.board.layers.iter().enumerate() {
+                        self.ui.export.selected[index] =
+                            layer.kind() == etcharion_model::LayerKind::Paste;
+                    }
                 }
             });
         });
