@@ -5680,6 +5680,25 @@ object model and its extents moved to `object.rs`; `lib.rs` keeps one public pat
 
 Default tests 662; locale keys 2348.
 
+## 0.0.389 — Arcs leave as arcs
+
+The reader now records where the circle was when it samples a `G02`/`G03`
+stroke, and the writer emits one `G02`/`G03` draw with `I`/`J` offsets when that
+hint still fits the points: every sample within a micrometre of the circle, and
+the endpoints the hint describes. A hint left behind by an edit that moved a
+point degrades to chords, so the file never claims a shape the program does not
+draw. `G01` comes back after each arc, which is what the rest of the file assumes.
+
+The parity corpus had to learn the difference. A file that draws a circular
+interpolation is now compared by **shape** through the new
+`compare-artwork <a> <b>`: it rebuilds the paths a `D02` starts and compares each
+by its start, middle and end point within a micrometre, so one arc and the thirty
+chords it was sampled into compare equal. Everything else stays byte for byte,
+and the run says which files went through the shape path — `simple` now does, and
+still passes.
+
+Default tests 664; locale keys 2348.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

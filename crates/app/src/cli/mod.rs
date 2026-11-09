@@ -1,6 +1,7 @@
 //! Command implementations, grouped by the work they do.
 
 mod automation;
+mod compare;
 mod convert;
 mod diff;
 mod export;
@@ -14,6 +15,7 @@ mod render;
 mod schema;
 
 pub(crate) use automation::*;
+pub(crate) use compare::compare_artwork;
 pub(crate) use convert::*;
 pub(crate) use diff::diff;
 pub(crate) use inspect::*;

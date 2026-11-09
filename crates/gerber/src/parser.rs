@@ -497,6 +497,18 @@ impl<'a> Parser<'a> {
                         &[],
                         self.clear,
                     );
+                    if arc {
+                        // The samples cannot say where the centre was; the hint
+                        // carries it so the arc can be written out as an arc.
+                        let index = self.layer.objects.len() - 1;
+                        self.layer.set_arc(
+                            index,
+                            Some(etcharion_model::ArcSpec {
+                                centre: arc_centre(x1, y1, i_offset, j_offset),
+                                clockwise: self.interpolation == 2,
+                            }),
+                        );
+                    }
                     if object.clear {
                         self.stats.clear_objects += 1;
                     }
@@ -611,6 +623,16 @@ fn parse_coord(
         (numerator - denominator / 2) / denominator
     };
     i64::try_from(rounded).ok()
+}
+
+/// The centre an arc turns about: the start plus the I/J offsets.
+///
+/// The sampler and the hint must agree on it, so both call this.
+fn arc_centre(x1: i64, y1: i64, i_offset: Option<i64>, j_offset: Option<i64>) -> Point {
+    Point::new(
+        Nm::new(x1 + i_offset.unwrap_or(0)),
+        Nm::new(y1 + j_offset.unwrap_or(0)),
+    )
 }
 
 fn arc_polyline(

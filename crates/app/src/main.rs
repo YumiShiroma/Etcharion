@@ -53,6 +53,7 @@ fn main() {
         Some("debris") => cli::debris(&args[1..]),
         Some("accept") => cli::accept(&args[1..]),
         Some("assembly") => cli::assembly(&args[1..]),
+        Some("compare-artwork") => cli::compare_artwork(&args[1..]),
         Some("batch") => cli::batch(&args[1..]),
         Some("testpoints") => cli::testpoints(&args[1..]),
         Some("export-3d") => cli::export_3d(&args[1..]),

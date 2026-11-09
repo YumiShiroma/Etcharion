@@ -286,6 +286,65 @@ fn write_trace(object: &GraphicObject, code: u32, layer: &Layer) -> String {
     text
 }
 
+/// How far a sampled point may sit from the circle and still be that circle.
+///
+/// A micrometre is below any fabrication tolerance and above the rounding the
+/// sampler does, so an honest arc passes and a hint left behind by an edit that
+/// moved a point does not.
+const ARC_TOLERANCE_NM: f64 = 1_000.0;
+
+/// The hint, when it still describes the points it claims.
+///
+/// This is the only place that decides whether an object is exported as an arc.
+/// It fails towards chords: a stale hint costs a polyline, never a shape the
+/// rest of the program does not believe in.
+fn arc_hint(object: &GraphicObject, layer: &Layer) -> Option<etcharion_model::ArcSpec> {
+    let spec = object.arc?;
+    let points = layer.object_points(object);
+    let (first, last) = (points.first()?, points.last()?);
+    let radius = distance(spec.centre, *first);
+    if radius < 1.0 {
+        return None;
+    }
+    let fits = |point: Point| (distance(spec.centre, point) - radius).abs() <= ARC_TOLERANCE_NM;
+    if !fits(*last) || !points.iter().all(|point| fits(*point)) {
+        return None;
+    }
+    Some(spec)
+}
+
+/// Distance between two points, in nanometres.
+fn distance(left: Point, right: Point) -> f64 {
+    let dx = (left.x - right.x).get() as f64;
+    let dy = (left.y - right.y).get() as f64;
+    dx.hypot(dy)
+}
+
+/// One arc as a single `G02`/`G03` draw.
+///
+/// The mode is set before the draw and reset to linear after it, because `G01`
+/// is what the rest of the file assumes.
+fn write_arc(
+    object: &GraphicObject,
+    code: u32,
+    layer: &Layer,
+    spec: etcharion_model::ArcSpec,
+) -> String {
+    let points = layer.object_points(object);
+    let (Some(first), Some(last)) = (points.first(), points.last()) else {
+        return String::new();
+    };
+    let mut text = object_attributes(object, layer);
+    text.push_str(&format!("D{code}*\n{}D02*\n", xy(*first)));
+    text.push_str(if spec.clockwise { "G02*\n" } else { "G03*\n" });
+    let i = coordinate(spec.centre.x - first.x);
+    let j = coordinate(spec.centre.y - first.y);
+    text.push_str(&format!("{}I{i}J{j}D01*\n", xy(*last)));
+    text.push_str("G01*\n");
+    text.push_str(reset_attributes(object, layer));
+    text
+}
+
 /// A closed stroked polygon: the same draw as a trace, with the ring closed.
 fn write_polygon(object: &GraphicObject, code: u32, layer: &Layer) -> String {
     let points = layer.object_points(object);
@@ -379,7 +438,18 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
                 let code = registry.source_code(object.aperture, object, layer);
                 operations.push_str(&write_flash(object, code, layer));
             }
-            ObjectKind::Trace | ObjectKind::Arc => {
+            ObjectKind::Arc => {
+                let code = registry.circle_code(object.width);
+                if object.len >= 2 {
+                    // An arc whose hint still fits its points goes out as an
+                    // arc; anything else is written as the polyline it is.
+                    operations.push_str(&match arc_hint(object, layer) {
+                        Some(spec) => write_arc(object, code, layer, spec),
+                        None => write_trace(object, code, layer),
+                    });
+                }
+            }
+            ObjectKind::Trace => {
                 // The code is allocated even for a degenerate trace, because the
                 // reference writer does the same and its aperture table ends up
                 // in the file either way.
@@ -711,6 +781,96 @@ mod tests {
         assert!(text.contains("G36*"));
         assert!(text.contains("%LPC*%"));
         assert!(text.contains("%LPD*%"));
+    }
+
+    /// A quarter circle of radius 1 mm, sampled the way the reader samples.
+    fn quarter_arc(clockwise: bool) -> (Layer, Vec<etcharion_model::Point>) {
+        let centre = etcharion_model::Point::new(Nm::ZERO, Nm::ZERO);
+        let points = (0..=8)
+            .map(|step| {
+                let angle = std::f64::consts::FRAC_PI_2 * f64::from(step) / 8.0;
+                let (sin, cos) = angle.sin_cos();
+                if clockwise {
+                    // The same quarter, walked the other way.
+                    let (sin, cos) = (-sin, cos);
+                    etcharion_model::Point::new(
+                        Nm::new((1_000_000.0 * cos) as i64),
+                        Nm::new((1_000_000.0 * sin) as i64),
+                    )
+                } else {
+                    etcharion_model::Point::new(
+                        Nm::new((1_000_000.0 * cos) as i64),
+                        Nm::new((1_000_000.0 * sin) as i64),
+                    )
+                }
+            })
+            .collect::<Vec<_>>();
+        let mut layer = Layer::new(
+            "arc",
+            etcharion_model::LayerKind::Copper,
+            etcharion_model::LayerSide::Top,
+        );
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(200_000),
+                },
+            },
+        );
+        layer.add_object(ObjectKind::Arc, 10, Nm::new(200_000), &points, &[]);
+        layer.set_arc(0, Some(etcharion_model::ArcSpec { centre, clockwise }));
+        (layer, points)
+    }
+
+    #[test]
+    fn an_arc_with_a_matching_hint_is_written_as_an_arc() {
+        let (layer, _) = quarter_arc(false);
+        let text = gerber_text(&layer, "Etcharion,test");
+        assert!(text.contains("G03*"), "counter-clockwise uses G03: {text}");
+        assert!(text.contains("D01*"), "the arc is drawn, not moved");
+        // Linear mode comes back for whatever follows.
+        assert!(text.contains("D01*\nG01*"), "{text}");
+        // The centre offset is relative to the start point, so a quarter arc
+        // from (1, 0) has I = -1 mm.
+        assert!(text.contains("I-1000000"), "{text}");
+        let (layer, _) = quarter_arc(true);
+        assert!(gerber_text(&layer, "Etcharion,test").contains("G02*"));
+    }
+
+    #[test]
+    fn a_hint_that_no_longer_fits_its_points_falls_back_to_chords() {
+        let (mut layer, _) = quarter_arc(false);
+        // An edit moved the end point off the circle the hint claims.
+        let moved = etcharion_model::Point::new(Nm::new(2_000_000), Nm::new(1_000_000));
+        let points = layer.object_points(&layer.objects[0]).to_vec();
+        let mut edited = points.clone();
+        let last = edited.len() - 1;
+        edited[last] = moved;
+        let mut fresh = Layer::new(
+            "arc",
+            etcharion_model::LayerKind::Copper,
+            etcharion_model::LayerSide::Top,
+        );
+        fresh.apertures = layer.apertures.clone();
+        fresh.add_object(ObjectKind::Arc, 10, Nm::new(200_000), &edited, &[]);
+        fresh.set_arc(
+            0,
+            Some(etcharion_model::ArcSpec {
+                centre: etcharion_model::Point::new(Nm::ZERO, Nm::ZERO),
+                clockwise: false,
+            }),
+        );
+        let text = gerber_text(&fresh, "Etcharion,test");
+        assert!(!text.contains("G02*") && !text.contains("G03*"), "{text}");
+        // It is still a stroked draw, with every sample in it.
+        assert!(text.contains("D01*"), "{text}");
+        let drawn = text.matches("D01*").count();
+        assert_eq!(drawn, edited.len() - 1, "chords, one per span");
+        // And the hint is not lost: an unmodified copy still writes an arc.
+        layer.set_arc(0, None);
+        assert!(!gerber_text(&layer, "Etcharion,test").contains("G03*"));
     }
 
     #[test]

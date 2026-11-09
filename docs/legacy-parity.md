@@ -121,9 +121,16 @@ cargo build -p etcharion-app
 cargo xtask legacy
 ```
 
-The task exports every fixture into a temporary directory, compares each file
-with `export/` byte for byte, and compares the `info` projection with
-`report/info.json` when that file exists. It reports the first differing byte, not just
+The task exports every fixture into a temporary directory and compares each file
+with `export/`. A file that draws a circular interpolation is compared by **shape**
+through `etcharion-app compare-artwork`, because this port writes an arc as
+`G02`/`G03` and the reference writes the chords it was sampled into (ADR 0011);
+every other file is compared byte for byte. `compare-artwork` rebuilds the paths a
+`D02` starts and compares each by its start, middle and end point within a
+micrometre, so the two spellings of one arc compare equal. The run says which
+files went through that path.
+
+Reports are compared the same way as before It reports the first differing byte, not just
 the file name, because a one-byte shift is usually an attribute or a coordinate
 format, not garbage.
 

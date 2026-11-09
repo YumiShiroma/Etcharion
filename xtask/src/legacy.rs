@@ -113,6 +113,7 @@ fn compare_fixture(
 
     let mut compared = 0;
     let mut bad = 0;
+    let mut by_shape = 0;
     let mut expected_files = std::fs::read_dir(&expected)
         .map_err(|error| error.to_string())?
         .filter_map(Result::ok)
@@ -127,41 +128,108 @@ fn compare_fixture(
         };
         let candidate = actual.join(file_name);
         compared += 1;
-        match (std::fs::read(&file), std::fs::read(&candidate)) {
-            (Ok(left), Ok(right)) if left == right => {}
-            (Ok(left), Ok(right)) => {
-                bad += 1;
-                let at = left
-                    .iter()
-                    .zip(right.iter())
-                    .position(|(a, b)| a != b)
-                    .unwrap_or_else(|| left.len().min(right.len()));
-                println!(
-                    "{name}: {} differs at byte {at} ({} vs {} bytes)",
-                    file_name.to_string_lossy(),
-                    left.len(),
-                    right.len()
-                );
-            }
-            (Ok(_), Err(_)) => {
-                bad += 1;
-                println!("{name}: {} is missing", file_name.to_string_lossy());
-            }
-            (Err(error), _) => {
-                bad += 1;
-                println!("{name}: cannot read expected {}: {error}", file.display());
-            }
+        match compare_file(app, &file, &candidate, name, file_name) {
+            Verdict::Same => {}
+            Verdict::SameShape => by_shape += 1,
+            Verdict::Differs => bad += 1,
         }
     }
 
     if bad == 0 {
-        println!("{name}: {compared}/{compared} files byte-identical");
+        if by_shape == 0 {
+            println!("{name}: {compared}/{compared} files byte-identical");
+        } else {
+            println!(
+                "{name}: {compared}/{compared} identical, {by_shape} by shape (arcs are written as arcs)"
+            );
+        }
     }
     let _ = std::fs::remove_dir_all(&actual);
     Ok((compared, bad + report_failures))
 }
 
 /// Rewrites `export/` for every fixture using the Python oracle.
+/// What happened to one exported file.
+enum Verdict {
+    /// The bytes are the same.
+    Same,
+    /// The bytes differ but the artwork does not.
+    SameShape,
+    /// The file is missing, unreadable or draws something else.
+    Differs,
+}
+
+/// Compares one exported file with its expectation.
+///
+/// An arc is written as `G02`/`G03` here and as chords by the reference
+/// (ADR 0011), so a file that draws one is compared by the shape it draws.
+fn compare_file(
+    app: &Path,
+    expected: &Path,
+    candidate: &Path,
+    name: &str,
+    file_name: &std::ffi::OsStr,
+) -> Verdict {
+    let (Ok(left), Ok(right)) = (std::fs::read(expected), std::fs::read(candidate)) else {
+        match std::fs::read(candidate) {
+            Ok(_) => println!("{name}: cannot read expected {}", expected.display()),
+            Err(_) => println!("{name}: {} is missing", file_name.to_string_lossy()),
+        }
+        return Verdict::Differs;
+    };
+    if left == right {
+        return Verdict::Same;
+    }
+    if has_arc(&left) || has_arc(&right) {
+        match same_artwork(app, expected, candidate) {
+            Ok(true) => return Verdict::SameShape,
+            Ok(false) => {
+                println!(
+                    "{name}: {} draws another shape",
+                    file_name.to_string_lossy()
+                );
+                return Verdict::Differs;
+            }
+            Err(message) => {
+                println!("{name}: {message}");
+                return Verdict::Differs;
+            }
+        }
+    }
+    let at = left
+        .iter()
+        .zip(right.iter())
+        .position(|(first, second)| first != second)
+        .unwrap_or_else(|| left.len().min(right.len()));
+    println!(
+        "{name}: {} differs at byte {at} ({} vs {} bytes)",
+        file_name.to_string_lossy(),
+        left.len(),
+        right.len()
+    );
+    Verdict::Differs
+}
+
+/// Whether a Gerber file draws a circular interpolation.
+fn has_arc(bytes: &[u8]) -> bool {
+    bytes
+        .windows(4)
+        .any(|window| window == b"G02*" || window == b"G03*")
+}
+
+/// Asks the application whether two artwork files draw the same shape.
+fn same_artwork(app: &Path, left: &Path, right: &Path) -> Result<bool, String> {
+    let output = Command::new(app)
+        .arg("compare-artwork")
+        .arg(left)
+        .arg(right)
+        .output()
+        .map_err(|error| format!("legacy: cannot run compare-artwork: {error}"))?;
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|_| "legacy: compare-artwork printed no verdict".to_owned())?;
+    Ok(value["equal"].as_bool().unwrap_or(false))
+}
+
 /// Runs `info --json` on both sides and returns the number of differences.
 ///
 /// Returns zero when the fixture has no report slice.
