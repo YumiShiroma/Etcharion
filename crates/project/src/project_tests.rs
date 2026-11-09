@@ -1,0 +1,346 @@
+use super::*;
+use etcharion_model::{Layer, NM_PER_MM, Nm, ObjectKind, Point};
+
+const GERBER: &str = "%FSLAX46Y46*%
+%MOMM*%
+%ADD10C,1.0*%
+D10*
+X10000000Y10000000D03*
+M02*
+";
+
+fn sample() -> Vec<SourceFile> {
+    vec![SourceFile {
+        member: "gerbers/top-F_Cu.gtl".to_owned(),
+        name: "top-F_Cu.gtl".to_owned(),
+        kind: LayerKind::Copper,
+        side: LayerSide::Top,
+        bytes: GERBER.as_bytes().to_vec(),
+    }]
+}
+
+#[test]
+fn imported_layers_follow_the_default_render_order() {
+    // The files arrive mask → bottom → silk, which is not the stack order;
+    // the template puts silk over mask over the bottom copper.
+    let sources = vec![
+        SourceFile {
+            member: "mask.gts".to_owned(),
+            name: "board-F_Mask.gts".to_owned(),
+            kind: LayerKind::SolderMask,
+            side: LayerSide::Top,
+            bytes: GERBER.as_bytes().to_vec(),
+        },
+        SourceFile {
+            member: "bottom.gbl".to_owned(),
+            name: "board-B_Cu.gbl".to_owned(),
+            kind: LayerKind::Copper,
+            side: LayerSide::Bottom,
+            bytes: GERBER.as_bytes().to_vec(),
+        },
+        SourceFile {
+            member: "silk.gto".to_owned(),
+            name: "board-F_Silkscreen.gto".to_owned(),
+            kind: LayerKind::Silkscreen,
+            side: LayerSide::Top,
+            bytes: GERBER.as_bytes().to_vec(),
+        },
+    ];
+    let board = parse_sources(&sources);
+    let ranks = board
+        .layers
+        .iter()
+        .map(|layer| layer.ty.render_rank())
+        .collect::<Vec<_>>();
+    let mut sorted = ranks.clone();
+    sorted.sort_unstable();
+    assert_eq!(ranks, sorted, "the stack is not in template order");
+    assert_eq!(
+        board.layers[0].ty,
+        etcharion_model::LayerType::SilkscreenTop
+    );
+}
+
+#[test]
+fn a_written_archive_reads_back() {
+    let dir = std::env::temp_dir().join("etcharion-project-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("roundtrip.etchio");
+
+    let sources = sample();
+    write_board(&path, "roundtrip", &sources, &parse_sources(&sources)).unwrap();
+    let project = read(&path).unwrap();
+
+    assert_eq!(project.title, "roundtrip");
+    assert_eq!(project.board.layers.len(), 1);
+    assert_eq!(project.board.object_count(), 1);
+    assert_eq!(project.sources.len(), 1);
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn a_panel_spec_survives_a_project_archive() {
+    let dir = std::env::temp_dir().join("etcharion-project-panel");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("panel.etchio");
+    let sources = sample();
+    let board = parse_sources(&sources);
+    let spec = etcharion_ops::PanelSpec {
+        columns: 3,
+        rows: 2,
+        gap_mm: 2.5,
+        ..etcharion_ops::PanelSpec::default()
+    };
+
+    write_board_with_panel(&path, "panel", &sources, &board, Some(&spec)).unwrap();
+    let project = read(&path).unwrap();
+    assert_eq!(project.panel_spec, Some(spec));
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn an_archive_without_a_panel_loads_without_one() {
+    let dir = std::env::temp_dir().join("etcharion-project-no-panel");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("board.etchio");
+    let sources = sample();
+    write_board(&path, "board", &sources, &parse_sources(&sources)).unwrap();
+    let project = read(&path).unwrap();
+    assert_eq!(project.panel_spec, None);
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn components_survive_a_project_archive() {
+    use etcharion_model::{Component, ComponentPin};
+
+    let dir = std::env::temp_dir().join("etcharion-project-components");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("components.etchio");
+
+    let sources = sample();
+    let mut board = parse_sources(&sources);
+    let mut component = Component::new(
+        "R1",
+        "10k",
+        "R0402",
+        LayerSide::Top,
+        Point::new(Nm::new(2_000_000), Nm::new(3_000_000)),
+        etcharion_model::Deg::new(90.0),
+    );
+    let mut pin = ComponentPin::new("1", Point::new(Nm::new(2_000_000), Nm::new(3_000_000)));
+    pin.net = Some("GND".to_owned());
+    component.pins.push(pin);
+    component
+        .properties
+        .insert("LCSC_Part".to_owned(), "C1".to_owned());
+    board.components.push(component);
+
+    write_board(&path, "components", &sources, &board).unwrap();
+    let project = read(&path).unwrap();
+    assert_eq!(project.board.components.len(), 1);
+    let component = &project.board.components[0];
+    assert_eq!(component.reference, "R1");
+    assert_eq!(component.value, "10k");
+    assert_eq!(component.footprint, "R0402");
+    assert_eq!(component.rotation.get(), 90.0);
+    assert_eq!(component.pins[0].net.as_deref(), Some("GND"));
+    assert_eq!(
+        component.properties.get("LCSC_Part").map(String::as_str),
+        Some("C1")
+    );
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn the_layer_type_survives_a_round_trip() {
+    let dir = std::env::temp_dir().join("etcharion-project-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("layer-types.etchio");
+    let sources = sample();
+    let mut board = parse_sources(&sources);
+    board.layers[0].ty = LayerType::NegativePlane;
+    board.layers[0].side = etcharion_model::LayerSide::Inner;
+    board.layers[0].colors.flash = [1, 2, 3, 4];
+    board.layers[0].colors.draw = [5, 6, 7, 8];
+
+    write_board(&path, "types", &sources, &board).unwrap();
+    let project = read(&path).unwrap();
+    assert_eq!(project.board.layers[0].ty, LayerType::NegativePlane);
+    assert_eq!(project.board.layers[0].colors.flash, [1, 2, 3, 4]);
+    assert_eq!(project.board.layers[0].colors.draw, [5, 6, 7, 8]);
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn the_manifest_still_carries_only_the_version_six_fields() {
+    // The manifest is the Python oracle's format: the layer type must not
+    // leak into it, or a project written here stops opening there.
+    let value = manifest_value("t", &sample());
+    assert!(value.get("layer_types").is_none());
+    assert!(value["layers"][0].get("type").is_none());
+}
+
+#[test]
+fn the_manifest_matches_the_reference_shape() {
+    let value = manifest_value("t", &sample());
+    assert_eq!(value["format"], FORMAT);
+    assert_eq!(value["version"], 6);
+    assert_eq!(value["layers"][0]["path"], "gerbers/top-F_Cu.gtl");
+    assert_eq!(value["layers"][0]["kind"], "copper");
+    assert_eq!(value["layers"][0]["side"], "top");
+    assert!(value["board"]["metadata"].is_object());
+}
+
+#[test]
+fn a_foreign_archive_is_rejected() {
+    let dir = std::env::temp_dir().join("etcharion-project-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("foreign.etchio");
+
+    let file = std::fs::File::create(&path).unwrap();
+    let mut zip = zip::ZipWriter::new(file);
+    zip.start_file(MANIFEST, zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(br#"{"format":"something-else","version":6}"#)
+        .unwrap();
+    zip.finish().unwrap();
+
+    assert!(matches!(read(&path), Err(ProjectError::Manifest(_))));
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn a_future_version_is_rejected() {
+    let dir = std::env::temp_dir().join("etcharion-project-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("future.etchio");
+
+    let file = std::fs::File::create(&path).unwrap();
+    let mut zip = zip::ZipWriter::new(file);
+    zip.start_file(MANIFEST, zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(br#"{"format":"etcharion-project","version":7}"#)
+        .unwrap();
+    zip.finish().unwrap();
+
+    assert!(matches!(read(&path), Err(ProjectError::Version(7))));
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn a_drill_source_becomes_a_drill_layer() {
+    let drill = "M48\nMETRIC\nT1C0.8\n%\nT1\nX10.0Y10.0\nM30\n";
+    let sources = vec![SourceFile {
+        member: "drills/board.drl".to_owned(),
+        name: "board.drl".to_owned(),
+        kind: LayerKind::Drill,
+        side: LayerSide::None,
+        bytes: drill.as_bytes().to_vec(),
+    }];
+    let value = manifest_value("t", &sources);
+    assert_eq!(value["drills"][0]["nc_role"], "primary");
+
+    let board = parse_sources(&sources);
+    assert_eq!(board.layers.len(), 1);
+    assert_eq!(board.layers[0].kind(), LayerKind::Drill);
+    assert_eq!(board.layers[0].objects[0].kind, ObjectKind::Flash);
+}
+
+#[test]
+fn the_gerber_fixture_parses_into_the_expected_point() {
+    let board = parse_sources(&sample());
+    let layer = &board.layers[0];
+    assert_eq!(layer.len(), 1);
+    let point = layer.object_points(&layer.objects[0])[0];
+    assert_eq!(
+        point,
+        Point::new(Nm::new(10 * NM_PER_MM), Nm::new(10 * NM_PER_MM))
+    );
+    let _ = Layer::new("unused", LayerKind::Other, LayerSide::None);
+}
+
+#[test]
+fn an_edited_board_survives_the_archive() {
+    let sources = sample();
+    let mut board = parse_sources(&sources);
+    let layer = &mut board.layers[0];
+    layer.name = "renamed-top".to_owned();
+    let object = layer.objects[0];
+    let moved = Point::new(Nm::new(20_000_000), Nm::new(10_000_000));
+    layer.replace_object(
+        0,
+        etcharion_model::ObjectSpec {
+            kind: object.kind,
+            aperture: object.aperture,
+            width: object.width,
+            clear: object.clear,
+        },
+        &[moved],
+        &[],
+    );
+
+    let dir = std::env::temp_dir().join("etcharion-project-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("edited.etchio");
+    write_board(&path, "edited", &sources, &board).unwrap();
+    let project = read(&path).unwrap();
+
+    assert_eq!(project.board.layers[0].name, "renamed-top");
+    let point = project.board.layers[0].object_points(&project.board.layers[0].objects[0])[0];
+    assert_eq!(point.x, Nm::new(20_000_000), "the move was saved");
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn origins_survive_the_archive() {
+    use etcharion_model::OriginKind;
+
+    let sources = sample();
+    let mut board = parse_sources(&sources);
+    board.origins.set(
+        OriginKind::Space,
+        Some(Point::new(Nm::new(5_000_000), Nm::new(-2_000_000))),
+    );
+    board.origins.set(
+        OriginKind::Grid,
+        Some(Point::new(Nm::new(1_000_000), Nm::new(2_000_000))),
+    );
+    board.origins.set(OriginKind::FilmBox, None);
+
+    let dir = std::env::temp_dir().join("etcharion-project-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("origins.etchio");
+    write_board(&path, "origins", &sources, &board).unwrap();
+    let project = read(&path).unwrap();
+
+    assert_eq!(project.board.origins.space(), board.origins.space());
+    assert_eq!(project.board.origins.grid(), board.origins.grid());
+    assert_eq!(project.board.origins.film_box(), board.origins.film_box());
+    assert!(project.board.origins.is_set(OriginKind::Grid));
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn a_library_survives_the_archive() {
+    let sources = sample();
+    let mut board = parse_sources(&sources);
+    board.library.insert(etcharion_model::LibraryItem::new(
+        "aperture/test/1",
+        etcharion_model::LibraryKind::Aperture,
+        "Round 0.3",
+        serde_json::json!({"shape": "circle"}),
+    ));
+
+    let dir = std::env::temp_dir().join("etcharion-project-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("library.etchio");
+    write_board(&path, "library", &sources, &board).unwrap();
+    let project = read(&path).unwrap();
+    assert_eq!(project.board.library.len(), 1);
+    assert_eq!(
+        project.board.library.get("aperture/test/1").unwrap().name,
+        "Round 0.3"
+    );
+    std::fs::remove_file(&path).ok();
+}

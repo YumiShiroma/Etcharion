@@ -5446,6 +5446,17 @@ it survives a restart instead of starting at Gerber every time.
 
 Default tests 633; locale keys 2326.
 
+## 0.0.371 — A saved project reopens its panel
+
+The project archive now carries `board.panel_spec`. Saving records the spec of
+the panel that was actually built, and the window that rebuilds a project calls
+`panelize` with it, so Panel mode is ready as soon as the file opens. Saving while
+the derived panel is in front stores the source board, not the array: the panel is
+derived and travels as its specification. Older archives open with no panel, and
+the format version stays 6 because the manifest already reserved the field.
+
+Default tests 635; locale keys 2326.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

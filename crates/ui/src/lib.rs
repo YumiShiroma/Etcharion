@@ -586,6 +586,8 @@ pub struct OpenedBoard {
     pub name: String,
     /// Sources that came with it, for saving a project.
     pub sources: Vec<etcharion_project::SourceFile>,
+    /// Panel specification stored in the archive, if it had one.
+    pub panel_spec: Option<etcharion_ops::PanelSpec>,
 }
 
 /// Opens a path from the interface, supplied by the application.

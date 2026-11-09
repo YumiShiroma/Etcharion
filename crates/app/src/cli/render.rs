@@ -198,6 +198,7 @@ pub(crate) fn view(args: &[String]) -> i32 {
             board: loaded.board,
             name: loaded.board_name,
             sources: loaded.sources,
+            panel_spec: loaded.panel_spec,
         })
     });
     let (board, name, sources) = match startup {

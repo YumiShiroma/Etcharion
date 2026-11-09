@@ -281,12 +281,34 @@ impl Shell {
         }
         // The archive on a large board is hundreds of megabytes of geometry; a
         // window that freezes while it is written reads as a crash.
+        // The archive is the source document; the panel is derived and travels
+        // as its specification, so saving while the panel is in front must not
+        // store the array as the board.
+        let source = if self.ui.documents.active == crate::documents::DocumentId::Panel {
+            self.ui
+                .documents
+                .source
+                .as_ref()
+                .map(shared::SharedBoard::snapshot)
+        } else {
+            Some(self.board.snapshot())
+        };
+        let Some(source) = source else {
+            return;
+        };
         let title = self.title.clone();
         let sources = self.sources.clone();
+        let panel = self.ui.documents.built_spec.clone();
         let note = self.localizer.tr("status-saved");
-        let _ = self.write_in_background(move |board| {
-            etcharion_project::write_board(&path, &title, &sources, &board)
-                .map_err(|error| format!("save failed: {error}"))?;
+        let _ = self.write_board_in_background(source, move |board| {
+            etcharion_project::write_board_with_panel(
+                &path,
+                &title,
+                &sources,
+                &board,
+                panel.as_ref(),
+            )
+            .map_err(|error| format!("save failed: {error}"))?;
             Ok(WriteDone {
                 note: format!("{note}: {}", path.display()),
                 recent: Some(path.clone()),
@@ -302,11 +324,22 @@ impl Shell {
         + Send
         + 'static,
     ) -> bool {
+        let board = self.board.snapshot();
+        self.write_board_in_background(board, work)
+    }
+
+    /// The same job with a chosen board snapshot.
+    fn write_board_in_background(
+        &mut self,
+        board: std::sync::Arc<etcharion_model::Board>,
+        work: impl FnOnce(std::sync::Arc<etcharion_model::Board>) -> Result<WriteDone, String>
+        + Send
+        + 'static,
+    ) -> bool {
         if self.files.writer.rx.is_some() || self.files.loader.rx.is_some() {
             self.saved = Some(self.localizer.tr("status-busy").to_owned());
             return false;
         }
-        let board = self.board.snapshot();
         let (tx, rx) = crossbeam_channel::bounded(1);
         let spawned = std::thread::Builder::new()
             .name("write".to_owned())
@@ -405,6 +438,7 @@ impl Shell {
                 board,
                 name,
                 sources,
+                panel_spec: None,
             },
             scene,
             gpu,
@@ -418,7 +452,13 @@ impl Shell {
             board,
             name,
             sources,
+            panel_spec,
         } = opened;
+        let rebuilt = panel_spec.and_then(|spec| {
+            etcharion_ops::panelize(&board, &spec)
+                .ok()
+                .map(|(panel, _)| (panel, spec))
+        });
         self.lit_pixels = gpu.verify(&self.render_state.device, &self.render_state.queue);
         self.bounds = gpu.bounds();
         self.drawn_instances = gpu.drawn_instances();
@@ -454,6 +494,12 @@ impl Shell {
         self.library_selection = None;
         self.nets = None;
         self.dfm = None;
+        if let Some((panel, spec)) = rebuilt {
+            self.ui.documents.panel = Some(shared::SharedBoard::new(panel));
+            self.ui.documents.built_spec = Some(spec);
+            self.ui.stencil_target =
+                crate::documents::resolve_target(self.layout.stencil_target, true);
+        }
         self.rebuild_layers();
         self.needs_fit = true;
     }

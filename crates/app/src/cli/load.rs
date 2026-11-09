@@ -15,6 +15,8 @@ pub(crate) struct Loaded {
     pub(crate) unknown_macros: usize,
     /// Commands the parser did not implement.
     pub(crate) unsupported: usize,
+    /// Panel specification stored by a project archive.
+    pub(crate) panel_spec: Option<etcharion_ops::PanelSpec>,
 }
 
 pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
@@ -47,6 +49,7 @@ pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
         ),
         board: parsed.board,
         sources: Vec::new(),
+        panel_spec: None,
         unknown_macros: 0,
         unsupported: 0,
     })
@@ -83,6 +86,7 @@ pub(crate) fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
         ),
         board: parsed.board,
         sources: Vec::new(),
+        panel_spec: None,
         unknown_macros: 0,
         unsupported: 0,
     })
@@ -106,12 +110,19 @@ fn load_dxf(path: &Path) -> Result<Loaded, String> {
             .to_owned(),
         board,
         sources: Vec::new(),
+        panel_spec: None,
         unknown_macros: 0,
         unsupported: 0,
     })
 }
 
 /// Reads an `.etchio` archive through the project loader.
+/// Gives a freshly parsed board its stackup and render order.
+fn prepare_board(board: &mut Board) {
+    board.stackup = etcharion_model::Stackup::auto_build(board);
+    etcharion_model::order_for_render(board);
+}
+
 fn load_project(path: &Path) -> Result<Loaded, String> {
     let project = etcharion_project::read(path).map_err(|error| format!("project: {error}"))?;
 
@@ -126,6 +137,7 @@ fn load_project(path: &Path) -> Result<Loaded, String> {
         board_name: project.title,
         summary,
         sources: project.sources,
+        panel_spec: project.panel_spec,
         unknown_macros: 0,
         unsupported: 0,
     })
@@ -245,6 +257,7 @@ pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
         },
         summary,
         sources,
+        panel_spec: None,
         unknown_macros,
         unsupported,
     })
@@ -358,14 +371,14 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
         .unwrap_or("board")
         .to_owned();
 
-    board.stackup = etcharion_model::Stackup::auto_build(&board);
-    etcharion_model::order_for_render(&mut board);
+    prepare_board(&mut board);
 
     Ok(Loaded {
         board,
         board_name,
         summary,
         sources,
+        panel_spec: None,
         unknown_macros,
         unsupported,
     })
