@@ -420,6 +420,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.408 | **done** — a paste opening grows on every shape the pads use |
 | 0.0.409 | **done** — a macro of a circle and its hole is recognised as a donut |
 | 0.0.410 | **done** — the reports window fits the screen, filters rows and locates one |
+| 0.0.411 | **done** — the reports table lines up with its headers again |
 
 ## Stages
 

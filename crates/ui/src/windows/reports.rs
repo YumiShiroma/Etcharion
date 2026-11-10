@@ -270,21 +270,11 @@ impl Shell {
             );
             ui.label(egui::RichText::new(count).size(10.0).color(quiet));
             ui.add_space(6.0);
-            ui.horizontal_top(|ui| {
-                let detail = if self.ui.reports.selected_row.is_some() {
-                    190.0
-                } else {
-                    0.0
-                };
-                ui.allocate_ui(
-                    egui::vec2((ui.available_width() - detail - 8.0).max(240.0), 0.0),
-                    |ui| self.reports_table(ui),
-                );
-                if detail > 0.0 {
-                    ui.separator();
-                    ui.allocate_ui(egui::vec2(detail, 0.0), |ui| self.reports_detail(ui));
-                }
-            });
+            // The table takes the whole width: a table inside a narrow
+            // `allocate_ui` next to a side panel loses its header alignment, and
+            // the alignment is the point of a table.
+            self.reports_table(ui);
+            self.reports_detail(ui);
             ui.separator();
             ui.horizontal(|ui| {
                 if ui.button(self.localizer.tr("reports-save")).clicked() {
@@ -360,19 +350,22 @@ impl Shell {
         let Some(row) = report.rows.get(index) else {
             return;
         };
-        ui.label(
-            egui::RichText::new(format!("#{}", index + 1))
-                .size(10.0)
-                .color(self.theme.text_tertiary()),
-        );
-        for (header, cell) in report.headers.iter().zip(row) {
+        ui.horizontal_wrapped(|ui| {
             ui.label(
-                egui::RichText::new(header.to_uppercase())
-                    .size(8.5)
+                egui::RichText::new(format!("#{}", index + 1))
+                    .size(9.0)
                     .color(self.theme.text_tertiary()),
             );
-            ui.label(egui::RichText::new(cell).size(10.5).monospace());
-        }
+            for (header, cell) in report.headers.iter().zip(row) {
+                ui.label(
+                    egui::RichText::new(format!("{}:", header.to_lowercase()))
+                        .size(9.0)
+                        .color(self.theme.text_tertiary()),
+                );
+                ui.label(egui::RichText::new(cell).size(10.0).monospace());
+                ui.add_space(6.0);
+            }
+        });
     }
 
     /// The table, or the reason there is none.
@@ -388,19 +381,11 @@ impl Shell {
         // table that takes `available_height` grows the window until the footer
         // is off the screen.
         let height = (ui.ctx().content_rect().height() * 0.45).clamp(140.0, 400.0);
-        let needle = self.ui.reports.filter.trim().to_lowercase();
-        let shown = report
-            .rows
-            .iter()
-            .enumerate()
-            .filter(|(_, row)| {
-                needle.is_empty() || row.iter().any(|cell| cell.to_lowercase().contains(&needle))
-            })
-            .map(|(index, row)| (index, row.clone()))
-            .collect::<Vec<_>>();
+        let shown = matching_rows(report, self.ui.reports.filter.trim());
         let selected = self.ui.reports.selected_row;
         let scroll = self.ui.reports.scroll_row.take();
         let mut clicked = None;
+        let width = ((ui.available_width() / columns as f32) - 8.0).max(56.0);
         let mut table = egui_extras::TableBuilder::new(ui)
             .striped(true)
             .resizable(true)
@@ -411,8 +396,15 @@ impl Shell {
         if let Some(row) = scroll {
             table = table.scroll_to_row(row, Some(egui::Align::Center));
         }
+        // Equal widths, not `auto`: egui measures the header and the body in
+        // separate passes, so an auto column is as wide as its own text in each
+        // pass and the two never line up. A fixed width is the same in both.
         for _ in 0..columns {
-            table = table.column(egui_extras::Column::auto().at_least(60.0).clip(true));
+            table = table.column(
+                egui_extras::Column::initial(width)
+                    .at_least(56.0)
+                    .clip(true),
+            );
         }
         let mut opened = None;
         let output = table
@@ -495,6 +487,23 @@ impl Shell {
             }
         }
     }
+}
+
+/// The rows a filter keeps, with their own indices.
+///
+/// A filter that matches a cell anywhere keeps the row; the index travels with
+/// it because the selection is a row's own index, not its place on screen.
+fn matching_rows(report: &Report, needle: &str) -> Vec<(usize, Vec<String>)> {
+    let needle = needle.to_lowercase();
+    report
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| {
+            needle.is_empty() || row.iter().any(|cell| cell.to_lowercase().contains(&needle))
+        })
+        .map(|(index, row)| (index, row.clone()))
+        .collect()
 }
 
 /// The position a row names, when its first two cells are millimetres.

@@ -6076,6 +6076,19 @@ a D-code row, which leads with a name, does nothing instead of jumping somewhere
 
 Default tests 692; locale keys 2394.
 
+## 0.0.411 — The reports table lines up with its headers again
+
+The side panel added in 0.0.410 put the table inside an `allocate_ui` beside it,
+and a table laid out that way draws its header and its rows from different widths:
+the header sat on the left, the rows started halfway across.
+
+The panel is gone: the table takes the whole width, and the selected row is a
+strip under it with `header: value` pairs. Equal column widths replace
+`Column::auto()` for the same reason — auto measures the header pass and the body
+pass separately, so the two disagree by their own text widths.
+
+Default tests 692; locale keys 2394.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
