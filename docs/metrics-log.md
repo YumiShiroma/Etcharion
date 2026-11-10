@@ -5826,6 +5826,22 @@ in `draw_order`, with a test for both directions.
 
 Default tests 669; locale keys 2355.
 
+## 0.0.397 — A double click isolates a layer
+
+The layer row's double click toggled visibility, so looking at one layer meant
+hiding the other eight one by one, and getting back meant remembering what had
+been on. Double click now means "only this one": a visible layer becomes the only
+visible layer and the stack before it is remembered, so a second double click puts
+it back. Double-clicking a **hidden** row adds it to the visible ones instead of
+replacing them, which is how a pair or a group is assembled.
+
+Any other visibility change — the eye on a row, the show-all and hide-all
+buttons — forgets the remembered stack: a restore after an unrelated change would
+look like a bug. The rule is a pure function in `layer_row.rs` with a test for its
+four cases, and the panel only applies its answer.
+
+Default tests 670; locale keys 2355.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

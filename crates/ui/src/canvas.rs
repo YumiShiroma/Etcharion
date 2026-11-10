@@ -8,7 +8,7 @@ use eframe::egui_wgpu;
 use etcharion_render::{CursorKind, CursorMark, GridSpec, LabelAnchor, Snap, SnapKind};
 
 /// Pointer state: where it points and what it is attached to.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Cursor {
     /// Pointer position before snapping, in world millimetres.
     pub(crate) raw: Option<[f32; 2]>,
@@ -31,6 +31,10 @@ pub(crate) struct Cursor {
     pub(crate) drag_layer: Option<usize>,
     /// Layer row the dragged row would land on.
     pub(crate) drop_layer: Option<usize>,
+    /// Layer visibility before a double click isolated one, so the second
+    /// double click can put the stack back.
+    ///
+    pub(crate) layer_solo: Option<Vec<bool>>,
 }
 
 /// The stack of objects under the last click.

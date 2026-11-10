@@ -233,6 +233,7 @@ impl Shell {
                     for row in &mut self.layers {
                         row.visible = false;
                     }
+                    self.cursor.layer_solo = None;
                 }
                 if ui
                     .small_button(fonts::ICON_EYE)
@@ -242,6 +243,7 @@ impl Shell {
                     for row in &mut self.layers {
                         row.visible = true;
                     }
+                    self.cursor.layer_solo = None;
                 }
                 ui.weak(egui::RichText::new(format!("{}", self.layers.len())).size(10.0));
                 self.help_link(ui, windows::HelpTopic::Cam);
@@ -281,6 +283,24 @@ impl Shell {
         self.cursor.drop_layer = None;
     }
 
+    /// What a double click on a layer does: isolate it, add it, or step back.
+    ///
+    /// The rule is pure and lives in `layer_row::double_click_visibility`; this
+    /// only applies its answer to the rows.
+    fn solo_layer(&mut self, index: usize) {
+        let visible = self
+            .layers
+            .iter()
+            .map(|row| row.visible)
+            .collect::<Vec<_>>();
+        let (next, restore) =
+            layer_row::double_click_visibility(&visible, index, self.cursor.layer_solo.as_deref());
+        for (row, on) in self.layers.iter_mut().zip(next) {
+            row.visible = on;
+        }
+        self.cursor.layer_solo = restore;
+    }
+
     fn layer_row_editor(&mut self, ui: &mut egui::Ui, index: usize) -> egui::Rect {
         let Some(row) = self.layers.get(index) else {
             return egui::Rect::NOTHING;
@@ -309,7 +329,7 @@ impl Shell {
             self.active_layer = Some(index);
         }
         if row_sense.double_clicked() {
-            self.layers[index].visible = !self.layers[index].visible;
+            self.solo_layer(index);
         }
         if row_sense.drag_started() {
             self.cursor.drag_layer = Some(index);
@@ -320,6 +340,7 @@ impl Shell {
             |ui| {
                 if crate::properties::visibility_toggle(ui, flash, visible) {
                     self.layers[index].visible = !self.layers[index].visible;
+                    self.cursor.layer_solo = None;
                 }
                 ui.label(
                     egui::RichText::new(fonts::ICON_GRIP)
