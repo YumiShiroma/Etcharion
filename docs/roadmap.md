@@ -412,6 +412,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.400 | **done** — the Etch step opens the film window, which carries the whole spec |
 | 0.0.401 | **done** — a release can be compensated before the gate, and the manifest records it |
 | 0.0.402 | **done** — a project remembers the compensation it was written with |
+| 0.0.403 | **done** — filled regions grow with the copper, corners included |
 
 ## Stages
 

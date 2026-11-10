@@ -5930,6 +5930,27 @@ and a save now both carry two things beside the board; `write_board` and
 
 Default tests 676; locale keys 2384.
 
+## 0.0.403 — Regions grow with the copper
+
+The pass grew apertures and traces and left filled regions at their drawn size,
+which on a real board is most of the copper area: on the sample job that was 74
+regions, a quarter of the copper objects.
+
+A region is now grown by its outline: the outward offset of a polygon is the
+polygon unioned with a round-capped stroke of its own boundary at double the
+growth, so the round joins put the disc at every corner and the union removes the
+self-intersections the growth creates in concave ones. That kernel call
+(`geom::grow`) uses a finer arc than a trace's stroke, because its radius is the
+growth itself, a few micrometres, and the default join would cut the corner
+coarsely enough to lose a visible part of the area.
+
+A region with a hole is still left as drawn, and counted: growing the outline
+would leave the hole at its drawn size, and the eroded hole is what the physics
+needs. The result is unchanged in shape but exact in count: the same pass on the
+sample board now reports every region grown and takes 40 ms instead of 0.
+
+Default tests 682; locale keys 2388; legacy corpus green.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

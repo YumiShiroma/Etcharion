@@ -9,4 +9,6 @@
 
 pub mod boolean;
 
-pub use boolean::{BooleanOp, Compound, GeomError};
+pub use boolean::{
+    BooleanOp, Compound, GeomError, area, bounds, grow, signed_area, stroke, union_all,
+};

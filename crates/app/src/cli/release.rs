@@ -235,6 +235,7 @@ fn package(
                 "per_side": summary.per_side,
                 "objects": summary.objects,
                 "apertures": summary.apertures,
+                "regions_grown": summary.regions_grown,
                 "regions_not_grown": summary.regions_not_grown,
                 "clear_not_grown": summary.clear_not_grown,
                 "skipped": summary.skipped,

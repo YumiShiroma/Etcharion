@@ -183,6 +183,17 @@ impl Shell {
                 .color(self.theme.text_secondary()),
             );
         }
+        if summary.regions_grown > 0 {
+            ui.label(
+                egui::RichText::new(format!(
+                    "{} {}",
+                    summary.regions_grown,
+                    self.localizer.tr("film-regions-grown")
+                ))
+                .size(10.5)
+                .color(self.theme.text_secondary()),
+            );
+        }
         if summary.regions_not_grown > 0 {
             ui.label(
                 egui::RichText::new(format!(

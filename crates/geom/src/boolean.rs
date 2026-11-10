@@ -13,6 +13,10 @@ use etcharion_model::{BBox, Nm, Point, Ring};
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay::Overlay;
 use i_overlay::core::single::SingleIntOverlay;
+use i_overlay::i_float::int::angle::Angle;
+use i_overlay::mesh::int::arc::ArcOptions;
+use i_overlay::mesh::int::stroke::offset::IntStrokeOffset;
+use i_overlay::mesh::int::style::{IntLineCap, IntLineJoin, IntStrokeStyle};
 use i_shape::int::IntPoint;
 use thiserror::Error;
 
@@ -36,6 +40,13 @@ pub struct Compound {
     pub holes: Vec<Ring>,
 }
 
+/// A joint fine enough that a corner of the growth reads as a corner.
+const GROWTH_ARC: ArcOptions = ArcOptions {
+    // A 64th of a turn: the stroker's default join, the tighter half of it.
+    max_step: Angle::from_bits(1 << 28),
+    rotation_precision: 32,
+};
+
 /// A failure raised by the kernel.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum GeomError {
@@ -58,10 +69,15 @@ pub enum GeomError {
 /// Returns [`GeomError`] for a coordinate outside the integer range or a path the
 /// stroker rejects.
 pub fn stroke(path: &[Point], width: Nm) -> Result<Vec<Compound>, GeomError> {
-    use i_overlay::mesh::int::arc::ArcOptions;
-    use i_overlay::mesh::int::stroke::offset::IntStrokeOffset;
-    use i_overlay::mesh::int::style::{IntLineCap, IntLineJoin, IntStrokeStyle};
+    stroke_with(path, width, ArcOptions::default())
+}
 
+/// Strokes a path with a chosen arc resolution.
+///
+/// A region's growth uses a finer fan than a trace does: its radius is the
+/// growth itself, a few micrometres, and the default join would cut the corner
+/// so coarsely that the area would come out visibly short.
+fn stroke_with(path: &[Point], width: Nm, arc: ArcOptions) -> Result<Vec<Compound>, GeomError> {
     let width = width.get();
     if width <= 1 || path.len() < 2 {
         return Ok(Vec::new());
@@ -76,7 +92,6 @@ pub fn stroke(path: &[Point], width: Nm) -> Result<Vec<Compound>, GeomError> {
     }
 
     let mut style = IntStrokeStyle::new(narrow(width)?);
-    let arc = ArcOptions::default();
     style.start_cap = IntLineCap::Round(arc);
     style.end_cap = IntLineCap::Round(arc);
     style.join = IntLineJoin::Round(arc);
@@ -85,6 +100,44 @@ pub fn stroke(path: &[Point], width: Nm) -> Result<Vec<Compound>, GeomError> {
         .stroke(&style, false)
         .map_err(|error| GeomError::Stroke(format!("{error:?}")))?;
     Ok(shapes.into_iter().filter_map(from_int).collect())
+}
+
+/// Grows a filled region by `offset` on every side.
+///
+/// The outward offset of a polygon is the sum of the polygon and a disc of the
+/// same radius, and that is a stroke of the polygon's own boundary at double the
+/// growth unioned back onto it: the stroke covers the ring the growth adds, its
+/// round joins put the disc at every convex corner, and the union removes the
+/// self-intersections the growth creates in concave ones.
+///
+/// Holes are not shrunk: a compound whose hole is narrower than the growth needs
+/// the eroded form, which this kernel does not have yet.
+///
+/// # Errors
+///
+/// Returns [`GeomError`] when a coordinate or the stroke does not fit the
+/// kernel's integer range.
+pub fn grow(ring: &[Point], offset: Nm) -> Result<Vec<Compound>, GeomError> {
+    let growth = offset.get();
+    if growth <= 0 || ring.len() < 3 {
+        return Ok(Vec::new());
+    }
+    let mut boundary = ring.to_vec();
+    if boundary.first() == boundary.last() {
+        boundary.pop();
+    }
+    // The union resolves by winding, so the ring must be counter-clockwise.
+    if signed_area(&boundary) < 0 {
+        boundary.reverse();
+    }
+    boundary.push(boundary[0]);
+
+    let mut rings = vec![boundary[..boundary.len() - 1].to_vec()];
+    for compound in stroke_with(&boundary, Nm::new(growth * 2), GROWTH_ARC)? {
+        rings.push(compound.outer);
+        rings.extend(compound.holes);
+    }
+    union_all(&rings)
 }
 
 /// Applies a boolean to two ring sets.
@@ -247,6 +300,70 @@ mod tests {
 
     fn square(x: i64, y: i64, size: i64) -> Ring {
         ring(&[(x, y), (x + size, y), (x + size, y + size), (x, y + size)])
+    }
+
+    #[test]
+    fn growing_a_square_adds_the_ring_and_the_corners() {
+        // One millimetre square, grown by a quarter: the area is 1 mm² + the
+        // 4 × 0.25 mm ring + the four round corners, 2.196 mm² in all.
+        let grown = grow(&square(0, 0, 1_000_000), Nm::new(250_000)).expect("grows");
+        assert_eq!(grown.len(), 1, "one island");
+        let area = area(&grown[0].outer) as f64 / 1e12;
+        assert!((area - 2.196).abs() < 0.01, "area is {area}");
+        let boxed = bounds(&grown).expect("bounds");
+        assert_eq!(boxed.width().get(), 1_500_000);
+        assert_eq!(boxed.height().get(), 1_500_000);
+    }
+
+    #[test]
+    fn a_concave_corner_is_filled_rather_than_crossed() {
+        // An L: the inner corner is concave, and the growth must fill it
+        // instead of leaving the miter crossing itself.
+        let l_shape = ring(&[
+            (0, 0),
+            (2_000_000, 0),
+            (2_000_000, 1_000_000),
+            (1_000_000, 1_000_000),
+            (1_000_000, 2_000_000),
+            (0, 2_000_000),
+        ]);
+        let grown = grow(&l_shape, Nm::new(300_000)).expect("grows");
+        assert_eq!(grown.len(), 1, "the growth keeps one island");
+        assert!(grown[0].holes.is_empty(), "and leaves no hole behind");
+        let boxed = bounds(&grown).expect("bounds");
+        assert_eq!(boxed.width().get(), 2_600_000, "300 µm a side");
+        assert_eq!(boxed.height().get(), 2_600_000);
+        // The perimeter ring is 1.8 mm²; the corners add their share of discs,
+        // convex ones outward and the reflex one in the notch.
+        let area = area(&grown[0].outer) as f64 / 1e12;
+        assert!((5.0..5.8).contains(&area), "area is {area}");
+    }
+
+    #[test]
+    fn a_gap_narrower_than_the_growth_closes() {
+        // Two squares joined by a hairline: growing by more than half the gap
+        // must weld them into one island.
+        let dumbbell = ring(&[
+            (0, 0),
+            (1_000_000, 0),
+            (1_000_000, 1_000_000),
+            (2_000_000, 1_000_000),
+            (2_000_000, 2_000_000),
+            (1_000_000, 2_000_000),
+            (1_000_000, 1_000_000),
+        ]);
+        let grown = grow(&dumbbell, Nm::new(200_000)).expect("grows");
+        assert!(!grown.is_empty());
+        assert!(grown[0].holes.is_empty(), "no sliver hole is left");
+    }
+
+    #[test]
+    fn nothing_grows_by_nothing() {
+        assert!(
+            grow(&square(0, 0, 1_000_000), Nm::ZERO)
+                .expect("grows")
+                .is_empty()
+        );
     }
 
     proptest! {

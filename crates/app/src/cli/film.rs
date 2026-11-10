@@ -150,8 +150,11 @@ fn report(summary: &FilmSummary, spec: &FilmSpec, elapsed: std::time::Duration) 
             spec.scale_x_ppm, spec.scale_y_ppm, spec.datum
         );
     }
+    if summary.regions_grown > 0 {
+        println!("{} regions grown", summary.regions_grown);
+    }
     if summary.regions_not_grown > 0 {
-        println!("{} regions scaled but not grown", summary.regions_not_grown);
+        println!("{} regions left as drawn", summary.regions_not_grown);
     }
     if summary.clear_not_grown > 0 {
         println!("{} clear features left alone", summary.clear_not_grown);

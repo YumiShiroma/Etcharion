@@ -11,10 +11,10 @@
 //! published tables use, and it is a starting value, not the fabricator's own
 //! calibration.
 //!
-//! What this pass cannot do is reported, not hidden: regions are scaled but not
-//! grown (offsetting a filled polygon needs the outline offset kernel), clear
-//! features are left alone, and every aperture shape the growth does not know
-//! is counted by name.
+//! What this pass cannot do is reported, not hidden: a region with holes is left
+//! as drawn (the eroded hole is what the physics needs, and the kernel does not
+//! erode yet), clear features are left alone, and every aperture shape the
+//! growth does not know is counted by name.
 
 use std::collections::BTreeMap;
 
@@ -116,7 +116,9 @@ pub struct FilmSummary {
     pub objects: usize,
     /// Apertures grown.
     pub apertures: usize,
-    /// Regions that were scaled but not grown.
+    /// Regions whose outline grew with the copper.
+    pub regions_grown: usize,
+    /// Regions left as drawn: they have holes, or the kernel refused them.
     pub regions_not_grown: usize,
     /// Clear features left alone: growing them would erase more copper.
     pub clear_not_grown: usize,
@@ -296,7 +298,7 @@ fn grow_copper(board: &mut Board, spec: &FilmSpec, summary: &mut FilmSummary) {
                 continue;
             }
             if object.kind == ObjectKind::Region {
-                summary.regions_not_grown += 1;
+                grow_region(layer, index, &object, growth, summary);
                 continue;
             }
             let width = if matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
@@ -343,6 +345,47 @@ pub fn film_growth(board: &Board, spec: &FilmSpec) -> Vec<(String, i64)> {
             )
         })
         .collect()
+}
+
+/// Grows one filled region by the copper growth.
+///
+/// A region with holes is left as drawn: growing its outline would keep the
+/// holes at their original size, and the eroded hole is what the physics needs.
+/// The kernel can produce more than one island when the outline touches itself;
+/// the largest one is kept so the object stays a single ring.
+fn grow_region(
+    layer: &mut Layer,
+    index: usize,
+    object: &etcharion_model::GraphicObject,
+    growth: i64,
+    summary: &mut FilmSummary,
+) {
+    if layer.object_holes(object).next().is_some() {
+        summary.regions_not_grown += 1;
+        return;
+    }
+    let points = layer.object_points(object).to_vec();
+    let grown = etcharion_geom::grow(&points, Nm::new(growth));
+    let Some(island) = grown.ok().and_then(|mut compounds| {
+        compounds.sort_by_key(|compound| std::cmp::Reverse(etcharion_geom::area(&compound.outer)));
+        compounds.into_iter().next()
+    }) else {
+        summary.regions_not_grown += 1;
+        return;
+    };
+    let holes = island.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    layer.replace_object(
+        index,
+        ObjectSpec {
+            kind: object.kind,
+            aperture: object.aperture,
+            width: object.width,
+            clear: object.clear,
+        },
+        &island.outer,
+        &holes,
+    );
+    summary.regions_grown += 1;
 }
 
 /// Copper thickness of one layer, from the stackup when it is named there.
@@ -576,6 +619,69 @@ mod tests {
         let summary = compensate(&mut board, &FilmSpec::default()).expect("compensates");
         assert_eq!(summary.skipped.get("polygon"), Some(&1));
         assert_eq!(summary.apertures, 0);
+    }
+
+    #[test]
+    fn a_region_grows_with_the_copper() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Region,
+            0,
+            Nm::ZERO,
+            &[
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(1_000_000), Nm::new(0)),
+                Point::new(Nm::new(1_000_000), Nm::new(1_000_000)),
+                Point::new(Nm::new(0), Nm::new(1_000_000)),
+            ],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        // A quarter of a millimetre per side: the square becomes 1.5 mm square
+        // with round corners, 2.196 mm² against the original 1 mm².
+        let spec = FilmSpec {
+            per_side_nm: Some(250_000),
+            ..FilmSpec::default()
+        };
+        let summary = compensate(&mut board, &spec).expect("compensates");
+        assert_eq!(summary.regions_grown, 1);
+        assert_eq!(summary.regions_not_grown, 0);
+        let points = board.layers[0].object_points(&board.layers[0].objects[0]);
+        let area = etcharion_geom::area(points) as f64 / 1e12;
+        assert!((area - 2.196).abs() < 0.02, "area is {area}");
+    }
+
+    #[test]
+    fn a_region_with_a_hole_is_left_as_drawn() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        let hole = [
+            Point::new(Nm::new(400_000), Nm::new(400_000)),
+            Point::new(Nm::new(600_000), Nm::new(400_000)),
+            Point::new(Nm::new(600_000), Nm::new(600_000)),
+            Point::new(Nm::new(400_000), Nm::new(600_000)),
+        ];
+        layer.add_object(
+            ObjectKind::Region,
+            0,
+            Nm::ZERO,
+            &[
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(1_000_000), Nm::new(0)),
+                Point::new(Nm::new(1_000_000), Nm::new(1_000_000)),
+                Point::new(Nm::new(0), Nm::new(1_000_000)),
+            ],
+            &[&hole],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let spec = FilmSpec {
+            per_side_nm: Some(250_000),
+            ..FilmSpec::default()
+        };
+        let summary = compensate(&mut board, &spec).expect("compensates");
+        assert_eq!(summary.regions_not_grown, 1);
+        assert_eq!(summary.regions_grown, 0);
     }
 
     #[test]
