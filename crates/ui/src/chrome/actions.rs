@@ -218,10 +218,21 @@ impl Shell {
     }
 
     /// Compensates copper for etch and film shrink, keeping the layers for undo.
+    ///
+    /// The window's two numbers are the growth over the stackup and one scale
+    /// for both axes; the model carries them as a [`etcharion_ops::FilmSpec`],
+    /// which the release gate records as is.
     pub(crate) fn film_compensate(&mut self, offset_nm: i64, scale: f64) {
         if self.panel_read_only() {
             return;
         }
+        let ppm = ((scale - 1.0) * 1e6).round() as i64;
+        let spec = etcharion_ops::FilmSpec {
+            per_side_nm: Some(offset_nm),
+            scale_x_ppm: ppm,
+            scale_y_ppm: ppm,
+            ..etcharion_ops::FilmSpec::default()
+        };
         let touches: Vec<(usize, Option<Layer>)> = self
             .board
             .layers
@@ -230,7 +241,7 @@ impl Shell {
             .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
             .map(|(index, layer)| (index, Some(layer.clone())))
             .collect();
-        match etcharion_ops::compensate(&mut self.board, offset_nm, scale) {
+        match etcharion_ops::compensate(&mut self.board, &spec) {
             Ok(summary) => {
                 self.record_layers("film", touches);
                 self.film = Some(summary);

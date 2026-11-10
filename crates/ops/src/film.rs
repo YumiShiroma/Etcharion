@@ -1,21 +1,79 @@
 //! Film compensation.
 //!
-//! Etching undercuts copper and lamination shrinks the panel, so the film a
-//! photoplotter writes is not the artwork: copper is grown by a small offset and
-//! the whole film is scaled about a datum. This module applies both and reports
-//! what it skipped.
+//! Etching undercuts copper: the trace on the artwork is wider than the trace on
+//! the board, so CAM grows copper by the undercut before the film is plotted.
+//! The film itself is not the artwork either — it stretches with the weather and
+//! with the plotter's optics — so the whole film is scaled about a datum, per
+//! axis, by a few parts per million.
 //!
-//! Regions are scaled but not grown: offsetting a filled polygon needs the
-//! outline offset kernel, which is a separate operation. They are counted, not
-//! silently left alone.
+//! The growth is derived from the stackup: copper thickness divided by the etch
+//! factor, plus the plating the outer layers receive. That is the number the
+//! published tables use, and it is a starting value, not the fabricator's own
+//! calibration.
+//!
+//! What this pass cannot do is reported, not hidden: regions are scaled but not
+//! grown (offsetting a filled polygon needs the outline offset kernel), clear
+//! features are left alone, and every aperture shape the growth does not know
+//! is counted by name.
 
-use etcharion_model::{ApertureShape, Board, LayerKind, Nm, ObjectKind, ObjectSpec, Point};
+use std::collections::BTreeMap;
+
+use etcharion_model::{ApertureShape, Board, Layer, LayerKind, Nm, ObjectKind, ObjectSpec, Point};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-/// What a compensation pass touched.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// Copper thickness assumed when the stackup does not name it.
+const DEFAULT_COPPER_NM: i64 = 35_000;
+
+/// The widest scale the pass accepts, ten percent per axis.
+const MAX_SCALE_PPM: i64 = 100_000;
+
+/// Where the film scale pivots.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Datum {
+    /// The artwork origin, which is the datum a photoplotter registers to.
+    #[default]
+    Origin,
+    /// The centre of the board, which is where a laminate shrinks from.
+    BoardCentre,
+}
+
+/// What a compensation pass should do.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FilmSpec {
+    /// Copper thickness divided by the lateral undercut per side.
+    pub etch_factor: f64,
+    /// Plating added to the outer copper before the division.
+    pub plating_nm: i64,
+    /// Overrides the derived growth; `None` derives it from the stackup.
+    pub per_side_nm: Option<i64>,
+    /// Scale about the datum in parts per million, per axis.
+    pub scale_x_ppm: i64,
+    /// Scale about the datum in parts per million, per axis.
+    pub scale_y_ppm: i64,
+    /// Point the scale pivots around.
+    pub datum: Datum,
+}
+
+impl Default for FilmSpec {
+    /// The published starting values: etch factor 3, 8 µm of outer plating and
+    /// no scale, because film shrink is measured per process, never guessed.
+    fn default() -> Self {
+        Self {
+            etch_factor: 3.0,
+            plating_nm: 8_000,
+            per_side_nm: None,
+            scale_x_ppm: 0,
+            scale_y_ppm: 0,
+            datum: Datum::Origin,
+        }
+    }
+}
+
+/// What a compensation pass touched and what it could not.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct FilmSummary {
-    /// Layers compensated.
+    /// Copper layers compensated.
     pub layers: usize,
     /// Objects whose geometry moved.
     pub objects: usize,
@@ -23,47 +81,169 @@ pub struct FilmSummary {
     pub apertures: usize,
     /// Regions that were scaled but not grown.
     pub regions_not_grown: usize,
+    /// Clear features left alone: growing them would erase more copper.
+    pub clear_not_grown: usize,
+    /// Growth used per copper layer: name and nanometres per side.
+    pub per_side: Vec<(String, i64)>,
+    /// Apertures the growth does not know, by shape name.
+    pub skipped: BTreeMap<String, usize>,
+    /// Board bounds before and after, as x0, y0, x1, y1.
+    pub bounds_before: Option<[i64; 4]>,
+    /// Board bounds after the pass.
+    pub bounds_after: Option<[i64; 4]>,
 }
 
 /// A compensation failure.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum FilmError {
-    /// Scale or offset would produce degenerate geometry.
-    #[error("scale must be positive and offset must be sane")]
+    /// Etch factor or scale outside what the pass accepts.
+    #[error("etch factor must be positive and the scale within ten percent")]
     InvalidParameters,
 }
 
-/// Applies film compensation to every copper layer.
+/// Applies film compensation to the board.
 ///
-/// `offset_nm` grows copper symmetrically; `scale` multiplies every coordinate
-/// about the board origin, which is the datum a photoplotter uses.
+/// The scale moves every layer, because every layer of a film stretches
+/// together; the etch growth touches copper only, because that is the layer the
+/// acid eats.
 ///
 /// # Errors
 ///
-/// Returns [`FilmError`] when the scale is not positive.
-pub fn compensate(board: &mut Board, offset_nm: i64, scale: f64) -> Result<FilmSummary, FilmError> {
-    if !(scale.is_finite() && scale > 0.0) {
+/// Returns [`FilmError`] when the etch factor is not positive or the scale is
+/// outside ten percent.
+pub fn compensate(board: &mut Board, spec: &FilmSpec) -> Result<FilmSummary, FilmError> {
+    if !(spec.etch_factor.is_finite() && spec.etch_factor > 0.0)
+        || spec.scale_x_ppm.abs() > MAX_SCALE_PPM
+        || spec.scale_y_ppm.abs() > MAX_SCALE_PPM
+    {
         return Err(FilmError::InvalidParameters);
     }
 
-    let mut summary = FilmSummary::default();
+    let mut summary = FilmSummary {
+        bounds_before: bounds(board),
+        ..FilmSummary::default()
+    };
 
-    for layer in board.layers.iter_mut() {
+    scale_layers(board, spec, &mut summary);
+    grow_copper(board, spec, &mut summary);
+
+    summary.bounds_after = bounds(board);
+    Ok(summary)
+}
+
+/// Scale for one axis, as a multiplier.
+fn factor(ppm: i64) -> f64 {
+    1.0 + ppm as f64 / 1_000_000.0
+}
+
+/// The point the scale pivots around.
+fn pivot(board: &Board, datum: Datum) -> Point {
+    match datum {
+        Datum::Origin => Point::new(Nm::ZERO, Nm::ZERO),
+        Datum::BoardCentre => board
+            .bounds()
+            .map_or_else(|| Point::new(Nm::ZERO, Nm::ZERO), |bounds| bounds.centre()),
+    }
+}
+
+fn bounds(board: &Board) -> Option<[i64; 4]> {
+    board.bounds().map(|bounds| {
+        [
+            bounds.min().x.get(),
+            bounds.min().y.get(),
+            bounds.max().x.get(),
+            bounds.max().y.get(),
+        ]
+    })
+}
+
+/// Moves every layer, so the drill data stays registered to the film.
+fn scale_layers(board: &mut Board, spec: &FilmSpec, summary: &mut FilmSummary) {
+    if spec.scale_x_ppm == 0 && spec.scale_y_ppm == 0 {
+        return;
+    }
+    let pivot = pivot(board, spec.datum);
+    let (scale_x, scale_y) = (factor(spec.scale_x_ppm), factor(spec.scale_y_ppm));
+    for layer in &mut board.layers {
+        let count = layer.objects.len();
+        for index in 0..count {
+            let object = layer.objects[index];
+            if object.len == 0 {
+                continue;
+            }
+            let points = layer
+                .object_points(&object)
+                .iter()
+                .map(|point| scaled(*point, scale_x, scale_y, pivot))
+                .collect::<Vec<_>>();
+            let holes = layer
+                .object_holes(&object)
+                .map(|ring| {
+                    ring.iter()
+                        .map(|point| scaled(*point, scale_x, scale_y, pivot))
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>();
+            let hole_slices = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+            layer.replace_object(
+                index,
+                ObjectSpec {
+                    kind: object.kind,
+                    aperture: object.aperture,
+                    width: object.width,
+                    clear: object.clear,
+                },
+                &points,
+                &hole_slices,
+            );
+            summary.objects += 1;
+        }
+    }
+}
+
+fn scaled(point: Point, scale_x: f64, scale_y: f64, pivot: Point) -> Point {
+    let x = pivot.x.get() as f64 + (point.x.get() - pivot.x.get()) as f64 * scale_x;
+    let y = pivot.y.get() as f64 + (point.y.get() - pivot.y.get()) as f64 * scale_y;
+    Point::new(Nm::new(x.round() as i64), Nm::new(y.round() as i64))
+}
+
+/// Grows copper on every copper layer and records what it skipped.
+fn grow_copper(board: &mut Board, spec: &FilmSpec, summary: &mut FilmSummary) {
+    // The stackup is read before the layers are borrowed mutably.
+    let thickness = (0..board.layers.len())
+        .map(|index| board_thickness(board, index))
+        .collect::<Vec<_>>();
+    for (index, layer) in board.layers.iter_mut().enumerate() {
         if layer.kind() != LayerKind::Copper {
             continue;
         }
+        let growth = per_side(thickness[index], layer, spec);
         summary.layers += 1;
+        summary.per_side.push((layer.name.clone(), growth));
+        if growth == 0 {
+            continue;
+        }
 
         let codes = layer.apertures.keys().copied().collect::<Vec<_>>();
         for code in codes {
             let Some(aperture) = layer.apertures.get(&code).cloned() else {
                 continue;
             };
-            if let Some(shape) = grow(&aperture.shape, offset_nm) {
-                layer
-                    .apertures
-                    .insert(code, etcharion_model::Aperture { code, shape });
-                summary.apertures += 1;
+            match grow(&aperture.shape, growth) {
+                Some(shape) => {
+                    layer
+                        .apertures
+                        .insert(code, etcharion_model::Aperture { code, shape });
+                    summary.apertures += 1;
+                }
+                // The growth is never zero here, so a `None` is a shape it
+                // cannot grow: reported by name rather than left silent.
+                None => {
+                    *summary
+                        .skipped
+                        .entry(shape_name(&aperture.shape).to_owned())
+                        .or_default() += 1;
+                }
             }
         }
 
@@ -72,31 +252,27 @@ pub fn compensate(board: &mut Board, offset_nm: i64, scale: f64) -> Result<FilmS
             if object.len == 0 {
                 continue;
             }
-            let points = layer
-                .object_points(&object)
-                .iter()
-                .map(|point| scaled(*point, scale))
-                .collect::<Vec<_>>();
-            let holes = layer
-                .object_holes(&object)
-                .map(|ring| {
-                    ring.iter()
-                        .map(|point| scaled(*point, scale))
-                        .collect::<Vec<_>>()
-                })
-                .collect::<Vec<_>>();
-            let hole_slices = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
-
+            // A clear feature cuts copper away; growing it would take more.
+            // Treating it needs the boolean path the regions wait for.
+            if object.clear {
+                summary.clear_not_grown += 1;
+                continue;
+            }
+            if object.kind == ObjectKind::Region {
+                summary.regions_not_grown += 1;
+                continue;
+            }
             let width = if matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
-                Nm::new((object.width.get() + offset_nm * 2).max(1))
+                Nm::new((object.width.get() + growth * 2).max(1))
             } else {
                 object.width
             };
-
-            if object.kind == ObjectKind::Region && offset_nm != 0 {
-                summary.regions_not_grown += 1;
-            }
-
+            let points = layer.object_points(&object).to_vec();
+            let holes = layer
+                .object_holes(&object)
+                .map(<[Point]>::to_vec)
+                .collect::<Vec<_>>();
+            let hole_slices = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
             layer.replace_object(
                 index,
                 ObjectSpec {
@@ -111,15 +287,43 @@ pub fn compensate(board: &mut Board, offset_nm: i64, scale: f64) -> Result<FilmS
             summary.objects += 1;
         }
     }
-
-    Ok(summary)
 }
 
-fn scaled(point: Point, scale: f64) -> Point {
-    Point::new(
-        Nm::new((point.x.get() as f64 * scale).round() as i64),
-        Nm::new((point.y.get() as f64 * scale).round() as i64),
-    )
+/// Copper thickness of one layer, from the stackup when it is named there.
+fn board_thickness(board: &Board, index: usize) -> i64 {
+    board
+        .stackup
+        .layers
+        .iter()
+        .find(|row| row.layer_index == Some(index))
+        .map_or(DEFAULT_COPPER_NM, |row| row.thickness_nm)
+}
+
+/// Nanometres of growth per side for one copper layer.
+fn per_side(thickness_nm: i64, layer: &Layer, spec: &FilmSpec) -> i64 {
+    if let Some(override_nm) = spec.per_side_nm {
+        return override_nm;
+    }
+    let outer = layer.side != etcharion_model::LayerSide::Inner;
+    let total = thickness_nm + if outer { spec.plating_nm } else { 0 };
+    (total as f64 / spec.etch_factor).round() as i64
+}
+
+fn shape_name(shape: &ApertureShape) -> &'static str {
+    match shape {
+        ApertureShape::Circle { .. } => "circle",
+        ApertureShape::Rectangle { .. } => "rectangle",
+        ApertureShape::Obround { .. } => "obround",
+        ApertureShape::RoundedRectangle { .. } => "rounded rectangle",
+        ApertureShape::Polygon { .. } => "polygon",
+        ApertureShape::Outline { .. } => "outline",
+        ApertureShape::Macro { .. } => "macro",
+        ApertureShape::Donut { .. } => "donut",
+        ApertureShape::Thermal { .. } => "thermal",
+        ApertureShape::DPack { .. } => "d-pack",
+        ApertureShape::HomePlate { .. } => "home plate",
+        ApertureShape::Unsupported => "unsupported",
+    }
 }
 
 fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShape> {
@@ -135,18 +339,29 @@ fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShape> {
         ApertureShape::Circle { diameter } => Some(ApertureShape::Circle {
             diameter: grown(*diameter)?,
         }),
-        ApertureShape::Rectangle { width, height, .. } => Some(ApertureShape::Rectangle {
+        ApertureShape::Rectangle {
+            width,
+            height,
+            rotation,
+            corner,
+            mirror,
+            corner_size,
+        } => Some(ApertureShape::Rectangle {
             width: grown(*width)?,
             height: grown(*height)?,
-            rotation: etcharion_model::Deg::ZERO,
-            corner: etcharion_model::CornerStyle::Square,
-            mirror: etcharion_model::Mirror::None,
-            corner_size: etcharion_model::Nm::ZERO,
+            rotation: *rotation,
+            corner: *corner,
+            mirror: *mirror,
+            corner_size: *corner_size,
         }),
-        ApertureShape::Obround { width, height, .. } => Some(ApertureShape::Obround {
+        ApertureShape::Obround {
+            width,
+            height,
+            rotation,
+        } => Some(ApertureShape::Obround {
             width: grown(*width)?,
             height: grown(*height)?,
-            rotation: etcharion_model::Deg::ZERO,
+            rotation: *rotation,
         }),
         ApertureShape::RoundedRectangle {
             width,
@@ -173,19 +388,11 @@ fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShape> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use etcharion_model::{Aperture, Layer, LayerSide};
+    use etcharion_model::{Aperture, LayerSide, Stackup, StackupLayer};
 
-    fn board() -> Board {
+    fn board_with(shape: ApertureShape) -> Board {
         let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
-        layer.apertures.insert(
-            10,
-            Aperture {
-                code: 10,
-                shape: ApertureShape::Circle {
-                    diameter: Nm::new(1_000_000),
-                },
-            },
-        );
+        layer.apertures.insert(10, Aperture { code: 10, shape });
         layer.add_object(
             ObjectKind::Trace,
             10,
@@ -201,30 +408,137 @@ mod tests {
         board
     }
 
-    #[test]
-    fn scaling_moves_every_coordinate() {
-        let mut board = board();
-        compensate(&mut board, 0, 2.0).unwrap();
-        let point = board.layers[0].object_points(&board.layers[0].objects[0])[1];
-        assert_eq!(point, Point::new(Nm::new(4_000_000), Nm::new(0)));
+    fn board() -> Board {
+        board_with(ApertureShape::Circle {
+            diameter: Nm::new(1_000_000),
+        })
+    }
+
+    fn with_stackup(mut board: Board, thickness_nm: i64) -> Board {
+        let mut stackup = Stackup::default();
+        stackup
+            .layers
+            .push(StackupLayer::copper("F.Cu", 0, thickness_nm));
+        board.stackup = stackup;
+        board
     }
 
     #[test]
-    fn offset_grows_the_stroke_and_the_aperture() {
-        let mut board = board();
-        compensate(&mut board, 25_000, 1.0).unwrap();
-        assert_eq!(board.layers[0].objects[0].width.get(), 250_000);
+    fn the_growth_comes_from_the_stackup_and_the_plating() {
+        // 35 µm of copper plus 8 µm of plating, over an etch factor of three,
+        // is 14.3 µm per side — the published value for 1 oz outer copper.
+        let mut board = with_stackup(board(), 35_000);
+        let summary = compensate(&mut board, &FilmSpec::default()).expect("compensates");
+        assert_eq!(summary.per_side, vec![("F.Cu".to_owned(), 14_333)]);
+        assert_eq!(board.layers[0].objects[0].width.get(), 200_000 + 2 * 14_333);
         match board.layers[0].apertures[&10].shape {
-            ApertureShape::Circle { diameter } => assert_eq!(diameter.get(), 1_050_000),
+            ApertureShape::Circle { diameter } => {
+                assert_eq!(diameter.get(), 1_000_000 + 2 * 14_333);
+            }
             ref other => panic!("expected a circle, got {other:?}"),
         }
     }
 
     #[test]
-    fn a_zero_scale_is_rejected() {
+    fn an_outer_layer_is_plated_and_an_inner_one_is_not() {
+        let mut inner = Layer::new("In1.Cu", LayerKind::Copper, LayerSide::Inner);
+        inner.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        inner.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(0), Nm::new(0))],
+            &[],
+        );
+        let mut board = with_stackup(board(), 35_000);
+        board
+            .stackup
+            .layers
+            .push(StackupLayer::copper("In1.Cu", 1, 17_500));
+        board.push(inner);
+        let summary = compensate(&mut board, &FilmSpec::default()).expect("compensates");
+        let inner_growth = summary
+            .per_side
+            .iter()
+            .find(|(name, _)| name == "In1.Cu")
+            .map(|(_, growth)| *growth);
+        // 17.5 µm without plating, over three.
+        assert_eq!(inner_growth, Some(5_833));
+    }
+
+    #[test]
+    fn an_explicit_growth_wins_over_the_stackup() {
+        let mut board = with_stackup(board(), 35_000);
+        let spec = FilmSpec {
+            per_side_nm: Some(25_000),
+            ..FilmSpec::default()
+        };
+        compensate(&mut board, &spec).expect("compensates");
+        assert_eq!(board.layers[0].objects[0].width.get(), 250_000);
+    }
+
+    #[test]
+    fn the_scale_is_per_axis_and_pivots_where_asked() {
         let mut board = board();
+        board.layers[0].add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(0), Nm::new(10_000_000))],
+            &[],
+        );
+        let spec = FilmSpec {
+            per_side_nm: Some(0),
+            scale_x_ppm: 100_000,
+            scale_y_ppm: 0,
+            ..FilmSpec::default()
+        };
+        compensate(&mut board, &spec).expect("compensates");
+        let flash = board.layers[0].object_points(&board.layers[0].objects[1])[0];
+        // Ten percent on x only: x moves, y stays.
+        assert_eq!(flash.x.get(), 0);
+        assert_eq!(flash.y.get(), 10_000_000);
+        let trace_end = board.layers[0].object_points(&board.layers[0].objects[0])[1];
+        assert_eq!(trace_end.x.get(), 2_200_000);
+    }
+
+    #[test]
+    fn what_cannot_be_grown_is_reported_by_name() {
+        let mut board = board_with(ApertureShape::Polygon {
+            diameter: Nm::new(1_000_000),
+            vertices: 6,
+            rotation: etcharion_model::Deg::ZERO,
+        });
+        let summary = compensate(&mut board, &FilmSpec::default()).expect("compensates");
+        assert_eq!(summary.skipped.get("polygon"), Some(&1));
+        assert_eq!(summary.apertures, 0);
+    }
+
+    #[test]
+    fn an_impossible_scale_is_rejected() {
+        let mut board = board();
+        let spec = FilmSpec {
+            scale_x_ppm: 500_000,
+            ..FilmSpec::default()
+        };
         assert_eq!(
-            compensate(&mut board, 0, 0.0),
+            compensate(&mut board, &spec),
+            Err(FilmError::InvalidParameters)
+        );
+        let spec = FilmSpec {
+            etch_factor: 0.0,
+            ..FilmSpec::default()
+        };
+        assert_eq!(
+            compensate(&mut board, &spec),
             Err(FilmError::InvalidParameters)
         );
     }

@@ -408,6 +408,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.396 | **done** — a drill hit is visible at every zoom, not only up close |
 | 0.0.397 | **done** — a double click isolates a layer, and a second one steps back |
 | 0.0.398 | **done** — draw trace is reachable from the Tools menu in CAM |
+| 0.0.399 | **done** — film compensation is derived from the stackup, per axis, and names what it skips |
 
 ## Stages
 

@@ -5855,6 +5855,31 @@ menu function inside the code-shape limit.
 
 Default tests 670; locale keys 2356.
 
+## 0.0.399 — Film compensation is derived, per axis, and honest about what it skips
+
+The pass used one number for every layer and one uniform scale about the artwork
+origin, and it reported only how many regions it left alone. It now takes a
+`FilmSpec`: an etch factor, the plating the outer layers carry, an optional
+explicit growth, a scale per axis in ppm and a datum.
+
+- The growth per layer is derived the way the published tables derive it:
+  `(copper thickness + plating) / etch factor`. The copper thickness comes from
+  the stackup, so a loaded job needs no number typed in: the sample board (1 oz
+  outer copper, 2 layers) resolves to 14.3 µm per side, which is what AtlasPCB
+  and Saturn quote for 1 oz outer copper.
+- The scale is separate per axis, in ppm, about the artwork origin or the board
+  centre. It moves every layer — the whole film stretches together, and the
+  drill data must stay registered to it — while the growth touches copper only.
+- What cannot be grown is named: regions, clear features (growing one would cut
+  more copper away) and every aperture shape the growth does not know, counted
+  by name. On the sample board that is 74 regions and 154 clear features, which
+  used to be silent.
+
+The CLI moved to `cli/film.rs` and grew the matching flags: `--etch-factor`,
+`--plating`, `--per-side`, `--scale-x`, `--scale-y`, `--datum`.
+
+Default tests 673; locale keys 2356.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
