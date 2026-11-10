@@ -5792,6 +5792,24 @@ for exactly that.
 
 Default tests 669; locale keys 2355.
 
+## 0.0.395 — The reports window opens again, and a dragged layer draws where it is put
+
+Two bugs from a live session on the sample board:
+
+- Opening Reports panicked with "Should only be called after `col`". The row
+  response, which reports a click anywhere in the row, was asked for before any
+  cell existed; egui_extras is explicit about that order and the build has no way
+  to see it. The cells are filled first and the response read last.
+- Dragging a layer in the table changed the table and not the picture. The
+  renderer sorted the stack by layer type on every frame, so the move was undone
+  the moment it was drawn. The board order is now the draw order — reversed,
+  because the table lists the top of the stack first — and `order_for_render`
+  puts a freshly loaded board into the same order, drills between the inner
+  layers and the top copper as before. One rule, one place: the table is the
+  stack.
+
+Default tests 669; locale keys 2355.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

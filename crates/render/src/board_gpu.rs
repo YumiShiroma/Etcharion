@@ -445,12 +445,12 @@ impl BoardGpu {
             pass.draw(0..6, 0..self.grid_count);
         }
 
-        // Draw by the type's place in the default stack: the template's rank 1
-        // is the top of the board and paints last, so the order is the rank
-        // reversed. The sort is stable, so two layers of one type keep the order
-        // the importer gave them.
-        let mut order = (0..self.layers.len()).collect::<Vec<_>>();
-        order.sort_by_key(|index| std::cmp::Reverse(draw_rank(&self.layers[*index])));
+        // The board order is the table order, top of the stack first, so the
+        // draw order is its reverse: the layer at the top of the table paints
+        // last and wins the overlaps. `order_for_render` set that order at load
+        // and a dragged row keeps its new place, which is the point — sorting by
+        // type here would silently undo the move, as it used to.
+        let mut order = (0..self.layers.len()).rev().collect::<Vec<_>>();
         if under {
             order.reverse();
         }
@@ -664,21 +664,6 @@ pub const CLEAR: wgpu::Color = wgpu::Color {
     b: 0.08,
     a: 1.0,
 };
-
-/// Where a layer draws, with drills between the inner and top copper.
-///
-/// The template keeps drill data under the board (rank 210), but a hole that
-/// is under the top pad cannot be seen. Drawing the drill pass at 60 puts it
-/// after the inner and bottom copper (70+) and before the top copper (50):
-/// the top pad is cut, the cut ring shows the disc, and the layers below it
-/// are covered by the disc. The top mask (40) is cut again.
-fn draw_rank(layer: &LayerRange) -> u16 {
-    if layer.kind == LayerKind::Drill {
-        60
-    } else {
-        layer.ty.render_rank()
-    }
-}
 
 /// The three vertex streams, each split into per-buffer chunks.
 struct TriangleChunks {

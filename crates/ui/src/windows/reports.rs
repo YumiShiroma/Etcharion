@@ -356,14 +356,16 @@ impl Shell {
             .body(|mut body| {
                 for (index, row) in report.rows.iter().enumerate() {
                     body.row(18.0, |mut table_row| {
-                        table_row.set_selected(selected == Some(index));
-                        if table_row.response().clicked() {
-                            clicked = Some(index);
-                        }
                         for cell in row {
                             table_row.col(|ui| {
                                 ui.label(egui::RichText::new(cell).size(10.0).monospace());
                             });
+                        }
+                        // `response` is only valid once a cell has been added; the
+                        // row still reports clicks on any of them.
+                        table_row.set_selected(selected == Some(index));
+                        if table_row.response().clicked() {
+                            clicked = Some(index);
                         }
                     });
                 }
