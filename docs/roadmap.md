@@ -414,6 +414,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.402 | **done** — a project remembers the compensation it was written with |
 | 0.0.403 | **done** — filled regions grow with the copper, corners included |
 | 0.0.404 | **done** — holes close and clear features shrink, as the etchant widens them |
+| 0.0.405 | **done** — a clear pad shrinks like every other cut, in an aperture of its own |
 
 ## Stages
 

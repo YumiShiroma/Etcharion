@@ -5971,6 +5971,26 @@ them, so nothing on the copper is left at its drawn width.
 
 Default tests 686; locale keys 2392; legacy corpus green.
 
+## 0.0.405 — Clear pads shrink too, and the shape knowledge moves out
+
+A clear flash — a pad-shaped opening cut into copper — was the last copper object
+the film pass left at its drawn size, because its aperture is shared with the
+dark objects on the layer. It now gets an aperture of its own: the shape shrunk
+by the growth, a fresh D-code, and only this object moves to it. A pad smaller
+than twice the growth closes and is emptied; a shape the shrink does not know is
+counted, not silently kept.
+
+The order matters and is now explicit: clear features read the aperture as drawn,
+so they run first, and the growth widens every aperture except the codes the
+clear pass has just made.
+
+The shape knowledge — grow, shrink, the name of a shape and what the shrink
+answers — moved to `film/aperture.rs`, which also keeps `film.rs` inside the file
+limit. A regular polygon shrinks by `2 × amount / cos(π / n)`, since its edges
+move in by the amount and its corners by more.
+
+Default tests 688; locale keys 2392.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -18,7 +18,9 @@
 
 use std::collections::BTreeMap;
 
-use etcharion_model::{ApertureShape, Board, Layer, LayerKind, Nm, ObjectKind, ObjectSpec, Point};
+mod aperture;
+
+use etcharion_model::{Board, Layer, LayerKind, Nm, ObjectKind, ObjectSpec, Point};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -266,69 +268,83 @@ fn grow_copper(board: &mut Board, spec: &FilmSpec, summary: &mut FilmSummary) {
         if growth == 0 {
             continue;
         }
+        // Clear features first: they read the aperture as it was drawn, and the
+        // growth below widens every aperture on the layer — except the ones the
+        // clear pass has just made, which are already at their final size.
+        let clear_codes = shrink_clear(layer, growth, summary);
+        grow_apertures(layer, growth, summary, &clear_codes);
+        grow_dark(layer, growth, summary);
+    }
+}
 
-        let codes = layer.apertures.keys().copied().collect::<Vec<_>>();
-        for code in codes {
-            let Some(aperture) = layer.apertures.get(&code).cloned() else {
-                continue;
-            };
-            match grow(&aperture.shape, growth) {
-                Some(shape) => {
-                    layer
-                        .apertures
-                        .insert(code, etcharion_model::Aperture { code, shape });
-                    summary.apertures += 1;
-                }
-                // The growth is never zero here, so a `None` is a shape it
-                // cannot grow: reported by name rather than left silent.
-                None => {
-                    *summary
-                        .skipped
-                        .entry(shape_name(&aperture.shape).to_owned())
-                        .or_default() += 1;
-                }
+/// Widens every aperture on a copper layer by the growth.
+///
+/// `skip` holds the codes the clear pass created: a clear opening is already
+/// drawn smaller by the growth, and growing it again would cancel that.
+fn grow_apertures(layer: &mut Layer, growth: i64, summary: &mut FilmSummary, skip: &[u32]) {
+    let codes = layer
+        .apertures
+        .keys()
+        .copied()
+        .filter(|code| !skip.contains(code))
+        .collect::<Vec<_>>();
+    for code in codes {
+        let Some(aperture) = layer.apertures.get(&code).cloned() else {
+            continue;
+        };
+        match aperture::grow(&aperture.shape, growth) {
+            Some(shape) => {
+                layer
+                    .apertures
+                    .insert(code, etcharion_model::Aperture { code, shape });
+                summary.apertures += 1;
+            }
+            // The growth is never zero here, so a `None` is a shape it cannot
+            // grow: reported by name rather than left silent.
+            None => {
+                *summary
+                    .skipped
+                    .entry(aperture::name(&aperture.shape).to_owned())
+                    .or_default() += 1;
             }
         }
+    }
+}
 
-        for index in 0..layer.objects.len() {
-            let object = layer.objects[index];
-            if object.len == 0 {
-                continue;
-            }
-            // A clear feature cuts copper away: the etchant widens it too, so
-            // the plot has to draw it smaller for the board to come out right.
-            if object.clear {
-                shrink_clear(layer, index, &object, growth, summary);
-                continue;
-            }
-            if object.kind == ObjectKind::Region {
-                grow_region(layer, index, &object, growth, summary);
-                continue;
-            }
-            let width = if matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
-                Nm::new((object.width.get() + growth * 2).max(1))
-            } else {
-                object.width
-            };
-            let points = layer.object_points(&object).to_vec();
-            let holes = layer
-                .object_holes(&object)
-                .map(<[Point]>::to_vec)
-                .collect::<Vec<_>>();
-            let hole_slices = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
-            layer.replace_object(
-                index,
-                ObjectSpec {
-                    kind: object.kind,
-                    aperture: object.aperture,
-                    width,
-                    clear: object.clear,
-                },
-                &points,
-                &hole_slices,
-            );
-            summary.objects += 1;
+/// Grows the copper the dark objects cover.
+fn grow_dark(layer: &mut Layer, growth: i64, summary: &mut FilmSummary) {
+    for index in 0..layer.objects.len() {
+        let object = layer.objects[index];
+        if object.len == 0 || object.clear {
+            continue;
         }
+        if object.kind == ObjectKind::Region {
+            grow_region(layer, index, &object, growth, summary);
+            continue;
+        }
+        let width = if matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
+            Nm::new((object.width.get() + growth * 2).max(1))
+        } else {
+            object.width
+        };
+        let points = layer.object_points(&object).to_vec();
+        let holes = layer
+            .object_holes(&object)
+            .map(<[Point]>::to_vec)
+            .collect::<Vec<_>>();
+        let hole_slices = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        layer.replace_object(
+            index,
+            ObjectSpec {
+                kind: object.kind,
+                aperture: object.aperture,
+                width,
+                clear: object.clear,
+            },
+            &points,
+            &hole_slices,
+        );
+        summary.objects += 1;
     }
 }
 
@@ -398,13 +414,28 @@ fn grow_region(
 }
 
 /// Shrinks a clear feature by the growth: what it cuts grows after the etch.
-fn shrink_clear(
+fn shrink_clear(layer: &mut Layer, growth: i64, summary: &mut FilmSummary) -> Vec<u32> {
+    let mut created = Vec::new();
+    for index in 0..layer.objects.len() {
+        let object = layer.objects[index];
+        if object.len == 0 || !object.clear {
+            continue;
+        }
+        if let Some(code) = shrink_one_clear(layer, index, &object, growth, summary) {
+            created.push(code);
+        }
+    }
+    created
+}
+
+/// Shrinks one clear feature by the growth: what it cuts grows after the etch.
+fn shrink_one_clear(
     layer: &mut Layer,
     index: usize,
     object: &etcharion_model::GraphicObject,
     growth: i64,
     summary: &mut FilmSummary,
-) {
+) -> Option<u32> {
     let spec = ObjectSpec {
         kind: object.kind,
         aperture: object.aperture,
@@ -418,7 +449,7 @@ fn shrink_clear(
                 // A stroke thinner than the undercut leaves no slot at all.
                 layer.replace_object(index, spec, &[], &[]);
                 summary.clear_removed += 1;
-                return;
+                return None;
             }
             let points = layer.object_points(object).to_vec();
             let holes = layer
@@ -436,6 +467,7 @@ fn shrink_clear(
                 &slices,
             );
             summary.clear_shrunk += 1;
+            None
         }
         ObjectKind::Region => {
             let points = layer.object_points(object).to_vec();
@@ -444,16 +476,61 @@ fn shrink_clear(
                     let slices = island.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
                     layer.replace_object(index, spec, &island.outer, &slices);
                     summary.clear_shrunk += 1;
+                    None
                 }
                 // The clearance closed up: nothing left to cut.
                 None => {
                     layer.replace_object(index, spec, &[], &[]);
                     summary.clear_removed += 1;
+                    None
                 }
             }
         }
-        // A clear flash shares its aperture with the dark objects on the layer.
-        _ => summary.clear_kept += 1,
+        // A clear flash is a hole cut by a pad-shaped aperture. The aperture is
+        // shared with the dark objects on the layer, so the shrunk one gets a
+        // code of its own and only this object moves to it.
+        _ => match layer.apertures.get(&object.aperture) {
+            Some(aperture) => match aperture::shrink(&aperture.shape, growth) {
+                aperture::Shrunk::Shape(shape) => {
+                    let code = layer
+                        .apertures
+                        .keys()
+                        .max()
+                        .copied()
+                        .unwrap_or(0)
+                        .saturating_add(1);
+                    layer
+                        .apertures
+                        .insert(code, etcharion_model::Aperture { code, shape });
+                    let points = layer.object_points(object).to_vec();
+                    layer.replace_object(
+                        index,
+                        ObjectSpec {
+                            aperture: code,
+                            ..spec
+                        },
+                        &points,
+                        &[],
+                    );
+                    summary.clear_shrunk += 1;
+                    Some(code)
+                }
+                // The opening closed up: nothing is cut any more.
+                aperture::Shrunk::Gone => {
+                    layer.replace_object(index, spec, &[], &[]);
+                    summary.clear_removed += 1;
+                    None
+                }
+                aperture::Shrunk::Unsupported => {
+                    summary.clear_kept += 1;
+                    None
+                }
+            },
+            None => {
+                summary.clear_kept += 1;
+                None
+            }
+        },
     }
 }
 
@@ -486,86 +563,10 @@ fn per_side(thickness_nm: i64, layer: &Layer, spec: &FilmSpec) -> i64 {
     (total as f64 / spec.etch_factor).round() as i64
 }
 
-fn shape_name(shape: &ApertureShape) -> &'static str {
-    match shape {
-        ApertureShape::Circle { .. } => "circle",
-        ApertureShape::Rectangle { .. } => "rectangle",
-        ApertureShape::Obround { .. } => "obround",
-        ApertureShape::RoundedRectangle { .. } => "rounded rectangle",
-        ApertureShape::Polygon { .. } => "polygon",
-        ApertureShape::Outline { .. } => "outline",
-        ApertureShape::Macro { .. } => "macro",
-        ApertureShape::Donut { .. } => "donut",
-        ApertureShape::Thermal { .. } => "thermal",
-        ApertureShape::DPack { .. } => "d-pack",
-        ApertureShape::HomePlate { .. } => "home plate",
-        ApertureShape::Unsupported => "unsupported",
-    }
-}
-
-fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShape> {
-    if offset_nm == 0 {
-        return None;
-    }
-    let twice = offset_nm * 2;
-    let grown = |value: Nm| -> Option<Nm> {
-        let result = value.get() + twice;
-        (result > 0).then_some(Nm::new(result))
-    };
-    match shape {
-        ApertureShape::Circle { diameter } => Some(ApertureShape::Circle {
-            diameter: grown(*diameter)?,
-        }),
-        ApertureShape::Rectangle {
-            width,
-            height,
-            rotation,
-            corner,
-            mirror,
-            corner_size,
-        } => Some(ApertureShape::Rectangle {
-            width: grown(*width)?,
-            height: grown(*height)?,
-            rotation: *rotation,
-            corner: *corner,
-            mirror: *mirror,
-            corner_size: *corner_size,
-        }),
-        ApertureShape::Obround {
-            width,
-            height,
-            rotation,
-        } => Some(ApertureShape::Obround {
-            width: grown(*width)?,
-            height: grown(*height)?,
-            rotation: *rotation,
-        }),
-        ApertureShape::RoundedRectangle {
-            width,
-            height,
-            radius,
-            rotation,
-        } => Some(ApertureShape::RoundedRectangle {
-            width: grown(*width)?,
-            height: grown(*height)?,
-            radius: Nm::new((radius.get() + offset_nm).max(0)),
-            rotation: *rotation,
-        }),
-        ApertureShape::Polygon { .. }
-        | ApertureShape::Outline { .. }
-        | ApertureShape::Macro { .. }
-        | ApertureShape::Donut { .. }
-        | ApertureShape::Thermal { .. }
-        | ApertureShape::DPack { .. }
-        | ApertureShape::HomePlate { .. }
-        | ApertureShape::Unsupported => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use etcharion_model::{Aperture, LayerSide, Stackup, StackupLayer};
+    use etcharion_model::{Aperture, ApertureShape, LayerSide, Stackup, StackupLayer};
 
     fn board_with(shape: ApertureShape) -> Board {
         let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
@@ -804,6 +805,86 @@ mod tests {
             .object_holes(&board.layers[0].objects[0])
             .count();
         assert_eq!(holes, 0, "a 20 µm hole meets 100 µm of growth");
+    }
+
+    #[test]
+    fn a_clear_flash_gets_its_own_smaller_aperture() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            etcharion_model::Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        let at = Point::new(Nm::new(2_000_000), Nm::new(2_000_000));
+        // One dark pad and one clear pad on the same D-code.
+        layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[at], &[]);
+        layer.add_object_with_polarity(ObjectKind::Flash, 10, Nm::ZERO, &[at], &[], true);
+        let mut board = Board::new();
+        board.push(layer);
+        let spec = FilmSpec {
+            per_side_nm: Some(100_000),
+            ..FilmSpec::default()
+        };
+        let summary = compensate(&mut board, &spec).expect("compensates");
+        assert_eq!(summary.clear_shrunk, 1);
+
+        let layer = &board.layers[0];
+        eprintln!("DEBUG apertures {:?}", layer.apertures);
+        eprintln!(
+            "DEBUG objects {:?}",
+            layer
+                .objects
+                .iter()
+                .map(|o| (o.aperture, o.clear, o.len))
+                .collect::<Vec<_>>()
+        );
+        let dark = &layer.objects[0];
+        let clear = &layer.objects[1];
+        assert_eq!(dark.aperture, 10, "the dark pad keeps its code");
+        assert_ne!(clear.aperture, 10, "the clear one moved to its own");
+        match layer.apertures[&dark.aperture].shape {
+            ApertureShape::Circle { diameter } => assert_eq!(diameter.get(), 1_200_000),
+            ref other => panic!("expected a circle, got {other:?}"),
+        }
+        match layer.apertures[&clear.aperture].shape {
+            ApertureShape::Circle { diameter } => assert_eq!(diameter.get(), 800_000),
+            ref other => panic!("expected a circle, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_clear_pad_smaller_than_the_growth_closes() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            etcharion_model::Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(100_000),
+                },
+            },
+        );
+        layer.add_object_with_polarity(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(0), Nm::new(0))],
+            &[],
+            true,
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let spec = FilmSpec {
+            per_side_nm: Some(100_000),
+            ..FilmSpec::default()
+        };
+        let summary = compensate(&mut board, &spec).expect("compensates");
+        assert_eq!(summary.clear_removed, 1);
+        assert_eq!(board.layers[0].objects[0].len, 0, "nothing is cut");
     }
 
     #[test]
