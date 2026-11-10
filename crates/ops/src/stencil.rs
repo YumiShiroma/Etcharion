@@ -249,15 +249,95 @@ fn grow(shape: &ApertureShape, expansion: i64) -> Option<ApertureShape> {
             radius: Nm::new((radius.get() + expansion).max(0)),
             rotation: *rotation,
         }),
-        ApertureShape::Polygon { .. }
-        | ApertureShape::Outline { .. }
-        | ApertureShape::Macro { .. }
-        | ApertureShape::Donut { .. }
+        ApertureShape::Polygon {
+            diameter,
+            vertices,
+            rotation,
+        } => grow_polygon(*diameter, *vertices, *rotation, expansion),
+        // A home plate is a rectangle with one cut corner: the plate grows, the
+        // cut keeps its depth, which is what the paste needs at the pad's end.
+        ApertureShape::HomePlate {
+            width,
+            height,
+            cut,
+            rotation,
+            variant,
+        } => Some(ApertureShape::HomePlate {
+            width: grown(*width)?,
+            height: grown(*height)?,
+            cut: *cut,
+            rotation: *rotation,
+            variant: *variant,
+        }),
+        // A grid of pads grows pad by pad: the gaps between openings stay, so
+        // the web of paste between them is what the expansion eats.
+        ApertureShape::DPack {
+            width,
+            height,
+            gap_x,
+            gap_y,
+            columns,
+            rows,
+            rotation,
+        } => {
+            let grown_width = grown(*width)?;
+            let grown_height = grown(*height)?;
+            if grown_width.get() + gap_x.get() <= expansion * 2 {
+                return None;
+            }
+            Some(ApertureShape::DPack {
+                width: grown_width,
+                height: grown_height,
+                gap_x: Nm::new((gap_x.get() - expansion * 2).max(1)),
+                gap_y: Nm::new((gap_y.get() - expansion * 2).max(1)),
+                columns: *columns,
+                rows: *rows,
+                rotation: *rotation,
+            })
+        }
+        // A ring: the outer edge and the wall both grow, so the hole shrinks.
+        ApertureShape::Donut {
+            width,
+            height,
+            thickness,
+            rotation,
+        } => Some(ApertureShape::Donut {
+            width: grown(*width)?,
+            height: grown(*height)?,
+            thickness: Nm::new((thickness.get() + expansion).max(0)),
+            rotation: *rotation,
+        }),
+        // An explicit outline is a ring, and a ring offsets with the kernel.
+        ApertureShape::Outline { points } => {
+            let grown = etcharion_geom::grow(points, Nm::new(expansion)).ok()?;
+            let mut islands = grown;
+            islands.sort_by_key(|island| std::cmp::Reverse(etcharion_geom::area(&island.outer)));
+            Some(ApertureShape::Outline {
+                points: islands.into_iter().next()?.outer,
+            })
+        }
+        ApertureShape::Macro { .. }
         | ApertureShape::Thermal { .. }
-        | ApertureShape::DPack { .. }
-        | ApertureShape::HomePlate { .. }
         | ApertureShape::Unsupported => None,
     }
+}
+
+/// A regular polygon keeps its vertex count, so its edges move out by the
+/// expansion and its corners move out by more.
+fn grow_polygon(
+    diameter: Nm,
+    vertices: u32,
+    rotation: etcharion_model::Deg,
+    expansion: i64,
+) -> Option<ApertureShape> {
+    let n = f64::from(vertices).max(3.0);
+    let corners = expansion as f64 / (std::f64::consts::PI / n).cos();
+    let grown = diameter.get() as f64 + 2.0 * corners;
+    (grown > 0.0).then(|| ApertureShape::Polygon {
+        diameter: Nm::new(grown.round() as i64),
+        vertices,
+        rotation,
+    })
 }
 
 /// Bounding-box dimensions of an aperture, for the release metrics.
@@ -475,6 +555,60 @@ mod tests {
             "identical pads should share a D-code"
         );
         assert_eq!(paste.objects.len(), 2);
+    }
+
+    #[test]
+    fn an_opening_grows_on_every_shape_the_pads_use() {
+        let size = Nm::new(1_000_000);
+        let shapes = [
+            ApertureShape::Polygon {
+                diameter: size,
+                vertices: 6,
+                rotation: etcharion_model::Deg::ZERO,
+            },
+            ApertureShape::HomePlate {
+                width: size,
+                height: size,
+                cut: Nm::new(200_000),
+                rotation: etcharion_model::Deg::ZERO,
+                variant: etcharion_model::HomePlateVariant::default(),
+            },
+            ApertureShape::Donut {
+                width: size,
+                height: size,
+                thickness: Nm::new(200_000),
+                rotation: etcharion_model::Deg::ZERO,
+            },
+            ApertureShape::DPack {
+                width: Nm::new(400_000),
+                height: Nm::new(400_000),
+                gap_x: Nm::new(200_000),
+                gap_y: Nm::new(200_000),
+                columns: 2,
+                rows: 2,
+                rotation: etcharion_model::Deg::ZERO,
+            },
+        ];
+        for shape in shapes {
+            let grown = grow(&shape, 50_000).expect("the opening grows");
+            assert_ne!(grown, shape, "{shape:?} comes out bigger");
+        }
+        // A regular polygon grows by its edges: the corners move out further.
+        let polygon = grow(
+            &ApertureShape::Polygon {
+                diameter: Nm::new(1_000_000),
+                vertices: 6,
+                rotation: etcharion_model::Deg::ZERO,
+            },
+            50_000,
+        )
+        .expect("grows");
+        match polygon {
+            ApertureShape::Polygon { diameter, .. } => {
+                assert!(diameter.get() > 1_100_000, "the corners grew: {diameter:?}");
+            }
+            ref other => panic!("expected a polygon, got {other:?}"),
+        }
     }
 
     #[test]

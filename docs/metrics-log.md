@@ -6028,6 +6028,21 @@ write arcs and no byte comparison can say which is right.
 Default tests 689; locale keys 2392; legacy corpus 3 fixtures, 4 files
 byte-identical.
 
+## 0.0.408 — A paste opening grows on every shape the pads use
+
+The stencil grew four shapes — circle, rectangle, obround, rounded rectangle —
+and returned nothing for the rest, which on a real board means a polygon or a
+home-plate pad got no paste at all or kept the copper size.
+
+Polygons now grow by their edges (the corners move out by `expansion / cos(π/n)`),
+a home plate grows its plate and keeps the cut depth, a donut grows its outer
+edge and its wall, a d-pack grows pad by pad and lets the expansion eat the web
+between openings, and an explicit outline is offset by the ring kernel — the same
+`geom::grow` the film pass uses. Macro, thermal and unsupported shapes still
+return nothing, because growing them needs their own geometry.
+
+Default tests 690; locale keys 2392.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
