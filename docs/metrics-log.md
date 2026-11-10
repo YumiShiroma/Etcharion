@@ -5895,6 +5895,24 @@ aperture shapes.
 
 Default tests 673; locale keys 2382.
 
+## 0.0.401 — A release can be compensated, and says so
+
+`release` took the artwork as drawn. It now takes the pass as a decision:
+`--film` turns the compensation on with the stackup defaults, and
+`--film-per-side`, `--film-etch-factor`, `--film-plating`, `--film-scale`,
+`--film-scale-x`, `--film-scale-y` and `--film-datum` set the numbers.
+
+The pass runs before the gate, so the checks see the plot that will be etched
+rather than the artwork it came from — an undercut that closes a gap is a finding
+in the same release. The manifest carries a `film` block with the spec, the growth
+per layer and what the pass could not do; a release without the pass leaves it
+`null` instead of a block of zeroes.
+
+The package arguments moved into `ReleaseOptions`: a release makes the same five
+decisions every time and the signature had grown past what one line can carry.
+
+Default tests 674; locale keys 2382.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

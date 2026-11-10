@@ -19,7 +19,7 @@ pub(crate) use automation::*;
 pub(crate) use compare::compare_artwork;
 pub(crate) use convert::*;
 pub(crate) use diff::diff;
-pub(crate) use film::film;
+pub(crate) use film::{film, film_release_flag};
 pub(crate) use inspect::*;
 pub(crate) use library::library;
 pub(crate) use load::*;

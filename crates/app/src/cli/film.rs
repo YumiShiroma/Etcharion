@@ -169,3 +169,53 @@ fn report(summary: &FilmSummary, spec: &FilmSpec, elapsed: std::time::Duration) 
         );
     }
 }
+
+/// One `--film-*` flag of the release command.
+///
+/// Returns whether the value was read; the release command prints the reason
+/// and exits with the usage code when it was not.
+pub(crate) fn film_release_flag(flag: &str, value: &str, spec: &mut FilmSpec) -> bool {
+    let millimetres = value
+        .parse::<f64>()
+        .ok()
+        .map(|mm| (mm * 1e6).round() as i64);
+    match flag {
+        "--film-per-side" => millimetres.is_some_and(|nm| {
+            spec.per_side_nm = Some(nm);
+            true
+        }),
+        "--film-plating" => millimetres.is_some_and(|nm| {
+            spec.plating_nm = nm;
+            true
+        }),
+        "--film-scale" => value.parse::<f64>().is_ok_and(|scale| {
+            let ppm = ((scale - 1.0) * 1e6).round() as i64;
+            spec.scale_x_ppm = ppm;
+            spec.scale_y_ppm = ppm;
+            true
+        }),
+        "--film-scale-x" => value.parse::<i64>().is_ok_and(|ppm| {
+            spec.scale_x_ppm = ppm;
+            true
+        }),
+        "--film-scale-y" => value.parse::<i64>().is_ok_and(|ppm| {
+            spec.scale_y_ppm = ppm;
+            true
+        }),
+        "--film-etch-factor" => value.parse::<f64>().is_ok_and(|factor| {
+            spec.etch_factor = factor;
+            true
+        }),
+        _ => match value {
+            "origin" => {
+                spec.datum = Datum::Origin;
+                true
+            }
+            "board" => {
+                spec.datum = Datum::BoardCentre;
+                true
+            }
+            _ => false,
+        },
+    }
+}

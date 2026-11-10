@@ -19,6 +19,8 @@ pub(crate) fn release(args: &[String]) -> i32 {
     let mut profile_id = String::from("jlcpcb");
     let mut waivers: Option<PathBuf> = None;
     let mut force = false;
+    // `None` writes the artwork as drawn; `Some` compensates before the gate.
+    let mut film: Option<etcharion_ops::FilmSpec> = None;
     let mut index = 0;
 
     while index < args.len() {
@@ -51,6 +53,26 @@ pub(crate) fn release(args: &[String]) -> i32 {
                 force = true;
                 index += 1;
             }
+            // Film compensation is a release decision: the plot the fabricator
+            // receives is wider than the board, so the flags come as a group.
+            // `--film` alone turns the pass on with the stackup defaults.
+            "--film" => {
+                film = Some(film.unwrap_or_default());
+                index += 1;
+            }
+            other if other.starts_with("--film-") => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("{other} expects a value");
+                    return 2;
+                };
+                let mut spec = film.unwrap_or_default();
+                if !super::film_release_flag(other, value, &mut spec) {
+                    eprintln!("{other} does not accept `{value}`");
+                    return 2;
+                }
+                film = Some(spec);
+                index += 2;
+            }
             other if other.starts_with("--") => {
                 eprintln!("unknown option `{other}`");
                 return 2;
@@ -79,15 +101,14 @@ pub(crate) fn release(args: &[String]) -> i32 {
         }
     };
 
-    match package(
-        &loaded.board,
-        &loaded.board_name,
-        &profile_id,
-        waivers.as_deref(),
-        loaded.panel_spec.as_ref(),
+    let options = ReleaseOptions {
+        profile_id: &profile_id,
+        waivers: waivers.as_deref(),
+        panel: loaded.panel_spec.as_ref(),
+        film: film.as_ref(),
         force,
-        &output,
-    ) {
+    };
+    match package(&loaded.board, &loaded.board_name, &options, &output) {
         Ok(manifest) => {
             let files = manifest["files"].as_array().map_or(0, Vec::len);
             println!(
@@ -104,6 +125,24 @@ pub(crate) fn release(args: &[String]) -> i32 {
     }
 }
 
+/// What a package is made with.
+///
+/// Grouped rather than passed one by one: a release reads the same five
+/// decisions every time, and the list had grown past what a signature should
+/// carry.
+struct ReleaseOptions<'a> {
+    /// DFM profile id.
+    profile_id: &'a str,
+    /// Waivers accepted for this release.
+    waivers: Option<&'a Path>,
+    /// Panel specification, when the job is an array.
+    panel: Option<&'a etcharion_ops::PanelSpec>,
+    /// Film compensation, applied before the gate.
+    film: Option<&'a etcharion_ops::FilmSpec>,
+    /// Write the package even when the gate holds.
+    force: bool,
+}
+
 /// Writes the package and returns its manifest.
 ///
 /// `output` is a directory, or a path ending in `.zip`; the archive is built in
@@ -111,14 +150,29 @@ pub(crate) fn release(args: &[String]) -> i32 {
 fn package(
     board: &Board,
     board_name: &str,
-    profile_id: &str,
-    waivers: Option<&Path>,
-    panel: Option<&etcharion_ops::PanelSpec>,
-    force: bool,
+    options: &ReleaseOptions<'_>,
     output: &Path,
 ) -> Result<serde_json::Value, String> {
+    let ReleaseOptions {
+        profile_id,
+        waivers,
+        panel,
+        film,
+        force,
+    } = *options;
     let profile = etcharion_dfm::Profile::built_in(profile_id)
         .map_err(|error| format!("profile: {error}"))?;
+    // The compensation happens before the gate, so the checks run against the
+    // plot that will be etched, not against the artwork it came from.
+    let mut compensated = board.clone();
+    let film_summary = match film {
+        Some(spec) => Some(
+            etcharion_ops::compensate(&mut compensated, spec)
+                .map_err(|error| format!("film: {error}"))?,
+        ),
+        None => None,
+    };
+    let board = &compensated;
     let nets = etcharion_netlist::extract(board).net_map();
     let mut report = etcharion_dfm::run_with_nets(board, &profile, Some(&nets));
     if let Some(path) = waivers {
@@ -174,6 +228,18 @@ fn package(
             "layers": board.layers.len(),
             "objects": board.object_count(),
             "components": board.components.len(),
+        },
+        "film": match (film, &film_summary) {
+            (Some(spec), Some(summary)) => json!({
+                "spec": spec,
+                "per_side": summary.per_side,
+                "objects": summary.objects,
+                "apertures": summary.apertures,
+                "regions_not_grown": summary.regions_not_grown,
+                "clear_not_grown": summary.clear_not_grown,
+                "skipped": summary.skipped,
+            }),
+            _ => serde_json::Value::Null,
         },
         "files": files,
     });
@@ -364,6 +430,22 @@ mod tests {
         board
     }
 
+    /// The release options of a test: the profile, no waivers, and whatever
+    /// panel and film the case is about.
+    fn options<'a>(
+        panel: Option<&'a etcharion_ops::PanelSpec>,
+        film: Option<&'a etcharion_ops::FilmSpec>,
+        force: bool,
+    ) -> ReleaseOptions<'a> {
+        ReleaseOptions {
+            profile_id: "jlcpcb",
+            waivers: None,
+            panel,
+            film,
+            force,
+        }
+    }
+
     fn good_board() -> Board {
         let at = Point::new(Nm::new(5_000_000), Nm::new(5_000_000));
         let mut board = Board::new();
@@ -428,7 +510,7 @@ mod tests {
     #[test]
     fn a_package_has_the_artwork_reports_and_a_manifest() {
         let dir = workdir("full");
-        let manifest = package(&good_board(), "board", "jlcpcb", None, None, false, &dir).unwrap();
+        let manifest = package(&good_board(), "board", &options(None, None, false), &dir).unwrap();
         assert_eq!(manifest["gate"], "pass");
         assert!(dir.join("manifest.json").exists());
         assert!(dir.join("dfm.json").exists());
@@ -465,15 +547,44 @@ mod tests {
     fn a_failing_gate_blocks_unless_forced() {
         let dir = workdir("gate");
         let error =
-            package(&failing_board(), "board", "jlcpcb", None, None, false, &dir).unwrap_err();
+            package(&failing_board(), "board", &options(None, None, false), &dir).unwrap_err();
         assert!(error.contains("gate HOLD"), "{error}");
         assert!(!dir.join("manifest.json").exists());
 
         let manifest =
-            package(&failing_board(), "board", "jlcpcb", None, None, true, &dir).unwrap();
+            package(&failing_board(), "board", &options(None, None, true), &dir).unwrap();
         assert_eq!(manifest["gate"], "forced");
         assert!(manifest["findings"]["errors"].as_u64().unwrap() > 0);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_release_records_the_film_compensation() {
+        let dir = workdir("film");
+        // Ten micrometres per side is small enough not to trip the copper
+        // spacing rule on this board, and large enough to be visible.
+        let spec = etcharion_ops::FilmSpec {
+            per_side_nm: Some(10_000),
+            scale_x_ppm: 25,
+            ..etcharion_ops::FilmSpec::default()
+        };
+        let manifest = package(
+            &good_board(),
+            "board",
+            &options(None, Some(&spec), false),
+            &dir,
+        )
+        .unwrap();
+        let film = &manifest["film"];
+        assert_eq!(film["spec"]["per_side_nm"], 10_000);
+        assert_eq!(film["spec"]["scale_x_ppm"], 25);
+        let per_side = film["per_side"].as_array().expect("per layer growth");
+        assert_eq!(per_side[0][1], 10_000);
+        assert!(film["objects"].as_u64().unwrap() > 0);
+
+        // A release without the pass says so, rather than leaving a zero block.
+        let plain = package(&good_board(), "board", &options(None, None, false), &dir).unwrap();
+        assert!(plain["film"].is_null());
     }
 
     #[test]
@@ -486,10 +597,7 @@ mod tests {
         let error = package(
             &good_board(),
             "board",
-            "jlcpcb",
-            None,
-            Some(&spec),
-            false,
+            &options(Some(&spec), None, false),
             &dir,
         )
         .unwrap_err();
@@ -500,10 +608,7 @@ mod tests {
         let manifest = package(
             &good_board(),
             "board",
-            "jlcpcb",
-            None,
-            Some(&spec),
-            true,
+            &options(Some(&spec), None, true),
             &dir,
         )
         .unwrap();
@@ -520,10 +625,7 @@ mod tests {
         let manifest = package(
             &good_board(),
             "board",
-            "jlcpcb",
-            None,
-            None,
-            false,
+            &options(None, None, false),
             &zip_path,
         )
         .unwrap();
