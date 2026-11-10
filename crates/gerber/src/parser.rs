@@ -558,6 +558,7 @@ impl<'a> Parser<'a> {
         self.contour.extend(points.into_iter().skip(1));
         self.contour_arcs.push(etcharion_model::ArcEdge {
             edge,
+            to: self.contour.len() as u32 - 1,
             spec: etcharion_model::ArcSpec {
                 centre: arc_centre(x1, y1, i_offset, j_offset),
                 clockwise: self.interpolation == 2,

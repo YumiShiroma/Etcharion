@@ -47,8 +47,14 @@ Current coverage:
 |---|---|---:|---|---|
 | `simple` | one Gerber layer with every standard aperture and a region, plus a two-tool Excellon | 2 | matches | byte-identical |
 | `x2` | X2 file and object attributes | 1 | matches | byte-identical |
+| `arc-region` | a region whose contour has one `G03` edge and a trace drawn as an arc | 1 | — | byte-identical |
 
-Both fixtures carry a `dfm.json` and the reports match: `outline.missing` on both,
+`arc-region` has no reports: it exists to lock the one thing a region used to
+lose on the way out — an edge drawn as an arc. Its golden is this build's own
+export, a regression lock rather than an oracle comparison, and the file is
+short enough to read when it changes.
+
+Both report fixtures carry a `dfm.json` and the reports match: `outline.missing` on both,
 `board.size` on `x2`.
 
 Both fixtures also carry two panel reports. The default array is clean on both

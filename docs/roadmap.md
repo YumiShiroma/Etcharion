@@ -416,6 +416,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.404 | **done** — holes close and clear features shrink, as the etchant widens them |
 | 0.0.405 | **done** — a clear pad shrinks like every other cut, in an aperture of its own |
 | 0.0.406 | **done** — a region contour keeps the arcs it was drawn with |
+| 0.0.407 | **done** — the arc spans its samples, and the corpus locks a region arc |
 
 ## Stages
 

@@ -31,6 +31,8 @@ pub struct ArcSpec {
 pub struct ArcEdge {
     /// Index of the edge's first point in the object's point list.
     pub edge: u32,
+    /// Index of the arc's last point: the samples in between belong to it.
+    pub to: u32,
     /// The circle the edge followed.
     pub spec: ArcSpec,
 }

@@ -376,33 +376,50 @@ fn contour_with(points: &[Point], arcs: &[etcharion_model::ArcEdge]) -> String {
         return String::new();
     }
     let mut text = format!("G36*\n{}D02*\n", xy(points[0]));
-    for (index, point) in points.iter().enumerate().skip(1) {
-        let edge = index as u32 - 1;
-        if let Some(arc) = arcs.iter().find(|arc| arc.edge == edge)
-            && arc_fits(points[edge as usize], *point, arc.spec)
+    let mut index = 0;
+    while index + 1 < points.len() {
+        let next = index + 1;
+        if let Some(arc) = arcs.iter().find(|arc| arc.edge as usize == index)
+            && let Some(fits) = arc_fits(points, arc)
         {
-            let i = coordinate(arc.spec.centre.x - points[edge as usize].x);
-            let j = coordinate(arc.spec.centre.y - points[edge as usize].y);
+            let i = coordinate(arc.spec.centre.x - points[index].x);
+            let j = coordinate(arc.spec.centre.y - points[index].y);
             text.push_str(if arc.spec.clockwise {
                 "G02*\n"
             } else {
                 "G03*\n"
             });
-            text.push_str(&format!("{}I{i}J{j}D01*\n", xy(*point)));
+            text.push_str(&format!("{}I{i}J{j}D01*\n", xy(points[fits])));
             // The arc is modal: the edge after it is a line again.
             text.push_str("G01*\n");
+            index = fits;
             continue;
         }
-        text.push_str(&format!("{}D01*\n", xy(*point)));
+        text.push_str(&format!("{}D01*\n", xy(points[next])));
+        index = next;
     }
     text.push_str("G37*\n");
     text
 }
 
-/// Whether a sampled edge still lies on the circle its hint describes.
-fn arc_fits(from: Point, to: Point, spec: etcharion_model::ArcSpec) -> bool {
-    let radius = distance(spec.centre, from);
-    radius >= 1.0 && (distance(spec.centre, to) - radius).abs() <= ARC_TOLERANCE_NM
+/// The arc's last point, when every sample between the ends is still on its
+/// circle.
+///
+/// A hint left behind by an edit describes points that moved: the samples are
+/// the truth, so a hint that no longer fits is written as the polyline it is.
+fn arc_fits(points: &[Point], arc: &etcharion_model::ArcEdge) -> Option<usize> {
+    let from = arc.edge as usize;
+    let to = arc.to as usize;
+    if to <= from || to >= points.len() {
+        return None;
+    }
+    let radius = distance(arc.spec.centre, points[from]);
+    if radius < 1.0 {
+        return None;
+    }
+    let fits =
+        |point: &Point| (distance(arc.spec.centre, *point) - radius).abs() <= ARC_TOLERANCE_NM;
+    points[from..=to].iter().all(fits).then_some(to)
 }
 
 fn write_region(object: &GraphicObject, index: usize, positive: bool, layer: &Layer) -> String {

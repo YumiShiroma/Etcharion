@@ -6010,6 +6010,24 @@ The arc is modal, so the edge after one says `G01` again.
 
 Default tests 689; locale keys 2392; legacy corpus byte-identical.
 
+## 0.0.407 — The corpus locks the shape of a region arc, and the arc spans its samples
+
+Two things came out of it.
+
+The hint now says which point ends the arc, not only where it starts: the contour
+between its ends is a run of samples that all belong to one `G03`, and the writer
+steps over them instead of drawing the first one and leaving the rest as lines.
+The fit check looks at every sample in the span, so a hint whose points moved is
+still dropped.
+
+The corpus gained `arc-region`: one region with a `G03` edge and one trace drawn
+as an arc. Its golden is this build's own export — a regression lock, decided
+with the maintainer, for the parts where the Python oracle writes chords and we
+write arcs and no byte comparison can say which is right.
+
+Default tests 689; locale keys 2392; legacy corpus 3 fixtures, 4 files
+byte-identical.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
