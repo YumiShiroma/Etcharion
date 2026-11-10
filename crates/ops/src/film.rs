@@ -120,8 +120,12 @@ pub struct FilmSummary {
     pub regions_grown: usize,
     /// Regions left as drawn: they have holes, or the kernel refused them.
     pub regions_not_grown: usize,
-    /// Clear features left alone: growing them would erase more copper.
-    pub clear_not_grown: usize,
+    /// Clear features shrunk, as the etchant widens what they cut.
+    pub clear_shrunk: usize,
+    /// Clear features that closed up and were emptied.
+    pub clear_removed: usize,
+    /// Clear flashes left alone: their aperture is shared with dark objects.
+    pub clear_kept: usize,
     /// Growth used per copper layer: name and nanometres per side.
     pub per_side: Vec<(String, i64)>,
     /// Apertures the growth does not know, by shape name.
@@ -291,10 +295,10 @@ fn grow_copper(board: &mut Board, spec: &FilmSpec, summary: &mut FilmSummary) {
             if object.len == 0 {
                 continue;
             }
-            // A clear feature cuts copper away; growing it would take more.
-            // Treating it needs the boolean path the regions wait for.
+            // A clear feature cuts copper away: the etchant widens it too, so
+            // the plot has to draw it smaller for the board to come out right.
             if object.clear {
-                summary.clear_not_grown += 1;
+                shrink_clear(layer, index, &object, growth, summary);
                 continue;
             }
             if object.kind == ObjectKind::Region {
@@ -347,10 +351,10 @@ pub fn film_growth(board: &Board, spec: &FilmSpec) -> Vec<(String, i64)> {
         .collect()
 }
 
-/// Grows one filled region by the copper growth.
+/// Grows one filled region by the copper growth, shrinking its holes.
 ///
-/// A region with holes is left as drawn: growing its outline would keep the
-/// holes at their original size, and the eroded hole is what the physics needs.
+/// A hole in copper is a place the etchant closes in on, so the plot draws it
+/// smaller by the same growth; a hole narrower than twice the growth vanishes.
 /// The kernel can produce more than one island when the outline touches itself;
 /// the largest one is kept so the object stays a single ring.
 fn grow_region(
@@ -360,20 +364,25 @@ fn grow_region(
     growth: i64,
     summary: &mut FilmSummary,
 ) {
-    if layer.object_holes(object).next().is_some() {
-        summary.regions_not_grown += 1;
-        return;
-    }
     let points = layer.object_points(object).to_vec();
-    let grown = etcharion_geom::grow(&points, Nm::new(growth));
-    let Some(island) = grown.ok().and_then(|mut compounds| {
-        compounds.sort_by_key(|compound| std::cmp::Reverse(etcharion_geom::area(&compound.outer)));
-        compounds.into_iter().next()
-    }) else {
+    let Some(mut island) = largest_island(etcharion_geom::grow(&points, Nm::new(growth))) else {
         summary.regions_not_grown += 1;
         return;
     };
-    let holes = island.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    let mut holes = std::mem::take(&mut island.holes);
+    for hole in layer.object_holes(object) {
+        match etcharion_geom::shrink(hole, Nm::new(growth)) {
+            // The hole survives: it is not copper, so it shrinks.
+            Ok(compounds) => {
+                if let Some(shrunk) = largest_island(Ok(compounds)) {
+                    holes.push(shrunk.outer);
+                }
+            }
+            // A kernel refusal leaves the hole as drawn rather than lost.
+            Err(_) => holes.push(hole.to_vec()),
+        }
+    }
+    let slices = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
     layer.replace_object(
         index,
         ObjectSpec {
@@ -383,9 +392,78 @@ fn grow_region(
             clear: object.clear,
         },
         &island.outer,
-        &holes,
+        &slices,
     );
     summary.regions_grown += 1;
+}
+
+/// Shrinks a clear feature by the growth: what it cuts grows after the etch.
+fn shrink_clear(
+    layer: &mut Layer,
+    index: usize,
+    object: &etcharion_model::GraphicObject,
+    growth: i64,
+    summary: &mut FilmSummary,
+) {
+    let spec = ObjectSpec {
+        kind: object.kind,
+        aperture: object.aperture,
+        width: object.width,
+        clear: object.clear,
+    };
+    match object.kind {
+        ObjectKind::Trace | ObjectKind::Arc => {
+            let width = object.width.get() - growth * 2;
+            if width <= 0 {
+                // A stroke thinner than the undercut leaves no slot at all.
+                layer.replace_object(index, spec, &[], &[]);
+                summary.clear_removed += 1;
+                return;
+            }
+            let points = layer.object_points(object).to_vec();
+            let holes = layer
+                .object_holes(object)
+                .map(<[Point]>::to_vec)
+                .collect::<Vec<_>>();
+            let slices = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+            layer.replace_object(
+                index,
+                ObjectSpec {
+                    width: Nm::new(width),
+                    ..spec
+                },
+                &points,
+                &slices,
+            );
+            summary.clear_shrunk += 1;
+        }
+        ObjectKind::Region => {
+            let points = layer.object_points(object).to_vec();
+            match largest_island(etcharion_geom::shrink(&points, Nm::new(growth))) {
+                Some(island) => {
+                    let slices = island.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+                    layer.replace_object(index, spec, &island.outer, &slices);
+                    summary.clear_shrunk += 1;
+                }
+                // The clearance closed up: nothing left to cut.
+                None => {
+                    layer.replace_object(index, spec, &[], &[]);
+                    summary.clear_removed += 1;
+                }
+            }
+        }
+        // A clear flash shares its aperture with the dark objects on the layer.
+        _ => summary.clear_kept += 1,
+    }
+}
+
+/// The biggest compound of a kernel result, if there is one.
+fn largest_island(
+    result: Result<Vec<etcharion_geom::Compound>, etcharion_geom::GeomError>,
+) -> Option<etcharion_geom::Compound> {
+    let mut compounds = result.ok()?;
+    compounds.sort_by_key(|compound| std::cmp::Reverse(etcharion_geom::area(&compound.outer)));
+    compounds.into_iter().next()
 }
 
 /// Copper thickness of one layer, from the stackup when it is named there.
@@ -653,13 +731,14 @@ mod tests {
     }
 
     #[test]
-    fn a_region_with_a_hole_is_left_as_drawn() {
+    fn a_region_hole_shrinks_as_the_copper_closes_in() {
         let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        // 400 µm across: the 100 µm growth leaves 200 µm.
         let hole = [
-            Point::new(Nm::new(400_000), Nm::new(400_000)),
-            Point::new(Nm::new(600_000), Nm::new(400_000)),
-            Point::new(Nm::new(600_000), Nm::new(600_000)),
-            Point::new(Nm::new(400_000), Nm::new(600_000)),
+            Point::new(Nm::new(300_000), Nm::new(300_000)),
+            Point::new(Nm::new(700_000), Nm::new(300_000)),
+            Point::new(Nm::new(700_000), Nm::new(700_000)),
+            Point::new(Nm::new(300_000), Nm::new(700_000)),
         ];
         layer.add_object(
             ObjectKind::Region,
@@ -676,12 +755,55 @@ mod tests {
         let mut board = Board::new();
         board.push(layer);
         let spec = FilmSpec {
-            per_side_nm: Some(250_000),
+            per_side_nm: Some(100_000),
             ..FilmSpec::default()
         };
         let summary = compensate(&mut board, &spec).expect("compensates");
-        assert_eq!(summary.regions_not_grown, 1);
-        assert_eq!(summary.regions_grown, 0);
+        assert_eq!(summary.regions_grown, 1);
+        let grown = &board.layers[0].objects[0];
+        let holes = board.layers[0]
+            .object_holes(grown)
+            .map(<[Point]>::to_vec)
+            .collect::<Vec<_>>();
+        assert_eq!(holes.len(), 1, "the hole is still there");
+        let area = etcharion_geom::area(&holes[0]) as f64 / 1e6;
+        // A 200 µm square is 40 000 µm²; a miter keeps the corners sharp, so
+        // the area lands within a few percent of that.
+        assert!((40_000.0 - area).abs() < 2_000.0, "hole area is {area} µm²");
+    }
+
+    #[test]
+    fn a_hole_narrower_than_the_growth_closes() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        let hole = [
+            Point::new(Nm::new(490_000), Nm::new(490_000)),
+            Point::new(Nm::new(510_000), Nm::new(490_000)),
+            Point::new(Nm::new(510_000), Nm::new(510_000)),
+            Point::new(Nm::new(490_000), Nm::new(510_000)),
+        ];
+        layer.add_object(
+            ObjectKind::Region,
+            0,
+            Nm::ZERO,
+            &[
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(1_000_000), Nm::new(0)),
+                Point::new(Nm::new(1_000_000), Nm::new(1_000_000)),
+                Point::new(Nm::new(0), Nm::new(1_000_000)),
+            ],
+            &[&hole],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let spec = FilmSpec {
+            per_side_nm: Some(100_000),
+            ..FilmSpec::default()
+        };
+        compensate(&mut board, &spec).expect("compensates");
+        let holes = board.layers[0]
+            .object_holes(&board.layers[0].objects[0])
+            .count();
+        assert_eq!(holes, 0, "a 20 µm hole meets 100 µm of growth");
     }
 
     #[test]

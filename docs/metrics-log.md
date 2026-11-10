@@ -5951,6 +5951,26 @@ sample board now reports every region grown and takes 40 ms instead of 0.
 
 Default tests 682; locale keys 2388; legacy corpus green.
 
+## 0.0.404 — Holes close and clear features shrink
+
+The pass grew copper and left everything that is *not* copper at its drawn size.
+That is half the physics: the etchant eats every edge, so a hole in a plane, a
+clearance trace or a clear region grows on the board and has to be drawn smaller
+in the plot.
+
+`geom::shrink` is that edge pulled in: the band of double the growth centred on
+the ring is taken away, which is the growth of the complement without building
+one. A region grows its outline and shrinks its holes with it, and a hole
+narrower than twice the growth closes; a clear trace loses twice the growth from
+its width and disappears when nothing is left; a clear region shrinks the same
+way. A clear flash is still left alone — its aperture is shared with the dark
+objects on the layer — and counted.
+
+On the sample job the pass now handles all 154 clear features instead of skipping
+them, so nothing on the copper is left at its drawn width.
+
+Default tests 686; locale keys 2392; legacy corpus green.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

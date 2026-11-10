@@ -205,12 +205,34 @@ impl Shell {
                 .color(self.theme.warn()),
             );
         }
-        if summary.clear_not_grown > 0 {
+        if summary.clear_shrunk > 0 {
             ui.label(
                 egui::RichText::new(format!(
                     "{} {}",
-                    summary.clear_not_grown,
-                    self.localizer.tr("film-clear-not-grown")
+                    summary.clear_shrunk,
+                    self.localizer.tr("film-clear-shrunk")
+                ))
+                .size(10.5)
+                .color(self.theme.text_secondary()),
+            );
+        }
+        if summary.clear_removed > 0 {
+            ui.label(
+                egui::RichText::new(format!(
+                    "{} {}",
+                    summary.clear_removed,
+                    self.localizer.tr("film-clear-removed")
+                ))
+                .size(10.5)
+                .color(self.theme.text_secondary()),
+            );
+        }
+        if summary.clear_kept > 0 {
+            ui.label(
+                egui::RichText::new(format!(
+                    "{} {}",
+                    summary.clear_kept,
+                    self.localizer.tr("film-clear-kept")
                 ))
                 .size(10.5)
                 .color(self.theme.warn()),

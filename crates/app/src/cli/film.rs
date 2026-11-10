@@ -156,8 +156,14 @@ fn report(summary: &FilmSummary, spec: &FilmSpec, elapsed: std::time::Duration) 
     if summary.regions_not_grown > 0 {
         println!("{} regions left as drawn", summary.regions_not_grown);
     }
-    if summary.clear_not_grown > 0 {
-        println!("{} clear features left alone", summary.clear_not_grown);
+    if summary.clear_shrunk > 0 {
+        println!("{} clear features shrunk", summary.clear_shrunk);
+    }
+    if summary.clear_removed > 0 {
+        println!("{} clear features closed up", summary.clear_removed);
+    }
+    if summary.clear_kept > 0 {
+        println!("{} clear flashes left alone", summary.clear_kept);
     }
     for (shape, count) in &summary.skipped {
         println!("{count} {shape} apertures not grown");

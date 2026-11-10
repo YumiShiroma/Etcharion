@@ -140,6 +140,44 @@ pub fn grow(ring: &[Point], offset: Nm) -> Result<Vec<Compound>, GeomError> {
     union_all(&rings)
 }
 
+/// Shrinks a filled region by `offset` on every side.
+///
+/// Erosion is the growth of the complement, and the ring a boundary erodes is
+/// the band of width `2 × offset` centred on that boundary: take the band away
+/// and what is left is the region with its edge pulled in. Corners come out
+/// rounded, which is what the physics says — the etchant eats with the same
+/// radius in every direction.
+///
+/// # Errors
+///
+/// Returns [`GeomError`] when a coordinate or the stroke does not fit the
+/// kernel's integer range.
+pub fn shrink(ring: &[Point], offset: Nm) -> Result<Vec<Compound>, GeomError> {
+    let erosion = offset.get();
+    if erosion <= 0 || ring.len() < 3 {
+        return Ok(Vec::new());
+    }
+    let mut boundary = ring.to_vec();
+    if boundary.first() == boundary.last() {
+        boundary.pop();
+    }
+    if signed_area(&boundary) < 0 {
+        boundary.reverse();
+    }
+    boundary.push(boundary[0]);
+
+    let mut clip = Vec::new();
+    for compound in stroke_with(&boundary, Nm::new(erosion * 2), GROWTH_ARC)? {
+        clip.push(compound.outer);
+        clip.extend(compound.holes);
+    }
+    if clip.is_empty() {
+        return Ok(Vec::new());
+    }
+    let subject = ring.to_vec();
+    boolean(&[subject], &clip, BooleanOp::Subtract)
+}
+
 /// Applies a boolean to two ring sets.
 ///
 /// # Errors
@@ -355,6 +393,39 @@ mod tests {
         let grown = grow(&dumbbell, Nm::new(200_000)).expect("grows");
         assert!(!grown.is_empty());
         assert!(grown[0].holes.is_empty(), "no sliver hole is left");
+    }
+
+    #[test]
+    fn shrinking_a_square_pulls_the_edge_in() {
+        // Half a millimetre square out of a one millimetre one. The inner side
+        // of the band meets at a miter, so the corner stays sharp: the growth
+        // rounds its corners and the erosion keeps them. At the radii a film
+        // pass uses — micrometres — the difference is under a square micron a
+        // corner, and a miter is what a plotter would draw for a straight edge.
+        let shrunk = shrink(&square(0, 0, 1_000_000), Nm::new(250_000)).expect("shrinks");
+        assert_eq!(shrunk.len(), 1, "one island");
+        let boxed = bounds(&shrunk).expect("bounds");
+        assert_eq!(boxed.width().get(), 500_000, "250 µm a side");
+        assert_eq!(boxed.height().get(), 500_000);
+        let area = area(&shrunk[0].outer) as f64 / 1e12;
+        assert!((area - 0.25).abs() < 0.01, "area is {area}");
+    }
+
+    #[test]
+    fn shrinking_past_the_width_erases_the_region() {
+        // A square narrower than twice the erosion has nothing left.
+        let sliver = ring(&[(0, 0), (400_000, 0), (400_000, 400_000), (0, 400_000)]);
+        let gone = shrink(&sliver, Nm::new(300_000)).expect("shrinks");
+        assert!(gone.is_empty(), "nothing survives: {gone:?}");
+    }
+
+    #[test]
+    fn nothing_shrinks_by_nothing() {
+        assert!(
+            shrink(&square(0, 0, 1_000_000), Nm::ZERO)
+                .expect("shrinks")
+                .is_empty()
+        );
     }
 
     #[test]
