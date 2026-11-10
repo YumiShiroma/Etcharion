@@ -70,6 +70,43 @@ impl Default for FilmSpec {
     }
 }
 
+/// What a project remembers about its compensation.
+///
+/// The pass rewrites the geometry, so an archive cannot re-derive it: it records
+/// the spec that was used and how much copper each layer already carries. A
+/// second pass then shows the total instead of pretending the copper is
+/// untouched.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct FilmNote {
+    /// The spec of the last pass.
+    pub spec: FilmSpec,
+    /// Growth already applied, per copper layer name.
+    pub applied: Vec<(String, i64)>,
+}
+
+impl FilmNote {
+    /// Records a pass on top of whatever the board already carries.
+    pub fn record(&mut self, spec: &FilmSpec, summary: &FilmSummary) {
+        self.spec = spec.clone();
+        for (name, growth) in &summary.per_side {
+            match self.applied.iter_mut().find(|(layer, _)| layer == name) {
+                Some((_, total)) => *total += growth,
+                None => self.applied.push((name.clone(), *growth)),
+            }
+        }
+    }
+
+    /// The most compensated layer, for a badge.
+    #[must_use]
+    pub fn total(&self) -> i64 {
+        self.applied
+            .iter()
+            .map(|(_, growth)| *growth)
+            .max()
+            .unwrap_or(0)
+    }
+}
+
 /// What a compensation pass touched and what it could not.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct FilmSummary {
@@ -539,6 +576,23 @@ mod tests {
         let summary = compensate(&mut board, &FilmSpec::default()).expect("compensates");
         assert_eq!(summary.skipped.get("polygon"), Some(&1));
         assert_eq!(summary.apertures, 0);
+    }
+
+    #[test]
+    fn a_note_adds_pass_onto_pass() {
+        let note = FilmNote::default();
+        assert_eq!(note.total(), 0);
+        let mut note = FilmNote::default();
+        let summary = FilmSummary {
+            per_side: vec![("F.Cu".to_owned(), 14_333)],
+            ..FilmSummary::default()
+        };
+        note.record(&FilmSpec::default(), &summary);
+        assert_eq!(note.total(), 14_333);
+        // A second pass stacks: the geometry already carries the first.
+        note.record(&FilmSpec::default(), &summary);
+        assert_eq!(note.total(), 28_666);
+        assert_eq!(note.applied.len(), 1);
     }
 
     #[test]

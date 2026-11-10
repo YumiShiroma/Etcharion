@@ -57,6 +57,11 @@ pub(crate) struct Documents {
     pub(crate) panel_revision: u64,
     /// The specification the parked panel was built from.
     pub(crate) built_spec: Option<etcharion_ops::PanelSpec>,
+    /// Film compensation the document was loaded or saved with.
+    ///
+    /// The pass rewrites the geometry, so this note is the only record of it;
+    /// it lives with the document rather than the window.
+    pub(crate) film: Option<etcharion_ops::FilmNote>,
     /// Camera of the source, kept while the panel is in front.
     pub(crate) source_camera: Option<CameraController>,
     /// Camera of the panel, kept while the source is in front.

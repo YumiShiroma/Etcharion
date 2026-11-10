@@ -99,6 +99,43 @@ fn a_panel_spec_survives_a_project_archive() {
 }
 
 #[test]
+fn a_film_note_survives_a_project_archive() {
+    let dir = std::env::temp_dir().join("etcharion-project-film");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("film.etchio");
+    let sources = sample();
+    let board = parse_sources(&sources);
+    let spec = etcharion_ops::FilmSpec {
+        per_side_nm: Some(14_333),
+        scale_x_ppm: 25,
+        ..etcharion_ops::FilmSpec::default()
+    };
+    let note = etcharion_ops::FilmNote {
+        spec: spec.clone(),
+        applied: vec![("F.Cu".to_owned(), 14_333)],
+    };
+
+    write_board_with(
+        &path,
+        "film",
+        &sources,
+        &board,
+        Extras {
+            panel: None,
+            film: Some(&note),
+        },
+    )
+    .unwrap();
+    let project = read(&path).unwrap();
+    assert_eq!(
+        project.film.as_ref().map(etcharion_ops::FilmNote::total),
+        Some(14_333)
+    );
+    assert_eq!(project.film.map(|note| note.spec), Some(spec));
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
 fn an_archive_without_a_panel_loads_without_one() {
     let dir = std::env::temp_dir().join("etcharion-project-no-panel");
     std::fs::create_dir_all(&dir).unwrap();

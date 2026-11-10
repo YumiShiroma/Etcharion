@@ -69,6 +69,20 @@ pub struct Project {
     pub sources: Vec<SourceFile>,
     /// Panel specification, when the project carried a panel.
     pub panel_spec: Option<etcharion_ops::PanelSpec>,
+    /// Film compensation the archive was written with, when it was.
+    pub film: Option<etcharion_ops::FilmNote>,
+}
+
+/// One object the manifest keeps under `board`, if the archive has it.
+///
+/// Version 6 carries the panel and the film note this way: the oracle ignores
+/// what it does not know, and a missing or malformed value simply means "none".
+fn board_extra<T: serde::de::DeserializeOwned>(manifest: &Value, key: &str) -> Option<T> {
+    manifest
+        .get("board")
+        .and_then(|board| board.get(key))
+        .filter(|value| value.is_object())
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
 }
 
 /// A failure while reading or writing a project.
@@ -113,7 +127,31 @@ pub fn write_board(
     sources: &[SourceFile],
     board: &Board,
 ) -> Result<(), ProjectError> {
-    write_project(path, title, sources, Some(board), None)
+    write_project(path, title, sources, Some(board), Extras::default())
+}
+
+/// What an archive carries beyond the board itself.
+#[derive(Clone, Copy, Default)]
+pub struct Extras<'a> {
+    /// Panel specification, when the job is an array.
+    pub panel: Option<&'a etcharion_ops::PanelSpec>,
+    /// Film compensation the geometry was written with.
+    pub film: Option<&'a etcharion_ops::FilmNote>,
+}
+
+/// Writes a board with everything an archive can carry beside it.
+///
+/// # Errors
+///
+/// Returns [`ProjectError`] for the same reasons as [`write_board`].
+pub fn write_board_with(
+    path: &Path,
+    title: &str,
+    sources: &[SourceFile],
+    board: &Board,
+    extras: Extras<'_>,
+) -> Result<(), ProjectError> {
+    write_project(path, title, sources, Some(board), extras)
 }
 
 /// Writes a board together with the panel specification that describes it.
@@ -131,7 +169,13 @@ pub fn write_board_with_panel(
     board: &Board,
     panel: Option<&etcharion_ops::PanelSpec>,
 ) -> Result<(), ProjectError> {
-    write_project(path, title, sources, Some(board), panel)
+    write_project(
+        path,
+        title,
+        sources,
+        Some(board),
+        Extras { panel, film: None },
+    )
 }
 
 fn write_project(
@@ -139,7 +183,7 @@ fn write_project(
     title: &str,
     sources: &[SourceFile],
     board: Option<&Board>,
-    panel: Option<&etcharion_ops::PanelSpec>,
+    extras: Extras<'_>,
 ) -> Result<(), ProjectError> {
     let mut manifest = manifest_value(title, sources);
     let mut board_members = Vec::new();
@@ -148,8 +192,13 @@ fn write_project(
             "components": components_value(board),
             "layers": [],
             "origins": origins_value(board),
-            "panel_spec": panel.map_or(Value::Null, |spec| {
+            "panel_spec": extras.panel.map_or(Value::Null, |spec| {
                 serde_json::to_value(spec).unwrap_or(Value::Null)
+            }),
+            // The pass rewrites the geometry, so the note is the only trace of
+            // what the plot was compensated with.
+            "film": extras.film.map_or(Value::Null, |film| {
+                serde_json::to_value(film).unwrap_or(Value::Null)
             }),
         });
         let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
@@ -333,17 +382,15 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
             }
         }
     }
-    let panel_spec = manifest
-        .get("board")
-        .and_then(|board| board.get("panel_spec"))
-        .filter(|value| value.is_object())
-        .and_then(|value| serde_json::from_value(value.clone()).ok());
+    let panel_spec = board_extra(&manifest, "panel_spec");
+    let film = board_extra(&manifest, "film");
 
     Ok(Project {
         title,
         board,
         sources,
         panel_spec,
+        film,
     })
 }
 

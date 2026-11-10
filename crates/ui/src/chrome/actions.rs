@@ -240,6 +240,13 @@ impl Shell {
         match etcharion_ops::compensate(&mut self.board, &spec) {
             Ok(summary) => {
                 self.record_layers("film", touches);
+                // The geometry changed for good, so the document remembers what
+                // it carries: a second pass would stack on top of this one.
+                self.ui
+                    .documents
+                    .film
+                    .get_or_insert_with(Default::default)
+                    .record(&spec, &summary);
                 self.film = Some(summary);
                 self.rebuild();
             }

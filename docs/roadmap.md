@@ -411,6 +411,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.399 | **done** — film compensation is derived from the stackup, per axis, and names what it skips |
 | 0.0.400 | **done** — the Etch step opens the film window, which carries the whole spec |
 | 0.0.401 | **done** — a release can be compensated before the gate, and the manifest records it |
+| 0.0.402 | **done** — a project remembers the compensation it was written with |
 
 ## Stages
 

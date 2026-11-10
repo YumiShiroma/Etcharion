@@ -5913,6 +5913,23 @@ decisions every time and the signature had grown past what one line can carry.
 
 Default tests 674; locale keys 2382.
 
+## 0.0.402 — A project remembers its compensation
+
+The pass rewrites the geometry, so an archive had no trace of it: reopening a
+compensated plot showed copper that was wider than drawn and no reason why.
+
+The project now carries a `FilmNote` — the spec of the last pass and how much
+growth each copper layer carries, accumulated across passes. The window says
+"Already compensated 14.3 µm" before the next pass, the Etch chip reads that
+number instead of the estimate, and the note goes into the archive under
+`board.film` beside `panel_spec`, so the oracle format stays readable.
+
+The archive gained one entry point, `write_board_with(Extras)`, because a release
+and a save now both carry two things beside the board; `write_board` and
+`write_board_with_panel` delegate to it.
+
+Default tests 676; locale keys 2384.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -643,6 +643,8 @@ film-per-side = на сторону
 film-regions-not-grown = регионов масштабировано, но не расширено
 film-clear-not-grown = светлых объектов оставлено как есть
 film-not-grown = апертур не расширено
+film-already = Уже компенсировано
+film-already-hint = Документ записан с этим расширением; ещё один проход добавится сверху.
 
 stackup-copper = меди
 action-rebuild = Пересобрать по плате

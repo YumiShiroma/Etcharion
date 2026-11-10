@@ -142,6 +142,23 @@ impl Shell {
 
     /// What the last pass did, including what it could not do.
     fn film_report(&mut self, ui: &mut egui::Ui) {
+        // The pass rewrites the geometry, so what the document already carries
+        // is the first thing to say: applying again stacks on top of it.
+        if let Some(note) = &self.ui.documents.film
+            && note.total() > 0
+        {
+            ui.add_space(6.0);
+            ui.label(
+                egui::RichText::new(format!(
+                    "{} {:.1} µm",
+                    self.localizer.tr("film-already"),
+                    note.total() as f64 / 1_000.0
+                ))
+                .size(10.5)
+                .color(self.theme.accent_strong()),
+            )
+            .on_hover_text(self.localizer.tr("film-already-hint"));
+        }
         let Some(summary) = self.film.clone() else {
             return;
         };

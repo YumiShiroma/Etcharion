@@ -17,6 +17,8 @@ pub(crate) struct Loaded {
     pub(crate) unsupported: usize,
     /// Panel specification stored by a project archive.
     pub(crate) panel_spec: Option<etcharion_ops::PanelSpec>,
+    /// Film compensation the archive was written with.
+    pub(crate) film: Option<etcharion_ops::FilmNote>,
 }
 
 pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
@@ -50,6 +52,7 @@ pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
         board: parsed.board,
         sources: Vec::new(),
         panel_spec: None,
+        film: None,
         unknown_macros: 0,
         unsupported: 0,
     })
@@ -87,6 +90,7 @@ pub(crate) fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
         board: parsed.board,
         sources: Vec::new(),
         panel_spec: None,
+        film: None,
         unknown_macros: 0,
         unsupported: 0,
     })
@@ -111,6 +115,7 @@ fn load_dxf(path: &Path) -> Result<Loaded, String> {
         board,
         sources: Vec::new(),
         panel_spec: None,
+        film: None,
         unknown_macros: 0,
         unsupported: 0,
     })
@@ -138,6 +143,7 @@ fn load_project(path: &Path) -> Result<Loaded, String> {
         summary,
         sources: project.sources,
         panel_spec: project.panel_spec,
+        film: project.film,
         unknown_macros: 0,
         unsupported: 0,
     })
@@ -258,6 +264,7 @@ pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
         summary,
         sources,
         panel_spec: None,
+        film: None,
         unknown_macros,
         unsupported,
     })
@@ -365,11 +372,7 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
         unsupported,
     );
 
-    let board_name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("board")
-        .to_owned();
+    let board_name = document_name(path);
 
     prepare_board(&mut board);
 
@@ -379,9 +382,18 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
         summary,
         sources,
         panel_spec: None,
+        film: None,
         unknown_macros,
         unsupported,
     })
+}
+
+/// The document name of a path: its file name, or a fallback for a directory.
+fn document_name(path: &Path) -> String {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("board")
+        .to_owned()
 }
 
 /// Whether a file name is a text file, which may hold an Altium drill file.

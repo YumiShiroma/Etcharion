@@ -643,6 +643,8 @@ film-per-side = per side
 film-regions-not-grown = regions scaled but not grown
 film-clear-not-grown = clear features left alone
 film-not-grown = apertures not grown
+film-already = Already compensated
+film-already-hint = This document was written with this growth; another pass adds to it.
 
 stackup-copper = copper
 action-rebuild = Rebuild from board

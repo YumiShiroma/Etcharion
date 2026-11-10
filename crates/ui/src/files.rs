@@ -320,14 +320,18 @@ impl Shell {
         let title = self.title.clone();
         let sources = self.sources.clone();
         let panel = self.ui.documents.built_spec.clone();
+        let film = self.ui.documents.film.clone();
         let note = self.localizer.tr("status-saved");
         let _ = self.write_board_in_background(source, move |board| {
-            etcharion_project::write_board_with_panel(
+            etcharion_project::write_board_with(
                 &path,
                 &title,
                 &sources,
                 &board,
-                panel.as_ref(),
+                etcharion_project::Extras {
+                    panel: panel.as_ref(),
+                    film: film.as_ref(),
+                },
             )
             .map_err(|error| format!("save failed: {error}"))?;
             Ok(WriteDone {
@@ -500,6 +504,7 @@ impl Shell {
                 name,
                 sources,
                 panel_spec: None,
+                film: None,
             },
             scene,
             gpu,
@@ -514,7 +519,9 @@ impl Shell {
             name,
             sources,
             panel_spec,
+            film,
         } = opened;
+        self.ui.documents.film = film;
         let rebuilt = panel_spec.and_then(|spec| crate::documents::restored_panel(&board, spec));
         self.lit_pixels = gpu.verify(&self.render_state.device, &self.render_state.queue);
         self.bounds = gpu.bounds();
