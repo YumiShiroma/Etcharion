@@ -5991,6 +5991,25 @@ move in by the amount and its corners by more.
 
 Default tests 688; locale keys 2392.
 
+## 0.0.406 — A region contour keeps its arcs
+
+A region is a ring of samples: the reader turned every `G02`/`G03` inside `G36`
+into chords, and the writer could only put chords back. A poured corner drawn as
+an arc came out of the round trip as a polyline, which is the one thing a region
+loses that a trace does not.
+
+An `ArcEdge` now records what a contour edge went round: the index of the edge
+and the circle, kept as a side table on the layer because `GraphicObject` is
+`Copy` and a hint is advisory — dropping one costs a polyline, not correctness.
+The reader records a hint for each arc it samples, and the writer puts the arc
+back when the edge's samples still lie on that circle, the same tolerance a trace
+gets. An edit that moves the points drops the hint, and `replace_object` drops it
+outright: the points it describes are gone.
+
+The arc is modal, so the edge after one says `G01` again.
+
+Default tests 689; locale keys 2392; legacy corpus byte-identical.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

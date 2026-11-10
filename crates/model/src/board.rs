@@ -363,6 +363,12 @@ pub struct Layer {
     /// the object is added. Recomputed bounds would cost a full point pass per
     /// query, which is exactly what a million-object board cannot afford.
     object_extents: Vec<Extent>,
+    /// Arc hints for region contours, by object index.
+    ///
+    /// A side table rather than a field on the object: `GraphicObject` is
+    /// `Copy` and every edit path passes it around, and a hint is advisory —
+    /// dropping one costs a polyline, not correctness.
+    region_arcs: BTreeMap<usize, Vec<crate::object::ArcEdge>>,
 }
 
 /// Sorts the stack into the default rendering order.
@@ -474,6 +480,25 @@ impl Layer {
         }
         self.objects.push(object);
         object
+    }
+
+    /// Records the circles the edges of a region contour followed.
+    ///
+    /// An out-of-range index is ignored, exactly as `set_arc` ignores one.
+    pub fn set_region_arcs(&mut self, index: usize, edges: Vec<crate::object::ArcEdge>) {
+        if index < self.objects.len() {
+            if edges.is_empty() {
+                self.region_arcs.remove(&index);
+            } else {
+                self.region_arcs.insert(index, edges);
+            }
+        }
+    }
+
+    /// The circles the edges of one region contour followed.
+    #[must_use]
+    pub fn region_arcs(&self, index: usize) -> &[crate::object::ArcEdge] {
+        self.region_arcs.get(&index).map_or(&[], Vec::as_slice)
     }
 
     /// Records the circle an arc object was sampled from.
@@ -607,6 +632,8 @@ impl Layer {
         };
         self.object_extents.push(extent);
         self.objects[index] = object;
+        // The points are new, so a hint about the old ones would only mislead.
+        self.region_arcs.remove(&index);
         Some(object)
     }
 

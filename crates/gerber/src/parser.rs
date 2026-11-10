@@ -84,6 +84,8 @@ struct Parser<'a> {
     format: Format,
     scale: i64,
     region: bool,
+    /// Arcs the contour being read followed, by the edge they start.
+    contour_arcs: Vec<etcharion_model::ArcEdge>,
     interpolation: u8,
     x: i64,
     y: i64,
@@ -107,6 +109,7 @@ impl<'a> Parser<'a> {
             format: Format::default(),
             scale: NM_PER_MM,
             region: false,
+            contour_arcs: Vec::new(),
             interpolation: 1,
             x: 0,
             y: 0,
@@ -548,11 +551,22 @@ impl<'a> Parser<'a> {
         i_offset: Option<i64>,
         j_offset: Option<i64>,
     ) {
+        // The arc starts at the point the contour has already reached, so that
+        // point's index is the edge the samples belong to.
+        let edge = self.contour.len() as u32 - 1;
         let points = arc_polyline(x1, y1, x2, y2, i_offset, j_offset, self.interpolation);
         self.contour.extend(points.into_iter().skip(1));
+        self.contour_arcs.push(etcharion_model::ArcEdge {
+            edge,
+            spec: etcharion_model::ArcSpec {
+                centre: arc_centre(x1, y1, i_offset, j_offset),
+                clockwise: self.interpolation == 2,
+            },
+        });
     }
 
     fn commit_contour(&mut self) {
+        let arcs = std::mem::take(&mut self.contour_arcs);
         if self.contour.len() >= 3 {
             let points = std::mem::take(&mut self.contour);
             let object = self.layer.add_object_with_polarity(
@@ -566,6 +580,10 @@ impl<'a> Parser<'a> {
             if object.clear {
                 self.stats.clear_objects += 1;
             }
+            // The contour is a ring of samples; the arcs say which edges came
+            // from a `G02`/`G03`, so the writer can put them back.
+            self.layer
+                .set_region_arcs(self.layer.objects.len() - 1, arcs);
             // Region attributes are deliberately not attached: the reference
             // reader drops X2 attributes on region contours, so keeping them
             // would make the two writers disagree on layers that mix pours and

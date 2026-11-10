@@ -21,6 +21,20 @@ pub struct ArcSpec {
     pub clockwise: bool,
 }
 
+/// An arc a region contour edge was sampled from.
+///
+/// A region is a ring of points, and an edge that came from `G02`/`G03` keeps
+/// the circle it followed, so the writer can put the arc back instead of the
+/// polyline. Display and picking use the samples; the writer checks the hint
+/// against them, so a stale one costs nothing.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct ArcEdge {
+    /// Index of the edge's first point in the object's point list.
+    pub edge: u32,
+    /// The circle the edge followed.
+    pub spec: ArcSpec,
+}
+
 /// One primitive in a layer.
 ///
 /// `start`/`len` index the owning layer's point buffer; `hole_start` and

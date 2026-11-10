@@ -362,24 +362,56 @@ fn write_polygon(object: &GraphicObject, code: u32, layer: &Layer) -> String {
 }
 
 fn contour(points: &[Point]) -> String {
+    contour_with(points, &[])
+}
+
+/// A region contour, with the arcs its edges came from.
+///
+/// An edge whose hint still fits the samples between its ends goes out as a
+/// `G02`/`G03`; every other edge is the polyline it is. The check is the same
+/// one a trace gets, so an edit that moved the points turns the arc back into
+/// samples instead of writing a wrong circle.
+fn contour_with(points: &[Point], arcs: &[etcharion_model::ArcEdge]) -> String {
     if points.len() < 3 {
         return String::new();
     }
     let mut text = format!("G36*\n{}D02*\n", xy(points[0]));
-    for point in &points[1..] {
+    for (index, point) in points.iter().enumerate().skip(1) {
+        let edge = index as u32 - 1;
+        if let Some(arc) = arcs.iter().find(|arc| arc.edge == edge)
+            && arc_fits(points[edge as usize], *point, arc.spec)
+        {
+            let i = coordinate(arc.spec.centre.x - points[edge as usize].x);
+            let j = coordinate(arc.spec.centre.y - points[edge as usize].y);
+            text.push_str(if arc.spec.clockwise {
+                "G02*\n"
+            } else {
+                "G03*\n"
+            });
+            text.push_str(&format!("{}I{i}J{j}D01*\n", xy(*point)));
+            // The arc is modal: the edge after it is a line again.
+            text.push_str("G01*\n");
+            continue;
+        }
         text.push_str(&format!("{}D01*\n", xy(*point)));
     }
     text.push_str("G37*\n");
     text
 }
 
-fn write_region(object: &GraphicObject, positive: bool, layer: &Layer) -> String {
+/// Whether a sampled edge still lies on the circle its hint describes.
+fn arc_fits(from: Point, to: Point, spec: etcharion_model::ArcSpec) -> bool {
+    let radius = distance(spec.centre, from);
+    radius >= 1.0 && (distance(spec.centre, to) - radius).abs() <= ARC_TOLERANCE_NM
+}
+
+fn write_region(object: &GraphicObject, index: usize, positive: bool, layer: &Layer) -> String {
     let points = layer.object_points(object);
     if points.len() < 3 {
         return String::new();
     }
     let mut text = object_attributes(object, layer);
-    text.push_str(&contour(points));
+    text.push_str(&contour_with(points, layer.region_arcs(index)));
     let holes = layer.object_holes(object).collect::<Vec<_>>();
     if !holes.is_empty() {
         let hole_polarity = if positive { "LPC" } else { "LPD" };
@@ -432,7 +464,7 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
     };
 
     let mut operations = String::new();
-    for object in &layer.objects {
+    for (index, object) in layer.objects.iter().enumerate() {
         match object.kind {
             ObjectKind::Flash => {
                 let code = registry.source_code(object.aperture, object, layer);
@@ -467,7 +499,7 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
             ObjectKind::Region => {
                 if let Some(code) = region_code {
                     operations.push_str(&format!("D{code}*\n"));
-                    operations.push_str(&write_region(object, positive, layer));
+                    operations.push_str(&write_region(object, index, positive, layer));
                 }
             }
         }
@@ -563,6 +595,25 @@ mod tests {
             rings[0].len() > 4,
             "the round corners are sampled, not squared off"
         );
+    }
+
+    #[test]
+    fn a_region_contour_keeps_its_arc() {
+        // A square with one round side, written by hand: the arc edge is the
+        // one that has to survive the round trip.
+        let text = "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.100000*%\nG01*\nD10*\nG36*\nX0Y0D02*\nX5000000Y0D01*\nG03*\nX5000000Y5000000I0J2500000D01*\nG01*\nX0Y5000000D01*\nX0Y0D01*\nG37*\nM02*\n";
+        let parsed = crate::parse("arc-region.gbr", text.as_bytes()).expect("parses");
+        let arcs = parsed.layer.region_arcs(0);
+        assert_eq!(arcs.len(), 1, "one edge of the contour came from an arc");
+        assert_eq!(arcs[0].edge, 1, "the arc starts at the second point");
+        assert!(!arcs[0].spec.clockwise, "G03 turns counter-clockwise");
+
+        let written = gerber_text(&parsed.layer, "test");
+        assert!(written.contains("G03*"), "the arc goes back out as an arc");
+        assert!(written.contains("I0J2500000D01*"), "with its centre");
+        // And it parses again with the same hint.
+        let again = crate::parse("again.gbr", written.as_bytes()).expect("re-parses");
+        assert_eq!(again.layer.region_arcs(0).len(), 1);
     }
 
     fn layer_with(objects: impl FnOnce(&mut Layer)) -> Layer {
