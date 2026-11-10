@@ -152,6 +152,53 @@ fn a_sharp_macro_pad_is_recognised() {
     );
 }
 
+#[test]
+fn a_macro_of_two_circles_is_recognised_as_a_donut() {
+    // Two concentric circles are a pad with a hole: one standard shape draws
+    // both rings, so the macro can be replaced without losing either.
+    let shape = ApertureShape::Macro {
+        shapes: vec![
+            etcharion_model::MacroShape::Circle {
+                centre: Point::ORIGIN,
+                diameter: Nm::new(mm(2.0)),
+            },
+            etcharion_model::MacroShape::Circle {
+                centre: Point::ORIGIN,
+                diameter: Nm::new(mm(1.0)),
+            },
+        ],
+    };
+    let found = recognise(&shape, TOLERANCE_NM).expect("a ring of paste");
+    assert!(
+        matches!(found.shape, ApertureShape::Donut { .. }),
+        "got {:?}",
+        found.shape
+    );
+}
+
+#[test]
+fn a_macro_of_two_rectangles_is_not_one_pad() {
+    // Two pieces side by side are not a standard pad: replacing them with one
+    // shape would draw copper where there was none.
+    let shape = ApertureShape::Macro {
+        shapes: vec![
+            etcharion_model::MacroShape::Rectangle {
+                centre: Point::new(Nm::new(mm(-1.0)), Nm::ZERO),
+                width: Nm::new(mm(1.0)),
+                height: Nm::new(mm(1.0)),
+                rotation: Deg::ZERO,
+            },
+            etcharion_model::MacroShape::Rectangle {
+                centre: Point::new(Nm::new(mm(1.0)), Nm::ZERO),
+                width: Nm::new(mm(1.0)),
+                height: Nm::new(mm(1.0)),
+                rotation: Deg::ZERO,
+            },
+        ],
+    };
+    assert!(recognise(&shape, TOLERANCE_NM).is_none());
+}
+
 fn board_with(shape: ApertureShape) -> Board {
     let mut board = Board::new();
     for (name, kind, side) in [

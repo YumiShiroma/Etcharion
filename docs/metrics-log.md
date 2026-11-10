@@ -6043,6 +6043,22 @@ return nothing, because growing them needs their own geometry.
 
 Default tests 690; locale keys 2392.
 
+## 0.0.409 — A pad drawn as a circle and its hole is one donut
+
+Recognition read one closed ring and nothing else, so the annular pads a macro
+draws as two circles — the most common macro in any job — were not recognised at
+all and stayed custom.
+
+A two-ring outline is now fitted ring by ring: both have to be circles about the
+flash origin, and a donut is what the pair becomes. A macro that draws several
+pieces stays unrecognised on purpose: replacing it with one shape would draw
+copper where there was none, and there is a test that says so.
+
+A donut's own outline is not two rings (it is drawn as a ring of sector quads),
+so the shape itself is not the case this covers; the macro is.
+
+Default tests 692; locale keys 2392.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

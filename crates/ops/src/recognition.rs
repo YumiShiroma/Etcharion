@@ -48,12 +48,47 @@ pub struct RecognisedAperture {
 pub fn recognise(shape: &ApertureShape, tolerance_nm: i64) -> Option<Recognition> {
     let tolerance = f64::from(tolerance_nm.max(0) as i32);
     let rings = shape.outline()?;
-    // One closed ring only: a macro that draws several pieces or a shape with a
-    // hole is not one standard pad.
-    if rings.len() != 1 {
+    match rings.len() {
+        // One ring: the shape itself.
+        1 => fit_ring(&rings[0], tolerance)
+            .map(|(shape, confidence)| Recognition { shape, confidence }),
+        // Two rings: a pad with a hole. Only a ring of paste is a standard
+        // shape, so both rings have to be circles and concentric — that is a
+        // donut, and it is what the annular pads in a macro usually are.
+        2 => fit_donut(&rings[0], &rings[1], tolerance),
+        // A macro that draws several pieces is not one standard pad, and
+        // replacing it with one would lose the pieces.
+        _ => None,
+    }
+}
+
+/// A pad with a hole, when both rings are circles about the flash origin.
+fn fit_donut(outer: &[Point], inner: &[Point], tolerance: f64) -> Option<Recognition> {
+    let (ApertureShape::Circle { diameter: width }, outer_confidence) = fit_ring(outer, tolerance)?
+    else {
+        return None;
+    };
+    let (ApertureShape::Circle { diameter: hole }, inner_confidence) = fit_ring(inner, tolerance)?
+    else {
+        return None;
+    };
+    let thickness = width.get() - hole.get();
+    if thickness <= 0 {
         return None;
     }
-    let ring = &rings[0];
+    Some(Recognition {
+        shape: ApertureShape::Donut {
+            width,
+            height: width,
+            thickness: Nm::new(thickness / 2),
+            rotation: Deg::ZERO,
+        },
+        confidence: outer_confidence.min(inner_confidence),
+    })
+}
+
+/// Fits one closed ring against the standard shapes.
+fn fit_ring(ring: &[Point], tolerance: f64) -> Option<(ApertureShape, f32)> {
     if ring.len() < 3 {
         return None;
     }
@@ -82,10 +117,7 @@ pub fn recognise(shape: &ApertureShape, tolerance_nm: i64) -> Option<Recognition
         let fits = deviation(ring, candidate_ring);
         if fits <= tolerance {
             let confidence = (1.0 - fits / tolerance.max(1.0)).clamp(0.0, 1.0) as f32;
-            return Some(Recognition {
-                shape: candidate,
-                confidence,
-            });
+            return Some((candidate, confidence));
         }
     }
     None
