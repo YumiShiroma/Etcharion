@@ -407,6 +407,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.395 | **done** — Reports opens again, and a dragged layer draws where it is put |
 | 0.0.396 | **done** — a drill hit is visible at every zoom, not only up close |
 | 0.0.397 | **done** — a double click isolates a layer, and a second one steps back |
+| 0.0.398 | **done** — draw trace is reachable from the Tools menu in CAM |
 
 ## Stages
 

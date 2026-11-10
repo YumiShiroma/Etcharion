@@ -255,6 +255,53 @@ impl Shell {
     }
 
     /// The Tools menu: the tools, the tables and the reports.
+    /// The hand-drawing tools: a flash, a trace, and the two edits that work on
+    /// a whole selection.
+    fn draw_menu(&mut self, ui: &mut egui::Ui) {
+        // Both tools are enabled without a selection: the tool comes first,
+        // the objects second. With nothing picked they arm themselves and wait
+        // for a right-button confirmation.
+        if ui
+            .button(self.localizer.tr("action-draw-flash"))
+            .on_hover_text(self.localizer.tr("hint-tool-pick"))
+            .clicked()
+        {
+            if self.selection_count() == 0 {
+                self.arm_pending(Pending::DrawFlash);
+            } else {
+                self.draw_selection_to_flash();
+            }
+        }
+        // The one tool that draws copper by hand. Its toolbar lives in the DFM
+        // mode, so the menu is where it is reachable from every stage of CAM.
+        // Stencil shows four layers and hides the copper the trace would land
+        // on, so the entry stays visible there and does nothing.
+        if ui
+            .add_enabled(
+                self.mode != Mode::Stencil,
+                egui::Button::new(self.localizer.tr("action-draw-trace")),
+            )
+            .on_hover_text(self.localizer.tr("tool-hint-draw-trace"))
+            .clicked()
+        {
+            self.run_tool(Tool::DrawTrace);
+        }
+        if ui
+            .button(self.localizer.tr("action-oversize"))
+            .on_hover_text(self.localizer.tr("hint-tool-pick"))
+            .clicked()
+        {
+            self.ui.oversize.open = true;
+        }
+        if ui
+            .button(self.localizer.tr("action-align"))
+            .on_hover_text(self.localizer.tr("hint-tool-pick"))
+            .clicked()
+        {
+            self.open_align();
+        }
+    }
+
     fn tools_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
             // The paper spec's list, in its order. The tools that are not
@@ -275,34 +322,7 @@ impl Shell {
             }
             self.add_menu(ui);
             ui.separator();
-            // Both tools are enabled without a selection: the tool comes
-            // first, the objects second. With nothing picked they arm
-            // themselves and wait for a right-button confirmation.
-            if ui
-                .button(self.localizer.tr("action-draw-flash"))
-                .on_hover_text(self.localizer.tr("hint-tool-pick"))
-                .clicked()
-            {
-                if self.selection_count() == 0 {
-                    self.arm_pending(Pending::DrawFlash);
-                } else {
-                    self.draw_selection_to_flash();
-                }
-            }
-            if ui
-                .button(self.localizer.tr("action-oversize"))
-                .on_hover_text(self.localizer.tr("hint-tool-pick"))
-                .clicked()
-            {
-                self.ui.oversize.open = true;
-            }
-            if ui
-                .button(self.localizer.tr("action-align"))
-                .on_hover_text(self.localizer.tr("hint-tool-pick"))
-                .clicked()
-            {
-                self.open_align();
-            }
+            self.draw_menu(ui);
             ui.separator();
             if ui
                 .button(self.localizer.tr("action-quick-part"))

@@ -5842,6 +5842,19 @@ four cases, and the panel only applies its answer.
 
 Default tests 670; locale keys 2355.
 
+## 0.0.398 — Draw trace is reachable from the Tools menu
+
+The only tool that draws copper by hand lived in the DFM mode's own toolbar, so a
+technician working in CAM — the mode the job is loaded into — had no way to
+reach it without switching stage. The Tools menu now carries "Draw trace" beside
+"Draw flash": the command-first order still holds, the tool arms itself, the
+points are clicked on the board and the right button confirms.
+
+The group of hand-drawing entries moved into `draw_menu`, which also keeps the
+menu function inside the code-shape limit.
+
+Default tests 670; locale keys 2356.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
