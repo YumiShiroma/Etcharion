@@ -627,9 +627,22 @@ panel-thickness = Stencil thickness
 action-generate-paste = Generate paste
 
 panel-film = Film compensation
-panel-offset = Offset
-panel-scale = Scale
 action-apply-film = Compensate
+film-etch-factor = Etch factor
+film-etch-factor-hint = Copper thickness divided by the lateral undercut; 2.5 to 3.5 is the published range.
+film-plating = Plating, outer
+film-plating-hint = Copper added by plating on the outer layers before the etch; 7 to 11 µm is typical.
+film-growth-auto = Growth from the stackup
+film-estimate = Copper weight and plating, over the etch factor
+film-scale-x = Scale X
+film-scale-y = Scale Y
+film-datum = Datum
+film-datum-origin = Artwork origin
+film-datum-board = Board centre
+film-per-side = per side
+film-regions-not-grown = regions scaled but not grown
+film-clear-not-grown = clear features left alone
+film-not-grown = apertures not grown
 
 stackup-copper = copper
 action-rebuild = Rebuild from board

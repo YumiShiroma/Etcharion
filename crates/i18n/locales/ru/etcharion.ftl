@@ -627,9 +627,22 @@ panel-thickness = Толщина трафарета
 action-generate-paste = Сгенерировать пасту
 
 panel-film = Компенсация плёнки
-panel-offset = Смещение
-panel-scale = Масштаб
 action-apply-film = Компенсировать
+film-etch-factor = Фактор травления
+film-etch-factor-hint = Толщина меди, делённая на боковой подтрав; опубликованный диапазон 2.5–3.5.
+film-plating = Гальваника, внешние
+film-plating-hint = Медь, добавленная гальваникой на внешних слоях до травления; типично 7–11 µm.
+film-growth-auto = Расширение по стек-апу
+film-estimate = Вес меди и гальваника, делённые на фактор травления
+film-scale-x = Масштаб X
+film-scale-y = Масштаб Y
+film-datum = Базовая точка
+film-datum-origin = Начало координат
+film-datum-board = Центр платы
+film-per-side = на сторону
+film-regions-not-grown = регионов масштабировано, но не расширено
+film-clear-not-grown = светлых объектов оставлено как есть
+film-not-grown = апертур не расширено
 
 stackup-copper = меди
 action-rebuild = Пересобрать по плате

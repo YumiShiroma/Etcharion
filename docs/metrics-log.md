@@ -5880,6 +5880,21 @@ The CLI moved to `cli/film.rs` and grew the matching flags: `--etch-factor`,
 
 Default tests 673; locale keys 2356.
 
+## 0.0.400 — The Etch step has a body: the film window
+
+The step was a bookmark: a chip that showed the current offset and did nothing
+else, while the compensation lived in `Tools -> Film compensation`. The chip now
+opens that window, and the window carries the spec the pass really uses: etch
+factor, plating on the outer layers, a growth taken from the stackup or typed in,
+a scale per axis in ppm and the datum it pivots around.
+
+The chip itself reads the growth the window would apply, so "0µm" now becomes
+"14µm" on a loaded board without opening anything, and the report under the Apply
+button names what the pass could not do: regions, clear features and unknown
+aperture shapes.
+
+Default tests 673; locale keys 2382.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

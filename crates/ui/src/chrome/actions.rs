@@ -117,13 +117,16 @@ impl Shell {
                 }
                 None => "—".to_owned(),
             },
-            2 => {
-                if self.film_offset_mm.abs() < 1e-6 {
-                    "0µm".to_owned()
-                } else {
-                    format!("{:+.0}µm", self.film_offset_mm * 1000.0)
-                }
-            }
+            // Etch has no tools: its state is the growth the window would
+            // apply, so the chip answers "what is in the plot" at a glance.
+            2 => etcharion_ops::film_growth(&self.board, &self.film_spec)
+                .into_iter()
+                .map(|(_, growth)| growth)
+                .max()
+                .map_or_else(
+                    || "0µm".to_owned(),
+                    |growth| format!("{:.0}µm", growth as f64 / 1_000.0),
+                ),
             3 => self.panel_build.summary.map_or_else(
                 || "—".to_owned(),
                 |summary| format!("{}-up", summary.instances),
@@ -219,20 +222,13 @@ impl Shell {
 
     /// Compensates copper for etch and film shrink, keeping the layers for undo.
     ///
-    /// The window's two numbers are the growth over the stackup and one scale
-    /// for both axes; the model carries them as a [`etcharion_ops::FilmSpec`],
-    /// which the release gate records as is.
-    pub(crate) fn film_compensate(&mut self, offset_nm: i64, scale: f64) {
+    /// The spec is the window's own state, so the same numbers can be applied
+    /// again, and the release gate can record them as they were used.
+    pub(crate) fn film_compensate(&mut self) {
         if self.panel_read_only() {
             return;
         }
-        let ppm = ((scale - 1.0) * 1e6).round() as i64;
-        let spec = etcharion_ops::FilmSpec {
-            per_side_nm: Some(offset_nm),
-            scale_x_ppm: ppm,
-            scale_y_ppm: ppm,
-            ..etcharion_ops::FilmSpec::default()
-        };
+        let spec = self.film_spec.clone();
         let touches: Vec<(usize, Option<Layer>)> = self
             .board
             .layers

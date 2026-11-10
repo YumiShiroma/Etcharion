@@ -289,6 +289,25 @@ fn grow_copper(board: &mut Board, spec: &FilmSpec, summary: &mut FilmSummary) {
     }
 }
 
+/// Growth per copper layer that [`compensate`] would apply.
+///
+/// This is what a preview needs: the same formula, without touching the board.
+#[must_use]
+pub fn film_growth(board: &Board, spec: &FilmSpec) -> Vec<(String, i64)> {
+    board
+        .layers
+        .iter()
+        .enumerate()
+        .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
+        .map(|(index, layer)| {
+            (
+                layer.name.clone(),
+                per_side(board_thickness(board, index), layer, spec),
+            )
+        })
+        .collect()
+}
+
 /// Copper thickness of one layer, from the stackup when it is named there.
 fn board_thickness(board: &Board, index: usize) -> i64 {
     board

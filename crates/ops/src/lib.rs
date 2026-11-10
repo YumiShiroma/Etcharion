@@ -27,7 +27,7 @@ pub use edit::{
     set_layer_type, set_net, set_object_aperture, set_object_polarity, set_width, translate,
     translate_many,
 };
-pub use film::{Datum, FilmError, FilmSpec, FilmSummary, compensate};
+pub use film::{Datum, FilmError, FilmSpec, FilmSummary, compensate, film_growth};
 pub use library::{
     ApertureFileError, FootprintPad, ImportReport, LibraryError, add_aperture, add_footprint,
     add_stencil, add_symbol, aperture_shape_of, apply_aperture, collect_apertures,

@@ -43,6 +43,11 @@ impl Shell {
                 {
                     self.cam_stage = index;
                     self.set_mode(mode);
+                    // Etch has no tools of its own: the step is the film
+                    // compensation, so opening it is what the chip is for.
+                    if index == 2 {
+                        self.show_film = true;
+                    }
                 }
                 ui.separator();
             } else {

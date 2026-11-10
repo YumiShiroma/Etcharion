@@ -409,6 +409,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.397 | **done** — a double click isolates a layer, and a second one steps back |
 | 0.0.398 | **done** — draw trace is reachable from the Tools menu in CAM |
 | 0.0.399 | **done** — film compensation is derived from the stackup, per axis, and names what it skips |
+| 0.0.400 | **done** — the Etch step opens the film window, which carries the whole spec |
 
 ## Stages
 
