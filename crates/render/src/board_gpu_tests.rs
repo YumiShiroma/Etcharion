@@ -21,65 +21,22 @@ fn the_stack_follows_the_default_rendering_order() {
 }
 
 #[test]
-fn the_drill_pass_sits_between_inner_and_top_copper() {
-    // The order used to be sorted here, per frame, which silently undid a layer
-    // moved in the table. It now comes from the board, one rule for both: a
-    // drill draws after the inner layers and before the top copper.
-    let mut board = etcharion_model::Board::new();
-    for (name, ty, side, kind) in [
-        (
-            "F.Cu",
-            etcharion_model::LayerType::Top,
-            etcharion_model::LayerSide::Top,
-            LayerKind::Copper,
-        ),
-        (
-            "In1.Cu",
-            etcharion_model::LayerType::Internal,
-            etcharion_model::LayerSide::Inner,
-            LayerKind::Copper,
-        ),
-        (
-            "F.Mask",
-            etcharion_model::LayerType::SoldermaskTop,
-            etcharion_model::LayerSide::Top,
-            LayerKind::SolderMask,
-        ),
-        (
-            "board.drl",
-            etcharion_model::LayerType::NcPrimary,
-            etcharion_model::LayerSide::None,
-            LayerKind::Drill,
-        ),
-    ] {
-        let mut layer = etcharion_model::Layer::with_type(name, ty, side);
-        assert_eq!(layer.kind(), kind, "{name} is {kind:?}");
-        layer.ty = ty;
-        board.push(layer);
-    }
-    etcharion_model::order_for_render(&mut board);
-    let index = |ty: etcharion_model::LayerType| {
-        board
-            .layers
-            .iter()
-            .position(|layer| layer.ty == ty)
-            .expect("the layer is in the board")
+fn drills_paint_over_the_artwork_and_the_stack_stays_reversed() {
+    let layer = |kind: LayerKind| LayerRange {
+        kind,
+        ..LayerRange::default()
     };
-    let (inner, drill, top, mask) = (
-        index(etcharion_model::LayerType::Internal),
-        index(etcharion_model::LayerType::NcPrimary),
-        index(etcharion_model::LayerType::Top),
-        index(etcharion_model::LayerType::SoldermaskTop),
-    );
-    // The board order is the table's: the top of the stack comes first, and the
-    // renderer draws it in reverse. A drill belongs under the top copper and
-    // over the inner layers.
-    assert!(mask < top, "the mask sits above the copper it covers");
-    assert!(top < drill, "the drill is under the top copper");
-    assert!(drill < inner, "and over the inner layers");
-    // Reversing gives the draw sequence, which is what the pass walks.
-    let draw = |a: usize, b: usize| a > b;
-    assert!(draw(inner, drill) && draw(drill, top) && draw(top, mask));
+    let layers = vec![
+        layer(LayerKind::Silkscreen),
+        layer(LayerKind::Copper),
+        layer(LayerKind::Drill),
+        layer(LayerKind::SolderMask),
+    ];
+    // The table lists the top first, so the draw runs bottom-up; the drill is
+    // lifted over the artwork whatever its row says.
+    assert_eq!(draw_order(&layers, false), vec![3, 1, 0, 2]);
+    // Compositing reads the same stack from the other side.
+    assert_eq!(draw_order(&layers, true), vec![2, 0, 1, 3]);
 }
 
 #[test]

@@ -373,25 +373,11 @@ pub struct Layer {
 /// copper, the drill data under everything. The sort is stable, so two layers of
 /// one type keep the order the importer gave them.
 pub fn order_for_render(board: &mut Board) {
-    // Drill data sits above the inner layers and under the top copper, so a
-    // hole is visible in a pad and is still covered by the disc that belongs to
-    // it. Every other layer follows the template's rank, and the result is the
-    // order the renderer draws in: the layer table can move a row afterwards.
-    board
-        .layers
-        .sort_by_key(|layer| draw_rank(layer.ty, layer.kind()));
-}
-
-/// Where a layer starts out in the draw stack.
-///
-/// Lower paints later, as in the template, except for drills: the template puts
-/// their data under the board, and a hole under the top pad could not be seen.
-fn draw_rank(ty: crate::LayerType, kind: LayerKind) -> u16 {
-    if kind == LayerKind::Drill {
-        60
-    } else {
-        ty.render_rank()
-    }
+    // The template's rank, which is also the order the layer table lists: the
+    // top of the stack first. A load starts here and the table may move a row
+    // afterwards; the renderer draws the list in reverse and lifts drill data
+    // over the artwork, so a hole is visible at any zoom.
+    board.layers.sort_by_key(|layer| layer.ty.render_rank());
 }
 
 impl Layer {

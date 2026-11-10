@@ -5810,6 +5810,22 @@ Two bugs from a live session on the sample board:
 
 Default tests 669; locale keys 2355.
 
+## 0.0.396 — A hole is visible at every zoom
+
+Drill hits vanished when the board was fitted and came back when zoomed in. The
+hole was drawn as a dark disc **under** the top copper, and the pad cut a hole of
+its own so the disc could be seen through it. That cut is a triangle fan: at a
+zoom where the hole is a fraction of a pixel the fan covers nothing, the pad
+paints solid, and the hole is gone from the picture while still in the file.
+
+Drill data now paints over the artwork whatever its row says. A disc on top is
+antialiased like every other shape, so it is a dim dot at a fit zoom instead of
+nothing, and solid once there is room. The layer table keeps the template order,
+so `NC Primary` is back at the bottom of the list; the draw order is its own rule
+in `draw_order`, with a test for both directions.
+
+Default tests 669; locale keys 2355.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

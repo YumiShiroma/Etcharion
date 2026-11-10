@@ -445,15 +445,7 @@ impl BoardGpu {
             pass.draw(0..6, 0..self.grid_count);
         }
 
-        // The board order is the table order, top of the stack first, so the
-        // draw order is its reverse: the layer at the top of the table paints
-        // last and wins the overlaps. `order_for_render` set that order at load
-        // and a dragged row keeps its new place, which is the point — sorting by
-        // type here would silently undo the move, as it used to.
-        let mut order = (0..self.layers.len()).rev().collect::<Vec<_>>();
-        if under {
-            order.reverse();
-        }
+        let order = draw_order(&self.layers, under);
 
         for index in order {
             let layer = &self.layers[index];
@@ -655,6 +647,26 @@ impl BoardGpu {
 /// Kept in the camera uniform for layout compatibility; geometry is no longer
 /// culled by size. Only the D-code labels are zoom-gated, in the UI.
 pub const MIN_PIXEL_SIZE: f32 = 0.0;
+
+/// The order the layers paint in: bottom first, drills over everything.
+///
+/// The board order is the table order, top of the stack first, so the draw order
+/// is its reverse. Drill data is lifted to the end: a hole is drawn as a dark
+/// disc, and a disc under a pad can only be seen through the hole the pad cuts
+/// for it — the cut is a triangle fan, which covers nothing at a zoom where the
+/// hole is a fraction of a pixel, and the hole vanished. Over the top the disc is
+/// antialiased like any other shape and stays visible at every zoom.
+///
+/// `under` reverses the result: the compositing view reads the same geometry
+/// from the other side.
+pub(crate) fn draw_order(layers: &[LayerRange], under: bool) -> Vec<usize> {
+    let mut order = (0..layers.len()).rev().collect::<Vec<_>>();
+    order.sort_by_key(|index| layers[*index].kind == LayerKind::Drill);
+    if under {
+        order.reverse();
+    }
+    order
+}
 
 /// The clear colour, shared by every pass so the offscreen check and the window
 /// agree on what "background" means.

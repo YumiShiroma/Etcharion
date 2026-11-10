@@ -405,6 +405,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.393 | **done** — eight backlog rows stop describing work that shipped |
 | 0.0.394 | **done** — picking can be gated by net, with the answers cached per revision |
 | 0.0.395 | **done** — Reports opens again, and a dragged layer draws where it is put |
+| 0.0.396 | **done** — a drill hit is visible at every zoom, not only up close |
 
 ## Stages
 
