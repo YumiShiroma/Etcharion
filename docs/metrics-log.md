@@ -6059,6 +6059,23 @@ so the shape itself is not the case this covers; the macro is.
 
 Default tests 692; locale keys 2392.
 
+## 0.0.410 — The reports window fits, filters and locates
+
+The window grew to the full height of the screen and lost its footer: the table
+asked for `available_height`, the window followed the table, and Save and Print
+ended up below the screen edge. The table now takes a fixed slice — 45% of the
+screen, between 140 and 400 points — and scrolls inside it; a rect remembered
+from a taller session is dropped rather than clamped, so the default size comes
+back.
+
+Three things came with it: a filter field over the rows, a panel on the right
+that shows the whole selected row (a wide table clips its later columns), and a
+double click that puts the camera on the row's position when its first two cells
+are millimetres — the centroid, test-point and drill tables lead with x and y, and
+a D-code row, which leads with a name, does nothing instead of jumping somewhere.
+
+Default tests 692; locale keys 2394.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

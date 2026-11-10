@@ -375,6 +375,7 @@ reports-testpoints = Test points
 reports-scope = Layers
 reports-all-layers = All layers
 reports-undefined = Undefined only
+reports-filter = Filter rows
 reports-run = Run
 reports-save = Save
 reports-print = Print

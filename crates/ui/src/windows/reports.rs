@@ -26,6 +26,8 @@ pub(crate) struct ReportsUi {
     pub(crate) selected_row: Option<usize>,
     /// Row the table should scroll to on this frame.
     scroll_row: Option<usize>,
+    /// Text a row has to contain to be listed.
+    pub(crate) filter: String,
 }
 
 /// The tabs, in the reference's order.
@@ -197,41 +199,24 @@ impl Shell {
     pub(crate) fn reports_window(&mut self, ctx: &egui::Context) {
         let mut open = self.ui.reports.open;
         let quiet = self.theme.text_tertiary();
+        // A window taller than the screen loses its footer, and the footer is
+        // where Run, Save and Print live; a rect remembered from a taller
+        // session is dropped rather than clamped, so the default size returns.
+        let screen = ctx.content_rect();
+        let restored = self
+            .layout
+            .windows
+            .get("reports")
+            .copied()
+            .filter(|rect| rect[3] <= screen.height() * 0.8);
         let window = floating_window(
-            self.layout.windows.get("reports").copied(),
+            restored,
             "reports",
             self.localizer.tr("action-reports"),
-            [720.0, 520.0],
+            [760.0, 520.0],
         );
         let shown = window.open(&mut open).show(ctx, |ui| {
-            let mut tab_focused = false;
-            let mut wanted_tab = None;
-            ui.horizontal_wrapped(|ui| {
-                for (index, key) in TABS.iter().enumerate() {
-                    let response =
-                        ui.selectable_label(self.ui.reports.tab == index, self.localizer.tr(key));
-                    tab_focused |= response.has_focus();
-                    if response.clicked() && self.ui.reports.tab != index {
-                        wanted_tab = Some(index);
-                    }
-                }
-            });
-            if tab_focused {
-                if ui.input(|input| input.key_pressed(egui::Key::ArrowRight)) {
-                    wanted_tab = Some((self.ui.reports.tab + 1).min(TABS.len() - 1));
-                }
-                if ui.input(|input| input.key_pressed(egui::Key::ArrowLeft)) {
-                    wanted_tab = Some(self.ui.reports.tab.saturating_sub(1));
-                }
-            }
-            if let Some(index) = wanted_tab
-                && index != self.ui.reports.tab
-            {
-                // A tab shows its own table at once; leaving the previous
-                // one on screen read as a duplicated layer list.
-                self.ui.reports.tab = index;
-                self.run_report();
-            }
+            self.reports_tabs(ui);
             ui.separator();
             ui.horizontal(|ui| {
                 ui.label(
@@ -272,18 +257,34 @@ impl Shell {
                 if ui.button(self.localizer.tr("reports-run")).clicked() {
                     self.run_report();
                 }
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.ui.reports.filter)
+                        .hint_text(self.localizer.tr("reports-filter"))
+                        .desired_width(150.0),
+                );
             });
             let rows = self.ui.reports.report.rows.len();
-            ui.label(
-                egui::RichText::new(format!(
-                    "{rows} {}",
-                    self.localizer.tr_count("unit-row", rows as i64)
-                ))
-                .size(10.0)
-                .color(quiet),
+            let count = format!(
+                "{rows} {}",
+                self.localizer.tr_count("unit-row", rows as i64)
             );
+            ui.label(egui::RichText::new(count).size(10.0).color(quiet));
             ui.add_space(6.0);
-            self.reports_table(ui);
+            ui.horizontal_top(|ui| {
+                let detail = if self.ui.reports.selected_row.is_some() {
+                    190.0
+                } else {
+                    0.0
+                };
+                ui.allocate_ui(
+                    egui::vec2((ui.available_width() - detail - 8.0).max(240.0), 0.0),
+                    |ui| self.reports_table(ui),
+                );
+                if detail > 0.0 {
+                    ui.separator();
+                    ui.allocate_ui(egui::vec2(detail, 0.0), |ui| self.reports_detail(ui));
+                }
+            });
             ui.separator();
             ui.horizontal(|ui| {
                 if ui.button(self.localizer.tr("reports-save")).clicked() {
@@ -315,6 +316,65 @@ impl Shell {
         self.ui.reports.open = open;
     }
 
+    /// The tab strip, and the arrow keys while it has the focus.
+    fn reports_tabs(&mut self, ui: &mut egui::Ui) {
+        let mut tab_focused = false;
+        let mut wanted_tab = None;
+        ui.horizontal_wrapped(|ui| {
+            for (index, key) in TABS.iter().enumerate() {
+                let response =
+                    ui.selectable_label(self.ui.reports.tab == index, self.localizer.tr(key));
+                tab_focused |= response.has_focus();
+                if response.clicked() && self.ui.reports.tab != index {
+                    wanted_tab = Some(index);
+                }
+            }
+        });
+        if tab_focused {
+            if ui.input(|input| input.key_pressed(egui::Key::ArrowRight)) {
+                wanted_tab = Some((self.ui.reports.tab + 1).min(TABS.len() - 1));
+            }
+            if ui.input(|input| input.key_pressed(egui::Key::ArrowLeft)) {
+                wanted_tab = Some(self.ui.reports.tab.saturating_sub(1));
+            }
+        }
+        if let Some(index) = wanted_tab
+            && index != self.ui.reports.tab
+        {
+            // A tab shows its own table at once; leaving the previous one on
+            // screen read as a duplicated layer list.
+            self.ui.reports.tab = index;
+            self.run_report();
+        }
+    }
+
+    /// What the selected row holds, one header per line.
+    ///
+    /// A wide table clips its later columns; the panel gives the whole row a
+    /// place to be read without dragging column borders.
+    fn reports_detail(&mut self, ui: &mut egui::Ui) {
+        let report = &self.ui.reports.report;
+        let Some(index) = self.ui.reports.selected_row else {
+            return;
+        };
+        let Some(row) = report.rows.get(index) else {
+            return;
+        };
+        ui.label(
+            egui::RichText::new(format!("#{}", index + 1))
+                .size(10.0)
+                .color(self.theme.text_tertiary()),
+        );
+        for (header, cell) in report.headers.iter().zip(row) {
+            ui.label(
+                egui::RichText::new(header.to_uppercase())
+                    .size(8.5)
+                    .color(self.theme.text_tertiary()),
+            );
+            ui.label(egui::RichText::new(cell).size(10.5).monospace());
+        }
+    }
+
     /// The table, or the reason there is none.
     fn reports_table(&mut self, ui: &mut egui::Ui) {
         let report = &self.ui.reports.report;
@@ -324,7 +384,20 @@ impl Shell {
         }
         let theme = self.theme;
         let columns = report.headers.len();
-        let height = (ui.available_height() - 44.0).max(80.0);
+        // The table gets a fixed slice of the screen and scrolls inside it: a
+        // table that takes `available_height` grows the window until the footer
+        // is off the screen.
+        let height = (ui.ctx().content_rect().height() * 0.45).clamp(140.0, 400.0);
+        let needle = self.ui.reports.filter.trim().to_lowercase();
+        let shown = report
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| {
+                needle.is_empty() || row.iter().any(|cell| cell.to_lowercase().contains(&needle))
+            })
+            .map(|(index, row)| (index, row.clone()))
+            .collect::<Vec<_>>();
         let selected = self.ui.reports.selected_row;
         let scroll = self.ui.reports.scroll_row.take();
         let mut clicked = None;
@@ -341,6 +414,7 @@ impl Shell {
         for _ in 0..columns {
             table = table.column(egui_extras::Column::auto().at_least(60.0).clip(true));
         }
+        let mut opened = None;
         let output = table
             .header(20.0, |mut header| {
                 for name in &report.headers {
@@ -354,7 +428,7 @@ impl Shell {
                 }
             })
             .body(|mut body| {
-                for (index, row) in report.rows.iter().enumerate() {
+                for (index, row) in &shown {
                     body.row(18.0, |mut table_row| {
                         for cell in row {
                             table_row.col(|ui| {
@@ -363,9 +437,16 @@ impl Shell {
                         }
                         // `response` is only valid once a cell has been added; the
                         // row still reports clicks on any of them.
-                        table_row.set_selected(selected == Some(index));
-                        if table_row.response().clicked() {
-                            clicked = Some(index);
+                        table_row.set_selected(selected == Some(*index));
+                        let response = table_row.response();
+                        if response.clicked() {
+                            clicked = Some(*index);
+                        }
+                        // A row that carries a position can show where it is:
+                        // the first two columns of the centroid, test-point and
+                        // drill tables are x and y in millimetres.
+                        if response.double_clicked() {
+                            opened = point_of(row);
                         }
                     });
                 }
@@ -381,8 +462,15 @@ impl Shell {
             self.ui.reports.selected_row = Some(index);
             ui.memory_mut(|memory| memory.request_focus(keys.id));
         }
+        if let Some(point) = opened {
+            self.focus_point(point);
+        }
         if keys.has_focus() {
-            let rows = report.rows.len();
+            // The cursor walks what is on screen; the selection is the row's
+            // own index, which the filter can hide.
+            let cursor = selected.and_then(|index| shown.iter().position(|(row, _)| *row == index));
+            let selected = cursor;
+            let rows = shown.len();
             let mut wanted = None;
             ui.input(|input| {
                 if input.key_pressed(egui::Key::ArrowDown) {
@@ -399,12 +487,33 @@ impl Shell {
                     wanted = Some(rows - 1);
                 }
             });
-            if let Some(row) = wanted {
-                self.ui.reports.selected_row = Some(row);
+            if let Some(row) = wanted
+                && let Some((index, _)) = shown.get(row)
+            {
+                self.ui.reports.selected_row = Some(*index);
                 self.ui.reports.scroll_row = Some(row);
             }
         }
     }
+}
+
+/// The position a row names, when its first two cells are millimetres.
+///
+/// Centroids, test points and drill hits all lead with x and y; a D-code row
+/// leads with a name, and a double click on it does nothing rather than jumping
+/// to a coordinate the row never had.
+fn point_of(row: &[String]) -> Option<etcharion_model::Point> {
+    let [x, y, ..] = row else {
+        return None;
+    };
+    let x = x.trim().parse::<f64>().ok()?;
+    let y = y.trim().parse::<f64>().ok()?;
+    (x.is_finite() && y.is_finite()).then(|| {
+        etcharion_model::Point::new(
+            etcharion_model::Nm::new((x * 1e6) as i64),
+            etcharion_model::Nm::new((y * 1e6) as i64),
+        )
+    })
 }
 
 /// The row a keyboard step lands on, clamped to the table.

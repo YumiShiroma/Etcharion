@@ -375,6 +375,7 @@ reports-testpoints = Тестовые точки
 reports-scope = Слои
 reports-all-layers = Все слои
 reports-undefined = Только неопределённые
+reports-filter = Фильтр по строкам
 reports-run = Построить
 reports-save = Сохранить
 reports-print = Печать
