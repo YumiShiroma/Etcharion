@@ -225,7 +225,14 @@ impl State {
 
     fn empty_layer(&mut self, empty: &BytesStart<'_>) {
         let layer_name = attr(empty, "name").unwrap_or_default();
-        let kind = layer_kind(&attr(empty, "layerFunction").unwrap_or_default());
+        let function = attr(empty, "layerFunction").unwrap_or_default();
+        // A drill layer may be declared as a document; its name still says what
+        // it is, and the drill objects are what cut the pads above it.
+        let kind = if layer_name.to_ascii_lowercase().contains("drill") {
+            crate::LayerKind::Drill
+        } else {
+            layer_kind(&function)
+        };
         let side = layer_side(&attr(empty, "side").unwrap_or_default());
         self.layers.insert(layer_name, (kind, side));
     }

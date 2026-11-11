@@ -6652,6 +6652,17 @@ to the monitor.
 
 Default tests 710; locale keys 2402.
 
+## 0.0.443 — IPC-2581 drill layers are drill layers
+
+The `<Hole>` records were read, but they sat on layers the reader had classified as
+documents, and only a drill layer cuts the pads above it. A layer whose name holds
+"drill" is a drill layer now, whatever its `layerFunction` says, so the holes cut the
+copper instead of being filed away.
+
+The image shows the difference: the copper carries its drill openings again.
+
+Default tests 710; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
