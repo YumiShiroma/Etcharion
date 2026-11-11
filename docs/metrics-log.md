@@ -6595,6 +6595,25 @@ how the loss was found.
 
 Default tests 710; locale keys 2400.
 
+## 0.0.439 — IPC-2581: pads turn, and drill holes become discs
+
+Two things the reader ignored, both visible on screen.
+
+`<Xform rotation="180" />` inside a `LayerPad` is the pad's own orientation; it was
+only applied to components, so every rotated pad drew axis-aligned. The parser now
+tracks whether a pad is open and turns the aperture it builds, which changes a
+rectangular pad's orientation without touching its size.
+
+`<Hole>` records — 763 of them on sample — sat in the drill layers' feature sets
+and were skipped, so the drill layer had no holes at all. Each is now a circle flash
+on its layer, which is what makes a hole read as a hole in the copper above it.
+
+The board goes from 25 752 objects and 3 023 flashes to 26 515 objects and 3 430
+flashes; triangles from 27 669 to 123 615 as the pads' turn puts their corners into
+the regions.
+
+Default tests 710; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

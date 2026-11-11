@@ -14,6 +14,10 @@ struct State {
     primitive_id: Option<String>,
     pad_primitive: Option<String>,
     pad_location: Option<Point>,
+    /// Whether a pad element is open, so `<Xform>` turns the pad, not a part.
+    in_pad: bool,
+    /// The rotation a pad's `<Xform>` asked for, in degrees.
+    pad_rotation: Option<f64>,
     /// `layerRef` of the pad being read, for pads outside a layer feature.
     pad_layer: Option<String>,
     /// Pads read outside a `LayerFeature`, waiting to be merged by layer name.
@@ -43,6 +47,8 @@ impl State {
             primitive_id: Default::default(),
             pad_primitive: Default::default(),
             pad_location: Default::default(),
+            in_pad: false,
+            pad_rotation: None,
             pad_layer: Default::default(),
             loose: BTreeMap::new(),
             line_width: Default::default(),
@@ -75,6 +81,8 @@ impl State {
             pad_primitive,
             pad_location,
             pad_layer,
+            in_pad,
+            pad_rotation,
             line_width,
             line_ref,
             pending_width,
@@ -173,6 +181,8 @@ impl State {
                 *pad_primitive = None;
                 *pad_location = None;
                 *pad_layer = attr(start, "layerRef");
+                *in_pad = true;
+                *pad_rotation = None;
             }
             _ => {}
         }
@@ -188,10 +198,29 @@ impl State {
             "StandardPrimitiveRef" => self.pad_primitive = attr(empty, "id"),
             "LineDescRef" => self.empty_line_ref(empty),
             "Xform" => self.empty_rotation(empty),
+            "Hole" => self.empty_hole(empty),
             "StackupLayer" => self.stats.stackup_entries += 1,
             "Arc" => self.stats.skipped += 1,
             _ => {}
         }
+    }
+
+    /// A drill feature: its own disc on the drill layer, which is what makes a
+    /// hole visible in the copper above it.
+    fn empty_hole(&mut self, empty: &BytesStart<'_>) {
+        let Some(layer) = self.layer.as_mut() else {
+            return;
+        };
+        let diameter = length_attr(empty, "diameter", self.scale);
+        let Some(point) = point_named(empty, "x", "y", self.scale) else {
+            return;
+        };
+        let code = 10 + layer.apertures.len() as u32;
+        layer.apertures.entry(code).or_insert_with(|| Aperture {
+            code,
+            shape: ApertureShape::Circle { diameter },
+        });
+        layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], false);
     }
 
     fn empty_layer(&mut self, empty: &BytesStart<'_>) {
@@ -264,6 +293,12 @@ impl State {
     }
 
     fn empty_rotation(&mut self, empty: &BytesStart<'_>) {
+        // Inside a pad, `<Xform>` turns the pad itself; elsewhere it is the
+        // component's own orientation.
+        if self.in_pad {
+            self.pad_rotation = attr(empty, "rotation").and_then(|value| value.parse().ok());
+            return;
+        }
         if let Some(component) = self.component.as_mut() {
             component.rotation = Deg::new(
                 attr(empty, "rotation")
@@ -276,7 +311,10 @@ impl State {
     fn end(&mut self, end: &BytesEnd<'_>) {
         match local_bytes(end.name().as_ref()).as_str() {
             "EntryLineDesc" => self.end_line_desc(),
-            "Pad" | "LayerPad" => self.end_pad(),
+            "Pad" | "LayerPad" => {
+                self.in_pad = false;
+                self.end_pad();
+            }
             "Polygon" => self.end_polygon(),
             "Polyline" => self.end_polyline(),
             "Line" => self.end_line(),
@@ -303,7 +341,12 @@ impl State {
             }
             return;
         };
-        let Some(shape) = self.primitives.get(&id) else {
+        let rotation = self.pad_rotation.take().unwrap_or(0.0);
+        let Some(shape) = self
+            .primitives
+            .get(&id)
+            .map(|shape| turned(shape.clone(), rotation))
+        else {
             if debug {
                 eprintln!("ipc pad: primitive {id} not in the dictionary");
             }
@@ -477,5 +520,47 @@ fn rectangle_aperture(empty: &BytesStart<'_>, scale: i64) -> ApertureShape {
         corner: etcharion_model::CornerStyle::Square,
         mirror: etcharion_model::Mirror::None,
         corner_size: etcharion_model::Nm::ZERO,
+    }
+}
+
+/// The same shape with its rotation set; a circle looks the same turned.
+fn turned(shape: ApertureShape, degrees: f64) -> ApertureShape {
+    if degrees == 0.0 {
+        return shape;
+    }
+    let rotation = etcharion_model::Deg::new(degrees);
+    match shape {
+        ApertureShape::RoundedRectangle {
+            width,
+            height,
+            radius,
+            ..
+        } => ApertureShape::RoundedRectangle {
+            width,
+            height,
+            radius,
+            rotation,
+        },
+        ApertureShape::Obround { width, height, .. } => ApertureShape::Obround {
+            width,
+            height,
+            rotation,
+        },
+        ApertureShape::Rectangle {
+            width,
+            height,
+            corner,
+            mirror,
+            corner_size,
+            ..
+        } => ApertureShape::Rectangle {
+            width,
+            height,
+            rotation,
+            corner,
+            mirror,
+            corner_size,
+        },
+        other => other,
     }
 }
