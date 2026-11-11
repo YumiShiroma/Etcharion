@@ -6342,6 +6342,31 @@ test that pinned the old behaviour is now
 
 Default tests 695; locale keys 2400.
 
+## 0.0.425 — IPC-2581 pads live outside their layer, and now find it
+
+Altium's IPC-2581B export writes a component's pads as `LayerPad` blocks outside
+any `LayerFeature`, naming the layer in a `layerRef` attribute. The parser read the
+pad's primitive and location and then looked for the current layer, found none, and
+dropped the pad: the sample board came in with 20 713 lines and no pads at all.
+
+Pads without a current layer now go to a per-layer collection keyed by `layerRef`,
+merged into the matching layer feature at the end with their aperture codes
+renumbered.
+
+| sample, same copper | Segments | Shapes | Triangles |
+|---|---:|---:|---:|
+| Gerber X2 | 18 991 | 4 911 | 566 049 |
+| ODB++ | 21 829 | 3 254 | 641 235 |
+| IPC-2581B, before | 20 713 | 0 | 27 669 |
+| IPC-2581B, now | 20 713 | 3 023 | 27 669 |
+
+The pads now agree with ODB++ to within seven percent. The triangle count still
+does not, and that is the export rather than the reader: this file describes its
+copper as 20 713 `Line` elements and 898 `Polygon`s with no `StandardPrimitive`
+definitions, so it has no pours to triangulate.
+
+Default tests 695; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -14,6 +14,10 @@ struct State {
     primitive_id: Option<String>,
     pad_primitive: Option<String>,
     pad_location: Option<Point>,
+    /// `layerRef` of the pad being read, for pads outside a layer feature.
+    pad_layer: Option<String>,
+    /// Pads read outside a `LayerFeature`, waiting to be merged by layer name.
+    loose: BTreeMap<String, Layer>,
     line_width: Option<Nm>,
     line_ref: Option<String>,
     pending_width: Option<Nm>,
@@ -39,6 +43,8 @@ impl State {
             primitive_id: Default::default(),
             pad_primitive: Default::default(),
             pad_location: Default::default(),
+            pad_layer: Default::default(),
+            loose: BTreeMap::new(),
             line_width: Default::default(),
             line_ref: Default::default(),
             pending_width: Default::default(),
@@ -68,6 +74,7 @@ impl State {
             primitive_id,
             pad_primitive,
             pad_location,
+            pad_layer,
             line_width,
             line_ref,
             pending_width,
@@ -78,6 +85,7 @@ impl State {
             line_end,
             component,
             pin,
+            ..
         } = self;
 
         let name = local(start);
@@ -164,6 +172,7 @@ impl State {
             "Pad" | "LayerPad" => {
                 *pad_primitive = None;
                 *pad_location = None;
+                *pad_layer = attr(start, "layerRef");
             }
             _ => {}
         }
@@ -285,15 +294,53 @@ impl State {
     }
 
     fn end_pad(&mut self) {
-        let (Some(id), Some(point)) = (self.pad_primitive.take(), self.pad_location.take()) else {
+        let debug = std::env::var_os("ETCHARION_DEBUG_IPC").is_some();
+        let primitive = self.pad_primitive.take();
+        let location = self.pad_location.take();
+        let (Some(id), Some(point)) = (primitive.clone(), location) else {
+            if debug {
+                eprintln!("ipc pad: primitive={primitive:?} location missing");
+            }
             return;
         };
         let Some(shape) = self.primitives.get(&id) else {
+            if debug {
+                eprintln!("ipc pad: primitive {id} not in the dictionary");
+            }
             return;
         };
+        // A pad stack describes a component's pads per layer, outside any
+        // `LayerFeature`; its `layerRef` names the layer it belongs to. Those
+        // pads are collected by layer name and merged into the layer features at
+        // the end, because a layer's artwork and its pads arrive separately.
         let Some(layer) = self.layer.as_mut() else {
+            let Some(reference) = self.pad_layer.clone() else {
+                if debug {
+                    eprintln!("ipc pad: no layer and no layerRef");
+                }
+                return;
+            };
+            let (kind, side) = self
+                .layers
+                .get(&reference)
+                .copied()
+                .unwrap_or((LayerKind::Other, LayerSide::None));
+            let layer = self
+                .loose
+                .entry(reference.clone())
+                .or_insert_with(|| Layer::new(reference, kind, side));
+            let code = 10 + layer.apertures.len() as u32;
+            layer.apertures.entry(code).or_insert_with(|| Aperture {
+                code,
+                shape: shape.clone(),
+            });
+            layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], false);
+            self.stats.pads += 1;
             return;
         };
+        if debug && self.stats.pads < 3 {
+            eprintln!("ipc pad: {} at {:?}", id, point);
+        }
         let code = 10 + layer.apertures.len() as u32;
         layer.apertures.entry(code).or_insert_with(|| Aperture {
             code,
@@ -370,6 +417,25 @@ impl State {
 
     fn finish(self) -> Parsed {
         let mut board = self.board;
+        for (name, mut loose) in self.loose {
+            if let Some(existing) = board.layers.iter_mut().find(|layer| layer.name == name) {
+                let base = existing.apertures.len() as u32 + 10;
+                for object in &mut loose.objects {
+                    let old = object.aperture;
+                    if let Some(aperture) = loose.apertures.get(&old).cloned() {
+                        let code = base + old;
+                        existing.apertures.entry(code).or_insert_with(|| Aperture {
+                            code,
+                            shape: aperture.shape,
+                        });
+                        object.aperture = code;
+                    }
+                }
+                existing.objects.extend(loose.objects);
+            } else {
+                board.push(loose);
+            }
+        }
         board
             .components
             .sort_by(|left, right| left.reference.cmp(&right.reference));
