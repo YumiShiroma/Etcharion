@@ -6272,6 +6272,32 @@ build's output.
 
 Default tests 695; locale keys 2400.
 
+## 0.0.422 — A real IPC-2581B export classifies its layers, and still loses its pads
+
+The sample board arrives in three descriptions of the same copper: Gerber X2, ODB++
+and IPC-2581B. Reading all three exposed what the formats do to the same board:
+
+| Format | Scene build | Segments | Shapes | Triangles |
+|---|---:|---:|---:|---:|
+| Gerber X2 | 0.26 s | 18 991 | 4 911 | 566 049 |
+| ODB++ | 3.38 s | 21 829 | 3 254 | 774 192 |
+| IPC-2581B | 0.24 s | 20 713 | 0 | 27 669 |
+
+Two findings. The IPC-2581B export named its pads `LayerPad`, not `Pad`, and its
+layer functions `SIGNAL`, `LEGEND` and `PASTEMASK` rather than `CONDUCTOR`,
+`SILKSCREEN` and `SOLDERPASTE`; both are accepted now, so the copper and silkscreen
+layers classify correctly instead of arriving as `Other Inner`.
+
+The pads still do not appear: this file defines no `StandardPrimitive` entries,
+only `StandardPrimitiveRef`, and its geometry arrives flattened into 20 713 `Line`
+elements. That is the next thing to read properly, and it is the reason the three
+formats are not yet comparable by triangle count.
+
+The ODB++ reading of the same board takes 3.38 s for 42 layers, against 0.26 s for
+the Gerber set: worth a look once the scene build is the target again.
+
+Default tests 695; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

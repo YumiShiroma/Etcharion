@@ -158,7 +158,10 @@ impl State {
                 *line_end = point_named(start, "endX", "endY", *scale);
                 *pending_width = None;
             }
-            "Pad" => {
+            // IPC-2581B names a pad inside a layer feature `LayerPad`; an
+            // older revision uses `Pad`. Both carry a primitive reference and a
+            // location, so they are read the same way.
+            "Pad" | "LayerPad" => {
                 *pad_primitive = None;
                 *pad_location = None;
             }
@@ -264,7 +267,7 @@ impl State {
     fn end(&mut self, end: &BytesEnd<'_>) {
         match local_bytes(end.name().as_ref()).as_str() {
             "EntryLineDesc" => self.end_line_desc(),
-            "Pad" => self.end_pad(),
+            "Pad" | "LayerPad" => self.end_pad(),
             "Polygon" => self.end_polygon(),
             "Polyline" => self.end_polyline(),
             "Line" => self.end_line(),

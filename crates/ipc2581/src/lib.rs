@@ -142,10 +142,10 @@ fn length_attr(event: &BytesStart<'_>, name: &str, scale: i64) -> Nm {
 
 fn layer_kind(function: &str) -> LayerKind {
     match function {
-        "CONDUCTOR" => LayerKind::Copper,
-        "SILKSCREEN" => LayerKind::Silkscreen,
+        "CONDUCTOR" | "SIGNAL" => LayerKind::Copper,
+        "SILKSCREEN" | "LEGEND" => LayerKind::Silkscreen,
         "SOLDERMASK" => LayerKind::SolderMask,
-        "SOLDERPASTE" => LayerKind::Paste,
+        "SOLDERPASTE" | "PASTEMASK" => LayerKind::Paste,
         "BOARD_OUTLINE" => LayerKind::Outline,
         "DRILL" => LayerKind::Drill,
         "ASSEMBLY" | "DOCUMENT" => LayerKind::Mechanical,

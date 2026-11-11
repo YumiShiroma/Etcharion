@@ -431,6 +431,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.419 | **done** — cutting pour holes is indexed: scene build 76.3 s → 41.0 s |
 | 0.0.420 | **done** — pours on four threads, largest first: build 41.0 s → 25.4 s |
 | 0.0.421 | **done** — files parse side by side: 4.7 s → 4.0 s, capped by the largest files |
+| 0.0.422 | **done** — IPC-2581B `LayerPad` and its layer functions are accepted |
 
 ## Stages
 
