@@ -265,6 +265,13 @@ impl State {
         let Some(point) = point_named(empty, "x", "y", self.scale) else {
             return;
         };
+        // A pad's own location comes first: inside a component, the pin and the
+        // component also carry locations, and letting them win put every pad of
+        // a part on the part's origin.
+        if self.in_pad {
+            self.pad_location = Some(point);
+            return;
+        }
         if let Some(pin) = self.pin.as_mut() {
             pin.position = point;
         } else if let Some(component) = self.component.as_mut() {

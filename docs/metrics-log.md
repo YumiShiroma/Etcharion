@@ -6625,6 +6625,18 @@ is a convenience rather than a second path through the loader.
 
 Default tests 710; locale keys 2402.
 
+## 0.0.441 — IPC-2581 pads take their own location, not the part's
+
+`<Location>` inside a `LayerPad` was read after the component and the pin had already
+claimed it: the parser let a component's location win, so a pad inside a part either
+lost its place or took the part's origin. The pad's location is decided first now.
+
+sample's object count does not change — the pads were already there — but they sit
+where the file puts them instead of at the component origin, which is what the
+scattered squares on screen were.
+
+Default tests 710; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
