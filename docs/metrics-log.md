@@ -6202,6 +6202,25 @@ spends it.
 
 Default tests 694; locale keys 2400.
 
+## 0.0.418 — A quad is four vertices, not six
+
+The instanced quad behind every trace and pad was a six-vertex triangle list: the
+two corners shared by both triangles were shaded twice. It is now a four-vertex
+triangle strip, the same two triangles with a third less vertex work.
+
+On the heavy board at 1280×720 the frame goes from 26.16 to 21.87 ms on the 940M
+(38.2 → 45.7 fps) and stays at 70.0 ms on the Intel adapter. The lighter boards
+move with it: openair-max 3.173 → 2.971 ms, Flagman 1.293 → 1.244, sample flat.
+Rendered pixels are identical — `verify` counts 145 221 on sample either way.
+
+Two variants were measured first. An indexed quad (four vertices, six indices)
+reached 21.14 ms on the 940M but 74.8 ms on Intel, six percent worse than the
+list, so it lost on the adapter it did not help. Dropping the per-instance colour
+entirely changed the frame by 0.01 ms, which rules out instance bandwidth: the
+bound is vertex work, and the strip is the cheapest way to cut it.
+
+Default tests 694; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

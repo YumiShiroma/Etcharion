@@ -33,9 +33,10 @@ fn to_clip(p: vec2<f32>) -> vec4<f32> {
 
 @vertex
 fn vs_main(@builtin(vertex_index) index: u32, instance: Instance) -> VertexOut {
-    var corners = array<vec2<f32>, 6>(
-        vec2(0.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0),
-        vec2(0.0, -1.0), vec2(1.0, 1.0), vec2(0.0, 1.0),
+    // A strip of four: the quad is two triangles (0,1,2) and (2,1,3), and the
+    // vertex shader runs once per corner instead of once per list vertex.
+    var corners = array<vec2<f32>, 4>(
+        vec2(0.0, -1.0), vec2(1.0, -1.0), vec2(0.0, 1.0), vec2(1.0, 1.0),
     );
     let corner = corners[index];
 

@@ -86,6 +86,27 @@ is **not fill**: 36 times the pixels add 14% to the frame. The frame is bound by
 geometry — the instances and their vertices — so the next step is a profile of the
 scene build and the draw submission, not of the fragment work.
 
+### Four vertices instead of six, 2026-11-11
+
+An instanced quad was drawn as a six-vertex triangle list: two shared corners
+shaded twice. A four-vertex triangle strip draws the same two triangles with a
+third less vertex work. Measured on the heavy board at 1280×720, 30 frames:
+
+| Adapter | Six-vertex list | Four-vertex strip | |
+|---|---:|---:|---|
+| NVIDIA 940M | 26.16 ms | 21.87 ms | −16% |
+| Intel HD 520 | 70.10 ms | 70.00 ms | — |
+| openair-max, 940M | 3.173 ms | 2.971 ms | −6% |
+| Flagman, 940M | 1.293 ms | 1.244 ms | −4% |
+| sample, 940M | 1.915 ms | 1.910 ms | — |
+
+Rendered pixels are unchanged: `verify` counts 145 221 lit pixels on sample before
+and after. An indexed quad (four vertices, six indices) measured 21.14 ms on the
+940M but 74.8 ms on the Intel adapter, six percent slower than the list, so the
+strip is the variant that helps one adapter without hurting the other. Removing
+the per-instance colour attribute changed nothing at all (26.16 → 26.17 ms), which
+says the instance data is not the bound — vertex work is.
+
 For comparison, the board the budget table records as "OpenAir-Max, 29 files"
 (`kicad/examples/openair-max`, 35 144 objects, 21 839 instances) measures 4.671 ms
 on the integrated adapter and 3.183 ms on the discrete one at 1280×720, well

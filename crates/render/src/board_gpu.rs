@@ -442,7 +442,7 @@ impl BoardGpu {
         {
             pass.set_pipeline(&self.segments);
             pass.set_vertex_buffer(0, buffer.slice(..));
-            pass.draw(0..6, 0..self.grid_count);
+            pass.draw(0..4, 0..self.grid_count);
         }
 
         let order = draw_order(&self.layers, under);
@@ -463,14 +463,14 @@ impl BoardGpu {
             {
                 pass.set_pipeline(&self.segments);
                 pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..6, layer.segments.clone());
+                pass.draw(0..4, layer.segments.clone());
             }
             if let Some(buffer) = self.shape_buffer.as_ref()
                 && !layer.shapes.is_empty()
             {
                 pass.set_pipeline(&self.shapes);
                 pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..6, layer.shapes.clone());
+                pass.draw(0..4, layer.shapes.clone());
             }
             for gated in &layer.gated {
                 self.draw_regions(
@@ -486,7 +486,7 @@ impl BoardGpu {
         {
             pass.set_pipeline(&self.segments);
             pass.set_vertex_buffer(0, buffer.slice(..));
-            pass.draw(0..6, 0..self.labels.count);
+            pass.draw(0..4, 0..self.labels.count);
         }
 
         if let Some(buffer) = self.overlay_buffer.as_ref()
@@ -494,7 +494,7 @@ impl BoardGpu {
         {
             pass.set_pipeline(&self.segments);
             pass.set_vertex_buffer(0, buffer.slice(..));
-            pass.draw(0..6, 0..self.overlay_count);
+            pass.draw(0..4, 0..self.overlay_count);
         }
 
         if let Some(buffer) = self.cursor_buffer.as_ref()
@@ -502,7 +502,7 @@ impl BoardGpu {
         {
             pass.set_pipeline(&self.segments);
             pass.set_vertex_buffer(0, buffer.slice(..));
-            pass.draw(0..6, 0..self.cursor_count);
+            pass.draw(0..4, 0..self.cursor_count);
         }
     }
 
@@ -797,7 +797,6 @@ fn build_pipelines(
     layout: &wgpu::PipelineLayout,
     format: wgpu::TextureFormat,
 ) -> (RenderPipeline, RenderPipeline, RenderPipeline) {
-    let blend = Some(wgpu::BlendState::ALPHA_BLENDING);
     let segments = build_pipeline(
         device,
         layout,
@@ -808,8 +807,8 @@ fn build_pipelines(
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &SEGMENT_ATTRIBUTES,
         })],
-        blend,
         format,
+        true,
     );
     let shapes = build_pipeline(
         device,
@@ -821,8 +820,8 @@ fn build_pipelines(
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &SHAPE_ATTRIBUTES,
         })],
-        blend,
         format,
+        true,
     );
     let regions = build_pipeline(
         device,
@@ -834,8 +833,8 @@ fn build_pipelines(
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &REGION_ATTRIBUTES,
         })],
-        blend,
         format,
+        false,
     );
     (segments, shapes, regions)
 }
@@ -863,8 +862,8 @@ fn build_pipeline(
     source: &str,
     label: &str,
     buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
-    blend: Option<wgpu::BlendState>,
     format: wgpu::TextureFormat,
+    quad: bool,
 ) -> RenderPipeline {
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
@@ -886,12 +885,19 @@ fn build_pipeline(
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format,
-                blend,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::ALL,
             })],
         }),
         primitive: wgpu::PrimitiveState {
-            topology: wgpu::PrimitiveTopology::TriangleList,
+            // An instanced quad is a four-vertex strip: two triangles with four
+            // vertex shader runs instead of six. On the heavy board that is a
+            // sixth of the frame.
+            topology: if quad {
+                wgpu::PrimitiveTopology::TriangleStrip
+            } else {
+                wgpu::PrimitiveTopology::TriangleList
+            },
             ..Default::default()
         },
         depth_stencil: None,
