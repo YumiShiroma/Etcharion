@@ -360,9 +360,15 @@ impl Shell {
         if !pointer::needs_helper(pointer::is_wayland(), true, arrived) {
             return;
         }
-        // A helper works in output pixels; the entry is in points.
+        // `wlrctl pointer move` takes a displacement, and a displacement needs
+        // no window origin: both numbers are in the same space, so their
+        // difference is what moves the pointer from where it is to the target.
+        let now = ctx
+            .input(|input| input.pointer.hover_pos())
+            .map_or(target, |at| [at.x, at.y]);
         let scale = ctx.pixels_per_point();
-        match pointer::warp([target[0] * scale, target[1] * scale]) {
+        let delta = [(target[0] - now[0]) * scale, (target[1] - now[1]) * scale];
+        match pointer::warp(delta) {
             Ok(tool) => {
                 self.saved = Some(format!(
                     "{}: {tool}",
@@ -387,15 +393,15 @@ impl Shell {
     /// moves it, and a Wayland compositor refuses by protocol — the crosshair
     /// and the Info panel still land on the point there.
     pub(crate) fn goto(&mut self, world: [f32; 2], ctx: &egui::Context) {
+        // A coordinate asked for is a coordinate looked at: the camera centres on
+        // it, so the point lands in the middle of the view and the pointer has an
+        // obvious place to arrive at. Keeping the view still would leave the
+        // target somewhere at the edge, or off screen.
+        self.camera.centre = world;
+        self.refresh_overlay();
         let rect = ctx.content_rect();
-        let mut view = crate::view::View::new(*self.camera, rect, self.ppp);
-        let mut point = view.screen(world);
-        if !rect.contains(point) {
-            self.camera.centre = world;
-            view = crate::view::View::new(*self.camera, rect, self.ppp);
-            point = view.screen(world);
-            self.refresh_overlay();
-        }
+        let view = crate::view::View::new(*self.camera, rect, self.ppp);
+        let point = view.screen(world);
         self.cursor.world = Some(world);
         self.cursor.snap = None;
         ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(point));

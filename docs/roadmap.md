@@ -423,6 +423,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.411 | **done** — the reports table lines up with its headers again |
 | 0.0.412 | **done** — a coordinate can be typed, and the pointer follows where the system allows |
 | 0.0.413 | **done** — a virtual pointer helper moves the cursor where Wayland refuses |
+| 0.0.414 | **done** — a typed coordinate centres the view; the helper moves by a displacement |
 
 ## Stages
 

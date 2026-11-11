@@ -6123,6 +6123,22 @@ because a sandbox sees neither the host's PATH nor `/dev/uinput`.
 
 Default tests 694; locale keys 2400.
 
+## 0.0.414 — A typed coordinate centres the view, and the helper takes a displacement
+
+Two corrections to 0.0.412–0.0.413, both found by using the feature.
+
+`wlrctl pointer move` takes a *displacement*, not a position — the manual is
+explicit — so a virtual pointer asked to "go to" a coordinate flew off by that
+amount, which read as the cursor disappearing and reappearing elsewhere. The
+helper now gets the difference between the current pointer and the target, which
+also takes the window origin out of the arithmetic entirely; a fractional display
+scale multiplies the displacement, because the helper counts pixels.
+
+A typed coordinate now centres the camera on it: an entry asked for is a spot to
+look at, and leaving the view still put the target at the edge or off screen.
+
+Default tests 694; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

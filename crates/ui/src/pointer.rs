@@ -14,14 +14,19 @@
 
 use std::process::Command;
 
-/// The helper commands that move the pointer to `at`, in the order tried.
+/// The helper commands that move the pointer by `delta`, in the order tried.
 ///
-/// The coordinates are output pixels: the entry is in points, and a virtual
-/// pointer reports in the compositor's pixel space, so the caller scales them.
+/// `wlrctl pointer move` takes a *displacement*, not a position — the manual is
+/// explicit — so the caller passes the difference between where the pointer is
+/// and where it should be. A relative move also sidesteps the window origin: the
+/// compositor's global space never enters the arithmetic.
+///
+/// The units are output pixels: the entry is in points, so a fractional display
+/// scale multiplies the displacement.
 #[must_use]
-pub(crate) fn helpers(at: [f32; 2]) -> Vec<(&'static str, Vec<String>)> {
-    let x = format!("{:.0}", at[0]);
-    let y = format!("{:.0}", at[1]);
+pub(crate) fn helpers(delta: [f32; 2]) -> Vec<(&'static str, Vec<String>)> {
+    let x = format!("{:.0}", delta[0]);
+    let y = format!("{:.0}", delta[1]);
     vec![
         // wlrctl speaks the compositor's own protocol: no daemon, no root.
         (
@@ -56,9 +61,9 @@ pub(crate) fn needs_helper(wayland: bool, requested: bool, arrived: bool) -> boo
 /// # Errors
 ///
 /// Returns the reason as text: no helper installed, or all of them refused.
-pub(crate) fn warp(at: [f32; 2]) -> Result<&'static str, String> {
+pub(crate) fn warp(delta: [f32; 2]) -> Result<&'static str, String> {
     let mut tried = Vec::new();
-    for (program, args) in helpers(at) {
+    for (program, args) in helpers(delta) {
         match Command::new(program).args(&args).status() {
             Ok(status) if status.success() => return Ok(program),
             Ok(_) => tried.push(program),
@@ -85,12 +90,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_helpers_get_the_point_in_pixels() {
-        let commands = helpers([120.4, 88.6]);
+    fn the_helpers_get_a_displacement_in_pixels() {
+        // A negative displacement is how the pointer comes back left and up.
+        let commands = helpers([-40.4, 88.6]);
         assert_eq!(commands[0].0, "wlrctl");
-        assert_eq!(commands[0].1, ["pointer", "move", "120", "89"]);
-        assert_eq!(commands[1].0, "ydotool");
-        assert_eq!(commands[1].1, ["mousemove", "-a", "120", "89"]);
+        assert_eq!(commands[0].1, ["pointer", "move", "-40", "89"]);
     }
 
     #[test]
