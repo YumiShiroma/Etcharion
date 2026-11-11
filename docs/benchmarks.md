@@ -51,6 +51,29 @@ integrated adapter. The discrete adapter is faster on every one of them, which i
 the reason it stays the default preference; a trivial probe scene inverted that
 order, because there the PRIME copy to the laptop panel dominated.
 
+## The heavy board, offscreen, 2026-11-11
+
+`kicad/examples/jetson-agx-thor-baseboard` is the board the budget was written
+for: 993 714 objects, 199 414 drawn instances.
+
+| Adapter | 320×180 | 640×360 | 1280×720 | 1920×1080 |
+|---|---:|---:|---:|---:|
+| Intel HD 520 | — | — | 71.082 ms | — |
+| NVIDIA 940M | 25.146 ms | 25.247 ms | 26.266 ms | 28.591 ms |
+
+Command: `etcharion bench <board> --gpu <adapter> --frames 60 --size WxH`.
+
+Two things follow. First, the board does not fit the 16.7 ms budget: 26.3 ms on
+the discrete adapter at 1280×720, 71.1 ms on the integrated one. Second, the cost
+is **not fill**: 36 times the pixels add 14% to the frame. The frame is bound by
+geometry — the instances and their vertices — so the next step is a profile of the
+scene build and the draw submission, not of the fragment work.
+
+For comparison, the board the budget table records as "OpenAir-Max, 29 files"
+(`kicad/examples/openair-max`, 35 144 objects, 21 839 instances) measures 4.671 ms
+on the integrated adapter and 3.183 ms on the discrete one at 1280×720, well
+inside the budget.
+
 ## Development machine
 
 | Field | Value |

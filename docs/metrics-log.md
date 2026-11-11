@@ -6163,6 +6163,24 @@ checkout, so the next step is to measure it rather than to rewrite the pipeline.
 
 Default tests 694; locale keys 2400.
 
+## 0.0.416 — The heavy board is geometry-bound, not fill-bound
+
+`kicad/examples/jetson-agx-thor-baseboard` — 993 714 objects, 199 414 drawn
+instances — does not fit the frame budget at 1280×720: 26.266 ms on the 940M and
+71.082 ms on the Intel adapter, against 16.7 ms.
+
+The useful part is why. Rendering the same scene at 320×180 costs 25.146 ms and at
+1920×1080 28.591 ms: thirty-six times the pixels add fourteen percent. Fill is
+free here; the frame is bound by geometry — instances and their vertices, and
+whatever it costs to hand them to the GPU. So the optimisation to do is in the
+scene and the submission path, and a profile of those is the next step. Guessing
+at shaders or fragment work would be wasted.
+
+`openair-max` (35 144 objects, 21 839 instances) measures 4.671 / 3.183 ms, inside
+the budget with room.
+
+Default tests 694; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
