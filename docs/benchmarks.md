@@ -30,6 +30,27 @@ written reason; a regression inside the budget is a note in
 is an upper bound and is labelled as such; it does not become a release claim by
 being copied into the table.
 
+## Frame, offscreen, 2026-11-11
+
+A window is paced by the compositor: on Wayland a redraw waits for the monitor's
+frame callback, so a window measurement reports the refresh, not the renderer.
+These numbers come from `etcharion bench`, which renders the same scene into an
+offscreen texture and waits for the GPU after every frame.
+
+Command: `etcharion bench <board> --gpu <adapter> --frames 300 --size 1280x720`,
+release build. Median of 300 frames, 120 for the ODB++ job.
+
+| Board | Objects | Instances | Intel HD 520 | NVIDIA 940M |
+|---|---:|---:|---:|---:|
+| sample | 3 304 | 2 220 | 2.559 ms | 1.896 ms |
+| Gerber_Flagman-Universal | 4 592 | 5 875 | 1.661 ms | 1.292 ms |
+| tets-odb (ODB++) | 12 462 | 5 028 | 3.114 ms | 2.191 ms |
+
+The budget is 16.7 ms, so the largest of these leaves a factor of five on the
+integrated adapter. The discrete adapter is faster on every one of them, which is
+the reason it stays the default preference; a trivial probe scene inverted that
+order, because there the PRIME copy to the laptop panel dominated.
+
 ## Development machine
 
 | Field | Value |

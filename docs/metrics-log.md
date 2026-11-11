@@ -6139,6 +6139,30 @@ look at, and leaving the view still put the target at the edge or off screen.
 
 Default tests 694; locale keys 2400.
 
+## 0.0.415 — The frame budget has headroom: three boards measured offscreen
+
+The frame figure in this log came from a window, and a Wayland compositor paces a
+window to the monitor: `view --frames 300` reported 16.671 ms with and without
+`--no-vsync`, because the redraw waits for the monitor's frame callback. The
+renderer already had the answer — `etcharion bench` renders the same scene into an
+offscreen texture and waits for the GPU after every frame.
+
+Measured at 1280×720, release build:
+
+| Board | Objects | Intel HD 520 | NVIDIA 940M |
+|---|---:|---:|---:|
+| sample | 3 304 | 2.559 ms | 1.896 ms |
+| Gerber_Flagman-Universal | 4 592 | 1.661 ms | 1.292 ms |
+| tets-odb | 12 462 | 3.114 ms | 2.191 ms |
+
+Against the 16.7 ms budget that is a factor of five and more on the integrated
+adapter, and the discrete one is faster everywhere — so the default preference is
+right, and there is nothing to optimise on these boards yet. What remains is a
+scene heavy enough to matter: the reference 958k-object board is not in this
+checkout, so the next step is to measure it rather than to rewrite the pipeline.
+
+Default tests 694; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
