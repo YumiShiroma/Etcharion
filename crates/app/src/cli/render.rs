@@ -329,6 +329,79 @@ fn print_hook() -> etcharion_ui::PrintHook {
     )
 }
 
+/// Renders a board once and writes it as a PPM, for looking at without a window.
+pub(crate) fn shot(args: &[String]) -> i32 {
+    let mut options = etcharion_render::SnapshotOptions::default();
+    let mut path: Option<PathBuf> = None;
+    let mut out: Option<PathBuf> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--gpu" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--gpu needs a value");
+                    return 2;
+                };
+                match value.parse::<GpuPreference>() {
+                    Ok(parsed) => options.preference = parsed,
+                    Err(message) => {
+                        eprintln!("{message}");
+                        return 2;
+                    }
+                }
+                index += 2;
+            }
+            "--size" => {
+                let Some((width, height)) = args
+                    .get(index + 1)
+                    .and_then(|value| value.split_once('x'))
+                    .and_then(|(width, height)| Some((width.parse().ok()?, height.parse().ok()?)))
+                else {
+                    eprintln!("--size expects WxH");
+                    return 2;
+                };
+                options.width = width;
+                options.height = height;
+                index += 2;
+            }
+            "--out" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--out needs a path");
+                    return 2;
+                };
+                out = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("shot needs a board path");
+        return 2;
+    };
+    let loaded = match crate::cli::load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    let out = out.unwrap_or_else(|| PathBuf::from("shot.ppm"));
+    match etcharion_render::run_snapshot(&loaded.board, options, &out) {
+        Ok(()) => {
+            println!("wrote {}", out.display());
+            0
+        }
+        Err(error) => {
+            eprintln!("shot: {error}");
+            1
+        }
+    }
+}
+
 pub(crate) fn bench(args: &[String]) -> i32 {
     let mut options = etcharion_render::BenchOptions::default();
     let mut path: Option<PathBuf> = None;

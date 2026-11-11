@@ -22,6 +22,7 @@ mod pick;
 mod probe;
 mod regions;
 mod scene;
+mod snapshot;
 
 pub use adapter::{
     AdapterChoice, GpuPreference, adapter_pairs, describe, device_type_label, list_adapters,
@@ -37,3 +38,4 @@ pub use probe::{ProbeOptions, ProbeReport, run_probe};
 pub use scene::{
     LayerRange, RegionVertex, Scene, SegmentInstance, ShapeInstance, layer_colour, linear,
 };
+pub use snapshot::{SnapshotOptions, run_snapshot};

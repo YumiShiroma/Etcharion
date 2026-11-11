@@ -6637,6 +6637,21 @@ scattered squares on screen were.
 
 Default tests 710; locale keys 2402.
 
+## 0.0.442 — A board can be rendered to a file without a window
+
+Checking what a format looks like meant opening the viewer and describing the screen,
+because the session runs on Wayland and no capture tool is installed. The renderer
+already draws into a texture, so it can just as well draw into a file:
+`etcharion-app shot <board> --size 1400x800 --out picture.ppm` renders the board once,
+reads the pixels back and writes a PPM.
+
+A PPM needs no encoder, which keeps the dependency list as it was; a converter turns it
+into a PNG when a picture is what one wants to look at. The same path gives a test a
+stable image to compare against, which the window cannot: a compositor paces the window
+to the monitor.
+
+Default tests 710; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

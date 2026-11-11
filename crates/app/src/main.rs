@@ -32,6 +32,7 @@ fn main() {
         Some("gpu-probe") => cli::gpu_probe(&args[1..]),
         Some("view") => cli::view(&args[1..]),
         Some("bench") => cli::bench(&args[1..]),
+        Some("shot") => cli::shot(&args[1..]),
         Some("pick") => cli::pick(&args[1..]),
         Some("project") => cli::project(&args[1..]),
         Some("edit") => cli::edit(&args[1..]),
