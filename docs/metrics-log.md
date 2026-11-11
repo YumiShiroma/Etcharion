@@ -6457,6 +6457,23 @@ reading at all: net-aware DFM without a separate netlist.
 
 Default tests 706; locale keys 2400.
 
+## 0.0.431 — A P-CAD design becomes a board
+
+The reader now assembles what it has into an `etcharion-model` board: 11 layers,
+2 of them copper, the aperture dictionary attached to the copper, and every via
+flashed on both sides.
+
+```
+pcad: board 11 layers, 2 copper, 528 vias on a side, 1056 objects
+```
+
+A via's shape comes from its pad style (`D40` finds `D40.PS`), falling back to a
+small circle when the style is missing. Traces, placement patterns and polygons are
+still to come; with them the file opens as a board and joins the four-way
+comparison.
+
+Default tests 708; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

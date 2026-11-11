@@ -4,12 +4,14 @@
 //! then one record per object. This module turns the text into that tree; the
 //! mapping onto [`etcharion_model::Board`] builds on it.
 
+mod board;
 mod design;
 mod error;
 mod layers;
 mod styles;
 mod tree;
 
+pub use board::to_board;
 pub use design::{ApertureDef, Via, read_apertures, read_vias};
 pub use error::PcadError;
 pub use layers::{LayerDef, LayerType, read_layers};
@@ -239,5 +241,69 @@ mod design_tests {
         assert!(apertures.len() > 50, "only {} apertures", apertures.len());
         assert!(vias.len() > 100, "only {} vias", vias.len());
         assert!(!nets.is_empty(), "no net names on vias");
+    }
+}
+
+#[cfg(test)]
+mod board_tests {
+    use super::*;
+
+    #[test]
+    fn a_design_becomes_a_board_with_copper_and_flashed_vias() {
+        let sample = r#"(library "L"
+  (padStyleDef "D40.PS" (holeDiam 0.5)
+    (padShape (layerNumRef 1) (padShapeType Ellipse) (shapeWidth 1.0) (shapeHeight 1.0))
+  )
+)
+(pcbDesign "D"
+  (layerDef "Top" (layerNum 1) (layerType Signal))
+  (layerDef "Bottom" (layerNum 2) (layerType Signal))
+  (apertureDef (dCode 10) (apertureShape Ellipse) (width 0.254) (height 0.254) (holeDiam 0.0))
+  (via (viaStyleRef "D40") (pt 10.0 20.0) (netNameRef "GND"))
+)"#;
+        let tree = parse_board(sample).unwrap_or_default();
+        let board = to_board(&tree);
+        assert_eq!(board.layers.len(), 2);
+        let copper: Vec<_> = board
+            .layers
+            .iter()
+            .filter(|layer| layer.kind() == etcharion_model::LayerKind::Copper)
+            .collect();
+        assert_eq!(copper.len(), 2);
+        // One via, flashed on both copper layers.
+        assert_eq!(copper[0].objects.len(), 1);
+        assert_eq!(copper[1].objects.len(), 1);
+    }
+
+    #[test]
+    fn the_real_design_becomes_a_board() {
+        let Ok(path) = std::env::var("ETCHARION_PCAD") else {
+            eprintln!("pcad: set ETCHARION_PCAD to a P-CAD ASCII board");
+            return;
+        };
+        let bytes = std::fs::read(&path).unwrap_or_default();
+        assert!(!bytes.is_empty(), "cannot read {path}");
+        let text = String::from_utf8_lossy(&bytes);
+        let tree = parse_board(&text).unwrap_or_default();
+        let board = to_board(&tree);
+        let copper = board
+            .layers
+            .iter()
+            .filter(|layer| layer.kind() == etcharion_model::LayerKind::Copper)
+            .count();
+        let flashed = board
+            .layers
+            .iter()
+            .filter(|layer| layer.kind() == etcharion_model::LayerKind::Copper)
+            .map(|layer| layer.objects.len())
+            .max()
+            .unwrap_or(0);
+        eprintln!(
+            "pcad: board {} layers, {copper} copper, {flashed} vias on a side, {} objects",
+            board.layers.len(),
+            board.object_count()
+        );
+        assert_eq!(copper, 2);
+        assert!(flashed > 400, "only {flashed} vias flashed");
     }
 }
