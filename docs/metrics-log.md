@@ -6564,6 +6564,20 @@ designators and 57 notes — not as geometry.
 
 Default tests 710; locale keys 2400.
 
+## 0.0.437 — Cut pads draw under flashes, and draws are dimmer than pads
+
+Two drawing corrections found by comparing formats on screen.
+
+The `gated` pass — pads cut by their drill — ran after the flashes of its layer, so a
+cut pad could paint over its neighbours. It runs before them now, and the order inside
+a layer is regions, draws, cut pads, flashes.
+
+The trace colour was the file's own draw colour and the pad colour its flash colour,
+which are usually the same, so a screenshot could not say which object was which. Draw
+is dimmed to three quarters: flashes — pads and vias — read as the brighter layer.
+
+Default tests 710; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

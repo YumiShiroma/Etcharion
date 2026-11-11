@@ -465,19 +465,19 @@ impl BoardGpu {
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..4, layer.segments.clone());
             }
-            if let Some(buffer) = self.shape_buffer.as_ref()
-                && !layer.shapes.is_empty()
-            {
-                pass.set_pipeline(&self.shapes);
-                pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw(0..4, layer.shapes.clone());
-            }
             for gated in &layer.gated {
                 self.draw_regions(
                     pass,
                     &self.triangle_chunks.gated,
                     gated_range(gated, visible).clone(),
                 );
+            }
+            if let Some(buffer) = self.shape_buffer.as_ref()
+                && !layer.shapes.is_empty()
+            {
+                pass.set_pipeline(&self.shapes);
+                pass.set_vertex_buffer(0, buffer.slice(..));
+                pass.draw(0..4, layer.shapes.clone());
             }
         }
 

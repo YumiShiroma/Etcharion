@@ -312,7 +312,13 @@ impl Scene {
             // A pad and the trace that reaches it are both copper; the layer
             // keeps one colour for each so they stay apart on screen.
             let flash = linear(layer.colors.flash);
-            let draw = linear(layer.colors.draw);
+            // Traces and pads are drawn at the same colour in the file, so a
+            // screenshot could not tell which is which. The draw colour is
+            // dimmed a quarter so the flashes — pads and vias — stand out.
+            let mut draw = linear(layer.colors.draw);
+            for channel in &mut draw[..3] {
+                *channel *= 0.75;
+            }
             let mut range = LayerRange {
                 ty: layer.ty,
                 kind: layer.kind(),
