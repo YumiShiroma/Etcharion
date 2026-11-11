@@ -293,20 +293,32 @@ mod board_tests {
             .iter()
             .filter(|layer| layer.kind() == etcharion_model::LayerKind::Copper)
             .count();
-        let flashed = board
+        let top = board
             .layers
             .iter()
             .filter(|layer| layer.kind() == etcharion_model::LayerKind::Copper)
             .map(|layer| layer.objects.len())
             .max()
             .unwrap_or(0);
+        let traces: usize = board
+            .layers
+            .iter()
+            .map(|layer| {
+                layer
+                    .objects
+                    .iter()
+                    .filter(|object| object.kind == etcharion_model::ObjectKind::Trace)
+                    .count()
+            })
+            .sum();
         eprintln!(
-            "pcad: board {} layers, {copper} copper, {flashed} vias on a side, {} objects",
+            "pcad: board {} layers, {copper} copper, {traces} traces, {top} objects on a side, {} total",
             board.layers.len(),
             board.object_count()
         );
         assert_eq!(copper, 2);
-        assert!(flashed > 400, "only {flashed} vias flashed");
+        assert!(traces > 4000, "only {traces} traces");
+        assert!(top > 2500, "only {top} objects on a copper layer");
     }
 }
 

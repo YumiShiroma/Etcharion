@@ -6489,6 +6489,23 @@ a bottom-side half of the board should look like.
 
 Default tests 710; locale keys 2400.
 
+## 0.0.433 — P-CAD traces land on the board: 4 832 of them
+
+The board's own copper is not in the footprint graphics where the earlier reading
+looked: it is the `layerContents` records that sit directly in `pcbDesign`, one per
+layer number, each holding `line` traces with a width and a net name and `pcbPoly`
+pours. The footprint's graphics use the same record name, but nested inside
+`patternGraphicsDef`, so only the direct children count.
+
+```
+pcad: board 11 layers, 2 copper, 4832 traces, 3040 objects on a side, 5892 total
+```
+
+The 4832 traces are exactly the number of `line` records in the file. With 528 vias
+flashed on both sides, the board now has copper to look at.
+
+Default tests 710; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

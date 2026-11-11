@@ -442,6 +442,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.430 | **done** — P-CAD apertures and vias, with 123 net names on the vias |
 | 0.0.431 | **done** — a P-CAD design assembles into a board: 11 layers, 528 vias flashed |
 | 0.0.432 | **done** — P-CAD placements: 312 components, 147 on the bottom |
+| 0.0.433 | **done** — P-CAD traces: 4 832 segments and 528 vias reach the board |
 
 ## Stages
 

@@ -76,7 +76,102 @@ pub fn to_board(tree: &crate::Tree) -> Board {
         }
     }
 
+    add_traces(&mut board, tree, &definitions);
     board
+}
+
+/// Draws the board's own copper: the `layerContents` records that sit directly in
+/// the design, not the ones inside a footprint's graphics.
+fn add_traces(board: &mut Board, tree: &crate::Tree, definitions: &[crate::LayerDef]) {
+    let Some(design) = tree.find("pcbDesign") else {
+        return;
+    };
+    let Some(items) = design.items() else {
+        return;
+    };
+    for contents in items.iter().filter(|item| is(item, "layerContents")) {
+        let Some(children) = contents.items() else {
+            continue;
+        };
+        let number = children
+            .iter()
+            .find(|item| is(item, "layerNumRef"))
+            .and_then(|item| item.number(1))
+            .unwrap_or(0.0) as u32;
+        let Some(position) = definitions.iter().position(|layer| layer.number == number) else {
+            continue;
+        };
+        let Some(layer) = board.layers.get_mut(position) else {
+            continue;
+        };
+        for child in children.iter() {
+            add_shape(layer, child);
+        }
+    }
+}
+
+/// One record of a layer's contents: a trace or a pour.
+fn add_shape(layer: &mut Layer, child: &crate::Node) {
+    let Some(inner) = child.items() else {
+        return;
+    };
+    match inner.first().and_then(crate::Node::atom) {
+        Some("line") => add_trace(layer, inner),
+        Some("pcbPoly") => add_pour(layer, inner),
+        _ => {}
+    }
+}
+
+fn add_trace(layer: &mut Layer, inner: &[crate::Node]) {
+    let mut points = Vec::new();
+    let mut width = 0.0;
+    for part in inner.iter().skip(1) {
+        match head(part) {
+            Some("pt") => points.push(mm_point(part)),
+            Some("width") => width = part.number(1).unwrap_or(0.0),
+            _ => {}
+        }
+    }
+    if points.len() >= 2 {
+        layer.add_object(ObjectKind::Trace, 0, mm(width), &points, &[]);
+    }
+}
+
+fn add_pour(layer: &mut Layer, inner: &[crate::Node]) {
+    let points: Vec<Point> = inner
+        .iter()
+        .skip(1)
+        .filter(|part| head(part) == Some("pt"))
+        .map(mm_point)
+        .collect();
+    if points.len() >= 3 {
+        layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &points, &[]);
+    }
+}
+
+/// The record name of a node, if it is a list.
+fn head(node: &crate::Node) -> Option<&str> {
+    node.items()?.first()?.atom()
+}
+
+/// Millimetres to nanometres.
+fn mm(value: f64) -> Nm {
+    Nm::new((value * 1_000_000.0).round() as i64)
+}
+
+/// A `(pt x y)` record as a point in nanometres.
+fn mm_point(node: &crate::Node) -> Point {
+    Point::new(
+        Nm::new((node.number(1).unwrap_or(0.0) * 1_000_000.0).round() as i64),
+        Nm::new((node.number(2).unwrap_or(0.0) * 1_000_000.0).round() as i64),
+    )
+}
+
+fn is(node: &crate::Node, name: &str) -> bool {
+    node.items()
+        .and_then(|items| items.first())
+        .and_then(crate::Node::atom)
+        == Some(name)
 }
 
 /// The shape a via takes, by its style, falling back to a small circle.
