@@ -122,7 +122,7 @@ fn read_shape(node: &Node) -> Option<Shape> {
             let mut at = [0.0, 0.0];
             for item in items.iter().skip(1) {
                 match head(item) {
-                    Some("padStyleRef") => style = strip_index(&text(item)),
+                    Some("padStyleRef") => style = text(item),
                     Some("pt") => at = [item.number(1)?, item.number(2)?],
                     _ => {}
                 }
@@ -161,14 +161,6 @@ fn read_shape(node: &Node) -> Option<Shape> {
             (!points.is_empty()).then_some(Shape::Poly { points })
         }
         _ => None,
-    }
-}
-
-/// A style reference may carry a variant suffix: `08E14 [1]` is style `08E14`.
-fn strip_index(name: &str) -> String {
-    match name.rsplit_once(" [") {
-        Some((base, _)) => base.to_owned(),
-        None => name.to_owned(),
     }
 }
 

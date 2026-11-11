@@ -1,7 +1,8 @@
 //! Assembling a P-CAD design into a [`Board`].
 
 use etcharion_model::{
-    Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
+    Aperture, ApertureShape, Board, Component, Deg, Layer, LayerKind, LayerSide, Nm, ObjectKind,
+    Point,
 };
 
 use crate::layers::{LayerType, read_layers};
@@ -78,7 +79,28 @@ pub fn to_board(tree: &crate::Tree) -> Board {
 
     add_traces(&mut board, tree, &definitions);
     add_patterns(&mut board, tree, &definitions, &styles);
+    add_components(&mut board, tree);
     board
+}
+
+/// Records the placements as components, so reports and DFM have them.
+fn add_components(board: &mut Board, tree: &crate::Tree) {
+    for pattern in crate::read_patterns(tree) {
+        let point = point_mm(pattern.at);
+        let side = if pattern.flipped {
+            LayerSide::Bottom
+        } else {
+            LayerSide::Top
+        };
+        board.components.push(Component::new(
+            pattern.refdes,
+            String::new(),
+            pattern.footprint,
+            side,
+            point,
+            Deg::new(pattern.rotation),
+        ));
+    }
 }
 
 /// Draws the footprint graphics of every placement, moved into place.
@@ -149,7 +171,13 @@ fn place_shape(
 ) {
     match shape {
         crate::Shape::Pad { style, at } => {
-            let Some(aperture) = styles.get(style).and_then(|style| style.shape_on(number)) else {
+            // A style reference is usually the exact library name, brackets
+            // included: `08E14 [1]` is a style of its own, not `08E14`.
+            let Some(aperture) = styles
+                .get(style)
+                .or_else(|| styles.get(style.split(" [").next().unwrap_or(style)))
+                .and_then(|style| style.shape_on(number))
+            else {
                 return;
             };
             let code = *codes.entry((style.clone(), number)).or_insert_with(|| {

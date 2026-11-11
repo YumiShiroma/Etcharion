@@ -6546,6 +6546,24 @@ Against 5892 objects and 48 triangles before, that is the parts and the copper p
 
 Default tests 710; locale keys 2400.
 
+## 0.0.436 — P-CAD pad styles are looked up by their exact name
+
+A pad style reference keeps its bracket suffix: `08E14 [1]` is a style of its own,
+and the library holds 1542 such names. The reader was stripping the suffix and then
+looking up `08E14`, which often does not exist, so those pads fell back to nothing
+and the ones that did draw took a neighbouring style's shape. The exact name is
+tried first now, with the stripped one as a fallback.
+
+sample gains 270 flashes (2 706 → 2 976) and its pad shapes come from the style the
+board names. Placements also become `Component` records with their reference, side,
+position and rotation — 312 of them, which reports and DFM can use.
+
+Silkscreen text is still missing and is not a placement error: P-CAD stores it as
+`attr "RefDes" "C4" …` and `text` records with a stroke font reference — 447
+designators and 57 notes — not as geometry.
+
+Default tests 710; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
