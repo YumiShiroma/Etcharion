@@ -447,6 +447,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.435 | **done** — P-CAD footprints and pours: pads, silk and copper areas in place |
 | 0.0.436 | **done** — P-CAD pad styles by exact name; placements become components |
 | 0.0.437 | **done** — cut pads draw under flashes; draw colour dimmed to tell it apart |
+| 0.0.438 | **done** — ODB++ square and rounded pads: 244 and 324 lost pads recovered |
 
 ## Stages
 

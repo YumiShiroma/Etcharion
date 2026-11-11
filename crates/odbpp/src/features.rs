@@ -42,7 +42,14 @@ pub(crate) fn parse_features(text: &str, layer: &mut Layer) -> FeatureStats {
         if let Some(symbol) = line.strip_prefix('$') {
             let mut parts = symbol.splitn(2, char::is_whitespace);
             let index = parts.next().and_then(|index| index.parse::<u32>().ok());
-            let shape = parts.next().and_then(parse_symbol);
+            let rest = parts.next();
+            let shape = rest.and_then(parse_symbol);
+            if shape.is_none()
+                && std::env::var_os("ETCHARION_DEBUG_ODB").is_some()
+                && let Some(text) = rest
+            {
+                eprintln!("odb symbol unknown: {text}");
+            }
             if let Some(index) = index {
                 symbols.insert(index, shape);
             }
@@ -67,6 +74,12 @@ pub(crate) fn parse_features(text: &str, layer: &mut Layer) -> FeatureStats {
         }
     }
 
+    if std::env::var_os("ETCHARION_DEBUG_ODB").is_some() {
+        eprintln!(
+            "odb: pads {} lines {} surfaces {} unknown {} skipped {}",
+            stats.pads, stats.lines, stats.surfaces, stats.unknown, stats.skipped
+        );
+    }
     stats
 }
 
@@ -225,14 +238,46 @@ fn symbol_nm(value: f64) -> Nm {
 fn parse_symbol(text: &str) -> Option<ApertureShape> {
     let text = text.trim();
     if let Some(rest) = text.strip_prefix("rect") {
-        let (width, height) = split_pair(rest)?;
+        // `rectWxH` or `rectWxHxrR`: the third field is a corner radius.
+        let mut fields = rest.split('x');
+        let width = fields.next().and_then(|value| value.parse().ok());
+        let height = fields.next().and_then(|value| value.parse().ok());
+        let (Some(width), Some(height)) = (width, height) else {
+            return None;
+        };
+        let radius = fields
+            .next()
+            .and_then(|field| field.strip_prefix('r'))
+            .and_then(|value| value.parse::<f64>().ok())
+            .map_or(Nm::ZERO, symbol_nm);
+        let shape = (symbol_nm(width), symbol_nm(height));
+        if radius == Nm::ZERO {
+            return Some(ApertureShape::Rectangle {
+                width: shape.0,
+                height: shape.1,
+                rotation: etcharion_model::Deg::ZERO,
+                corner: etcharion_model::CornerStyle::Square,
+                mirror: etcharion_model::Mirror::None,
+                corner_size: Nm::ZERO,
+            });
+        }
+        return Some(ApertureShape::RoundedRectangle {
+            width: shape.0,
+            height: shape.1,
+            radius,
+            rotation: etcharion_model::Deg::ZERO,
+        });
+    }
+    // `s<side>` is a square pad.
+    if let Some(rest) = text.strip_prefix('s') {
+        let side = symbol_nm(rest.parse().ok()?);
         return Some(ApertureShape::Rectangle {
-            width,
-            height,
+            width: side,
+            height: side,
             rotation: etcharion_model::Deg::ZERO,
             corner: etcharion_model::CornerStyle::Square,
             mirror: etcharion_model::Mirror::None,
-            corner_size: etcharion_model::Nm::ZERO,
+            corner_size: Nm::ZERO,
         });
     }
     if let Some(rest) = text.strip_prefix("oval") {

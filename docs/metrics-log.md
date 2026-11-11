@@ -6578,6 +6578,23 @@ is dimmed to three quarters: flashes — pads and vias — read as the brighter 
 
 Default tests 710; locale keys 2400.
 
+## 0.0.438 — ODB++ pads: squares and rounded rectangles were being dropped
+
+A layer's features declare their symbols inline as `$<id> <shape>`. Two of the shapes
+were not read: `s<side>` — a square pad — and `rect<w>x<h>xr<r>` — a rectangle with a
+corner radius, whose third field made the pair parser fail. Both fell out as unknown
+symbols, and an unknown symbol means the pad is dropped, which is what showed up on
+screen as missing pads.
+
+On sample's top copper the count went from 995 pads with 244 unknown to **1 239
+pads and no unknown**, and the bottom from 834/324 to **1 158 and no unknown**. The
+board's flashes go from 3 254 to 4 854.
+
+Both readers print their feature counts when `ETCHARION_DEBUG_ODB` is set, which is
+how the loss was found.
+
+Default tests 710; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
