@@ -4,11 +4,13 @@
 //! then one record per object. This module turns the text into that tree; the
 //! mapping onto [`etcharion_model::Board`] builds on it.
 
+mod design;
 mod error;
 mod layers;
 mod styles;
 mod tree;
 
+pub use design::{ApertureDef, Via, read_apertures, read_vias};
 pub use error::PcadError;
 pub use layers::{LayerDef, LayerType, read_layers};
 pub use styles::{LayerRef, PadShape, Style, read_library};
@@ -174,5 +176,68 @@ mod layer_tests {
         eprintln!("pcad: {} layers, {signal} signal", layers.len());
         assert!(layers.len() > 10, "only {} layers", layers.len());
         assert_eq!(signal, 2, "expected a two-layer board");
+    }
+}
+
+#[cfg(test)]
+mod design_tests {
+    use super::*;
+
+    #[test]
+    fn apertures_and_vias_keep_their_numbers() {
+        let sample = r#"(pcbDesign "D"
+  (apertureDef (dCode 10) (apertureShape Ellipse) (width 0.254) (height 0.254) (holeDiam 0.0) (apertureType draw))
+  (apertureDef (dCode 12) (apertureShape Rect) (width 1.5) (height 0.8) (holeDiam 0.0) (apertureType draw))
+  (via (viaStyleRef "D40") (pt 99.873 121.213) (netNameRef "GND"))
+)"#;
+        let tree = parse_board(sample).unwrap_or_default();
+        let apertures = read_apertures(&tree);
+        assert_eq!(apertures.len(), 2);
+        let Some(round) = apertures.get(&10) else {
+            return;
+        };
+        assert_eq!(
+            round.shape,
+            etcharion_model::ApertureShape::Circle {
+                diameter: etcharion_model::Nm::new(254_000)
+            }
+        );
+        assert!(matches!(
+            apertures.get(&12).map(|aperture| &aperture.shape),
+            Some(etcharion_model::ApertureShape::RoundedRectangle { .. })
+        ));
+        let vias = read_vias(&tree);
+        assert_eq!(vias.len(), 1);
+        assert_eq!(vias[0].style, "D40");
+        assert_eq!(vias[0].net, "GND");
+        assert!((vias[0].at[0] - 99.873).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_real_design_has_apertures_and_vias() {
+        let Ok(path) = std::env::var("ETCHARION_PCAD") else {
+            eprintln!("pcad: set ETCHARION_PCAD to a P-CAD ASCII board");
+            return;
+        };
+        let bytes = std::fs::read(&path).unwrap_or_default();
+        assert!(!bytes.is_empty(), "cannot read {path}");
+        let text = String::from_utf8_lossy(&bytes);
+        let tree = parse_board(&text).unwrap_or_default();
+        let apertures = read_apertures(&tree);
+        let vias = read_vias(&tree);
+        let nets: std::collections::BTreeSet<&str> = vias
+            .iter()
+            .map(|via| via.net.as_str())
+            .filter(|net| !net.is_empty())
+            .collect();
+        eprintln!(
+            "pcad: {} apertures, {} vias, {} nets on vias",
+            apertures.len(),
+            vias.len(),
+            nets.len()
+        );
+        assert!(apertures.len() > 50, "only {} apertures", apertures.len());
+        assert!(vias.len() > 100, "only {} vias", vias.len());
+        assert!(!nets.is_empty(), "no net names on vias");
     }
 }

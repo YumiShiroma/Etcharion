@@ -6442,6 +6442,21 @@ The design body itself — 4832 `line` records, 528 `via`s, 312 `pattern` placem
 
 Default tests 704; locale keys 2400.
 
+## 0.0.430 — P-CAD apertures and vias, and the first net names
+
+The design body's two simplest records are read now: `apertureDef` (a D-code, its
+shape and its drill) and `via` (its style, its centre and, crucially, its net).
+
+```
+pcad: 125 apertures, 528 vias, 123 nets on vias
+```
+
+Both counts match what the file declares, and the vias carry 123 distinct net
+names — the thing no Gerber set has. That is what makes the source file worth
+reading at all: net-aware DFM without a separate netlist.
+
+Default tests 706; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
