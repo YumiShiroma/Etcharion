@@ -91,9 +91,17 @@ impl DrillHole {
 /// The boundary of a round hole.
 fn circle_ring(centre: Point, diameter: i64) -> Vec<Point> {
     let radius = diameter as f64 / 2.0;
-    (0..32)
+    // The number of sides follows the hole's size: a pour carries hundreds of
+    // drills, and earcut is quadratic in the trade's total point count, so a
+    // 0.3 mm hole is not worth a 32-gon whose sides are a few micrometres. Even
+    // eight sides stay within a hundredth of a millimetre of the circle, well
+    // under a pixel at any working zoom.
+    let sides = (8.0 + diameter as f64 / 1_000_000.0 * 4.0)
+        .round()
+        .clamp(8.0, 32.0) as usize;
+    (0..sides)
         .map(|index| {
-            let angle = std::f64::consts::TAU * f64::from(index) / 32.0;
+            let angle = std::f64::consts::TAU * index as f64 / sides as f64;
             Point::new(
                 etcharion_model::Nm::new(centre.x.get() + (radius * angle.cos()).round() as i64),
                 etcharion_model::Nm::new(centre.y.get() + (radius * angle.sin()).round() as i64),

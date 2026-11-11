@@ -6298,6 +6298,27 @@ the Gerber set: worth a look once the scene build is the target again.
 
 Default tests 695; locale keys 2400.
 
+## 0.0.423 — A drill hole is a polygon with as many sides as its size deserves
+
+`earcut` is quadratic in the number of points it is handed, and every drill hole in
+a pour was a 32-gon regardless of its diameter: a 0.3 mm hole contributed 32 points
+whose sides are micrometres long, and a pour with 394 of them handed the
+triangulator 14 600 points.
+
+The ring now takes its side count from the hole's diameter — eight sides at 0.3 mm
+rising to thirty-two at 6 mm. Eight sides stay within eleven micrometres of the
+circle, far below a pixel at any working zoom.
+
+| Board | Scene build | Triangles |
+|---|---:|---:|
+| sample, ODB++ | 3.38 s → 0.53 s | 774 192 → 652 479 |
+| jetson-agx-thor-baseboard | 25.4 s → 15.1 s | 4 492 611 → 3 639 585 |
+
+The heavy board now opens in 19.1 s against 81 s at the start of the session, and
+sample still lights 145 221 pixels.
+
+Default tests 695; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
