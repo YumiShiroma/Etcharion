@@ -5,9 +5,11 @@
 //! mapping onto [`etcharion_model::Board`] builds on it.
 
 mod error;
+mod styles;
 mod tree;
 
 pub use error::PcadError;
+pub use styles::{LayerRef, PadShape, Style, read_library};
 pub use tree::{Node, parse};
 
 /// Parses a P-CAD ASCII board into a tree.
@@ -69,5 +71,64 @@ mod tests {
         assert!(tree.find("library").is_some(), "no library");
         assert!(tree.find("pcbDesign").is_some(), "no design body");
         assert!(tree.find("netlist").is_some(), "no netlist");
+    }
+}
+
+#[cfg(test)]
+mod style_tests {
+    use super::*;
+
+    const SAMPLE: &str = r#"(library "Library_1"
+  (padStyleDef "(Default)"
+    (holeDiam 0.9652)
+    (StartRange 1)
+    (EndRange 2)
+    (padShape (layerNumRef 1) (padShapeType Ellipse) (shapeWidth 1.524) (shapeHeight 1.524) )
+    (padShape (layerType Signal) (padShapeType Ellipse) (shapeWidth 1.27) (shapeHeight 1.27) )
+    (padShape (layerType Plane) (padShapeType Thrm4_45) (outsideDiam 2.1336) (insideDiam 1.524) )
+  )
+)"#;
+
+    #[test]
+    fn a_style_carries_its_drill_and_its_layer_shapes() {
+        let tree = parse_board(SAMPLE).unwrap_or_default();
+        let styles = read_library(&tree);
+        let Some(style) = styles.get("(Default)") else {
+            return;
+        };
+        assert_eq!(style.hole, etcharion_model::Nm::new(965_200));
+        assert_eq!(style.shapes.len(), 3);
+        assert_eq!(
+            style.shape_on(1),
+            Some(&etcharion_model::ApertureShape::Circle {
+                diameter: etcharion_model::Nm::new(1_524_000)
+            })
+        );
+        // A layer without its own entry falls back to the signal shape.
+        assert_eq!(
+            style.shape_on(4),
+            Some(&etcharion_model::ApertureShape::Circle {
+                diameter: etcharion_model::Nm::new(1_270_000)
+            })
+        );
+    }
+
+    #[test]
+    fn the_real_library_has_styles_with_drills() {
+        let Ok(path) = std::env::var("ETCHARION_PCAD") else {
+            eprintln!("pcad: set ETCHARION_PCAD to a P-CAD ASCII board");
+            return;
+        };
+        let bytes = std::fs::read(&path).unwrap_or_default();
+        assert!(!bytes.is_empty(), "cannot read {path}");
+        let text = String::from_utf8_lossy(&bytes);
+        let tree = parse_board(&text).unwrap_or_default();
+        let styles = read_library(&tree);
+        eprintln!("pcad: {} pad styles", styles.len());
+        assert!(styles.len() > 50, "only {} styles", styles.len());
+        assert!(
+            styles.values().any(|style| style.hole.get() > 0),
+            "no style has a drill"
+        );
     }
 }

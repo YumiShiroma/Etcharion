@@ -6412,6 +6412,21 @@ records to pads and tracks, and the netlist to nets.
 
 Default tests 700; locale keys 2400.
 
+## 0.0.428 — P-CAD pad styles become apertures
+
+A P-CAD board keeps its pads as `padStyleDef` records: one drill diameter and a
+`padShape` per layer, either numbered (`layerNumRef 1`) or typed (`Signal`,
+`Plane`, `NonSignal`). sample has 1978 of them.
+
+The reader turns each into a `Style` with its drill and its shapes, using the same
+`ApertureShape` the other formats produce: an ellipse becomes a circle when its two
+sizes match and an obround when they do not, a rectangle becomes a rounded
+rectangle with no radius, and a thermal relief is drawn as its outer circle.
+`shape_on(layer)` answers what a copper layer holds, falling back to the signal
+shape when the style names no layer of its own.
+
+Default tests 702; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
