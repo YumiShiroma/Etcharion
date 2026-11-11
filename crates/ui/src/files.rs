@@ -574,6 +574,11 @@ impl Shell {
                 crate::documents::resolve_target(self.layout.stencil_target, true);
         }
         self.rebuild_layers();
+        // The camera and the view snapshot belong to the board that was on
+        // screen: restoring them over a new board put its geometry out of
+        // sight, which reads as an empty window with the layers listed.
+        self.ui.documents.source_camera = None;
+        self.ui.documents.source_view = None;
         self.needs_fit = true;
     }
 
