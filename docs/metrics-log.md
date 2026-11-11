@@ -6221,6 +6221,24 @@ bound is vertex work, and the strip is the cheapest way to cut it.
 
 Default tests 694; locale keys 2400.
 
+## 0.0.419 — Cutting drill holes out of a pour is indexed instead of quadratic
+
+`Scene::build` on the heavy board took 76.3 s, and 75.3 s of that was 1378 region
+objects. For every pour the code asked which drills met its box and then, for each
+one, ran a point-in-ring test for all 32 boundary points against the ring — and
+recomputed the ring's box per hole, walking tens of thousands of points each time.
+A full-board pour meets more than a thousand drills.
+
+The ring is now indexed once: its box, and its sides bucketed by height, so a point
+test walks the few sides that can cross its ray. Cutting the holes falls from 75.3 s
+to 0.37 s and the whole build from 76.3 s to 41.0 s.
+
+What is left is triangulation: four pours of 82 000 points with 1456 holes each cost
+9.8 s apiece in `earcut`, 39 of the remaining 40 seconds. That is the next step —
+parallel or sparse, but the cut had to be fixed first.
+
+Default tests 695; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -86,6 +86,24 @@ is **not fill**: 36 times the pixels add 14% to the frame. The frame is bound by
 geometry — the instances and their vertices — so the next step is a profile of the
 scene build and the draw submission, not of the fragment work.
 
+### Building the heavy board's scene, 2026-11-11
+
+Opening `jetson-agx-thor-baseboard` spent most of its time in `Scene::build`, and
+almost all of it in 1378 region objects. Cutting drill holes out of a pour tested
+every hole's 32-point boundary against every point of the ring, and recomputed
+the ring's box once per hole; a full-board pour meets a thousand drills.
+
+| Phase | Before | After |
+|---|---:|---:|
+| Parse, 29 files, 993 714 objects | 4.7 s | 4.7 s |
+| Scene build | 76.3 s | 41.0 s |
+| — of it, cutting region holes | 75.3 s | 0.37 s |
+| — of it, triangulating regions | — | 40.0 s |
+
+The cut now indexes the ring once (bounds plus a height-bucketed side table) and
+tests each hole against that. What remains is `earcut` over four pours of 82 000
+points with 1456 holes each: 9.8 s apiece, 39 of the 40 seconds.
+
 ### Four vertices instead of six, 2026-11-11
 
 An instanced quad was drawn as a six-vertex triangle list: two shared corners
