@@ -6474,6 +6474,21 @@ comparison.
 
 Default tests 708; locale keys 2400.
 
+## 0.0.432 — P-CAD placements: 312 components, 147 of them on the bottom
+
+A `pattern` record names the footprint, the reference designator, the origin, the
+rotation and whether the part is flipped, and holds the footprint's own graphics
+inside it. Only the placement itself is read here; the nested graphics are skipped.
+
+```
+pcad: 312 placed patterns, 147 on the bottom
+```
+
+Both numbers match the file's own record count, and the split between sides is what
+a bottom-side half of the board should look like.
+
+Default tests 710; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

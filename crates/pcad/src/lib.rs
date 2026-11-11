@@ -8,6 +8,7 @@ mod board;
 mod design;
 mod error;
 mod layers;
+mod patterns;
 mod styles;
 mod tree;
 
@@ -15,6 +16,7 @@ pub use board::to_board;
 pub use design::{ApertureDef, Via, read_apertures, read_vias};
 pub use error::PcadError;
 pub use layers::{LayerDef, LayerType, read_layers};
+pub use patterns::{Pattern, read_patterns};
 pub use styles::{LayerRef, PadShape, Style, read_library};
 pub use tree::{Node, parse};
 
@@ -305,5 +307,42 @@ mod board_tests {
         );
         assert_eq!(copper, 2);
         assert!(flashed > 400, "only {flashed} vias flashed");
+    }
+}
+
+#[cfg(test)]
+mod pattern_tests {
+    use super::*;
+
+    #[test]
+    fn placements_keep_their_component_and_pose() {
+        let sample = r#"(pcbDesign "D"
+  (pattern (patternRef "1210_1") (refDesRef "C4") (pt 101.25 126.375) (rotation 180.0) (isFlipped True))
+)"#;
+        let tree = parse_board(sample).unwrap_or_default();
+        let patterns = read_patterns(&tree);
+        assert_eq!(patterns.len(), 1);
+        assert_eq!(patterns[0].refdes, "C4");
+        assert_eq!(patterns[0].footprint, "1210_1");
+        assert!((patterns[0].rotation - 180.0).abs() < 1e-9);
+        assert!(patterns[0].flipped);
+    }
+
+    #[test]
+    fn the_real_board_places_its_components() {
+        let Ok(path) = std::env::var("ETCHARION_PCAD") else {
+            return;
+        };
+        let bytes = std::fs::read(&path).unwrap_or_default();
+        assert!(!bytes.is_empty(), "cannot read {path}");
+        let text = String::from_utf8_lossy(&bytes);
+        let tree = parse_board(&text).unwrap_or_default();
+        let patterns = read_patterns(&tree);
+        let flipped = patterns.iter().filter(|pattern| pattern.flipped).count();
+        eprintln!(
+            "pcad: {} placed patterns, {flipped} on the bottom",
+            patterns.len()
+        );
+        assert!(patterns.len() > 100, "only {} placements", patterns.len());
     }
 }

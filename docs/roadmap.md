@@ -441,6 +441,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.429 | **done** — P-CAD layers are read: 11 layers, 2 copper, as in the Gerber set |
 | 0.0.430 | **done** — P-CAD apertures and vias, with 123 net names on the vias |
 | 0.0.431 | **done** — a P-CAD design assembles into a board: 11 layers, 528 vias flashed |
+| 0.0.432 | **done** — P-CAD placements: 312 components, 147 on the bottom |
 
 ## Stages
 
