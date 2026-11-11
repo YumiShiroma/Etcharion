@@ -426,6 +426,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.414 | **done** — a typed coordinate centres the view; the helper moves by a displacement |
 | 0.0.415 | **done** — the frame budget measured offscreen: five times the headroom on these boards |
 | 0.0.416 | **done** — the heavy board measured: 26.3 ms on the 940M, and it is geometry, not fill |
+| 0.0.417 | **done** — the frame split: 0.376 ms recording, 25.775 ms on the GPU |
 
 ## Stages
 

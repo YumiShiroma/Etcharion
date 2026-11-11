@@ -57,6 +57,16 @@ pub struct BenchReport {
     pub frames: u32,
     /// Median frame time, GPU included.
     pub median: Duration,
+    /// Median time spent recording the frame on the CPU.
+    pub record: Duration,
+    /// Median time waited for the GPU after submitting.
+    pub wait: Duration,
+    /// Segment instances in the scene.
+    pub segments: usize,
+    /// Flash instances in the scene.
+    pub shapes: usize,
+    /// Region and flash triangles in the scene.
+    pub triangles: usize,
 }
 
 impl BenchReport {
@@ -74,15 +84,20 @@ impl BenchReport {
     #[must_use]
     pub fn summary(&self) -> String {
         format!(
-            "adapter: {}\nobjects: {}\ndrawn instances: {}\nresolution: {}x{}\nframes: {}\nmedian frame: {:.3} ms ({:.1} fps)",
+            "adapter: {}\nobjects: {}\ndrawn instances: {}\nsegments: {}, shapes: {}, triangles: {}\nresolution: {}x{}\nframes: {}\nmedian frame: {:.3} ms ({:.1} fps)\nrecord: {:.3} ms, wait: {:.3} ms",
             self.adapter,
             self.objects,
             self.drawn_instances,
+            self.segments,
+            self.shapes,
+            self.triangles,
             self.size.0,
             self.size.1,
             self.frames,
             self.median.as_secs_f64() * 1_000.0,
             self.fps(),
+            self.record.as_secs_f64() * 1_000.0,
+            self.wait.as_secs_f64() * 1_000.0,
         )
     }
 }
@@ -137,7 +152,10 @@ pub fn run_bench(board: &Board, options: BenchOptions) -> Result<BenchReport, Re
     let viewport = [width as f32, height as f32];
 
     const WARMUP: u32 = 20;
-    let mut times = Vec::with_capacity(options.frames as usize);
+    let capacity = options.frames as usize;
+    let mut times = Vec::with_capacity(capacity);
+    let mut records = Vec::with_capacity(capacity);
+    let mut waits = Vec::with_capacity(capacity);
 
     for frame in 0..options.frames + WARMUP {
         let started = Instant::now();
@@ -164,18 +182,18 @@ pub fn run_bench(board: &Board, options: BenchOptions) -> Result<BenchReport, Re
             });
             gpu.draw(&mut pass, &visible, false);
         }
+        let recorded = started.elapsed();
         queue.submit(Some(encoder.finish()));
         let _ = device.poll(wgpu::PollType::wait_indefinitely());
         if frame >= WARMUP {
-            times.push(started.elapsed());
+            let total = started.elapsed();
+            times.push(total);
+            records.push(recorded);
+            waits.push(total - recorded);
         }
     }
 
-    times.sort_unstable();
-    let median = times
-        .get(times.len() / 2)
-        .copied()
-        .unwrap_or(Duration::ZERO);
+    let frame_median = median(&mut times);
 
     Ok(BenchReport {
         adapter: adapter_name,
@@ -187,6 +205,22 @@ pub fn run_bench(board: &Board, options: BenchOptions) -> Result<BenchReport, Re
         },
         size: (width, height),
         frames: options.frames,
-        median,
+        median: frame_median,
+        record: median(&mut records),
+        wait: median(&mut waits),
+        segments: scene.segments.len(),
+        shapes: scene.shapes.len(),
+        triangles: scene.triangles.len()
+            + scene.flash_triangles.len()
+            + scene.gated_triangles.len(),
     })
+}
+
+/// Median of the samples, or zero when there are none.
+fn median(samples: &mut [Duration]) -> Duration {
+    samples.sort_unstable();
+    samples
+        .get(samples.len() / 2)
+        .copied()
+        .unwrap_or(Duration::ZERO)
 }

@@ -6181,6 +6181,27 @@ the budget with room.
 
 Default tests 694; locale keys 2400.
 
+## 0.0.417 — The frame split: a third of a millisecond to record, the rest on the GPU
+
+`etcharion bench` measured one number, so a slow frame could be the CPU recording
+draw calls or the GPU running them, and there was no way to tell which. The report
+now times the two separately and prints the scene's geometry.
+
+On `jetson-agx-thor-baseboard` at 1280×720 the split is not close:
+
+| | Record (CPU) | Wait (GPU) | Frame |
+|---|---:|---:|---:|
+| NVIDIA 940M | 0.376 ms | 25.775 ms | 26.141 ms |
+| Intel HD 520 | 0.267 ms | 70.830 ms | 71.097 ms |
+
+The scene holds 1 038 235 segment instances, 42 926 flash instances and 4 492 611
+region and flash triangles, of which the default visibility draws 199 414
+instances. Recording a frame of that costs a third of a millisecond, so nothing
+in the submission path is worth touching: whatever the frame costs, the GPU
+spends it.
+
+Default tests 694; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

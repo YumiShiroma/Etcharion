@@ -63,6 +63,23 @@ for: 993 714 objects, 199 414 drawn instances.
 
 Command: `etcharion bench <board> --gpu <adapter> --frames 60 --size WxH`.
 
+Since 0.0.417 the report splits the frame into CPU recording and the wait for the
+GPU, and prints the scene's geometry:
+
+```
+jetson-agx-thor-baseboard, 1280x720, NVIDIA 940M
+segments: 1038235, shapes: 42926, triangles: 4492611
+median frame: 26.141 ms
+record: 0.376 ms, wait: 25.775 ms
+
+same, Intel HD 520
+median frame: 71.097 ms
+record: 0.267 ms, wait: 70.830 ms
+```
+
+Recording the frame costs a third of a millisecond; the GPU holds the frame.
+
+
 Two things follow. First, the board does not fit the 16.7 ms budget: 26.3 ms on
 the discrete adapter at 1280×720, 71.1 ms on the integrated one. Second, the cost
 is **not fill**: 36 times the pixels add 14% to the frame. The frame is bound by
