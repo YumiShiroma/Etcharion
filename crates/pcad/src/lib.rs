@@ -7,6 +7,7 @@
 mod board;
 mod design;
 mod error;
+mod footprints;
 mod layers;
 mod patterns;
 mod styles;
@@ -15,6 +16,7 @@ mod tree;
 pub use board::to_board;
 pub use design::{ApertureDef, Via, read_apertures, read_vias};
 pub use error::PcadError;
+pub use footprints::{Footprint, Graphic, Shape, read_footprints};
 pub use layers::{LayerDef, LayerType, read_layers};
 pub use patterns::{Pattern, read_patterns};
 pub use styles::{LayerRef, PadShape, Style, read_library};

@@ -6526,6 +6526,26 @@ design: Gerber X2, ODB++, IPC-2581 and the P-CAD source.
 
 Default tests 710; locale keys 2400.
 
+## 0.0.435 — Footprints and pours: the board gets its parts
+
+Two gaps closed. A footprint is a `patternDefExtended` holding one `patternGraphicsDef`
+per variant (`Primary`, `HorL`), each with a `multiLayer` pad block and per-layer
+`layerContents` of lines and polygons. A placement names the footprint, the variant,
+the point, the rotation and whether it is mirrored; the shapes are mirrored, rotated
+and translated into place. Pads become flashes whose aperture is the pad style's
+shape for that layer.
+
+Pours are the `copperPour*` records in the board's own `layerContents`: each holds
+`island` areas with their own outline, drawn as regions.
+
+```
+pcad: 8974 objects — 6173 traces, 2706 flashes, 28836 triangles, 1.42 ms a frame
+```
+
+Against 5892 objects and 48 triangles before, that is the parts and the copper pours.
+
+Default tests 710; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

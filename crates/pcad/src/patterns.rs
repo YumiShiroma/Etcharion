@@ -15,6 +15,8 @@ pub struct Pattern {
     pub rotation: f64,
     /// Whether it sits on the bottom side.
     pub flipped: bool,
+    /// Which graphics variant of the footprint it uses.
+    pub graphics: String,
 }
 
 /// Reads the placements, skipping nested graphics.
@@ -34,6 +36,7 @@ pub fn read_patterns(tree: &crate::Tree) -> Vec<Pattern> {
             at: [0.0, 0.0],
             rotation: 0.0,
             flipped: false,
+            graphics: String::new(),
         };
         for item in items.iter().skip(1) {
             let head = item
@@ -47,6 +50,10 @@ pub fn read_patterns(tree: &crate::Tree) -> Vec<Pattern> {
                     pattern.at = [item.number(1).unwrap_or(0.0), item.number(2).unwrap_or(0.0)];
                 }
                 Some("rotation") => pattern.rotation = item.number(1).unwrap_or(0.0),
+                Some("patternGraphicsNameRef") if pattern.graphics.is_empty() => {
+                    pattern.graphics = text(item);
+                }
+                Some("patternGraphicsRef") => pattern.graphics = graphics_name(item),
                 Some("isFlipped") => {
                     pattern.flipped = item
                         .items()
@@ -62,6 +69,23 @@ pub fn read_patterns(tree: &crate::Tree) -> Vec<Pattern> {
         }
     }
     patterns
+}
+
+/// The variant a graphics reference names.
+fn graphics_name(node: &Node) -> String {
+    let Some(fields) = node.items() else {
+        return String::new();
+    };
+    for field in fields.iter().skip(1) {
+        if head(field) == Some("patternGraphicsNameRef") {
+            return text(field);
+        }
+    }
+    String::new()
+}
+
+fn head(node: &Node) -> Option<&str> {
+    node.items()?.first()?.atom()
 }
 
 fn text(node: &Node) -> String {

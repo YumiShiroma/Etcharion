@@ -444,6 +444,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.432 | **done** — P-CAD placements: 312 components, 147 on the bottom |
 | 0.0.433 | **done** — P-CAD traces: 4 832 segments and 528 vias reach the board |
 | 0.0.434 | **done** — a P-CAD board opens in the app: 4 832 traces, 1.0 ms a frame |
+| 0.0.435 | **done** — P-CAD footprints and pours: pads, silk and copper areas in place |
 
 ## Stages
 
