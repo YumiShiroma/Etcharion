@@ -449,6 +449,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.437 | **done** — cut pads draw under flashes; draw colour dimmed to tell it apart |
 | 0.0.438 | **done** — ODB++ square and rounded pads: 244 and 324 lost pads recovered |
 | 0.0.439 | **done** — IPC-2581 pads rotate and its drill holes draw |
+| 0.0.440 | **done** — the import dialog lists P-CAD ASCII as a supported format |
 
 ## Stages
 

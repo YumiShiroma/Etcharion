@@ -112,6 +112,7 @@ import-auto = Автоматически
 import-gerber = Gerber X2
 import-odb = ODB++
 import-ipc = IPC-2581
+import-pcad = P-CAD ASCII
 import-pads = PADS ASCII
 import-ncdrill = NC Drill (Excellon)
 import-ncmill = NC Mill (Excellon)

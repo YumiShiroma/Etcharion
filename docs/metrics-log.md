@@ -6614,6 +6614,17 @@ the regions.
 
 Default tests 710; locale keys 2400.
 
+## 0.0.440 — The import dialog offers P-CAD ASCII
+
+The dialog listed PADS ASCII, which the loader cannot read, and did not list the
+format the loader can: P-CAD ASCII. The list now names `P-CAD ASCII` as a supported
+choice; PADS ASCII stays listed but unsupported until a sample arrives.
+
+Automatic detection already reads an `ACCEL_ASCII` file by its banner, so the entry
+is a convenience rather than a second path through the loader.
+
+Default tests 710; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
