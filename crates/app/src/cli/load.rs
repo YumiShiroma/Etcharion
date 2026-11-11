@@ -204,6 +204,148 @@ fn inputs(path: &Path) -> Result<Vec<PathBuf>, String> {
 /// multi-select case: layers are appended in the order given, duplicate names
 /// get a numeric suffix, components and library items are concatenated, and the
 /// first non-empty stackup wins.
+/// Runs `run` over every path, spreading the work over the machine's threads.
+///
+/// Paths are dealt round robin rather than in blocks: one fabrication folder has
+/// a few files of three hundred thousand objects among thirty small ones, and
+/// blocked chunks put them all on one worker. Results come back in path order,
+/// so a failure names the same file and the layers keep their order.
+fn side_by_side<T: Send>(paths: &[PathBuf], run: impl Fn(&std::path::Path) -> T + Sync) -> Vec<T> {
+    let workers = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .min(paths.len());
+    if workers < 2 {
+        return paths.iter().map(|path| run(path)).collect();
+    }
+    let mut slots: Vec<Option<T>> = (0..paths.len()).map(|_| None).collect();
+    let run = &run;
+    std::thread::scope(|scope| {
+        let handles = (0..workers)
+            .map(|lane| {
+                scope.spawn(move || {
+                    paths
+                        .iter()
+                        .enumerate()
+                        .skip(lane)
+                        .step_by(workers)
+                        .map(|(index, path)| (index, run(path)))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect::<Vec<_>>();
+        for handle in handles {
+            match handle.join() {
+                Ok(values) => {
+                    for (index, value) in values {
+                        slots[index] = Some(value);
+                    }
+                }
+                Err(payload) => std::panic::resume_unwind(payload),
+            }
+        }
+    });
+    slots
+        .into_iter()
+        .map(|slot| slot.unwrap_or_else(|| unreachable!("every path has a slot")))
+        .collect()
+}
+
+/// What one source file contributes, parsed on its own thread.
+struct ParsedFile {
+    /// Line to print, in the order the files are listed.
+    note: String,
+    /// The layer it became, if any.
+    layer: Option<etcharion_model::Layer>,
+    /// The source record kept for saving and reports.
+    source: Option<SourceFile>,
+    /// Unknown macro count.
+    unknown_macros: usize,
+    /// Unsupported command count.
+    unsupported: usize,
+}
+
+/// Parses one file of a fabrication set.
+fn parse_one(file: &std::path::Path, as_file: bool) -> Result<ParsedFile, String> {
+    let empty = |note: String| ParsedFile {
+        note,
+        layer: None,
+        source: None,
+        unknown_macros: 0,
+        unsupported: 0,
+    };
+    let bytes =
+        std::fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+    let name = file
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("layer");
+
+    // Altium writes its drill file as `.TXT`; only the header says so.
+    let text_drill = is_text_name(name) && etcharion_excellon::looks_like_excellon(&bytes);
+    if as_file && !is_gerber(name) && !is_excellon(name) && !text_drill && !is_text_name(name) {
+        // A single report or rule file is not a board; say so instead of
+        // drawing an empty layer.
+        return Err(no_layers_message(file));
+    }
+    if is_text_name(name) && !text_drill && !is_gerber(name) {
+        return Ok(empty(String::new()));
+    }
+    if is_excellon(name) || text_drill {
+        return Ok(match parse_drill(name, &bytes) {
+            Ok(parsed) => ParsedFile {
+                note: format!(
+                    "  {:<48} {:>9} objects  {:>4} tools  {} hits, {} slots",
+                    parsed.layer.name,
+                    parsed.layer.len(),
+                    parsed.stats.tools,
+                    parsed.stats.hits,
+                    parsed.stats.slots,
+                ),
+                source: Some(SourceFile {
+                    member: format!("drills/{}", parsed.layer.name),
+                    name: parsed.layer.name.clone(),
+                    kind: etcharion_model::LayerKind::Drill,
+                    side: etcharion_model::LayerSide::None,
+                    bytes,
+                }),
+                layer: Some(parsed.layer),
+                unknown_macros: 0,
+                unsupported: 0,
+            },
+            Err(error) => empty(format!("  {}: {error}", file.display())),
+        });
+    }
+    Ok(match parse(name, &bytes) {
+        Ok(mut parsed) => {
+            apply_file_function(&mut parsed.layer);
+            ParsedFile {
+                note: format!(
+                    "  {:<48} {:>9} objects  {:>4} apertures{}",
+                    parsed.layer.name,
+                    parsed.layer.len(),
+                    parsed.stats.apertures,
+                    if parsed.stats.clear_objects > 0 {
+                        format!("  {} clear", parsed.stats.clear_objects)
+                    } else {
+                        String::new()
+                    }
+                ),
+                source: Some(SourceFile {
+                    member: format!("gerbers/{}", parsed.layer.name),
+                    name: parsed.layer.name.clone(),
+                    kind: parsed.layer.kind(),
+                    side: parsed.layer.side,
+                    bytes,
+                }),
+                layer: Some(parsed.layer),
+                unknown_macros: parsed.stats.unknown_macros,
+                unsupported: parsed.stats.unsupported_commands,
+            }
+        }
+        Err(error) => empty(format!("  {}: {error}", file.display())),
+    })
+}
+
 pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
     if paths.len() == 1 {
         return load(&paths[0]);
@@ -214,8 +356,10 @@ pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
     let mut unknown_macros = 0usize;
     let mut unsupported = 0usize;
     let mut stackup = None;
-    for path in paths {
-        let loaded = load(path)?;
+    // The files are independent, so they parse side by side and merge in path
+    // order: the layer order must not depend on which one finished first.
+    for loaded in side_by_side(paths, load) {
+        let loaded = loaded?;
         if name.is_empty() {
             name = loaded.board_name;
         }
@@ -282,82 +426,20 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
     let mut unknown_macros = 0usize;
     let mut unsupported = 0usize;
 
-    for file in &files {
-        let bytes = std::fs::read(file)
-            .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
-        let name = file
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("layer");
-
-        // Altium writes its drill file as `.TXT`; only the header says so.
-        let text_drill = is_text_name(name) && etcharion_excellon::looks_like_excellon(&bytes);
-        if path.is_file()
-            && !is_gerber(name)
-            && !is_excellon(name)
-            && !text_drill
-            && !is_text_name(name)
-        {
-            // A single report or rule file is not a board; say so instead of
-            // drawing an empty layer.
-            return Err(no_layers_message(path));
+    let as_file = path.is_file();
+    for entry in side_by_side(&files, |file| parse_one(file, as_file)) {
+        let entry = entry?;
+        if !entry.note.is_empty() {
+            eprintln!("{}", entry.note);
         }
-        if is_text_name(name) && !text_drill && !is_gerber(name) {
-            // A report or a text note beside the artwork, not a layer.
-            continue;
+        if let Some(source) = entry.source {
+            sources.push(source);
         }
-        if is_excellon(name) || text_drill {
-            match parse_drill(name, &bytes) {
-                Ok(parsed) => {
-                    eprintln!(
-                        "  {:<48} {:>9} objects  {:>4} tools  {} hits, {} slots",
-                        parsed.layer.name,
-                        parsed.layer.len(),
-                        parsed.stats.tools,
-                        parsed.stats.hits,
-                        parsed.stats.slots,
-                    );
-                    sources.push(SourceFile {
-                        member: format!("drills/{}", parsed.layer.name),
-                        name: parsed.layer.name.clone(),
-                        kind: etcharion_model::LayerKind::Drill,
-                        side: etcharion_model::LayerSide::None,
-                        bytes,
-                    });
-                    board.push(parsed.layer);
-                }
-                Err(error) => eprintln!("  {}: {error}", file.display()),
-            }
-            continue;
+        if let Some(layer) = entry.layer {
+            board.push(layer);
         }
-
-        match parse(name, &bytes) {
-            Ok(mut parsed) => {
-                apply_file_function(&mut parsed.layer);
-                unknown_macros += parsed.stats.unknown_macros;
-                unsupported += parsed.stats.unsupported_commands;
-                eprintln!(
-                    "  {:<48} {:>9} objects  {:>4} apertures{}",
-                    parsed.layer.name,
-                    parsed.layer.len(),
-                    parsed.stats.apertures,
-                    if parsed.stats.clear_objects > 0 {
-                        format!("  {} clear", parsed.stats.clear_objects)
-                    } else {
-                        String::new()
-                    }
-                );
-                sources.push(SourceFile {
-                    member: format!("gerbers/{}", parsed.layer.name),
-                    name: parsed.layer.name.clone(),
-                    kind: parsed.layer.kind(),
-                    side: parsed.layer.side,
-                    bytes,
-                });
-                board.push(parsed.layer);
-            }
-            Err(error) => eprintln!("  {}: {error}", file.display()),
-        }
+        unknown_macros += entry.unknown_macros;
+        unsupported += entry.unsupported;
     }
 
     if board.layers.is_empty() {

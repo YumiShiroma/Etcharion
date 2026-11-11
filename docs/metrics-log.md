@@ -6254,6 +6254,24 @@ scheduling; the triangle count is unchanged at 4 492 611 and sample still lights
 
 Default tests 695; locale keys 2400.
 
+## 0.0.421 — Gerber files parse side by side, and the gain is small
+
+A fabrication folder was parsed one file at a time. The files are independent, so
+they now run on `available_parallelism` threads, dealt round robin because one
+folder carries a few 300 000-object files among thirty small ones, and merged in
+path order so the layer list does not depend on scheduling.
+
+Opening the heavy board goes from 4.71 s to 3.99 s — fifteen percent, not the
+three quarters the core count suggests. The reason is that the work is not spread
+evenly enough: the largest files still dominate, and per-file parsing is the only
+parallel dimension we have without splitting a single file. Worth keeping, but
+the parse is close to its ceiling this way.
+
+The layer list is byte-identical after the change, checked against the previous
+build's output.
+
+Default tests 695; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -95,7 +95,7 @@ the ring's box once per hole; a full-board pour meets a thousand drills.
 
 | Phase | Before | After |
 |---|---:|---:|
-| Parse, 29 files, 993 714 objects | 4.7 s | 4.7 s |
+| Parse, 29 files, 993 714 objects | 4.7 s | 4.0 s (four threads) |
 | Scene build | 76.3 s | 41.0 s |
 | — of it, cutting region holes | 75.3 s | 0.37 s |
 | — of it, triangulating regions | — | 40.0 s |
