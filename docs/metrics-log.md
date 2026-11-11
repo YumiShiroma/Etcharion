@@ -6427,6 +6427,21 @@ shape when the style names no layer of its own.
 
 Default tests 702; locale keys 2400.
 
+## 0.0.429 — P-CAD layers: eleven names, two of them copper
+
+The `layerDef` records give a layer its name, its stack number and its kind, and
+they sit beside the design header as often as inside it, so both levels are walked
+in file order.
+
+sample lists 11 layers and exactly 2 signal layers — the same count the Gerber X2
+set of the same board produces, which is the first agreement between the source file
+and its fabrication output.
+
+The design body itself — 4832 `line` records, 528 `via`s, 312 `pattern` placements,
+74 `pcbPoly` polygons and 125 `apertureDef` entries — is the next step.
+
+Default tests 704; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

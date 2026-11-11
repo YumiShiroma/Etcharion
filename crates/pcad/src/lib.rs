@@ -5,10 +5,12 @@
 //! mapping onto [`etcharion_model::Board`] builds on it.
 
 mod error;
+mod layers;
 mod styles;
 mod tree;
 
 pub use error::PcadError;
+pub use layers::{LayerDef, LayerType, read_layers};
 pub use styles::{LayerRef, PadShape, Style, read_library};
 pub use tree::{Node, parse};
 
@@ -130,5 +132,47 @@ mod style_tests {
             styles.values().any(|style| style.hole.get() > 0),
             "no style has a drill"
         );
+    }
+}
+
+#[cfg(test)]
+mod layer_tests {
+    use super::*;
+
+    #[test]
+    fn layers_come_with_their_numbers_and_kinds() {
+        let sample = r#"(pcbDesign "D"
+  (pcbDesignHeader
+    (layerDef "Top" (layerNum 1) (layerType Signal))
+    (layerDef "Top Silk" (layerNum 6) (layerType NonSignal))
+  )
+)"#;
+        let tree = parse_board(sample).unwrap_or_default();
+        let layers = read_layers(&tree);
+        assert_eq!(layers.len(), 2);
+        assert_eq!(layers[0].name, "Top");
+        assert_eq!(layers[0].number, 1);
+        assert_eq!(layers[0].kind, LayerType::Signal);
+        assert_eq!(layers[1].kind, LayerType::NonSignal);
+    }
+
+    #[test]
+    fn the_real_board_lists_its_layers() {
+        let Ok(path) = std::env::var("ETCHARION_PCAD") else {
+            eprintln!("pcad: set ETCHARION_PCAD to a P-CAD ASCII board");
+            return;
+        };
+        let bytes = std::fs::read(&path).unwrap_or_default();
+        assert!(!bytes.is_empty(), "cannot read {path}");
+        let text = String::from_utf8_lossy(&bytes);
+        let tree = parse_board(&text).unwrap_or_default();
+        let layers = read_layers(&tree);
+        let signal = layers
+            .iter()
+            .filter(|layer| layer.kind == LayerType::Signal)
+            .count();
+        eprintln!("pcad: {} layers, {signal} signal", layers.len());
+        assert!(layers.len() > 10, "only {} layers", layers.len());
+        assert_eq!(signal, 2, "expected a two-layer board");
     }
 }

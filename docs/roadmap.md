@@ -438,6 +438,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.426 | **done** — one board in three formats is held to one box by a test |
 | 0.0.427 | **done** — P-CAD ASCII is tokenized into a tree (crate `etcharion-pcad`) |
 | 0.0.428 | **done** — P-CAD pad styles become apertures (1 978 in the real board) |
+| 0.0.429 | **done** — P-CAD layers are read: 11 layers, 2 copper, as in the Gerber set |
 
 ## Stages
 
