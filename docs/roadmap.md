@@ -435,6 +435,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.423 | **done** — hole rings follow the drill size: scene build 25.4 s → 15.1 s |
 | 0.0.424 | **done** — pours stay solid, drills draw over them: build 15.1 s → 3.8 s |
 | 0.0.425 | **done** — IPC-2581 pads outside a layer feature are kept: 0 → 3 023 shapes |
+| 0.0.426 | **done** — one board in three formats is held to one box by a test |
 
 ## Stages
 

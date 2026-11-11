@@ -209,3 +209,50 @@ fn a_cancelled_export_writes_no_files() {
     assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
     let _ = std::fs::remove_dir_all(&out);
 }
+
+/// Three exports of one board describe the same copper, and a reader that only
+/// understands one of them silently loses whole layers. The fixture is the
+/// sample project output folder, which holds Gerber X2, ODB++ and IPC-2581B of
+/// the same design; the test runs when `ETCHARION_FIXTURE` points at it.
+#[test]
+fn three_exports_of_one_board_agree() {
+    let Ok(root) = std::env::var("ETCHARION_FIXTURE") else {
+        eprintln!("formats: set ETCHARION_FIXTURE to the Project Outputs folder");
+        return;
+    };
+    let root = std::path::PathBuf::from(root);
+    let mut boards = Vec::new();
+    for (name, path) in [
+        ("gerber", root.join("gerbers")),
+        ("odb", root.join("odb")),
+        ("ipc", root.join("ipc").join("sample.cvg")),
+    ] {
+        let loaded = crate::cli::load(&path).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let scene = etcharion_render::Scene::build(&loaded.board);
+        let copper = loaded
+            .board
+            .layers
+            .iter()
+            .filter(|layer| layer.kind() == LayerKind::Copper)
+            .count();
+        eprintln!(
+            "{name}: {} layers, {} objects, {copper} copper, bounds {:?}",
+            loaded.board.layers.len(),
+            loaded.board.object_count(),
+            scene.bounds
+        );
+        assert!(copper >= 2, "{name}: {copper} copper layers");
+        boards.push((name, loaded.board.object_count(), scene.bounds));
+    }
+
+    for (name, count, bounds) in &boards {
+        assert!(*count > 15_000, "{name}: only {count} objects");
+        for side in 0..4 {
+            let edge = bounds[side];
+            for (other, _, theirs) in &boards {
+                let gap = (edge - theirs[side]).abs();
+                assert!(gap < 2.0, "{name} vs {other}: bounds differ by {gap} mm");
+            }
+        }
+    }
+}

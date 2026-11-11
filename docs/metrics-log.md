@@ -6367,6 +6367,30 @@ definitions, so it has no pours to triangulate.
 
 Default tests 695; locale keys 2400.
 
+## 0.0.426 — One board, three formats, one test that says they agree
+
+The three readers can each look right on their own file and still describe
+different boards. `three_exports_of_one_board_agree` loads the sample exports —
+Gerber X2, ODB++ and IPC-2581B — and holds them against each other: at least two
+copper layers in each, more than fifteen thousand objects, and every side of the
+board's box within two millimetres of the other two.
+
+```
+gerber: 11 layers, 19 786 objects, 2 copper, bounds [90.616, 99.887, 288.426, 199.935]
+odb:    18 layers, 26 648 objects, 2 copper, bounds [90.629, 99.900, 288.426, 199.922]
+ipc:    12 layers, 25 752 objects, 2 copper, bounds [90.127, 99.935, 288.391, 199.872]
+```
+
+The boxes agree to half a millimetre. The layer counts do not, and that is the
+formats rather than the readers: ODB++ carries dielectric and documentation layers
+that the Gerber set does not, and the IPC export names fewer of them.
+
+The test runs when `ETCHARION_FIXTURE` points at the project output folder and
+stays quiet otherwise, because the fixture is a real board and does not belong in
+the repository.
+
+Default tests 696; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
