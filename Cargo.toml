@@ -19,6 +19,7 @@ etcharion-gerber = { path = "crates/gerber" }
 etcharion-excellon = { path = "crates/excellon" }
 etcharion-odbpp = { path = "crates/odbpp" }
 etcharion-ipc2581 = { path = "crates/ipc2581" }
+etcharion-pcad = { path = "crates/pcad" }
 etcharion-ops = { path = "crates/ops" }
 etcharion-dfm = { path = "crates/dfm" }
 etcharion-netlist = { path = "crates/netlist" }

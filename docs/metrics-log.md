@@ -6391,6 +6391,27 @@ the repository.
 
 Default tests 696; locale keys 2400.
 
+## 0.0.427 — P-CAD ASCII gets a tree to stand on
+
+The sample source is not an Altium file at all: it is `ACCEL_ASCII`, the P-CAD
+ASCII export, which Altium opens and can write back. It is 65 810 lines of
+S-expressions — a header, a pad-style library, a netlist and the design body — and
+it carries what no Gerber set does: net names.
+
+The new `etcharion-pcad` crate reads the text into a tree of atoms and lists. The
+tokenizer handles quoted strings with spaces, parentheses, and 8-bit text, which
+P-CAD writes: the real file is not valid UTF-8, so it is decoded lossily rather
+than rejected.
+
+The real board parses into six top-level records — `asciiHeader`, `library`,
+`netlist`, `pcbDesign` — and the test that checks it runs only when
+`ETCHARION_PCAD` points at a board.
+
+Mapping the tree onto `Board` is the next step: pad styles to apertures, design
+records to pads and tracks, and the netlist to nets.
+
+Default tests 700; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

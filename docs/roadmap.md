@@ -436,6 +436,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.424 | **done** — pours stay solid, drills draw over them: build 15.1 s → 3.8 s |
 | 0.0.425 | **done** — IPC-2581 pads outside a layer feature are kept: 0 → 3 023 shapes |
 | 0.0.426 | **done** — one board in three formats is held to one box by a test |
+| 0.0.427 | **done** — P-CAD ASCII is tokenized into a tree (crate `etcharion-pcad`) |
 
 ## Stages
 

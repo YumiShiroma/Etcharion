@@ -1,0 +1,16 @@
+[package]
+name = "etcharion-pcad"
+description = "Чтение P-CAD ASCII (ACCEL_ASCII)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+etcharion-model = { workspace = true }
+thiserror = "2.0.21"
+
+[lints]
+workspace = true
