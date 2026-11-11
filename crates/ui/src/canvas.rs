@@ -27,6 +27,9 @@ pub(crate) struct Cursor {
     pub(crate) confirm_release: bool,
     /// Ask the layer filter to take focus on the next frame.
     pub(crate) focus_filter: bool,
+    /// A pointer warp asked for on the last frame, in points, waiting to be
+    /// checked: a Wayland compositor refuses it silently.
+    pub(crate) warp_pending: Option<[f32; 2]>,
     /// Coordinate entry: the value in each field, and whether the field has it.
     pub(crate) goto_x: f32,
     /// The second half of the same entry.

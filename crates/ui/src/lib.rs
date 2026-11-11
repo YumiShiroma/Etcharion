@@ -48,6 +48,7 @@ mod panels;
 mod parts_view;
 mod picking;
 mod placement;
+mod pointer;
 mod polygon;
 mod preferences;
 mod profile_book;

@@ -6105,6 +6105,24 @@ delta from it, exactly like the readout.
 
 Default tests 692; locale keys 2395.
 
+## 0.0.413 — The pointer fallback: a virtual pointer where Wayland says no
+
+0.0.412 asked for a pointer warp with `ViewportCommand::CursorPosition`, which
+Windows, macOS and X11 honour and a Wayland compositor refuses by protocol. A
+wlroots-family compositor — niri, sway, Hyprland — offers another door: a virtual
+pointer device, which is what `wlrctl` and `ydotool` drive. niri 26.04 advertises
+`zwlr_virtual_pointer_manager_v1`, so the door is open there.
+
+The application tries the built-in request, and one frame later asks the pointer
+where it is: a refusal is silent, so that is the only evidence. If the point was
+asked for and the pointer did not arrive on Wayland, `wlrctl pointer move` runs,
+else `ydotool mousemove -a`, else the status line says which helper to install.
+The helpers are optional dependencies of a package — a hard one would drag a
+Wayland-only tool onto Windows and macOS — and a Flatpak cannot reach them at all,
+because a sandbox sees neither the host's PATH nor `/dev/uinput`.
+
+Default tests 694; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

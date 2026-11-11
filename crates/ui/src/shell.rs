@@ -343,6 +343,41 @@ impl Shell {
         self.refresh_overlay();
     }
 
+    /// Checks whether the pointer warp asked for last frame arrived.
+    ///
+    /// The window system answers a refusal with silence, so the only evidence is
+    /// the pointer's own position one frame later. On Wayland a compositor says
+    /// no by protocol, and a wlroots one has another door: a virtual pointer,
+    /// which is what `wlrctl` and `ydotool` drive. Either way the crosshair has
+    /// already moved, so a refusal costs an explanation, not the gesture.
+    pub(crate) fn settle_warp(&mut self, ctx: &egui::Context) {
+        let Some(target) = self.cursor.warp_pending.take() else {
+            return;
+        };
+        let arrived = ctx
+            .input(|input| input.pointer.hover_pos())
+            .is_some_and(|at| (at.x - target[0]).abs() <= 4.0 && (at.y - target[1]).abs() <= 4.0);
+        if !pointer::needs_helper(pointer::is_wayland(), true, arrived) {
+            return;
+        }
+        // A helper works in output pixels; the entry is in points.
+        let scale = ctx.pixels_per_point();
+        match pointer::warp([target[0] * scale, target[1] * scale]) {
+            Ok(tool) => {
+                self.saved = Some(format!(
+                    "{}: {tool}",
+                    self.localizer.tr("status-warp-helper")
+                ))
+            }
+            Err(reason) => {
+                self.saved = Some(format!(
+                    "{}: {reason}",
+                    self.localizer.tr("status-warp-blocked")
+                ));
+            }
+        }
+    }
+
     /// Puts the cursor on a world point and asks the window system to move the
     /// pointer there.
     ///
@@ -364,6 +399,7 @@ impl Shell {
         self.cursor.world = Some(world);
         self.cursor.snap = None;
         ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(point));
+        self.cursor.warp_pending = Some([point.x, point.y]);
     }
 
     /// Focuses one finding: its layer alone, the camera on the spot, and the

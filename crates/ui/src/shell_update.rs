@@ -732,6 +732,7 @@ impl Shell {
 
     /// Saves the layout, honours `--frames` and asks for the next frame.
     fn frame_end(&mut self, ui: &mut egui::Ui) {
+        self.settle_warp(ui.ctx());
         self.layout.theme = self.theme.name().to_owned();
         self.layout.mode = self.mode;
         self.layout.panel_spec = self.panel_spec.clone();
