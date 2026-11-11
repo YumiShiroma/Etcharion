@@ -368,22 +368,23 @@ impl Scene {
                         );
                     }
                     ObjectKind::Region => {
-                        // A pour is a single outer boundary: drills cut into it
-                        // the same way they cut into a flash, and a hole that
-                        // covers it whole removes it.
-                        let (drills, covered) = holes.cut_region(layer, object, points);
-                        if !covered {
-                            let mut rings = layer
-                                .object_holes(object)
-                                .map(<[Point]>::to_vec)
-                                .collect::<Vec<_>>();
-                            rings.extend(drills);
-                            jobs.push(RegionJob {
-                                points: points.to_vec(),
-                                rings,
-                                colour: draw,
-                            });
-                        }
+                        // A pour carries only the holes its own file describes.
+                        // The drill layer is drawn above the inner copper, so a
+                        // drill shows through without being cut out of the pour —
+                        // which is also how the formats describe it: Gerber, ODB++
+                        // and IPC-2581 all keep the copper solid and the drills
+                        // separate. Cutting them cost seconds of triangulation and
+                        // made a hidden drill layer punch holes in copper that has
+                        // none.
+                        let rings = layer
+                            .object_holes(object)
+                            .map(<[Point]>::to_vec)
+                            .collect::<Vec<_>>();
+                        jobs.push(RegionJob {
+                            points: points.to_vec(),
+                            rings,
+                            colour: draw,
+                        });
                     }
                 }
             }

@@ -243,39 +243,6 @@ impl HoleIndex {
             .collect()
     }
 
-    /// The drill holes to subtract from a pour, and whether one covers it
-    /// whole.
-    ///
-    /// A pour is one outer boundary, so a hole that crosses the edge is a defect
-    /// rather than an inner ring and is left alone, exactly as a flash leaves it
-    /// alone. A hole as large as the pour removes the pour outright, which is
-    /// what an NPTH under a copper island needs.
-    pub(crate) fn cut_region(
-        &self,
-        layer: &Layer,
-        object: &GraphicObject,
-        ring: &[Point],
-    ) -> (Vec<Vec<Point>>, bool) {
-        // A pour can carry thousands of points and meet thousands of drills, so
-        // both halves of the test are indexed: the ring once, then each hole's
-        // box against the ring's box, and each hole's boundary point against the
-        // ring's sides near that height. Testing every hole point against every
-        // ring point made one pour cost tens of milliseconds.
-        let index = RingIndex::new(ring);
-        let boxed = index.bounds();
-        let mut inside = Vec::new();
-        for hole in self.query_object(layer, object) {
-            if hole_covers_bounds(hole, boxed) {
-                return (Vec::new(), true);
-            }
-            let boundary = hole.ring();
-            if boundary.iter().all(|point| index.contains(*point)) {
-                inside.push(boundary);
-            }
-        }
-        (inside, false)
-    }
-
     /// The holes that can meet a flash's aperture box.
     pub(crate) fn query_object<'a>(
         &'a self,
@@ -395,97 +362,6 @@ fn hole_covers_bounds(hole: &DrillHole, bounds: [f32; 4]) -> bool {
         && hole.min[1] <= min_y + tolerance
         && hole.max[0] >= max_x - tolerance
         && hole.max[1] >= max_y - tolerance
-}
-
-/// A ring with its sides bucketed by height, for repeated point tests.
-///
-/// Ray casting walks every side of the ring; a pour has tens of thousands, and a
-/// drill boundary asks thirty-two times per hole. Bucketing the sides by height
-/// leaves only the few that can cross the ray.
-struct RingIndex {
-    /// Sides as `(min_y, max_y, x1, y1, x2, y2)`, in nanometres widened to f64.
-    sides: Vec<[f64; 6]>,
-    /// Side indices per height band.
-    bands: Vec<Vec<u32>>,
-    /// Height of the lowest band.
-    min_y: f64,
-    /// Height of one band.
-    band: f64,
-    /// Ring box in millimetres: `[min_x, min_y, max_x, max_y]`.
-    bounds: [f32; 4],
-}
-
-impl RingIndex {
-    fn new(ring: &[Point]) -> Self {
-        let mut sides = Vec::with_capacity(ring.len());
-        let mut bounds = [
-            f32::INFINITY,
-            f32::INFINITY,
-            f32::NEG_INFINITY,
-            f32::NEG_INFINITY,
-        ];
-        let mut min_y = f64::INFINITY;
-        let mut max_y = f64::NEG_INFINITY;
-        for index in 0..ring.len().max(1) {
-            let (a, b) = (ring[index], ring[(index + 1) % ring.len()]);
-            let (x1, y1) = (a.x.get() as f64, a.y.get() as f64);
-            let (x2, y2) = (b.x.get() as f64, b.y.get() as f64);
-            min_y = min_y.min(y1).min(y2);
-            max_y = max_y.max(y1).max(y2);
-            bounds[0] = bounds[0].min(mm(a.x.get())).min(mm(b.x.get()));
-            bounds[1] = bounds[1].min(mm(a.y.get())).min(mm(b.y.get()));
-            bounds[2] = bounds[2].max(mm(a.x.get())).max(mm(b.x.get()));
-            bounds[3] = bounds[3].max(mm(a.y.get())).max(mm(b.y.get()));
-            sides.push([y1.min(y2), y1.max(y2), x1, y1, x2, y2]);
-        }
-        let span = (max_y - min_y).max(1.0);
-        let count = (sides.len() / 8).clamp(1, 256);
-        let band = span / count as f64;
-        let mut bands = vec![Vec::new(); count];
-        for (index, side) in sides.iter().enumerate() {
-            let first = (((side[0] - min_y) / band) as usize).min(count - 1);
-            let last = (((side[1] - min_y) / band) as usize).min(count - 1);
-            for bucket in &mut bands[first..=last] {
-                bucket.push(index as u32);
-            }
-        }
-        Self {
-            sides,
-            bands,
-            min_y,
-            band,
-            bounds,
-        }
-    }
-
-    /// The ring box in millimetres.
-    fn bounds(&self) -> [f32; 4] {
-        self.bounds
-    }
-
-    /// Whether `point` lies inside the ring.
-    fn contains(&self, point: Point) -> bool {
-        if self.sides.len() < 3 {
-            return false;
-        }
-        let x = point.x.get() as f64;
-        let y = point.y.get() as f64;
-        let index = ((y - self.min_y) / self.band) as isize;
-        let Some(bucket) = usize::try_from(index)
-            .ok()
-            .and_then(|index| self.bands.get(index))
-        else {
-            return false;
-        };
-        let mut inside = false;
-        for side in bucket {
-            let [_min_y, _max_y, x1, y1, x2, y2] = self.sides[*side as usize];
-            if (y1 > y) != (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 {
-                inside = !inside;
-            }
-        }
-        inside
-    }
 }
 
 /// Ray casting with integer nanometres widened to f64.

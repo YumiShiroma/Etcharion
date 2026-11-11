@@ -6319,6 +6319,29 @@ sample still lights 145 221 pixels.
 
 Default tests 695; locale keys 2400.
 
+## 0.0.424 — A pour is not cut open by drills; the drill layer draws over it
+
+The scene cut every drill out of every pour at build time. The formats say
+otherwise: the Gerber copper layer of sample carries 85 regions and two `LPC`
+statements that are not drills, the ODB++ top copper has ten surfaces and not one
+`H` record, and IPC-2581 keeps its copper solid too. Drill holes in copper are a
+compositing choice of ours, not data from the file.
+
+So the pour is now built from its own contours only, and the drill layer draws
+above the inner copper as before. A hidden drill layer leaves solid copper —
+which is what the file says the copper is.
+
+| Board | Scene build | Triangles |
+|---|---:|---:|
+| jetson-agx-thor-baseboard | 15.1 s → 3.8 s | 4 492 611 → 3 488 049 |
+| sample, ODB++ | 0.53 s → 0.24 s | 652 479 → 641 235 |
+
+The heavy board now opens in 7.8 s against 81 s at the start of the session. The
+test that pinned the old behaviour is now
+`a_drilled_pour_stays_solid_and_the_drill_shows_through`.
+
+Default tests 695; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

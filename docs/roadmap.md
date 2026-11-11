@@ -433,6 +433,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.421 | **done** — files parse side by side: 4.7 s → 4.0 s, capped by the largest files |
 | 0.0.422 | **done** — IPC-2581B `LayerPad` and its layer functions are accepted |
 | 0.0.423 | **done** — hole rings follow the drill size: scene build 25.4 s → 15.1 s |
+| 0.0.424 | **done** — pours stay solid, drills draw over them: build 15.1 s → 3.8 s |
 
 ## Stages
 

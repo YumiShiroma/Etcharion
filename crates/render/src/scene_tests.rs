@@ -272,7 +272,7 @@ fn a_hidden_tool_leaves_its_flashes_out() {
 }
 
 #[test]
-fn a_drilled_pour_gets_the_hole() {
+fn a_drilled_pour_stays_solid_and_the_drill_shows_through() {
     let mut copper = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
     copper.add_object(
         ObjectKind::Region,
@@ -308,9 +308,12 @@ fn a_drilled_pour_gets_the_hole() {
     board.push(drill);
 
     let scene = Scene::build(&board);
-    // The square alone is six triangles; the ring needs a fan around the hole.
-    assert!(scene.triangles.len() > 6, "{:?}", scene.triangles.len());
+    // The pour is what its own file says: one square, six triangles. The drill is
+    // a separate layer that draws above it, so the hole is not cut out of the
+    // copper — that is how Gerber, ODB++ and IPC-2581 all describe a board.
+    assert_eq!(scene.triangles.len(), 6);
     assert_eq!(scene.failed_regions, 0);
+    assert!(scene.shapes.iter().any(|shape| shape.centre == [5.0, 5.0]));
 }
 
 #[test]
