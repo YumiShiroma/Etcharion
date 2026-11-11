@@ -1083,6 +1083,7 @@ mode-stencil-short = Трафарет
 panel-dfm-checks = Проверки DFM
 
 panel-data-layers = Слои данных
+panel-goto-hint = Введите координату и нажмите Enter. Указатель перейдёт туда, где это разрешает система; композитор Wayland — нет.
 panel-coords = Координаты
 panel-selection-filter = Фильтр выбора
 panel-search = Поиск

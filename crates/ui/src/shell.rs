@@ -343,6 +343,29 @@ impl Shell {
         self.refresh_overlay();
     }
 
+    /// Puts the cursor on a world point and asks the window system to move the
+    /// pointer there.
+    ///
+    /// The camera follows only when the point is off screen, so typing a
+    /// coordinate next to where you are looking does not yank the view. The
+    /// pointer move is a `ViewportCommand`: Windows and macOS move it, X11
+    /// moves it, and a Wayland compositor refuses by protocol — the crosshair
+    /// and the Info panel still land on the point there.
+    pub(crate) fn goto(&mut self, world: [f32; 2], ctx: &egui::Context) {
+        let rect = ctx.content_rect();
+        let mut view = crate::view::View::new(*self.camera, rect, self.ppp);
+        let mut point = view.screen(world);
+        if !rect.contains(point) {
+            self.camera.centre = world;
+            view = crate::view::View::new(*self.camera, rect, self.ppp);
+            point = view.screen(world);
+            self.refresh_overlay();
+        }
+        self.cursor.world = Some(world);
+        self.cursor.snap = None;
+        ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(point));
+    }
+
     /// Focuses one finding: its layer alone, the camera on the spot, and the
     /// rule's other findings marked on the board.
     pub(crate) fn locate_finding(&mut self, index: usize) {

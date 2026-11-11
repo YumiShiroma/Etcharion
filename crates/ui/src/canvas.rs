@@ -27,6 +27,10 @@ pub(crate) struct Cursor {
     pub(crate) confirm_release: bool,
     /// Ask the layer filter to take focus on the next frame.
     pub(crate) focus_filter: bool,
+    /// Coordinate entry: the value in each field, and whether the field has it.
+    pub(crate) goto_x: f32,
+    /// The second half of the same entry.
+    pub(crate) goto_y: f32,
     /// Layer row being dragged in the layer table.
     pub(crate) drag_layer: Option<usize>,
     /// Layer row the dragged row would land on.

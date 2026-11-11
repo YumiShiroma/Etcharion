@@ -6089,6 +6089,22 @@ pass separately, so the two disagree by their own text widths.
 
 Default tests 692; locale keys 2394.
 
+## 0.0.412 — A coordinate can be typed, and the pointer follows it
+
+The Coords panel only reported where the pointer was. The two numbers are now
+entries: click one, type a value, press Enter, and the cursor goes there.
+
+The move is a `ViewportCommand::CursorPosition` — the one portable way to ask for
+a pointer warp. Windows and macOS implement it, X11 implements it, and a Wayland
+compositor refuses by protocol, so there the crosshair and the Info panel land on
+the point while the physical pointer stays put. The camera follows only when the
+point is off screen, so typing a coordinate next to the view does not yank it.
+
+The panel shows the value relative to the space origin, so the typed number is a
+delta from it, exactly like the readout.
+
+Default tests 692; locale keys 2395.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

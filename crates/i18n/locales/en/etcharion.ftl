@@ -1083,6 +1083,7 @@ mode-stencil-short = Stencil
 panel-dfm-checks = DFM checks
 
 panel-data-layers = Data layers
+panel-goto-hint = Type a coordinate and press Enter. The pointer follows it where the system allows; a Wayland compositor does not.
 panel-coords = Coords
 panel-selection-filter = Selection filter
 panel-search = Search

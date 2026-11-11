@@ -36,7 +36,6 @@ impl View {
     }
 
     /// World millimetres to canvas points.
-    #[cfg(test)]
     pub(crate) fn screen(&self, world: [f32; 2]) -> egui::Pos2 {
         let scale = self.points_per_mm();
         egui::pos2(
