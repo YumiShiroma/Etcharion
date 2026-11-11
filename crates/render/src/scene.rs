@@ -135,6 +135,111 @@ pub struct Scene {
     pub bounds: [f32; 4],
 }
 
+/// A pour waiting for triangulation.
+struct RegionJob {
+    /// Outer boundary.
+    points: Vec<Point>,
+    /// Inner rings: holes and drills that fall inside.
+    rings: Vec<Vec<Point>>,
+    /// Linear colour.
+    colour: [f32; 4],
+}
+
+/// Triangles, success and box of one pour.
+type JobResult = (bool, Vec<RegionVertex>, Option<[f32; 4]>);
+
+/// Triangulates one pour.
+fn run_region(job: &RegionJob) -> JobResult {
+    let refs = job.rings.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    let mut triangles = Vec::new();
+    let mut bounds = None;
+    let ok = push_region(&mut triangles, &job.points, &refs, job.colour, &mut bounds);
+    (ok, triangles, bounds)
+}
+
+/// Triangulates every pour, on as many threads as the machine offers.
+///
+/// The pours are dealt largest first, round robin, because one board can carry
+/// four pours that cost nine seconds each among fourteen hundred that cost
+/// nothing; splitting the list by position would put all four on one worker. The
+/// results come back in job order, so the scene does not depend on scheduling.
+fn triangulate(jobs: &[RegionJob]) -> Vec<JobResult> {
+    let workers = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .min(jobs.len());
+    if workers < 2 {
+        return jobs.iter().map(run_region).collect();
+    }
+    let mut order: Vec<usize> = (0..jobs.len()).collect();
+    order.sort_by_key(|index| std::cmp::Reverse(jobs[*index].points.len()));
+    let lanes: Vec<Vec<usize>> = (0..workers)
+        .map(|lane| order.iter().copied().skip(lane).step_by(workers).collect())
+        .collect();
+    let mut slots: Vec<Option<JobResult>> = (0..jobs.len()).map(|_| None).collect();
+    std::thread::scope(|scope| {
+        let handles = lanes
+            .iter()
+            .map(|lane| {
+                scope.spawn(move || {
+                    lane.iter()
+                        .map(|index| (*index, run_region(&jobs[*index])))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect::<Vec<_>>();
+        for handle in handles {
+            if let Ok(results) = handle.join() {
+                for (index, result) in results {
+                    slots[index] = Some(result);
+                }
+            }
+        }
+    });
+    slots
+        .into_iter()
+        .map(|slot| slot.unwrap_or((false, Vec::new(), None)))
+        .collect()
+}
+
+/// Appends the triangulated pours in order and gives each layer its range.
+fn assemble_regions(
+    scene: &mut Scene,
+    jobs: &[RegionJob],
+    layer_jobs: &[(u32, u32)],
+    bounds: &mut Option<[f32; 4]>,
+) {
+    if jobs.is_empty() {
+        return;
+    }
+    let results = triangulate(jobs);
+    let mut spans: Vec<std::ops::Range<u32>> = Vec::with_capacity(results.len());
+    for (ok, triangles, boxed) in results {
+        let start = scene.triangles.len() as u32;
+        scene.triangles.extend_from_slice(&triangles);
+        spans.push(start..scene.triangles.len() as u32);
+        if !ok {
+            scene.failed_regions += 1;
+        }
+        if let Some([min_x, min_y, max_x, max_y]) = boxed {
+            let current = bounds.get_or_insert([min_x, min_y, max_x, max_y]);
+            current[0] = current[0].min(min_x);
+            current[1] = current[1].min(min_y);
+            current[2] = current[2].max(max_x);
+            current[3] = current[3].max(max_y);
+        }
+    }
+    let end = scene.triangles.len() as u32;
+    for (index, range) in scene.layers.iter_mut().enumerate() {
+        let (first, last) = layer_jobs[index];
+        range.triangles = if first < last {
+            (spans[first as usize].start)..(spans[last as usize - 1].end)
+        } else {
+            let at = spans.get(first as usize).map_or(end, |span| span.start);
+            at..at
+        };
+    }
+}
+
 impl Scene {
     /// Repaints one layer without touching its geometry.
     ///
@@ -195,8 +300,14 @@ impl Scene {
         // of a disc painted over it. The drill pass draws above the inner
         // copper and below the top copper, so the cut ring shows it.
         let holes = HoleIndex::build(board);
+        // Pours are triangulated after the sequential walk: they are independent
+        // of each other, and on a big board four pours of eighty thousand points
+        // cost nine seconds apiece while the rest of the scene costs one.
+        let mut jobs: Vec<RegionJob> = Vec::new();
+        let mut layer_jobs: Vec<(u32, u32)> = Vec::with_capacity(board.layers.len());
 
         for layer in &board.layers {
+            let first_job = jobs.len() as u32;
             let hidden_codes = hidden.get(&layer.name);
             // A pad and the trace that reaches it are both copper; the layer
             // keeps one colour for each so they stay apart on screen.
@@ -208,7 +319,7 @@ impl Scene {
                 side: layer.side,
                 segments: scene.segments.len() as u32..0,
                 shapes: scene.shapes.len() as u32..0,
-                triangles: scene.triangles.len() as u32..0,
+                triangles: 0..0,
                 flash_triangles: scene.flash_triangles.len() as u32..0,
                 gated: Vec::new(),
             };
@@ -267,11 +378,11 @@ impl Scene {
                                 .map(<[Point]>::to_vec)
                                 .collect::<Vec<_>>();
                             rings.extend(drills);
-                            let refs = rings.iter().map(Vec::as_slice).collect::<Vec<_>>();
-                            if !push_region(&mut scene.triangles, points, &refs, draw, &mut bounds)
-                            {
-                                scene.failed_regions += 1;
-                            }
+                            jobs.push(RegionJob {
+                                points: points.to_vec(),
+                                rings,
+                                colour: draw,
+                            });
                         }
                     }
                 }
@@ -279,11 +390,12 @@ impl Scene {
 
             range.segments.end = scene.segments.len() as u32;
             range.shapes.end = scene.shapes.len() as u32;
-            range.triangles.end = scene.triangles.len() as u32;
+            layer_jobs.push((first_job, jobs.len() as u32));
             range.flash_triangles.end = scene.flash_triangles.len() as u32;
             scene.layers.push(range);
         }
 
+        assemble_regions(&mut scene, &jobs, &layer_jobs, &mut bounds);
         scene.bounds = bounds.unwrap_or([0.0, 0.0, 1.0, 1.0]);
         scene
     }

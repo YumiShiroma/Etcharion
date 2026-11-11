@@ -99,10 +99,13 @@ the ring's box once per hole; a full-board pour meets a thousand drills.
 | Scene build | 76.3 s | 41.0 s |
 | — of it, cutting region holes | 75.3 s | 0.37 s |
 | — of it, triangulating regions | — | 40.0 s |
+| — of it, triangulating regions, four threads | — | 24.4 s |
 
 The cut now indexes the ring once (bounds plus a height-bucketed side table) and
 tests each hole against that. What remains is `earcut` over four pours of 82 000
-points with 1456 holes each: 9.8 s apiece, 39 of the 40 seconds.
+points with 1456 holes each: 9.8 s apiece, 39 of the 40 seconds. They are now
+triangulated on four threads, dealt largest first so the four do not land on one
+worker: the build falls to 25.4 s, 1.6x on two physical cores.
 
 ### Four vertices instead of six, 2026-11-11
 

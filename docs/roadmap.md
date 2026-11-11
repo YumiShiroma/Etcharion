@@ -429,6 +429,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.417 | **done** — the frame split: 0.376 ms recording, 25.775 ms on the GPU |
 | 0.0.418 | **done** — a quad is four vertices: the heavy board drops from 26.2 to 21.9 ms |
 | 0.0.419 | **done** — cutting pour holes is indexed: scene build 76.3 s → 41.0 s |
+| 0.0.420 | **done** — pours on four threads, largest first: build 41.0 s → 25.4 s |
 
 ## Stages
 

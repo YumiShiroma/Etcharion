@@ -6239,6 +6239,21 @@ parallel or sparse, but the cut had to be fixed first.
 
 Default tests 695; locale keys 2400.
 
+## 0.0.420 — Pours are triangulated on four threads, largest first
+
+With the hole cut indexed, the build was 41.0 s, of which 40.0 s was earcut over
+1378 pours — and four of them, 82 000 points with 1456 holes each, cost 9.8 s
+apiece. They are independent, so they are triangulated on
+`available_parallelism` threads, dealt largest first round robin: splitting the
+list by position put all four heavy pours in one chunk and bought nothing at all
+(41.3 s), the round-robin schedule gives 25.4 s, 1.6x on two physical cores.
+
+The results are collected by job index, so the scene does not depend on
+scheduling; the triangle count is unchanged at 4 492 611 and sample still lights
+145 221 pixels.
+
+Default tests 695; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
