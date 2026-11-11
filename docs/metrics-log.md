@@ -6506,6 +6506,26 @@ flashed on both sides, the board now has copper to look at.
 
 Default tests 710; locale keys 2400.
 
+## 0.0.434 — A P-CAD board opens in the application
+
+`cli::load` recognises the `ACCEL_ASCII` banner in a `.pcb` file and reads it with
+the new crate. The banner is the only reliable marker: the extension is shared with
+every CAD package's binary format, so the bytes decide, not the name.
+
+```
+Top        2677 objects  Copper Top
+Bottom     3040 objects  Copper Bottom
+Board        42 objects  Outline
+...
+pcad: 4832 segments, 1056 shapes, 48 triangles, 1.004 ms a frame
+```
+
+The board renders: 4832 traces, 1056 via flashes (528 vias on two sides), and it
+draws in a millisecond. That makes four formats the viewer opens from the same
+design: Gerber X2, ODB++, IPC-2581 and the P-CAD source.
+
+Default tests 710; locale keys 2400.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

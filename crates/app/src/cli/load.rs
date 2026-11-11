@@ -58,6 +58,55 @@ pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
     })
 }
 
+/// Whether the file is a P-CAD ASCII board.
+///
+/// The banner is the only reliable marker: the export uses `.pcb` and so does
+/// every other CAD package's binary format.
+fn is_pcad(path: &Path) -> bool {
+    let Ok(bytes) = std::fs::read(path) else {
+        return false;
+    };
+    bytes.starts_with(b"ACCEL_ASCII")
+}
+
+/// Reads a P-CAD ASCII board.
+pub(crate) fn load_pcad(path: &Path) -> Result<Loaded, String> {
+    let bytes =
+        std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    // P-CAD writes 8-bit text, so the bytes are decoded lossily.
+    let text = String::from_utf8_lossy(&bytes);
+    let tree = etcharion_pcad::parse_board(&text).map_err(|error| format!("P-CAD: {error}"))?;
+    let mut board = etcharion_pcad::to_board(&tree);
+    for layer in &board.layers {
+        eprintln!(
+            "  {:<48} {:>9} objects  {:?} {:?}",
+            layer.name,
+            layer.len(),
+            layer.kind(),
+            layer.side
+        );
+    }
+    prepare_board(&mut board);
+    Ok(Loaded {
+        board_name: path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or("board")
+            .to_owned(),
+        summary: format!(
+            "\n{} layers, {} objects",
+            board.layers.len(),
+            board.object_count()
+        ),
+        board,
+        sources: Vec::new(),
+        panel_spec: None,
+        film: None,
+        unknown_macros: 0,
+        unsupported: 0,
+    })
+}
+
 pub(crate) fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
     let parsed = etcharion_ipc2581::read(path).map_err(|error| format!("IPC-2581: {error}"))?;
     for layer in &parsed.board.layers {
@@ -516,6 +565,9 @@ fn load_special(path: &Path) -> Option<Result<Loaded, String>> {
     }
     if etcharion_ipc2581::is_ipc2581(path) {
         return Some(load_ipc2581(path));
+    }
+    if path.is_file() && is_pcad(path) {
+        return Some(load_pcad(path));
     }
     if extension.as_deref() == Some("dxf") {
         return Some(load_dxf(path));

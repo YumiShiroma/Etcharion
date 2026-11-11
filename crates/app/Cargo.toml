@@ -20,6 +20,7 @@ etcharion-ops = { workspace = true }
 etcharion-geom = { workspace = true }
 etcharion-odbpp = { workspace = true }
 etcharion-ipc2581 = { workspace = true }
+etcharion-pcad = { workspace = true }
 etcharion-dfm = { workspace = true }
 etcharion-netlist = { workspace = true }
 etcharion-diff = { workspace = true }

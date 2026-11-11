@@ -443,6 +443,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.431 | **done** — a P-CAD design assembles into a board: 11 layers, 528 vias flashed |
 | 0.0.432 | **done** — P-CAD placements: 312 components, 147 on the bottom |
 | 0.0.433 | **done** — P-CAD traces: 4 832 segments and 528 vias reach the board |
+| 0.0.434 | **done** — a P-CAD board opens in the app: 4 832 traces, 1.0 ms a frame |
 
 ## Stages
 
