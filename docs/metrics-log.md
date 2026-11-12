@@ -7117,6 +7117,19 @@ board builder stays inside the size limit.
 
 Default tests 750; locale keys 2402.
 
+## 0.0.477 — P-CAD text keeps its angle, mirror and justification
+
+KiCad's `pcb_io/pcad/pcad_text.cpp` settles three things a P-CAD text record states and
+this reader ignored: the angle is given clockwise against the board, `isFlipped` mirrors
+the run (and turns it by `360 - angle`), and `justify` says which corner of the text box
+the point names — `UpperRight` hangs the run below and to the left, `Center` centres it.
+
+All three are read and applied. Design captions, footprint texts and reference
+designators share one drawing call that takes a `Style`: anchor, angle, cap height, stroke,
+mirror, justification.
+
+Default tests 750; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

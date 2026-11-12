@@ -21,6 +21,10 @@ pub struct Pattern {
     pub refdes_at: Option<[f64; 2]>,
     /// The text style the reference designator uses.
     pub refdes_style: String,
+    /// Its turn, in degrees, stated against the board.
+    pub refdes_rotation: f64,
+    /// Which corner of the run the point names.
+    pub refdes_justify: String,
 }
 
 /// Reads the placements, skipping nested graphics.
@@ -43,6 +47,8 @@ pub fn read_patterns(tree: &crate::Tree) -> Vec<Pattern> {
             graphics: String::new(),
             refdes_at: None,
             refdes_style: String::new(),
+            refdes_rotation: 0.0,
+            refdes_justify: String::new(),
         };
         for item in items.iter().skip(1) {
             let head = item
@@ -105,6 +111,8 @@ fn read_attribute(item: &Node, pattern: &mut Pattern) {
     let mut at = None;
     let mut visible = true;
     let mut style = String::new();
+    let mut rotation = 0.0;
+    let mut justify = String::new();
     for field in fields.iter().skip(2) {
         match field
             .items()
@@ -125,12 +133,16 @@ fn read_attribute(item: &Node, pattern: &mut Pattern) {
                     == Some("True");
             }
             Some("textStyleRef") => style = text(field),
+            Some("rotation") => rotation = field.number(1).unwrap_or(0.0),
+            Some("justify") => justify = text(field),
             _ => {}
         }
     }
     if visible {
         pattern.refdes_at = at;
         pattern.refdes_style = style;
+        pattern.refdes_rotation = rotation;
+        pattern.refdes_justify = justify;
     }
 }
 

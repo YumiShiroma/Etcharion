@@ -12,7 +12,7 @@ mod layers;
 mod patterns;
 mod pour;
 mod styles;
-mod text;
+pub mod text;
 mod tree;
 
 pub use board::to_board;

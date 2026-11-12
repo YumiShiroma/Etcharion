@@ -486,7 +486,9 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.474 | **done** — a P-CAD pad turns with its own rotation and reads RndRect |
 | 0.0.475 | **done** — a flipped P-CAD placement draws on the other side |
 | 0.0.476 | **done** — P-CAD text and reference designators are drawn |
+| 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
 | 0.0.476 | **done** — P-CAD text and reference designators are drawn |
+| 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
 
 ## Stages
 

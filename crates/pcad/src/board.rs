@@ -415,10 +415,14 @@ fn add_patterns(
                     crate::text::draw(
                         target,
                         &pattern.refdes,
-                        anchor,
-                        pattern.rotation,
-                        height,
-                        stroke,
+                        crate::text::Style {
+                            at: anchor,
+                            degrees: pattern.refdes_rotation,
+                            height,
+                            stroke,
+                            mirror: pattern.flipped,
+                            justify: crate::text::Justify::parse(&pattern.refdes_justify),
+                        },
                     );
                 }
             }
@@ -509,25 +513,25 @@ fn place_shape(
             at,
             style,
             rotation,
+            justify,
+            mirror,
         } => {
             let (height, stroke) = text_styles
                 .get(style)
                 .copied()
                 .unwrap_or((Nm::new(1_000_000), Nm::new(150_000)));
             let anchor = place(*at, pattern);
-            let degrees = pattern.rotation
-                + if pattern.flipped {
-                    -*rotation
-                } else {
-                    *rotation
-                };
             crate::text::draw(
                 layer,
                 text,
-                crate::text::anchor(anchor),
-                degrees,
-                height,
-                stroke,
+                crate::text::Style {
+                    at: crate::text::anchor(anchor),
+                    degrees: *rotation,
+                    height,
+                    stroke,
+                    mirror: *mirror || pattern.flipped,
+                    justify: *justify,
+                },
             );
         }
         crate::Shape::Pad {
@@ -696,6 +700,8 @@ fn add_design_text(
     let mut content = String::new();
     let mut style = String::new();
     let mut rotation = 0.0;
+    let mut justify = crate::text::Justify::LowerLeft;
+    let mut mirror = false;
     for field in inner.iter().skip(1) {
         match head(field) {
             Some("pt") => {
@@ -706,6 +712,8 @@ fn add_design_text(
             }
             Some("textStyleRef") => style = crate::text_of(field),
             Some("rotation") => rotation = field.number(1).unwrap_or(0.0),
+            Some("justify") => justify = crate::text::Justify::parse(&crate::text_of(field)),
+            Some("isFlipped") => mirror = crate::text_of(field).eq_ignore_ascii_case("true"),
             None => {
                 if let Some(atom) = field.atom() {
                     content = atom.to_owned();
@@ -724,10 +732,14 @@ fn add_design_text(
     crate::text::draw(
         layer,
         &content,
-        crate::text::anchor(at),
-        rotation,
-        height,
-        stroke,
+        crate::text::Style {
+            at: crate::text::anchor(at),
+            degrees: rotation,
+            height,
+            stroke,
+            mirror,
+            justify,
+        },
     );
 }
 

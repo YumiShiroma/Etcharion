@@ -33,8 +33,12 @@ pub enum Shape {
         at: [f64; 2],
         /// The `textStyleDef` that gives the height and the stroke.
         style: String,
-        /// Counter-clockwise turn, in degrees.
+        /// Turn, in degrees, as the file states it (clockwise).
         rotation: f64,
+        /// Which corner of the run the point names.
+        justify: crate::text::Justify,
+        /// Whether the run is mirrored.
+        mirror: bool,
     },
     /// A filled polygon.
     Poly {
@@ -153,11 +157,15 @@ fn read_shape(node: &Node) -> Option<Shape> {
             let mut content = String::new();
             let mut style = String::new();
             let mut rotation = 0.0;
+            let mut justify = crate::text::Justify::LowerLeft;
+            let mut mirror = false;
             for item in items.iter().skip(1) {
                 match head(item) {
                     Some("pt") => at = [item.number(1)?, item.number(2)?],
                     Some("textStyleRef") => style = text(item),
                     Some("rotation") => rotation = item.number(1).unwrap_or(0.0),
+                    Some("justify") => justify = crate::text::Justify::parse(&text(item)),
+                    Some("isFlipped") => mirror = text(item).eq_ignore_ascii_case("true"),
                     None => {
                         if let Some(atom) = item.atom() {
                             content = atom.to_owned();
@@ -171,6 +179,8 @@ fn read_shape(node: &Node) -> Option<Shape> {
                 at,
                 style,
                 rotation,
+                justify,
+                mirror,
             })
         }
         "line" => {
