@@ -6705,6 +6705,21 @@ unknown name fails instead of silently drawing every layer.
 
 Default tests 712; locale keys 2402.
 
+## 0.0.448 — A merged pad keeps its own geometry
+
+IPC-2581 puts a layer's artwork in `LayerFeature` and its pads in `PadStack` elements,
+so the reader collected the pads per layer name and appended them to the layer at the
+end. An object names its points by index into its own layer's array, and appending the
+objects without the array left every pad reading whatever sat at that index: sample's
+top copper drew its 1 239 pads at the positions of a few hundred others, which is the
+scatter of red pieces a screenshot showed while the paste layer — read in one pass —
+looked right.
+
+`Layer::absorb` now moves the side tables with the objects and shifts every offset. The
+same file renders as the Gerber export does, pads and vias included.
+
+Default tests 714; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

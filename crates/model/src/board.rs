@@ -324,9 +324,9 @@ pub struct ObjectSpec {
 
 /// A range of hole points in the layer buffer.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-struct HoleRange {
-    start: u32,
-    len: u32,
+pub(crate) struct HoleRange {
+    pub(crate) start: u32,
+    pub(crate) len: u32,
 }
 
 /// A layer of the board.
@@ -356,19 +356,19 @@ pub struct Layer {
     pub attribute_sets: Vec<BTreeMap<String, String>>,
     /// Primitives, in file order.
     pub objects: Vec<GraphicObject>,
-    points: Vec<Point>,
-    holes: Vec<Point>,
-    hole_ranges: Vec<HoleRange>,
+    pub(crate) points: Vec<Point>,
+    pub(crate) holes: Vec<Point>,
+    pub(crate) hole_ranges: Vec<HoleRange>,
     /// Bounds per object, grown by half the stroke width, computed once when
     /// the object is added. Recomputed bounds would cost a full point pass per
     /// query, which is exactly what a million-object board cannot afford.
-    object_extents: Vec<Extent>,
+    pub(crate) object_extents: Vec<Extent>,
     /// Arc hints for region contours, by object index.
     ///
     /// A side table rather than a field on the object: `GraphicObject` is
     /// `Copy` and every edit path passes it around, and a hint is advisory —
     /// dropping one costs a polyline, not correctness.
-    region_arcs: BTreeMap<usize, Vec<crate::object::ArcEdge>>,
+    pub(crate) region_arcs: BTreeMap<usize, Vec<crate::object::ArcEdge>>,
 }
 
 /// Sorts the stack into the default rendering order.

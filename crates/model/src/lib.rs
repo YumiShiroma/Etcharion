@@ -18,6 +18,7 @@ pub mod component;
 pub mod drill;
 pub mod geometry;
 pub mod layer_colour;
+mod layer_merge;
 mod layer_type;
 pub mod library;
 mod object;

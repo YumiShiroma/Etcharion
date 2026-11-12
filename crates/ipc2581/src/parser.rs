@@ -415,6 +415,7 @@ impl State {
             return;
         };
         let rotation = self.pad_rotation.take().unwrap_or(0.0);
+
         let Some(shape) = self
             .primitives
             .get(&id)
@@ -585,19 +586,8 @@ impl State {
         let mut board = self.board;
         for (name, mut loose) in self.loose {
             if let Some(existing) = board.layers.iter_mut().find(|layer| layer.name == name) {
-                let base = existing.apertures.len() as u32 + 10;
-                for object in &mut loose.objects {
-                    let old = object.aperture;
-                    if let Some(aperture) = loose.apertures.get(&old).cloned() {
-                        let code = base + old;
-                        existing.apertures.entry(code).or_insert_with(|| Aperture {
-                            code,
-                            shape: aperture.shape,
-                        });
-                        object.aperture = code;
-                    }
-                }
-                existing.objects.extend(loose.objects);
+                merge_pads(existing, &mut loose);
+                existing.absorb(loose);
             } else {
                 board.push(loose);
             }
@@ -632,6 +622,32 @@ pub fn parse(text: &str) -> Result<Parsed, IpcError> {
         buffer.clear();
     }
     Ok(state.finish())
+}
+
+/// Moves the pads read outside a layer feature into the layer itself.
+///
+/// Their aperture codes start at ten in their own part of the file, so they are
+/// renumbered onto the layer's codes. Keeping them as they are makes two
+/// different apertures claim one code, and `or_insert` then leaves every pad
+/// wearing its neighbour's shape: circles drawn as bar-shaped pads and vias as
+/// diamonds.
+fn merge_pads(layer: &mut Layer, loose: &mut Layer) {
+    let mut next = layer.apertures.keys().next_back().copied().unwrap_or(9) + 1;
+    let mut moved: BTreeMap<u32, u32> = BTreeMap::new();
+    for object in &mut loose.objects {
+        let old = object.aperture;
+        let Some(aperture) = loose.apertures.get(&old) else {
+            continue;
+        };
+        let shape = aperture.shape.clone();
+        let code = *moved.entry(old).or_insert_with(|| {
+            let code = next;
+            next += 1;
+            code
+        });
+        layer.apertures.insert(code, Aperture { code, shape });
+        object.aperture = code;
+    }
 }
 
 /// Turns a point about the flash origin by an exact angle.

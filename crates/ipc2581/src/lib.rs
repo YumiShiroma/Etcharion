@@ -623,6 +623,49 @@ mod tests {
         }
     }
 
+    const PAD_STACK: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+    <CadHeader units="MILLIMETER"/>
+    <CadData>
+      <Layer name="top_copper" layerFunction="CONDUCTOR" side="TOP"/>
+      <Step name="board">
+        <DictionaryStandard units="MILLIMETER">
+          <EntryStandard id="c1"><Circle diameter="1.0"/></EntryStandard>
+        </DictionaryStandard>
+        <DictionaryLineDesc units="MILLIMETER">
+          <EntryLineDesc id="l1"><LineDesc lineWidth="0.25"/></EntryLineDesc>
+        </DictionaryLineDesc>
+        <LayerFeature layerRef="top_copper">
+          <Line startX="0" startY="0" endX="5" endY="0"><LineDescRef id="l1"/></Line>
+        </LayerFeature>
+        <PadStack net="GND">
+          <LayerPad layerRef="top_copper">
+            <Location x="3" y="4"/>
+            <StandardPrimitiveRef id="c1"/>
+          </LayerPad>
+        </PadStack>
+      </Step>
+    </CadData>
+  </Content>
+</IPC-2581>"#;
+
+    #[test]
+    fn a_pad_stack_pad_lands_where_the_file_puts_it() {
+        let parsed = parse(PAD_STACK).unwrap();
+        assert_eq!(parsed.stats.pads, 1);
+        let layer = &parsed.board.layers[0];
+        let pad = layer
+            .objects
+            .iter()
+            .find(|object| object.kind == ObjectKind::Flash)
+            .unwrap();
+        assert_eq!(
+            layer.object_points(pad),
+            &[Point::new(Nm::new(3_000_000), Nm::new(4_000_000))]
+        );
+    }
+
     #[test]
     fn an_empty_document_reads_as_an_empty_board() {
         let parsed = parse("<IPC-2581><Content><CadData/></Content></IPC-2581>").unwrap();
