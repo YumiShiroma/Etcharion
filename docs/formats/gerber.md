@@ -78,6 +78,10 @@ Two legacy words are ignored on purpose: `%IN*%` (image name) and `%PF*%`
 layer's polarity, which the renderer honours; the reader does not invert the
 geometry, because a negative film is a property of the film, not of the copper.
 
+A macro whose primitives union into one ring without holes becomes an `Outline`
+aperture, which transforms as points at any angle; a macro with two islands or a
+hole stays a primitive list, because an outline is one ring.
+
 `ParseStats::unsupported_commands` is therefore zero on every file of the
 corpus, and it only moves for an aperture macro a transform cannot rebuild.
 

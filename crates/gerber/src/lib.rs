@@ -10,6 +10,7 @@
 
 mod block;
 mod commands;
+mod macro_outline;
 mod parser;
 mod polarity;
 mod transform;

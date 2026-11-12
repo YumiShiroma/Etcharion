@@ -6948,6 +6948,22 @@ geometry and stay ignored; the format page records that.
 
 Default tests 738; locale keys 2402.
 
+## 0.0.467 — A macro that draws one ring becomes an outline
+
+Altium writes a rounded pad as a macro of two rectangles and four circles, and the reader
+kept that list. The model can hold a ring as well, and a ring is the better shape: it
+transforms as points under `%LM/%LR/%LS` at any angle, it unions with the boolean kernel,
+and picking and DFM already understand it.
+
+The parts are unioned with `geom`; when the result is exactly one ring without holes it
+replaces the macro with an `Outline`. Seven to ten apertures per file fold this way in the
+corpus. Two islands or a hole keep the macro, because an outline is one ring.
+
+The written file stays valid — the writer renders an outline as a one-primitive `AM`
+macro — and the legacy byte parity still passes.
+
+Default tests 741; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -476,6 +476,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.464 | **done** — the four-format test compares copper, not the drawing frame |
 | 0.0.465 | **done** — ODB++ thermal and triangle symbols, and text features |
 | 0.0.466 | **done** — Gerber reads the deprecated image offset and the layer name |
+| 0.0.467 | **done** — a macro that draws one ring becomes an outline aperture |
 
 ## Stages
 
