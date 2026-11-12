@@ -666,6 +666,36 @@ mod tests {
         );
     }
 
+    const INLINE_WIDTH: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+    <CadHeader units="MILLIMETER"/>
+    <CadData>
+      <Layer name="top_copper" layerFunction="CONDUCTOR" side="TOP"/>
+      <Step name="board">
+        <LayerFeature layerRef="top_copper">
+          <Line startX="0" startY="0" endX="5" endY="0">
+            <LineDesc lineEnd="ROUND" lineWidth="0.17"/>
+          </Line>
+        </LayerFeature>
+      </Step>
+    </CadData>
+  </Content>
+</IPC-2581>"#;
+
+    #[test]
+    fn a_line_carries_the_width_of_its_own_descriptor() {
+        let parsed = parse(INLINE_WIDTH).unwrap();
+        let layer = &parsed.board.layers[0];
+        let trace = layer
+            .objects
+            .iter()
+            .find(|object| object.kind == ObjectKind::Trace)
+            .unwrap();
+        // 0.17 mm, not the 0.1 mm fallback a missing descriptor leaves behind.
+        assert_eq!(trace.width, Nm::new(170_000));
+    }
+
     #[test]
     fn an_empty_document_reads_as_an_empty_board() {
         let parsed = parse("<IPC-2581><Content><CadData/></Content></IPC-2581>").unwrap();

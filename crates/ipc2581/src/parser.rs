@@ -319,8 +319,13 @@ impl State {
     fn empty_line_desc(&mut self, empty: &BytesStart<'_>) {
         let width = length_attr(empty, "lineWidth", self.scale);
         self.line_width = Some(width);
+        // A descriptor inside an entry belongs to the dictionary and is looked
+        // up by reference; one inside a `<Line>` describes that line. Reading
+        // both as dictionary entries left every trace at the fallback width.
         if let Some(id) = self.line_ref.clone() {
             self.line_widths.insert(id, width);
+        } else {
+            self.pending_width = Some(width);
         }
     }
 

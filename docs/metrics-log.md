@@ -6754,6 +6754,18 @@ two pictures can be subtracted and the differences read instead of guessed.
 
 Default tests 714; locale keys 2402.
 
+## 0.0.452 — An IPC-2581 line reads the width of its own descriptor
+
+The width of a trace comes from `<LineDesc lineWidth>`, and the reader only took it when
+the descriptor sat inside a dictionary entry for later reference. Exporters also write it
+inline, inside the `<Line>` itself, which sample does 20 965 times: every trace of the
+board fell back to 0.1 mm, so an 0.254 mm track and an 0.085 mm one drew alike.
+
+A descriptor inside a line now sets that line's width. The bottom copper of the board
+matches the Gerber export track for track, widths included.
+
+Default tests 715; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
