@@ -25,6 +25,17 @@ pub enum Shape {
         /// Stroke width.
         width: f64,
     },
+    /// A line of text: its string, position, style name and turn.
+    Text {
+        /// The characters to draw.
+        text: String,
+        /// Local position, in millimetres.
+        at: [f64; 2],
+        /// The `textStyleDef` that gives the height and the stroke.
+        style: String,
+        /// Counter-clockwise turn, in degrees.
+        rotation: f64,
+    },
     /// A filled polygon.
     Poly {
         /// Its ring, in millimetres.
@@ -134,6 +145,31 @@ fn read_shape(node: &Node) -> Option<Shape> {
             Some(Shape::Pad {
                 style,
                 at,
+                rotation,
+            })
+        }
+        "text" => {
+            let mut at = [0.0, 0.0];
+            let mut content = String::new();
+            let mut style = String::new();
+            let mut rotation = 0.0;
+            for item in items.iter().skip(1) {
+                match head(item) {
+                    Some("pt") => at = [item.number(1)?, item.number(2)?],
+                    Some("textStyleRef") => style = text(item),
+                    Some("rotation") => rotation = item.number(1).unwrap_or(0.0),
+                    None => {
+                        if let Some(atom) = item.atom() {
+                            content = atom.to_owned();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            (!content.is_empty()).then_some(Shape::Text {
+                text: content,
+                at,
+                style,
                 rotation,
             })
         }

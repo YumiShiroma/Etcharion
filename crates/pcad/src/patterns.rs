@@ -17,6 +17,10 @@ pub struct Pattern {
     pub flipped: bool,
     /// Which graphics variant of the footprint it uses.
     pub graphics: String,
+    /// Where the reference designator is drawn, when it is shown.
+    pub refdes_at: Option<[f64; 2]>,
+    /// The text style the reference designator uses.
+    pub refdes_style: String,
 }
 
 /// Reads the placements, skipping nested graphics.
@@ -37,6 +41,8 @@ pub fn read_patterns(tree: &crate::Tree) -> Vec<Pattern> {
             rotation: 0.0,
             flipped: false,
             graphics: String::new(),
+            refdes_at: None,
+            refdes_style: String::new(),
         };
         for item in items.iter().skip(1) {
             let head = item
@@ -53,7 +59,22 @@ pub fn read_patterns(tree: &crate::Tree) -> Vec<Pattern> {
                 Some("patternGraphicsNameRef") if pattern.graphics.is_empty() => {
                     pattern.graphics = text(item);
                 }
-                Some("patternGraphicsRef") => pattern.graphics = graphics_name(item),
+                Some("patternGraphicsRef") => {
+                    pattern.graphics = graphics_name(item);
+                    // The reference designator's place and visibility live
+                    // inside the graphics reference, not beside it.
+                    for child in item.items().unwrap_or_default().iter().skip(1) {
+                        if child
+                            .items()
+                            .and_then(|inner| inner.first())
+                            .and_then(Node::atom)
+                            == Some("attr")
+                        {
+                            read_attribute(child, &mut pattern);
+                        }
+                    }
+                }
+                Some("attr") => read_attribute(item, &mut pattern),
                 Some("isFlipped") => {
                     pattern.flipped = item
                         .items()
@@ -72,6 +93,47 @@ pub fn read_patterns(tree: &crate::Tree) -> Vec<Pattern> {
 }
 
 /// The variant a graphics reference names.
+/// A component attribute: the reference designator is drawn where it says, when
+/// it is shown.
+fn read_attribute(item: &Node, pattern: &mut Pattern) {
+    let Some(fields) = item.items() else {
+        return;
+    };
+    if fields.get(1).and_then(Node::atom) != Some("RefDes") {
+        return;
+    }
+    let mut at = None;
+    let mut visible = true;
+    let mut style = String::new();
+    for field in fields.iter().skip(2) {
+        match field
+            .items()
+            .and_then(|inner| inner.first())
+            .and_then(Node::atom)
+        {
+            Some("pt") => {
+                at = Some([
+                    field.number(1).unwrap_or(0.0),
+                    field.number(2).unwrap_or(0.0),
+                ]);
+            }
+            Some("isVisible") => {
+                visible = field
+                    .items()
+                    .and_then(|inner| inner.get(1))
+                    .and_then(Node::atom)
+                    == Some("True");
+            }
+            Some("textStyleRef") => style = text(field),
+            _ => {}
+        }
+    }
+    if visible {
+        pattern.refdes_at = at;
+        pattern.refdes_style = style;
+    }
+}
+
 fn graphics_name(node: &Node) -> String {
     let Some(fields) = node.items() else {
         return String::new();

@@ -10,7 +10,9 @@ mod error;
 mod footprints;
 mod layers;
 mod patterns;
+mod pour;
 mod styles;
+mod text;
 mod tree;
 
 pub use board::to_board;
@@ -21,6 +23,32 @@ pub use layers::{LayerDef, LayerType, read_layers};
 pub use patterns::{Pattern, read_patterns};
 pub use styles::{LayerRef, PadShape, Style, read_library};
 pub use tree::{Node, parse};
+
+/// The text of the first atom inside a node, as `(ref "value")` writes it.
+pub(crate) fn text_of(node: &Node) -> String {
+    node.items()
+        .and_then(|inner| inner.get(1))
+        .and_then(Node::atom)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Every node of the tree, depth first.
+pub(crate) fn walk_all(tree: &Tree) -> Vec<&Node> {
+    fn push<'a>(node: &'a Node, found: &mut Vec<&'a Node>) {
+        found.push(node);
+        if let Some(items) = node.items() {
+            for item in items {
+                push(item, found);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for node in &tree.nodes {
+        push(node, &mut found);
+    }
+    found
+}
 
 /// Parses a P-CAD ASCII board into a tree.
 ///

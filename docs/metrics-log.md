@@ -7087,6 +7087,36 @@ Top silk 1 363 → 767 objects, bottom silk 47 → 644, which follows the 165 pa
 
 Default tests 747; locale keys 2402.
 
+## 0.0.476 — P-CAD text and reference designators
+
+A P-CAD silkscreen is mostly letters: `(text (pt …) "R21" (textStyleRef "T:H61W10"))` in a
+footprint, the design's own captions, and each part's reference designator kept as an
+attribute of the placement. None of them were read, so the silk was a set of empty
+outlines.
+
+Text is drawn with the model's stroke font at the height and stroke the style names, with
+the part's turn, and a reference designator goes on the silk of the side its part sits on.
+Top silk 1 000 → 3 427 objects, bottom 734 → 2 920.
+
+The glyph cell is flipped onto the baseline, which also fixes the vertical mirror ODB++
+text had.
+
+Default tests 750; locale keys 2402.
+
+## 0.0.476 — P-CAD text and reference designators
+
+A P-CAD silkscreen is mostly letters: `(text (pt …) "R21" (textStyleRef "T:H61W10"))` in a
+footprint, the design's own captions, and each part's reference designator kept as an
+attribute of the placement. None of them were read, so the silk was a set of empty
+outlines.
+
+Text is drawn with the model's stroke font at the height and stroke the style names, with
+the part's turn; a reference designator goes on the silk of the side its part sits on. Top
+silk 767 → 3 427 objects, bottom 695 → 2 924. The pour fill moves to its own module so the
+board builder stays inside the size limit.
+
+Default tests 750; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

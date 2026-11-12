@@ -92,8 +92,9 @@ pub fn text_segments(text: &str, height: Nm) -> Vec<(Point, Point)> {
                 let (Ok(x), Ok(y)) = (x.parse::<f64>(), y.parse::<f64>()) else {
                     continue;
                 };
-                // The font's y runs down; a board's runs up.
-                let point = (origin + x * scale, -y * scale);
+                // The font's y runs down from the top of the cell; a board's
+                // runs up from the baseline, so the cell flips and sits on it.
+                let point = (origin + x * scale, (CELL_H - y) * scale);
                 if let Some(from) = previous {
                     out.push((
                         Point::new(
@@ -130,8 +131,14 @@ mod tests {
     fn a_digit_is_drawn_from_segments() {
         let segments = text_segments("1", Nm::new(1_000_000));
         assert!(!segments.is_empty());
-        // The cap height is the cell height, so the topmost point is a metre up.
-        assert!(segments.iter().any(|(_, to)| to.y.get() == -1_000_000));
+        // The cap height is the cell height, so the text stands on the baseline
+        // and reaches a metre above it.
+        assert!(segments.iter().any(|(_, to)| to.y.get() == 1_000_000));
+        assert!(
+            segments
+                .iter()
+                .all(|(from, to)| from.y.get() >= 0 && to.y.get() >= 0)
+        );
     }
 
     #[test]

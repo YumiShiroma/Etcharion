@@ -87,6 +87,39 @@ fn empty(shape: &ApertureShape) -> bool {
     }
 }
 
+/// Reads the text styles: the cap height and stroke width of each.
+#[must_use]
+pub(crate) fn read_text_styles(tree: &crate::Tree) -> BTreeMap<String, (Nm, Nm)> {
+    let mut styles = BTreeMap::new();
+    for node in crate::walk_all(tree) {
+        if !is(node, "textStyleDef") {
+            continue;
+        }
+        let Some(items) = node.items() else {
+            continue;
+        };
+        let Some(name) = items.get(1).and_then(Node::atom) else {
+            continue;
+        };
+        let mut height = Nm::new(1_000_000);
+        let mut stroke = Nm::new(150_000);
+        for item in items.iter().skip(2) {
+            if !is(item, "font") {
+                continue;
+            }
+            for field in item.items().unwrap_or_default() {
+                if is(field, "fontHeight") {
+                    height = millimetres(field.number(1).unwrap_or(1.0));
+                } else if is(field, "strokeWidth") {
+                    stroke = millimetres(field.number(1).unwrap_or(0.15));
+                }
+            }
+        }
+        styles.insert(name.to_owned(), (height, stroke));
+    }
+    styles
+}
+
 /// Reads the library's pad styles, keyed by name.
 #[must_use]
 pub fn read_library(tree: &crate::Tree) -> BTreeMap<String, Style> {
