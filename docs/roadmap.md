@@ -463,6 +463,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.451 | **done** — `shot --bounds` fixes the frame for comparison |
 | 0.0.452 | **done** — IPC-2581 traces keep the width of their own descriptor |
 | 0.0.453 | **done** — a Gerber clear area cuts the copper drawn before it |
+| 0.0.454 | **done** — IPC-2581 arcs are sampled and drawn |
 
 ## Stages
 

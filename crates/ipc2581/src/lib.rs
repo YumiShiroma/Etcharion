@@ -696,6 +696,41 @@ mod tests {
         assert_eq!(trace.width, Nm::new(170_000));
     }
 
+    const ARC: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+    <CadHeader units="MILLIMETER"/>
+    <CadData>
+      <Layer name="top_silk" layerFunction="LEGEND" side="TOP"/>
+      <Step name="board">
+        <LayerFeature layerRef="top_silk">
+          <Arc startX="1" startY="0" endX="0" endY="1" centerX="0" centerY="0" clockwise="false">
+            <LineDesc lineEnd="ROUND" lineWidth="0.2"/>
+          </Arc>
+        </LayerFeature>
+      </Step>
+    </CadData>
+  </Content>
+</IPC-2581>"#;
+
+    #[test]
+    fn an_arc_becomes_a_stroked_polyline() {
+        let parsed = parse(ARC).unwrap();
+        let layer = &parsed.board.layers[0];
+        let object = &layer.objects[0];
+        assert_eq!(object.kind, ObjectKind::Arc);
+        assert_eq!(object.width, Nm::new(200_000));
+        let points = layer.object_points(object);
+        assert!(points.len() > 4, "the quarter circle is sampled");
+        assert_eq!(
+            points.first().copied(),
+            Some(Point::new(Nm::new(1_000_000), Nm::ZERO))
+        );
+        let last = points.last().copied().unwrap();
+        // The sampling lands on the end of the quarter circle within a nanometre.
+        assert!(last.x.get().abs() <= 1 && (last.y.get() - 1_000_000).abs() <= 1);
+    }
+
     #[test]
     fn an_empty_document_reads_as_an_empty_board() {
         let parsed = parse("<IPC-2581><Content><CadData/></Content></IPC-2581>").unwrap();

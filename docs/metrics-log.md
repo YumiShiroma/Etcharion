@@ -6785,6 +6785,18 @@ now matches the other two exports; the heavy KiCad board still parses at the sam
 
 Default tests 716; locale keys 2402.
 
+## 0.0.454 — IPC-2581 arcs are drawn
+
+A `<Arc>` carries both ends, the centre and a direction, and the reader counted it as a
+feature it did not model: sample has 211 of them on its silkscreen, so every rounded
+corner of a part outline was missing from the picture.
+
+The arc is sampled into the polyline the renderer strokes, spaced at a twentieth of a
+millimetre, and keeps the width of its own `<LineDesc>`. The board goes from 27 243
+objects to 27 454.
+
+Default tests 717; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

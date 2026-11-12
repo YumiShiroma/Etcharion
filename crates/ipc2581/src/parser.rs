@@ -47,6 +47,8 @@ struct State {
     entry_rings: Vec<Vec<Point>>,
     line_start: Option<Point>,
     line_end: Option<Point>,
+    /// The arc being read: start, end, centre and direction.
+    arc: Option<(Point, Point, Point, bool)>,
     component: Option<Component>,
     pin: Option<ComponentPin>,
 }
@@ -81,6 +83,7 @@ impl State {
             entry_rings: Vec::new(),
             line_start: Default::default(),
             line_end: Default::default(),
+            arc: None,
             component: Default::default(),
             pin: Default::default(),
         }
@@ -114,6 +117,7 @@ impl State {
             pending_width,
             line_start,
             line_end,
+            arc,
             component,
             pin,
             ..
@@ -176,6 +180,17 @@ impl State {
             "Line" => {
                 *line_start = point_named(start, "startX", "startY", *scale);
                 *line_end = point_named(start, "endX", "endY", *scale);
+                *pending_width = None;
+            }
+            "Arc" => {
+                let point = |x: &str, y: &str| point_named(start, x, y, *scale);
+                *arc = point("startX", "startY")
+                    .zip(point("endX", "endY"))
+                    .zip(point("centerX", "centerY"))
+                    .map(|((from, to), centre)| {
+                        let clockwise = attr(start, "clockwise").as_deref() == Some("true");
+                        (from, to, centre, clockwise)
+                    });
                 *pending_width = None;
             }
             // IPC-2581B names a pad inside a layer feature `LayerPad`; an
@@ -396,6 +411,7 @@ impl State {
             "EntryStandard" => self.end_standard(),
             "Polyline" => self.end_polyline(),
             "Line" => self.end_line(),
+            "Arc" => self.end_arc(),
             "Pin" => self.end_pin(),
             "Component" => self.end_component(),
             "LayerFeature" => self.end_layer(),
@@ -562,6 +578,22 @@ impl State {
         self.stats.traces += 1;
     }
 
+    fn end_arc(&mut self) {
+        let Some((from, to, centre, clockwise)) = self.arc.take() else {
+            return;
+        };
+        let Some(layer) = self.layer.as_mut() else {
+            return;
+        };
+        let width = self.pending_width.unwrap_or(Nm::new(100_000));
+        let points = sample_arc(from, to, centre, clockwise);
+        if points.len() < 2 {
+            return;
+        }
+        layer.add_object_with_polarity(ObjectKind::Arc, 0, width, &points, &[], false);
+        self.stats.traces += 1;
+    }
+
     fn end_pin(&mut self) {
         if let Some(component) = self.component.as_mut()
             && let Some(pin) = self.pin.take()
@@ -653,6 +685,46 @@ fn merge_pads(layer: &mut Layer, loose: &mut Layer) {
         layer.apertures.insert(code, Aperture { code, shape });
         object.aperture = code;
     }
+}
+
+/// Samples a circular arc into the polyline the renderer strokes.
+///
+/// The file gives the centre, the two ends and the direction; the samples are
+/// spaced so a segment is at most a twentieth of a millimetre and the curve
+/// reads smooth at any zoom the viewer offers.
+fn sample_arc(from: Point, to: Point, centre: Point, clockwise: bool) -> Vec<Point> {
+    let offset = |point: Point| {
+        (
+            (point.x.get() - centre.x.get()) as f64,
+            (point.y.get() - centre.y.get()) as f64,
+        )
+    };
+    let (sx, sy) = offset(from);
+    let (ex, ey) = offset(to);
+    let radius = sx.hypot(sy);
+    if radius < 1.0 {
+        return vec![from, to];
+    }
+    let start = sy.atan2(sx);
+    let end = ey.atan2(ex);
+    let mut sweep = if clockwise { start - end } else { end - start };
+    while sweep <= 0.0 {
+        sweep += std::f64::consts::TAU;
+    }
+    if sweep > std::f64::consts::TAU {
+        sweep = std::f64::consts::TAU;
+    }
+    let steps = ((sweep * radius / 50_000.0).ceil() as usize).clamp(2, 256);
+    let direction = if clockwise { -1.0 } else { 1.0 };
+    (0..=steps)
+        .map(|step| {
+            let angle = start + direction * sweep * step as f64 / steps as f64;
+            Point::new(
+                Nm::new(centre.x.get() + (radius * angle.cos()).round() as i64),
+                Nm::new(centre.y.get() + (radius * angle.sin()).round() as i64),
+            )
+        })
+        .collect()
 }
 
 /// Turns a point about the flash origin by an exact angle.
