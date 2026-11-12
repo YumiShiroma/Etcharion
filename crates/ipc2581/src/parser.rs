@@ -393,7 +393,7 @@ impl State {
         let Some(from) = target.last().copied() else {
             return;
         };
-        let points = sample_arc(from, to, centre, clockwise);
+        let points = etcharion_model::arc_geometry::sample(centre, from, to, clockwise);
         target.extend(points.into_iter().skip(1));
     }
 
@@ -608,7 +608,7 @@ impl State {
             return;
         };
         let width = self.pending_width.unwrap_or(Nm::new(100_000));
-        let points = sample_arc(from, to, centre, clockwise);
+        let points = etcharion_model::arc_geometry::sample(centre, from, to, clockwise);
         if points.len() < 2 {
             return;
         }
@@ -707,46 +707,6 @@ fn merge_pads(layer: &mut Layer, loose: &mut Layer) {
         layer.apertures.insert(code, Aperture { code, shape });
         object.aperture = code;
     }
-}
-
-/// Samples a circular arc into the polyline the renderer strokes.
-///
-/// The file gives the centre, the two ends and the direction; the samples are
-/// spaced so a segment is at most a twentieth of a millimetre and the curve
-/// reads smooth at any zoom the viewer offers.
-fn sample_arc(from: Point, to: Point, centre: Point, clockwise: bool) -> Vec<Point> {
-    let offset = |point: Point| {
-        (
-            (point.x.get() - centre.x.get()) as f64,
-            (point.y.get() - centre.y.get()) as f64,
-        )
-    };
-    let (sx, sy) = offset(from);
-    let (ex, ey) = offset(to);
-    let radius = sx.hypot(sy);
-    if radius < 1.0 {
-        return vec![from, to];
-    }
-    let start = sy.atan2(sx);
-    let end = ey.atan2(ex);
-    let mut sweep = if clockwise { start - end } else { end - start };
-    while sweep <= 0.0 {
-        sweep += std::f64::consts::TAU;
-    }
-    if sweep > std::f64::consts::TAU {
-        sweep = std::f64::consts::TAU;
-    }
-    let steps = ((sweep * radius / 50_000.0).ceil() as usize).clamp(2, 256);
-    let direction = if clockwise { -1.0 } else { 1.0 };
-    (0..=steps)
-        .map(|step| {
-            let angle = start + direction * sweep * step as f64 / steps as f64;
-            Point::new(
-                Nm::new(centre.x.get() + (radius * angle.cos()).round() as i64),
-                Nm::new(centre.y.get() + (radius * angle.sin()).round() as i64),
-            )
-        })
-        .collect()
 }
 
 /// Turns a point about the flash origin by an exact angle.

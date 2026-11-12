@@ -18,6 +18,8 @@ pub(crate) struct FeatureStats {
     pub(crate) surfaces: usize,
     pub(crate) skipped: usize,
     pub(crate) unknown: usize,
+    /// Arcs stroked from a centre and two ends.
+    pub(crate) arcs: usize,
 }
 
 pub(crate) fn parse_features(text: &str, layer: &mut Layer) -> FeatureStats {
@@ -70,14 +72,15 @@ pub(crate) fn parse_features(text: &str, layer: &mut Layer) -> FeatureStats {
         match kind {
             "P" => pad(&mut fields, scale, &symbols, layer, &mut stats),
             "L" => line_feature(&mut fields, scale, &symbols, layer, &mut stats),
+            "A" => arc_feature(&mut fields, scale, &symbols, layer, &mut stats),
             _ => stats.skipped += 1,
         }
     }
 
     if std::env::var_os("ETCHARION_DEBUG_ODB").is_some() {
         eprintln!(
-            "odb: pads {} lines {} surfaces {} unknown {} skipped {}",
-            stats.pads, stats.lines, stats.surfaces, stats.unknown, stats.skipped
+            "odb: pads {} lines {} arcs {} surfaces {} unknown {} skipped {}",
+            stats.pads, stats.lines, stats.arcs, stats.surfaces, stats.unknown, stats.skipped
         );
     }
     stats
@@ -221,6 +224,55 @@ fn line_feature<'a>(
     stats.lines += 1;
 }
 
+/// An arc feature: two ends and a centre, stroked with its symbol.
+///
+/// ODB++ runs the arc counter-clockwise from start to end; a start equal to the
+/// end is a full circle, which the sampler knows how to close.
+fn arc_feature<'a>(
+    fields: &mut impl Iterator<Item = &'a str>,
+    scale: i64,
+    symbols: &BTreeMap<u32, Option<ApertureShape>>,
+    layer: &mut Layer,
+    stats: &mut FeatureStats,
+) {
+    let xs = fields.next().and_then(parse_mm);
+    let ys = fields.next().and_then(parse_mm);
+    let xe = fields.next().and_then(parse_mm);
+    let ye = fields.next().and_then(parse_mm);
+    let xc = fields.next().and_then(parse_mm);
+    let yc = fields.next().and_then(parse_mm);
+    let aperture = fields.next().and_then(|value| value.parse::<u32>().ok());
+    let (Some(xs), Some(ys), Some(xe), Some(ye), Some(xc), Some(yc), Some(aperture)) =
+        (xs, ys, xe, ye, xc, yc, aperture)
+    else {
+        stats.skipped += 1;
+        return;
+    };
+    let Some(Some(shape)) = symbols.get(&aperture) else {
+        stats.unknown += 1;
+        return;
+    };
+    let width = match shape {
+        ApertureShape::Circle { diameter } => *diameter,
+        ApertureShape::Rectangle { height, .. } | ApertureShape::Obround { height, .. } => *height,
+        _ => Nm::new(100_000),
+    };
+    let code = 10 + aperture;
+    layer.apertures.entry(code).or_insert_with(|| Aperture {
+        code,
+        shape: shape.clone(),
+    });
+    let at = |x: f64, y: f64| {
+        Point::new(
+            Nm::new((x * scale as f64) as i64),
+            Nm::new((y * scale as f64) as i64),
+        )
+    };
+    let points = etcharion_model::arc_geometry::sample(at(xc, yc), at(xs, ys), at(xe, ye), false);
+    layer.add_object_with_polarity(ObjectKind::Arc, code, width, &points, &[], false);
+    stats.arcs += 1;
+}
+
 fn parse_mm(text: &str) -> Option<f64> {
     text.parse().ok()
 }
@@ -298,6 +350,45 @@ fn parse_symbol(text: &str) -> Option<ApertureShape> {
             diameter: symbol_nm(rest.parse().ok()?),
         });
     }
+    // `h<diameter>` is a hole: a layer that carries drilled holes pads them with
+    // a plain circle.
+    if let Some(rest) = text.strip_prefix('h') {
+        return Some(ApertureShape::Circle {
+            diameter: symbol_nm(rest.parse().ok()?),
+        });
+    }
+    // `donut_r<outer>x<inner>`: a ring whose thickness is half the difference.
+    if let Some(rest) = text.strip_prefix("donut_r") {
+        let (outer, inner) = split_pair(rest)?;
+        let thickness = Nm::new((outer.get() - inner.get()) / 2);
+        return Some(ApertureShape::Donut {
+            width: outer,
+            height: outer,
+            thickness: thickness.max(Nm::ZERO),
+            rotation: etcharion_model::Deg::ZERO,
+        });
+    }
+    // `e<w>x<h>` and `el<w>x<h>` are ellipses; the renderer draws a stadium,
+    // which is the same silhouette at pad size.
+    if let Some(rest) = text.strip_prefix("el").or_else(|| text.strip_prefix('e')) {
+        let (width, height) = split_pair(rest)?;
+        return Some(ApertureShape::Obround {
+            width,
+            height,
+            rotation: etcharion_model::Deg::ZERO,
+        });
+    }
+    // `oct<w>x<h>x<r>` is an octagon; the first two fields give its diameter.
+    if let Some(rest) = text.strip_prefix("oct") {
+        let mut fields = rest.split('x');
+        let width = symbol_nm(fields.next()?.parse().ok()?);
+        let height = symbol_nm(fields.next()?.parse().ok()?);
+        return Some(ApertureShape::Polygon {
+            diameter: width.max(height),
+            vertices: 8,
+            rotation: etcharion_model::Deg::ZERO,
+        });
+    }
     if let Some(rest) = text.strip_prefix('p') {
         // `p<diameter>x<sides>x<rotation>`
         let mut parts = rest.split('x');
@@ -355,6 +446,55 @@ mod tests {
                 corner_size: etcharion_model::Nm::ZERO,
             })
         );
-        assert!(parse_symbol("donut_r3450.0x3350.0").is_none());
+        assert_eq!(
+            parse_symbol("donut_r3450.0x3350.0"),
+            Some(ApertureShape::Donut {
+                width: Nm::new(3_450_000),
+                height: Nm::new(3_450_000),
+                thickness: Nm::new(50_000),
+                rotation: etcharion_model::Deg::ZERO,
+            })
+        );
+        assert_eq!(
+            parse_symbol("h1000.0"),
+            Some(ApertureShape::Circle {
+                diameter: Nm::new(1_000_000)
+            })
+        );
+        assert_eq!(
+            parse_symbol("e1200.0x800.0"),
+            Some(ApertureShape::Obround {
+                width: Nm::new(1_200_000),
+                height: Nm::new(800_000),
+                rotation: etcharion_model::Deg::ZERO,
+            })
+        );
+        assert_eq!(
+            parse_symbol("el1200.0x800.0"),
+            Some(ApertureShape::Obround {
+                width: Nm::new(1_200_000),
+                height: Nm::new(800_000),
+                rotation: etcharion_model::Deg::ZERO,
+            })
+        );
+        match parse_symbol("oct1600.0x1600.0x200.0") {
+            Some(ApertureShape::Polygon { vertices, .. }) => assert_eq!(vertices, 8),
+            other => panic!("expected an octagon, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_arc_feature_becomes_a_stroked_arc() {
+        let mut layer = Layer::new(
+            "arcs",
+            etcharion_model::LayerKind::Copper,
+            etcharion_model::LayerSide::Top,
+        );
+        let text = "UNITS=MM\n$3 r254.0\nA 1.0 0.0 0.0 1.0 0.0 0.0 3 P 0\n";
+        let stats = parse_features(text, &mut layer);
+        assert_eq!(stats.arcs, 1);
+        let object = &layer.objects[0];
+        assert_eq!(object.kind, ObjectKind::Arc);
+        assert!(layer.object_points(object).len() > 4);
     }
 }

@@ -13,6 +13,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod aperture;
+pub mod arc_geometry;
 pub mod board;
 pub mod component;
 pub mod drill;

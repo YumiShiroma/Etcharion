@@ -812,7 +812,7 @@ L 0.0 0.0 5.0 0.0 0 P 0\n";
 
     #[test]
     fn unknown_symbols_are_counted_not_guessed() {
-        let text = "UNITS=MM\n$0 donut_r1.0x2.0\nP 0 0 0 P 0 8 0.0\n";
+        let text = "UNITS=MM\n$0 th900.0x500.0x100.0x0.0\nP 0 0 0 P 0 8 0.0\n";
         let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
         let stats = parse_features(text, &mut layer);
         assert_eq!(stats.unknown, 1);

@@ -6834,6 +6834,21 @@ centre and diameter, a rectangle its centre, sizes and rotation, a polygon its p
 
 Default tests 722; locale keys 2402.
 
+## 0.0.458 — ODB++ arcs and the symbols that were left out
+
+An ODB++ layer writes an arc as `A` with two ends and a centre, and the reader knew only
+`P` and `L`: sample has 211 of them on its silkscreen, so the rounded corners of part
+outlines were missing, exactly as they were missing from IPC-2581 until 0.0.454.
+
+The sampler now lives in the model — one spacing, one cap on segments, one rounding, so
+all three formats produce the same curve — and ODB++ uses it. The symbols `h` (hole),
+`donut_r`, `e`/`el` (ellipse) and `oct` are read too; `th` (thermal) stays unknown rather
+than guessed from four numbers whose meaning differs between writers.
+
+Top silkscreen of the board now holds 5 111 objects, the same count as the Gerber export.
+
+Default tests 726; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
