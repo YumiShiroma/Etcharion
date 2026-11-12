@@ -6672,6 +6672,18 @@ top copper alone shows the same 1 239 pads as the Gerber and ODB++ exports.
 
 Default tests 710; locale keys 2402.
 
+## 0.0.445 — An IPC-2581 pour keeps the cutouts that open it
+
+`<Contour>` holds a `<Polygon>` and the `<Cutout>` elements that open it. The reader took
+the polygon and dropped the cutouts, so every pour arrived solid and swallowed the pads
+that sit on it: the top copper of sample had its 1 239 pads, but they were visible only
+as a shade of red against the plane.
+
+Cutouts now travel with their polygon as its rings, so the pour gets its clearance and
+the pads read as pads. 211 cutouts on that board.
+
+Default tests 711; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

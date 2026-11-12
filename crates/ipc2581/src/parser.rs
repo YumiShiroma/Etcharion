@@ -3,6 +3,14 @@
 use super::*;
 use quick_xml::events::BytesEnd;
 
+/// Which shape the points of a `PolyBegin`/`PolyStepSegment` run belong to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PolyTarget {
+    Line,
+    Polygon,
+    Cutout,
+}
+
 struct State {
     scale: i64,
     layers: BTreeMap<String, (LayerKind, LayerSide)>,
@@ -26,8 +34,13 @@ struct State {
     line_ref: Option<String>,
     pending_width: Option<Nm>,
     polygon: Vec<Point>,
+    cutout: Vec<Point>,
     polyline: Vec<Point>,
-    in_polygon: bool,
+    /// Where `PolyBegin` and `PolyStepSegment` add their points.
+    poly_target: PolyTarget,
+    /// The contour being read, whose polygons keep the cutouts that open them.
+    contour: Vec<(Vec<Point>, Vec<Vec<Point>>)>,
+    in_contour: bool,
     line_start: Option<Point>,
     line_end: Option<Point>,
     component: Option<Component>,
@@ -55,8 +68,11 @@ impl State {
             line_ref: Default::default(),
             pending_width: Default::default(),
             polygon: Vec::new(),
+            cutout: Vec::new(),
             polyline: Vec::new(),
-            in_polygon: false,
+            poly_target: PolyTarget::Line,
+            contour: Vec::new(),
+            in_contour: false,
             line_start: Default::default(),
             line_end: Default::default(),
             component: Default::default(),
@@ -69,6 +85,10 @@ impl State {
         reason = "the whole state is destructured to keep the handler close to the flat parser"
     )]
     fn start(&mut self, start: &BytesStart<'_>) {
+        let name = local(start);
+        if self.start_shape(&name, start) {
+            return;
+        }
         let Self {
             scale,
             layers,
@@ -86,9 +106,6 @@ impl State {
             line_width,
             line_ref,
             pending_width,
-            polygon,
-            polyline,
-            in_polygon,
             line_start,
             line_end,
             component,
@@ -96,7 +113,6 @@ impl State {
             ..
         } = self;
 
-        let name = local(start);
         match name.as_str() {
             "CadHeader" => *scale = units_scale(start, *scale),
             "Layer" => {
@@ -152,23 +168,6 @@ impl State {
             }
             "EntryStandard" => *primitive_id = attr(start, "id"),
             "EntryLineDesc" => *line_ref = attr(start, "id"),
-            "Polygon" => {
-                polygon.clear();
-                *in_polygon = true;
-            }
-            "Polyline" => {
-                polyline.clear();
-                *in_polygon = false;
-            }
-            "PolyBegin" => {
-                if let Some(point) = point_named(start, "x", "y", *scale) {
-                    if *in_polygon {
-                        polygon.push(point);
-                    } else {
-                        polyline.push(point);
-                    }
-                }
-            }
             "Line" => {
                 *line_start = point_named(start, "startX", "startY", *scale);
                 *line_end = point_named(start, "endX", "endY", *scale);
@@ -186,6 +185,44 @@ impl State {
             }
             _ => {}
         }
+    }
+
+    /// Shape runs: a polygon, the cutouts that open it, and a polyline all
+    /// carry their points in `PolyBegin` and `PolyStepSegment`, so one place
+    /// decides which list a point joins.
+    ///
+    /// Returns true when the element was a shape start and needs no further
+    /// reading.
+    fn start_shape(&mut self, name: &str, element: &BytesStart<'_>) -> bool {
+        match name {
+            "Polygon" => {
+                self.polygon.clear();
+                self.poly_target = PolyTarget::Polygon;
+            }
+            "Cutout" => {
+                self.cutout.clear();
+                self.poly_target = PolyTarget::Cutout;
+            }
+            "Polyline" => {
+                self.polyline.clear();
+                self.poly_target = PolyTarget::Line;
+            }
+            "Contour" => {
+                self.in_contour = true;
+                self.contour.clear();
+            }
+            "PolyBegin" => {
+                if let Some(point) = point_named(element, "x", "y", self.scale) {
+                    match self.poly_target {
+                        PolyTarget::Polygon => self.polygon.push(point),
+                        PolyTarget::Cutout => self.cutout.push(point),
+                        PolyTarget::Line => self.polyline.push(point),
+                    }
+                }
+            }
+            _ => return false,
+        }
+        true
     }
 
     fn empty(&mut self, empty: &BytesStart<'_>) {
@@ -292,10 +329,10 @@ impl State {
         let Some(point) = point_named(empty, "x", "y", self.scale) else {
             return;
         };
-        if self.in_polygon {
-            self.polygon.push(point);
-        } else {
-            self.polyline.push(point);
+        match self.poly_target {
+            PolyTarget::Polygon => self.polygon.push(point),
+            PolyTarget::Cutout => self.cutout.push(point),
+            PolyTarget::Line => self.polyline.push(point),
         }
     }
 
@@ -330,6 +367,8 @@ impl State {
                 self.end_pad();
             }
             "Polygon" => self.end_polygon(),
+            "Cutout" => self.end_cutout(),
+            "Contour" => self.end_contour(),
             "Polyline" => self.end_polyline(),
             "Line" => self.end_line(),
             "Pin" => self.end_pin(),
@@ -408,20 +447,46 @@ impl State {
     }
 
     fn end_polygon(&mut self) {
-        if self.polygon.len() >= 3
-            && let Some(layer) = self.layer.as_mut()
-        {
-            layer.add_object_with_polarity(
-                ObjectKind::Region,
-                0,
-                Nm::ZERO,
-                &self.polygon,
-                &[],
-                false,
-            );
-            self.stats.regions += 1;
+        if self.polygon.len() < 3 {
+            self.polygon.clear();
+            return;
         }
-        self.polygon.clear();
+        // Inside a contour a polygon waits for its cutouts: a pour with no
+        // clearance swallows every pad above it, so the openings are what makes
+        // the copper read as copper.
+        let points = std::mem::take(&mut self.polygon);
+        if self.in_contour {
+            self.contour.push((points, Vec::new()));
+            return;
+        }
+        self.emit_region(&points, &[]);
+    }
+
+    fn end_cutout(&mut self) {
+        if self.cutout.len() >= 3 && self.in_contour {
+            let points = std::mem::take(&mut self.cutout);
+            if let Some(last) = self.contour.last_mut() {
+                last.1.push(points);
+            }
+        }
+        self.cutout.clear();
+    }
+
+    fn end_contour(&mut self) {
+        self.in_contour = false;
+        for (points, cutouts) in std::mem::take(&mut self.contour) {
+            let rings = cutouts.iter().map(Vec::as_slice).collect::<Vec<_>>();
+            self.emit_region(&points, &rings);
+        }
+    }
+
+    /// Adds a filled region, with the cutouts that open it as its rings.
+    fn emit_region(&mut self, points: &[Point], rings: &[&[Point]]) {
+        let Some(layer) = self.layer.as_mut() else {
+            return;
+        };
+        layer.add_object_with_polarity(ObjectKind::Region, 0, Nm::ZERO, points, rings, false);
+        self.stats.regions += 1;
     }
 
     fn end_polyline(&mut self) {

@@ -537,6 +537,48 @@ mod tests {
         assert_eq!(layer.apertures.len(), 1);
     }
 
+    const POUR_WITH_A_CUTOUT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+    <CadHeader units="MILLIMETER"/>
+    <CadData>
+      <Layer name="top_copper" layerFunction="CONDUCTOR" side="TOP"/>
+      <Step name="board">
+        <LayerFeature layerRef="top_copper">
+          <Contour>
+            <Polygon>
+              <PolyBegin x="0" y="0"/>
+              <PolyStepSegment x="10" y="0"/>
+              <PolyStepSegment x="10" y="10"/>
+              <PolyStepSegment x="0" y="10"/>
+            </Polygon>
+            <Cutout>
+              <PolyBegin x="2" y="2"/>
+              <PolyStepSegment x="4" y="2"/>
+              <PolyStepSegment x="4" y="4"/>
+            </Cutout>
+          </Contour>
+        </LayerFeature>
+      </Step>
+    </CadData>
+  </Content>
+</IPC-2581>"#;
+
+    #[test]
+    fn a_pour_keeps_the_cutouts_that_open_it() {
+        let parsed = parse(POUR_WITH_A_CUTOUT).unwrap();
+        assert_eq!(parsed.stats.regions, 1);
+        let layer = &parsed.board.layers[0];
+        let region = layer
+            .objects
+            .iter()
+            .find(|object| object.kind == ObjectKind::Region)
+            .unwrap();
+        let rings = layer.object_holes(region).collect::<Vec<_>>();
+        assert_eq!(rings.len(), 1);
+        assert_eq!(rings[0].len(), 3);
+    }
+
     #[test]
     fn an_empty_document_reads_as_an_empty_board() {
         let parsed = parse("<IPC-2581><Content><CadData/></Content></IPC-2581>").unwrap();
