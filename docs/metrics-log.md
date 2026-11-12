@@ -7049,6 +7049,18 @@ board took four minutes to open, with it 0.84 s.
 
 Default tests 747; locale keys 2402.
 
+## 0.0.473 — A P-CAD pour outline is not copper
+
+The reader added a pour's outline twice: once as a bare region while walking the layer's
+contents, and once as a filled region with clearance. The bare one drew first and had no
+holes, so the plane came out solid over every trace it had been poured around — the top
+side looked like an untouched slab with pads floating on it.
+
+The outline is no longer copper on its own; only the fill is added. The top copper of this
+board now reads as the Gerber export does, with the clearance channels between its traces.
+
+Default tests 747; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

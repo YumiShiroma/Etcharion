@@ -83,6 +83,24 @@ pub fn to_board(tree: &crate::Tree) -> Board {
     add_masks(&mut board, tree, &styles);
     add_pours(&mut board, tree, &definitions);
     add_components(&mut board, tree);
+    if std::env::var_os("ETCHARION_DEBUG_PCAD").is_some() {
+        for layer in &board.layers {
+            let mut traces = 0;
+            let mut flashes = 0;
+            let mut regions = 0;
+            for object in &layer.objects {
+                match object.kind {
+                    ObjectKind::Trace | ObjectKind::Arc => traces += 1,
+                    ObjectKind::Flash => flashes += 1,
+                    _ => regions += 1,
+                }
+            }
+            eprintln!(
+                "pcad layer {}: {traces} traces, {flashes} flashes, {regions} regions",
+                layer.name
+            );
+        }
+    }
     board
 }
 
@@ -126,7 +144,7 @@ fn add_masks(
                 let crate::Shape::Pad { style, at } = shape else {
                     continue;
                 };
-                let Some(pad) = styles.get(style) else {
+                let Some(pad) = lookup(styles, style) else {
                     continue;
                 };
                 let point = point_mm(place(*at, &pattern));
@@ -275,6 +293,7 @@ fn add_pours(board: &mut Board, tree: &crate::Tree, definitions: &[crate::LayerD
                 .or_insert_with(|| clip_rings(layer, *spacing));
         }
         for (outline, spacing) in pours {
+            let subject_len = outline.len();
             let outline = open(&outline);
             let clip = built
                 .get(&spacing.get())
@@ -295,9 +314,11 @@ fn add_pours(board: &mut Board, tree: &crate::Tree, definitions: &[crate::LayerD
             if std::env::var_os("ETCHARION_DEBUG_PCAD").is_some() {
                 let holes: usize = compounds.iter().map(|compound| compound.holes.len()).sum();
                 eprintln!(
-                    "pcad pour: {} compounds, {holes} holes, {} clip rings",
-                    compounds.len(),
-                    clip.len()
+                    "pcad pour on {}: outline {} pts, clip {} rings, {} compounds, {holes} holes",
+                    layer.name,
+                    subject_len,
+                    clip.len(),
+                    compounds.len()
                 );
             }
             for compound in compounds {
@@ -490,7 +511,7 @@ fn add_drill(
                 let crate::Shape::Pad { style, at } = shape else {
                     continue;
                 };
-                let Some(style) = styles.get(style) else {
+                let Some(style) = lookup(styles, style) else {
                     continue;
                 };
                 if style.hole == Nm::ZERO {
@@ -634,10 +655,8 @@ fn place_shape(
             } else {
                 number
             };
-            let Some(aperture) = styles
-                .get(style)
-                .or_else(|| styles.get(style.split(" [").next().unwrap_or(style)))
-                .and_then(|style| style.shape_on(side_number))
+            let Some(aperture) =
+                lookup(styles, style).and_then(|style| style.shape_on(side_number))
             else {
                 return;
             };
@@ -688,6 +707,23 @@ fn place(point: [f64; 2], pattern: &crate::Pattern) -> [f64; 2] {
         pattern.at[0] + x * cos - point[1] * sin,
         pattern.at[1] + x * sin + point[1] * cos,
     ]
+}
+
+/// A style by the name a footprint uses: with or without its `P:`/`V:` prefix.
+fn lookup<'a>(
+    styles: &'a std::collections::BTreeMap<String, crate::Style>,
+    name: &str,
+) -> Option<&'a crate::Style> {
+    styles
+        .get(name)
+        .or_else(|| {
+            styles.get(
+                name.strip_prefix("P:")
+                    .or_else(|| name.strip_prefix("V:"))
+                    .unwrap_or(name),
+            )
+        })
+        .or_else(|| styles.get(name.split(" [").next().unwrap_or(name)))
 }
 
 /// How many right angles a rotation is, rounded: pads come in quarter turns.
@@ -741,9 +777,6 @@ fn add_shape(layer: &mut Layer, child: &crate::Node) {
     match inner.first().and_then(crate::Node::atom) {
         Some("line") => add_trace(layer, inner),
         Some("pcbPoly") => add_pour(layer, inner),
-        // A pour record holds its outline as a `pcbPoly` and, when the fill was
-        // computed, islands of their own.
-        Some(name) if name.starts_with("copperPour") => add_pour_block(layer, inner),
         // A pour record holds `island` outlines, each a filled area.
         _ => add_islands(layer, inner),
     }
@@ -777,21 +810,6 @@ fn add_pour(layer: &mut Layer, inner: &[crate::Node]) {
 }
 
 /// A pour record's islands, each drawn as its outline.
-/// A pour definition: its outline, and any islands the fill left.
-fn add_pour_block(layer: &mut Layer, inner: &[crate::Node]) {
-    for part in inner {
-        match head(part) {
-            Some("pcbPoly") => {
-                if let Some(fields) = part.items() {
-                    add_pour(layer, fields);
-                }
-            }
-            Some("island") => add_islands(layer, std::slice::from_ref(part)),
-            _ => {}
-        }
-    }
-}
-
 fn add_islands(layer: &mut Layer, inner: &[crate::Node]) {
     for part in inner {
         if head(part) != Some("island") {

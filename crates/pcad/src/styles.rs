@@ -62,6 +62,18 @@ impl Style {
     }
 }
 
+/// The names a style answers to: with and without its prefix and bracket suffix.
+fn aliases(name: &str) -> Vec<String> {
+    let bare = name
+        .strip_prefix("P:")
+        .or_else(|| name.strip_prefix("V:"))
+        .unwrap_or(name);
+    let short = bare.split(" [").next().unwrap_or(bare);
+    let mut names = vec![name.to_owned(), bare.to_owned(), short.to_owned()];
+    names.dedup();
+    names
+}
+
 /// True when a shape states "nothing here": every dimension is zero.
 fn empty(shape: &ApertureShape) -> bool {
     match shape {
@@ -92,7 +104,12 @@ pub fn read_library(tree: &crate::Tree) -> BTreeMap<String, Style> {
             continue;
         }
         if let Some(style) = read_style(record) {
-            styles.insert(style.name.clone(), style);
+            // A reference carries a prefix the definition does not: the library
+            // says `EF39X39TOP1`, the footprint asks for `P:EF39X39TOP1`. Both
+            // spellings, and the one without a ` [n]` suffix, name the style.
+            for alias in aliases(&style.name) {
+                styles.entry(alias).or_insert_with(|| style.clone());
+            }
         }
     }
     styles
