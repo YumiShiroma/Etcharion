@@ -455,6 +455,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.443 | **done** — IPC-2581 drill layers cut the copper above them |
 | 0.0.444 | **done** — `shot --only` renders one layer at a time |
 | 0.0.445 | **done** — IPC-2581 pours keep the cutouts that open them |
+| 0.0.446 | **done** — IPC-2581 pads whose primitive is an outline are read |
 
 ## Stages
 

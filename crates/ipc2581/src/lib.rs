@@ -579,6 +579,50 @@ mod tests {
         assert_eq!(rings[0].len(), 3);
     }
 
+    const OUTLINE_PRIMITIVE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+    <CadHeader units="MILLIMETER"/>
+    <CadData>
+      <Layer name="top_copper" layerFunction="CONDUCTOR" side="TOP"/>
+      <Step name="board">
+        <DictionaryStandard units="MILLIMETER">
+          <EntryStandard id="POLYLINE_1">
+            <Contour>
+              <Polygon>
+                <PolyBegin x="-1" y="-0.5"/>
+                <PolyStepSegment x="1" y="-0.5"/>
+                <PolyStepSegment x="1" y="0.5"/>
+                <PolyStepSegment x="-1" y="0.5"/>
+              </Polygon>
+            </Contour>
+          </EntryStandard>
+        </DictionaryStandard>
+        <LayerFeature layerRef="top_copper">
+          <Pad>
+            <StandardPrimitiveRef id="POLYLINE_1"/>
+            <Location x="5" y="5"/>
+          </Pad>
+        </LayerFeature>
+      </Step>
+    </CadData>
+  </Content>
+</IPC-2581>"#;
+
+    #[test]
+    fn a_primitive_described_by_its_outline_becomes_a_pad() {
+        let parsed = parse(OUTLINE_PRIMITIVE).unwrap();
+        assert_eq!(parsed.stats.pads, 1);
+        // The dictionary outline is a pad shape, not a piece of copper.
+        assert_eq!(parsed.stats.regions, 0);
+        let layer = &parsed.board.layers[0];
+        let aperture = layer.apertures.values().next().unwrap();
+        match &aperture.shape {
+            etcharion_model::ApertureShape::Outline { points } => assert_eq!(points.len(), 4),
+            other => panic!("expected an outline, got {other:?}"),
+        }
+    }
+
     #[test]
     fn an_empty_document_reads_as_an_empty_board() {
         let parsed = parse("<IPC-2581><Content><CadData/></Content></IPC-2581>").unwrap();

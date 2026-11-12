@@ -6684,6 +6684,19 @@ the pads read as pads. 211 cutouts on that board.
 
 Default tests 711; locale keys 2402.
 
+## 0.0.446 — IPC-2581 pads described by their outline are read
+
+728 of sample's 5 639 pads point at a primitive whose `<EntryStandard>` holds a
+`<Contour>` instead of a `<Circle>` or `<RectCenter>`; the reader had no branch for it, so
+those pads were dropped at the dictionary lookup.
+
+An outline collected inside an entry becomes an `Outline` aperture now, and a pad's
+`<Xform>` bakes its angle into the points, because an explicit outline has no rotation
+field to carry. The board goes from 26 515 objects to 27 243; the pads appear on top
+copper where the exports had them.
+
+Default tests 712; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

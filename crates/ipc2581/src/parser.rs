@@ -41,6 +41,10 @@ struct State {
     /// The contour being read, whose polygons keep the cutouts that open them.
     contour: Vec<(Vec<Point>, Vec<Vec<Point>>)>,
     in_contour: bool,
+    /// Whether the outline being read describes a pad, not copper.
+    in_standard: bool,
+    /// The outline of the `<EntryStandard>` being read.
+    entry_rings: Vec<Vec<Point>>,
     line_start: Option<Point>,
     line_end: Option<Point>,
     component: Option<Component>,
@@ -73,6 +77,8 @@ impl State {
             poly_target: PolyTarget::Line,
             contour: Vec::new(),
             in_contour: false,
+            in_standard: false,
+            entry_rings: Vec::new(),
             line_start: Default::default(),
             line_end: Default::default(),
             component: Default::default(),
@@ -86,7 +92,7 @@ impl State {
     )]
     fn start(&mut self, start: &BytesStart<'_>) {
         let name = local(start);
-        if self.start_shape(&name, start) {
+        if self.start_shape(&name, start) || self.start_standard(&name, start) {
             return;
         }
         let Self {
@@ -166,7 +172,6 @@ impl State {
                     );
                 }
             }
-            "EntryStandard" => *primitive_id = attr(start, "id"),
             "EntryLineDesc" => *line_ref = attr(start, "id"),
             "Line" => {
                 *line_start = point_named(start, "startX", "startY", *scale);
@@ -185,6 +190,20 @@ impl State {
             }
             _ => {}
         }
+    }
+
+    /// A standard primitive may be described by its outline rather than by a
+    /// `<Circle>` or a `<RectCenter>`; its points then arrive as a contour.
+    ///
+    /// Returns true when the element opened such a primitive.
+    fn start_standard(&mut self, name: &str, element: &BytesStart<'_>) -> bool {
+        if name != "EntryStandard" {
+            return false;
+        }
+        self.primitive_id = attr(element, "id");
+        self.entry_rings.clear();
+        self.in_standard = true;
+        true
     }
 
     /// Shape runs: a polygon, the cutouts that open it, and a polyline all
@@ -369,6 +388,7 @@ impl State {
             "Polygon" => self.end_polygon(),
             "Cutout" => self.end_cutout(),
             "Contour" => self.end_contour(),
+            "EntryStandard" => self.end_standard(),
             "Polyline" => self.end_polyline(),
             "Line" => self.end_line(),
             "Pin" => self.end_pin(),
@@ -474,9 +494,33 @@ impl State {
 
     fn end_contour(&mut self) {
         self.in_contour = false;
-        for (points, cutouts) in std::mem::take(&mut self.contour) {
+        let contour = std::mem::take(&mut self.contour);
+        // Inside a dictionary entry the polygon is the pad's own shape, not
+        // copper; its cutouts are the drill, which the pads repeat as `<Hole>`.
+        if self.in_standard {
+            self.entry_rings
+                .extend(contour.into_iter().map(|(points, _)| points));
+            return;
+        }
+        for (points, cutouts) in contour {
             let rings = cutouts.iter().map(Vec::as_slice).collect::<Vec<_>>();
             self.emit_region(&points, &rings);
+        }
+    }
+
+    /// Turns the outline collected inside an `<EntryStandard>` into a pad shape.
+    fn end_standard(&mut self) {
+        self.in_standard = false;
+        let rings = std::mem::take(&mut self.entry_rings);
+        let Some(points) = rings.into_iter().max_by_key(|ring| ring_area(ring)) else {
+            return;
+        };
+        if points.len() < 3 {
+            return;
+        }
+        if let Some(id) = self.primitive_id.clone() {
+            self.primitives
+                .insert(id, ApertureShape::Outline { points });
         }
     }
 
@@ -590,6 +634,33 @@ pub fn parse(text: &str) -> Result<Parsed, IpcError> {
     Ok(state.finish())
 }
 
+/// Turns a point about the flash origin by an exact angle.
+fn turn_point(point: Point, degrees: f64) -> Point {
+    let radians = degrees.to_radians();
+    let (sin, cos) = (radians.sin(), radians.cos());
+    let x = point.x.get() as f64;
+    let y = point.y.get() as f64;
+    Point::new(
+        Nm::new((x * cos - y * sin).round() as i64),
+        Nm::new((x * sin + y * cos).round() as i64),
+    )
+}
+
+/// Twice the unsigned area of a ring, for keeping the outer one.
+///
+/// `i128` because a millimetre is a million nanometres and a product of two
+/// coordinates overflows a 64-bit integer on a board wider than 3 m.
+fn ring_area(ring: &[Point]) -> i128 {
+    let mut sum = 0i128;
+    for index in 0..ring.len() {
+        let a = ring[index];
+        let b = ring[(index + 1) % ring.len()];
+        sum += i128::from(a.x.get()) * i128::from(b.y.get())
+            - i128::from(b.x.get()) * i128::from(a.y.get());
+    }
+    sum.abs()
+}
+
 /// An IPC-2581 rectangle as an aperture: sharp corners, no mirroring.
 fn rectangle_aperture(empty: &BytesStart<'_>, scale: i64) -> ApertureShape {
     ApertureShape::Rectangle {
@@ -639,6 +710,13 @@ fn turned(shape: ApertureShape, degrees: f64) -> ApertureShape {
             corner,
             mirror,
             corner_size,
+        },
+        // An outline has no rotation field, so the turn is baked into it.
+        ApertureShape::Outline { points } => ApertureShape::Outline {
+            points: points
+                .into_iter()
+                .map(|point| turn_point(point, degrees))
+                .collect(),
         },
         other => other,
     }
