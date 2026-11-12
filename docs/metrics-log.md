@@ -6720,6 +6720,19 @@ same file renders as the Gerber export does, pads and vias included.
 
 Default tests 714; locale keys 2402.
 
+## 0.0.449 — Pads draw over traces, whatever shape they are
+
+A flash whose aperture is an outline — the `POLYLINE_*` primitives of an IPC-2581 export
+and every non-box pad of the other formats — went to the outline buffer, which the
+renderer filled before the traces. A trace reaching such a pad then crossed it and the
+pad read as a shape with a scratch through it, which is what the zoomed top copper of
+sample showed.
+
+Pads are drawn after the traces and the drill pass now, so a pad covers the copper that
+reaches it, as it does in the file and in the Gerber export.
+
+Default tests 714; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

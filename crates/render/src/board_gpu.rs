@@ -453,11 +453,8 @@ impl BoardGpu {
                 continue;
             }
             self.draw_regions(pass, &self.triangle_chunks.regions, layer.triangles.clone());
-            self.draw_regions(
-                pass,
-                &self.triangle_chunks.flashes,
-                layer.flash_triangles.clone(),
-            );
+            // Traces go under the pads, as they do in the files: a pad is the
+            // copper a trace reaches, not a window the trace shows through.
             if let Some(buffer) = self.segment_buffer.as_ref()
                 && !layer.segments.is_empty()
             {
@@ -472,6 +469,13 @@ impl BoardGpu {
                     gated_range(gated, visible).clone(),
                 );
             }
+            // Pads last, whatever shape they are: a flash drawn as an outline
+            // used to sit under the traces and read as an unfinished picture.
+            self.draw_regions(
+                pass,
+                &self.triangle_chunks.flashes,
+                layer.flash_triangles.clone(),
+            );
             if let Some(buffer) = self.shape_buffer.as_ref()
                 && !layer.shapes.is_empty()
             {

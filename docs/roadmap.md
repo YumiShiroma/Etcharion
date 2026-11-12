@@ -458,6 +458,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.446 | **done** — IPC-2581 pads whose primitive is an outline are read |
 | 0.0.447 | **done** — `shot --only` picks a layer by name |
 | 0.0.448 | **done** — a pad merged from a pad stack keeps its own geometry |
+| 0.0.449 | **done** — pads draw over the traces that reach them |
 
 ## Stages
 
