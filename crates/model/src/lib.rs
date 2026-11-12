@@ -26,6 +26,7 @@ mod object;
 pub mod origins;
 mod rotation;
 pub mod stackup;
+pub mod stroke_font;
 pub mod units;
 
 pub use board::{

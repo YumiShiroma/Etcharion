@@ -250,6 +250,19 @@ impl<'a> Parser<'a> {
             self.scale_by(body);
         } else if let Some(body) = content.strip_prefix(b"AB") {
             self.block_command(body);
+        } else if let Some(body) = content.strip_prefix(b"IO") {
+            // `%IO*%` is the deprecated twin of `%OF*%`: an image offset.
+            self.transform.offset_x =
+                command::measure(body, b'A', self.format, self.scale).unwrap_or(0);
+            self.transform.offset_y =
+                command::measure(body, b'B', self.format, self.scale).unwrap_or(0);
+        } else if let Some(body) = content.strip_prefix(b"LN") {
+            // A layer name the file states itself, which is better than the one
+            // its extension suggests.
+            let name = String::from_utf8_lossy(body).trim().to_owned();
+            if !name.is_empty() {
+                self.layer.name = name;
+            }
         } else if let Some(body) = content.strip_prefix(b"IP") {
             // `%IPNEG*%` makes the whole image a negative: the data is what is
             // taken away. The layer carries that word for the renderer.

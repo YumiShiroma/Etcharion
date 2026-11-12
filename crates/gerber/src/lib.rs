@@ -429,6 +429,23 @@ X1000000Y0D03*\nG91*\nX1000000Y0D03*\nM02*\n";
     }
 
     #[test]
+    fn the_deprecated_image_offset_also_moves_the_flash() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n\
+%IOA1000000B-500000*%\nX0Y0D03*\nM02*\n";
+        let parsed = parse("io-offset.gbr", text).expect("parsed");
+        let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!(point.x, etcharion_model::Nm::new(1_000_000));
+        assert_eq!(point.y, etcharion_model::Nm::new(-500_000));
+    }
+
+    #[test]
+    fn a_layer_takes_the_name_the_file_states() {
+        let text = b"%TF.FileFunction,Copper,L1,Top*%\n%LN Top Copper*%\n%FSLAX36Y36*%\n%MOMM*%\nD10*\nM02*\n";
+        let parsed = parse("board.gtl", text).expect("parsed");
+        assert_eq!(parsed.layer.name, "Top Copper");
+    }
+
+    #[test]
     fn gerber_extensions_are_recognised() {
         assert!(is_gerber("a.gtl"));
         assert!(is_gerber("a.GM1"));

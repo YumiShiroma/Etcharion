@@ -1,0 +1,285 @@
+//! ODB++ pad symbols, one small reader per family.
+//!
+//! A features file names each pad's shape as `$<index> <symbol>`, and a symbol
+//! is a letter and a few numbers: `r100`, `rect1700x1700xr165`, `donut_r3x2`.
+//! Every family the format defines is read here; a symbol this code does not
+//! know stays `None` and the reader counts it rather than guessing a shape.
+
+use etcharion_model::{ApertureShape, Nm};
+
+/// Converts a symbol dimension to nanometres.
+///
+/// ODB++ says symbol sizes use the file's units. KiCad writes them in
+/// micrometres while declaring millimetres, which turns a 1.7 mm pad into a
+/// 1700 mm one. Every symbol in the fixtures is in that convention, so this
+/// reader treats the number as micrometres and says so.
+fn symbol_nm(value: f64) -> Nm {
+    Nm::new((value * 1_000.0).round() as i64)
+}
+
+fn split_pair(text: &str) -> Option<(Nm, Nm)> {
+    let (width, height) = text.split_once('x')?;
+    Some((
+        symbol_nm(width.parse().ok()?),
+        symbol_nm(height.parse().ok()?),
+    ))
+}
+
+pub(crate) fn parse_symbol(text: &str) -> Option<ApertureShape> {
+    let text = text.trim();
+    if let Some(rest) = text.strip_prefix("rect") {
+        return rectangle(rest);
+    }
+    // `s<side>` is a square pad.
+    if let Some(rest) = text.strip_prefix('s') {
+        return square(rest);
+    }
+    if let Some(rest) = text.strip_prefix("oval") {
+        return ellipse(rest);
+    }
+    if let Some(rest) = text.strip_prefix("donut_r") {
+        return donut(rest);
+    }
+    // `e<w>x<h>` and `el<w>x<h>` are ellipses.
+    if let Some(rest) = text.strip_prefix("el").or_else(|| text.strip_prefix('e')) {
+        return ellipse(rest);
+    }
+    if let Some(rest) = text.strip_prefix("oct") {
+        return octagon(rest);
+    }
+    if let Some(rest) = text.strip_prefix("th") {
+        return thermal(rest);
+    }
+    if let Some(rest) = text.strip_prefix("tri") {
+        return triangle(rest);
+    }
+    // `h<diameter>` is a hole: a layer that carries drilled holes pads with a
+    // plain circle.
+    if let Some(rest) = text.strip_prefix('h') {
+        return circle(rest);
+    }
+    // `r<diameter>` and `c<diameter>` are both a round pad.
+    if let Some(rest) = text.strip_prefix('r').or_else(|| text.strip_prefix('c')) {
+        return circle(rest);
+    }
+    if let Some(rest) = text.strip_prefix('p') {
+        return polygon(rest);
+    }
+    None
+}
+
+/// `rectWxH` or `rectWxHxrR`: the third field is a corner radius.
+fn rectangle(rest: &str) -> Option<ApertureShape> {
+    let mut fields = rest.split('x');
+    let width = symbol_nm(fields.next()?.parse().ok()?);
+    let height = symbol_nm(fields.next()?.parse().ok()?);
+    let radius = fields
+        .next()
+        .and_then(|field| field.strip_prefix('r'))
+        .and_then(|value| value.parse::<f64>().ok())
+        .map_or(Nm::ZERO, symbol_nm);
+    if radius == Nm::ZERO {
+        return Some(ApertureShape::Rectangle {
+            width,
+            height,
+            rotation: etcharion_model::Deg::ZERO,
+            corner: etcharion_model::CornerStyle::Square,
+            mirror: etcharion_model::Mirror::None,
+            corner_size: Nm::ZERO,
+        });
+    }
+    Some(ApertureShape::RoundedRectangle {
+        width,
+        height,
+        radius,
+        rotation: etcharion_model::Deg::ZERO,
+    })
+}
+
+fn square(rest: &str) -> Option<ApertureShape> {
+    let side = symbol_nm(rest.parse().ok()?);
+    Some(ApertureShape::Rectangle {
+        width: side,
+        height: side,
+        rotation: etcharion_model::Deg::ZERO,
+        corner: etcharion_model::CornerStyle::Square,
+        mirror: etcharion_model::Mirror::None,
+        corner_size: Nm::ZERO,
+    })
+}
+
+fn circle(rest: &str) -> Option<ApertureShape> {
+    Some(ApertureShape::Circle {
+        diameter: symbol_nm(rest.parse().ok()?),
+    })
+}
+
+fn ellipse(rest: &str) -> Option<ApertureShape> {
+    let (width, height) = split_pair(rest)?;
+    Some(ApertureShape::Obround {
+        width,
+        height,
+        rotation: etcharion_model::Deg::ZERO,
+    })
+}
+
+/// `p<diameter>x<sides>x<rotation>`.
+fn polygon(rest: &str) -> Option<ApertureShape> {
+    let mut parts = rest.split('x');
+    let diameter = parts.next()?.parse::<f64>().ok()?;
+    let sides = parts.next()?.parse::<f64>().ok()?;
+    let rotation = parts
+        .next()
+        .and_then(|value| value.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    Some(ApertureShape::Polygon {
+        diameter: symbol_nm(diameter),
+        vertices: sides as u32,
+        rotation: etcharion_model::Deg::new(rotation),
+    })
+}
+
+/// `oct<w>x<h>x<r>`: the first two fields give its diameter.
+fn octagon(rest: &str) -> Option<ApertureShape> {
+    let mut fields = rest.split('x');
+    let width = symbol_nm(fields.next()?.parse().ok()?);
+    let height = symbol_nm(fields.next()?.parse().ok()?);
+    Some(ApertureShape::Polygon {
+        diameter: width.max(height),
+        vertices: 8,
+        rotation: etcharion_model::Deg::ZERO,
+    })
+}
+
+/// `donut_r<outer>x<inner>`: a ring whose thickness is half the difference.
+fn donut(rest: &str) -> Option<ApertureShape> {
+    let (outer, inner) = split_pair(rest)?;
+    let thickness = Nm::new((outer.get() - inner.get()) / 2);
+    Some(ApertureShape::Donut {
+        width: outer,
+        height: outer,
+        thickness: thickness.max(Nm::ZERO),
+        rotation: etcharion_model::Deg::ZERO,
+    })
+}
+
+/// `th<outer>x<inner>x<gap>x<spoke width>`: four spokes, and the spoke width
+/// becomes an angle at the outer rim, which is what the model stores.
+fn thermal(rest: &str) -> Option<ApertureShape> {
+    let mut fields = rest.split('x');
+    let outer = symbol_nm(fields.next()?.parse().ok()?);
+    let inner = symbol_nm(fields.next()?.parse().ok()?);
+    let gap = fields
+        .next()
+        .and_then(|value| value.parse::<f64>().ok())
+        .map_or(Nm::ZERO, symbol_nm);
+    let spoke = fields
+        .next()
+        .and_then(|value| value.parse::<f64>().ok())
+        .map(symbol_nm);
+    if outer <= inner {
+        return None;
+    }
+    let spoke_angle = spoke.map_or(45.0, |width| {
+        let ratio = (width.get() as f64 / outer.get() as f64).clamp(0.0, 1.0);
+        2.0 * ratio.asin().to_degrees()
+    });
+    Some(ApertureShape::Thermal {
+        outer,
+        inner,
+        spokes: 4,
+        spoke_angle: etcharion_model::Deg::new(spoke_angle),
+        gap,
+        rotation: etcharion_model::Deg::ZERO,
+    })
+}
+
+/// `tri<w>x<h>`: the larger side becomes the circumscribed diameter.
+fn triangle(rest: &str) -> Option<ApertureShape> {
+    let (width, height) = split_pair(rest)?;
+    Some(ApertureShape::Polygon {
+        diameter: width.max(height),
+        vertices: 3,
+        rotation: etcharion_model::Deg::ZERO,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn symbols_map_to_apertures() {
+        assert_eq!(
+            parse_symbol("r100.0"),
+            Some(ApertureShape::Circle {
+                diameter: Nm::new(100_000)
+            })
+        );
+        assert_eq!(
+            parse_symbol("rect1700.0x1700.0"),
+            Some(ApertureShape::Rectangle {
+                width: Nm::new(1_700_000),
+                height: Nm::new(1_700_000),
+                rotation: etcharion_model::Deg::ZERO,
+                corner: etcharion_model::CornerStyle::Square,
+                mirror: etcharion_model::Mirror::None,
+                corner_size: etcharion_model::Nm::ZERO,
+            })
+        );
+        assert_eq!(
+            parse_symbol("donut_r3450.0x3350.0"),
+            Some(ApertureShape::Donut {
+                width: Nm::new(3_450_000),
+                height: Nm::new(3_450_000),
+                thickness: Nm::new(50_000),
+                rotation: etcharion_model::Deg::ZERO,
+            })
+        );
+        assert_eq!(
+            parse_symbol("h1000.0"),
+            Some(ApertureShape::Circle {
+                diameter: Nm::new(1_000_000)
+            })
+        );
+        assert_eq!(
+            parse_symbol("e1200.0x800.0"),
+            Some(ApertureShape::Obround {
+                width: Nm::new(1_200_000),
+                height: Nm::new(800_000),
+                rotation: etcharion_model::Deg::ZERO,
+            })
+        );
+        assert_eq!(
+            parse_symbol("el1200.0x800.0"),
+            Some(ApertureShape::Obround {
+                width: Nm::new(1_200_000),
+                height: Nm::new(800_000),
+                rotation: etcharion_model::Deg::ZERO,
+            })
+        );
+        match parse_symbol("oct1600.0x1600.0x200.0") {
+            Some(ApertureShape::Polygon { vertices, .. }) => assert_eq!(vertices, 8),
+            other => panic!("expected an octagon, got {other:?}"),
+        }
+        match parse_symbol("th2000.0x1200.0x300.0x400.0") {
+            Some(ApertureShape::Thermal {
+                outer,
+                inner,
+                spokes,
+                gap,
+                ..
+            }) => {
+                assert_eq!(outer, Nm::new(2_000_000));
+                assert_eq!(inner, Nm::new(1_200_000));
+                assert_eq!(spokes, 4);
+                assert_eq!(gap, Nm::new(300_000));
+            }
+            other => panic!("expected a thermal, got {other:?}"),
+        }
+        match parse_symbol("tri1000.0x900.0") {
+            Some(ApertureShape::Polygon { vertices, .. }) => assert_eq!(vertices, 3),
+            other => panic!("expected a triangle, got {other:?}"),
+        }
+    }
+}

@@ -6921,6 +6921,22 @@ test also runs now, which is the point of a test.
 
 Default tests 732; locale keys 2402.
 
+## 0.0.465 — ODB++ thermal and triangle symbols, and text
+
+Two symbol kinds and one feature kind were left. `th<outer>x<inner>x<gap>x<spoke>` is a
+thermal relief: the four numbers become the model's thermal, with the spoke width turned
+into an angle at the outer rim. `tri<w>x<h>` is a triangle, which the model draws as a
+three-vertex polygon.
+
+`T` is text: a position, a font name, a polarity, an orientation and the string. The size
+lives in the `fonts/` section, which this reader does not load, so a name ending in a
+number gives the cap height and anything else falls back to a millimetre. The text is
+drawn with a stroke font the model now carries — a 4x6 cell, capitals, digits and the
+punctuation of a reference designator — so a text feature appears where the file puts it
+instead of vanishing.
+
+Default tests 736; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

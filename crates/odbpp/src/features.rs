@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use etcharion_model::{Aperture, ApertureShape, Deg, Layer, Nm, ObjectKind, Point};
+use etcharion_model::{Aperture, ApertureShape, Layer, Nm, ObjectKind, Point};
 
 use crate::{NM_PER_INCH, NM_PER_MM};
 
@@ -20,6 +20,8 @@ pub(crate) struct FeatureStats {
     pub(crate) unknown: usize,
     /// Arcs stroked from a centre and two ends.
     pub(crate) arcs: usize,
+    /// Text features drawn from the model's stroke font.
+    pub(crate) texts: usize,
 }
 
 pub(crate) fn parse_features(text: &str, layer: &mut Layer) -> FeatureStats {
@@ -45,7 +47,7 @@ pub(crate) fn parse_features(text: &str, layer: &mut Layer) -> FeatureStats {
             let mut parts = symbol.splitn(2, char::is_whitespace);
             let index = parts.next().and_then(|index| index.parse::<u32>().ok());
             let rest = parts.next();
-            let shape = rest.and_then(parse_symbol);
+            let shape = rest.and_then(crate::symbols::parse_symbol);
             if shape.is_none()
                 && std::env::var_os("ETCHARION_DEBUG_ODB").is_some()
                 && let Some(text) = rest
@@ -74,6 +76,7 @@ pub(crate) fn parse_features(text: &str, layer: &mut Layer) -> FeatureStats {
             "P" => pad(&mut fields, scale, &symbols, layer, &mut stats),
             "L" => line_feature(&mut fields, scale, &symbols, layer, &mut stats),
             "A" => arc_feature(&mut fields, scale, &symbols, layer, &mut stats),
+            "T" => text_feature(&mut fields, scale, layer, &mut stats),
             _ => stats.skipped += 1,
         }
     }
@@ -274,146 +277,83 @@ fn arc_feature<'a>(
     stats.arcs += 1;
 }
 
+/// A text feature, drawn from the model's stroke font.
+///
+/// The record names a font rather than a size — the size lives in the `fonts/`
+/// section, which this reader does not load — so a name that ends in a number
+/// gives the cap height in millimetres and anything else falls back to one
+/// millimetre. The text is drawn as strokes on the layer it belongs to.
+fn text_feature<'a>(
+    fields: &mut impl Iterator<Item = &'a str>,
+    scale: i64,
+    layer: &mut Layer,
+    stats: &mut FeatureStats,
+) {
+    let x = fields.next().and_then(parse_mm);
+    let y = fields.next().and_then(parse_mm);
+    let font = fields.next().unwrap_or("Standard");
+    let _polarity = fields.next().unwrap_or("P");
+    let orientation = fields
+        .next()
+        .and_then(|value| value.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let text = fields.collect::<Vec<_>>().join(" ");
+    let (Some(x), Some(y)) = (x, y) else {
+        stats.skipped += 1;
+        return;
+    };
+    if text.is_empty() {
+        stats.skipped += 1;
+        return;
+    }
+    let height = font_height(font);
+    let stroke = Nm::new((height.get() / 8).max(50_000));
+    let code = 500_000 + stats.texts as u32;
+    layer.apertures.entry(code).or_insert_with(|| Aperture {
+        code,
+        shape: ApertureShape::Circle { diameter: stroke },
+    });
+    let at = Point::new(
+        Nm::new((x * scale as f64) as i64),
+        Nm::new((y * scale as f64) as i64),
+    );
+    let (sin, cos) = orientation.to_radians().sin_cos();
+    for (from, to) in etcharion_model::stroke_font::text_segments(&text, height) {
+        let turn = |point: Point| {
+            let (px, py) = (point.x.get() as f64, point.y.get() as f64);
+            Point::new(
+                Nm::new(at.x.get() + (px * cos - py * sin).round() as i64),
+                Nm::new(at.y.get() + (px * sin + py * cos).round() as i64),
+            )
+        };
+        layer.add_object_with_polarity(
+            ObjectKind::Trace,
+            code,
+            stroke,
+            &[turn(from), turn(to)],
+            &[],
+            false,
+        );
+    }
+    stats.texts += 1;
+}
+
+/// The cap height a font name implies: `standard_1_5` is 1.5 mm, a bare name is
+/// one millimetre.
+fn font_height(font: &str) -> Nm {
+    let size = font
+        .rsplit('_')
+        .next()
+        .and_then(|value| value.parse::<f64>().ok())
+        .filter(|value| *value > 0.0);
+    match (size, font.rsplit('_').count()) {
+        (Some(value), count) if count > 1 => Nm::new((value * 1_000_000.0).round() as i64),
+        _ => Nm::new(1_000_000),
+    }
+}
+
 fn parse_mm(text: &str) -> Option<f64> {
     text.parse().ok()
-}
-
-/// Converts a symbol dimension to nanometres.
-///
-/// ODB++ says symbol sizes use the file's units. KiCad writes them in
-/// micrometres while declaring millimetres, which turns a 1.7 mm pad into a
-/// 1700 mm one. Every symbol in the fixtures is in that convention, so this
-/// reader treats the number as micrometres and says so.
-fn symbol_nm(value: f64) -> Nm {
-    Nm::new((value * 1_000.0).round() as i64)
-}
-
-fn parse_symbol(text: &str) -> Option<ApertureShape> {
-    let text = text.trim();
-    if let Some(rest) = text.strip_prefix("rect") {
-        // `rectWxH` or `rectWxHxrR`: the third field is a corner radius.
-        let mut fields = rest.split('x');
-        let width = fields.next().and_then(|value| value.parse().ok());
-        let height = fields.next().and_then(|value| value.parse().ok());
-        let (Some(width), Some(height)) = (width, height) else {
-            return None;
-        };
-        let radius = fields
-            .next()
-            .and_then(|field| field.strip_prefix('r'))
-            .and_then(|value| value.parse::<f64>().ok())
-            .map_or(Nm::ZERO, symbol_nm);
-        let shape = (symbol_nm(width), symbol_nm(height));
-        if radius == Nm::ZERO {
-            return Some(ApertureShape::Rectangle {
-                width: shape.0,
-                height: shape.1,
-                rotation: etcharion_model::Deg::ZERO,
-                corner: etcharion_model::CornerStyle::Square,
-                mirror: etcharion_model::Mirror::None,
-                corner_size: Nm::ZERO,
-            });
-        }
-        return Some(ApertureShape::RoundedRectangle {
-            width: shape.0,
-            height: shape.1,
-            radius,
-            rotation: etcharion_model::Deg::ZERO,
-        });
-    }
-    // `s<side>` is a square pad.
-    if let Some(rest) = text.strip_prefix('s') {
-        let side = symbol_nm(rest.parse().ok()?);
-        return Some(ApertureShape::Rectangle {
-            width: side,
-            height: side,
-            rotation: etcharion_model::Deg::ZERO,
-            corner: etcharion_model::CornerStyle::Square,
-            mirror: etcharion_model::Mirror::None,
-            corner_size: Nm::ZERO,
-        });
-    }
-    if let Some(rest) = text.strip_prefix("oval") {
-        let (width, height) = split_pair(rest)?;
-        return Some(ApertureShape::Obround {
-            width,
-            height,
-            rotation: etcharion_model::Deg::ZERO,
-        });
-    }
-    if let Some(rest) = text.strip_prefix('r') {
-        return Some(ApertureShape::Circle {
-            diameter: symbol_nm(rest.parse().ok()?),
-        });
-    }
-    if let Some(rest) = text.strip_prefix('c') {
-        return Some(ApertureShape::Circle {
-            diameter: symbol_nm(rest.parse().ok()?),
-        });
-    }
-    // `h<diameter>` is a hole: a layer that carries drilled holes pads them with
-    // a plain circle.
-    if let Some(rest) = text.strip_prefix('h') {
-        return Some(ApertureShape::Circle {
-            diameter: symbol_nm(rest.parse().ok()?),
-        });
-    }
-    // `donut_r<outer>x<inner>`: a ring whose thickness is half the difference.
-    if let Some(rest) = text.strip_prefix("donut_r") {
-        let (outer, inner) = split_pair(rest)?;
-        let thickness = Nm::new((outer.get() - inner.get()) / 2);
-        return Some(ApertureShape::Donut {
-            width: outer,
-            height: outer,
-            thickness: thickness.max(Nm::ZERO),
-            rotation: etcharion_model::Deg::ZERO,
-        });
-    }
-    // `e<w>x<h>` and `el<w>x<h>` are ellipses; the renderer draws a stadium,
-    // which is the same silhouette at pad size.
-    if let Some(rest) = text.strip_prefix("el").or_else(|| text.strip_prefix('e')) {
-        let (width, height) = split_pair(rest)?;
-        return Some(ApertureShape::Obround {
-            width,
-            height,
-            rotation: etcharion_model::Deg::ZERO,
-        });
-    }
-    // `oct<w>x<h>x<r>` is an octagon; the first two fields give its diameter.
-    if let Some(rest) = text.strip_prefix("oct") {
-        let mut fields = rest.split('x');
-        let width = symbol_nm(fields.next()?.parse().ok()?);
-        let height = symbol_nm(fields.next()?.parse().ok()?);
-        return Some(ApertureShape::Polygon {
-            diameter: width.max(height),
-            vertices: 8,
-            rotation: etcharion_model::Deg::ZERO,
-        });
-    }
-    if let Some(rest) = text.strip_prefix('p') {
-        // `p<diameter>x<sides>x<rotation>`
-        let mut parts = rest.split('x');
-        let diameter = parts.next()?.parse::<f64>().ok()?;
-        let sides = parts.next()?.parse::<f64>().ok()?;
-        let rotation = parts
-            .next()
-            .and_then(|value| value.parse::<f64>().ok())
-            .unwrap_or(0.0);
-        return Some(ApertureShape::Polygon {
-            diameter: symbol_nm(diameter),
-            vertices: sides as u32,
-            rotation: Deg::new(rotation),
-        });
-    }
-    None
-}
-
-fn split_pair(text: &str) -> Option<(Nm, Nm)> {
-    let (width, height) = text.split_once('x')?;
-    Some((
-        symbol_nm(width.parse().ok()?),
-        symbol_nm(height.parse().ok()?),
-    ))
 }
 
 /// `OB`/`OS` coordinates; a missing or malformed value is the origin.
@@ -429,59 +369,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn symbols_map_to_apertures() {
-        assert_eq!(
-            parse_symbol("r100.0"),
-            Some(ApertureShape::Circle {
-                diameter: Nm::new(100_000)
-            })
+    fn a_text_feature_is_drawn_from_the_stroke_font() {
+        let mut layer = Layer::new(
+            "text",
+            etcharion_model::LayerKind::Silkscreen,
+            etcharion_model::LayerSide::Top,
         );
-        assert_eq!(
-            parse_symbol("rect1700.0x1700.0"),
-            Some(ApertureShape::Rectangle {
-                width: Nm::new(1_700_000),
-                height: Nm::new(1_700_000),
-                rotation: etcharion_model::Deg::ZERO,
-                corner: etcharion_model::CornerStyle::Square,
-                mirror: etcharion_model::Mirror::None,
-                corner_size: etcharion_model::Nm::ZERO,
-            })
-        );
-        assert_eq!(
-            parse_symbol("donut_r3450.0x3350.0"),
-            Some(ApertureShape::Donut {
-                width: Nm::new(3_450_000),
-                height: Nm::new(3_450_000),
-                thickness: Nm::new(50_000),
-                rotation: etcharion_model::Deg::ZERO,
-            })
-        );
-        assert_eq!(
-            parse_symbol("h1000.0"),
-            Some(ApertureShape::Circle {
-                diameter: Nm::new(1_000_000)
-            })
-        );
-        assert_eq!(
-            parse_symbol("e1200.0x800.0"),
-            Some(ApertureShape::Obround {
-                width: Nm::new(1_200_000),
-                height: Nm::new(800_000),
-                rotation: etcharion_model::Deg::ZERO,
-            })
-        );
-        assert_eq!(
-            parse_symbol("el1200.0x800.0"),
-            Some(ApertureShape::Obround {
-                width: Nm::new(1_200_000),
-                height: Nm::new(800_000),
-                rotation: etcharion_model::Deg::ZERO,
-            })
-        );
-        match parse_symbol("oct1600.0x1600.0x200.0") {
-            Some(ApertureShape::Polygon { vertices, .. }) => assert_eq!(vertices, 8),
-            other => panic!("expected an octagon, got {other:?}"),
-        }
+        let text = "UNITS=MM\nT 10.0 20.0 standard_1_0 P 0 R12\n";
+        let stats = parse_features(text, &mut layer);
+        assert_eq!(stats.texts, 1);
+        assert!(stats.skipped == 0);
+        // Three characters, drawn as several strokes each.
+        assert!(layer.objects.len() > 6, "{} strokes", layer.objects.len());
+        let first = layer.object_points(&layer.objects[0]);
+        // The text starts at the point the record names.
+        assert!(first[0].x.get() >= 10_000_000 && first[0].y.get() >= 19_000_000);
     }
 
     #[test]
