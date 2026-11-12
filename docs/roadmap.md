@@ -484,6 +484,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.472 | **done** — a P-CAD pour is filled with clearance |
 | 0.0.473 | **done** — a P-CAD pour outline is no longer copper on its own |
 | 0.0.474 | **done** — a P-CAD pad turns with its own rotation and reads RndRect |
+| 0.0.475 | **done** — a flipped P-CAD placement draws on the other side |
 
 ## Stages
 

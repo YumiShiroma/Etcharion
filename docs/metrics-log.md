@@ -7075,6 +7075,18 @@ quarter of the short side as its radius — the roundness the other exports show
 
 Default tests 747; locale keys 2402.
 
+## 0.0.475 — A flipped P-CAD placement draws on the other side
+
+A footprint's artwork is keyed by layer number, and a part placed on the bottom still
+named the top layers, so every part put its outline on the top side: the silkscreen came
+out in one layer, top and bottom mixed. A flipped placement now swaps each layer for its
+counterpart by name — silk to silk, mask to mask, copper to copper.
+
+Top silk 1 363 → 767 objects, bottom silk 47 → 644, which follows the 165 parts on top and
+147 below.
+
+Default tests 747; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -608,6 +608,15 @@ fn add_patterns(
         };
         for (layer, shapes) in graphic {
             for number in target_layers(*layer, definitions) {
+                // A footprint on the bottom draws its artwork on the matching
+                // layer of that side: silk on silk, mask on mask, copper on
+                // copper. Without the swap every part put its outline on the
+                // top layers.
+                let number = if pattern.flipped {
+                    flipped_layer(number, definitions)
+                } else {
+                    number
+                };
                 let Some(position) = definitions.iter().position(|def| def.number == number) else {
                     continue;
                 };
@@ -628,6 +637,29 @@ fn add_patterns(
             }
         }
     }
+}
+
+/// The layer of the other side with the same job, for a flipped placement.
+fn flipped_layer(number: u32, definitions: &[crate::LayerDef]) -> u32 {
+    let Some(definition) = definitions.iter().find(|layer| layer.number == number) else {
+        return number;
+    };
+    let name = &definition.name;
+    let counterpart = if name == "TOP" {
+        "Bottom".to_owned()
+    } else if let Some(rest) = name.strip_prefix("Top ") {
+        format!("Bot {rest}")
+    } else if let Some(rest) = name.strip_prefix("Bot ") {
+        format!("Top {rest}")
+    } else if name == "Bottom" {
+        "TOP".to_owned()
+    } else {
+        return number;
+    };
+    definitions
+        .iter()
+        .find(|layer| layer.name == counterpart)
+        .map_or(number, |layer| layer.number)
 }
 
 /// Which layers a graphic entry draws on: layer zero means every copper layer.
