@@ -233,6 +233,40 @@ fn routing_line(
         );
         return true;
     }
+    if *routing && (line.starts_with("G02") || line.starts_with("G03")) {
+        // A routed arc: the tool stays down and follows a circle whose centre
+        // is `I`/`J` away from where the arc starts. `G02` turns clockwise.
+        let Some(point) = parse_xy(
+            line,
+            header,
+            route_from.unwrap_or(Point::new(Nm::ZERO, Nm::ZERO)),
+        ) else {
+            return true;
+        };
+        let Some(start) = *route_from else {
+            *route_from = Some(point);
+            return true;
+        };
+        if current_tool == 0 || tool_diameter == Nm::ZERO {
+            *route_from = Some(point);
+            return true;
+        }
+        let offset = |letter: char| {
+            line.find(letter)
+                .and_then(|at| coordinate(coordinate_field(&line[at + 1..]), header))
+        };
+        let centre = Point::new(
+            Nm::new(start.x.get() + offset('I').unwrap_or(Nm::ZERO).get()),
+            Nm::new(start.y.get() + offset('J').unwrap_or(Nm::ZERO).get()),
+        );
+        let points =
+            etcharion_model::arc_geometry::sample(centre, start, point, line.starts_with("G02"));
+        for pair in points.windows(2) {
+            push_slot(layer, current_tool, tool_diameter, pair[0], pair[1], stats);
+        }
+        *route_from = Some(point);
+        return true;
+    }
     if *routing && line.starts_with("G01") {
         let Some(point) = parse_xy(
             line,
@@ -629,6 +663,29 @@ M30\n";
             points[0],
             Point::new(Nm::new(2_000_000), Nm::new(1_000_000))
         );
+    }
+
+    #[test]
+    fn a_routed_arc_is_stroked_as_a_curve() {
+        // The tool goes down at (1,0), follows a quarter circle to (0,1) and
+        // lifts: the slot is the curve, not the straight chord.
+        let text = "M48\nMETRIC,TZ\nT1C0.500\n%\nT1\n\
+G00X1.0Y0.0\nM15\nG03X0.0Y1.0I-1000J0\nM16\nM30\n";
+        let parsed = parse("arc.drl", text.as_bytes()).expect("parsed");
+        assert!(parsed.stats.slots > 4, "{} slots", parsed.stats.slots);
+        let object = &parsed.layer.objects[0];
+        let points = parsed.layer.object_points(object);
+        assert_eq!(points[0], Point::new(Nm::new(1_000_000), Nm::ZERO));
+        let last = parsed.layer.objects.last().map(|object| {
+            parsed
+                .layer
+                .object_points(object)
+                .last()
+                .copied()
+                .unwrap_or(Point::ORIGIN)
+        });
+        let last = last.unwrap();
+        assert!(last.x.get().abs() <= 1000 && (last.y.get() - 1_000_000).abs() <= 1000);
     }
 
     #[test]

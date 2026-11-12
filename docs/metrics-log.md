@@ -6878,6 +6878,18 @@ them; the test drives both through it.
 
 Default tests 730; locale keys 2402.
 
+## 0.0.461 — A routed Excellon arc is stroked as a curve
+
+A routed drill file cuts slots with `G01`, and the reader took only that: a `G02`/`G03`
+line follows a circle whose centre is `I`/`J` from the tool's position, and it fell out,
+so a curved slot arrived as a straight gap — or as nothing.
+
+The arc is sampled with the model's sampler and each segment is stroked with the tool, the
+same way a straight slot is. The corpus has no routed arcs; the test drives a quarter
+circle through the reader.
+
+Default tests 731; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
