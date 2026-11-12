@@ -6937,6 +6937,17 @@ instead of vanishing.
 
 Default tests 736; locale keys 2402.
 
+## 0.0.466 — Gerber reads the deprecated image offset and the layer name
+
+`%IO*%` is the older spelling of `%OF*%` — an image offset — and it was ignored, so a file
+that moved its image arrived displaced. `%LN*%` states the layer's name in the file
+itself, which is better than the one an extension suggests, and it now names the layer.
+
+The remaining legacy words, `%IN*%` (image name) and `%PF*%` (plotter film), carry no
+geometry and stay ignored; the format page records that.
+
+Default tests 738; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -475,6 +475,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.463 | **done** — a self-closing IPC-2581 arc is drawn |
 | 0.0.464 | **done** — the four-format test compares copper, not the drawing frame |
 | 0.0.465 | **done** — ODB++ thermal and triangle symbols, and text features |
+| 0.0.466 | **done** — Gerber reads the deprecated image offset and the layer name |
 
 ## Stages
 
