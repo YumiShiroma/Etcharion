@@ -119,10 +119,7 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
 
     for raw in lines {
         let line = raw.trim();
-        if line.is_empty() {
-            continue;
-        }
-        if line.starts_with(';') {
+        if line.is_empty() || line.starts_with(';') {
             continue;
         }
 
@@ -155,8 +152,18 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
             continue;
         }
 
+        if repeat_line(
+            line,
+            current_tool,
+            tool_diameter,
+            last,
+            &mut layer,
+            &mut stats,
+        ) {
+            continue;
+        }
+
         let Some((first, second)) = split_slot(line) else {
-            // A plain coordinate line.
             let Some(point) = parse_xy(line, &header, last) else {
                 continue;
             };
@@ -164,33 +171,26 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
             if !header.declared {
                 return Err(ExcellonError::NoUnits(name.to_owned()));
             }
-            if current_tool == 0 || tool_diameter == Nm::ZERO {
-                continue;
+            if current_tool != 0 && tool_diameter != Nm::ZERO {
+                push_hit(&mut layer, current_tool, tool_diameter, point, &mut stats);
+                route_from = Some(point);
             }
-            push_hit(&mut layer, current_tool, tool_diameter, point, &mut stats);
-            route_from = Some(point);
             continue;
         };
 
         // `X..Y..G85X..Y..` is a slot from the first point to the second.
-        let Some(start) = parse_xy(first, &header, last) else {
-            continue;
-        };
-        let Some(end) = parse_xy(second, &header, start) else {
-            continue;
-        };
-        last = end;
-        if current_tool == 0 || tool_diameter == Nm::ZERO {
-            continue;
-        }
-        push_slot(
-            &mut layer,
+        if let Some(end) = slot_line(
+            first,
+            second,
+            &header,
+            last,
             current_tool,
             tool_diameter,
-            start,
-            end,
+            &mut layer,
             &mut stats,
-        );
+        ) {
+            last = end;
+        }
     }
 
     stats.tools = layer.apertures.len();
@@ -284,6 +284,51 @@ fn routing_line(
         return true;
     }
     false
+}
+
+/// A slot from one point to another; the end point is the new position.
+#[allow(clippy::too_many_arguments)]
+fn slot_line(
+    first: &str,
+    second: &str,
+    header: &Header,
+    last: Point,
+    tool: u32,
+    diameter: Nm,
+    layer: &mut Layer,
+    stats: &mut DrillStats,
+) -> Option<Point> {
+    let start = parse_xy(first, header, last)?;
+    let end = parse_xy(second, header, start)?;
+    if tool != 0 && diameter != Nm::ZERO {
+        push_slot(layer, tool, diameter, start, end, stats);
+    }
+    Some(end)
+}
+
+/// `R#` repeats the last hit, which is how a file writes a row of evenly spaced
+/// holes without stating each one.
+fn repeat_line(
+    line: &str,
+    tool: u32,
+    diameter: Nm,
+    at: Point,
+    layer: &mut Layer,
+    stats: &mut DrillStats,
+) -> bool {
+    let Some(count) = line.strip_prefix('R').filter(|rest| {
+        !rest.is_empty() && rest.chars().all(|character| character.is_ascii_digit())
+    }) else {
+        return false;
+    };
+    // A stray number must not fill memory.
+    let count = count.parse::<usize>().unwrap_or(2).min(1024);
+    if tool != 0 && diameter != Nm::ZERO {
+        for _ in 0..count {
+            push_hit(layer, tool, diameter, at, stats);
+        }
+    }
+    true
 }
 
 /// Reads the header lines up to the `%`/`M95` terminator.
@@ -686,6 +731,21 @@ G00X1.0Y0.0\nM15\nG03X0.0Y1.0I-1000J0\nM16\nM30\n";
         });
         let last = last.unwrap();
         assert!(last.x.get().abs() <= 1000 && (last.y.get() - 1_000_000).abs() <= 1000);
+    }
+
+    #[test]
+    fn a_repeat_line_adds_the_last_hit_again() {
+        let text = "M48\nMETRIC,TZ\nT1C0.500\n%\nT1\nX1.0Y1.0\nR2\nM30\n";
+        let parsed = parse("repeat.drl", text.as_bytes()).expect("parsed");
+        // The hit itself and two repeats.
+        assert_eq!(parsed.stats.hits, 3);
+        let points = parsed
+            .layer
+            .objects
+            .iter()
+            .map(|object| parsed.layer.object_points(object)[0])
+            .collect::<Vec<_>>();
+        assert!(points.windows(2).all(|pair| pair[0] == pair[1]));
     }
 
     #[test]

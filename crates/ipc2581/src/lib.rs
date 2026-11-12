@@ -791,6 +791,45 @@ mod tests {
     }
 
     #[test]
+    fn a_dictionary_states_its_own_units() {
+        let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+    <CadHeader units="MILLIMETER"/>
+    <CadData>
+      <Layer name="top_copper" layerFunction="CONDUCTOR" side="TOP"/>
+      <Step name="board">
+        <DictionaryStandard units="INCH">
+          <EntryStandard id="c1"><Circle diameter="0.04"/></EntryStandard>
+        </DictionaryStandard>
+        <DictionaryStandard>
+          <EntryStandard id="c2"><Circle diameter="1.0"/></EntryStandard>
+        </DictionaryStandard>
+        <LayerFeature layerRef="top_copper">
+          <Pad><StandardPrimitiveRef id="c1"/><Location x="1" y="1"/></Pad>
+          <Pad><StandardPrimitiveRef id="c2"/><Location x="5" y="5"/></Pad>
+        </LayerFeature>
+      </Step>
+    </CadData>
+  </Content>
+</IPC-2581>"#;
+        let parsed = parse(text).unwrap();
+        let layer = &parsed.board.layers[0];
+        let diameters = layer
+            .apertures
+            .values()
+            .filter_map(|aperture| match aperture.shape {
+                etcharion_model::ApertureShape::Circle { diameter } => Some(diameter.get()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        // The inch dictionary gives 0.04" = 1.016 mm; the next one is back on
+        // the header's millimetres, so 1.0 stays 1 mm.
+        assert!(diameters.contains(&1_016_000), "{diameters:?}");
+        assert!(diameters.contains(&1_000_000), "{diameters:?}");
+    }
+
+    #[test]
     fn an_empty_document_reads_as_an_empty_board() {
         let parsed = parse("<IPC-2581><Content><CadData/></Content></IPC-2581>").unwrap();
         assert_eq!(parsed.board.layers.len(), 0);

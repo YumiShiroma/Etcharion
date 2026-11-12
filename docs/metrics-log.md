@@ -7149,6 +7149,26 @@ drill layer move by one rule.
 
 Default tests 754; locale keys 2402.
 
+## 0.0.479 — Auditing the working readers against the checklist
+
+With the conventions written down, the four working readers were read against them again.
+Two gaps were worth closing and one was worth recording:
+
+- **IPC-2581 stated its units once.** Only `<CadHeader units>` was read, so a file that
+  gives a dictionary its own units — which the standard allows — was read in the header's
+  units. Each dictionary's units apply inside it and are restored after.
+- **Excellon `R#` was ignored.** A repeat line states that the last hit happens again; it
+  is read now, with the count capped so a stray number cannot fill memory.
+- **Gerber clear areas are subtracted from regions only**, not from traces and pads that
+  were drawn before them; that stays a recorded limit, and the image of every export in the
+  corpus agrees with the others, so it is not a visible fault yet.
+
+Everything else on the checklist already held: units per format, layer and side mapping,
+aperture and symbol resolution with unknown counters, drill layers, mask and paste from the
+file, pours and polarity, and deterministic ordering.
+
+Default tests 757; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

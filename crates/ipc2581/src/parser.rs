@@ -13,6 +13,8 @@ enum PolyTarget {
 
 struct State {
     scale: i64,
+    /// Units each open dictionary declared, so they are restored on its end.
+    units_stack: Vec<Option<i64>>,
     layers: BTreeMap<String, (LayerKind, LayerSide)>,
     primitives: BTreeMap<String, ApertureShape>,
     line_widths: BTreeMap<String, Nm>,
@@ -57,6 +59,7 @@ impl State {
     fn new() -> Self {
         Self {
             scale: NM_PER_MM,
+            units_stack: Vec::new(),
             layers: BTreeMap::new(),
             primitives: BTreeMap::new(),
             line_widths: BTreeMap::new(),
@@ -125,6 +128,15 @@ impl State {
 
         match name.as_str() {
             "CadHeader" => *scale = units_scale(start, *scale),
+            // A dictionary may state units of its own; they govern the sizes
+            // inside it and nothing after it.
+            "DictionaryStandard" | "DictionaryLineDesc" => {
+                let declared = attr(start, "units").map(|_| units_scale(start, *scale));
+                self.units_stack.push(declared.map(|_| *scale));
+                if let Some(declared) = declared {
+                    *scale = declared;
+                }
+            }
             "Layer" => {
                 let layer_name = attr(start, "name").unwrap_or_default();
                 let kind = layer_kind(&attr(start, "layerFunction").unwrap_or_default());
@@ -432,6 +444,11 @@ impl State {
             "Polyline" => self.end_polyline(),
             "Line" => self.end_line(),
             "Arc" => self.end_arc(),
+            "DictionaryStandard" | "DictionaryLineDesc" => {
+                if let Some(Some(previous)) = self.units_stack.pop() {
+                    self.scale = previous;
+                }
+            }
             "Pin" => self.end_pin(),
             "Component" => self.end_component(),
             "LayerFeature" => self.end_layer(),
