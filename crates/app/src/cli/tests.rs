@@ -230,21 +230,35 @@ fn three_exports_of_one_board_agree() {
         ("pcad", root.join("sample.pcb")),
     ] {
         let loaded = crate::cli::load(&path).unwrap_or_else(|error| panic!("{name}: {error}"));
-        let scene = etcharion_render::Scene::build(&loaded.board);
         let copper = loaded
             .board
             .layers
             .iter()
             .filter(|layer| layer.kind() == LayerKind::Copper)
             .count();
+        // Copper, not the whole board: a drawing frame or a courtyard belongs to
+        // one export and not to the other, and the copper is what must agree.
+        let extent = loaded
+            .board
+            .layers
+            .iter()
+            .filter(|layer| layer.kind() == LayerKind::Copper)
+            .filter_map(etcharion_model::Layer::bounds)
+            .reduce(|acc, bbox| acc.union(&bbox))
+            .unwrap_or_else(|| panic!("{name}: no copper bounds"));
+        let bounds = [
+            extent.min().x.get() as f32 / 1e6,
+            extent.min().y.get() as f32 / 1e6,
+            extent.max().x.get() as f32 / 1e6,
+            extent.max().y.get() as f32 / 1e6,
+        ];
         eprintln!(
-            "{name}: {} layers, {} objects, {copper} copper, bounds {:?}",
+            "{name}: {} layers, {} objects, {copper} copper, copper bounds {bounds:?}",
             loaded.board.layers.len(),
             loaded.board.object_count(),
-            scene.bounds
         );
         assert!(copper >= 2, "{name}: {copper} copper layers");
-        boards.push((name, loaded.board.object_count(), scene.bounds));
+        boards.push((name, loaded.board.object_count(), bounds));
     }
 
     for (name, count, bounds) in &boards {

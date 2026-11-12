@@ -473,6 +473,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.461 | **done** — a routed Excellon arc is stroked as a curve |
 | 0.0.462 | **done** — ODB++ attribute lines are read as metadata |
 | 0.0.463 | **done** — a self-closing IPC-2581 arc is drawn |
+| 0.0.464 | **done** — the four-format test compares copper, not the drawing frame |
 
 ## Stages
 

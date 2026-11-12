@@ -6909,6 +6909,18 @@ way is one arc now, and `skipped` no longer moves on this board.
 
 Default tests 732; locale keys 2402.
 
+## 0.0.464 — The four-format test compares copper, not the frame
+
+The parity test compared the bounds of the whole scene, and the P-CAD source draws a frame
+the exports do not, so the four formats differed by 5.2 mm in Y and the test failed
+whenever it was enabled — it needs `ETCHARION_FIXTURE`, so the gate never saw it.
+
+Copper against copper the four agree: Gerber, ODB++ and IPC-2581 land on
+94.851 100.635 267.000 199.461 mm, and P-CAD on 199.566, a tenth of a millimetre out. The
+test also runs now, which is the point of a test.
+
+Default tests 732; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
