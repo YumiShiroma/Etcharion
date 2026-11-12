@@ -460,6 +460,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.448 | **done** — a pad merged from a pad stack keeps its own geometry |
 | 0.0.449 | **done** — pads draw over the traces that reach them |
 | 0.0.450 | **done** — a layer draws pads and traces in two hues |
+| 0.0.451 | **done** — `shot --bounds` fixes the frame for comparison |
 
 ## Stages
 

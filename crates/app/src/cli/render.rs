@@ -372,6 +372,21 @@ pub(crate) fn shot(args: &[String]) -> i32 {
                 options.only = Some(layer.clone());
                 index += 2;
             }
+            "--bounds" => {
+                let Some(values) = args.get(index + 1).and_then(|value| {
+                    let parts = value
+                        .split(',')
+                        .map(str::parse::<f32>)
+                        .collect::<Result<Vec<_>, _>>()
+                        .ok()?;
+                    (parts.len() == 4).then(|| [parts[0], parts[1], parts[2], parts[3]])
+                }) else {
+                    eprintln!("--bounds expects x0,y0,x1,y1");
+                    return 2;
+                };
+                options.bounds = Some(values);
+                index += 2;
+            }
             "--out" => {
                 let Some(value) = args.get(index + 1) else {
                     eprintln!("--out needs a path");

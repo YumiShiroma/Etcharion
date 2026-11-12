@@ -6745,6 +6745,15 @@ the layer table shows is what the canvas draws.
 
 Default tests 714; locale keys 2402.
 
+## 0.0.451 — `shot --bounds` puts two exports on one scale
+
+Comparing two exports of one board pixel by pixel needs one camera: each picture fits the
+board to its own extents, and half a millimetre of difference moves every edge by twenty
+pixels at the zoom the pour needed. `shot --bounds x0,y0,x1,y1` fixes the frame, so the
+two pictures can be subtracted and the differences read instead of guessed.
+
+Default tests 714; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

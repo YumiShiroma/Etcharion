@@ -24,6 +24,8 @@ pub struct SnapshotOptions {
     pub height: u32,
     /// Draw only the layer at this index or with this name.
     pub only: Option<String>,
+    /// Camera bounds in millimetres, so two pictures share one scale.
+    pub bounds: Option<[f32; 4]>,
 }
 
 impl Default for SnapshotOptions {
@@ -33,6 +35,7 @@ impl Default for SnapshotOptions {
             width: 1600,
             height: 900,
             only: None,
+            bounds: None,
         }
     }
 }
@@ -81,7 +84,8 @@ pub fn run_snapshot(
         view_formats: &[],
     });
     let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-    let camera = Camera::fit(gpu.bounds(), [width as f32, height as f32]);
+    let bounds = options.bounds.unwrap_or_else(|| gpu.bounds());
+    let camera = Camera::fit(bounds, [width as f32, height as f32]);
     gpu.write_camera(&queue, camera, [width as f32, height as f32]);
 
     // A copy needs rows a multiple of 256 bytes.
