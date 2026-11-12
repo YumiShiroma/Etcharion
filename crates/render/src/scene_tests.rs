@@ -164,9 +164,8 @@ fn flashes_and_draws_take_their_own_colour() {
     let mut board = Board::new();
     board.push(layer);
     let scene = Scene::build(&board);
-    // The draw colour is dimmed to three quarters, so pads read brighter than
-    // the traces under them; the flash keeps the layer's own colour.
-    assert_eq!(scene.segments[0].colour, [0.0, 0.75, 0.0, 1.0]);
+    // A pad and a trace keep the two colours the layer carries.
+    assert_eq!(scene.segments[0].colour, [0.0, 1.0, 0.0, 1.0]);
     assert_eq!(scene.shapes[0].colour, [1.0, 0.0, 0.0, 1.0]);
 }
 

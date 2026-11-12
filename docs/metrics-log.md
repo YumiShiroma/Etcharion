@@ -6733,6 +6733,18 @@ reaches it, as it does in the file and in the Gerber export.
 
 Default tests 714; locale keys 2402.
 
+## 0.0.450 — Flash and draw are two colours, not a shade apart
+
+A layer drew its pads and its traces in one colour, with the traces dimmed a quarter so a
+screenshot could tell them apart. On a copper layer with a pour that left almost nothing:
+the plane, the traces and the pads sat within a few percent of one another.
+
+The defaults are two hues per slot now — top copper red pads on an amber plane, bottom
+copper blue pads on a cyan one — and the renderer no longer dims the draw colour, so what
+the layer table shows is what the canvas draws.
+
+Default tests 714; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -108,24 +108,26 @@ impl ColourSlot {
     }
 
     /// The colours a layer of this set starts with.
+    ///
+    /// The two are different hues, not shades: a pad and the track that reaches
+    /// it are both copper, and a picture where they share one colour cannot say
+    /// which is which. Pads take the strong colour, traces and planes the muted
+    /// one that suits a background.
     #[must_use]
     pub const fn colours(self) -> LayerColors {
-        let colour = match self {
-            Self::TopCopper => [217, 46, 36, 255],
-            Self::BottomCopper => [41, 97, 224, 255],
-            Self::InnerCopper => [140, 128, 41, 255],
-            Self::SolderMask => [89, 140, 77, 77],
-            Self::Silkscreen => [242, 242, 235, 255],
-            Self::Paste => [191, 191, 191, 140],
-            Self::Drill => [38, 38, 38, 255],
-            Self::Outline => [255, 217, 51, 255],
-            Self::Mechanical => [140, 140, 153, 255],
-            Self::Other => [153, 153, 166, 255],
+        let (flash, draw) = match self {
+            Self::TopCopper => ([217, 46, 36, 255], [230, 150, 60, 255]),
+            Self::BottomCopper => ([41, 97, 224, 255], [70, 200, 220, 255]),
+            Self::InnerCopper => ([140, 128, 41, 255], [214, 198, 90, 255]),
+            Self::SolderMask => ([89, 140, 77, 77], [150, 200, 130, 60]),
+            Self::Silkscreen => ([242, 242, 235, 255], [200, 200, 190, 255]),
+            Self::Paste => ([191, 191, 191, 140], [150, 150, 150, 110]),
+            Self::Drill => ([38, 38, 38, 255], [90, 90, 90, 255]),
+            Self::Outline => ([255, 217, 51, 255], [200, 170, 40, 255]),
+            Self::Mechanical => ([140, 140, 153, 255], [170, 170, 180, 255]),
+            Self::Other => ([153, 153, 166, 255], [185, 185, 195, 255]),
         };
-        LayerColors {
-            flash: colour,
-            draw: colour,
-        }
+        LayerColors { flash, draw }
     }
 }
 
@@ -154,7 +156,8 @@ mod colour_tests {
         let inner = LayerColors::default_for(LayerType::Internal);
         assert_ne!(top.flash, bottom.flash);
         assert_ne!(top.flash, inner.flash);
-        assert_eq!(top.flash, top.draw, "a fresh layer draws both alike");
+        assert_ne!(top.flash, top.draw, "a pad and a trace share a hue");
+        assert_ne!(bottom.flash, bottom.draw, "a pad and a trace share a hue");
     }
 
     #[test]

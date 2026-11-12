@@ -309,16 +309,10 @@ impl Scene {
         for layer in &board.layers {
             let first_job = jobs.len() as u32;
             let hidden_codes = hidden.get(&layer.name);
-            // A pad and the trace that reaches it are both copper; the layer
-            // keeps one colour for each so they stay apart on screen.
+            // A pad and the trace that reaches it are both copper, and the file
+            // gives them one colour; the layer keeps two, so they stay apart.
             let flash = linear(layer.colors.flash);
-            // Traces and pads are drawn at the same colour in the file, so a
-            // screenshot could not tell which is which. The draw colour is
-            // dimmed a quarter so the flashes — pads and vias — stand out.
-            let mut draw = linear(layer.colors.draw);
-            for channel in &mut draw[..3] {
-                *channel *= 0.75;
-            }
+            let draw = linear(layer.colors.draw);
             let mut range = LayerRange {
                 ty: layer.ty,
                 kind: layer.kind(),
