@@ -6697,6 +6697,14 @@ copper where the exports had them.
 
 Default tests 712; locale keys 2402.
 
+## 0.0.447 — `shot --only` takes a layer name
+
+Comparing two exports layer by layer meant looking the index up in another window and
+counting rows. `--only "Top Layer"` now matches a layer by the name in the stack, and an
+unknown name fails instead of silently drawing every layer.
+
+Default tests 712; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

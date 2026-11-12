@@ -22,8 +22,8 @@ pub struct SnapshotOptions {
     pub width: u32,
     /// Image height in pixels.
     pub height: u32,
-    /// Draw only this layer index, for looking at one layer at a time.
-    pub only: Option<usize>,
+    /// Draw only the layer at this index or with this name.
+    pub only: Option<String>,
 }
 
 impl Default for SnapshotOptions {
@@ -63,14 +63,7 @@ pub fn run_snapshot(
     let scene = Scene::build(board);
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
     let gpu = BoardGpu::new(&device, &queue, format, &scene);
-    let mut visible = default_visibility(gpu.layers());
-    if let Some(only) = options.only
-        && only < visible.len()
-    {
-        for (index, shown) in visible.iter_mut().enumerate() {
-            *shown = index == only;
-        }
-    }
+    let visible = visible_layers(&options, board, gpu.layers())?;
 
     let (width, height) = (options.width.max(16), options.height.max(16));
     let target = device.create_texture(&wgpu::TextureDescriptor {
@@ -156,6 +149,31 @@ pub fn run_snapshot(
     drop(data);
     readback.unmap();
     written
+}
+
+/// Which layers to draw: all of them, or the one `--only` named.
+fn visible_layers(
+    options: &SnapshotOptions,
+    board: &Board,
+    layers: &[crate::scene::LayerRange],
+) -> Result<Vec<bool>, RenderError> {
+    let mut visible = default_visibility(layers);
+    let Some(only) = options.only.as_deref() else {
+        return Ok(visible);
+    };
+    let index = only.parse::<usize>().ok().or_else(|| {
+        board
+            .layers
+            .iter()
+            .position(|layer| layer.name.contains(only))
+    });
+    let Some(index) = index.filter(|index| *index < layers.len()) else {
+        return Err(RenderError::EventLoop(format!("no layer called {only}")));
+    };
+    for (position, shown) in visible.iter_mut().enumerate() {
+        *shown = position == index;
+    }
+    Ok(visible)
 }
 
 /// Writes RGBA rows as a binary PPM, dropping the alpha channel.

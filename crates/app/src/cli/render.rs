@@ -365,11 +365,11 @@ pub(crate) fn shot(args: &[String]) -> i32 {
                 index += 2;
             }
             "--only" => {
-                let Some(layer) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
-                    eprintln!("--only needs a layer index");
+                let Some(layer) = args.get(index + 1) else {
+                    eprintln!("--only needs a layer index or name");
                     return 2;
                 };
-                options.only = Some(layer);
+                options.only = Some(layer.clone());
                 index += 2;
             }
             "--out" => {
