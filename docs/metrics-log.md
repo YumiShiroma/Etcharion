@@ -6821,6 +6821,19 @@ the one it names, around the centre it gives, in the direction it asks for.
 
 Default tests 721; locale keys 2402.
 
+## 0.0.457 — A macro pad turns with the board too
+
+`%AM` macros are not a corner case: the export set of sample defines 108 of them and
+points 323 `%ADD` codes at them, all Altium's `ROUNDEDRECT` pattern for a rounded pad.
+The reader evaluates every one — `unknown_macros` is zero — and draws the result.
+
+The transform added in 0.0.455 refused a macro, because a macro is a list of primitives
+rather than one shape. That would have drawn such a pad unturned in a file that also
+carried `%LR*%`. The list transforms primitive by primitive now: a circle keeps its
+centre and diameter, a rectangle its centre, sizes and rotation, a polygon its points.
+
+Default tests 722; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

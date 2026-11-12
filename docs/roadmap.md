@@ -466,6 +466,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.454 | **done** — IPC-2581 arcs are sampled and drawn |
 | 0.0.455 | **done** — Gerber mirror, turn, scale and step-and-repeat are applied |
 | 0.0.456 | **done** — IPC-2581 curved contour steps become arcs |
+| 0.0.457 | **done** — a Gerber macro pad takes part in mirror, turn and scale |
 
 ## Stages
 

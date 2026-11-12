@@ -6,7 +6,7 @@
 //! export bakes the transform into the coordinates — but a panelizer emits
 //! `SR`, and a file that carries one is unreadable without it.
 
-use etcharion_model::{ApertureShape, Deg, Layer, Nm, ObjectKind, Point};
+use etcharion_model::{ApertureShape, Deg, Layer, MacroShape, Nm, ObjectKind, Point};
 
 /// Mirror, turn and scale applied to every following object.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,6 +63,40 @@ impl Transform {
             y = -y;
         }
         Point::new(Nm::new(x.round() as i64), Nm::new(y.round() as i64))
+    }
+
+    /// The same macro primitive under the transform.
+    fn macro_shape(&self, shape: &MacroShape) -> MacroShape {
+        let scale = |value: Nm| Nm::new((value.get() as f64 * self.scale).round() as i64);
+        let turned = |rotation: Deg| {
+            Deg::new(
+                if self.mirror_x || self.mirror_y {
+                    -rotation.get()
+                } else {
+                    rotation.get()
+                } + self.rotation,
+            )
+        };
+        match shape {
+            MacroShape::Circle { centre, diameter } => MacroShape::Circle {
+                centre: self.point(*centre),
+                diameter: scale(*diameter),
+            },
+            MacroShape::Rectangle {
+                centre,
+                width,
+                height,
+                rotation,
+            } => MacroShape::Rectangle {
+                centre: self.point(*centre),
+                width: scale(*width),
+                height: scale(*height),
+                rotation: turned(*rotation),
+            },
+            MacroShape::Polygon { points } => MacroShape::Polygon {
+                points: points.iter().map(|point| self.point(*point)).collect(),
+            },
+        }
     }
 
     /// The same aperture under the transform, when the shape can carry it.
@@ -143,12 +177,16 @@ impl Transform {
             ApertureShape::Outline { points } => ApertureShape::Outline {
                 points: points.iter().map(|point| self.point(*point)).collect(),
             },
-            // Shapes the model already does not draw, and macros whose parts
-            // would each need their own turn: left as they are.
+            // A macro is a list of primitives, and each one carries a centre, a
+            // size and a rotation, so the list transforms primitive by
+            // primitive. Altium's rounded pads arrive this way.
+            ApertureShape::Macro { shapes } => ApertureShape::Macro {
+                shapes: shapes.iter().map(|shape| self.macro_shape(shape)).collect(),
+            },
+            // Shapes the model already does not draw.
             ApertureShape::Thermal { .. }
             | ApertureShape::DPack { .. }
             | ApertureShape::HomePlate { .. }
-            | ApertureShape::Macro { .. }
             | ApertureShape::Unsupported => return None,
         })
     }
@@ -292,6 +330,34 @@ mod tests {
         match scale.shape(&shape) {
             Some(ApertureShape::Circle { diameter }) => assert_eq!(diameter, Nm::new(1_000_000)),
             other => panic!("expected a circle, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_macro_pad_turns_with_the_board() {
+        let turn = Transform {
+            rotation: 90.0,
+            ..Transform::default()
+        };
+        let shape = ApertureShape::Macro {
+            shapes: vec![MacroShape::Rectangle {
+                centre: point(1_000_000, 0),
+                width: Nm::new(2_000_000),
+                height: Nm::new(500_000),
+                rotation: Deg::ZERO,
+            }],
+        };
+        match turn.shape(&shape) {
+            Some(ApertureShape::Macro { shapes }) => match &shapes[0] {
+                MacroShape::Rectangle {
+                    centre, rotation, ..
+                } => {
+                    assert_eq!(*centre, point(0, 1_000_000));
+                    assert_eq!(rotation.get(), 90.0);
+                }
+                other => panic!("expected a rectangle, got {other:?}"),
+            },
+            other => panic!("expected a macro, got {other:?}"),
         }
     }
 
