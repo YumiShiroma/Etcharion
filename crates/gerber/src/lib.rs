@@ -10,6 +10,7 @@
 
 mod parser;
 mod polarity;
+mod transform;
 pub mod writer;
 
 #[path = "macro.rs"]
@@ -313,6 +314,37 @@ M02*\n";
         // The hole is the clear square, not the whole pour.
         let bbox = layer.object_bounds_geometry(region).expect("bounds");
         assert_eq!(bbox.width(), etcharion_model::Nm::new(1_000_000));
+    }
+
+    #[test]
+    fn a_step_and_repeat_copies_the_block() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n\
+%SRX2Y1I5000000J0*%\nX0Y0D03*\n%SR*%\nM02*\n";
+        let parsed = parse("panel.gbr", text).expect("parsed");
+        assert_eq!(parsed.stats.repeated, 1);
+        assert_eq!(parsed.layer.objects.len(), 2);
+        let second = parsed.layer.object_points(&parsed.layer.objects[1]);
+        assert_eq!(second[0].x, etcharion_model::Nm::new(5_000_000));
+    }
+
+    #[test]
+    fn a_turn_moves_the_flash_about_the_origin() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n\
+%LR90*%\nX1000000Y0D03*\nM02*\n";
+        let parsed = parse("turned.gbr", text).expect("parsed");
+        let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!(point.x.get(), 0);
+        assert_eq!(point.y, etcharion_model::Nm::new(1_000_000));
+    }
+
+    #[test]
+    fn a_mirror_sends_the_flash_to_the_other_side() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n\
+%LMX*%\nX1000000Y500000D03*\nM02*\n";
+        let parsed = parse("mirror.gbr", text).expect("parsed");
+        let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!(point.x, etcharion_model::Nm::new(-1_000_000));
+        assert_eq!(point.y, etcharion_model::Nm::new(500_000));
     }
 
     #[test]

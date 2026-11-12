@@ -6797,6 +6797,21 @@ objects to 27 454.
 
 Default tests 717; locale keys 2402.
 
+## 0.0.455 — Gerber transforms and step-and-repeat are applied
+
+`%LM*%`, `%LR*%` and `%LS*%` — mirror, turn and scale — and `%SR…%` — a repeated block —
+were counted as commands the reader did not apply. A panelized Gerber carries `SR` and a
+file written for a rotated insertion carries `LR`; both arrived with every copy in the
+same place.
+
+The three transforms now apply to the coordinates, and a flash rebuilds its aperture under
+the transform: a rectangle or an obround keeps a rotation and two sizes, so turning and
+scaling it stays exact. `SR` copies the block at each offset when `%SR*%` closes it. A
+macro aperture cannot be rebuilt that way and is counted in `unsupported_commands`
+instead of being silently drawn unturned.
+
+Default tests 720; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

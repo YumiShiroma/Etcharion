@@ -464,6 +464,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.452 | **done** — IPC-2581 traces keep the width of their own descriptor |
 | 0.0.453 | **done** — a Gerber clear area cuts the copper drawn before it |
 | 0.0.454 | **done** — IPC-2581 arcs are sampled and drawn |
+| 0.0.455 | **done** — Gerber mirror, turn, scale and step-and-repeat are applied |
 
 ## Stages
 

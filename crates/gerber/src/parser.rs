@@ -28,6 +28,8 @@ pub struct ParseStats {
     pub clear_objects: usize,
     /// Regions a clear area opened up.
     pub clear_cut: usize,
+    /// Objects a step-and-repeat block copied.
+    pub repeated: usize,
     /// `ADD` commands naming a macro that was never defined.
     pub unknown_macros: usize,
     /// Files that requested step-repeat or layer transforms, which are not
@@ -100,6 +102,15 @@ struct Parser<'a> {
     object_attributes: BTreeMap<String, String>,
     layer: Layer,
     stats: ParseStats,
+    /// `LM`, `LR` and `LS` in force for the objects that follow.
+    transform: crate::transform::Transform,
+    /// The open `%SR…%` block, if any.
+    repeat: Option<crate::transform::Repeat>,
+    /// Apertures rebuilt under the transform, keyed by the original code and
+    /// the transform that produced them, so a repeated flash shares one shape.
+    turned: HashMap<(u32, u64), u32>,
+    /// Next code for a transformed aperture.
+    next_turned: u32,
 }
 
 impl<'a> Parser<'a> {
@@ -122,6 +133,10 @@ impl<'a> Parser<'a> {
             macros: HashMap::new(),
             contour: Vec::new(),
             object_attributes: BTreeMap::new(),
+            transform: crate::transform::Transform::default(),
+            repeat: None,
+            turned: HashMap::new(),
+            next_turned: 100_000,
             layer: Layer::new(name, kind, side),
             stats: ParseStats::default(),
         }
@@ -129,6 +144,9 @@ impl<'a> Parser<'a> {
 
     fn finish(mut self) -> Parsed {
         self.commit_contour();
+        if let Some(repeat) = self.repeat.take() {
+            self.stats.repeated += repeat.apply(&mut self.layer);
+        }
         self.layer.apertures = self.apertures.into_iter().collect();
         self.stats.clear_cut = crate::polarity::resolve(&mut self.layer);
         self.stats.apertures = self.layer.apertures.len();
@@ -209,15 +227,124 @@ impl<'a> Parser<'a> {
             }
         } else if content.starts_with(b"LP") {
             self.clear = contains(content, b"C");
-        } else if content.starts_with(b"SR")
-            || content.starts_with(b"AB")
-            || content.starts_with(b"LM")
-            || content.starts_with(b"LR")
-            || content.starts_with(b"LS")
-        {
+        } else if let Some(body) = content.strip_prefix(b"SR") {
+            self.step_and_repeat(body);
+        } else if let Some(body) = content.strip_prefix(b"LM") {
+            self.mirror(body);
+        } else if let Some(body) = content.strip_prefix(b"LR") {
+            self.turn(body);
+        } else if let Some(body) = content.strip_prefix(b"LS") {
+            self.scale_by(body);
+        } else if content.starts_with(b"AB") {
+            // Block apertures are a second template language on top of the one
+            // the reader already evaluates; nothing in the corpus uses them.
             self.stats.unsupported_commands += 1;
         }
         // TF, TA, TO and TD are X2 metadata; geometry does not depend on them.
+    }
+
+    /// `%SRX2Y3I5J4*%` opens a repeat; a bare `%SR*%` closes it.
+    fn step_and_repeat(&mut self, body: &[u8]) {
+        if self.repeat.is_some() {
+            let closed = self.repeat.take();
+            if let Some(repeat) = closed {
+                self.stats.repeated += repeat.apply(&mut self.layer);
+            }
+        }
+        if body.is_empty() {
+            return;
+        }
+        let across = self.extended_integer(body, b'X').unwrap_or(1).max(1);
+        let down = self.extended_integer(body, b'Y').unwrap_or(1).max(1);
+        let step_x = self.extended_measure(body, b'I').unwrap_or(0);
+        let step_y = self.extended_measure(body, b'J').unwrap_or(0);
+        self.repeat = Some(crate::transform::Repeat {
+            from: self.layer.objects.len(),
+            across,
+            down,
+            step_x: Nm::new(step_x),
+            step_y: Nm::new(step_y),
+        });
+    }
+
+    /// `%LMN*%`, `%LMX*%`, `%LMY*%` or `%LMXY*%`.
+    fn mirror(&mut self, body: &[u8]) {
+        self.transform.mirror_x = contains(body, b"X");
+        self.transform.mirror_y = contains(body, b"Y");
+    }
+
+    /// `%LR90*%` turns the following data about the origin.
+    fn turn(&mut self, body: &[u8]) {
+        self.transform.rotation = std::str::from_utf8(body)
+            .ok()
+            .and_then(|text| text.trim().parse::<f64>().ok())
+            .unwrap_or(0.0);
+    }
+
+    /// `%LS0.5*%` scales the following data; `%LS0*%` restores the scale.
+    fn scale_by(&mut self, body: &[u8]) {
+        let scale = std::str::from_utf8(body)
+            .ok()
+            .and_then(|text| text.trim().parse::<f64>().ok())
+            .unwrap_or(1.0);
+        self.transform.scale = if scale == 0.0 { 1.0 } else { scale };
+    }
+
+    /// A whole number after `letter` in an extended command.
+    fn extended_integer(&self, body: &[u8], letter: u8) -> Option<u32> {
+        let start = body.iter().position(|byte| *byte == letter)? + 1;
+        let rest = &body[start..];
+        let end = rest
+            .iter()
+            .position(|byte| byte.is_ascii_alphabetic())
+            .unwrap_or(rest.len());
+        std::str::from_utf8(&rest[..end]).ok()?.trim().parse().ok()
+    }
+
+    /// A distance after `letter`, with an explicit decimal point or in the
+    /// file's coordinate format, whichever the writer used.
+    fn extended_measure(&self, body: &[u8], letter: u8) -> Option<i64> {
+        let start = body.iter().position(|byte| *byte == letter)? + 1;
+        let rest = &body[start..];
+        let end = rest
+            .iter()
+            .position(|byte| byte.is_ascii_alphabetic())
+            .unwrap_or(rest.len());
+        let raw = &rest[..end];
+        if raw.contains(&b'.') {
+            let value = std::str::from_utf8(raw).ok()?.trim().parse::<f64>().ok()?;
+            return Some((value * self.scale as f64).round() as i64);
+        }
+        self.parse_coord(raw, self.format.x_int, self.format.x_dec)
+    }
+
+    /// The aperture a flash draws with, rebuilt when a transform is in force.
+    fn flash_aperture(&mut self) -> u32 {
+        if self.transform.is_identity() {
+            return self.aperture;
+        }
+        let Some(shape) = self.apertures.get(&self.aperture).map(|a| a.shape.clone()) else {
+            return self.aperture;
+        };
+        let key = (self.aperture, self.transform.key());
+        if let Some(code) = self.turned.get(&key) {
+            return *code;
+        }
+        let Some(turned) = self.transform.shape(&shape) else {
+            self.stats.unsupported_commands += 1;
+            return self.aperture;
+        };
+        let code = self.next_turned;
+        self.next_turned += 1;
+        self.turned.insert(key, code);
+        self.apertures.insert(
+            code,
+            Aperture {
+                code,
+                shape: turned,
+            },
+        );
+        code
     }
 
     fn parse_format(&mut self, content: &[u8]) {
@@ -443,7 +570,10 @@ impl<'a> Parser<'a> {
         match operation {
             2 => {
                 if self.region {
-                    self.contour.push(Point::new(Nm::new(x2), Nm::new(y2)));
+                    // A contour is drawn, so the transform applies to it; the
+                    // modal position stays in file coordinates.
+                    let point = self.transform.point(Point::new(Nm::new(x2), Nm::new(y2)));
+                    self.contour.push(point);
                 }
                 self.x = x2;
                 self.y = y2;
@@ -453,8 +583,8 @@ impl<'a> Parser<'a> {
                 self.x = x2;
                 self.y = y2;
                 self.modal_op = 3;
-                let point = Point::new(Nm::new(x2), Nm::new(y2));
-                let aperture = self.aperture;
+                let point = self.transform.point(Point::new(Nm::new(x2), Nm::new(y2)));
+                let aperture = self.flash_aperture();
                 let object = self.layer.add_object_with_polarity(
                     ObjectKind::Flash,
                     aperture,
@@ -472,12 +602,14 @@ impl<'a> Parser<'a> {
                 let arc = self.interpolation != 1;
                 if self.region {
                     if self.contour.is_empty() {
-                        self.contour.push(Point::new(Nm::new(x1), Nm::new(y1)));
+                        let point = self.transform.point(Point::new(Nm::new(x1), Nm::new(y1)));
+                        self.contour.push(point);
                     }
                     if arc {
                         self.sample_arc(x1, y1, x2, y2, i_offset, j_offset);
                     } else {
-                        self.contour.push(Point::new(Nm::new(x2), Nm::new(y2)));
+                        let point = self.transform.point(Point::new(Nm::new(x2), Nm::new(y2)));
+                        self.contour.push(point);
                     }
                 } else {
                     let width = self.stroke_width();
@@ -494,6 +626,10 @@ impl<'a> Parser<'a> {
                     } else {
                         ObjectKind::Trace
                     };
+                    let points = points
+                        .into_iter()
+                        .map(|point| self.transform.point(point))
+                        .collect::<Vec<_>>();
                     let aperture = self.aperture;
                     let object = self.layer.add_object_with_polarity(
                         kind,
@@ -510,7 +646,9 @@ impl<'a> Parser<'a> {
                         self.layer.set_arc(
                             index,
                             Some(etcharion_model::ArcSpec {
-                                centre: arc_centre(x1, y1, i_offset, j_offset),
+                                centre: self
+                                    .transform
+                                    .point(arc_centre(x1, y1, i_offset, j_offset)),
                                 clockwise: self.interpolation == 2,
                             }),
                         );
