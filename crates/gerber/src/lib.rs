@@ -8,6 +8,8 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod block;
+mod commands;
 mod parser;
 mod polarity;
 mod transform;
@@ -345,6 +347,75 @@ M02*\n";
         let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
         assert_eq!(point.x, etcharion_model::Nm::new(-1_000_000));
         assert_eq!(point.y, etcharion_model::Nm::new(500_000));
+    }
+
+    #[test]
+    fn an_image_offset_moves_the_flash() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n\
+%OFA1000000B-500000*%\nX0Y0D03*\nM02*\n";
+        let parsed = parse("offset.gbr", text).expect("parsed");
+        let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!(point.x, etcharion_model::Nm::new(1_000_000));
+        assert_eq!(point.y, etcharion_model::Nm::new(-500_000));
+    }
+
+    #[test]
+    fn an_image_scale_doubles_the_board() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n\
+%SFA2B2*%\nX1000000Y0D03*\nM02*\n";
+        let parsed = parse("scaled.gbr", text).expect("parsed");
+        let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!(point.x, etcharion_model::Nm::new(2_000_000));
+        // The pad is drawn from a rebuilt aperture, twice as wide.
+        assert!(
+            parsed
+                .layer
+                .apertures
+                .values()
+                .any(|aperture| aperture.shape
+                    == etcharion_model::ApertureShape::Circle {
+                        diameter: etcharion_model::Nm::new(2_000_000)
+                    }),
+            "no scaled aperture among {:?}",
+            parsed
+                .layer
+                .apertures
+                .values()
+                .map(|aperture| &aperture.shape)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_negative_image_is_recorded() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n%IPNEG*%\nX0Y0D03*\nM02*\n";
+        let parsed = parse("negative.gbr", text).expect("parsed");
+        assert_eq!(parsed.layer.polarity, etcharion_model::Polarity::Negative);
+    }
+
+    #[test]
+    fn a_block_aperture_replays_its_image_at_the_flash() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n\
+%ABD12*%\n%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,0.500000*%\nD10*\n\
+X0Y0D02*\nX1000000Y0D01*\n%AB*%\nD12*\nX5000000Y5000000D03*\nM02*\n";
+        let parsed = parse("block.gbr", text).expect("parsed");
+        assert_eq!(parsed.stats.blocks, 1);
+        assert_eq!(parsed.layer.objects.len(), 1, "the block drew one trace");
+        let points = parsed.layer.object_points(&parsed.layer.objects[0]);
+        assert_eq!(
+            points[0],
+            etcharion_model::Point::new(
+                etcharion_model::Nm::new(5_000_000),
+                etcharion_model::Nm::new(5_000_000)
+            )
+        );
+        assert_eq!(
+            points[1],
+            etcharion_model::Point::new(
+                etcharion_model::Nm::new(6_000_000),
+                etcharion_model::Nm::new(5_000_000)
+            )
+        );
     }
 
     #[test]

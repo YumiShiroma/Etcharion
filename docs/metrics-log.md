@@ -6849,6 +6849,23 @@ Top silkscreen of the board now holds 5 111 objects, the same count as the Gerbe
 
 Default tests 726; locale keys 2402.
 
+## 0.0.459 — Gerber image commands and block apertures
+
+The last two commands the reader counted as unsupported are read. The image commands —
+`%IP*%` polarity, `%OF*%` offset, `%SF*%` scale, `%MI*%` mirror, `%AS*%` axis select and
+`%IR*%` rotation — fold into the transform that `%LM/%LR/%LS` already used, so a file that
+moves its whole image arrives where it says.
+
+`%AB*%` block apertures are a second image inside one D-code: the reader builds the block
+in a temporary layer with the same code that reads a file, and a flash of that D-code
+replays the block's objects at the point. A block that draws a hundred strokes therefore
+stays one aperture, which is what the format means.
+
+`unsupported_commands` is now zero for every file in the corpus, and the only count left
+in the reader is a malformed numeric field.
+
+Default tests 729; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

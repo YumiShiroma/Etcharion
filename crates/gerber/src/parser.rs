@@ -13,6 +13,8 @@ use etcharion_model::{
 
 use crate::GerberError;
 use crate::aperture_macro::{self, MacroDef};
+use crate::block::{BlockObject, BlockOpen};
+use crate::commands as command;
 
 const NM_PER_MM: i64 = 1_000_000;
 const NM_PER_INCH: i64 = 25_400_000;
@@ -30,6 +32,8 @@ pub struct ParseStats {
     pub clear_cut: usize,
     /// Objects a step-and-repeat block copied.
     pub repeated: usize,
+    /// Block apertures read.
+    pub blocks: usize,
     /// `ADD` commands naming a macro that was never defined.
     pub unknown_macros: usize,
     /// Files that requested step-repeat or layer transforms, which are not
@@ -47,12 +51,12 @@ pub struct Parsed {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Format {
-    x_int: u32,
-    x_dec: u32,
-    y_int: u32,
-    y_dec: u32,
-    trailing: bool,
+pub(crate) struct Format {
+    pub(crate) x_int: u32,
+    pub(crate) x_dec: u32,
+    pub(crate) y_int: u32,
+    pub(crate) y_dec: u32,
+    pub(crate) trailing: bool,
 }
 
 impl Default for Format {
@@ -82,7 +86,7 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, GerberError> {
     Ok(parser.finish())
 }
 
-struct Parser<'a> {
+pub(crate) struct Parser<'a> {
     bytes: &'a [u8],
     index: usize,
     format: Format,
@@ -96,21 +100,25 @@ struct Parser<'a> {
     aperture: u32,
     modal_op: u8,
     clear: bool,
-    apertures: HashMap<u32, Aperture>,
+    pub(crate) apertures: HashMap<u32, Aperture>,
     macros: HashMap<String, MacroDef>,
     contour: Vec<Point>,
     object_attributes: BTreeMap<String, String>,
-    layer: Layer,
-    stats: ParseStats,
+    pub(crate) layer: Layer,
+    pub(crate) stats: ParseStats,
     /// `LM`, `LR` and `LS` in force for the objects that follow.
-    transform: crate::transform::Transform,
+    pub(crate) transform: crate::transform::Transform,
     /// The open `%SR…%` block, if any.
     repeat: Option<crate::transform::Repeat>,
     /// Apertures rebuilt under the transform, keyed by the original code and
     /// the transform that produced them, so a repeated flash shares one shape.
     turned: HashMap<(u32, u64), u32>,
+    /// Block apertures as the objects they draw, by the D-code that flashes them.
+    pub(crate) blocks: HashMap<u32, Vec<BlockObject>>,
+    /// The block being read: what to restore when `%AB*%` closes it.
+    pub(crate) block: Option<BlockOpen>,
     /// Next code for a transformed aperture.
-    next_turned: u32,
+    pub(crate) next_turned: u32,
 }
 
 impl<'a> Parser<'a> {
@@ -136,6 +144,8 @@ impl<'a> Parser<'a> {
             transform: crate::transform::Transform::default(),
             repeat: None,
             turned: HashMap::new(),
+            blocks: HashMap::new(),
+            block: None,
             next_turned: 100_000,
             layer: Layer::new(name, kind, side),
             stats: ParseStats::default(),
@@ -235,10 +245,41 @@ impl<'a> Parser<'a> {
             self.turn(body);
         } else if let Some(body) = content.strip_prefix(b"LS") {
             self.scale_by(body);
-        } else if content.starts_with(b"AB") {
-            // Block apertures are a second template language on top of the one
-            // the reader already evaluates; nothing in the corpus uses them.
-            self.stats.unsupported_commands += 1;
+        } else if let Some(body) = content.strip_prefix(b"AB") {
+            self.block_command(body);
+        } else if let Some(body) = content.strip_prefix(b"IP") {
+            // `%IPNEG*%` makes the whole image a negative: the data is what is
+            // taken away. The layer carries that word for the renderer.
+            self.layer.polarity = if contains(body, b"NEG") {
+                Polarity::Negative
+            } else {
+                Polarity::Positive
+            };
+        } else if let Some(body) = content.strip_prefix(b"OF") {
+            self.transform.offset_x =
+                command::measure(body, b'A', self.format, self.scale).unwrap_or(0);
+            self.transform.offset_y =
+                command::measure(body, b'B', self.format, self.scale).unwrap_or(0);
+        } else if let Some(body) = content.strip_prefix(b"SF") {
+            let x = command::number(body, b'A').unwrap_or(1.0);
+            let y = command::number(body, b'B').unwrap_or(1.0);
+            self.transform.scale = if x == 0.0 { 1.0 } else { x };
+            self.transform.scale_y = if y == 0.0 { 1.0 } else { y };
+        } else if let Some(body) = content.strip_prefix(b"MI") {
+            self.transform.mirror_x = command::number(body, b'A').unwrap_or(0.0) != 0.0;
+            self.transform.mirror_y = command::number(body, b'B').unwrap_or(0.0) != 0.0;
+        } else if let Some(body) = content.strip_prefix(b"AS") {
+            // `%ASAYBX*%` swaps the axes; `%ASAXBY*%` is the way back.
+            self.transform.swap_axes = body.windows(2).any(|pair| pair == b"BX")
+                && body.windows(4).any(|window| window == b"AYBX");
+        } else if let Some(body) = content.strip_prefix(b"IR") {
+            self.transform.rotation = command::number(body, b'R')
+                .or_else(|| {
+                    std::str::from_utf8(body)
+                        .ok()
+                        .and_then(|text| text.trim().parse::<f64>().ok())
+                })
+                .unwrap_or(0.0);
         }
         // TF, TA, TO and TD are X2 metadata; geometry does not depend on them.
     }
@@ -254,10 +295,10 @@ impl<'a> Parser<'a> {
         if body.is_empty() {
             return;
         }
-        let across = self.extended_integer(body, b'X').unwrap_or(1).max(1);
-        let down = self.extended_integer(body, b'Y').unwrap_or(1).max(1);
-        let step_x = self.extended_measure(body, b'I').unwrap_or(0);
-        let step_y = self.extended_measure(body, b'J').unwrap_or(0);
+        let across = command::integer(body, b'X').unwrap_or(1).max(1);
+        let down = command::integer(body, b'Y').unwrap_or(1).max(1);
+        let step_x = command::measure(body, b'I', self.format, self.scale).unwrap_or(0);
+        let step_y = command::measure(body, b'J', self.format, self.scale).unwrap_or(0);
         self.repeat = Some(crate::transform::Repeat {
             from: self.layer.objects.len(),
             across,
@@ -287,35 +328,9 @@ impl<'a> Parser<'a> {
             .ok()
             .and_then(|text| text.trim().parse::<f64>().ok())
             .unwrap_or(1.0);
-        self.transform.scale = if scale == 0.0 { 1.0 } else { scale };
-    }
-
-    /// A whole number after `letter` in an extended command.
-    fn extended_integer(&self, body: &[u8], letter: u8) -> Option<u32> {
-        let start = body.iter().position(|byte| *byte == letter)? + 1;
-        let rest = &body[start..];
-        let end = rest
-            .iter()
-            .position(|byte| byte.is_ascii_alphabetic())
-            .unwrap_or(rest.len());
-        std::str::from_utf8(&rest[..end]).ok()?.trim().parse().ok()
-    }
-
-    /// A distance after `letter`, with an explicit decimal point or in the
-    /// file's coordinate format, whichever the writer used.
-    fn extended_measure(&self, body: &[u8], letter: u8) -> Option<i64> {
-        let start = body.iter().position(|byte| *byte == letter)? + 1;
-        let rest = &body[start..];
-        let end = rest
-            .iter()
-            .position(|byte| byte.is_ascii_alphabetic())
-            .unwrap_or(rest.len());
-        let raw = &rest[..end];
-        if raw.contains(&b'.') {
-            let value = std::str::from_utf8(raw).ok()?.trim().parse::<f64>().ok()?;
-            return Some((value * self.scale as f64).round() as i64);
-        }
-        self.parse_coord(raw, self.format.x_int, self.format.x_dec)
+        let scale = if scale == 0.0 { 1.0 } else { scale };
+        self.transform.scale = scale;
+        self.transform.scale_y = scale;
     }
 
     /// The aperture a flash draws with, rebuilt when a transform is in force.
@@ -584,6 +599,13 @@ impl<'a> Parser<'a> {
                 self.y = y2;
                 self.modal_op = 3;
                 let point = self.transform.point(Point::new(Nm::new(x2), Nm::new(y2)));
+                if self.blocks.contains_key(&self.aperture) {
+                    // A block aperture draws its own image here rather than a
+                    // single shape.
+                    self.replay_block(self.aperture, point);
+                    self.bind_attributes();
+                    return;
+                }
                 let aperture = self.flash_aperture();
                 let object = self.layer.add_object_with_polarity(
                     ObjectKind::Flash,
@@ -736,7 +758,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_coord(&self, raw: &[u8], integer_digits: u32, decimal_digits: u32) -> Option<i64> {
-        parse_coord(
+        command::parse_coord(
             raw,
             integer_digits,
             decimal_digits,
@@ -744,45 +766,6 @@ impl<'a> Parser<'a> {
             self.scale,
         )
     }
-}
-
-fn parse_coord(
-    raw: &[u8],
-    integer_digits: u32,
-    decimal_digits: u32,
-    trailing: bool,
-    scale: i64,
-) -> Option<i64> {
-    if raw.is_empty() || raw == b"-" {
-        return None;
-    }
-    let negative = raw[0] == b'-';
-    let digits = if negative { &raw[1..] } else { raw };
-    let mut value: i128 = 0;
-    for &digit in digits {
-        if !digit.is_ascii_digit() {
-            return None;
-        }
-        value = value
-            .checked_mul(10)?
-            .checked_add(i128::from(digit - b'0'))?;
-    }
-    if negative {
-        value = -value;
-    }
-    if trailing {
-        let width = (integer_digits + decimal_digits) as usize;
-        let missing = width.saturating_sub(digits.len());
-        value = value.checked_mul(10i128.checked_pow(missing as u32)?)?;
-    }
-    let denominator = 10i128.checked_pow(decimal_digits)?;
-    let numerator = value.checked_mul(i128::from(scale))?;
-    let rounded = if numerator >= 0 {
-        (numerator + denominator / 2) / denominator
-    } else {
-        (numerator - denominator / 2) / denominator
-    };
-    i64::try_from(rounded).ok()
 }
 
 /// The centre an arc turns about: the start plus the I/J offsets.

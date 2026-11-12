@@ -17,8 +17,15 @@ pub(crate) struct Transform {
     pub mirror_y: bool,
     /// Counter-clockwise turn in degrees, about the origin.
     pub rotation: f64,
-    /// Uniform scale.
+    /// Uniform scale along X.
     pub scale: f64,
+    /// Scale along Y, which only an image-level `%SF*%` makes differ from X.
+    pub scale_y: f64,
+    /// Swap the axes, which `%AS*%` asks for.
+    pub swap_axes: bool,
+    /// Image offset, applied last.
+    pub offset_x: i64,
+    pub offset_y: i64,
 }
 
 impl Default for Transform {
@@ -28,6 +35,10 @@ impl Default for Transform {
             mirror_y: false,
             rotation: 0.0,
             scale: 1.0,
+            scale_y: 1.0,
+            swap_axes: false,
+            offset_x: 0,
+            offset_y: 0,
         }
     }
 }
@@ -35,7 +46,14 @@ impl Default for Transform {
 impl Transform {
     /// True when the transform leaves everything where it is.
     pub(crate) fn is_identity(&self) -> bool {
-        !self.mirror_x && !self.mirror_y && self.rotation == 0.0 && self.scale == 1.0
+        !self.mirror_x
+            && !self.mirror_y
+            && self.rotation == 0.0
+            && self.scale == 1.0
+            && self.scale_y == 1.0
+            && !self.swap_axes
+            && self.offset_x == 0
+            && self.offset_y == 0
     }
 
     /// A number that names this transform, for caching rebuilt apertures.
@@ -43,13 +61,24 @@ impl Transform {
         let mut key = u64::from(self.mirror_x) | (u64::from(self.mirror_y) << 1);
         key ^= self.rotation.to_bits().rotate_left(2);
         key ^= self.scale.to_bits().rotate_left(5);
+        key ^= self.scale_y.to_bits().rotate_left(9);
+        key ^= u64::from(self.swap_axes) << 13;
+        key ^= (self.offset_x as u64).rotate_left(17) ^ (self.offset_y as u64).rotate_left(23);
         key
     }
 
     /// The same point under the transform.
     pub(crate) fn point(&self, point: Point) -> Point {
-        let mut x = point.x.get() as f64 * self.scale;
-        let mut y = point.y.get() as f64 * self.scale;
+        // The order is the one the standard lists for an image: axes, scale,
+        // mirror, turn, offset. A file that uses several of them at once is
+        // rare enough that the argument about the order is the whole story.
+        let (mut x, mut y) = if self.swap_axes {
+            (point.y.get() as f64, point.x.get() as f64)
+        } else {
+            (point.x.get() as f64, point.y.get() as f64)
+        };
+        x *= self.scale;
+        y *= self.scale_y;
         if self.rotation != 0.0 {
             let (sin, cos) = self.rotation.to_radians().sin_cos();
             let (tx, ty) = (x * cos - y * sin, x * sin + y * cos);
@@ -62,7 +91,10 @@ impl Transform {
         if self.mirror_y {
             y = -y;
         }
-        Point::new(Nm::new(x.round() as i64), Nm::new(y.round() as i64))
+        Point::new(
+            Nm::new(x.round() as i64 + self.offset_x),
+            Nm::new(y.round() as i64 + self.offset_y),
+        )
     }
 
     /// The same macro primitive under the transform.
@@ -105,6 +137,11 @@ impl Transform {
     /// scaling it is exact. A macro is a list of primitives of its own and is
     /// left alone: `None` says so.
     pub(crate) fn shape(&self, shape: &ApertureShape) -> Option<ApertureShape> {
+        // A pad scales with one factor; two of them is a shear in disguise and
+        // the model has no shape for it.
+        if (self.scale - self.scale_y).abs() > f64::EPSILON {
+            return None;
+        }
         let scale = |value: Nm| Nm::new((value.get() as f64 * self.scale).round() as i64);
         let turned = |rotation: Deg| {
             Deg::new(
@@ -322,6 +359,7 @@ mod tests {
     fn a_scale_grows_the_aperture_with_the_board() {
         let scale = Transform {
             scale: 2.0,
+            scale_y: 2.0,
             ..Transform::default()
         };
         let shape = ApertureShape::Circle {
