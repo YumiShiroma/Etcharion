@@ -72,6 +72,19 @@ of the same board.
 Layer order and type, nets, component placement and pins, stackup rows, and
 drill layers.
 
+## Symbols and features
+
+Symbols read from a features file: `r`/`c` (round), `s` (square), `rect` with an
+optional `xr` corner radius, `oval`, `e`/`el` (ellipse, drawn as a stadium),
+`h` (hole), `donut_r`, `oct`, `th` (thermal: the spoke width becomes an angle at
+the rim), `tri` and `p` (regular polygon). A symbol this build does not know
+leaves the pad out and is counted in `unknown` rather than guessed.
+
+Features read: `P` (pad), `L` (line), `A` (arc, sampled), `T` (text, drawn with
+the model's stroke font — the size comes from the font name, because the
+`fonts/` section is not loaded), and `S`/`OB`/`OS`/`OC`/`OE`/`SE` surfaces.
+`F`, `@` and `&` lines are counts, nets and attributes: metadata, not geometry.
+
 ## Testing
 
 - Parity corpus: model comparison and archive comparison against the oracle.

@@ -64,6 +64,23 @@ reference had a usable outline for it.
 - `cargo-fuzz`: arbitrary bytes must return `Result`, never panic.
 - Round-trip: read → write → read produces the same model.
 
+## Commands
+
+Every command that carries geometry is read: `FS`, `MO`, `AD`/`AM` (macros are
+evaluated; `RoundRect` and a single-polygon macro reduce to a shape), `LP` with
+clear polarity resolved against the copper drawn before it, `SR` step-and-repeat,
+`LM`/`LR`/`LS` mirror/turn/scale, `AB` block apertures replayed at the flash,
+the image commands `IP`/`OF`/`SF`/`MI`/`AS`/`IR`/`IO`, and the legacy
+`G70`/`G71` unit words and `G90`/`G91` absolute/incremental coordinates.
+
+Two legacy words are ignored on purpose: `%IN*%` (image name) and `%PF*%`
+(plotter film). Neither carries geometry. A negative image (`IPNEG`) sets the
+layer's polarity, which the renderer honours; the reader does not invert the
+geometry, because a negative film is a property of the film, not of the copper.
+
+`ParseStats::unsupported_commands` is therefore zero on every file of the
+corpus, and it only moves for an aperture macro a transform cannot rebuild.
+
 ## Altium extensions
 
 Names such as `sample.GTL` say nothing in the stem, so the extension
