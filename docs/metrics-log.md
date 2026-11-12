@@ -7033,6 +7033,22 @@ Counts against the Gerber export of the same board: top copper 3 413 of 3 410, b
 
 Default tests 747; locale keys 2402.
 
+## 0.0.472 — A P-CAD pour is filled with clearance
+
+A `copperPour95` record is an outline and a spacing rule, not a filled plane: the tool
+computes the fill. The reader took the outline as the copper, so on the first picture the
+plane arrived as a solid slab that swallowed every trace it had been poured around — the
+board looked wrong in a way that no other export had.
+
+The fill is computed here now: every trace is stroked and every pad grown by the pour's
+own spacing, and that set is subtracted from the outline with the boolean kernel. The
+clearance set depends only on the spacing, so it is built once per layer; without that the
+board took four minutes to open, with it 0.84 s.
+
+`etcharion-pcad` gains its allowed `geom` edge for the kernel.
+
+Default tests 747; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

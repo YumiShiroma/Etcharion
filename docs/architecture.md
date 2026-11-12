@@ -44,6 +44,7 @@ is not in the table below.
 | `etcharion-excellon` | model |
 | `etcharion-odbpp` | model |
 | `etcharion-ipc2581` | model |
+| `etcharion-pcad` | model, geom |
 | `etcharion-ops` | model, geom |
 | `etcharion-dfm` | model |
 | `etcharion-netlist` | model |

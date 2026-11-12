@@ -34,7 +34,7 @@ const RULES: &[(&str, &[&str])] = &[
     ("etcharion-excellon", &["etcharion-model"]),
     ("etcharion-odbpp", &["etcharion-model"]),
     ("etcharion-ipc2581", &["etcharion-model"]),
-    ("etcharion-pcad", &["etcharion-model"]),
+    ("etcharion-pcad", &["etcharion-model", "etcharion-geom"]),
     ("etcharion-ops", &["etcharion-model", "etcharion-geom"]),
     ("etcharion-dfm", &["etcharion-model"]),
     ("etcharion-netlist", &["etcharion-model"]),
