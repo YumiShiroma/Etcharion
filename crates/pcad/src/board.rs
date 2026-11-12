@@ -168,13 +168,7 @@ fn add_masks(
                     let Some(aperture) = pad.shape_on(style_number) else {
                         continue;
                     };
-                    let degrees = pattern.rotation
-                        + if pattern.flipped {
-                            -*rotation
-                        } else {
-                            *rotation
-                        };
-                    let quarter = quarter_turns(degrees);
+                    let quarter = quarter_turns(placement(&pattern).angle(*rotation));
                     let aperture = if quarter == 0 {
                         aperture.clone()
                     } else {
@@ -559,13 +553,7 @@ fn place_shape(
             };
             // A turned part turns its pads with it, and a pad carries a turn of
             // its own; a flipped placement reverses both.
-            let degrees = pattern.rotation
-                + if pattern.flipped {
-                    -*rotation
-                } else {
-                    *rotation
-                };
-            let quarter = quarter_turns(degrees);
+            let quarter = quarter_turns(placement(pattern).angle(*rotation));
             let aperture = if quarter == 0 {
                 aperture.clone()
             } else {
@@ -603,12 +591,16 @@ fn place_shape(
 
 /// A local point moved by a placement: mirrored, rotated, then translated.
 fn place(point: [f64; 2], pattern: &crate::Pattern) -> [f64; 2] {
-    let x = if pattern.flipped { -point[0] } else { point[0] };
-    let (sin, cos) = pattern.rotation.to_radians().sin_cos();
-    [
-        pattern.at[0] + x * cos - point[1] * sin,
-        pattern.at[1] + x * sin + point[1] * cos,
-    ]
+    placement(pattern).local(point)
+}
+
+/// The shared placement rule, so every shape of a footprint moves alike.
+fn placement(pattern: &crate::Pattern) -> etcharion_model::import::Placement {
+    etcharion_model::import::Placement {
+        at: pattern.at,
+        rotation: pattern.rotation,
+        flipped: pattern.flipped,
+    }
 }
 
 /// A style by the name a footprint uses: with or without its `P:`/`V:` prefix.

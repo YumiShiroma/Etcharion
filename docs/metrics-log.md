@@ -7130,6 +7130,25 @@ mirror, justification.
 
 Default tests 750; locale keys 2402.
 
+## 0.0.478 — The import conventions get a home
+
+Five readers turned the same foreign data into the same model and solved the same problems
+again each time. This round names the shared shapes and writes down the checklist:
+
+- `etcharion_model::import` — a measure with a unit (`30mil`, `-0.00001 mm`, a bare number
+  in the file's own unit) and a `Placement` (origin, turn, flip) with one rule for every
+  shape of a footprint.
+- `docs/formats/import-conventions.md` — units, layers and sides, placement, pads, text,
+  drill, mask and paste, pours and polarity, the import report, determinism; each rule with
+  the incident that produced it and the test that holds it, plus a table of what each
+  reader covers today.
+
+P-CAD is the first reader on the shared code: its s-expression numbers go through the
+shared measure parser and its placement through `Placement`, so pads, silk, text and the
+drill layer move by one rule.
+
+Default tests 754; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

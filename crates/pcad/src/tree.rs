@@ -40,34 +40,18 @@ impl Node {
     pub fn number(&self, index: usize) -> Option<f64> {
         let items = self.items()?;
         let atom = items.get(index)?.atom()?;
-        let (digits, factor) = split_unit(atom);
-        let value: f64 = digits.parse().ok()?;
-        // `(pt 1.0 mm)` — the unit is its own atom, which the export writes at
-        // least once.
-        let factor = factor.or_else(|| items.get(index + 1).and_then(Node::atom).and_then(unit))?;
+        let (value, factor) = etcharion_model::import::split(atom)?;
+        // `(pt 1.0 mm)` — the unit as its own word, which the export writes at
+        // least once; a bare number keeps the file's unit.
+        let factor = match factor {
+            Some(factor) => factor,
+            None => items
+                .get(index + 1)
+                .and_then(Node::atom)
+                .and_then(etcharion_model::import::unit)
+                .unwrap_or(1.0),
+        };
         Some(value * factor)
-    }
-}
-
-/// Splits `30mil` into its digits and the millimetre factor of its unit.
-fn split_unit(atom: &str) -> (&str, Option<f64>) {
-    for (suffix, factor) in [("mil", 0.0254), ("mm", 1.0), ("um", 0.001), ("in", 25.4)] {
-        if let Some(digits) = atom.strip_suffix(suffix) {
-            return (digits, Some(factor));
-        }
-    }
-    // A bare number keeps the file's own unit, which is a millimetre for every
-    // export in the corpus.
-    (atom, Some(1.0))
-}
-
-fn unit(atom: &str) -> Option<f64> {
-    match atom {
-        "mil" => Some(0.0254),
-        "mm" => Some(1.0),
-        "um" => Some(0.001),
-        "in" => Some(25.4),
-        _ => None,
     }
 }
 
