@@ -7016,6 +7016,23 @@ style draws on one copper side, the shape of a surface-mounted part.
 
 Default tests 747; locale keys 2402.
 
+## 0.0.471 — P-CAD turns pads with their part and reads the pour outlines
+
+Two geometry faults, both visible at a glance. A placed part states a rotation and the
+reader moved the pad's centre but not its shape, so a long pad turned ninety degrees was
+drawn across the gap it had been turned out of. The style now turns with the placement,
+in quarter turns, and the aperture cache keys on the turn.
+
+Pours were dropped altogether: a `copperPour95` record holds its filled outline as a
+`pcbPoly` child, and the reader only looked for `pcbPoly` directly under a layer's
+contents. Both are read now, and the outline arrives as a region — 26 more regions on the
+top copper of this board, which is what the layer was missing.
+
+Counts against the Gerber export of the same board: top copper 3 413 of 3 410, bottom
+3 678 of 3 685.
+
+Default tests 747; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -97,7 +97,7 @@ fn add_masks(
     styles: &std::collections::BTreeMap<String, crate::Style>,
 ) {
     let graphics = read_footprints(tree);
-    let mut codes: std::collections::BTreeMap<(String, usize), u32> =
+    let mut codes: std::collections::BTreeMap<(String, usize, i32), u32> =
         std::collections::BTreeMap::new();
     let mut next = 30_000u32;
     let mut seen: std::collections::BTreeSet<(i64, i64, usize)> = std::collections::BTreeSet::new();
@@ -144,6 +144,12 @@ fn add_masks(
                     let Some(aperture) = pad.shape_on(style_number) else {
                         continue;
                     };
+                    let quarter = quarter_turns(pattern.rotation);
+                    let aperture = if quarter == 0 {
+                        aperture.clone()
+                    } else {
+                        aperture.rotated(quarter)
+                    };
                     // A style that draws on one copper side only is a
                     // surface-mount pad: it gets paste and one mask opening. A
                     // style with a shape on both sides is a through-hole part:
@@ -169,7 +175,7 @@ fn add_masks(
                         if !seen.insert((point.x.get(), point.y.get(), index)) {
                             continue;
                         }
-                        let key = (style.clone(), index);
+                        let key = (style.clone(), index, quarter);
                         let code = *codes.entry(key).or_insert_with(|| {
                             let code = next;
                             next += 1;
@@ -195,7 +201,7 @@ fn add_via_masks(
     board: &mut Board,
     tree: &crate::Tree,
     styles: &std::collections::BTreeMap<String, crate::Style>,
-    codes: &mut std::collections::BTreeMap<(String, usize), u32>,
+    codes: &mut std::collections::BTreeMap<(String, usize, i32), u32>,
     next: &mut u32,
 ) {
     for via in read_vias(tree) {
@@ -209,7 +215,7 @@ fn add_via_masks(
             }) else {
                 continue;
             };
-            let key = (via.style.clone(), index);
+            let key = (via.style.clone(), index, 0);
             let code = *codes.entry(key).or_insert_with(|| {
                 let code = *next;
                 *next += 1;
@@ -348,7 +354,7 @@ fn add_patterns(
     styles: &std::collections::BTreeMap<String, crate::Style>,
 ) {
     let graphics = read_footprints(tree);
-    let mut codes: std::collections::BTreeMap<(String, u32), u32> =
+    let mut codes: std::collections::BTreeMap<(String, u32, i32), u32> =
         std::collections::BTreeMap::new();
     let mut next_code = 20_000;
     for pattern in read_patterns(tree) {
@@ -402,7 +408,7 @@ fn place_shape(
     shape: &crate::Shape,
     pattern: &crate::Pattern,
     styles: &std::collections::BTreeMap<String, crate::Style>,
-    codes: &mut std::collections::BTreeMap<(String, u32), u32>,
+    codes: &mut std::collections::BTreeMap<(String, u32, i32), u32>,
     next_code: &mut u32,
     number: u32,
 ) {
@@ -428,11 +434,22 @@ fn place_shape(
             else {
                 return;
             };
-            let code = *codes.entry((style.clone(), number)).or_insert_with(|| {
-                let code = *next_code;
-                *next_code += 1;
-                code
-            });
+            // A turned part turns its pads with it: the style states a shape in
+            // the part's own frame, so a 90-degree placement must not draw a
+            // long pad across the gap it was turned out of.
+            let quarter = quarter_turns(pattern.rotation);
+            let aperture = if quarter == 0 {
+                aperture.clone()
+            } else {
+                aperture.rotated(quarter)
+            };
+            let code = *codes
+                .entry((style.clone(), number, quarter))
+                .or_insert_with(|| {
+                    let code = *next_code;
+                    *next_code += 1;
+                    code
+                });
             layer.apertures.entry(code).or_insert_with(|| Aperture {
                 code,
                 shape: aperture.clone(),
@@ -464,6 +481,11 @@ fn place(point: [f64; 2], pattern: &crate::Pattern) -> [f64; 2] {
         pattern.at[0] + x * cos - point[1] * sin,
         pattern.at[1] + x * sin + point[1] * cos,
     ]
+}
+
+/// How many right angles a rotation is, rounded: pads come in quarter turns.
+fn quarter_turns(degrees: f64) -> i32 {
+    ((degrees / 90.0).round() as i32).rem_euclid(4)
 }
 
 /// A millimetre pair as a point in nanometres.
@@ -512,6 +534,9 @@ fn add_shape(layer: &mut Layer, child: &crate::Node) {
     match inner.first().and_then(crate::Node::atom) {
         Some("line") => add_trace(layer, inner),
         Some("pcbPoly") => add_pour(layer, inner),
+        // A pour record holds its outline as a `pcbPoly` and, when the fill was
+        // computed, islands of their own.
+        Some(name) if name.starts_with("copperPour") => add_pour_block(layer, inner),
         // A pour record holds `island` outlines, each a filled area.
         _ => add_islands(layer, inner),
     }
@@ -545,6 +570,21 @@ fn add_pour(layer: &mut Layer, inner: &[crate::Node]) {
 }
 
 /// A pour record's islands, each drawn as its outline.
+/// A pour definition: its outline, and any islands the fill left.
+fn add_pour_block(layer: &mut Layer, inner: &[crate::Node]) {
+    for part in inner {
+        match head(part) {
+            Some("pcbPoly") => {
+                if let Some(fields) = part.items() {
+                    add_pour(layer, fields);
+                }
+            }
+            Some("island") => add_islands(layer, std::slice::from_ref(part)),
+            _ => {}
+        }
+    }
+}
+
 fn add_islands(layer: &mut Layer, inner: &[crate::Node]) {
     for part in inner {
         if head(part) != Some("island") {

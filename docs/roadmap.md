@@ -480,6 +480,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.468 | **done** — ODB++ text draws with the job’s own font |
 | 0.0.469 | **done** — a P-CAD ASCII measure is read with its unit |
 | 0.0.470 | **done** — P-CAD builds its drill, mask and paste layers |
+| 0.0.471 | **done** — P-CAD turns pads with their part and reads the pour outlines |
 
 ## Stages
 
