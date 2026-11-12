@@ -483,6 +483,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.471 | **done** — P-CAD turns pads with their part and reads the pour outlines |
 | 0.0.472 | **done** — a P-CAD pour is filled with clearance |
 | 0.0.473 | **done** — a P-CAD pour outline is no longer copper on its own |
+| 0.0.474 | **done** — a P-CAD pad turns with its own rotation and reads RndRect |
 
 ## Stages
 

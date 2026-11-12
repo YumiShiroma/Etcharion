@@ -141,7 +141,12 @@ fn add_masks(
                 _ => &[],
             };
             for shape in shapes {
-                let crate::Shape::Pad { style, at } = shape else {
+                let crate::Shape::Pad {
+                    style,
+                    at,
+                    rotation,
+                } = shape
+                else {
                     continue;
                 };
                 let Some(pad) = lookup(styles, style) else {
@@ -163,7 +168,13 @@ fn add_masks(
                     let Some(aperture) = pad.shape_on(style_number) else {
                         continue;
                     };
-                    let quarter = quarter_turns(pattern.rotation);
+                    let degrees = pattern.rotation
+                        + if pattern.flipped {
+                            -*rotation
+                        } else {
+                            *rotation
+                        };
+                    let quarter = quarter_turns(degrees);
                     let aperture = if quarter == 0 {
                         aperture.clone()
                     } else {
@@ -508,7 +519,7 @@ fn add_drill(
         };
         for shapes in graphic.values() {
             for shape in shapes {
-                let crate::Shape::Pad { style, at } = shape else {
+                let crate::Shape::Pad { style, at, .. } = shape else {
                     continue;
                 };
                 let Some(style) = lookup(styles, style) else {
@@ -641,7 +652,11 @@ fn place_shape(
     number: u32,
 ) {
     match shape {
-        crate::Shape::Pad { style, at } => {
+        crate::Shape::Pad {
+            style,
+            at,
+            rotation,
+        } => {
             // A style reference is usually the exact library name, brackets
             // included: `08E14 [1]` is a style of its own, not `08E14`.
             // A flipped part draws its pads on the other copper side, so the
@@ -660,10 +675,15 @@ fn place_shape(
             else {
                 return;
             };
-            // A turned part turns its pads with it: the style states a shape in
-            // the part's own frame, so a 90-degree placement must not draw a
-            // long pad across the gap it was turned out of.
-            let quarter = quarter_turns(pattern.rotation);
+            // A turned part turns its pads with it, and a pad carries a turn of
+            // its own; a flipped placement reverses both.
+            let degrees = pattern.rotation
+                + if pattern.flipped {
+                    -*rotation
+                } else {
+                    *rotation
+                };
+            let quarter = quarter_turns(degrees);
             let aperture = if quarter == 0 {
                 aperture.clone()
             } else {

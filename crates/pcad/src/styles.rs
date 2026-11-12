@@ -167,12 +167,26 @@ fn read_pad_shape(record: &Node) -> Option<PadShape> {
         "Thrm4_45" | "Thrm4_90" | "Thrm8_45" | "Thrm8_90" => ApertureShape::Circle {
             diameter: millimetres(outside),
         },
-        "Rect" | "Rectangle" => ApertureShape::RoundedRectangle {
+        "Rect" | "Rectangle" | "Polygon" => ApertureShape::Rectangle {
             width: millimetres(width),
             height: millimetres(height),
-            radius: Nm::ZERO,
             rotation: Deg::ZERO,
+            corner: etcharion_model::CornerStyle::Square,
+            mirror: etcharion_model::Mirror::None,
+            corner_size: Nm::ZERO,
         },
+        // P-CAD states no corner radius for a rounded pad; a quarter of the
+        // short side is the roundness the reference shows, and what KiCad's
+        // importer uses for the same records.
+        "RndRect" => {
+            let (w, h) = (millimetres(width), millimetres(height));
+            ApertureShape::RoundedRectangle {
+                width: w,
+                height: h,
+                radius: Nm::new(w.get().min(h.get()) / 4),
+                rotation: Deg::ZERO,
+            }
+        }
         "Obround" => ApertureShape::Obround {
             width: millimetres(width),
             height: millimetres(height),

@@ -7061,6 +7061,20 @@ board now reads as the Gerber export does, with the clearance channels between i
 
 Default tests 747; locale keys 2402.
 
+## 0.0.474 — A P-CAD pad carries its own turn
+
+A footprint states a turn on each pad of its own — `(pad … (rotation 270.0))` — beside the
+turn of the placement, and the reader used neither. A pad of a rotated part was drawn
+axis-aligned across the gap it had been turned out of, which is what made the top side
+look wrong in patches.
+
+The two turns add up (reversed for a flipped placement) and the aperture is rebuilt for
+the quarter turn. The rounded shape `RndRect` is read as a rounded rectangle with a
+quarter of the short side as its radius — the roundness the other exports show — and
+`Rect`/`Polygon` as a plain rectangle.
+
+Default tests 747; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

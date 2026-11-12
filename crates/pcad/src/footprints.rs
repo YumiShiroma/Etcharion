@@ -13,6 +13,8 @@ pub enum Shape {
         style: String,
         /// Local position, in millimetres.
         at: [f64; 2],
+        /// The pad's own turn, in degrees; a footprint states one per pad.
+        rotation: f64,
     },
     /// A straight line with a width, in millimetres.
     Line {
@@ -120,14 +122,20 @@ fn read_shape(node: &Node) -> Option<Shape> {
         "pad" => {
             let mut style = String::new();
             let mut at = [0.0, 0.0];
+            let mut rotation = 0.0;
             for item in items.iter().skip(1) {
                 match head(item) {
                     Some("padStyleRef") => style = text(item),
                     Some("pt") => at = [item.number(1)?, item.number(2)?],
+                    Some("rotation") => rotation = item.number(1).unwrap_or(0.0),
                     _ => {}
                 }
             }
-            Some(Shape::Pad { style, at })
+            Some(Shape::Pad {
+                style,
+                at,
+                rotation,
+            })
         }
         "line" => {
             let mut a = [0.0, 0.0];
