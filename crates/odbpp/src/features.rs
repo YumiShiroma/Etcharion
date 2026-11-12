@@ -24,7 +24,12 @@ pub(crate) struct FeatureStats {
     pub(crate) texts: usize,
 }
 
-pub(crate) fn parse_features(text: &str, layer: &mut Layer) -> FeatureStats {
+/// Reads a features file, drawing text with the job's own font when it has one.
+pub(crate) fn parse_features_with_font(
+    text: &str,
+    layer: &mut Layer,
+    font: Option<&crate::font::Font>,
+) -> FeatureStats {
     let mut stats = FeatureStats::default();
     let mut symbols: BTreeMap<u32, Option<ApertureShape>> = BTreeMap::new();
     let mut scale = NM_PER_MM;
@@ -76,7 +81,7 @@ pub(crate) fn parse_features(text: &str, layer: &mut Layer) -> FeatureStats {
             "P" => pad(&mut fields, scale, &symbols, layer, &mut stats),
             "L" => line_feature(&mut fields, scale, &symbols, layer, &mut stats),
             "A" => arc_feature(&mut fields, scale, &symbols, layer, &mut stats),
-            "T" => text_feature(&mut fields, scale, layer, &mut stats),
+            "T" => text_feature(&mut fields, scale, font, layer, &mut stats),
             _ => stats.skipped += 1,
         }
     }
@@ -279,19 +284,22 @@ fn arc_feature<'a>(
 
 /// A text feature, drawn from the model's stroke font.
 ///
-/// The record names a font rather than a size — the size lives in the `fonts/`
-/// section, which this reader does not load — so a name that ends in a number
-/// gives the cap height in millimetres and anything else falls back to one
-/// millimetre. The text is drawn as strokes on the layer it belongs to.
+/// The glyphs come from the job's `fonts/standard` when it was read, so the text
+/// draws with the shapes its author chose; a job without one falls back to the
+/// model's stroke font. The record names a font rather than a size, so a name
+/// that ends in a number gives the cap height in millimetres and anything else
+/// falls back to one millimetre.
+#[allow(clippy::too_many_arguments)]
 fn text_feature<'a>(
     fields: &mut impl Iterator<Item = &'a str>,
     scale: i64,
+    font: Option<&crate::font::Font>,
     layer: &mut Layer,
     stats: &mut FeatureStats,
 ) {
     let x = fields.next().and_then(parse_mm);
     let y = fields.next().and_then(parse_mm);
-    let font = fields.next().unwrap_or("Standard");
+    let font_name = fields.next().unwrap_or("Standard");
     let _polarity = fields.next().unwrap_or("P");
     let orientation = fields
         .next()
@@ -306,19 +314,42 @@ fn text_feature<'a>(
         stats.skipped += 1;
         return;
     }
-    let height = font_height(font);
-    let stroke = Nm::new((height.get() / 8).max(50_000));
+    let height = font_height(font_name);
     let code = 500_000 + stats.texts as u32;
-    layer.apertures.entry(code).or_insert_with(|| Aperture {
-        code,
-        shape: ApertureShape::Circle { diameter: stroke },
-    });
     let at = Point::new(
         Nm::new((x * scale as f64) as i64),
         Nm::new((y * scale as f64) as i64),
     );
+    // The job's own font draws the text when it has the glyphs; the model's
+    // font is the fallback for a job that ships none.
+    let segments = match font.and_then(|job| glyph_segments(job, &text, height)) {
+        Some((segments, stroke)) => {
+            layer.apertures.insert(
+                code,
+                Aperture {
+                    code,
+                    shape: ApertureShape::Circle { diameter: stroke },
+                },
+            );
+            segments
+        }
+        None => {
+            let stroke = Nm::new((height.get() / 8).max(50_000));
+            layer.apertures.insert(
+                code,
+                Aperture {
+                    code,
+                    shape: ApertureShape::Circle { diameter: stroke },
+                },
+            );
+            etcharion_model::stroke_font::text_segments(&text, height)
+                .into_iter()
+                .map(|(from, to)| (from, to, stroke))
+                .collect()
+        }
+    };
     let (sin, cos) = orientation.to_radians().sin_cos();
-    for (from, to) in etcharion_model::stroke_font::text_segments(&text, height) {
+    for (from, to, stroke) in segments {
         let turn = |point: Point| {
             let (px, py) = (point.x.get() as f64, point.y.get() as f64);
             Point::new(
@@ -336,6 +367,38 @@ fn text_feature<'a>(
         );
     }
     stats.texts += 1;
+}
+
+/// One stroke of a drawn glyph, in layer coordinates, with its width.
+type TextStroke = (Point, Point, Nm);
+
+/// Draws a line of text with the job's font, scaled to `height`.
+fn glyph_segments(
+    job: &crate::font::Font,
+    text: &str,
+    height: Nm,
+) -> Option<(Vec<TextStroke>, Nm)> {
+    text.chars().next().and_then(|first| job.glyph(first))?;
+    let unit = height.get() as f64 / job.height();
+    let stroke = Nm::new((job.stroke() * unit).max(30_000.0).round() as i64);
+    let advance = job.advance() * unit;
+    let mut segments = Vec::new();
+    for (index, character) in text.chars().enumerate() {
+        let Some(glyph) = job.glyph(character) else {
+            continue;
+        };
+        let base = advance * index as f64;
+        for [(x1, y1), (x2, y2)] in glyph {
+            let point = |x: f64, y: f64| {
+                Point::new(
+                    Nm::new((base + x * unit).round() as i64),
+                    Nm::new((y * unit).round() as i64),
+                )
+            };
+            segments.push((point(*x1, *y1), point(*x2, *y2), stroke));
+        }
+    }
+    (!segments.is_empty()).then_some((segments, stroke))
 }
 
 /// The cap height a font name implies: `standard_1_5` is 1.5 mm, a bare name is
@@ -369,6 +432,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_text_feature_uses_the_job_font_when_it_has_one() {
+        const FONT: &str = "XSIZE  0.302000\n\
+YSIZE  0.302000\n\
+CHAR A\n\
+LINE -0.100000 -0.100000 0.000000 0.200000 P R 0.012000\n\
+LINE 0.000000 0.200000 0.100000 -0.100000 P R 0.012000\n\
+ECHAR\n";
+        let font = crate::font::parse_font(FONT);
+        let mut layer = Layer::new(
+            "text",
+            etcharion_model::LayerKind::Silkscreen,
+            etcharion_model::LayerSide::Top,
+        );
+        // Without the job font the model's own glyphs draw the letter.
+        let plain = Layer::new(
+            "plain",
+            etcharion_model::LayerKind::Silkscreen,
+            etcharion_model::LayerSide::Top,
+        );
+        let mut plain = plain;
+        parse_features_with_font("UNITS=MM\nT 10.0 20.0 standard P 0 A\n", &mut plain, None);
+        let stats = parse_features_with_font(
+            "UNITS=MM\nT 10.0 20.0 standard P 0 A\n",
+            &mut layer,
+            Some(&font),
+        );
+        assert_eq!(stats.texts, 1);
+        // The job font draws this letter as two strokes; the model's font as
+        // more, so the two pictures differ and the job's one won.
+        assert_eq!(layer.objects.len(), 2);
+        assert_ne!(layer.objects.len(), plain.objects.len());
+        // The stroke width comes from the file: 0.012 of a 1 mm cell.
+        assert_eq!(layer.objects[0].width, Nm::new(39_735));
+    }
+
+    #[test]
     fn a_text_feature_is_drawn_from_the_stroke_font() {
         let mut layer = Layer::new(
             "text",
@@ -376,7 +475,7 @@ mod tests {
             etcharion_model::LayerSide::Top,
         );
         let text = "UNITS=MM\nT 10.0 20.0 standard_1_0 P 0 R12\n";
-        let stats = parse_features(text, &mut layer);
+        let stats = parse_features_with_font(text, &mut layer, None);
         assert_eq!(stats.texts, 1);
         assert!(stats.skipped == 0);
         // Three characters, drawn as several strokes each.
@@ -394,7 +493,7 @@ mod tests {
             etcharion_model::LayerSide::Top,
         );
         let text = "UNITS=MM\n$3 r254.0\nA 1.0 0.0 0.0 1.0 0.0 0.0 3 P 0\n";
-        let stats = parse_features(text, &mut layer);
+        let stats = parse_features_with_font(text, &mut layer, None);
         assert_eq!(stats.arcs, 1);
         let object = &layer.objects[0];
         assert_eq!(object.kind, ObjectKind::Arc);

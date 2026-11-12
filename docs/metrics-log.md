@@ -6964,6 +6964,22 @@ macro — and the legacy byte parity still passes.
 
 Default tests 741; locale keys 2402.
 
+## 0.0.468 — ODB++ draws text with the job's own font
+
+A `T` feature names a font and leaves the shapes in `fonts/standard`, and the reader drew
+it with a font of its own. The job's font is read now: `XSIZE`/`YSIZE`/`OFFSET`, then each
+`CHAR` … `ECHAR` run of `LINE x1 y1 x2 y2 …` records, 94 glyphs in this job. A text feature
+draws those strokes, scaled to its height, with the stroke width the file states.
+
+sample carries no `T` feature — Altium wrote its silkscreen as strokes, which is why the
+ODB++ and Gerber silkscreens already agree object for object (5 111 each) and look the
+same. The font reading matters for a job that does use text.
+
+The height still comes from the font name, because a `T` record states no size; a name
+ending in a number gives it and anything else falls back to a millimetre.
+
+Default tests 744; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -16,6 +16,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod archive;
+mod font;
 mod symbols;
 
 use archive::find_matrix;
@@ -30,8 +31,6 @@ use etcharion_model::{
 use thiserror::Error;
 
 mod features;
-
-use features::parse_features;
 
 const NM_PER_MM: i64 = 1_000_000;
 const NM_PER_INCH: i64 = 25_400_000;
@@ -116,6 +115,18 @@ pub(crate) fn read_job(root: &Path) -> Result<Parsed, OdbError> {
     let (step, layers) = parse_matrix(&text);
     let step_root = job_root.join("steps").join(step.to_lowercase());
 
+    // The job's stroke font draws any text feature; a job without one falls
+    // back to the model's font.
+    let font = std::fs::read_to_string(job_root.join("fonts/standard"))
+        .ok()
+        .map(|text| font::parse_font(&text));
+    if std::env::var_os("ETCHARION_DEBUG_ODB").is_some() {
+        eprintln!(
+            "odb font: {} glyphs",
+            font.as_ref().map_or(0, font::Font::count)
+        );
+    }
+
     let mut board = etcharion_model::Board::new();
     let mut stats = OdbStats::default();
 
@@ -143,7 +154,7 @@ pub(crate) fn read_job(root: &Path) -> Result<Parsed, OdbError> {
             layer.ty = etcharion_model::LayerType::NegativePlane;
         }
         layer.polarity = entry.polarity;
-        let result = parse_features(&text, &mut layer);
+        let result = features::parse_features_with_font(&text, &mut layer, font.as_ref());
         stats.pads += result.pads;
         stats.lines += result.lines;
         stats.surfaces += result.surfaces;
@@ -724,7 +735,7 @@ OS 0.2 0.4\n\
 OE\n\
 SE\n";
         let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
-        let stats = parse_features(text, &mut layer);
+        let stats = features::parse_features_with_font(text, &mut layer, None);
 
         assert_eq!(stats.surfaces, 1);
         assert_eq!(layer.objects.len(), 1);
@@ -752,7 +763,7 @@ $1 rect1700.0x1700.0\n\
 P 10.0 20.0 0 P 0 8 270.0\n\
 L 0.0 0.0 5.0 0.0 0 P 0\n";
         let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
-        let stats = parse_features(text, &mut layer);
+        let stats = features::parse_features_with_font(text, &mut layer, None);
 
         assert_eq!(stats.pads, 1);
         assert_eq!(stats.lines, 1);
@@ -815,7 +826,7 @@ L 0.0 0.0 5.0 0.0 0 P 0\n";
     fn unknown_symbols_are_counted_not_guessed() {
         let text = "UNITS=MM\n$0 trap900.0x500.0x100.0\nP 0 0 0 P 0 8 0.0\n";
         let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
-        let stats = parse_features(text, &mut layer);
+        let stats = features::parse_features_with_font(text, &mut layer, None);
         assert_eq!(stats.unknown, 1);
         assert_eq!(stats.pads, 0);
         assert!(layer.is_empty());
