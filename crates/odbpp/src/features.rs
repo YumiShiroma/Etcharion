@@ -57,8 +57,9 @@ pub(crate) fn parse_features(text: &str, layer: &mut Layer) -> FeatureStats {
             }
             continue;
         }
-        // `F` is a count, `@` is a net definition; neither is geometry.
-        if line.starts_with('F') || line.starts_with('@') {
+        // `F` is a count, `@` a net definition, `&` an attribute: metadata,
+        // none of it geometry.
+        if line.starts_with('F') || line.starts_with('@') || line.starts_with('&') {
             continue;
         }
 

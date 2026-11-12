@@ -471,6 +471,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.459 | **done** — Gerber image commands and block apertures |
 | 0.0.460 | **done** — Gerber incremental coordinates and legacy unit words |
 | 0.0.461 | **done** — a routed Excellon arc is stroked as a curve |
+| 0.0.462 | **done** — ODB++ attribute lines are read as metadata |
 
 ## Stages
 

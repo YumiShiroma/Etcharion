@@ -6890,6 +6890,17 @@ circle through the reader.
 
 Default tests 731; locale keys 2402.
 
+## 0.0.462 — ODB++ attribute lines are metadata, not skips
+
+A features file marks every object with `&<id> <name> <value>` attribute lines, and the
+reader counted each one as a feature it did not know: the silkscreen layer reported 181
+skipped lines, all of them names.
+
+Attributes join `F` (a count) and `@` (a net) as metadata. Every layer of the board now
+reads with `skipped 0` and `unknown 0`.
+
+Default tests 731; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
