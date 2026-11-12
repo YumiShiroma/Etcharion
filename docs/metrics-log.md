@@ -6663,6 +6663,15 @@ The image shows the difference: the copper carries its drill openings again.
 
 Default tests 710; locale keys 2402.
 
+## 0.0.444 — One layer at a time can be rendered
+
+Comparing two exports of one board means comparing one layer of each, and the picture
+held every layer at once. `shot --only <index>` hides all but one layer, which is what
+turned "the pads are missing" into "the pads are there, buried in a solid pour": the IPC
+top copper alone shows the same 1 239 pads as the Gerber and ODB++ exports.
+
+Default tests 710; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

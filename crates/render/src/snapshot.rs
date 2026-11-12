@@ -22,6 +22,8 @@ pub struct SnapshotOptions {
     pub width: u32,
     /// Image height in pixels.
     pub height: u32,
+    /// Draw only this layer index, for looking at one layer at a time.
+    pub only: Option<usize>,
 }
 
 impl Default for SnapshotOptions {
@@ -30,6 +32,7 @@ impl Default for SnapshotOptions {
             preference: GpuPreference::default(),
             width: 1600,
             height: 900,
+            only: None,
         }
     }
 }
@@ -60,7 +63,14 @@ pub fn run_snapshot(
     let scene = Scene::build(board);
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
     let gpu = BoardGpu::new(&device, &queue, format, &scene);
-    let visible = default_visibility(gpu.layers());
+    let mut visible = default_visibility(gpu.layers());
+    if let Some(only) = options.only
+        && only < visible.len()
+    {
+        for (index, shown) in visible.iter_mut().enumerate() {
+            *shown = index == only;
+        }
+    }
 
     let (width, height) = (options.width.max(16), options.height.max(16));
     let target = device.create_texture(&wgpu::TextureDescriptor {
@@ -142,6 +152,20 @@ pub fn run_snapshot(
         .get_mapped_range()
         .map_err(|error| RenderError::EventLoop(format!("cannot read back the frame: {error}")))?;
 
+    let written = write_ppm(path, width, height, padded, &data);
+    drop(data);
+    readback.unmap();
+    written
+}
+
+/// Writes RGBA rows as a binary PPM, dropping the alpha channel.
+fn write_ppm(
+    path: &Path,
+    width: u32,
+    height: u32,
+    padded: u32,
+    data: &[u8],
+) -> Result<(), RenderError> {
     let mut ppm = Vec::with_capacity((width * height * 3) as usize + 32);
     ppm.extend_from_slice(format!("P6\n{width} {height}\n255\n").as_bytes());
     for row in 0..height {
@@ -151,8 +175,6 @@ pub fn run_snapshot(
             ppm.extend_from_slice(&data[pixel..pixel + 3]);
         }
     }
-    drop(data);
-    readback.unmap();
     std::fs::write(path, ppm).map_err(|error| {
         RenderError::EventLoop(format!("cannot write {}: {error}", path.display()))
     })

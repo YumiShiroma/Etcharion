@@ -364,6 +364,14 @@ pub(crate) fn shot(args: &[String]) -> i32 {
                 options.height = height;
                 index += 2;
             }
+            "--only" => {
+                let Some(layer) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--only needs a layer index");
+                    return 2;
+                };
+                options.only = Some(layer);
+                index += 2;
+            }
             "--out" => {
                 let Some(value) = args.get(index + 1) else {
                     eprintln!("--out needs a path");

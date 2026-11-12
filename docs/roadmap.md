@@ -453,6 +453,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.441 | **done** — IPC-2581 pads take their own location, not the component origin |
 | 0.0.442 | **done** — `shot` renders a board to an image without a window |
 | 0.0.443 | **done** — IPC-2581 drill layers cut the copper above them |
+| 0.0.444 | **done** — `shot --only` renders one layer at a time |
 
 ## Stages
 
