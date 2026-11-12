@@ -183,14 +183,7 @@ impl State {
                 *pending_width = None;
             }
             "Arc" => {
-                let point = |x: &str, y: &str| point_named(start, x, y, *scale);
-                *arc = point("startX", "startY")
-                    .zip(point("endX", "endY"))
-                    .zip(point("centerX", "centerY"))
-                    .map(|((from, to), centre)| {
-                        let clockwise = attr(start, "clockwise").as_deref() == Some("true");
-                        (from, to, centre, clockwise)
-                    });
+                *arc = arc_spec(start, *scale);
                 *pending_width = None;
             }
             // IPC-2581B names a pad inside a layer feature `LayerPad`; an
@@ -272,7 +265,12 @@ impl State {
             "Xform" => self.empty_rotation(empty),
             "Hole" => self.empty_hole(empty),
             "StackupLayer" => self.stats.stackup_entries += 1,
-            "Arc" => self.stats.skipped += 1,
+            // A self-closing `<Arc/>` carries everything in its attributes, so
+            // it is read the same way and drawn at once.
+            "Arc" => {
+                self.arc = arc_spec(empty, self.scale);
+                self.end_arc();
+            }
             _ => {}
         }
     }
@@ -707,6 +705,18 @@ fn merge_pads(layer: &mut Layer, loose: &mut Layer) {
         layer.apertures.insert(code, Aperture { code, shape });
         object.aperture = code;
     }
+}
+
+/// Reads an arc's ends, centre and direction from its own attributes.
+fn arc_spec(element: &BytesStart<'_>, scale: i64) -> Option<(Point, Point, Point, bool)> {
+    let point = |x: &str, y: &str| point_named(element, x, y, scale);
+    point("startX", "startY")
+        .zip(point("endX", "endY"))
+        .zip(point("centerX", "centerY"))
+        .map(|((from, to), centre)| {
+            let clockwise = attr(element, "clockwise").as_deref() == Some("true");
+            (from, to, centre, clockwise)
+        })
 }
 
 /// Turns a point about the flash origin by an exact angle.

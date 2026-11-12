@@ -6901,6 +6901,14 @@ reads with `skipped 0` and `unknown 0`.
 
 Default tests 731; locale keys 2402.
 
+## 0.0.463 — A self-closing IPC-2581 arc is an arc
+
+`<Arc ... />` written without children carries its ends, centre and direction as
+attributes, and the reader counted it as a feature it did not model. An arc written either
+way is one arc now, and `skipped` no longer moves on this board.
+
+Default tests 732; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

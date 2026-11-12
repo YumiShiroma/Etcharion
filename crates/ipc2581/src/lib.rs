@@ -767,6 +767,30 @@ mod tests {
     }
 
     #[test]
+    fn a_self_closing_arc_is_drawn_not_skipped() {
+        let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+    <CadHeader units="MILLIMETER"/>
+    <CadData>
+      <Layer name="top_copper" layerFunction="CONDUCTOR" side="TOP"/>
+      <Step name="board">
+        <LayerFeature layerRef="top_copper">
+          <Arc startX="1" startY="0" endX="0" endY="1" centerX="0" centerY="0" clockwise="false"/>
+        </LayerFeature>
+      </Step>
+    </CadData>
+  </Content>
+</IPC-2581>"#;
+        let parsed = parse(text).unwrap();
+        assert_eq!(parsed.stats.skipped, 0);
+        let layer = &parsed.board.layers[0];
+        assert_eq!(layer.objects.len(), 1);
+        assert_eq!(layer.objects[0].kind, ObjectKind::Arc);
+        assert!(layer.object_points(&layer.objects[0]).len() > 4);
+    }
+
+    #[test]
     fn an_empty_document_reads_as_an_empty_board() {
         let parsed = parse("<IPC-2581><Content><CadData/></Content></IPC-2581>").unwrap();
         assert_eq!(parsed.board.layers.len(), 0);
