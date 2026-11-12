@@ -6980,6 +6980,20 @@ ending in a number gives it and anything else falls back to a millimetre.
 
 Default tests 744; locale keys 2402.
 
+## 0.0.469 — A P-CAD measure carries its unit
+
+Altium's P-CAD ASCII export writes every measure with a unit: `(pt 100mil 0mil)`,
+`(width 6.693mil)`, and in one place `(pt -0.00001 mm 0.0 mm)` with the unit as its own
+atom. The reader parsed atoms as bare numbers, so `100mil` failed and became zero: the
+whole board collapsed into a 0.6 mm square with a single flash in the middle, which is
+what an import of `pcad acii/sample.PCB` looked like.
+
+A measure is read in millimetres whichever way the unit is written; a bare number stays a
+count (`padNum`, `layerNum`, `rotation`). That export now reads as 9 183 objects in
+197.797 × 100.022 mm, against the native file's 9 244 in the same box.
+
+Default tests 745; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -31,9 +31,43 @@ impl Node {
     }
 
     /// The `index`-th item of a list, as a number.
+    ///
+    /// A measure carries its unit: `30mil`, or `-0.00001 mm` with the unit in
+    /// the next atom. The value comes back in millimetres, which is the unit
+    /// the rest of the reader works in; a bare number is a count or a measure
+    /// already in the file's own units.
     #[must_use]
     pub fn number(&self, index: usize) -> Option<f64> {
-        self.items()?.get(index)?.atom()?.parse().ok()
+        let items = self.items()?;
+        let atom = items.get(index)?.atom()?;
+        let (digits, factor) = split_unit(atom);
+        let value: f64 = digits.parse().ok()?;
+        // `(pt 1.0 mm)` — the unit is its own atom, which the export writes at
+        // least once.
+        let factor = factor.or_else(|| items.get(index + 1).and_then(Node::atom).and_then(unit))?;
+        Some(value * factor)
+    }
+}
+
+/// Splits `30mil` into its digits and the millimetre factor of its unit.
+fn split_unit(atom: &str) -> (&str, Option<f64>) {
+    for (suffix, factor) in [("mil", 0.0254), ("mm", 1.0), ("um", 0.001), ("in", 25.4)] {
+        if let Some(digits) = atom.strip_suffix(suffix) {
+            return (digits, Some(factor));
+        }
+    }
+    // A bare number keeps the file's own unit, which is a millimetre for every
+    // export in the corpus.
+    (atom, Some(1.0))
+}
+
+fn unit(atom: &str) -> Option<f64> {
+    match atom {
+        "mil" => Some(0.0254),
+        "mm" => Some(1.0),
+        "um" => Some(0.001),
+        "in" => Some(25.4),
+        _ => None,
     }
 }
 
@@ -117,6 +151,19 @@ mod tests {
         assert_eq!(first[0].atom(), Some("asciiVersion"));
         assert_eq!(nodes[0].number(1), Some(3.0));
         assert_eq!(nodes[1].number(0), None);
+    }
+
+    #[test]
+    fn a_measure_carries_its_unit() {
+        let parsed = parse("(pt 100mil -0.00001 mm) (padNum 12)");
+        assert!(parsed.is_ok(), "{parsed:?}");
+        let nodes = parsed.unwrap_or_default();
+        // Millimetres, whichever way the unit is written: in the atom or beside
+        // it. The export Altium writes ends every measure with `mil`.
+        assert_eq!(nodes[0].number(1), Some(2.54));
+        assert_eq!(nodes[0].number(2), Some(-0.00001));
+        // A count is not a measure and keeps its value.
+        assert_eq!(nodes[1].number(1), Some(12.0));
     }
 
     #[test]

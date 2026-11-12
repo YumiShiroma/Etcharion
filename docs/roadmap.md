@@ -478,6 +478,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.466 | **done** — Gerber reads the deprecated image offset and the layer name |
 | 0.0.467 | **done** — a macro that draws one ring becomes an outline aperture |
 | 0.0.468 | **done** — ODB++ text draws with the job’s own font |
+| 0.0.469 | **done** — a P-CAD ASCII measure is read with its unit |
 
 ## Stages
 
