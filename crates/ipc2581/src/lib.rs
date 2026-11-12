@@ -732,6 +732,41 @@ mod tests {
     }
 
     #[test]
+    fn a_curved_contour_step_becomes_a_sampled_arc() {
+        let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+    <CadHeader units="MILLIMETER"/>
+    <CadData>
+      <Layer name="top_copper" layerFunction="CONDUCTOR" side="TOP"/>
+      <Step name="board">
+        <LayerFeature layerRef="top_copper">
+          <Polygon>
+            <PolyBegin x="1" y="0"/>
+            <PolyStepCurve x="0" y="1" centerX="0" centerY="0" clockwise="false"/>
+            <PolyStepSegment x="0" y="0"/>
+          </Polygon>
+        </LayerFeature>
+      </Step>
+    </CadData>
+  </Content>
+</IPC-2581>"#;
+        let parsed = parse(text).unwrap();
+        let layer = &parsed.board.layers[0];
+        let region = &layer.objects[0];
+        let points = layer.object_points(region);
+        assert!(points.len() > 4, "the quarter circle is sampled");
+        assert_eq!(points[0], Point::new(Nm::new(1_000_000), Nm::ZERO));
+        let corner = points
+            .iter()
+            .position(|point| {
+                point.x.get().abs() <= 1000 && (point.y.get() - 1_000_000).abs() <= 1000
+            })
+            .expect("the curve reaches its end");
+        assert!(corner > 1, "the end is not the first sample");
+    }
+
+    #[test]
     fn an_empty_document_reads_as_an_empty_board() {
         let parsed = parse("<IPC-2581><Content><CadData/></Content></IPC-2581>").unwrap();
         assert_eq!(parsed.board.layers.len(), 0);

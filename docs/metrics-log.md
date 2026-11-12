@@ -6812,6 +6812,15 @@ instead of being silently drawn unturned.
 
 Default tests 720; locale keys 2402.
 
+## 0.0.456 — A curved contour step is an arc
+
+`<PolyStepCurve>` closes a contour with an arc — the rounded corner of a plane, the rim of
+a pad — and the reader only knew `PolyBegin` and `PolyStepSegment`, so a contour that used
+one lost the curve and left a straight cut. The step is sampled from the current point to
+the one it names, around the centre it gives, in the direction it asks for.
+
+Default tests 721; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -465,6 +465,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.453 | **done** — a Gerber clear area cuts the copper drawn before it |
 | 0.0.454 | **done** — IPC-2581 arcs are sampled and drawn |
 | 0.0.455 | **done** — Gerber mirror, turn, scale and step-and-repeat are applied |
+| 0.0.456 | **done** — IPC-2581 curved contour steps become arcs |
 
 ## Stages
 

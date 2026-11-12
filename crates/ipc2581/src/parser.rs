@@ -266,6 +266,7 @@ impl State {
             "LineDesc" => self.empty_line_desc(empty),
             "Location" => self.empty_location(empty),
             "PolyBegin" | "PolyStepSegment" => self.empty_point(empty),
+            "PolyStepCurve" => self.empty_curve(empty),
             "StandardPrimitiveRef" => self.pad_primitive = attr(empty, "id"),
             "LineDescRef" => self.empty_line_ref(empty),
             "Xform" => self.empty_rotation(empty),
@@ -373,6 +374,27 @@ impl State {
             PolyTarget::Cutout => self.cutout.push(point),
             PolyTarget::Line => self.polyline.push(point),
         }
+    }
+
+    /// A curved step of a contour: an arc from the last point to this one.
+    fn empty_curve(&mut self, empty: &BytesStart<'_>) {
+        let Some(to) = point_named(empty, "x", "y", self.scale) else {
+            return;
+        };
+        let Some(centre) = point_named(empty, "centerX", "centerY", self.scale) else {
+            return;
+        };
+        let clockwise = attr(empty, "clockwise").as_deref() == Some("true");
+        let target = match self.poly_target {
+            PolyTarget::Polygon => &mut self.polygon,
+            PolyTarget::Cutout => &mut self.cutout,
+            PolyTarget::Line => &mut self.polyline,
+        };
+        let Some(from) = target.last().copied() else {
+            return;
+        };
+        let points = sample_arc(from, to, centre, clockwise);
+        target.extend(points.into_iter().skip(1));
     }
 
     fn empty_line_ref(&mut self, empty: &BytesStart<'_>) {
