@@ -6866,6 +6866,18 @@ in the reader is a malformed numeric field.
 
 Default tests 729; locale keys 2402.
 
+## 0.0.460 — Gerber reads incremental coordinates and the legacy unit words
+
+`G90`/`G91` switch between absolute and incremental coordinates, and the reader assumed
+absolute throughout: a file written in steps drew its second object at the same place as
+its first. `G70`/`G71` are the old unit words — a file may state inches there instead of
+in `%MO*%`, and the units of every coordinate then change with it.
+
+Both are read. Neither appears in the corpus, which is why the reader had never needed
+them; the test drives both through it.
+
+Default tests 730; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

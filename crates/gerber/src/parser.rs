@@ -106,6 +106,8 @@ pub(crate) struct Parser<'a> {
     object_attributes: BTreeMap<String, String>,
     pub(crate) layer: Layer,
     pub(crate) stats: ParseStats,
+    /// `G91` in force: coordinates are steps from the current point.
+    incremental: bool,
     /// `LM`, `LR` and `LS` in force for the objects that follow.
     pub(crate) transform: crate::transform::Transform,
     /// The open `%SR…%` block, if any.
@@ -141,6 +143,7 @@ impl<'a> Parser<'a> {
             macros: HashMap::new(),
             contour: Vec::new(),
             object_attributes: BTreeMap::new(),
+            incremental: false,
             transform: crate::transform::Transform::default(),
             repeat: None,
             turned: HashMap::new(),
@@ -508,6 +511,15 @@ impl<'a> Parser<'a> {
                         1..=3 => self.interpolation = code as u8,
                         36 => start_region = true,
                         37 => end_region = true,
+                        // Legacy unit words: a file may say millimetres or
+                        // inches here instead of in `%MO*%`.
+                        70 => self.scale = NM_PER_INCH,
+                        71 => self.scale = NM_PER_MM,
+                        // Absolute and incremental coordinates.
+                        90 => self.incremental = false,
+                        91 => self.incremental = true,
+                        // `G54D10` selects an aperture; the `D` branch below
+                        // reads the code itself.
                         _ => {}
                     }
                 }
@@ -569,6 +581,29 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Draws one flash, replaying a block aperture when the code names one.
+    fn flash(&mut self, x: i64, y: i64) {
+        let point = self.transform.point(Point::new(Nm::new(x), Nm::new(y)));
+        if self.blocks.contains_key(&self.aperture) {
+            self.replay_block(self.aperture, point);
+            self.bind_attributes();
+            return;
+        }
+        let aperture = self.flash_aperture();
+        let object = self.layer.add_object_with_polarity(
+            ObjectKind::Flash,
+            aperture,
+            Nm::ZERO,
+            &[point],
+            &[],
+            self.clear,
+        );
+        if object.clear {
+            self.stats.clear_objects += 1;
+        }
+        self.bind_attributes();
+    }
+
     fn execute(
         &mut self,
         operation: u8,
@@ -579,8 +614,18 @@ impl<'a> Parser<'a> {
     ) {
         let x1 = self.x;
         let y1 = self.y;
-        let x2 = x.unwrap_or(x1);
-        let y2 = y.unwrap_or(y1);
+        // Under `G91` every coordinate is a step from the current point.
+        let step = |value: Option<i64>, from: i64| {
+            value.map_or(from, |value| {
+                if self.incremental {
+                    from + value
+                } else {
+                    value
+                }
+            })
+        };
+        let x2 = step(x, x1);
+        let y2 = step(y, y1);
 
         match operation {
             2 => {
@@ -598,27 +643,7 @@ impl<'a> Parser<'a> {
                 self.x = x2;
                 self.y = y2;
                 self.modal_op = 3;
-                let point = self.transform.point(Point::new(Nm::new(x2), Nm::new(y2)));
-                if self.blocks.contains_key(&self.aperture) {
-                    // A block aperture draws its own image here rather than a
-                    // single shape.
-                    self.replay_block(self.aperture, point);
-                    self.bind_attributes();
-                    return;
-                }
-                let aperture = self.flash_aperture();
-                let object = self.layer.add_object_with_polarity(
-                    ObjectKind::Flash,
-                    aperture,
-                    Nm::ZERO,
-                    &[point],
-                    &[],
-                    self.clear,
-                );
-                if object.clear {
-                    self.stats.clear_objects += 1;
-                }
-                self.bind_attributes();
+                self.flash(x2, y2);
             }
             _ => {
                 let arc = self.interpolation != 1;

@@ -419,6 +419,16 @@ X0Y0D02*\nX1000000Y0D01*\n%AB*%\nD12*\nX5000000Y5000000D03*\nM02*\n";
     }
 
     #[test]
+    fn incremental_coordinates_step_from_the_last_point() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n\
+X1000000Y0D03*\nG91*\nX1000000Y0D03*\nM02*\n";
+        let parsed = parse("incremental.gbr", text).expect("parsed");
+        let second = parsed.layer.object_points(&parsed.layer.objects[1]);
+        assert_eq!(second[0].x, etcharion_model::Nm::new(2_000_000));
+        assert_eq!(second[0].y, etcharion_model::Nm::ZERO);
+    }
+
+    #[test]
     fn gerber_extensions_are_recognised() {
         assert!(is_gerber("a.gtl"));
         assert!(is_gerber("a.GM1"));

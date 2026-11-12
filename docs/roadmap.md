@@ -469,6 +469,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.457 | **done** — a Gerber macro pad takes part in mirror, turn and scale |
 | 0.0.458 | **done** — ODB++ arcs and the hole, ring, ellipse and octagon symbols |
 | 0.0.459 | **done** — Gerber image commands and block apertures |
+| 0.0.460 | **done** — Gerber incremental coordinates and legacy unit words |
 
 ## Stages
 
