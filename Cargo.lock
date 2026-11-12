@@ -1540,6 +1540,7 @@ version = "0.0.1"
 dependencies = [
  "criterion",
  "dhat",
+ "etcharion-geom",
  "etcharion-model",
  "proptest",
  "thiserror 2.0.21",

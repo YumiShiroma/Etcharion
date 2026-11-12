@@ -30,7 +30,7 @@ use std::process::{Command, ExitCode};
 const RULES: &[(&str, &[&str])] = &[
     ("etcharion-model", &[]),
     ("etcharion-geom", &["etcharion-model"]),
-    ("etcharion-gerber", &["etcharion-model"]),
+    ("etcharion-gerber", &["etcharion-model", "etcharion-geom"]),
     ("etcharion-excellon", &["etcharion-model"]),
     ("etcharion-odbpp", &["etcharion-model"]),
     ("etcharion-ipc2581", &["etcharion-model"]),

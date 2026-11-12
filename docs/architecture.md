@@ -40,7 +40,7 @@ is not in the table below.
 |---|---|
 | `etcharion-model` | — |
 | `etcharion-geom` | model |
-| `etcharion-gerber` | model |
+| `etcharion-gerber` | model, geom |
 | `etcharion-excellon` | model |
 | `etcharion-odbpp` | model |
 | `etcharion-ipc2581` | model |

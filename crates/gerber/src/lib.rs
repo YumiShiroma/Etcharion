@@ -9,6 +9,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod parser;
+mod polarity;
 pub mod writer;
 
 #[path = "macro.rs"]
@@ -289,6 +290,29 @@ M02*\n";
         let parsed = parse("long.gbr", text.as_bytes()).expect("parsed");
         // The coordinate is dropped and the flash keeps the modal position.
         assert!(parsed.layer.objects.len() <= 1);
+    }
+
+    #[test]
+    fn a_clear_region_opens_a_hole_in_the_pour_before_it() {
+        // A pour, then the clearance around a pad, as an exporter writes it.
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,0.100000*%\nG01*\n\
+%LPD*%\nG36*\nX0Y0D02*\nX1000000D01*\nY1000000D01*\nX0D01*\nY0D01*\nG37*\n\
+%LPC*%\nG36*\nX250000Y250000D02*\nX750000D01*\nY750000D01*\nX250000D01*\nY250000D01*\nG37*\n\
+M02*\n";
+        let parsed = parse("pour.gbr", text).expect("parsed");
+        assert_eq!(parsed.stats.clear_cut, 1, "the pour is cut");
+        let layer = &parsed.layer;
+        let region = layer
+            .objects
+            .iter()
+            .find(|object| object.kind == etcharion_model::ObjectKind::Region)
+            .expect("the pour survives");
+        let holes = layer.object_holes(region).collect::<Vec<_>>();
+        assert_eq!(holes.len(), 1, "the clearance becomes a hole");
+        assert_eq!(holes[0].len(), 4);
+        // The hole is the clear square, not the whole pour.
+        let bbox = layer.object_bounds_geometry(region).expect("bounds");
+        assert_eq!(bbox.width(), etcharion_model::Nm::new(1_000_000));
     }
 
     #[test]

@@ -6766,6 +6766,25 @@ matches the Gerber export track for track, widths included.
 
 Default tests 715; locale keys 2402.
 
+## 0.0.453 — A Gerber clear area cuts the copper drawn before it
+
+A Gerber film paints in order, and an object drawn with `%LPC*%` erases what came before.
+Exporters use that for a polygon pour: the pour is one region, and the clearance around
+every pad and track is a clear region written after it. The reader marked those objects
+and the renderer skipped them, so the pour stayed solid, swallowed the tracks and hid the
+pads. On sample the top copper showed as a plane with pads floating on it while the
+same board's IPC-2581 and ODB++ exports showed a poured, cleared layer.
+
+The reader resolves the polarity now: a clear area is subtracted from the regions drawn
+before it, and the clear objects themselves are dropped. Cutting happens in the reader
+because the renderer keeps objects by kind rather than in file order, so it cannot paint
+an erase at the right moment.
+
+`etcharion-gerber` gains its allowed `geom` edge for the boolean. Top copper of the board
+now matches the other two exports; the heavy KiCad board still parses at the same speed.
+
+Default tests 716; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

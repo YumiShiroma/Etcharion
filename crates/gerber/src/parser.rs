@@ -26,6 +26,8 @@ pub struct ParseStats {
     pub apertures: usize,
     /// Primitives drawn with clear polarity.
     pub clear_objects: usize,
+    /// Regions a clear area opened up.
+    pub clear_cut: usize,
     /// `ADD` commands naming a macro that was never defined.
     pub unknown_macros: usize,
     /// Files that requested step-repeat or layer transforms, which are not
@@ -128,6 +130,7 @@ impl<'a> Parser<'a> {
     fn finish(mut self) -> Parsed {
         self.commit_contour();
         self.layer.apertures = self.apertures.into_iter().collect();
+        self.stats.clear_cut = crate::polarity::resolve(&mut self.layer);
         self.stats.apertures = self.layer.apertures.len();
         self.stats.objects = self.layer.len();
         Parsed {
