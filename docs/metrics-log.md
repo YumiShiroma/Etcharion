@@ -6994,6 +6994,28 @@ count (`padNum`, `layerNum`, `rotation`). That export now reads as 9 183 objects
 
 Default tests 745; locale keys 2402.
 
+## 0.0.470 — P-CAD grows its drill, mask and paste layers
+
+P-CAD keeps no geometry for any of the three: a hole is a diameter on the pad or via style,
+and a mask or paste opening is a design rule the ASCII export does not write. The reader
+makes them, and the exports of the same board say how close it lands:
+
+| Layer | P-CAD reader | Gerber export |
+|---|---:|---:|
+| Drill | 762 | 762 (ODB++) |
+| Top mask | 1 248 | 1 253 |
+| Bottom mask | 1 156 | 1 158 |
+| Top paste | 460 | 466 |
+| Bottom paste | 384 | 385 |
+
+Two side rules had to be right for that. A style states "not on this layer" with a
+zero-size shape, so a pad is asked for the side the placement puts it on — and a flipped
+placement asks the style for the other copper side, which also stops surface-mount pads
+from being drawn twice. Mask openings come from pads and vias; paste only from a pad whose
+style draws on one copper side, the shape of a surface-mounted part.
+
+Default tests 747; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -41,13 +41,37 @@ pub struct Style {
 
 impl Style {
     /// The shape to draw on a copper layer numbered from one.
+    ///
+    /// A style states "no shape here" by giving a zero size, which is how a
+    /// surface-mount pad says it is not on the other copper layer. Such a shape
+    /// is skipped, so the layer it belongs to is the only one that draws.
     #[must_use]
     pub fn shape_on(&self, layer: u32) -> Option<&ApertureShape> {
+        let real = |pad: &&PadShape| !empty(&pad.shape);
         self.shapes
             .iter()
+            .filter(real)
             .find(|pad| pad.layer == LayerRef::Number(layer))
-            .or_else(|| self.shapes.iter().find(|pad| pad.layer == LayerRef::Signal))
+            .or_else(|| {
+                self.shapes
+                    .iter()
+                    .filter(real)
+                    .find(|pad| pad.layer == LayerRef::Signal)
+            })
             .map(|pad| &pad.shape)
+    }
+}
+
+/// True when a shape states "nothing here": every dimension is zero.
+fn empty(shape: &ApertureShape) -> bool {
+    match shape {
+        ApertureShape::Circle { diameter } => *diameter == Nm::ZERO,
+        ApertureShape::Obround { width, height, .. }
+        | ApertureShape::RoundedRectangle { width, height, .. }
+        | ApertureShape::Rectangle { width, height, .. } => {
+            *width == Nm::ZERO && *height == Nm::ZERO
+        }
+        _ => false,
     }
 }
 
@@ -62,7 +86,9 @@ pub fn read_library(tree: &crate::Tree) -> BTreeMap<String, Style> {
         return styles;
     };
     for record in items {
-        if !is(record, "padStyleDef") {
+        // A via style is a pad style with a smaller shape: same records, the
+        // shape is called `viaShape` and it carries the drill diameter too.
+        if !is(record, "padStyleDef") && !is(record, "viaStyleDef") {
             continue;
         }
         if let Some(style) = read_style(record) {
@@ -84,7 +110,7 @@ fn read_style(record: &Node) -> Option<Style> {
     for item in items.iter().skip(1) {
         if is(item, "holeDiam") {
             style.hole = millimetres(item.number(1).unwrap_or(0.0));
-        } else if is(item, "padShape")
+        } else if (is(item, "padShape") || is(item, "viaShape"))
             && let Some(pad) = read_pad_shape(item)
         {
             style.shapes.push(pad);
@@ -111,7 +137,7 @@ fn read_pad_shape(record: &Node) -> Option<PadShape> {
                     _ => LayerRef::Signal,
                 });
             }
-            "padShapeType" => kind = item.items()?.get(1)?.atom()?,
+            "padShapeType" | "viaShapeType" => kind = item.items()?.get(1)?.atom()?,
             "shapeWidth" => width = item.number(1)?,
             "shapeHeight" => height = item.number(1)?,
             "outsideDiam" => outside = item.number(1)?,
@@ -161,4 +187,45 @@ fn is(node: &Node, name: &str) -> bool {
 /// Millimetres to nanometres.
 fn millimetres(value: f64) -> Nm {
     Nm::new((value * 1_000_000.0).round() as i64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn style(shapes: Vec<(LayerRef, Nm)>) -> Style {
+        Style {
+            name: "s".to_owned(),
+            hole: Nm::ZERO,
+            shapes: shapes
+                .into_iter()
+                .map(|(layer, diameter)| PadShape {
+                    layer,
+                    shape: ApertureShape::Circle { diameter },
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_zero_size_shape_means_the_pad_is_not_on_that_layer() {
+        let surface_mount = style(vec![
+            (LayerRef::Number(1), Nm::new(1_500_000)),
+            (LayerRef::Number(2), Nm::ZERO),
+        ]);
+        assert!(surface_mount.shape_on(1).is_some());
+        // The bottom asks for a shape and is told there is none, which is how a
+        // surface-mount pad says so.
+        assert!(surface_mount.shape_on(2).is_none());
+    }
+
+    #[test]
+    fn a_shape_on_both_sides_is_a_through_hole_pad() {
+        let through = style(vec![
+            (LayerRef::Number(1), Nm::new(1_800_000)),
+            (LayerRef::Number(2), Nm::new(1_800_000)),
+        ]);
+        assert!(through.shape_on(1).is_some());
+        assert!(through.shape_on(2).is_some());
+    }
 }

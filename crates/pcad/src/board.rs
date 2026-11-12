@@ -79,8 +79,245 @@ pub fn to_board(tree: &crate::Tree) -> Board {
 
     add_traces(&mut board, tree, &definitions);
     add_patterns(&mut board, tree, &definitions, &styles);
+    add_drill(&mut board, tree, &styles);
+    add_masks(&mut board, tree, &styles);
     add_components(&mut board, tree);
     board
+}
+
+/// Derives the mask and paste layers from the pads.
+///
+/// P-CAD stores the openings as a design rule, not as geometry: an export
+/// generates them from every pad on a side, with the paste only where a pad is
+/// surface-mounted. The expansion is zero, which is what the other exports of
+/// this board show — the opening is the pad.
+fn add_masks(
+    board: &mut Board,
+    tree: &crate::Tree,
+    styles: &std::collections::BTreeMap<String, crate::Style>,
+) {
+    let graphics = read_footprints(tree);
+    let mut codes: std::collections::BTreeMap<(String, usize), u32> =
+        std::collections::BTreeMap::new();
+    let mut next = 30_000u32;
+    let mut seen: std::collections::BTreeSet<(i64, i64, usize)> = std::collections::BTreeSet::new();
+    add_via_masks(board, tree, styles, &mut codes, &mut next);
+    for pattern in read_patterns(tree) {
+        let Some(footprint) = graphics.get(&pattern.footprint) else {
+            continue;
+        };
+        let Some(graphic) = footprint
+            .get(&pattern.graphics)
+            .or_else(|| footprint.values().next())
+        else {
+            continue;
+        };
+        for (layer, shapes) in graphic {
+            // The graphic's layer key is the copper it draws on: zero means
+            // every copper layer, which is both sides.
+            let sides: &[LayerSide] = match layer {
+                0 => &[LayerSide::Top, LayerSide::Bottom],
+                1 => &[LayerSide::Top],
+                2 => &[LayerSide::Bottom],
+                _ => &[],
+            };
+            for shape in shapes {
+                let crate::Shape::Pad { style, at } = shape else {
+                    continue;
+                };
+                let Some(pad) = styles.get(style) else {
+                    continue;
+                };
+                let point = point_mm(place(*at, &pattern));
+                for side in sides {
+                    // The opening follows the pad on that side's copper, which
+                    // is layer one or two; the graphic's own key says which
+                    // sides the pad appears on, not which shape to use.
+                    let copper = if *side == LayerSide::Top { 1 } else { 2 };
+                    // A flipped placement puts the pad on the other side of the
+                    // style it borrows.
+                    let style_number = if pattern.flipped {
+                        if copper == 1 { 2 } else { 1 }
+                    } else {
+                        copper
+                    };
+                    let Some(aperture) = pad.shape_on(style_number) else {
+                        continue;
+                    };
+                    // A style that draws on one copper side only is a
+                    // surface-mount pad: it gets paste and one mask opening. A
+                    // style with a shape on both sides is a through-hole part:
+                    // mask on both sides, no paste.
+                    let (top, bottom) = if pattern.flipped {
+                        (pad.shape_on(2).is_some(), pad.shape_on(1).is_some())
+                    } else {
+                        (pad.shape_on(1).is_some(), pad.shape_on(2).is_some())
+                    };
+                    let surface = top != bottom;
+                    for (kind, wanted) in [
+                        (LayerKind::SolderMask, true),
+                        (LayerKind::Paste, surface && pad.hole == Nm::ZERO),
+                    ] {
+                        if !wanted {
+                            continue;
+                        }
+                        let Some(index) = board.layers.iter().position(|candidate| {
+                            candidate.kind() == kind && side_of(&candidate.name) == Some(*side)
+                        }) else {
+                            continue;
+                        };
+                        if !seen.insert((point.x.get(), point.y.get(), index)) {
+                            continue;
+                        }
+                        let key = (style.clone(), index);
+                        let code = *codes.entry(key).or_insert_with(|| {
+                            let code = next;
+                            next += 1;
+                            code
+                        });
+                        let Some(target) = board.layers.get_mut(index) else {
+                            continue;
+                        };
+                        target.apertures.entry(code).or_insert_with(|| Aperture {
+                            code,
+                            shape: aperture.clone(),
+                        });
+                        target.add_object(ObjectKind::Flash, code, Nm::ZERO, &[point], &[]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Every via opens the mask on both sides where it lands.
+fn add_via_masks(
+    board: &mut Board,
+    tree: &crate::Tree,
+    styles: &std::collections::BTreeMap<String, crate::Style>,
+    codes: &mut std::collections::BTreeMap<(String, usize), u32>,
+    next: &mut u32,
+) {
+    for via in read_vias(tree) {
+        let Some(aperture) = styles.get(&via.style).and_then(|style| style.shape_on(1)) else {
+            continue;
+        };
+        let point = point_mm(via.at);
+        for side in [LayerSide::Top, LayerSide::Bottom] {
+            let Some(index) = board.layers.iter().position(|layer| {
+                layer.kind() == LayerKind::SolderMask && side_of(&layer.name) == Some(side)
+            }) else {
+                continue;
+            };
+            let key = (via.style.clone(), index);
+            let code = *codes.entry(key).or_insert_with(|| {
+                let code = *next;
+                *next += 1;
+                code
+            });
+            let Some(target) = board.layers.get_mut(index) else {
+                continue;
+            };
+            target.apertures.entry(code).or_insert_with(|| Aperture {
+                code,
+                shape: aperture.clone(),
+            });
+            target.add_object(ObjectKind::Flash, code, Nm::ZERO, &[point], &[]);
+        }
+    }
+}
+
+/// Which side a layer's name says it sits on.
+fn side_of(name: &str) -> Option<LayerSide> {
+    let lowered = name.to_ascii_lowercase();
+    if lowered.contains("top") {
+        Some(LayerSide::Top)
+    } else if lowered.contains("bot") {
+        Some(LayerSide::Bottom)
+    } else {
+        None
+    }
+}
+
+/// Builds the drill layer from the holes the pads and vias declare.
+///
+/// P-CAD keeps a hole as a diameter on the pad or via style rather than as
+/// geometry, so the hits are made here: one circle per drilled pad and per via,
+/// which is what the renderer cuts the copper with.
+fn add_drill(
+    board: &mut Board,
+    tree: &crate::Tree,
+    styles: &std::collections::BTreeMap<String, crate::Style>,
+) {
+    let mut hits: std::collections::BTreeMap<(i64, i64, i64), ()> =
+        std::collections::BTreeMap::new();
+    for via in read_vias(tree) {
+        let Some(hole) = styles.get(&via.style).map(|style| style.hole) else {
+            continue;
+        };
+        if hole == Nm::ZERO {
+            continue;
+        }
+        let point = point_mm(via.at);
+        hits.insert((point.x.get(), point.y.get(), hole.get()), ());
+    }
+    let graphics = read_footprints(tree);
+    for pattern in read_patterns(tree) {
+        let Some(footprint) = graphics.get(&pattern.footprint) else {
+            continue;
+        };
+        let Some(graphic) = footprint
+            .get(&pattern.graphics)
+            .or_else(|| footprint.values().next())
+        else {
+            continue;
+        };
+        for shapes in graphic.values() {
+            for shape in shapes {
+                let crate::Shape::Pad { style, at } = shape else {
+                    continue;
+                };
+                let Some(style) = styles.get(style) else {
+                    continue;
+                };
+                if style.hole == Nm::ZERO {
+                    continue;
+                }
+                let point = point_mm(place(*at, &pattern));
+                hits.insert((point.x.get(), point.y.get(), style.hole.get()), ());
+            }
+        }
+    }
+    if hits.is_empty() {
+        return;
+    }
+    let mut layer = Layer::new("Drill", LayerKind::Drill, LayerSide::None);
+    let mut codes: std::collections::BTreeMap<i64, u32> = std::collections::BTreeMap::new();
+    let mut next = 10u32;
+    for (x, y, diameter) in hits.keys().copied() {
+        let code = *codes.entry(diameter).or_insert_with(|| {
+            let code = next;
+            next += 1;
+            layer.apertures.insert(
+                code,
+                Aperture {
+                    code,
+                    shape: ApertureShape::Circle {
+                        diameter: Nm::new(diameter),
+                    },
+                },
+            );
+            code
+        });
+        layer.add_object(
+            ObjectKind::Flash,
+            code,
+            Nm::ZERO,
+            &[Point::new(Nm::new(x), Nm::new(y))],
+            &[],
+        );
+    }
+    board.push(layer);
 }
 
 /// Records the placements as components, so reports and DFM have them.
@@ -173,10 +410,21 @@ fn place_shape(
         crate::Shape::Pad { style, at } => {
             // A style reference is usually the exact library name, brackets
             // included: `08E14 [1]` is a style of its own, not `08E14`.
+            // A flipped part draws its pads on the other copper side, so the
+            // style is asked for the side the placement puts them on.
+            let side_number = if pattern.flipped {
+                match number {
+                    1 => 2,
+                    2 => 1,
+                    other => other,
+                }
+            } else {
+                number
+            };
             let Some(aperture) = styles
                 .get(style)
                 .or_else(|| styles.get(style.split(" [").next().unwrap_or(style)))
-                .and_then(|style| style.shape_on(number))
+                .and_then(|style| style.shape_on(side_number))
             else {
                 return;
             };
