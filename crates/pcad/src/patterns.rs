@@ -62,23 +62,18 @@ pub fn read_patterns(tree: &crate::Tree) -> Vec<Pattern> {
                     pattern.at = [item.number(1).unwrap_or(0.0), item.number(2).unwrap_or(0.0)];
                 }
                 Some("rotation") => pattern.rotation = item.number(1).unwrap_or(0.0),
+                // The placement names the variant it uses. The reference then
+                // repeats *every* variant's attributes, so the one named here
+                // decides: a `CPD5_HOR_1` part lists `HorL`, `HorR` and
+                // `Primary` and uses one of them, and reading the last one put
+                // its designator where another variant would have had it.
                 Some("patternGraphicsNameRef") if pattern.graphics.is_empty() => {
                     pattern.graphics = text(item);
                 }
-                Some("patternGraphicsRef") => {
-                    pattern.graphics = graphics_name(item);
-                    // The reference designator's place and visibility live
-                    // inside the graphics reference, not beside it.
-                    for child in item.items().unwrap_or_default().iter().skip(1) {
-                        if child
-                            .items()
-                            .and_then(|inner| inner.first())
-                            .and_then(Node::atom)
-                            == Some("attr")
-                        {
-                            read_attribute(child, &mut pattern);
-                        }
-                    }
+                Some("patternGraphicsRef")
+                    if pattern.graphics.is_empty() || graphics_name(item) == pattern.graphics =>
+                {
+                    read_attributes(item, &mut pattern);
                 }
                 Some("attr") => read_attribute(item, &mut pattern),
                 Some("isFlipped") => {
@@ -90,6 +85,16 @@ pub fn read_patterns(tree: &crate::Tree) -> Vec<Pattern> {
                 }
                 _ => {}
             }
+        }
+        // A placement that names a variant the file does not list would lose
+        // its designator; fall back to the first variant it does list.
+        if pattern.refdes_at.is_none()
+            && let Some(first) = items
+                .iter()
+                .skip(1)
+                .find(|item| head_of(item) == Some("patternGraphicsRef"))
+        {
+            read_attributes(first, &mut pattern);
         }
         if !pattern.refdes.is_empty() {
             patterns.push(pattern);
@@ -111,6 +116,27 @@ impl Pattern {
         let local = self.refdes_at?;
         Some([self.at[0] + local[0], self.at[1] + local[1]])
     }
+}
+
+/// Reads the attributes a graphics reference carries.
+///
+/// A designator's place and visibility live inside the reference, not beside it.
+fn read_attributes(item: &Node, pattern: &mut Pattern) {
+    let children = item.items().unwrap_or_default();
+    for child in children
+        .iter()
+        .skip(1)
+        .filter(|child| head_of(child) == Some("attr"))
+    {
+        read_attribute(child, pattern);
+    }
+}
+
+/// The first word of a node, when it has one.
+fn head_of(item: &Node) -> Option<&str> {
+    item.items()
+        .and_then(|inner| inner.first())
+        .and_then(Node::atom)
 }
 
 /// The variant a graphics reference names.

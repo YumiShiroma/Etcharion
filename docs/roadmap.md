@@ -510,6 +510,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.498 | **done** — a style states a line height; the capitals reach 0.8 of it |
 | 0.0.499 | **done** — the glyphs are drawn as a face, and the step is monospaced |
 | 0.0.500 | **done** — a designator’s offset is stored already turned |
+| 0.0.501 | **done** — the graphics variant the placement names decides |
 | 0.0.476 | **done** — P-CAD text and reference designators are drawn |
 | 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
 | 0.0.478 | **done** — the import conventions have a shared home and a checklist |
@@ -535,6 +536,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.498 | **done** — a style states a line height; the capitals reach 0.8 of it |
 | 0.0.499 | **done** — the glyphs are drawn as a face, and the step is monospaced |
 | 0.0.500 | **done** — a designator’s offset is stored already turned |
+| 0.0.501 | **done** — the graphics variant the placement names decides |
 
 ## Stages
 

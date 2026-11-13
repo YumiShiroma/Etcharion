@@ -36,6 +36,11 @@ the file to read and the file to test against.
   100 mil face);
 - `rotation` is a clockwise angle stated against the board and does not add to a
   part's turn — the placement moves the anchor only (`import-conventions.md` §3);
+- a placement names the graphics variant it uses, and its
+  `patternGraphicsRef` then repeats *every* variant's attributes. Read only the
+  named one: a `CPD5_HOR_1` part lists `HorL`, `HorR` and `Primary`, and taking
+  the last put `C6`'s designator where `Primary` would have had it - on the pad
+  instead of beside it;
 - a designator's `(pt)` is already turned. A pattern definition states its
   designator at `(7.25, 0.375)`; the same pattern placed at 90° states
   `(-0.375, 7.25)` — the definition's offset turned a quarter. Turning it again

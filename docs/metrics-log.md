@@ -7524,6 +7524,20 @@ part, but the *offset written for the instance* is not part of the part's frame.
 
 Default tests 771; locale keys 2406.
 
+## 0.0.501 — A placement names one graphics variant, and the file lists them all
+
+`C6`'s designator sat on its own pad. The placement says
+`(patternGraphicsNameRef "HorR")`, and its `patternGraphicsRef` then lists the
+attributes of *every* variant - `HorL`, `HorR`, `Primary` - so a reader that takes
+the last one gets `Primary`'s offset and angle: `(-0.5, 2.5)` with no turn, where
+`HorR` states `(3.75, 2.625)`.
+
+The variant the placement names now decides, with the first one as a fallback for
+a file that names a variant it does not list. `C6` lands on its printed position,
+as do the other parts of that footprint.
+
+Default tests 771; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
