@@ -7486,6 +7486,25 @@ Altium chose to put the anchor.
 
 Default tests 771; locale keys 2406.
 
+## 0.0.499 — The glyphs are drawn, not improvised
+
+The font's shapes were a sketch: a `0` carried a diagonal, a `4` was a vertical, a
+bar and a stem - which reads as a Cyrillic `Ч` - and a `7` was a corner with a long
+leg. On the board that made `4R1` read as `ЧR1` and `4D1` as something else, and
+the silk looked wrong even where every measurement was right.
+
+Every letter, digit and mark is redrawn as a single-stroke face: `0` is a ring, `4`
+is a diagonal with a bar and a stem, `7` has a diagonal leg, `M` and `W` have their
+middle vertices, `S` curves in two steps.
+
+The face is also monospaced again, and deliberately: the P-CAD extents state one
+step whatever character is added, so every glyph takes the same room and its shape
+is centred in it. `text_width` now measures the ink exactly - from where the first
+glyph's strokes start to where the last one ends - so a centred caption lands on
+its anchor and not half a side-bearing to the right.
+
+Default tests 771; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

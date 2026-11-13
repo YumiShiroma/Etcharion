@@ -16,19 +16,17 @@ use crate::units::Nm;
 /// Glyph cell: four units wide, six tall, y down.
 const CELL_W: f64 = 4.0;
 const CELL_H: f64 = 6.0;
-/// Ink a letter or a digit takes, in cell units: 0.475 of the cap height.
+/// Ink a letter or a digit takes, in cell units: 0.59 of the cap height.
 ///
 /// The glyph table draws in a four-unit cell; a P-CAD face is narrower than
-/// that. Its own `extent` fields say so: two captions of one face differ by one
-/// character step, `16.1163 − 14.0208 = 2.0955 mm`, and with a 0.8-of-line cap
-/// height that is a step of 0.86 heights and a glyph ink of 0.59.
+/// that, and it is monospaced: two captions of one face differ by exactly one
+/// character step, `16.1163 − 14.0208 = 2.0955 mm`, with no regard for which
+/// character was added. Every glyph therefore steps the same, and its shape is
+/// centred in that step.
 const INK: f64 = 3.56;
 
 /// Ink a polarity mark takes: a `+` is drawn one cap height wide.
 const MARK_INK: f64 = CELL_H;
-
-/// The narrowest ink a glyph keeps, so `.` and `:` are not swallowed.
-const MIN_INK: f64 = 1.2;
 
 /// Gap between two glyphs, in cell units.
 ///
@@ -64,39 +62,21 @@ fn ink(character: char) -> (f64, f64) {
     (low, high - low)
 }
 
-/// How wide a glyph's ink is drawn, in cell units.
+/// The step a glyph takes, in cell units.
 ///
 /// A mark keeps the width the face gives it - `+` is a cap height across - while
-/// a letter narrows to [`INK`] and a glyph with almost no ink, like `.`, keeps a
-/// little.
-fn target_ink(character: char) -> f64 {
-    if character == '+' {
-        return MARK_INK;
-    }
-    let raw = ink(character).1;
-    if raw <= 0.0 {
-        return MIN_INK;
-    }
-    (raw * INK / CELL_W).max(MIN_INK)
+/// a letter or a digit takes [`INK`].
+fn step_of(character: char) -> f64 {
+    if character == '+' { MARK_INK } else { INK }
 }
 
 /// The strokes of one character, as polylines `x,y x,y|x,y …`, y down.
 fn glyph(character: char) -> &'static str {
     match character.to_ascii_uppercase() {
-        '0' => "0,0 4,0 4,6 0,6 0,0|4,0 0,6",
-        '1' => "1,1 2,0 2,6|0,6 4,6",
-        '2' => "0,0 4,0 4,3 0,3 0,6 4,6",
-        '3' => "0,0 4,0 4,6 0,6|4,3 0,3",
-        '4' => "0,0 0,3 4,3|4,0 4,6",
-        '5' => "4,0 0,0 0,3 4,3 4,6 0,6",
-        '6' => "4,0 0,0 0,6 4,6 4,3 0,3",
-        '7' => "0,0 4,0 4,6",
-        '8' => "0,0 4,0 4,6 0,6 0,0|0,3 4,3",
-        '9' => "4,3 0,3 0,0 4,0 4,6",
         'A' => "0,6 0,2 2,0 4,2 4,6|0,4 4,4",
-        'B' => "0,0 0,6 3,6 4,5 4,4 3,3 0,3|3,3 4,2 4,1 3,0 0,0",
+        'B' => "0,0 0,6|0,0 3,0 4,1 4,2 3,3 0,3|3,3 4,4 4,5 3,6 0,6",
         'C' => "4,0 1,0 0,1 0,5 1,6 4,6",
-        'D' => "0,0 0,6 2,6 4,4 4,2 2,0 0,0",
+        'D' => "0,0 0,6|0,0 2,0 4,2 4,4 2,6 0,6",
         'E' => "4,0 0,0 0,6 4,6|0,3 3,3",
         'F' => "4,0 0,0 0,6|0,3 3,3",
         'G' => "4,0 1,0 0,1 0,5 1,6 4,6 4,3 2,3",
@@ -105,53 +85,98 @@ fn glyph(character: char) -> &'static str {
         'J' => "4,0 4,5 3,6 1,6 0,5",
         'K' => "0,0 0,6|4,0 0,4|1,3 4,6",
         'L' => "0,0 0,6 4,6",
-        'M' => "0,6 0,0 2,3 4,0 4,6",
-        'N' => "0,6 0,0 4,5 4,0",
+        'M' => "0,6 0,0 2,2 4,0 4,6",
+        'N' => "0,6 0,0 4,6 4,0",
         'O' => "1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0",
         'P' => "0,6 0,0 3,0 4,1 4,2 3,3 0,3",
         'Q' => "1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0|2,4 4,6",
         'R' => "0,6 0,0 3,0 4,1 4,2 3,3 0,3|2,3 4,6",
-        'S' => "4,0 0,0 0,3 4,3 4,6 0,6",
+        'S' => "4,0 1,0 0,1 0,2 1,3 3,3 4,4 4,5 3,6 0,6",
         'T' => "0,0 4,0|2,0 2,6",
         'U' => "0,0 0,5 1,6 3,6 4,5 4,0",
         'V' => "0,0 2,6 4,0",
-        'W' => "0,0 1,6 2,1 3,6 4,0",
+        'W' => "0,0 1,6 2,2 3,6 4,0",
         'X' => "0,0 4,6|4,0 0,6",
         'Y' => "0,0 2,3 4,0|2,3 2,6",
         'Z' => "0,0 4,0 0,6 4,6",
+        '0' => "1,0 3,0 4,1 4,5 3,6 1,6 0,5 0,1 1,0",
+        '1' => "1,1 2,0 2,6|1,6 3,6",
+        '2' => "1,0 3,0 4,1 4,2 0,6 4,6",
+        '3' => "0,0 4,0 2,3|2,3 4,3 4,5 3,6 0,6",
+        '4' => "3,0 3,6|0,4 4,4|3,0 0,4",
+        '5' => "4,0 0,0 0,3 3,3 4,4 4,5 3,6 0,6",
+        '6' => "4,0 1,0 0,1 0,5 1,6 3,6 4,5 4,3 3,3 0,3",
+        '7' => "0,0 4,0 1,6",
+        '8' => "0,0 4,0 4,6 0,6 0,0|0,3 4,3",
+        '9' => "0,6 3,6 4,5 4,1 3,0 1,0 0,1 0,3 1,3 4,3",
         '-' => "1,3 3,3",
         '_' => "0,6 4,6",
         '+' => "2,1 2,5|0,3 4,3",
         '/' => "0,6 4,0",
+        '\\' => "0,0 4,6",
         '#' => "1,0 1,6|3,0 3,6|0,2 4,2|0,4 4,4",
         '(' => "3,0 1,2 1,4 3,6",
         ')' => "1,0 3,2 3,4 1,6",
         '.' => "2,5 2,6",
-        ',' => "2,5 1,7",
+        ',' => "2,5 1,6",
         ':' => "2,2 2,3|2,5 2,6",
         '*' => "2,0 2,6|0,2 4,4|4,2 0,4",
         _ => "",
     }
 }
 
-/// Segments of one line of text, from the baseline's left end.
+/// How much a glyph's strokes are squeezed when they leave the table's cell.
+///
+/// The table draws in a four-unit cell and a P-CAD face is narrower than that.
+const SQUEEZE: f64 = INK / CELL_W;
+
+/// One glyph's place in a line, in cell units.
+struct Placed {
+    character: char,
+    /// Where its ink starts, measured from the line's pen.
+    start: f64,
+    /// How wide its ink is.
+    ink: f64,
+    /// Where its strokes begin in the table's cell, so they can be moved to
+    /// `start`.
+    left: f64,
+}
+
+/// Where every glyph of a line sits, in cell units.
+///
+/// The face is monospaced - every glyph takes [`step_of`] - and its shape is
+/// centred in that step, which is what a stroke face does and what the P-CAD
+/// caption extents measure.
+fn layout(text: &str) -> Vec<Placed> {
+    let mut out = Vec::new();
+    let mut pen = 0.0;
+    for character in text.chars() {
+        let (left, raw) = ink(character);
+        let step = step_of(character);
+        let ink_width = raw * SQUEEZE;
+        out.push(Placed {
+            character,
+            start: pen + (step - ink_width) / 2.0 - left * SQUEEZE,
+            ink: ink_width,
+            left,
+        });
+        pen += step + GAP;
+    }
+    out
+}
+
+/// Segments of one line of text, from the ink's left end.
 ///
 /// `height` is the cap height, so the cell's six units scale to it; the stroke
 /// width is the caller's, because a font has no thickness of its own.
 pub fn text_segments(text: &str, height: Nm) -> Vec<(Point, Point)> {
     let scale = height.get() as f64 / CELL_H;
+    let placed = layout(text);
+    let shift = placed.first().map_or(0.0, |glyph| glyph.start);
     let mut out = Vec::new();
-    let mut origin = 0.0;
-    for character in text.chars() {
-        // A glyph steps by its own ink; its strokes move left to start there,
-        // so a `-` or a `.` sits at the pen rather than inside a cell.
-        let (left, raw) = ink(character);
-        let width = target_ink(character);
-        let squeeze = if raw > 0.0 { width / raw } else { 1.0 };
-        let advance = (width + GAP) * scale;
-        let at = origin;
-        origin += advance;
-        for polyline in glyph(character).split('|') {
+    for glyph in &placed {
+        let at = glyph.start - shift;
+        for polyline in self::glyph(glyph.character).split('|') {
             let mut previous: Option<(f64, f64)> = None;
             for pair in polyline.split_whitespace() {
                 let Some((x, y)) = pair.split_once(',') else {
@@ -162,7 +187,10 @@ pub fn text_segments(text: &str, height: Nm) -> Vec<(Point, Point)> {
                 };
                 // The font's y runs down from the top of the cell; a board's
                 // runs up from the baseline, so the cell flips and sits on it.
-                let point = (at + (x - left) * squeeze * scale, (CELL_H - y) * scale);
+                let point = (
+                    (at + (x - glyph.left) * SQUEEZE) * scale,
+                    (CELL_H - y) * scale,
+                );
                 if let Some(from) = previous {
                     out.push((
                         Point::new(
@@ -185,12 +213,12 @@ pub fn text_segments(text: &str, height: Nm) -> Vec<(Point, Point)> {
 /// How wide a line of text is, so a caller can centre it.
 pub fn text_width(text: &str, height: Nm) -> Nm {
     let scale = height.get() as f64 / CELL_H;
-    let count = text.chars().count() as f64;
-    let ink: f64 = text.chars().map(target_ink).sum();
-    // Every glyph carries a gap but the last: the width is the ink a caller
-    // has to clear, not the trailing space.
-    let width = (ink + GAP * (count - 1.0).max(0.0)) * scale;
-    Nm::new(width.max(0.0).round() as i64)
+    let placed = layout(text);
+    let width = match (placed.first(), placed.last()) {
+        (Some(first), Some(last)) => (last.start + last.ink) - first.start,
+        _ => 0.0,
+    };
+    Nm::new((width * scale).max(0.0).round() as i64)
 }
 
 #[cfg(test)]
@@ -235,15 +263,21 @@ mod tests {
     }
 
     #[test]
-    fn a_narrow_glyph_steps_less_than_a_wide_one() {
-        // A glyph steps by its own ink, so a full stop is not as wide as a digit.
-        let height = Nm::new(2_540_000);
+    fn every_glyph_steps_the_same() {
+        // The face is monospaced: the file states one step for its captions
+        // whatever character is added, so a `1` takes the room of an `8` and its
+        // shape sits centred in that room.
+        let height = Nm::new(2_438_000);
         let step = |text: &str| {
             let one = text_width(&text[..1], height).get() as f64;
             let two = text_width(&text[..2], height).get() as f64;
             (two - one) / height.get() as f64
         };
-        assert!(step("..") < step("88") * 0.75, "dot");
+        assert!((step("..") - step("88")).abs() < 0.001, "a dot and a digit");
+        assert!(
+            (step("11") - step("88")).abs() < 0.001,
+            "a one and an eight"
+        );
     }
 
     #[test]

@@ -508,6 +508,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.496 | **done** — the step is the one the P-CAD captions measure |
 | 0.0.497 | **done** — the drawing fits the photograph, and what that can and cannot show |
 | 0.0.498 | **done** — a style states a line height; the capitals reach 0.8 of it |
+| 0.0.499 | **done** — the glyphs are drawn as a face, and the step is monospaced |
 | 0.0.476 | **done** — P-CAD text and reference designators are drawn |
 | 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
 | 0.0.478 | **done** — the import conventions have a shared home and a checklist |
@@ -531,6 +532,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.496 | **done** — the step is the one the P-CAD captions measure |
 | 0.0.497 | **done** — the drawing fits the photograph, and what that can and cannot show |
 | 0.0.498 | **done** — a style states a line height; the capitals reach 0.8 of it |
+| 0.0.499 | **done** — the glyphs are drawn as a face, and the step is monospaced |
 
 ## Stages
 
