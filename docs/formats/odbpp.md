@@ -85,7 +85,19 @@ the model's stroke font — the size comes from the font name, because the
 `fonts/` section is not loaded), and `S`/`OB`/`OS`/`OC`/`OE`/`SE` surfaces.
 `F`, `@` and `&` lines are counts, nets and attributes: metadata, not geometry.
 
+## The `xr` corner radius
+
+`rect<w>x<h>xr<r>` is the one symbol family that costs a pad when it is not
+understood, and it is worth a test of its own: a CAM tool of record reads it as
+an unknown shape and drops the pad without a word — 139 of 1 239 on the top
+copper of the Altium-exported test board. This reader draws it as a
+`RoundedRectangle` and counts anything it truly cannot read in `unknown`.
+
+On that board the features file says 1 239 pads and 2 156 lines on the top
+copper; the reader reports the same, with `unknown` zero.
+
 ## Testing
 
 - Parity corpus: model comparison and archive comparison against the oracle.
 - Round-trip: read → write → read produces the same canonical board.
+- A features file with a `rect…xr…` symbol must produce one pad and no unknown.

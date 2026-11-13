@@ -227,6 +227,17 @@ mod tests {
                 corner_size: etcharion_model::Nm::ZERO,
             })
         );
+        // `rectWxHxrR` is the shape a CAM tool drops without a word: it is the
+        // only symbol family that must never fall back to "unknown".
+        assert_eq!(
+            parse_symbol("rect1200.00014x660.00122xr164.9984"),
+            Some(ApertureShape::RoundedRectangle {
+                width: Nm::new(1_200_000),
+                height: Nm::new(660_001),
+                radius: Nm::new(164_998),
+                rotation: etcharion_model::Deg::ZERO,
+            })
+        );
         assert_eq!(
             parse_symbol("donut_r3450.0x3350.0"),
             Some(ApertureShape::Donut {

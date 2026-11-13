@@ -432,6 +432,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_rounded_rectangle_pad_is_read_as_a_pad() {
+        // The shape a CAM tool silently drops. A reader that leaves the symbol
+        // unknown loses the pad, and the layer comes out short by however many
+        // of them the board has.
+        let text = "UNITS=MM\n\
+$1 rect1200.00014x660.00122xr164.9984\n\
+P 255.024 131.33 1 P 0 0\n";
+        let mut layer = Layer::new(
+            "top",
+            etcharion_model::LayerKind::Copper,
+            etcharion_model::LayerSide::Top,
+        );
+        let stats = parse_features_with_font(text, &mut layer, None);
+        assert_eq!(stats.pads, 1);
+        assert_eq!(stats.unknown, 0);
+        assert_eq!(layer.objects.len(), 1);
+        assert!(matches!(
+            layer
+                .apertures
+                .values()
+                .next()
+                .map(|aperture| &aperture.shape),
+            Some(etcharion_model::ApertureShape::RoundedRectangle { .. })
+        ));
+    }
+
+    #[test]
     fn a_text_feature_uses_the_job_font_when_it_has_one() {
         const FONT: &str = "XSIZE  0.302000\n\
 YSIZE  0.302000\n\

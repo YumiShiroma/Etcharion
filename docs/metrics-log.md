@@ -7389,6 +7389,22 @@ drawing stays a graphic layer.
 
 Default tests 769; locale keys 2406.
 
+## 0.0.494 — A rounded rectangle keeps its pad
+
+`rect<w>x<h>xr<r>` is the symbol family a fabrication tool can silently drop: an
+independent report on the Altium-exported test board lost 139 of 1 239 top-copper
+pads to it. This reader has drawn the shape as a `RoundedRectangle` for a while,
+but nothing pinned it, and an "unknown symbol" is exactly the kind of regression
+that shows up as a few missing pads rather than an error.
+
+Two tests now hold it: the symbol parses to a rounded rectangle with its radius,
+and a features file with such a symbol yields one pad, no unknowns and a
+`RoundedRectangle` aperture. On the real job the counters agree with the file -
+1 239 pads, 2 156 lines, 0 unknown on the top copper - so the two readers differ
+by design, not by loss.
+
+Default tests 770; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
