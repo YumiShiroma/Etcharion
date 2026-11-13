@@ -7296,6 +7296,30 @@ does the made board, and the same holds for the connector names and the board ca
 
 Default tests 768; locale keys 2406.
 
+## 0.0.489 — The made board says which strings are ours
+
+Photographs of both sides of the finished board change the question. The strings the P-CAD
+file has and the export does not — the connector names `8RU1…8RU6`, the diode names
+`8VD2`/`8VD3`, `8T1`, `6R5`, `6R6` — are all on the made board. The reader is right to draw
+them and the export is the one that lost them, so they stay.
+
+The other half of the comparison needs a caveat now written down: the exports live in
+`Imported sample.PrjPcb`, so Gerber, ODB++ and IPC-2581 come from a re-import rather than
+from P-CAD itself. Their pads and the board outline lie on top of ours to within a fraction
+of a millimetre, but the designators do not: a designator sits a few millimetres from where
+the file puts it, on the other side of its part. Text positions and some text angles are
+therefore not evidence about this reader.
+
+Two things the photograph settles against the file's own claims:
+
+- the `Value` attribute is visible in 55 places in the file, and no value is printed on the
+  board — nothing is drawn for it, on purpose;
+- our glyphs are wider than the board's for the same cap height, so a string runs visibly
+  longer than the printed one. That is the model's stroke font, shared with ODB++, and is
+  the next piece of work rather than a reader fault.
+
+Default tests 768; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
