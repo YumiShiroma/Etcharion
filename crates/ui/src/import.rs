@@ -255,6 +255,13 @@ impl Shell {
             ui.add_space(8.0);
             ui.separator();
             ui.horizontal(|ui| {
+                // The box reads before the buttons: it decides what the buttons
+                // will do.
+                ui.checkbox(
+                    &mut self.files.import.add_to_board,
+                    egui::RichText::new(self.localizer.tr("import-add")).size(11.0),
+                )
+                .on_hover_text(self.localizer.tr("import-add-hint"));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let typed = !self.files.import.path.trim().is_empty();
                     let selected = !self.files.import.browser.selection.is_empty();
@@ -272,11 +279,6 @@ impl Shell {
                     if ui.add_enabled(enabled, import).clicked() {
                         run = Some(self.import_paths());
                     }
-                    ui.checkbox(
-                        &mut self.files.import.add_to_board,
-                        egui::RichText::new(self.localizer.tr("import-add")).size(11.0),
-                    )
-                    .on_hover_text(self.localizer.tr("import-add-hint"));
                     if ui
                         .add(
                             egui::Button::new(

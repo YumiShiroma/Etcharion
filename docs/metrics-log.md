@@ -7256,6 +7256,13 @@ board's, and the listing had been calling both "design".
 
 Default tests 766; locale keys 2406.
 
+## 0.0.486 — The add box reads before the buttons
+
+The box decides what `Import` will do, so it sits at the start of the row: `Add to the open
+board … Cancel · Import`. Between the two buttons it looked like a third action.
+
+Default tests 766; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

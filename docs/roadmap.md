@@ -495,6 +495,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.483 | **done** — an import can add to the open board |
 | 0.0.484 | **done** — a merged layer is tinted, and `shot --add` renders a merge |
 | 0.0.485 | **done** — the import box sits at the end of the row |
+| 0.0.486 | **done** — the add box leads the import row |
 | 0.0.476 | **done** — P-CAD text and reference designators are drawn |
 | 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
 | 0.0.478 | **done** — the import conventions have a shared home and a checklist |
@@ -505,6 +506,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.483 | **done** — an import can add to the open board |
 | 0.0.484 | **done** — a merged layer is tinted, and `shot --add` renders a merge |
 | 0.0.485 | **done** — the import box sits at the end of the row |
+| 0.0.486 | **done** — the add box leads the import row |
 
 ## Stages
 
