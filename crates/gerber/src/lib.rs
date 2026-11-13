@@ -447,6 +447,21 @@ X1000000Y0D03*\nG91*\nX1000000Y0D03*\nM02*\n";
     }
 
     #[test]
+    fn a_clear_area_over_a_trace_is_counted() {
+        // The trace is drawn first, then a clear square lands on top of it: the
+        // file erases that copper, and this reader cuts regions only, so the
+        // count is what says the layer is not fully understood.
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,0.100000*%\nD10*\n\
+X0Y0D02*\nX1000000Y0D01*\n\
+%LPC*%\nG36*\nX-500000Y-500000D02*\nX1500000D01*\nY500000D01*\nX-500000D01*\nY-500000D01*\nG37*\n\
+%LPD*%\nM02*\n";
+        let parsed = parse("clear-over-trace.gbr", text).expect("parsed");
+        assert_eq!(parsed.stats.clear_over_artwork, 1);
+        // The trace itself survives, which is the documented limit.
+        assert_eq!(parsed.layer.objects.len(), 1);
+    }
+
+    #[test]
     fn gerber_extensions_are_recognised() {
         assert!(is_gerber("a.gtl"));
         assert!(is_gerber("a.GM1"));

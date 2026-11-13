@@ -925,12 +925,13 @@ pub(crate) fn parse_files(args: &[String]) -> i32 {
                         },
                     );
                     println!(
-                        "{name}: {} objects, {} apertures, {bounds}, {} unknown macros, {} unsupported, {} macros folded",
+                        "{name}: {} objects, {} apertures, {bounds}, {} unknown macros, {} unsupported, {} macros folded, {} clear over artwork",
                         parsed.stats.objects,
                         parsed.stats.apertures,
                         parsed.stats.unknown_macros,
                         parsed.stats.unsupported_commands,
-                        parsed.stats.macro_outlines
+                        parsed.stats.macro_outlines,
+                        parsed.stats.clear_over_artwork
                     );
                 }
                 Err(error) => println!("{name}: {error}"),

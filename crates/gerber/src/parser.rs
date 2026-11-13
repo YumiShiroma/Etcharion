@@ -28,6 +28,9 @@ pub struct ParseStats {
     pub clear_objects: usize,
     /// Regions a clear area opened up.
     pub clear_cut: usize,
+    /// Traces and pads a clear area covers: copper the file erases and this
+    /// reader keeps. A non-zero count means the layer is only partly read.
+    pub clear_over_artwork: usize,
     /// Objects a step-and-repeat block copied.
     pub repeated: usize,
     /// Block apertures read.
@@ -161,7 +164,9 @@ impl<'a> Parser<'a> {
             self.stats.repeated += repeat.apply(&mut self.layer);
         }
         self.layer.apertures = self.apertures.into_iter().collect();
-        self.stats.clear_cut = crate::polarity::resolve(&mut self.layer);
+        let resolved = crate::polarity::resolve(&mut self.layer);
+        self.stats.clear_cut = resolved.cut;
+        self.stats.clear_over_artwork = resolved.over_artwork;
         self.stats.apertures = self.layer.apertures.len();
         self.stats.objects = self.layer.len();
         Parsed {

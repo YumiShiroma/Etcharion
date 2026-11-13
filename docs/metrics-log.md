@@ -7169,6 +7169,22 @@ file, pours and polarity, and deterministic ordering.
 
 Default tests 757; locale keys 2402.
 
+## 0.0.480 — A clear area over a trace is counted, not silent
+
+Gerber clear polarity is resolved against regions only: a trace or a pad the file erases
+stays. That is a limit of the reader, and until now it was invisible — a layer could be
+read partly and report nothing.
+
+`ParseStats::clear_over_artwork` counts the traces and pads a clear area covers: a point of
+the object lies inside a ring drawn after it. A clearance is drawn *around* what it
+protects, so this is exactly the case the file means to remove, and not the normal one.
+
+Every file of sample reports 0, which is why its picture already matched the other three
+exports. The count is on the `parse` line and in the format page, so the next file that
+needs the full subtraction says so instead of looking fine.
+
+Default tests 758; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

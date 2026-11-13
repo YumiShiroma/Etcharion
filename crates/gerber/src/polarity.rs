@@ -28,10 +28,19 @@ struct Description {
     attributes: u32,
 }
 
+/// What resolving the polarity did.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Resolved {
+    /// Regions that lost part of themselves to a clear area.
+    pub cut: usize,
+    /// Traces and pads a clear area covers: geometry the file erases and this
+    /// reader does not remove. Not zero means the layer is only partly
+    /// understood.
+    pub over_artwork: usize,
+}
+
 /// Subtracts every clear area from the regions drawn before it.
-///
-/// Returns how many regions changed, so a caller can report it.
-pub(crate) fn resolve(layer: &mut Layer) -> usize {
+pub(crate) fn resolve(layer: &mut Layer) -> Resolved {
     let clears = layer
         .objects
         .iter()
@@ -41,8 +50,9 @@ pub(crate) fn resolve(layer: &mut Layer) -> usize {
         .filter(|(_, rings)| !rings.is_empty())
         .collect::<Vec<_>>();
     if clears.is_empty() {
-        return 0;
+        return Resolved::default();
     }
+    let over_artwork = clear_over_artwork(layer, &clears);
 
     let mut fresh = shell(layer);
     let mut changed = 0;
@@ -63,7 +73,56 @@ pub(crate) fn resolve(layer: &mut Layer) -> usize {
         changed += usize::from(cut);
     }
     *layer = fresh;
-    changed
+    Resolved {
+        cut: changed,
+        over_artwork,
+    }
+}
+
+/// Counts the traces and pads a clear area covers.
+///
+/// A clearance is drawn *around* what it protects, so a point of a trace or a
+/// pad lying inside one means the file erases that copper — which this reader
+/// cuts out of regions only. The count is the honest measure of what is left
+/// undone, and it is zero for every file of the corpus.
+fn clear_over_artwork(layer: &Layer, clears: &[(usize, Vec<Ring>)]) -> usize {
+    let mut covered = 0;
+    for (index, object) in layer.objects.iter().enumerate() {
+        if object.clear || object.kind == ObjectKind::Region {
+            continue;
+        }
+        let points = layer.object_points(object);
+        let hit = clears.iter().any(|(at, rings)| {
+            *at > index
+                && points
+                    .iter()
+                    .any(|point| rings.iter().any(|ring| inside(ring, point)))
+        });
+        covered += usize::from(hit);
+    }
+    covered
+}
+
+/// True when the point lies inside the ring, by the even-odd rule.
+fn inside(ring: &[Point], point: &Point) -> bool {
+    let mut inside = false;
+    let mut previous = ring.last();
+    for current in ring {
+        if let Some(previous) = previous {
+            let crosses = (current.y.get() > point.y.get()) != (previous.y.get() > point.y.get());
+            if crosses {
+                let x = (previous.x.get() - current.x.get()) as f64
+                    * (point.y.get() - current.y.get()) as f64
+                    / (previous.y.get() - current.y.get()) as f64
+                    + current.x.get() as f64;
+                if (point.x.get() as f64) < x {
+                    inside = !inside;
+                }
+            }
+        }
+        previous = Some(current);
+    }
+    inside
 }
 
 /// Adds the region with the clear areas that follow it cut away.
