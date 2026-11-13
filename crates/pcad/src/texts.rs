@@ -1,0 +1,312 @@
+//! Every string a P-CAD design carries, with the rule that places it.
+//!
+//! Text is the one part of the format where three sources meet: a footprint's
+//! own records, the design's captions, and a part's reference designator kept as
+//! an attribute. A calibration tool needs them in one list, each with what the
+//! file states and what this reader would draw, so the rule can be checked
+//! against an export instead of argued about.
+
+use etcharion_model::Nm;
+
+/// Where a string comes from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// A caption the design draws on a layer.
+    Design,
+    /// A footprint's own text, on the part `refdes` at layer `layer`.
+    Footprint {
+        /// Reference designator of the part.
+        refdes: String,
+        /// The layer number the record sits on.
+        layer: u32,
+    },
+    /// A part's reference designator.
+    RefDes {
+        /// Reference designator of the part.
+        refdes: String,
+    },
+}
+
+/// One string, as stated and as this reader draws it.
+#[derive(Clone, Debug)]
+pub struct TextRecord {
+    /// Where it comes from.
+    pub source: Source,
+    /// The characters.
+    pub text: String,
+    /// The anchor, in millimetres: absolute for a caption, local for a part.
+    pub at: [f64; 2],
+    /// The angle the record states, in degrees.
+    pub rotation: f64,
+    /// The justification word, empty when the record states none.
+    pub justify: String,
+    /// Whether the record is mirrored.
+    pub mirror: bool,
+    /// Whether the owning part is flipped.
+    pub flipped: bool,
+    /// Cap height from the text style.
+    pub height: Nm,
+    /// Stroke width from the text style.
+    pub stroke: Nm,
+    /// The anchor in board millimetres, after the part's placement.
+    pub anchor: [f64; 2],
+    /// The angle this reader draws with, in degrees.
+    pub drawn_angle: f64,
+}
+
+/// Reads every string of the design.
+#[must_use]
+pub fn read_texts(tree: &crate::Tree) -> Vec<TextRecord> {
+    let styles = crate::styles::read_text_styles(tree);
+    let mut records = design_texts(tree, &styles);
+    records.extend(refdes_texts(tree, &styles));
+    records.extend(footprint_texts(tree, &styles));
+    records
+}
+
+/// Captions the design draws on its layers.
+fn design_texts(
+    tree: &crate::Tree,
+    styles: &std::collections::BTreeMap<String, (Nm, Nm)>,
+) -> Vec<TextRecord> {
+    let metrics_of = |style: &str| {
+        styles
+            .get(style)
+            .copied()
+            .unwrap_or((Nm::new(1_000_000), Nm::new(150_000)))
+    };
+    let mut records = Vec::new();
+    for node in crate::walk_all(tree) {
+        if crate::head_of(node) != Some("text") {
+            continue;
+        }
+        let Some(fields) = node.items() else {
+            continue;
+        };
+        let mut at = [0.0, 0.0];
+        let mut content = String::new();
+        let mut style = String::new();
+        let mut rotation = 0.0;
+        let mut justify = String::new();
+        let mut mirror = false;
+        for field in fields.iter().skip(1) {
+            match crate::head_of(field) {
+                Some("pt") => {
+                    at = [
+                        field.number(1).unwrap_or(0.0),
+                        field.number(2).unwrap_or(0.0),
+                    ];
+                }
+                Some("textStyleRef") => style = crate::text_of(field),
+                Some("rotation") => rotation = field.number(1).unwrap_or(0.0),
+                Some("justify") => justify = crate::text_of(field),
+                Some("isFlipped") => mirror = crate::text_of(field).eq_ignore_ascii_case("true"),
+                None => {
+                    if let Some(atom) = field.atom() {
+                        content = atom.to_owned();
+                    }
+                }
+                _ => {}
+            }
+        }
+        if content.is_empty() {
+            continue;
+        }
+        records.push(TextRecord {
+            source: Source::Design,
+            text: content,
+            at,
+            rotation,
+            justify,
+            mirror,
+            flipped: false,
+            height: metrics_of(&style).0,
+            stroke: metrics_of(&style).1,
+            anchor: at,
+            drawn_angle: if mirror { 360.0 + rotation } else { -rotation },
+        });
+    }
+
+    records
+}
+
+/// Reference designators, kept as attributes of the placement.
+fn refdes_texts(
+    tree: &crate::Tree,
+    styles: &std::collections::BTreeMap<String, (Nm, Nm)>,
+) -> Vec<TextRecord> {
+    let metrics_of = |style: &str| {
+        styles
+            .get(style)
+            .copied()
+            .unwrap_or((Nm::new(1_000_000), Nm::new(150_000)))
+    };
+    let placement_of = |pattern: &crate::Pattern| etcharion_model::import::Placement {
+        at: pattern.at,
+        rotation: pattern.rotation,
+        flipped: pattern.flipped,
+    };
+    let mut records = Vec::new();
+    for pattern in crate::read_patterns(tree) {
+        if let Some(at) = pattern.refdes_at {
+            records.push(TextRecord {
+                source: Source::RefDes {
+                    refdes: pattern.refdes.clone(),
+                },
+                text: pattern.refdes.clone(),
+                at,
+                rotation: pattern.refdes_rotation,
+                justify: pattern.refdes_justify.clone(),
+                mirror: pattern.flipped,
+                flipped: pattern.flipped,
+                height: metrics_of(&pattern.refdes_style).0,
+                stroke: metrics_of(&pattern.refdes_style).1,
+                anchor: placement_of(&pattern).local(at),
+                drawn_angle: if pattern.flipped {
+                    360.0 + pattern.refdes_rotation
+                } else {
+                    -pattern.refdes_rotation
+                },
+            });
+        }
+    }
+
+    records
+}
+
+/// A footprint's own text, moved by its placement.
+fn footprint_texts(
+    tree: &crate::Tree,
+    styles: &std::collections::BTreeMap<String, (Nm, Nm)>,
+) -> Vec<TextRecord> {
+    let metrics_of = |style: &str| {
+        styles
+            .get(style)
+            .copied()
+            .unwrap_or((Nm::new(1_000_000), Nm::new(150_000)))
+    };
+    let placement_of = |pattern: &crate::Pattern| etcharion_model::import::Placement {
+        at: pattern.at,
+        rotation: pattern.rotation,
+        flipped: pattern.flipped,
+    };
+    let mut records = Vec::new();
+    let footprints = crate::read_footprints(tree);
+    for pattern in crate::read_patterns(tree) {
+        let Some(footprint) = footprints.get(&pattern.footprint) else {
+            continue;
+        };
+        let Some(graphic) = footprint
+            .get(&pattern.graphics)
+            .or_else(|| footprint.values().next())
+        else {
+            continue;
+        };
+        for (layer, shapes) in graphic {
+            for shape in shapes {
+                let crate::Shape::Text {
+                    text,
+                    at,
+                    style,
+                    rotation,
+                    justify,
+                    mirror,
+                } = shape
+                else {
+                    continue;
+                };
+                records.push(TextRecord {
+                    source: Source::Footprint {
+                        refdes: pattern.refdes.clone(),
+                        layer: *layer,
+                    },
+                    text: text.clone(),
+                    at: *at,
+                    rotation: *rotation,
+                    justify: format!("{justify:?}"),
+                    mirror: *mirror,
+                    flipped: pattern.flipped,
+                    height: metrics_of(style).0,
+                    stroke: metrics_of(style).1,
+                    anchor: placement_of(&pattern).local(*at),
+                    drawn_angle: if *mirror || pattern.flipped {
+                        360.0 + rotation
+                    } else {
+                        -rotation
+                    },
+                });
+            }
+        }
+    }
+    records
+}
+
+/// The box the string covers once drawn, in millimetres.
+///
+/// It is measured by drawing the record with the same call the reader uses, so
+/// the tool cannot disagree with the picture.
+#[must_use]
+pub fn extent(record: &TextRecord) -> Option<[f64; 4]> {
+    let mut layer = etcharion_model::Layer::new(
+        "t",
+        etcharion_model::LayerKind::Silkscreen,
+        etcharion_model::LayerSide::None,
+    );
+    crate::text::draw(
+        &mut layer,
+        &record.text,
+        crate::text::Style {
+            at: crate::text::anchor(record.anchor),
+            degrees: record.drawn_angle,
+            height: record.height,
+            stroke: record.stroke,
+            mirror: record.mirror,
+            justify: crate::text::Justify::parse(&record.justify),
+        },
+    );
+    let bounds = layer.bounds()?;
+    Some([
+        bounds.min().x.get() as f64 / 1_000_000.0,
+        bounds.min().y.get() as f64 / 1_000_000.0,
+        bounds.max().x.get() as f64 / 1_000_000.0,
+        bounds.max().y.get() as f64 / 1_000_000.0,
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(rotation: f64, mirror: bool) -> TextRecord {
+        TextRecord {
+            source: Source::Design,
+            text: "PD".to_owned(),
+            at: [10.0, 20.0],
+            rotation,
+            justify: String::new(),
+            mirror,
+            flipped: false,
+            height: Nm::new(2_000_000),
+            stroke: Nm::new(200_000),
+            anchor: [10.0, 20.0],
+            drawn_angle: if mirror { 360.0 + rotation } else { -rotation },
+        }
+    }
+
+    #[test]
+    fn a_ninety_degree_caption_runs_up_from_its_anchor() {
+        // P-CAD states the angle clockwise, the canvas turns counter-clockwise:
+        // a right angle must climb, not hang below the anchor.
+        let box_ = extent(&record(90.0, false)).expect("a box");
+        assert!(box_[1] >= 19.9, "{box_:?}");
+        assert!(box_[3] > 22.0, "{box_:?}");
+    }
+
+    #[test]
+    fn a_mirrored_caption_runs_the_other_way() {
+        let straight = extent(&record(0.0, false)).expect("a box");
+        let mirrored = extent(&record(0.0, true)).expect("a box");
+        assert!(straight[2] > 10.0);
+        assert!(mirrored[0] < 10.0, "{mirrored:?}");
+    }
+}

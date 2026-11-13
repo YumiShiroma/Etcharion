@@ -7185,6 +7185,21 @@ needs the full subtraction says so instead of looking fine.
 
 Default tests 758; locale keys 2402.
 
+## 0.0.481 — A calibration tool for P-CAD text, and the rule it found
+
+Text orientation was being guessed at from pictures. `etcharion-app texts <file> [--string S]`
+now lists every string a design carries — caption, footprint text, reference designator —
+with the angle the file states, its justification, the mirror and flip flags, the anchor in
+board millimetres and the box the string covers once drawn. The box is measured by drawing
+the string with the same call the reader uses, so the tool cannot disagree with the picture.
+
+The first run settled the rule: P-CAD states a text angle clockwise, so a stated 90° draws
+as −90 on the canvas. `sample` at 90° covered `[253.31 156.59 255.85 176.07]` — hanging
+below its anchor where the Gerber export has it climbing above; with the sign flipped it
+covers `[250.77 176.07 253.31 195.54]`, which is the export's box.
+
+Default tests 761; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

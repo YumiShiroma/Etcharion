@@ -4,6 +4,8 @@
 //! then one record per object. This module turns the text into that tree; the
 //! mapping onto [`etcharion_model::Board`] builds on it.
 
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
 mod board;
 mod design;
 mod error;
@@ -13,6 +15,7 @@ mod patterns;
 mod pour;
 mod styles;
 pub mod text;
+pub mod texts;
 mod tree;
 
 pub use board::to_board;
@@ -22,7 +25,16 @@ pub use footprints::{Footprint, Graphic, Shape, read_footprints};
 pub use layers::{LayerDef, LayerType, read_layers};
 pub use patterns::{Pattern, read_patterns};
 pub use styles::{LayerRef, PadShape, Style, read_library};
+pub use texts::extent;
+pub use texts::{Source, TextRecord, read_texts};
 pub use tree::{Node, parse};
+
+/// The head atom of a list node, which names the record.
+pub(crate) fn head_of(node: &Node) -> Option<&str> {
+    node.items()
+        .and_then(|items| items.first())
+        .and_then(Node::atom)
+}
 
 /// The text of the first atom inside a node, as `(ref "value")` writes it.
 pub(crate) fn text_of(node: &Node) -> String {

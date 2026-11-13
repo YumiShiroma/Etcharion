@@ -411,7 +411,7 @@ fn add_patterns(
                         &pattern.refdes,
                         crate::text::Style {
                             at: anchor,
-                            degrees: pattern.refdes_rotation,
+                            degrees: -pattern.refdes_rotation,
                             height,
                             stroke,
                             mirror: pattern.flipped,
@@ -520,7 +520,7 @@ fn place_shape(
                 text,
                 crate::text::Style {
                     at: crate::text::anchor(anchor),
-                    degrees: *rotation,
+                    degrees: -rotation,
                     height,
                     stroke,
                     mirror: *mirror || pattern.flipped,
@@ -726,7 +726,7 @@ fn add_design_text(
         &content,
         crate::text::Style {
             at: crate::text::anchor(at),
-            degrees: rotation,
+            degrees: -rotation,
             height,
             stroke,
             mirror,
