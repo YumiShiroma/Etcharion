@@ -269,14 +269,14 @@ impl Shell {
                         egui::Color32::TRANSPARENT
                     })
                     .stroke(egui::Stroke::new(1.0, self.theme.accent_line()));
+                    if ui.add_enabled(enabled, import).clicked() {
+                        run = Some(self.import_paths());
+                    }
                     ui.checkbox(
                         &mut self.files.import.add_to_board,
                         egui::RichText::new(self.localizer.tr("import-add")).size(11.0),
                     )
                     .on_hover_text(self.localizer.tr("import-add-hint"));
-                    if ui.add_enabled(enabled, import).clicked() {
-                        run = Some(self.import_paths());
-                    }
                     if ui
                         .add(
                             egui::Button::new(

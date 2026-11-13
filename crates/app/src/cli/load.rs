@@ -62,8 +62,30 @@ pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
 ///
 /// The banner is the only reliable marker: the export uses `.pcb` and so does
 /// every other CAD package's binary format.
+/// The colours a second layer of a kind takes, so two exports tell apart.
+///
+/// A hue rotation keeps a copper layer recognisable; a near-grey, which is what
+/// a silkscreen is, has no hue to rotate and takes a colour of its own instead.
+const TINTS: [[u8; 3]; 3] = [[236, 72, 214], [64, 214, 120], [96, 160, 255]];
+
 /// Rotates a colour's hue, keeping its lightness and alpha.
-fn tint(colour: [u8; 4], degrees: f32) -> [u8; 4] {
+fn tint(colour: [u8; 4], step: usize) -> [u8; 4] {
+    let (r, g, b) = (
+        f32::from(colour[0]) / 255.0,
+        f32::from(colour[1]) / 255.0,
+        f32::from(colour[2]) / 255.0,
+    );
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    if max - min < 0.12 {
+        let tint = TINTS[(step - 1) % TINTS.len()];
+        return [tint[0], tint[1], tint[2], colour[3]];
+    }
+    let degrees = 120.0 * step as f32;
+    tint_hue(colour, degrees)
+}
+
+fn tint_hue(colour: [u8; 4], degrees: f32) -> [u8; 4] {
     let (r, g, b) = (
         f32::from(colour[0]) / 255.0,
         f32::from(colour[1]) / 255.0,
@@ -485,9 +507,8 @@ pub(crate) fn merge_into(open: Board, name: String, extra: Loaded) -> Loaded {
             .filter(|existing| existing.kind() == layer.kind() && existing.side == layer.side)
             .count();
         if same > 0 {
-            let step = 120.0 * same as f32;
-            layer.colors.flash = tint(layer.colors.flash, step);
-            layer.colors.draw = tint(layer.colors.draw, step);
+            layer.colors.flash = tint(layer.colors.flash, same);
+            layer.colors.draw = tint(layer.colors.draw, same);
         }
         let base = layer.name.clone();
         let mut candidate = base.clone();

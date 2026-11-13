@@ -7244,6 +7244,18 @@ over it, each in its own tint.
 
 Default tests 766; locale keys 2406.
 
+## 0.0.485 — The import box sits where the row ends
+
+The "add to the open board" box moved to the end of the dialog's button row, after
+`Import`, so the row reads `Cancel · Import · Add to the open board` and the box does not
+push the buttons apart.
+
+`texts` also prints the record's own anchor beside the placed one, which is what told the
+next problem apart: a footprint text is stated in the part's frame and a caption in the
+board's, and the listing had been calling both "design".
+
+Default tests 766; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
