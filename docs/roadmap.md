@@ -502,6 +502,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.490 | **done** — the stroke font steps 0.875 heights, so a caption fits its frame |
 | 0.0.491 | **done** — the P-CAD original is the file to read, and `pcad.md` says why |
 | 0.0.492 | **done** — a layer counts flashes, draws, arcs and regions like a report |
+| 0.0.493 | **done** — a drill drawing is a picture, not drill data |
 | 0.0.476 | **done** — P-CAD text and reference designators are drawn |
 | 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
 | 0.0.478 | **done** — the import conventions have a shared home and a checklist |
@@ -519,6 +520,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.490 | **done** — the stroke font steps 0.875 heights, so a caption fits its frame |
 | 0.0.491 | **done** — the P-CAD original is the file to read, and `pcad.md` says why |
 | 0.0.492 | **done** — a layer counts flashes, draws, arcs and regions like a report |
+| 0.0.493 | **done** — a drill drawing is a picture, not drill data |
 
 ## Stages
 

@@ -308,10 +308,18 @@ impl State {
     fn empty_layer(&mut self, empty: &BytesStart<'_>) {
         let layer_name = attr(empty, "name").unwrap_or_default();
         let function = attr(empty, "layerFunction").unwrap_or_default();
-        // A drill layer may be declared as a document; its name still says what
-        // it is, and the drill objects are what cut the pads above it.
-        let kind = if layer_name.to_ascii_lowercase().contains("drill") {
-            crate::LayerKind::Drill
+        // The declared function is the file's own statement, and it separates
+        // the drill data from a *drawing* of it: Altium writes
+        // `Drill Guide` with `DRILL` and `Drill Drawing` with `DOCUMENT`, and
+        // reading both by name put a 6 630-object legend on the drill layer and
+        // counted it as holes. The name is only a fallback for a layer that
+        // declares nothing.
+        let kind = if function.is_empty() {
+            if layer_name.to_ascii_lowercase().contains("drill") {
+                crate::LayerKind::Drill
+            } else {
+                crate::LayerKind::Other
+            }
         } else {
             layer_kind(&function)
         };

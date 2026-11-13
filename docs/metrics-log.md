@@ -7374,6 +7374,21 @@ differs, by granularity - a writer that splits every polyline reports 9 397 for
 
 Default tests 768; locale keys 2406.
 
+## 0.0.493 — A drill drawing is a picture, not drill data
+
+The IPC-2581 reader decided what a layer was by its name: anything with "drill" in
+it became a drill layer. Altium writes two such layers and they are different
+things - `Drill Guide` with `layerFunction="DRILL"` and `Drill Drawing` with
+`layerFunction="DOCUMENT"` - so the 6 630-object drawing was read as holes and
+the board reported 7 393 drills where the file has 763.
+
+The declared function now decides, and the name is only a fallback for a layer
+that declares nothing. The board reports 763 holes in 7 tools, which is what the
+file's `<Hole>` elements say and what an independent fabrication report says; the
+drawing stays a graphic layer.
+
+Default tests 769; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
