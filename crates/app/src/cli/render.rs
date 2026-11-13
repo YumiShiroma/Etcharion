@@ -340,9 +340,18 @@ pub(crate) fn shot(args: &[String]) -> i32 {
     let mut options = etcharion_render::SnapshotOptions::default();
     let mut path: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
+    let mut add: Vec<PathBuf> = Vec::new();
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
+            "--add" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--add needs a path");
+                    return 2;
+                };
+                add.push(PathBuf::from(value));
+                index += 2;
+            }
             "--gpu" => {
                 let Some(value) = args.get(index + 1) else {
                     eprintln!("--gpu needs a value");
@@ -418,6 +427,21 @@ pub(crate) fn shot(args: &[String]) -> i32 {
             return 1;
         }
     };
+    // `--add` merges further exports into the picture, which is how two
+    // formats of one design are compared in a single frame.
+    let mut loaded = loaded;
+    for extra in add {
+        match crate::cli::load_many(std::slice::from_ref(&extra)) {
+            Ok(extra) => {
+                let name = loaded.board_name.clone();
+                loaded = crate::cli::merge_into(loaded.board, name, extra);
+            }
+            Err(message) => {
+                eprintln!("{message}");
+                return 1;
+            }
+        }
+    }
     let out = out.unwrap_or_else(|| PathBuf::from("shot.ppm"));
     match etcharion_render::run_snapshot(&loaded.board, options, &out) {
         Ok(()) => {

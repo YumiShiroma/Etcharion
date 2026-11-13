@@ -62,6 +62,58 @@ pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
 ///
 /// The banner is the only reliable marker: the export uses `.pcb` and so does
 /// every other CAD package's binary format.
+/// Rotates a colour's hue, keeping its lightness and alpha.
+fn tint(colour: [u8; 4], degrees: f32) -> [u8; 4] {
+    let (r, g, b) = (
+        f32::from(colour[0]) / 255.0,
+        f32::from(colour[1]) / 255.0,
+        f32::from(colour[2]) / 255.0,
+    );
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let lightness = (max + min) / 2.0;
+    let delta = max - min;
+    if delta <= f32::EPSILON {
+        // A grey has no hue to rotate: lift it towards a tint instead.
+        return [
+            colour[0],
+            colour[1].saturating_add(40),
+            colour[2].saturating_add(110),
+            colour[3],
+        ];
+    }
+    let saturation = if lightness > 0.5 {
+        delta / (2.0 - max - min)
+    } else {
+        delta / (max + min)
+    };
+    let hue = if (max - r).abs() < f32::EPSILON {
+        ((g - b) / delta).rem_euclid(6.0)
+    } else if (max - g).abs() < f32::EPSILON {
+        (b - r) / delta + 2.0
+    } else {
+        (r - g) / delta + 4.0
+    } * 60.0;
+    let hue = (hue + degrees).rem_euclid(360.0);
+    let chroma = (1.0 - (2.0 * lightness - 1.0).abs()) * saturation;
+    let x = chroma * (1.0 - ((hue / 60.0).rem_euclid(2.0) - 1.0).abs());
+    let m = lightness - chroma / 2.0;
+    let (r, g, b) = match hue as u32 / 60 {
+        0 => (chroma, x, 0.0),
+        1 => (x, chroma, 0.0),
+        2 => (0.0, chroma, x),
+        3 => (0.0, x, chroma),
+        4 => (x, 0.0, chroma),
+        _ => (chroma, 0.0, x),
+    };
+    [
+        ((r + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        ((g + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        ((b + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        colour[3],
+    ]
+}
+
 /// What a P-CAD read could not model, as one line for the status bar.
 fn report_of(stats: &etcharion_pcad::PcadStats) -> String {
     let mut parts = Vec::new();
@@ -424,6 +476,19 @@ fn parse_one(file: &std::path::Path, as_file: bool) -> Result<ParsedFile, String
 pub(crate) fn merge_into(open: Board, name: String, extra: Loaded) -> Loaded {
     let mut board = open;
     for mut layer in extra.board.layers {
+        // A second silkscreen of the same side would be drawn in the same
+        // colour, which defeats the comparison the merge is for; the newcomer
+        // takes a tint of its own.
+        let same = board
+            .layers
+            .iter()
+            .filter(|existing| existing.kind() == layer.kind() && existing.side == layer.side)
+            .count();
+        if same > 0 {
+            let step = 120.0 * same as f32;
+            layer.colors.flash = tint(layer.colors.flash, step);
+            layer.colors.draw = tint(layer.colors.draw, step);
+        }
         let base = layer.name.clone();
         let mut candidate = base.clone();
         let mut suffix = 2;

@@ -7231,6 +7231,19 @@ happen off the interface thread, as every other load does.
 
 Default tests 766; locale keys 2406.
 
+## 0.0.484 — A merged layer gets a colour of its own, and `shot --add`
+
+Merging two exports put two silkscreens of the same side on the board in one colour, which
+defeats the comparison the merge exists for. A layer that arrives onto a layer of its own
+kind and side now takes a rotated hue: the second silkscreen is green against the first
+one's white, the second top copper magenta against red, and so on.
+
+`shot <base> --add <export>` merges further exports into one picture, so the comparison
+needs no window: `shot pd-cad --add gerbers` renders the P-CAD board with the Gerber layers
+over it, each in its own tint.
+
+Default tests 766; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
