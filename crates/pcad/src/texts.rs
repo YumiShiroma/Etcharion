@@ -328,6 +328,44 @@ mod tests {
     }
 
     #[test]
+    fn a_caption_in_millimetres_sits_centred_on_its_anchor() {
+        // The original P-CAD 2006 file states its units, a style name with a
+        // variant suffix, what the anchor means and the string's own extent.
+        // Altium's re-export drops the last two, so a reader that only ever saw
+        // that one would never exercise them.
+        let text = r#"ACCEL_ASCII "test.pcb"
+
+(asciiHeader
+  (asciiVersion 3 0)
+  (program "P-CAD 2006 PCB" "19.02.9589")
+  (fileUnits mm)
+)
+(textStyleDef "T:H120W12 [1]"
+  (font (fontType Stroke) (fontHeight 120mil) (strokeWidth 12mil) )
+)
+(pcbDesign
+  (layerContents (layerNumRef 6)
+    (text (pt 251.252 184.125) "sample" (textStyleRef "T:H120W12 [1]") (rotation 90.0) (justify Center) (extent 16.1163 4.1148) )
+  )
+)
+"#;
+        let tree = crate::parse_board(text).expect("a tree");
+        let records = read_texts(&tree);
+        assert_eq!(records.len(), 1);
+        let caption = &records[0];
+        assert_eq!(caption.text, "sample");
+        assert_eq!(caption.justify, "Center");
+        assert_eq!(caption.at, [251.252, 184.125]);
+        // 120 mil of cap height, read through the `[1]` variant suffix.
+        assert_eq!(caption.height.get(), 3_048_000);
+        // The anchor is the middle of the string, so the box straddles it.
+        let box_ = extent(caption).expect("a box");
+        let middle = (box_[1] + box_[3]) / 2.0;
+        assert!((middle - 184.125).abs() < 0.05, "{middle}");
+        assert!(box_[3] - box_[1] > 12.0, "{box_:?}");
+    }
+
+    #[test]
     fn a_designator_turns_with_the_board_not_the_part() {
         // A varistor stands turned 90 and its designator is stored at 270: the
         // two do not cancel. The export and the made board both show the

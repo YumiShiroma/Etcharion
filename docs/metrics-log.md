@@ -7338,6 +7338,23 @@ rule the previous commit removed, so it named an angle the renderer no longer dr
 
 Default tests 765; locale keys 2406.
 
+## 0.0.491 — Read the original, not the export
+
+The design arrives twice. `src/sample.pcb` is the P-CAD 2006 file; the copy under
+`Project Outputs/pcad acii` is Altium's re-export of it, and the re-export is lossy in ways
+that look exactly like reader bugs: 57 texts become 38, every `(extent w h)` disappears, the
+captions lose `justify Center` and shrink from an `H120` face to an `H75` one, 1 978 pad
+styles collapse to 40, and the `XP2` designator is gone.
+
+The reader handles both - the original is millimetres with `[n]` style variants - and a test
+now pins that dialect: an `H120` caption with a centred anchor must come out centred on that
+anchor, at 3.048 mm of cap height. A caption that reads a little low is a dropped `justify`,
+not a wrong angle.
+
+`docs/formats/pcad.md` records the two files, the loss table and what `extent` is for.
+
+Default tests 766; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
