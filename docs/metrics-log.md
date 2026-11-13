@@ -7442,6 +7442,29 @@ step and both caption lengths against the numbers in the file.
 
 Default tests 771; locale keys 2406.
 
+## 0.0.497 — The drawing fits the photograph to half a millimetre
+
+The photograph can be brought into the drawing's frame by fitting the board outline
+- exact in both, and closed - with scale, rotation and offset. On the sample top
+side the fit lands at 1.276 photo pixels per render pixel, −90.05°, and traces the
+outline along its whole length: the left and right edges, the chamfer, the notch.
+
+What the overlay shows:
+
+- the component outlines and the pad rings sit on the printed ones everywhere, so
+  the placement and the sizes are right;
+- the two board captions now match the print in length as well as position, which
+  is the check `0.0.496` could not make on its own;
+- the residual is about 0.5 mm and it is not uniform: the photograph was taken at
+  an angle, and a similarity transform cannot absorb perspective.
+
+The last point sets the limit of this method: a per-string offset below half a
+millimetre is not measurable from this photograph, so it is a check for gross
+error - a wrong size, a whole class of strings in the wrong place - and not a
+micrometer. A per-region fit, or a scan, would go further.
+
+Default tests 771; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
