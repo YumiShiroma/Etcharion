@@ -505,6 +505,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.493 | **done** — a drill drawing is a picture, not drill data |
 | 0.0.494 | **done** — a rounded-rectangle pad is read and tested |
 | 0.0.495 | **done** — a glyph steps by its own width, not a cell |
+| 0.0.496 | **done** — the step is the one the P-CAD captions measure |
 | 0.0.476 | **done** — P-CAD text and reference designators are drawn |
 | 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
 | 0.0.478 | **done** — the import conventions have a shared home and a checklist |
@@ -525,6 +526,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.493 | **done** — a drill drawing is a picture, not drill data |
 | 0.0.494 | **done** — a rounded-rectangle pad is read and tested |
 | 0.0.495 | **done** — a glyph steps by its own width, not a cell |
+| 0.0.496 | **done** — the step is the one the P-CAD captions measure |
 
 ## Stages
 

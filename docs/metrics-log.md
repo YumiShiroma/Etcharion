@@ -7424,6 +7424,24 @@ registered photograph can say which of them the printed board used.
 
 Default tests 770; locale keys 2406.
 
+## 0.0.496 — The step is the one the captions measure
+
+The stroke font stepped 0.875 of its cap height, which made a caption overrun the
+frame it was drawn in. The P-CAD file says what the step is, and it says it twice:
+two captions of one face are 16.1163 mm for eight characters and 14.0208 for
+seven, so one character is their difference, 2.0955 mm at a 3.048 mm cap height.
+Solving the pair gives a glyph ink of 0.475 heights and a step of 0.687.
+
+Both captions now come out at the length the file states - 16.09 against 16.1163,
+14.00 against 14.0208 - and fit their frames with a margin instead of running
+through the ends. A polarity `+` keeps a width of one cap height, because that is
+what its own extent says, and a full stop keeps a minimum so it is not swallowed.
+
+The test states the calibration as a measurement, not a constant: it asserts the
+step and both caption lengths against the numbers in the file.
+
+Default tests 771; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -38,13 +38,15 @@ the file to read and the file to test against.
   part's turn — the placement moves the anchor only (`import-conventions.md` §3);
 - `justify` names what the point means: `Center` centres the string on it, the
   corner words anchor a corner;
-- `(extent w h)` is the box the record claims, and it is not a reliable metric: two
-  texts of the *same* style state different boxes (`SAP223P` 14.0208 × 4.1148 on
-  the top side, 12.21317 × 3.6195 on the bottom), the height does not follow the
-  style's `fontHeight` by any constant, and a style can carry both a stroke and a
-  TrueType face with `textStyleDisplayTType` choosing between them. Treat the box
-  as the text's frame for justification, and take the size from the style — the
-  made board is the only check on the metrics.
+- `(extent w h)` of a *stroke*-styled text is the metric the face has: two captions
+  of one face differ by exactly one character step
+  (`16.1163 − 14.0208 = 2.0955 mm` at a 3.048 mm cap height), which fixes the glyph
+  ink at 0.475 of the height and the step at 0.687. The stroke font is calibrated
+  from that pair.
+- A style can carry both a stroke and a TrueType face, and
+  `textStyleDisplayTType` picks one; the same nominal style then states different
+  boxes (`SAP223P` 14.0208 × 4.1148 stroke, 12.21317 × 3.6195 TrueType). Compare
+  like with like, or not at all.
 
 Texts also live inside pattern definitions (`patternDefExtended` →
 `patternGraphicsDef` → `layerContents`), where their coordinates are in the

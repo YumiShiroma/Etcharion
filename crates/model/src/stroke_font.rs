@@ -16,13 +16,25 @@ use crate::units::Nm;
 /// Glyph cell: four units wide, six tall, y down.
 const CELL_W: f64 = 4.0;
 const CELL_H: f64 = 6.0;
-/// Gap between two glyphs, in the same units.
+/// Ink a letter or a digit takes, in cell units: 0.475 of the cap height.
 ///
-/// A glyph steps by its own width plus this gap, so `1` is narrower than `8` and
-/// a line of text is as long as its letters make it. The widest glyph is four
-/// units, so the widest step is 5.25 units for a six-unit cap height - 0.875 of
-/// the height, which is what a P-CAD caption frame measures.
-const GAP: f64 = 1.25;
+/// The glyph table draws in a four-unit cell; a P-CAD face is narrower than
+/// that. Its own `extent` fields say so: two captions of one style differ by one
+/// character step, `16.1163 − 14.0208 = 2.0955 mm` at a 3.048 mm cap height, and
+/// solving the pair gives a 0.475-height glyph stepping 0.687 heights.
+const INK: f64 = 2.85;
+
+/// Ink a polarity mark takes: a `+` is drawn one cap height wide.
+const MARK_INK: f64 = CELL_H;
+
+/// The narrowest ink a glyph keeps, so `.` and `:` are not swallowed.
+const MIN_INK: f64 = 1.2;
+
+/// Gap between two glyphs, in cell units.
+///
+/// A letter steps by its ink plus this gap, 4.12 units for a six-unit cap
+/// height, which is the 0.687 the P-CAD captions measure.
+const GAP: f64 = 4.12 - INK;
 
 /// How wide a glyph's ink is, in cell units.
 ///
@@ -50,9 +62,20 @@ fn ink(character: char) -> (f64, f64) {
     (low, high - low)
 }
 
-/// How wide a glyph's ink is, in cell units.
-fn ink_width(character: char) -> f64 {
-    ink(character).1
+/// How wide a glyph's ink is drawn, in cell units.
+///
+/// A mark keeps the width the face gives it - `+` is a cap height across - while
+/// a letter narrows to [`INK`] and a glyph with almost no ink, like `.`, keeps a
+/// little.
+fn target_ink(character: char) -> f64 {
+    if character == '+' {
+        return MARK_INK;
+    }
+    let raw = ink(character).1;
+    if raw <= 0.0 {
+        return MIN_INK;
+    }
+    (raw * INK / CELL_W).max(MIN_INK)
 }
 
 /// The strokes of one character, as polylines `x,y x,y|x,y …`, y down.
@@ -120,7 +143,9 @@ pub fn text_segments(text: &str, height: Nm) -> Vec<(Point, Point)> {
     for character in text.chars() {
         // A glyph steps by its own ink; its strokes move left to start there,
         // so a `-` or a `.` sits at the pen rather than inside a cell.
-        let (left, width) = ink(character);
+        let (left, raw) = ink(character);
+        let width = target_ink(character);
+        let squeeze = if raw > 0.0 { width / raw } else { 1.0 };
         let advance = (width + GAP) * scale;
         let at = origin;
         origin += advance;
@@ -135,7 +160,7 @@ pub fn text_segments(text: &str, height: Nm) -> Vec<(Point, Point)> {
                 };
                 // The font's y runs down from the top of the cell; a board's
                 // runs up from the baseline, so the cell flips and sits on it.
-                let point = (at + (x - left) * scale, (CELL_H - y) * scale);
+                let point = (at + (x - left) * squeeze * scale, (CELL_H - y) * scale);
                 if let Some(from) = previous {
                     out.push((
                         Point::new(
@@ -159,7 +184,7 @@ pub fn text_segments(text: &str, height: Nm) -> Vec<(Point, Point)> {
 pub fn text_width(text: &str, height: Nm) -> Nm {
     let scale = height.get() as f64 / CELL_H;
     let count = text.chars().count() as f64;
-    let ink: f64 = text.chars().map(ink_width).sum();
+    let ink: f64 = text.chars().map(target_ink).sum();
     // Every glyph carries a gap but the last: the width is the ink a caller
     // has to clear, not the trailing space.
     let width = (ink + GAP * (count - 1.0).max(0.0)) * scale;
@@ -192,19 +217,30 @@ mod tests {
     }
 
     #[test]
+    fn a_caption_comes_out_the_length_the_file_states() {
+        // Two P-CAD captions of one style: 16.1163 mm for eight characters and
+        // 14.0208 for seven, at a 3.048 mm cap height. One character step is
+        // their difference, 2.0955 mm, which is 0.687 of the height.
+        let height = Nm::new(3_048_000);
+        let step = (text_width("88", height).get() - text_width("8", height).get()) as f64
+            / height.get() as f64;
+        assert!((step - 0.687).abs() < 0.01, "step {step}");
+        let long = text_width("sample", height).get() as f64 / 1e6;
+        let short = text_width("SAP223P", height).get() as f64 / 1e6;
+        assert!((long - 16.1163).abs() < 0.05, "sample {long}");
+        assert!((short - 14.0208).abs() < 0.05, "SAP223P {short}");
+    }
+
+    #[test]
     fn a_narrow_glyph_steps_less_than_a_wide_one() {
-        // A glyph steps by its own width, so a line of `1`s is shorter than a
-        // line of `8`s and a designator is as long as its letters make it.
+        // A glyph steps by its own ink, so a full stop is not as wide as a digit.
         let height = Nm::new(2_540_000);
         let step = |text: &str| {
             let one = text_width(&text[..1], height).get() as f64;
             let two = text_width(&text[..2], height).get() as f64;
             (two - one) / height.get() as f64
         };
-        let wide = step("88");
-        let narrow = step("..");
-        assert!((wide - 0.875).abs() < 0.01, "wide {wide}");
-        assert!(narrow < wide / 2.0, "narrow {narrow} wide {wide}");
+        assert!(step("..") < step("88") * 0.75, "dot");
     }
 
     #[test]
