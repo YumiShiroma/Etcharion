@@ -7405,6 +7405,25 @@ by design, not by loss.
 
 Default tests 770; locale keys 2406.
 
+## 0.0.495 — A glyph steps by its own width
+
+The font stepped every character by the same amount, so a full stop took as much
+room as a digit and a minus as much as an `M`. A glyph now steps by its own ink
+plus the gap, and its strokes move left to start at the pen, so `.`, `-` and `:`
+sit where they are drawn rather than floating inside a cell.
+
+Nothing on this board changes visibly - its designators are letters and digits,
+all of which fill the cell - but a version string or a range (`1.0`, `R1-3`) no
+longer stretches by a fifth, and ODB++ text, which carries punctuation often,
+does.
+
+The step for a full-width glyph is unchanged at 0.875 of the cap height, because
+that number is still unverified: the P-CAD file's own `extent` fields work out to
+0.687, an Altium-rendered Gerber's font comes to about 0.76, and only a
+registered photograph can say which of them the printed board used.
+
+Default tests 770; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
