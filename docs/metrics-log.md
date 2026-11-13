@@ -7200,6 +7200,20 @@ covers `[250.77 176.07 253.31 195.54]`, which is the export's box.
 
 Default tests 761; locale keys 2402.
 
+## 0.0.482 — P-CAD says what it could not model
+
+The last row of the checklist for the last reader. `to_board_reported` returns the board
+with a `PcadStats`: pads whose style name is in no style definition, pads whose style has
+no shape on the layer they land on, strings whose text style is missing, pours whose fill
+the kernel refused.
+
+The app puts them in one status line — `not modelled: 2 pads without a style, 3 pours
+unfilled` — and stays silent when the list is empty. Both files of sample report nothing,
+which is what the picture shows: every pad found its style, every string its height, every
+pour its fill.
+
+Default tests 765; locale keys 2402.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

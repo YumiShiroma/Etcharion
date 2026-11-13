@@ -8,6 +8,20 @@ use etcharion_model::{
 use crate::layers::{LayerType, read_layers};
 use crate::{read_apertures, read_footprints, read_library, read_patterns, read_vias};
 
+/// What the reader could not model, so a caller can say so instead of
+/// presenting a partly read board as a whole one.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PcadStats {
+    /// Pads whose style name is in no `padStyleDef` or `viaStyleDef`.
+    pub pads_without_style: usize,
+    /// Pads whose style has no shape on the layer they are placed on.
+    pub pads_without_shape: usize,
+    /// Strings whose `textStyleDef` is missing.
+    pub texts_without_style: usize,
+    /// Pours whose fill the kernel refused.
+    pub pours_unfilled: usize,
+}
+
 /// Builds a board from the parsed design.
 ///
 /// The layers and their aperture dictionary come from the design's own records;
@@ -15,6 +29,13 @@ use crate::{read_apertures, read_footprints, read_library, read_patterns, read_v
 /// viewer needs before the traces are mapped.
 #[must_use]
 pub fn to_board(tree: &crate::Tree) -> Board {
+    to_board_reported(tree).0
+}
+
+/// Builds a board and reports what could not be modelled.
+#[must_use]
+pub fn to_board_reported(tree: &crate::Tree) -> (Board, PcadStats) {
+    let mut stats = PcadStats::default();
     let mut board = Board::new();
     let definitions = read_layers(tree);
     let apertures = read_apertures(tree);
@@ -77,11 +98,11 @@ pub fn to_board(tree: &crate::Tree) -> Board {
         }
     }
 
-    add_traces(&mut board, tree, &definitions);
-    add_patterns(&mut board, tree, &definitions, &styles);
+    add_traces(&mut board, tree, &definitions, &mut stats);
+    add_patterns(&mut board, tree, &definitions, &styles, &mut stats);
     add_drill(&mut board, tree, &styles);
-    add_masks(&mut board, tree, &styles);
-    crate::pour::add_pours(&mut board, tree, &definitions);
+    add_masks(&mut board, tree, &styles, &mut stats);
+    crate::pour::add_pours(&mut board, tree, &definitions, &mut stats.pours_unfilled);
     add_components(&mut board, tree);
     if std::env::var_os("ETCHARION_DEBUG_PCAD").is_some() {
         for layer in &board.layers {
@@ -101,7 +122,7 @@ pub fn to_board(tree: &crate::Tree) -> Board {
             );
         }
     }
-    board
+    (board, stats)
 }
 
 /// Derives the mask and paste layers from the pads.
@@ -114,6 +135,7 @@ fn add_masks(
     board: &mut Board,
     tree: &crate::Tree,
     styles: &std::collections::BTreeMap<String, crate::Style>,
+    _stats: &mut PcadStats,
 ) {
     let graphics = read_footprints(tree);
     let mut codes: std::collections::BTreeMap<(String, usize, i32), u32> =
@@ -376,6 +398,7 @@ fn add_patterns(
     tree: &crate::Tree,
     definitions: &[crate::LayerDef],
     styles: &std::collections::BTreeMap<String, crate::Style>,
+    stats: &mut PcadStats,
 ) {
     let graphics = read_footprints(tree);
     let text_styles = crate::styles::read_text_styles(tree);
@@ -445,6 +468,7 @@ fn add_patterns(
                         &pattern,
                         styles,
                         &text_styles,
+                        stats,
                         &mut codes,
                         &mut next_code,
                         number,
@@ -497,6 +521,7 @@ fn place_shape(
     pattern: &crate::Pattern,
     styles: &std::collections::BTreeMap<String, crate::Style>,
     text_styles: &std::collections::BTreeMap<String, (Nm, Nm)>,
+    stats: &mut PcadStats,
     codes: &mut std::collections::BTreeMap<(String, u32, i32), u32>,
     next_code: &mut u32,
     number: u32,
@@ -546,9 +571,12 @@ fn place_shape(
             } else {
                 number
             };
-            let Some(aperture) =
-                lookup(styles, style).and_then(|style| style.shape_on(side_number))
-            else {
+            let Some(pad) = lookup(styles, style) else {
+                stats.pads_without_style += 1;
+                return;
+            };
+            let Some(aperture) = pad.shape_on(side_number) else {
+                stats.pads_without_shape += 1;
                 return;
             };
             // A turned part turns its pads with it, and a pad carries a turn of
@@ -635,7 +663,12 @@ fn point_mm(point: [f64; 2]) -> Point {
 
 /// Draws the board's own copper: the `layerContents` records that sit directly in
 /// the design, not the ones inside a footprint's graphics.
-fn add_traces(board: &mut Board, tree: &crate::Tree, definitions: &[crate::LayerDef]) {
+fn add_traces(
+    board: &mut Board,
+    tree: &crate::Tree,
+    definitions: &[crate::LayerDef],
+    stats: &mut PcadStats,
+) {
     let Some(design) = tree.find("pcbDesign") else {
         return;
     };
@@ -659,7 +692,7 @@ fn add_traces(board: &mut Board, tree: &crate::Tree, definitions: &[crate::Layer
         };
         let text_styles = crate::styles::read_text_styles(tree);
         for child in children.iter() {
-            add_shape(layer, child, &text_styles);
+            add_shape(layer, child, &text_styles, stats);
         }
     }
 }
@@ -669,6 +702,7 @@ fn add_shape(
     layer: &mut Layer,
     child: &crate::Node,
     text_styles: &std::collections::BTreeMap<String, (Nm, Nm)>,
+    stats: &mut PcadStats,
 ) {
     let Some(inner) = child.items() else {
         return;
@@ -676,7 +710,7 @@ fn add_shape(
     match inner.first().and_then(crate::Node::atom) {
         Some("line") => add_trace(layer, inner),
         Some("pcbPoly") => add_pour(layer, inner),
-        Some("text") => add_design_text(layer, inner, text_styles),
+        Some("text") => add_design_text(layer, inner, text_styles, stats),
         // A pour record holds `island` outlines, each a filled area.
         _ => add_islands(layer, inner),
     }
@@ -687,6 +721,7 @@ fn add_design_text(
     layer: &mut Layer,
     inner: &[crate::Node],
     text_styles: &std::collections::BTreeMap<String, (Nm, Nm)>,
+    stats: &mut PcadStats,
 ) {
     let mut at = [0.0, 0.0];
     let mut content = String::new();
@@ -717,10 +752,10 @@ fn add_design_text(
     if content.is_empty() {
         return;
     }
-    let (height, stroke) = text_styles
-        .get(&style)
-        .copied()
-        .unwrap_or((Nm::new(1_000_000), Nm::new(150_000)));
+    let Some((height, stroke)) = text_styles.get(&style).copied() else {
+        stats.texts_without_style += 1;
+        return;
+    };
     crate::text::draw(
         layer,
         &content,

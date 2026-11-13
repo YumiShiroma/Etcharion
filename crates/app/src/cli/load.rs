@@ -62,6 +62,26 @@ pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
 ///
 /// The banner is the only reliable marker: the export uses `.pcb` and so does
 /// every other CAD package's binary format.
+/// What a P-CAD read could not model, as one line for the status bar.
+fn report_of(stats: &etcharion_pcad::PcadStats) -> String {
+    let mut parts = Vec::new();
+    for (count, what) in [
+        (stats.pads_without_style, "pads without a style"),
+        (stats.pads_without_shape, "pads without a shape"),
+        (stats.texts_without_style, "texts without a style"),
+        (stats.pours_unfilled, "pours unfilled"),
+    ] {
+        if count > 0 {
+            parts.push(format!("{count} {what}"));
+        }
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!("\nnot modelled: {}", parts.join(", "))
+    }
+}
+
 fn is_pcad(path: &Path) -> bool {
     let Ok(bytes) = std::fs::read(path) else {
         return false;
@@ -76,7 +96,7 @@ pub(crate) fn load_pcad(path: &Path) -> Result<Loaded, String> {
     // P-CAD writes 8-bit text, so the bytes are decoded lossily.
     let text = String::from_utf8_lossy(&bytes);
     let tree = etcharion_pcad::parse_board(&text).map_err(|error| format!("P-CAD: {error}"))?;
-    let mut board = etcharion_pcad::to_board(&tree);
+    let (mut board, stats) = etcharion_pcad::to_board_reported(&tree);
     for layer in &board.layers {
         eprintln!(
             "  {:<48} {:>9} objects  {:?} {:?}",
@@ -94,9 +114,10 @@ pub(crate) fn load_pcad(path: &Path) -> Result<Loaded, String> {
             .unwrap_or("board")
             .to_owned(),
         summary: format!(
-            "\n{} layers, {} objects",
+            "\n{} layers, {} objects{}",
             board.layers.len(),
-            board.object_count()
+            board.object_count(),
+            report_of(&stats)
         ),
         board,
         sources: Vec::new(),
@@ -670,4 +691,23 @@ pub(crate) fn fnv1a(bytes: &[u8]) -> u64 {
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     hash
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::*;
+
+    #[test]
+    fn a_partly_read_board_says_what_was_not_modelled() {
+        let stats = etcharion_pcad::PcadStats {
+            pads_without_style: 2,
+            pads_without_shape: 1,
+            texts_without_style: 0,
+            pours_unfilled: 3,
+        };
+        let line = report_of(&stats);
+        assert!(line.contains("2 pads without a style"), "{line}");
+        assert!(line.contains("3 pours unfilled"), "{line}");
+        assert!(!line.contains("texts"));
+    }
 }

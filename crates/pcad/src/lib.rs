@@ -18,7 +18,7 @@ pub mod text;
 pub mod texts;
 mod tree;
 
-pub use board::to_board;
+pub use board::{PcadStats, to_board, to_board_reported};
 pub use design::{ApertureDef, Via, read_apertures, read_vias};
 pub use error::PcadError;
 pub use footprints::{Footprint, Graphic, Shape, read_footprints};
@@ -398,5 +398,21 @@ mod pattern_tests {
             patterns.len()
         );
         assert!(patterns.len() > 100, "only {} placements", patterns.len());
+    }
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::*;
+
+    #[test]
+    fn a_design_with_nothing_unread_reports_nothing() {
+        let tree = parse_board("(asciiVersion 3 0)").expect("parsed");
+        let (board, stats) = to_board_reported(&tree);
+        assert!(board.layers.is_empty());
+        assert_eq!(stats.pads_without_style, 0);
+        assert_eq!(stats.pads_without_shape, 0);
+        assert_eq!(stats.texts_without_style, 0);
+        assert_eq!(stats.pours_unfilled, 0);
     }
 }

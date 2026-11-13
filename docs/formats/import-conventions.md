@@ -136,6 +136,6 @@ unordered by a stable key. A picture of the same board must not depend on hash o
 | Excellon | `METRIC`/`INCH` | one drill layer | — | tools | — | native | — | — | `DrillStats` |
 | ODB++ | `UNITS=` | matrix | — | symbols | `T` + `fonts/` | native | native | surfaces | `FeatureStats` |
 | IPC-2581 | `units` | `<Layer>` | components | `<LayerPad>` | — (strokes) | `<Hole>` | `<LayerPad>` | `<Contour>` + cutouts | `IpcStats` |
-| P-CAD | `fileUnits` + suffixes | `layerDef` | `pattern` | `padStyleDef` | `text` + `RefDes` | derived | derived | `copperPour` + spacing | — |
+| P-CAD | `fileUnits` + suffixes | `layerDef` | `pattern` | `padStyleDef` | `text` + `RefDes` | derived | derived | `copperPour` + spacing | `PcadStats` |
 
 A dash is a gap worth naming in the format's own page.

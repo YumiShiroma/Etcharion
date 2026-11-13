@@ -6,7 +6,12 @@
 
 use etcharion_model::{ApertureShape, Board, Layer, Nm, ObjectKind, Point};
 
-pub(crate) fn add_pours(board: &mut Board, tree: &crate::Tree, definitions: &[crate::LayerDef]) {
+pub(crate) fn add_pours(
+    board: &mut Board,
+    tree: &crate::Tree,
+    definitions: &[crate::LayerDef],
+    unfilled: &mut usize,
+) {
     let Some(design) = tree.find("pcbDesign") else {
         return;
     };
@@ -58,6 +63,7 @@ pub(crate) fn add_pours(board: &mut Board, tree: &crate::Tree, definitions: &[cr
                 &clip,
                 etcharion_geom::BooleanOp::Subtract,
             ) else {
+                *unfilled += 1;
                 continue;
             };
             if std::env::var_os("ETCHARION_DEBUG_PCAD").is_some() {
