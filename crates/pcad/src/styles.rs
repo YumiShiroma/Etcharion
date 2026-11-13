@@ -87,6 +87,15 @@ fn empty(shape: &ApertureShape) -> bool {
     }
 }
 
+/// Share of a style's `fontHeight` that the capitals actually reach.
+///
+/// P-CAD states a line height, not a cap height. Two independent renderings of
+/// this board agree on the share: the Gerber export draws an `H50W5` designator
+/// about 1.0 mm tall where the style says 1.27, and the made board prints the
+/// same string at the same size. Drawing the full height made every string a
+/// fifth too tall and set it against its neighbours.
+const CAP_HEIGHT_RATIO: f64 = 0.8;
+
 /// Reads the text styles: the cap height and stroke width of each.
 #[must_use]
 pub(crate) fn read_text_styles(tree: &crate::Tree) -> BTreeMap<String, (Nm, Nm)> {
@@ -109,7 +118,7 @@ pub(crate) fn read_text_styles(tree: &crate::Tree) -> BTreeMap<String, (Nm, Nm)>
             }
             for field in item.items().unwrap_or_default() {
                 if is(field, "fontHeight") {
-                    height = millimetres(field.number(1).unwrap_or(1.0));
+                    height = cap_height(millimetres(field.number(1).unwrap_or(1.0)));
                 } else if is(field, "strokeWidth") {
                     stroke = millimetres(field.number(1).unwrap_or(0.15));
                 }
@@ -118,6 +127,11 @@ pub(crate) fn read_text_styles(tree: &crate::Tree) -> BTreeMap<String, (Nm, Nm)>
         styles.insert(name.to_owned(), (height, stroke));
     }
     styles
+}
+
+/// A line height turned into the height its capitals reach.
+fn cap_height(line: Nm) -> Nm {
+    Nm::new((line.get() as f64 * CAP_HEIGHT_RATIO).round() as i64)
 }
 
 /// Reads the library's pad styles, keyed by name.

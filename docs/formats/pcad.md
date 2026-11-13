@@ -40,9 +40,13 @@ the file to read and the file to test against.
   corner words anchor a corner;
 - `(extent w h)` of a *stroke*-styled text is the metric the face has: two captions
   of one face differ by exactly one character step
-  (`16.1163 − 14.0208 = 2.0955 mm` at a 3.048 mm cap height), which fixes the glyph
-  ink at 0.475 of the height and the step at 0.687. The stroke font is calibrated
-  from that pair.
+  (`16.1163 − 14.0208 = 2.0955 mm`), which with the cap height below fixes the glyph
+  ink at 0.59 of it and the step at 0.86.
+- `fontHeight` is a *line* height, not a cap height: the capitals reach 0.8 of it.
+  Both other renderings of this board agree - the Gerber export draws an `H50W5`
+  designator about 1.0 mm tall where the style says 1.27, and the made board
+  prints it at the same size. Drawing the full height made every string a fifth
+  too tall.
 - A style can carry both a stroke and a TrueType face, and
   `textStyleDisplayTType` picks one; the same nominal style then states different
   boxes (`SAP223P` 14.0208 × 4.1148 stroke, 12.21317 × 3.6195 TrueType). Compare

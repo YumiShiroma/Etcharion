@@ -356,8 +356,9 @@ mod tests {
         assert_eq!(caption.text, "sample");
         assert_eq!(caption.justify, "Center");
         assert_eq!(caption.at, [251.252, 184.125]);
-        // 120 mil of cap height, read through the `[1]` variant suffix.
-        assert_eq!(caption.height.get(), 3_048_000);
+        // A 120 mil line through the `[1]` variant suffix; its capitals reach
+        // 0.8 of that, the share the export and the made board both draw.
+        assert_eq!(caption.height.get(), 2_438_400);
         // The anchor is the middle of the string, so the box straddles it.
         let box_ = extent(caption).expect("a box");
         let middle = (box_[1] + box_[3]) / 2.0;

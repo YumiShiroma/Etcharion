@@ -19,10 +19,10 @@ const CELL_H: f64 = 6.0;
 /// Ink a letter or a digit takes, in cell units: 0.475 of the cap height.
 ///
 /// The glyph table draws in a four-unit cell; a P-CAD face is narrower than
-/// that. Its own `extent` fields say so: two captions of one style differ by one
-/// character step, `16.1163 − 14.0208 = 2.0955 mm` at a 3.048 mm cap height, and
-/// solving the pair gives a 0.475-height glyph stepping 0.687 heights.
-const INK: f64 = 2.85;
+/// that. Its own `extent` fields say so: two captions of one face differ by one
+/// character step, `16.1163 − 14.0208 = 2.0955 mm`, and with a 0.8-of-line cap
+/// height that is a step of 0.86 heights and a glyph ink of 0.59.
+const INK: f64 = 3.56;
 
 /// Ink a polarity mark takes: a `+` is drawn one cap height wide.
 const MARK_INK: f64 = CELL_H;
@@ -32,9 +32,11 @@ const MIN_INK: f64 = 1.2;
 
 /// Gap between two glyphs, in cell units.
 ///
-/// A letter steps by its ink plus this gap, 4.12 units for a six-unit cap
-/// height, which is the 0.687 the P-CAD captions measure.
-const GAP: f64 = 4.12 - INK;
+/// A letter steps by its ink plus this gap - 5.16 units for a six-unit cap
+/// height, which is 0.86 of the height. A P-CAD caption frame measures it:
+/// `sample` is 16.1163 mm long for eight characters at a 2.438 mm cap height,
+/// which is seven steps of 2.097 mm plus one glyph of 1.446.
+const GAP: f64 = 5.16 - INK;
 
 /// How wide a glyph's ink is, in cell units.
 ///
@@ -218,13 +220,14 @@ mod tests {
 
     #[test]
     fn a_caption_comes_out_the_length_the_file_states() {
-        // Two P-CAD captions of one style: 16.1163 mm for eight characters and
-        // 14.0208 for seven, at a 3.048 mm cap height. One character step is
-        // their difference, 2.0955 mm, which is 0.687 of the height.
-        let height = Nm::new(3_048_000);
+        // Two P-CAD captions of one face: 16.1163 mm for eight characters and
+        // 14.0208 for seven, at the 2.438 mm the capitals of a 3.048 mm style
+        // reach. One step is their difference, 2.0955 mm - 0.875 of the height.
+        // The style states 3.048 mm of line height, so the capitals are 2.438.
+        let height = Nm::new(2_438_000);
         let step = (text_width("88", height).get() - text_width("8", height).get()) as f64
             / height.get() as f64;
-        assert!((step - 0.687).abs() < 0.01, "step {step}");
+        assert!((step - 0.86).abs() < 0.01, "step {step}");
         let long = text_width("sample", height).get() as f64 / 1e6;
         let short = text_width("SAP223P", height).get() as f64 / 1e6;
         assert!((long - 16.1163).abs() < 0.05, "sample {long}");

@@ -7465,6 +7465,27 @@ micrometer. A per-region fit, or a scan, would go further.
 
 Default tests 771; locale keys 2406.
 
+## 0.0.498 — A P-CAD style states a line height, not a cap height
+
+The previous entry fitted the font to the captions' `extent` and got their length
+right, but it did it by narrowing the step while drawing the capitals at the full
+`fontHeight`. The length was correct and the height was a fifth too tall, so every
+string stood taller than the Gerber draws it and leaned on its neighbours.
+
+`fontHeight` is a line height: the capitals reach 0.8 of it. Two renderings agree -
+the Gerber export draws an `H50W5` designator (1.27 mm of line) about 1.0 mm tall,
+and so does the made board. With the cap at 0.8, the pair that fits the file's own
+extents is a glyph ink of 0.59 heights and a step of 0.86, which is where the font
+now sits.
+
+The captions keep the lengths the file states - 16.09 against 16.1163, 14.00
+against 14.0208 - and stand 2.44 mm instead of 3.05. Overlapping strings on the
+board drop from 78 pairs to 70, and the text now carries the same weight as the
+Gerber's: the two are the same size in an overlay, and differ only in where
+Altium chose to put the anchor.
+
+Default tests 771; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
