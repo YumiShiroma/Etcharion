@@ -7280,6 +7280,22 @@ Silkscreen of both sides now overlie the Gerber export's: `overlay_top.png`, `ov
 
 Default tests 768; locale keys 2406.
 
+## 0.0.488 — A designator's angle is stated against the board
+
+The previous entry added a part's turn to the angle of its text. That was wrong, and the
+silk of both sides went sideways because of it: every designator on a turned part read at
+ninety degrees to where the export draws it.
+
+The rule that holds is the one the conventions page already stated: a text angle is stated
+against the board. A varistor placed at 90 whose designator says 270 reads up the board, not
+across it — the two do not cancel. The placement still moves the *anchor*, because the
+attribute's point is stored in the part's frame, but it does not turn the string.
+
+Checked on both references at once: the Gerber export draws `C23`/`C27` up the board and so
+does the made board, and the same holds for the connector names and the board captions.
+
+Default tests 768; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

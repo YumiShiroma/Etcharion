@@ -56,8 +56,12 @@ caption — moves by the same rule: mirror along the local X when flipped, then 
 translate. Use `Placement`; do not write the trigonometry again.
 
 Angles are the trap. A pad's own turn adds to the placement's (`Placement::angle`); a text
-angle is usually stated against the board and does not add. Check which one the format
-means before drawing.
+angle is stated against the board and does not add — a P-CAD varistor turned 90 with its
+designator at 270 reads up the board, not across it. The placement still moves the anchor,
+because the attribute's point is stored in the part's frame; it does not turn the string.
+Check which one the format means before drawing, and check it on a board that exists: a
+turned string looks plausible on its own and only the export or the made board says which
+way it goes.
 
 *Test:* a part turned 90° and one flipped, both with an off-centre pad.
 

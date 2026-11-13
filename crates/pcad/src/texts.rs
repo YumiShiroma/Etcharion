@@ -256,13 +256,10 @@ fn footprint_texts(
                     height: metrics_of(style).0,
                     stroke: metrics_of(style).1,
                     anchor: placement_of(&pattern).local(*at),
-                    drawn_angle: {
-                        let absolute = pattern.rotation + rotation;
-                        if *mirror || pattern.flipped {
-                            360.0 + absolute
-                        } else {
-                            -absolute
-                        }
+                    drawn_angle: if *mirror || pattern.flipped {
+                        360.0 + rotation
+                    } else {
+                        -rotation
                     },
                 });
             }
@@ -334,15 +331,15 @@ mod tests {
     }
 
     #[test]
-    fn a_footprint_text_adds_the_part_turn() {
-        // The connector's pin names are stored at 270 inside a part turned 90:
-        // the two cancel, and the string reads across the board, as the export
-        // shows it.
+    fn a_designator_turns_with_the_board_not_the_part() {
+        // A varistor stands turned 90 and its designator is stored at 270: the
+        // two do not cancel. The export and the made board both show the
+        // string running up the board, so the stored angle is the whole angle.
         let mut text = record(270.0, false);
         text.part_rotation = 90.0;
-        text.drawn_angle = -(text.part_rotation + text.rotation);
+        text.drawn_angle = -text.rotation;
         let box_ = extent(&text).expect("a box");
-        assert!(box_[2] - box_[0] > box_[3] - box_[1], "{box_:?}");
+        assert!(box_[3] - box_[1] > box_[2] - box_[0], "{box_:?}");
     }
 
     #[test]
