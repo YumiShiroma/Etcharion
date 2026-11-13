@@ -7278,7 +7278,7 @@ absolute.
 Silkscreen of both sides now overlie the Gerber export's: `overlay_top.png`, `overlay_bot.png`
 (yellow P-CAD, cyan Gerber, white where they agree).
 
-Default tests 768; locale keys 2406.
+Default tests 765; locale keys 2406.
 
 ## 0.0.488 — A designator's angle is stated against the board
 
@@ -7294,7 +7294,7 @@ attribute's point is stored in the part's frame, but it does not turn the string
 Checked on both references at once: the Gerber export draws `C23`/`C27` up the board and so
 does the made board, and the same holds for the connector names and the board captions.
 
-Default tests 768; locale keys 2406.
+Default tests 765; locale keys 2406.
 
 ## 0.0.489 — The made board says which strings are ours
 
@@ -7318,7 +7318,25 @@ Two things the photograph settles against the file's own claims:
   longer than the printed one. That is the model's stroke font, shared with ODB++, and is
   the next piece of work rather than a reader fault.
 
-Default tests 768; locale keys 2406.
+Default tests 765; locale keys 2406.
+
+## 0.0.490 — A caption fits the frame it was drawn for
+
+The stroke font stepped a full cap height per character, which is a tenth too wide. The
+P-CAD file says so itself: the frame around `SAP223P` is 15.6 mm long for seven characters at
+a 2.54 mm cap height, and the string ran 16.9 mm — out through its own frame.
+
+The step is now 0.875 heights, which is what those frames measure, and a test pins it. The
+same string measures 15.0 mm and sits inside the frame, and `8RU5` comes down from 6.6 mm to
+5.9, against the 5.8 the export draws.
+
+The font is shared with the ODB++ reader, which draws its text with the same strokes, so
+both formats narrow together.
+
+`texts` also stops adding the part's turn to a designator's angle; the listing had kept the
+rule the previous commit removed, so it named an angle the renderer no longer drew.
+
+Default tests 765; locale keys 2406.
 
 ## Test and build health
 

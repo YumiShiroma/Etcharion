@@ -499,6 +499,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.487 | **done** — a footprint text turns with its part, and the listing tells captions apart |
 | 0.0.488 | **done** — a designator’s angle is stated against the board |
 | 0.0.489 | **done** — photographs of the made board sort the export from the reader |
+| 0.0.490 | **done** — the stroke font steps 0.875 heights, so a caption fits its frame |
 | 0.0.476 | **done** — P-CAD text and reference designators are drawn |
 | 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
 | 0.0.478 | **done** — the import conventions have a shared home and a checklist |
@@ -513,6 +514,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.487 | **done** — a footprint text turns with its part, and the listing tells captions apart |
 | 0.0.488 | **done** — a designator’s angle is stated against the board |
 | 0.0.489 | **done** — photographs of the made board sort the export from the reader |
+| 0.0.490 | **done** — the stroke font steps 0.875 heights, so a caption fits its frame |
 
 ## Stages
 

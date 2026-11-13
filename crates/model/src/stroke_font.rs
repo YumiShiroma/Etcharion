@@ -17,7 +17,13 @@ use crate::units::Nm;
 const CELL_W: f64 = 4.0;
 const CELL_H: f64 = 6.0;
 /// Gap between two glyphs, in the same units.
-const GAP: f64 = 2.0;
+///
+/// The cell is four units wide, so the step is 5.25 units for a six-unit cap
+/// height. A P-CAD style names a height and a *stroke* width, and its own
+/// caption frames say what the step is: the frame around `SAP223P` is 15.6 mm
+/// for seven characters at a 2.54 mm height, which is a step of 0.87 heights.
+/// A wider step makes the string overrun the frame it was drawn for.
+const GAP: f64 = 1.25;
 
 /// The strokes of one character, as polylines `x,y x,y|x,y …`, y down.
 fn glyph(character: char) -> &'static str {
@@ -146,6 +152,17 @@ mod tests {
         let one = text_width("1", Nm::new(1_000_000));
         let three = text_width("123", Nm::new(1_000_000));
         assert!(three.get() > one.get() * 2);
+    }
+
+    #[test]
+    fn the_step_leaves_room_for_the_next_glyph() {
+        // The step is what a caption frame in a P-CAD file measures: 0.875 of
+        // the cap height. A wider one makes a caption overrun its own frame.
+        let height = Nm::new(2_540_000);
+        let one = text_width("1", height).get() as f64 / height.get() as f64;
+        let two = text_width("11", height).get() as f64 / height.get() as f64;
+        let step = two - one;
+        assert!((step - 0.875).abs() < 0.01, "step {step}");
     }
 
     #[test]

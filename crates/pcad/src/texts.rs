@@ -183,15 +183,12 @@ fn refdes_texts(
                 height: metrics_of(&pattern.refdes_style).0,
                 stroke: metrics_of(&pattern.refdes_style).1,
                 anchor: placement_of(&pattern).local(at),
-                // A part's text is stated in the part's frame: its own angle is
-                // added to the placement's, and the sum turns clockwise.
-                drawn_angle: {
-                    let absolute = pattern.rotation + pattern.refdes_rotation;
-                    if pattern.flipped {
-                        360.0 + absolute
-                    } else {
-                        -absolute
-                    }
+                // The designator's angle is stated against the board and turns
+                // clockwise; the placement's turn moves the anchor only.
+                drawn_angle: if pattern.flipped {
+                    360.0 + pattern.refdes_rotation
+                } else {
+                    -pattern.refdes_rotation
                 },
             });
         }
