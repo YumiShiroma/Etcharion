@@ -77,12 +77,13 @@ pub(crate) fn texts(args: &[String]) -> i32 {
             })
             .unwrap_or_else(|| "-".to_owned());
         println!(
-            "{source:22} {:>14} local [{:.3} {:.3}] at [{:.3} {:.3}] rot {:>6.1} justify {:12} mirror {:5} drawn {:>6.1} box {box_}",
+            "{source:22} {:>14} local [{:.3} {:.3}] at [{:.3} {:.3}] part {:>6.1} rot {:>6.1} justify {:12} mirror {:5} drawn {:>6.1} box {box_}",
             format!("\"{}\"", record.text),
             record.at[0],
             record.at[1],
             record.anchor[0],
             record.anchor[1],
+            record.part_rotation,
             record.rotation,
             if record.justify.is_empty() {
                 "-"

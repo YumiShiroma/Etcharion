@@ -7263,6 +7263,23 @@ board … Cancel · Import`. Between the two buttons it looked like a third acti
 
 Default tests 766; locale keys 2406.
 
+## 0.0.487 — A footprint's text angle belongs to the part
+
+The calibration tool listed every `text` node in the tree as a design caption, including
+the ones inside footprints, and those carry coordinates in the part's frame: the first run
+showed captions at `[-0.6 0.8]` millimetres, which no board has. Captions now come from
+`pcbDesign/layerContents` only, and footprint texts from the placements.
+
+With the listing honest, the rule fell out of one line: a footprint's text angle is stated
+in the part's frame, so it adds to the placement's turn — `(pad … (rotation 270))` on a part
+turned 90 reads across the board, which is where the export has it. Design captions stay
+absolute.
+
+Silkscreen of both sides now overlie the Gerber export's: `overlay_top.png`, `overlay_bot.png`
+(yellow P-CAD, cyan Gerber, white where they agree).
+
+Default tests 768; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

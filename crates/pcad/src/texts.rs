@@ -44,6 +44,8 @@ pub struct TextRecord {
     pub mirror: bool,
     /// Whether the owning part is flipped.
     pub flipped: bool,
+    /// The owning part's own turn, in degrees.
+    pub part_rotation: f64,
     /// Cap height from the text style.
     pub height: Nm,
     /// Stroke width from the text style.
@@ -76,55 +78,73 @@ fn design_texts(
             .unwrap_or((Nm::new(1_000_000), Nm::new(150_000)))
     };
     let mut records = Vec::new();
-    for node in crate::walk_all(tree) {
-        if crate::head_of(node) != Some("text") {
-            continue;
-        }
-        let Some(fields) = node.items() else {
-            continue;
-        };
-        let mut at = [0.0, 0.0];
-        let mut content = String::new();
-        let mut style = String::new();
-        let mut rotation = 0.0;
-        let mut justify = String::new();
-        let mut mirror = false;
-        for field in fields.iter().skip(1) {
-            match crate::head_of(field) {
-                Some("pt") => {
-                    at = [
-                        field.number(1).unwrap_or(0.0),
-                        field.number(2).unwrap_or(0.0),
-                    ];
-                }
-                Some("textStyleRef") => style = crate::text_of(field),
-                Some("rotation") => rotation = field.number(1).unwrap_or(0.0),
-                Some("justify") => justify = crate::text_of(field),
-                Some("isFlipped") => mirror = crate::text_of(field).eq_ignore_ascii_case("true"),
-                None => {
-                    if let Some(atom) = field.atom() {
-                        content = atom.to_owned();
+    // A caption belongs to the design's own layer contents; a `text` inside a
+    // footprint is in the part's frame and is listed with the footprint.
+    let Some(design) = tree.find("pcbDesign") else {
+        return records;
+    };
+    let Some(items) = design.items() else {
+        return records;
+    };
+    for contents in items
+        .iter()
+        .filter(|item| crate::head_of(item) == Some("layerContents"))
+    {
+        for node in contents
+            .items()
+            .unwrap_or_default()
+            .iter()
+            .filter(|item| crate::head_of(item) == Some("text"))
+        {
+            let Some(fields) = node.items() else {
+                continue;
+            };
+            let mut at = [0.0, 0.0];
+            let mut content = String::new();
+            let mut style = String::new();
+            let mut rotation = 0.0;
+            let mut justify = String::new();
+            let mut mirror = false;
+            for field in fields.iter().skip(1) {
+                match crate::head_of(field) {
+                    Some("pt") => {
+                        at = [
+                            field.number(1).unwrap_or(0.0),
+                            field.number(2).unwrap_or(0.0),
+                        ];
                     }
+                    Some("textStyleRef") => style = crate::text_of(field),
+                    Some("rotation") => rotation = field.number(1).unwrap_or(0.0),
+                    Some("justify") => justify = crate::text_of(field),
+                    Some("isFlipped") => {
+                        mirror = crate::text_of(field).eq_ignore_ascii_case("true")
+                    }
+                    None => {
+                        if let Some(atom) = field.atom() {
+                            content = atom.to_owned();
+                        }
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
+            if content.is_empty() {
+                continue;
+            }
+            records.push(TextRecord {
+                source: Source::Design,
+                text: content,
+                at,
+                rotation,
+                justify,
+                mirror,
+                flipped: false,
+                part_rotation: 0.0,
+                height: metrics_of(&style).0,
+                stroke: metrics_of(&style).1,
+                anchor: at,
+                drawn_angle: if mirror { 360.0 + rotation } else { -rotation },
+            });
         }
-        if content.is_empty() {
-            continue;
-        }
-        records.push(TextRecord {
-            source: Source::Design,
-            text: content,
-            at,
-            rotation,
-            justify,
-            mirror,
-            flipped: false,
-            height: metrics_of(&style).0,
-            stroke: metrics_of(&style).1,
-            anchor: at,
-            drawn_angle: if mirror { 360.0 + rotation } else { -rotation },
-        });
     }
 
     records
@@ -159,13 +179,19 @@ fn refdes_texts(
                 justify: pattern.refdes_justify.clone(),
                 mirror: pattern.flipped,
                 flipped: pattern.flipped,
+                part_rotation: pattern.rotation,
                 height: metrics_of(&pattern.refdes_style).0,
                 stroke: metrics_of(&pattern.refdes_style).1,
                 anchor: placement_of(&pattern).local(at),
-                drawn_angle: if pattern.flipped {
-                    360.0 + pattern.refdes_rotation
-                } else {
-                    -pattern.refdes_rotation
+                // A part's text is stated in the part's frame: its own angle is
+                // added to the placement's, and the sum turns clockwise.
+                drawn_angle: {
+                    let absolute = pattern.rotation + pattern.refdes_rotation;
+                    if pattern.flipped {
+                        360.0 + absolute
+                    } else {
+                        -absolute
+                    }
                 },
             });
         }
@@ -226,13 +252,17 @@ fn footprint_texts(
                     justify: format!("{justify:?}"),
                     mirror: *mirror,
                     flipped: pattern.flipped,
+                    part_rotation: pattern.rotation,
                     height: metrics_of(style).0,
                     stroke: metrics_of(style).1,
                     anchor: placement_of(&pattern).local(*at),
-                    drawn_angle: if *mirror || pattern.flipped {
-                        360.0 + rotation
-                    } else {
-                        -rotation
+                    drawn_angle: {
+                        let absolute = pattern.rotation + rotation;
+                        if *mirror || pattern.flipped {
+                            360.0 + absolute
+                        } else {
+                            -absolute
+                        }
                     },
                 });
             }
@@ -286,6 +316,7 @@ mod tests {
             justify: String::new(),
             mirror,
             flipped: false,
+            part_rotation: 0.0,
             height: Nm::new(2_000_000),
             stroke: Nm::new(200_000),
             anchor: [10.0, 20.0],
@@ -300,6 +331,18 @@ mod tests {
         let box_ = extent(&record(90.0, false)).expect("a box");
         assert!(box_[1] >= 19.9, "{box_:?}");
         assert!(box_[3] > 22.0, "{box_:?}");
+    }
+
+    #[test]
+    fn a_footprint_text_adds_the_part_turn() {
+        // The connector's pin names are stored at 270 inside a part turned 90:
+        // the two cancel, and the string reads across the board, as the export
+        // shows it.
+        let mut text = record(270.0, false);
+        text.part_rotation = 90.0;
+        text.drawn_angle = -(text.part_rotation + text.rotation);
+        let box_ = extent(&text).expect("a box");
+        assert!(box_[2] - box_[0] > box_[3] - box_[1], "{box_:?}");
     }
 
     #[test]

@@ -434,7 +434,7 @@ fn add_patterns(
                         &pattern.refdes,
                         crate::text::Style {
                             at: anchor,
-                            degrees: -pattern.refdes_rotation,
+                            degrees: -(pattern.rotation + pattern.refdes_rotation),
                             height,
                             stroke,
                             mirror: pattern.flipped,
@@ -545,7 +545,9 @@ fn place_shape(
                 text,
                 crate::text::Style {
                     at: crate::text::anchor(anchor),
-                    degrees: -rotation,
+                    // A footprint's text is stated in the part's frame, so the
+                    // part's own turn adds to it.
+                    degrees: -(pattern.rotation + rotation),
                     height,
                     stroke,
                     mirror: *mirror || pattern.flipped,
