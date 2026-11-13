@@ -126,4 +126,8 @@ pub struct OpenedBoard {
 ///
 /// The parsers live in `etcharion-app`; the interface must not know Gerber from
 /// ODB++, so the loader arrives as a function.
-pub type OpenHook = Arc<dyn Fn(&[std::path::PathBuf]) -> Result<OpenedBoard, String> + Send + Sync>;
+pub type OpenHook = Arc<
+    dyn Fn(&[std::path::PathBuf], Option<(Arc<Board>, String)>) -> Result<OpenedBoard, String>
+        + Send
+        + Sync,
+>;

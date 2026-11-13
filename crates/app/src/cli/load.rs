@@ -416,6 +416,45 @@ fn parse_one(file: &std::path::Path, as_file: bool) -> Result<ParsedFile, String
     })
 }
 
+/// Adds an imported board to the open one.
+///
+/// Two exports of one design can then be compared layer against layer: the
+/// added layers keep their own names and colours, and a name that is already
+/// taken gets a suffix.
+pub(crate) fn merge_into(open: Board, name: String, extra: Loaded) -> Loaded {
+    let mut board = open;
+    for mut layer in extra.board.layers {
+        let base = layer.name.clone();
+        let mut candidate = base.clone();
+        let mut suffix = 2;
+        while board.layers.iter().any(|layer| layer.name == candidate) {
+            candidate = format!("{base} ({suffix})");
+            suffix += 1;
+        }
+        layer.name = candidate;
+        board.push(layer);
+    }
+    board.components.extend(extra.board.components);
+    board.library.items.extend(extra.board.library.items);
+    if board.stackup.layers.is_empty() {
+        board.stackup = extra.board.stackup;
+    }
+    Loaded {
+        summary: format!(
+            "\n{} layers, {} objects",
+            board.layers.len(),
+            board.object_count()
+        ),
+        board,
+        board_name: name,
+        sources: extra.sources,
+        unknown_macros: extra.unknown_macros,
+        unsupported: extra.unsupported,
+        panel_spec: extra.panel_spec,
+        film: extra.film,
+    }
+}
+
 pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
     if paths.len() == 1 {
         return load(&paths[0]);

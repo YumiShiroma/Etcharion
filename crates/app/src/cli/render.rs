@@ -192,16 +192,22 @@ pub(crate) fn view(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let open: etcharion_ui::OpenHook = std::sync::Arc::new(|paths: &[std::path::PathBuf]| {
-        let loaded = crate::cli::load_many(paths)?;
-        Ok(etcharion_ui::OpenedBoard {
-            board: loaded.board,
-            name: loaded.board_name,
-            sources: loaded.sources,
-            panel_spec: loaded.panel_spec,
-            film: loaded.film,
-        })
-    });
+    let open: etcharion_ui::OpenHook = std::sync::Arc::new(
+        |paths: &[std::path::PathBuf],
+         open: Option<(std::sync::Arc<etcharion_model::Board>, String)>| {
+            let mut loaded = crate::cli::load_many(paths)?;
+            if let Some((board, name)) = open {
+                loaded = crate::cli::merge_into((*board).clone(), name, loaded);
+            }
+            Ok(etcharion_ui::OpenedBoard {
+                board: loaded.board,
+                name: loaded.board_name,
+                sources: loaded.sources,
+                panel_spec: loaded.panel_spec,
+                film: loaded.film,
+            })
+        },
+    );
     let (board, name, sources) = match startup {
         Startup::Now(loaded) => (loaded.board, loaded.board_name, loaded.sources),
         Startup::Later => (

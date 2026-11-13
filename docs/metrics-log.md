@@ -7214,6 +7214,23 @@ pour its fill.
 
 Default tests 765; locale keys 2402.
 
+## 0.0.483 — An import can add to the open board
+
+Comparing two exports of one design meant opening one, writing down what the silkscreen
+looked like, opening the other and remembering. The import dialog now has a box, "Add to
+the open board": the chosen files are read on the worker as before, then merged into the
+board on screen instead of replacing it.
+
+A merged layer keeps its own name and colour, so a silk layer of one format and a silk
+layer of another lie on top of each other and can be told apart by colour; a name already
+taken gets a suffix. Components, library items and the stackup come along, and the document
+keeps its name.
+
+The open board travels into the worker as a snapshot, so the merge and the scene rebuild
+happen off the interface thread, as every other load does.
+
+Default tests 766; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

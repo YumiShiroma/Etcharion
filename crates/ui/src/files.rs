@@ -597,8 +597,25 @@ impl Shell {
         self.spawn_load(paths);
     }
 
+    /// Reads `paths` and adds what it finds to the open board.
+    pub(crate) fn open_paths_with(&mut self, paths: Vec<std::path::PathBuf>, merge: bool) {
+        self.spawn_load_with(paths, merge);
+    }
+
     /// Starts the loader for `paths`, replacing nothing until it reports.
+    /// The board's display name, without the window prefix.
+    pub(crate) fn document_name(&self) -> String {
+        self.title
+            .split_once('—')
+            .map_or_else(|| self.title.clone(), |(_, name)| name.trim().to_owned())
+    }
+
     pub(crate) fn spawn_load(&mut self, paths: Vec<std::path::PathBuf>) {
+        self.spawn_load_with(paths, false);
+    }
+
+    /// Starts the loader, merging the result into the open board when `merge`.
+    pub(crate) fn spawn_load_with(&mut self, paths: Vec<std::path::PathBuf>, merge: bool) {
         let Some(first) = paths.first().cloned() else {
             return;
         };
@@ -608,13 +625,16 @@ impl Shell {
         }
         let (tx, rx) = crossbeam_channel::bounded(1);
         let open = std::sync::Arc::clone(&self.open);
+        // An import that adds to the open board carries it into the worker, so
+        // the merge and the scene build both happen off the interface thread.
+        let base = merge.then(|| (self.board.snapshot(), self.document_name()));
         let device = self.render_state.device.clone();
         let queue = self.render_state.queue.clone();
         let format = self.render_state.target_format;
         let spawned = std::thread::Builder::new()
             .name("open".to_owned())
             .spawn(move || {
-                let result = (open)(&paths).map(|opened| {
+                let result = (open)(&paths, base).map(|opened| {
                     let scene = Scene::build(&opened.board);
                     let gpu = BoardGpu::new(&device, &queue, format, &scene);
                     (opened, scene, gpu)

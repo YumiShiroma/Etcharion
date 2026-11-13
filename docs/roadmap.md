@@ -492,6 +492,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.480 | **done** — a Gerber clear area over a trace is counted |
 | 0.0.481 | **done** — a calibration tool for P-CAD text, and the angle rule it found |
 | 0.0.482 | **done** — P-CAD reports what it could not model |
+| 0.0.483 | **done** — an import can add to the open board |
 | 0.0.476 | **done** — P-CAD text and reference designators are drawn |
 | 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
 | 0.0.478 | **done** — the import conventions have a shared home and a checklist |
@@ -499,6 +500,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.480 | **done** — a Gerber clear area over a trace is counted |
 | 0.0.481 | **done** — a calibration tool for P-CAD text, and the angle rule it found |
 | 0.0.482 | **done** — P-CAD reports what it could not model |
+| 0.0.483 | **done** — an import can add to the open board |
 
 ## Stages
 

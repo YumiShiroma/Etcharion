@@ -274,3 +274,45 @@ fn three_exports_of_one_board_agree() {
         }
     }
 }
+
+#[test]
+fn adding_an_import_keeps_the_open_board() {
+    use etcharion_model::{Board, Layer, LayerKind, LayerSide};
+
+    let mut open = Board::new();
+    open.push(Layer::new(
+        "Top Silk",
+        LayerKind::Silkscreen,
+        LayerSide::Top,
+    ));
+    let mut extra_board = Board::new();
+    extra_board.push(Layer::new(
+        "Top Silk",
+        LayerKind::Silkscreen,
+        LayerSide::Top,
+    ));
+    extra_board.push(Layer::new(
+        "Bot Silk",
+        LayerKind::Silkscreen,
+        LayerSide::Bottom,
+    ));
+    let extra = crate::cli::load::Loaded {
+        board: extra_board,
+        board_name: "gerbers".to_owned(),
+        summary: String::new(),
+        sources: Vec::new(),
+        unknown_macros: 0,
+        unsupported: 0,
+        panel_spec: None,
+        film: None,
+    };
+    let merged = crate::cli::merge_into(open, "sample".to_owned(), extra);
+    assert_eq!(merged.board_name, "sample");
+    let names = merged
+        .board
+        .layers
+        .iter()
+        .map(|layer| layer.name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(names, ["Top Silk", "Top Silk (2)", "Bot Silk"]);
+}

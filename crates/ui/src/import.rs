@@ -85,6 +85,8 @@ pub(crate) struct ImportState {
     pub(crate) path: String,
     /// Browser and its multi-selection.
     pub(crate) browser: Browser,
+    /// Whether the chosen files join the open board instead of replacing it.
+    pub(crate) add_to_board: bool,
 }
 
 impl Shell {
@@ -109,7 +111,10 @@ impl Shell {
                 });
             });
         if let Some(paths) = run {
-            self.open_paths(paths);
+            // Adding keeps the open board and appends the chosen layers to it,
+            // so two exports of one design can be compared in place.
+            let merge = self.files.import.add_to_board;
+            self.open_paths_with(paths, merge);
             if self.files.dialog == FileDialog::None {
                 close = true;
             }
@@ -264,6 +269,11 @@ impl Shell {
                         egui::Color32::TRANSPARENT
                     })
                     .stroke(egui::Stroke::new(1.0, self.theme.accent_line()));
+                    ui.checkbox(
+                        &mut self.files.import.add_to_board,
+                        egui::RichText::new(self.localizer.tr("import-add")).size(11.0),
+                    )
+                    .on_hover_text(self.localizer.tr("import-add-hint"));
                     if ui.add_enabled(enabled, import).clicked() {
                         run = Some(self.import_paths());
                     }
