@@ -161,11 +161,6 @@ fn refdes_texts(
             .copied()
             .unwrap_or((Nm::new(1_000_000), Nm::new(150_000)))
     };
-    let placement_of = |pattern: &crate::Pattern| etcharion_model::import::Placement {
-        at: pattern.at,
-        rotation: pattern.rotation,
-        flipped: pattern.flipped,
-    };
     let mut records = Vec::new();
     for pattern in crate::read_patterns(tree) {
         if let Some(at) = pattern.refdes_at {
@@ -182,7 +177,7 @@ fn refdes_texts(
                 part_rotation: pattern.rotation,
                 height: metrics_of(&pattern.refdes_style).0,
                 stroke: metrics_of(&pattern.refdes_style).1,
-                anchor: placement_of(&pattern).local(at),
+                anchor: pattern.refdes_anchor().unwrap_or(pattern.at),
                 // The designator's angle is stated against the board and turns
                 // clockwise; the placement's turn moves the anchor only.
                 drawn_angle: if pattern.flipped {

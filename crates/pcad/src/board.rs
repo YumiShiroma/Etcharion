@@ -416,7 +416,7 @@ fn add_patterns(
             continue;
         };
         // The reference designator sits on the silk of the side its part does.
-        if let Some(at) = pattern.refdes_at {
+        if let Some(anchor) = pattern.refdes_anchor() {
             let silk = if pattern.flipped {
                 "Bot Silk"
             } else {
@@ -427,7 +427,7 @@ fn add_patterns(
                     .get(&pattern.refdes_style)
                     .copied()
                     .unwrap_or((Nm::new(1_000_000), Nm::new(150_000)));
-                let anchor = crate::text::anchor(place(at, &pattern));
+                let anchor = crate::text::anchor(anchor);
                 if let Some(target) = board.layers.get_mut(index) {
                     crate::text::draw(
                         target,

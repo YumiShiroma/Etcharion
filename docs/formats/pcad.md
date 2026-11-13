@@ -36,6 +36,11 @@ the file to read and the file to test against.
   100 mil face);
 - `rotation` is a clockwise angle stated against the board and does not add to a
   part's turn — the placement moves the anchor only (`import-conventions.md` §3);
+- a designator's `(pt)` is already turned. A pattern definition states its
+  designator at `(7.25, 0.375)`; the same pattern placed at 90° states
+  `(-0.375, 7.25)` — the definition's offset turned a quarter. Turning it again
+  puts the label twice as far out as the file says, and on a dense board that is
+  what makes labels sit on their neighbours;
 - `justify` names what the point means: `Center` centres the string on it, the
   corner words anchor a corner;
 - `(extent w h)` of a *stroke*-styled text is the metric the face has: two captions

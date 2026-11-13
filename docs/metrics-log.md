@@ -7505,6 +7505,25 @@ its anchor and not half a side-bearing to the right.
 
 Default tests 771; locale keys 2406.
 
+## 0.0.500 — A designator's offset is already turned
+
+The designator kept landing a few millimetres off, on top of its neighbour. The
+cause is that the reader turned the stored offset by the part's turn, and the file
+had turned it already: the `L2220_1` pattern states its designator at `(7.25,
+0.375)` and the same pattern placed at 90° states `(-0.375, 7.25)`, which is that
+offset a quarter turn round. The `0603R_1` parts say the same thing at 0° and 180°:
+`v` and `-v`.
+
+So a designator's anchor is the part's origin plus the stored offset, and the
+placement supplies the origin only. String labels on the board drop from 70
+overlapping pairs to 33, and `4L1`, `4C1`, `4D1`, `4R2`, `4VT1` now sit beside
+their parts instead of on top of them.
+
+This also corrects what `0.0.487` assumed: a footprint's text does turn with its
+part, but the *offset written for the instance* is not part of the part's frame.
+
+Default tests 771; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -98,6 +98,21 @@ pub fn read_patterns(tree: &crate::Tree) -> Vec<Pattern> {
     patterns
 }
 
+impl Pattern {
+    /// Where the designator's anchor sits, in board millimetres.
+    ///
+    /// The stored offset is already turned. A pattern definition states its
+    /// designator at, say, `(7.25, 0.375)`; the same pattern placed at 90°
+    /// states `(-0.375, 7.25)` in its instance attribute - the definition's
+    /// offset turned a quarter. Turning it again would move the label twice as
+    /// far out as the file says, so the placement supplies the origin only.
+    #[must_use]
+    pub fn refdes_anchor(&self) -> Option<[f64; 2]> {
+        let local = self.refdes_at?;
+        Some([self.at[0] + local[0], self.at[1] + local[1]])
+    }
+}
+
 /// The variant a graphics reference names.
 /// A component attribute: the reference designator is drawn where it says, when
 /// it is shown.
