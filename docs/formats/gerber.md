@@ -95,3 +95,30 @@ carries the layer function: `GTL`/`GBL` copper top and bottom, `GTS`/`GBS`
 solder mask, `GTO`/`GBO` silkscreen, `GTP`/`GBP` paste, `GKO` the board shape
 (Altium keeps it on the keep-out layer) and `GM1` a mechanical drawing. A name
 that states its own function — `board-Edge_Cuts.gm1` — wins over the extension.
+
+## Counting shapes, not objects
+
+`ParseStats` counts what the file *asked for*: `flashes` are `D03` operations,
+`draws` and `arcs` are `D01` runs by interpolation, and `regions` are `G36`
+blocks. `objects` counts what the model kept, and the two differ on purpose — a
+reader that joins a run of `D01` into one polyline, or subtracts a clear pour and
+unions the remnants, ends with fewer objects than operations.
+
+The distinction is what makes a report comparable. On the sample export set the
+four counters agree, file for file, with a fabrication tool's own report:
+
+| file | flash | draw | arc | region |
+|---|---:|---:|---:|---:|
+| GTL | 1 239 | 2 156 | 0 | 111 |
+| GBL | 1 158 | 2 512 | 0 | 85 |
+| GTO | 0 | 4 984 | 112 | 15 |
+| GBO | 0 | 3 970 | 18 | 27 |
+| GTS | 1 233 | 16 | 0 | 4 |
+| GBS | 1 158 | 0 | 0 | 2 |
+| GTP | 466 | 0 | 0 | 0 |
+| GBP | 385 | 0 | 0 | 0 |
+
+`draw` is the one number that is not portable: a writer that splits every
+polyline into single segments reports 9 397 for `GTL` where the file has 2 156
+runs. Comparing totals across readers hides that; comparing flashes, arcs and
+regions does not.

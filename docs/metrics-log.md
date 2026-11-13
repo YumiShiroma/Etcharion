@@ -7355,6 +7355,25 @@ not a wrong angle.
 
 Default tests 766; locale keys 2406.
 
+## 0.0.492 — A layer can be counted the way a fabrication report counts it
+
+`parse` said "3 410 objects", which cannot tell a missing flash from a polyline
+that swallowed five segments. The statistics now carry the four shapes a report
+names - `D03` flashes, `D01` runs split into draws and arcs, and `G36` region
+blocks - and print them beside the total.
+
+The counters describe what the *file* asked for, while `objects` describes what
+the model kept: a reader that joins a run of `D01` into one polyline, or subtracts
+a clear pour and unions the remnants, legitimately ends with fewer objects.
+
+That makes the numbers comparable, and on the sample export set they agree with
+an independent fabrication tool on every file: flashes 1 239 / 1 158 / 1 233 /
+466 / 385, arcs 112 / 18 / 80, regions 111 / 85 / 27 / 15 / 4 / 2. Only `draw`
+differs, by granularity - a writer that splits every polyline reports 9 397 for
+`GTL` where the file has 2 156 runs.
+
+Default tests 768; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -42,6 +42,19 @@ pub struct ParseStats {
     /// Files that requested step-repeat or layer transforms, which are not
     /// applied yet.
     pub unsupported_commands: usize,
+    /// `D03` operations: aperture flashes, before a macro expands one.
+    pub flashes: usize,
+    /// `D01` operations with linear interpolation.
+    pub draws: usize,
+    /// `D01` operations with `G02`/`G03`.
+    pub arcs: usize,
+    /// `G36` blocks: region contours, before clear polarity merges them.
+    ///
+    /// These four count what the file *asked for*, which is what another
+    /// reader's report counts. `objects` counts what the model kept: a reader
+    /// that joins a run of `D01` into one polyline, or subtracts a clear pour
+    /// and unions the result, ends with fewer objects than operations.
+    pub regions: usize,
 }
 
 /// A parsed layer plus its statistics.
@@ -169,6 +182,7 @@ impl<'a> Parser<'a> {
         self.stats.clear_over_artwork = resolved.over_artwork;
         self.stats.apertures = self.layer.apertures.len();
         self.stats.objects = self.layer.len();
+
         Parsed {
             layer: self.layer,
             stats: self.stats,
@@ -586,6 +600,7 @@ impl<'a> Parser<'a> {
 
         if start_region {
             self.commit_contour();
+            self.stats.regions += 1;
             self.region = true;
         }
 
@@ -666,6 +681,7 @@ impl<'a> Parser<'a> {
                 self.modal_op = 2;
             }
             3 => {
+                self.stats.flashes += 1;
                 self.x = x2;
                 self.y = y2;
                 self.modal_op = 3;
@@ -685,6 +701,11 @@ impl<'a> Parser<'a> {
                         self.contour.push(point);
                     }
                 } else {
+                    if arc {
+                        self.stats.arcs += 1;
+                    } else {
+                        self.stats.draws += 1;
+                    }
                     let width = self.stroke_width();
                     let points = if arc {
                         arc_polyline(x1, y1, x2, y2, i_offset, j_offset, self.interpolation)
