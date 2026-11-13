@@ -608,6 +608,16 @@ fn place_shape(
             let points = [point_mm(place(*a, pattern)), point_mm(place(*b, pattern))];
             layer.add_object(ObjectKind::Trace, 0, mm(*width), &points, &[]);
         }
+        crate::Shape::Arc {
+            centre,
+            radius,
+            start,
+            sweep,
+            width,
+        } => {
+            let points = arc_points(*centre, *radius, *start, *sweep, pattern);
+            layer.add_object(ObjectKind::Trace, 0, mm(*width), &points, &[]);
+        }
         crate::Shape::Poly { points } => {
             let ring: Vec<Point> = points
                 .iter()
@@ -618,6 +628,29 @@ fn place_shape(
             }
         }
     }
+}
+
+/// A footprint's arc, sampled and placed.
+///
+/// The arc is stated counter-clockwise from +X in the file's own y-up frame, so
+/// it is sampled there and each sample is placed like any other point. Without
+/// this an oval pad is left as two loose sides.
+fn arc_points(
+    centre: [f64; 2],
+    radius: f64,
+    start: f64,
+    sweep: f64,
+    pattern: &crate::Pattern,
+) -> Vec<Point> {
+    let steps = ((sweep.abs() / 6.0).ceil() as usize).max(2);
+    let mut points = Vec::with_capacity(steps + 1);
+    for step in 0..=steps {
+        let angle = start + sweep * step as f64 / steps as f64;
+        let (sin, cos) = angle.to_radians().sin_cos();
+        let local = [centre[0] + radius * cos, centre[1] + radius * sin];
+        points.push(point_mm(place(local, pattern)));
+    }
+    points
 }
 
 /// A local point moved by a placement: mirrored, rotated, then translated.

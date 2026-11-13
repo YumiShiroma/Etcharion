@@ -7538,6 +7538,20 @@ as do the other parts of that footprint.
 
 Default tests 771; locale keys 2406.
 
+## 0.0.502 — A footprint's arcs are drawn
+
+A footprint states its rounded silk as `(arc (pt) (radius) (startAngle)
+(sweepAngle) (width))`, and the reader had no shape for it: the arcs were dropped
+without a count, so an oval pad came out as two loose sides and a rounded outline
+as a rectangle with cut corners. The top silk of the test board gains 422 objects
+and the bottom 314.
+
+The arc is sampled in the file's own y-up frame - the angle runs
+counter-clockwise from +X there - and each sample is placed like any other point,
+so a turned part's arc turns with it.
+
+Default tests 771; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

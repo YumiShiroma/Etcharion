@@ -40,6 +40,19 @@ pub enum Shape {
         /// Whether the run is mirrored.
         mirror: bool,
     },
+    /// A stroked arc: a cap or a rounded outline.
+    Arc {
+        /// Its centre, in millimetres.
+        centre: [f64; 2],
+        /// Radius, in millimetres.
+        radius: f64,
+        /// Where it starts, in degrees, counter-clockwise from +X.
+        start: f64,
+        /// How far it runs, in degrees; negative turns the other way.
+        sweep: f64,
+        /// Stroke width.
+        width: f64,
+    },
     /// A filled polygon.
     Poly {
         /// Its ring, in millimetres.
@@ -204,6 +217,30 @@ fn read_shape(node: &Node) -> Option<Shape> {
                 }
             }
             Some(Shape::Line { a, b, width })
+        }
+        "arc" => {
+            let mut centre = [0.0, 0.0];
+            let mut radius = 0.0;
+            let mut start = 0.0;
+            let mut sweep = 0.0;
+            let mut width = 0.0;
+            for item in items.iter().skip(1) {
+                match head(item) {
+                    Some("pt") => centre = [item.number(1)?, item.number(2)?],
+                    Some("radius") => radius = item.number(1).unwrap_or(0.0),
+                    Some("startAngle") => start = item.number(1).unwrap_or(0.0),
+                    Some("sweepAngle") => sweep = item.number(1).unwrap_or(0.0),
+                    Some("width") => width = item.number(1).unwrap_or(0.0),
+                    _ => {}
+                }
+            }
+            (radius > 0.0).then_some(Shape::Arc {
+                centre,
+                radius,
+                start,
+                sweep,
+                width,
+            })
         }
         "pcbPoly" => {
             let points: Vec<[f64; 2]> = items
