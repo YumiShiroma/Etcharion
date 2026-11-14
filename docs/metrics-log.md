@@ -7691,6 +7691,25 @@ vote, so the cut has to be fixed before the table is rebuilt.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.511 — A line is cut where its ink stops
+
+Counting strokes per cell could not decide where a wall belongs: the wall of a
+`0` stands on the very line two cells meet on, so half the measured `0`s lost a
+side and the table kept the one that had. The cut now comes from the ink: the
+line is profiled along its reading axis, and the cuts are looked for around an
+even division of it, each pulled to the emptiest place nearby. A stroke then goes
+to the cell holding most of its drawing.
+
+Between them the two changes make the characters whole. Of the fifteen `0`s the
+top layer draws, five kept every wall, three lost one and four lost both; the
+shape most of them share is now written to the table, which is how every other
+character is chosen too. `0K1` draws an octagonal `0` where it drew an open one.
+
+A line also starts where its ink starts now, so a centred string is centred by
+what it draws and not by the empty step before its first character.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

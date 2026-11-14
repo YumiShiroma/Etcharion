@@ -20,6 +20,28 @@ impl Stroke {
         sum / self.points.len().max(1) as f64
     }
 
+    /// The low corner of its bounding box.
+    fn low(&self) -> [f64; 2] {
+        let mut out = [f64::INFINITY; 2];
+        for point in &self.points {
+            for axis in 0..2 {
+                out[axis] = out[axis].min(point[axis]);
+            }
+        }
+        out
+    }
+
+    /// The high corner of its bounding box.
+    fn high(&self) -> [f64; 2] {
+        let mut out = [f64::NEG_INFINITY; 2];
+        for point in &self.points {
+            for axis in 0..2 {
+                out[axis] = out[axis].max(point[axis]);
+            }
+        }
+        out
+    }
+
     /// The longest side of its bounding box.
     fn length(&self) -> f64 {
         let mut low = [f64::INFINITY; 2];
@@ -372,12 +394,26 @@ fn measure_line(strokes: &[Stroke], want: &Wanted) -> Option<(Vec<Sample>, f64, 
         // strokes share a centre, so the whole line is its cell.
         vec![(end, chosen.to_vec())]
     } else {
-        cluster(&chosen, horizontal, count)?
+        cut_by_ink(&chosen, horizontal, count)?
     };
     if want.mirror {
         // A bottom silkscreen is drawn as seen through the board: the string
         // runs the other way and every glyph is a mirror image.
         groups.reverse();
+    }
+    // Put each cell on the ink it holds: the cuts say where a character begins
+    // and ends, and the middle of its own ink says where it sits in its step.
+    for (centre, members) in &mut groups {
+        let mut low = f64::INFINITY;
+        let mut high = f64::NEG_INFINITY;
+        for member in members.iter() {
+            for point in &member.points {
+                let along = point[usize::from(!horizontal)];
+                low = low.min(along);
+                high = high.max(along);
+            }
+        }
+        *centre = (low + high) / 2.0;
     }
     let step = if count > 1 {
         let low = groups
@@ -497,12 +533,14 @@ fn normalized(
     [if mirror { 1.0 - along } else { along }, across]
 }
 
-/// Groups strokes into `count` characters along one axis.
+/// Splits a line into its characters by the gaps in its own ink.
 ///
-/// The strokes of a glyph sit closer to each other than to the next glyph, so
-/// one dimension is enough. This works where connected components fail: a
-/// caption's strokes touch while its characters stay separate strokes.
-fn cluster<'a>(
+/// Counting strokes per cell cannot decide where a wall of a `0` belongs: it
+/// stands on the very line the cells meet on. The ink can: between two
+/// characters there is a stretch with nothing drawn, and the deepest few of
+/// those stretches are the cuts. Every stroke then goes to the cell its ink
+/// falls into.
+fn cut_by_ink<'a>(
     strokes: &[&'a Stroke],
     horizontal: bool,
     count: usize,
@@ -511,76 +549,104 @@ fn cluster<'a>(
         return None;
     }
     let debug = std::env::var_os("GLYPHS_DEBUG").is_some();
-    let centres: Vec<f64> = strokes
+    let low = strokes
         .iter()
-        .map(|stroke| stroke.centre(horizontal))
-        .collect();
-    let low = centres.iter().copied().fold(f64::INFINITY, f64::min);
-    let high = centres.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        .map(|stroke| stroke.low()[usize::from(!horizontal)])
+        .fold(f64::INFINITY, f64::min);
+    let high = strokes
+        .iter()
+        .map(|stroke| stroke.high()[usize::from(!horizontal)])
+        .fold(f64::NEG_INFINITY, f64::max);
     if !high.gt(&low) {
-        if debug {
-            eprintln!("cluster: every stroke sits at {low:.3}");
-        }
         return None;
     }
-    let mut means: Vec<f64> = (0..count)
-        .map(|cell| low + (high - low) * (cell as f64 + 0.5) / count as f64)
-        .collect();
-    for _ in 0..32 {
-        let mut sums = vec![0.0; count];
-        let mut sizes = vec![0_usize; count];
-        for centre in &centres {
-            let cell = nearest(&means, *centre);
-            sums[cell] += *centre;
-            sizes[cell] += 1;
-        }
-        for (cell, mean) in means.iter_mut().enumerate() {
-            if sizes[cell] > 0 {
-                *mean = sums[cell] / sizes[cell] as f64;
+    // A profile of the ink along the line, one bin per hundredth of its width.
+    const BINS: usize = 512;
+    let mut profile = [0.0_f64; BINS];
+    for stroke in strokes {
+        for pair in stroke.points.windows(2) {
+            let from = pair[0][usize::from(!horizontal)];
+            let to = pair[1][usize::from(!horizontal)];
+            let steps = 8;
+            for step in 0..=steps {
+                let t = step as f64 / steps as f64;
+                let at = from + (to - from) * t;
+                let bin = (((at - low) / (high - low)) * (BINS - 1) as f64).round() as usize;
+                profile[bin.min(BINS - 1)] += 1.0;
             }
         }
     }
-    let mut buckets: Vec<(f64, Vec<&Stroke>)> =
-        means.into_iter().map(|mean| (mean, Vec::new())).collect();
-    for (stroke, centre) in strokes.iter().zip(centres.iter()) {
-        let cell = nearest(
-            &buckets.iter().map(|(mean, _)| *mean).collect::<Vec<f64>>(),
-            *centre,
-        );
-        buckets[cell].1.push(*stroke);
+    // The cuts are looked for around an even division of the line and pulled to
+    // the emptiest bin nearby. A character is one step wide, so the gap between
+    // two of them is never far from where that division puts it.
+    let width = (high - low) / count as f64;
+    let mut cuts: Vec<usize> = Vec::with_capacity(count.saturating_sub(1));
+    for cell in 1..count {
+        let expected = low + width * cell as f64;
+        let middle = (((expected - low) / (high - low)) * (BINS - 1) as f64).round() as isize;
+        let reach = (0.35 * width / (high - low) * (BINS - 1) as f64).max(1.0) as isize;
+        let mut best = middle;
+        let mut best_ink = f64::INFINITY;
+        for bin in (middle - reach)..=(middle + reach) {
+            if bin <= 0 || bin >= BINS as isize - 1 {
+                continue;
+            }
+            // a bin with nothing in it wins, and the nearest one to the middle
+            let ink = profile[bin as usize] + 0.001 * (bin - middle).abs() as f64;
+            if ink < best_ink {
+                best_ink = ink;
+                best = bin;
+            }
+        }
+        let last = cuts.last().copied().unwrap_or(0);
+        if best as usize > last {
+            cuts.push(best as usize);
+        }
+    }
+    if cuts.len() != count - 1 {
+        if debug {
+            eprintln!("cut: {} cuts for {count} characters", cuts.len());
+        }
+        return None;
+    }
+    cuts.sort_unstable();
+    let at = |bin: usize| low + (high - low) * bin as f64 / (BINS - 1) as f64;
+    let edges: Vec<f64> = std::iter::once(low)
+        .chain(cuts.iter().map(|bin| at(*bin)))
+        .chain(std::iter::once(high))
+        .collect();
+    let mut buckets: Vec<(f64, Vec<&'a Stroke>)> = (0..count)
+        .map(|cell| ((edges[cell] + edges[cell + 1]) / 2.0, Vec::new()))
+        .collect();
+    for stroke in strokes {
+        // The cell that holds most of the stroke's ink, not most of its middle.
+        let mut columns = vec![0_usize; count];
+        for pair in stroke.points.windows(2) {
+            let from = pair[0][usize::from(!horizontal)];
+            let to = pair[1][usize::from(!horizontal)];
+            for step in 0..=8 {
+                let t = step as f64 / 8.0;
+                let point = from + (to - from) * t;
+                for cell in 0..count {
+                    if point >= edges[cell] && point <= edges[cell + 1] {
+                        columns[cell] += 1;
+                        break;
+                    }
+                }
+            }
+        }
+        let mut best = 0;
+        for (cell, column) in columns.iter().enumerate() {
+            if *column > columns[best] {
+                best = cell;
+            }
+        }
+        buckets[best].1.push(*stroke);
     }
     if buckets.iter().any(|(_, members)| members.is_empty()) {
-        // A glyph with several strokes can pull a cell onto its neighbour and
-        // leave the next one empty. Evenly spaced cells cannot, and the face is
-        // close enough to fixed for the caption sizes.
-        if debug {
-            let sizes: Vec<usize> = buckets.iter().map(|(_, members)| members.len()).collect();
-            eprintln!("cluster: {count} cells got {sizes:?} strokes, spacing evenly");
-        }
-        buckets = (0..count).map(|_| (0.0, Vec::new())).collect();
-        for (stroke, centre) in strokes.iter().zip(centres.iter()) {
-            let cell = (((centre - low) / (high - low)) * count as f64) as usize;
-            buckets[cell.min(count - 1)].1.push(*stroke);
-        }
-        if buckets.iter().any(|(_, members)| members.is_empty()) {
-            return None;
-        }
+        return None;
     }
     Some(buckets)
-}
-
-/// The index of the value nearest to `value`.
-fn nearest(values: &[f64], value: f64) -> usize {
-    let mut best = 0;
-    let mut distance = f64::INFINITY;
-    for (index, candidate) in values.iter().enumerate() {
-        let delta = (value - candidate).abs();
-        if delta < distance {
-            distance = delta;
-            best = index;
-        }
-    }
-    best
 }
 
 #[cfg(test)]

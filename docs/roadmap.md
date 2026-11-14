@@ -520,6 +520,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.508 | **done** — the glyph file reads back as it was written |
 | 0.0.509 | **done** — a style names a face |
 | 0.0.510 | **done** — every line is measured on its own |
+| 0.0.511 | **done** — a line is cut where its ink stops |
 | 0.0.476 | **done** — P-CAD text and reference designators are drawn |
 | 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
 | 0.0.478 | **done** — the import conventions have a shared home and a checklist |
