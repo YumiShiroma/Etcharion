@@ -442,7 +442,7 @@ fn add_patterns(
                             // The designator's angle is stated against the
                             // board, not the part: a 270 stays a 270 whatever
                             // the placement is turned to.
-                            degrees: -pattern.refdes_rotation,
+                            degrees: -crate::text::upright(pattern.refdes_rotation),
                             height: style.height,
                             stroke: crate::EXPORT_PEN,
                             face: style.face,
@@ -555,8 +555,10 @@ fn place_shape(
                 text,
                 crate::text::Style {
                     at: crate::text::anchor(anchor),
-                    degrees: -rotation,
-                    height: style.height,
+                    degrees: -crate::text::upright(*rotation),
+                    height: Nm::new(
+                        (style.height.get() as f64 * crate::text::CAPTION).round() as i64
+                    ),
                     stroke: crate::EXPORT_PEN,
                     face: style.face,
                     mirror: *mirror || pattern.flipped,
@@ -805,8 +807,8 @@ fn add_design_text(
         &content,
         crate::text::Style {
             at: crate::text::anchor(at),
-            degrees: -rotation,
-            height: found.height,
+            degrees: -crate::text::upright(rotation),
+            height: Nm::new((found.height.get() as f64 * crate::text::CAPTION).round() as i64),
             stroke: found.stroke,
             face: found.face,
             mirror,

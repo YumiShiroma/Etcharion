@@ -7710,6 +7710,23 @@ what it draws and not by the empty step before its first character.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.512 — A string is never printed upside down
+
+A P-CAD design states a string's turn clockwise, and a turn past a right angle
+would print it inverted; the exporter turns those back by half a circle. A
+designator stated at 270 in the test file is drawn at 90 and reads up the board,
+which is what the export draws, while a caption of the same board stated at 90 is
+drawn at 90 as it stands. `C10` and `0RU3` now read the same way in both.
+
+A caption is also drawn smaller than its style states: its capitals reach 0.55 of
+the height the style gives where a designator reaches 0.95. `Maxicom` measures
+2.60 mm against the export's 2.26 where it measured 3.43.
+
+Against the export the top silk now covers 0.48-0.55 of a zone's ink in the worst
+zones, against 0.42-0.56 before, and 102 711 of its 110 667.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

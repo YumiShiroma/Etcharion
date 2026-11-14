@@ -84,6 +84,30 @@ pub(crate) struct Style {
     pub justify: Justify,
 }
 
+/// How tall a caption's capitals are drawn, as a part of the height its style
+/// states.
+///
+/// A designator reaches 0.95 of its style; a caption of the same board reaches
+/// 0.78 - `SAP223P` and `sample` at a 2.438 mm style draw 1.905 mm of ink, and
+/// a laser cut number at 0.95 draws 0.75. The exporter draws everything that is
+/// not a designator smaller, and this is that share of the face's ink.
+pub(crate) const CAPTION: f64 = 0.55;
+
+/// The angle a string is drawn at, never upside down.
+///
+/// P-CAD states a turn clockwise, and a turn past a right angle would print the
+/// string inverted. The exporter turns those back by half a circle: of the test
+/// board's designators, one stated at 270 is drawn at 90 and reads up the board,
+/// while a caption of the same board stated at 90 is drawn at 90 as it stands.
+pub(crate) fn upright(clockwise: f64) -> f64 {
+    let turn = clockwise.rem_euclid(360.0);
+    if turn > 90.0 && turn <= 270.0 {
+        turn - 180.0
+    } else {
+        turn
+    }
+}
+
 /// Draws `text` on `layer`, anchored at `at` and turned by `degrees`.
 ///
 /// P-CAD states the angle clockwise, which is the way the canvas turns it too
