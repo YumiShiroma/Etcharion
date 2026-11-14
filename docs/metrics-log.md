@@ -7740,6 +7740,18 @@ in the source; the other twenty-six characters stay measured.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.514 — The walls that would not be cut are traced
+
+`H` lost a wall on every line that carries it, and with it `4`, `5`, `7`, `9`,
+`P` and `R` were short of a side; `4H1` printed as `4U11`. Seven characters could
+not be separated by any cut tried - by centres, by fixed cells, by the ink, by
+the shape most instances share - so they are traced on the proportions the
+measured `0` gives and the source says which.
+
+`4H1`, `2R7` and `C35` now draw the letters the export draws.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
