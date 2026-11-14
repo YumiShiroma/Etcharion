@@ -7655,6 +7655,21 @@ side and `1` half its height.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.509 — A style names a face
+
+A P-CAD design names a stroke face per text style, and the reference board names
+two: `QUALITY` for the styles its designators use, `Quality` for the variants
+that a hundred of its strings point at. The text reader now carries the name
+with the style, the model has a `Face` for it, and the face is passed down to
+the font, which keeps a table per face.
+
+All of the board's silkscreen turns out to be `QUALITY`, so this changes no
+pixel yet: the square table stands in for the round one until it is measured.
+What it changes is that the tool can now be told which face to measure -
+`glyphs --face Quality` - and the two tables can be filled separately.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

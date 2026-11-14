@@ -77,7 +77,7 @@ pub(crate) fn texts(args: &[String]) -> i32 {
             })
             .unwrap_or_else(|| "-".to_owned());
         println!(
-            "{source:22} {:>14} local [{:.3} {:.3}] at [{:.3} {:.3}] part {:>6.1} rot {:>6.1} justify {:12} mirror {:5} drawn {:>6.1} box {box_}",
+            "{source:22} {:>14} local [{:.3} {:.3}] at [{:.3} {:.3}] part {:>6.1} rot {:>6.1} justify {:12} mirror {:5} drawn {:>6.1} face {:7} box {box_}",
             format!("\"{}\"", record.text),
             record.at[0],
             record.at[1],
@@ -91,7 +91,11 @@ pub(crate) fn texts(args: &[String]) -> i32 {
                 record.justify.as_str()
             },
             record.mirror,
-            record.drawn_angle
+            record.drawn_angle,
+            match record.face {
+                etcharion_model::stroke_font::Face::Sharp => "QUALITY",
+                etcharion_model::stroke_font::Face::Round => "Quality",
+            }
         );
         shown += 1;
         if shown >= limit {

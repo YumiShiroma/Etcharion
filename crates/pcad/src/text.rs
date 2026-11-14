@@ -76,6 +76,8 @@ pub(crate) struct Style {
     pub height: Nm,
     /// Stroke width.
     pub stroke: Nm,
+    /// Which stroke face the style names.
+    pub face: etcharion_model::stroke_font::Face,
     /// Whether the run is mirrored.
     pub mirror: bool,
     /// Which corner of the run the anchor names.
@@ -95,8 +97,9 @@ pub(crate) fn draw(layer: &mut Layer, text: &str, style: Style) {
         stroke,
         mirror,
         justify,
+        face,
     } = style;
-    let width = etcharion_model::stroke_font::text_width(text, height).get() as f64;
+    let width = etcharion_model::stroke_font::text_width(text, height, face).get() as f64;
     let (dx, dy) = justify.offset(width, height.get() as f64);
     let degrees = if mirror { 360.0 - degrees } else { degrees };
     let (sin, cos) = (-degrees).to_radians().sin_cos();
@@ -111,7 +114,7 @@ pub(crate) fn draw(layer: &mut Layer, text: &str, style: Style) {
             Nm::new(at.y.get() + (x * sin + y * cos).round() as i64),
         )
     };
-    for (from, to) in etcharion_model::stroke_font::text_segments(text, height) {
+    for (from, to) in etcharion_model::stroke_font::text_segments(text, height, face) {
         layer.add_object(ObjectKind::Trace, 0, stroke, &[turn(from), turn(to)], &[]);
     }
 }

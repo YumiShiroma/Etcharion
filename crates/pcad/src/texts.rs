@@ -50,6 +50,8 @@ pub struct TextRecord {
     pub height: Nm,
     /// Stroke width from the text style.
     pub stroke: Nm,
+    /// The stroke face the style names.
+    pub face: etcharion_model::stroke_font::Face,
     /// The anchor in board millimetres, after the part's placement.
     pub anchor: [f64; 2],
     /// The angle this reader draws with, in degrees.
@@ -69,13 +71,14 @@ pub fn read_texts(tree: &crate::Tree) -> Vec<TextRecord> {
 /// Captions the design draws on its layers.
 fn design_texts(
     tree: &crate::Tree,
-    styles: &std::collections::BTreeMap<String, (Nm, Nm)>,
+    styles: &std::collections::BTreeMap<String, crate::TextStyle>,
 ) -> Vec<TextRecord> {
     let metrics_of = |style: &str| {
-        styles
-            .get(style)
-            .copied()
-            .unwrap_or((Nm::new(1_000_000), Nm::new(150_000)))
+        styles.get(style).copied().unwrap_or(crate::TextStyle {
+            height: Nm::new(1_000_000),
+            stroke: Nm::new(150_000),
+            face: etcharion_model::stroke_font::Face::Sharp,
+        })
     };
     let mut records = Vec::new();
     // A caption belongs to the design's own layer contents; a `text` inside a
@@ -139,8 +142,9 @@ fn design_texts(
                 mirror,
                 flipped: false,
                 part_rotation: 0.0,
-                height: metrics_of(&style).0,
-                stroke: metrics_of(&style).1,
+                height: metrics_of(&style).height,
+                stroke: metrics_of(&style).stroke,
+                face: metrics_of(&style).face,
                 anchor: at,
                 drawn_angle: if mirror { 360.0 + rotation } else { -rotation },
             });
@@ -153,13 +157,14 @@ fn design_texts(
 /// Reference designators, kept as attributes of the placement.
 fn refdes_texts(
     tree: &crate::Tree,
-    styles: &std::collections::BTreeMap<String, (Nm, Nm)>,
+    styles: &std::collections::BTreeMap<String, crate::TextStyle>,
 ) -> Vec<TextRecord> {
     let metrics_of = |style: &str| {
-        styles
-            .get(style)
-            .copied()
-            .unwrap_or((Nm::new(1_000_000), Nm::new(150_000)))
+        styles.get(style).copied().unwrap_or(crate::TextStyle {
+            height: Nm::new(1_000_000),
+            stroke: Nm::new(150_000),
+            face: etcharion_model::stroke_font::Face::Sharp,
+        })
     };
     let mut records = Vec::new();
     for pattern in crate::read_patterns(tree) {
@@ -175,8 +180,9 @@ fn refdes_texts(
                 mirror: pattern.flipped,
                 flipped: pattern.flipped,
                 part_rotation: pattern.rotation,
-                height: metrics_of(&pattern.refdes_style).0,
-                stroke: metrics_of(&pattern.refdes_style).1,
+                height: metrics_of(&pattern.refdes_style).height,
+                stroke: metrics_of(&pattern.refdes_style).stroke,
+                face: metrics_of(&pattern.refdes_style).face,
                 anchor: pattern.refdes_anchor().unwrap_or(pattern.at),
                 // The designator's angle is stated against the board and turns
                 // clockwise; the placement's turn moves the anchor only.
@@ -195,13 +201,14 @@ fn refdes_texts(
 /// A footprint's own text, moved by its placement.
 fn footprint_texts(
     tree: &crate::Tree,
-    styles: &std::collections::BTreeMap<String, (Nm, Nm)>,
+    styles: &std::collections::BTreeMap<String, crate::TextStyle>,
 ) -> Vec<TextRecord> {
     let metrics_of = |style: &str| {
-        styles
-            .get(style)
-            .copied()
-            .unwrap_or((Nm::new(1_000_000), Nm::new(150_000)))
+        styles.get(style).copied().unwrap_or(crate::TextStyle {
+            height: Nm::new(1_000_000),
+            stroke: Nm::new(150_000),
+            face: etcharion_model::stroke_font::Face::Sharp,
+        })
     };
     let placement_of = |pattern: &crate::Pattern| etcharion_model::import::Placement {
         at: pattern.at,
@@ -245,8 +252,9 @@ fn footprint_texts(
                     mirror: *mirror,
                     flipped: pattern.flipped,
                     part_rotation: pattern.rotation,
-                    height: metrics_of(style).0,
-                    stroke: metrics_of(style).1,
+                    height: metrics_of(style).height,
+                    stroke: metrics_of(style).stroke,
+                    face: metrics_of(style).face,
                     anchor: placement_of(&pattern).local(*at),
                     drawn_angle: if *mirror || pattern.flipped {
                         360.0 + rotation
@@ -279,6 +287,7 @@ pub fn extent(record: &TextRecord) -> Option<[f64; 4]> {
             degrees: record.drawn_angle,
             height: record.height,
             stroke: record.stroke,
+            face: record.face,
             mirror: record.mirror,
             justify: crate::text::Justify::parse(&record.justify),
         },
@@ -308,6 +317,7 @@ mod tests {
             part_rotation: 0.0,
             height: Nm::new(2_000_000),
             stroke: Nm::new(200_000),
+            face: etcharion_model::stroke_font::Face::Sharp,
             anchor: [10.0, 20.0],
             drawn_angle: if mirror { 360.0 + rotation } else { -rotation },
         }

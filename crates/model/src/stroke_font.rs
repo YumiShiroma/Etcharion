@@ -37,21 +37,44 @@ const STEP: f64 = 0.89;
 /// The table states a thousand units across a step and up from the baseline.
 const UNIT: f64 = 1000.0;
 
+/// The stroke face a style names.
+///
+/// A P-CAD design carries two: `QUALITY`, which its designators use and which
+/// draws an octagonal `0` and a square `R`, and `Quality`, which its captions
+/// use and which draws the same letters round. One table cannot hold both, so
+/// the reader says which it wants and the model picks the drawing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Face {
+    /// The face the file names `QUALITY`: square, the designators' own.
+    #[default]
+    Sharp,
+    /// The face the file names `Quality`: round, the captions' own.
+    Round,
+}
+
 /// The strokes of one character, as polylines `x,y x,y|x,y …`.
 ///
 /// `x` runs across the character's own step and `y` up from the baseline, so a
 /// glyph keeps the place in its cell that the exporter gave it. A character the
 /// face does not have draws nothing, which leaves a gap in the line.
-fn glyph(character: char) -> &'static str {
-    let strokes = table(character);
+fn glyph(character: char, face: Face) -> &'static str {
+    let strokes = table(character, face);
     if strokes.is_empty() && character.is_ascii_lowercase() {
-        return table(character.to_ascii_uppercase());
+        return table(character.to_ascii_uppercase(), face);
     }
     strokes
 }
 
 /// The table itself.
-fn table(character: char) -> &'static str {
+fn table(character: char, face: Face) -> &'static str {
+    match face {
+        Face::Round => rounding(character),
+        Face::Sharp => sharp(character),
+    }
+}
+
+/// The square face, measured from the designators of the reference board.
+fn sharp(character: char) -> &'static str {
     match character {
         '0' => {
             "627,1000 804,833|804,833 804,167|804,167 627,0|627,0 272,0|272,0 95,167|95,833 272,1000|272,1000 627,1000"
@@ -127,9 +150,17 @@ fn table(character: char) -> &'static str {
     }
 }
 
+/// The round face, measured from the captions of the same board.
+///
+/// No caption has been measured yet, so the square face stands in for all of
+/// them rather than half a face being drawn.
+fn rounding(character: char) -> &'static str {
+    sharp(character)
+}
+
 /// Where a character's ink starts and ends, in step units.
-fn ink(character: char) -> (f64, f64) {
-    let strokes = glyph(character);
+fn ink(character: char, face: Face) -> (f64, f64) {
+    let strokes = glyph(character, face);
     let mut low = f64::INFINITY;
     let mut high = f64::NEG_INFINITY;
     for pair in strokes
@@ -151,13 +182,13 @@ fn ink(character: char) -> (f64, f64) {
 ///
 /// `height` is the cap height, so the cell scales to [`FACE`] of it; the stroke
 /// width is the caller's, because a face has no thickness of its own.
-pub fn text_segments(text: &str, height: Nm) -> Vec<(Point, Point)> {
+pub fn text_segments(text: &str, height: Nm, face: Face) -> Vec<(Point, Point)> {
     let scale = height.get() as f64 * INK / UNIT;
     let across = height.get() as f64 * STEP / UNIT;
     let mut pen = 0.0;
     let mut out = Vec::new();
     for character in text.chars() {
-        for polyline in glyph(character).split('|') {
+        for polyline in glyph(character, face).split('|') {
             let mut previous: Option<(f64, f64)> = None;
             for pair in polyline.split_whitespace() {
                 let Some((x, y)) = pair.split_once(',') else {
@@ -191,14 +222,14 @@ pub fn text_segments(text: &str, height: Nm) -> Vec<(Point, Point)> {
 ///
 /// The width is the ink, not the steps: the face centres a glyph in its cell, so
 /// the ends of a line are the ink of its first and last characters.
-pub fn text_width(text: &str, height: Nm) -> Nm {
+pub fn text_width(text: &str, height: Nm, face: Face) -> Nm {
     let across = height.get() as f64 * STEP / UNIT;
     let step = height.get() as f64 * STEP;
     let mut pen = 0.0;
     let mut low = f64::INFINITY;
     let mut high = f64::NEG_INFINITY;
     for character in text.chars() {
-        let (from, to) = ink(character);
+        let (from, to) = ink(character, face);
         if to > from {
             low = low.min(pen + from * across);
             high = high.max(pen + to * across);
@@ -217,7 +248,7 @@ mod tests {
 
     #[test]
     fn a_digit_is_drawn_from_segments() {
-        let segments = text_segments("1", Nm::new(1_000_000));
+        let segments = text_segments("1", Nm::new(1_000_000), Face::Sharp);
         assert!(!segments.is_empty());
         // The ink is nine tenths of the cap, so the text stands on the baseline
         // and stops below the metre the cap height names.
@@ -231,8 +262,8 @@ mod tests {
 
     #[test]
     fn a_line_grows_with_its_length() {
-        let one = text_width("1", Nm::new(1_000_000));
-        let three = text_width("123", Nm::new(1_000_000));
+        let one = text_width("1", Nm::new(1_000_000), Face::Sharp);
+        let three = text_width("123", Nm::new(1_000_000), Face::Sharp);
         assert!(three.get() > one.get() * 2, "{} {}", one.get(), three.get());
     }
 
@@ -242,8 +273,8 @@ mod tests {
         // a `1` takes the room of an `8`.
         let height = Nm::new(2_438_000);
         let step = |text: &str| {
-            let one = text_width(&text[..1], height).get() as f64;
-            let two = text_width(&text[..2], height).get() as f64;
+            let one = text_width(&text[..1], height, Face::Sharp).get() as f64;
+            let two = text_width(&text[..2], height, Face::Sharp).get() as f64;
             (two - one) / height.get() as f64
         };
         assert!(
@@ -255,7 +286,7 @@ mod tests {
 
     #[test]
     fn an_unknown_character_draws_nothing() {
-        let segments = text_segments("\u{4e2d}", Nm::new(1_000_000));
+        let segments = text_segments("\u{4e2d}", Nm::new(1_000_000), Face::Sharp);
         assert!(segments.is_empty());
     }
 }

@@ -342,10 +342,14 @@ fn text_feature<'a>(
                     shape: ApertureShape::Circle { diameter: stroke },
                 },
             );
-            etcharion_model::stroke_font::text_segments(&text, height)
-                .into_iter()
-                .map(|(from, to)| (from, to, stroke))
-                .collect()
+            etcharion_model::stroke_font::text_segments(
+                &text,
+                height,
+                etcharion_model::stroke_font::Face::Sharp,
+            )
+            .into_iter()
+            .map(|(from, to)| (from, to, stroke))
+            .collect()
         }
     };
     let (sin, cos) = orientation.to_radians().sin_cos();

@@ -42,6 +42,7 @@ enum Job {
         out: Option<PathBuf>,
         only: Option<String>,
         borrow: Option<PathBuf>,
+        face: Option<String>,
     },
     /// Merge measured files and print the table.
     Merge { files: Vec<PathBuf> },
@@ -59,12 +60,14 @@ pub(crate) fn glyphs(args: &[String]) -> i32 {
             out,
             only,
             borrow,
+            face,
         } => measure_job(
             &path,
             &strings,
             out.as_deref(),
             only.as_deref(),
             borrow.as_deref(),
+            face.as_deref(),
         ),
         Job::Merge { files } => merge_job(&files),
     }
@@ -77,6 +80,7 @@ fn parse(args: &[String]) -> Option<Job> {
     let mut out: Option<PathBuf> = None;
     let mut only: Option<String> = None;
     let mut borrow: Option<PathBuf> = None;
+    let mut face: Option<String> = None;
     let mut files: Vec<PathBuf> = Vec::new();
     let mut index = 0;
     while index < args.len() {
@@ -104,6 +108,10 @@ fn parse(args: &[String]) -> Option<Job> {
                 borrow = Some(PathBuf::from(value?));
                 true
             }
+            "--face" => {
+                face = Some(value?);
+                true
+            }
             other => {
                 path = Some(PathBuf::from(other));
                 false
@@ -120,6 +128,7 @@ fn parse(args: &[String]) -> Option<Job> {
         out,
         only,
         borrow,
+        face,
     })
 }
 
@@ -130,8 +139,9 @@ fn measure_job(
     out: Option<&std::path::Path>,
     only: Option<&str>,
     borrow: Option<&std::path::Path>,
+    face: Option<&str>,
 ) -> i32 {
-    let wanted = match read_wanted(strings) {
+    let wanted = match read_wanted(strings, face) {
         Ok(wanted) => wanted,
         Err(message) => {
             eprintln!("{message}");
@@ -218,7 +228,7 @@ fn known_names(path: Option<&std::path::Path>) -> Result<Vec<char>, String> {
 }
 
 /// Reads the strings and boxes to look for, as JSON.
-fn read_wanted(path: &Path) -> Result<Vec<Wanted>, String> {
+fn read_wanted(path: &Path, face: Option<&str>) -> Result<Vec<Wanted>, String> {
     let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
     let value: serde_json::Value =
         serde_json::from_str(&text).map_err(|error| format!("strings: {error}"))?;
@@ -237,6 +247,15 @@ fn read_wanted(path: &Path) -> Result<Vec<Wanted>, String> {
         let Some(numbers) = numbers.filter(|numbers| numbers.len() == 4) else {
             continue;
         };
+        let named = item
+            .get("face")
+            .and_then(|value| value.as_str())
+            .unwrap_or_default();
+        if let Some(wanted) = face
+            && named != wanted
+        {
+            continue;
+        }
         out.push(Wanted {
             text: text.to_owned(),
             area: [numbers[0], numbers[1], numbers[2], numbers[3]],

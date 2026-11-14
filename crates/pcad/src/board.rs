@@ -423,10 +423,15 @@ fn add_patterns(
                 "Top Silk"
             };
             if let Some(index) = board.layers.iter().position(|layer| layer.name == silk) {
-                let (height, _) = text_styles
-                    .get(&pattern.refdes_style)
-                    .copied()
-                    .unwrap_or((Nm::new(1_000_000), crate::EXPORT_PEN));
+                let style =
+                    text_styles
+                        .get(&pattern.refdes_style)
+                        .copied()
+                        .unwrap_or(crate::TextStyle {
+                            height: Nm::new(1_000_000),
+                            stroke: crate::EXPORT_PEN,
+                            face: etcharion_model::stroke_font::Face::Sharp,
+                        });
                 let anchor = crate::text::anchor(anchor);
                 if let Some(target) = board.layers.get_mut(index) {
                     crate::text::draw(
@@ -438,8 +443,9 @@ fn add_patterns(
                             // board, not the part: a 270 stays a 270 whatever
                             // the placement is turned to.
                             degrees: -pattern.refdes_rotation,
-                            height,
+                            height: style.height,
                             stroke: crate::EXPORT_PEN,
+                            face: style.face,
                             mirror: pattern.flipped,
                             justify: crate::text::Justify::parse(&pattern.refdes_justify),
                         },
@@ -523,7 +529,7 @@ fn place_shape(
     shape: &crate::Shape,
     pattern: &crate::Pattern,
     styles: &std::collections::BTreeMap<String, crate::Style>,
-    text_styles: &std::collections::BTreeMap<String, (Nm, Nm)>,
+    text_styles: &std::collections::BTreeMap<String, crate::TextStyle>,
     stats: &mut PcadStats,
     codes: &mut std::collections::BTreeMap<(String, u32, i32), u32>,
     next_code: &mut u32,
@@ -538,10 +544,11 @@ fn place_shape(
             justify,
             mirror,
         } => {
-            let (height, _) = text_styles
-                .get(style)
-                .copied()
-                .unwrap_or((Nm::new(1_000_000), crate::EXPORT_PEN));
+            let style = text_styles.get(style).copied().unwrap_or(crate::TextStyle {
+                height: Nm::new(1_000_000),
+                stroke: crate::EXPORT_PEN,
+                face: etcharion_model::stroke_font::Face::Sharp,
+            });
             let anchor = place(*at, pattern);
             crate::text::draw(
                 layer,
@@ -549,8 +556,9 @@ fn place_shape(
                 crate::text::Style {
                     at: crate::text::anchor(anchor),
                     degrees: -rotation,
-                    height,
+                    height: style.height,
                     stroke: crate::EXPORT_PEN,
+                    face: style.face,
                     mirror: *mirror || pattern.flipped,
                     justify: *justify,
                 },
@@ -737,7 +745,7 @@ fn add_traces(
 fn add_shape(
     layer: &mut Layer,
     child: &crate::Node,
-    text_styles: &std::collections::BTreeMap<String, (Nm, Nm)>,
+    text_styles: &std::collections::BTreeMap<String, crate::TextStyle>,
     stats: &mut PcadStats,
 ) {
     let Some(inner) = child.items() else {
@@ -756,7 +764,7 @@ fn add_shape(
 fn add_design_text(
     layer: &mut Layer,
     inner: &[crate::Node],
-    text_styles: &std::collections::BTreeMap<String, (Nm, Nm)>,
+    text_styles: &std::collections::BTreeMap<String, crate::TextStyle>,
     stats: &mut PcadStats,
 ) {
     let mut at = [0.0, 0.0];
@@ -788,7 +796,7 @@ fn add_design_text(
     if content.is_empty() {
         return;
     }
-    let Some((height, stroke)) = text_styles.get(&style).copied() else {
+    let Some(found) = text_styles.get(&style).copied() else {
         stats.texts_without_style += 1;
         return;
     };
@@ -798,8 +806,9 @@ fn add_design_text(
         crate::text::Style {
             at: crate::text::anchor(at),
             degrees: -rotation,
-            height,
-            stroke,
+            height: found.height,
+            stroke: found.stroke,
+            face: found.face,
             mirror,
             justify,
         },

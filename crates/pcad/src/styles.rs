@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use etcharion_model::stroke_font::Face;
 use etcharion_model::{ApertureShape, Deg, Nm};
 
 use crate::Node;
@@ -98,7 +99,7 @@ const CAP_HEIGHT_RATIO: f64 = 0.8;
 
 /// Reads the text styles: the cap height and stroke width of each.
 #[must_use]
-pub(crate) fn read_text_styles(tree: &crate::Tree) -> BTreeMap<String, (Nm, Nm)> {
+pub(crate) fn read_text_styles(tree: &crate::Tree) -> BTreeMap<String, TextStyle> {
     let mut styles = BTreeMap::new();
     for node in crate::walk_all(tree) {
         if !is(node, "textStyleDef") {
@@ -112,6 +113,7 @@ pub(crate) fn read_text_styles(tree: &crate::Tree) -> BTreeMap<String, (Nm, Nm)>
         };
         let mut height = Nm::new(1_000_000);
         let mut stroke = Nm::new(150_000);
+        let mut face = Face::Sharp;
         for item in items.iter().skip(2) {
             if !is(item, "font") {
                 continue;
@@ -121,12 +123,45 @@ pub(crate) fn read_text_styles(tree: &crate::Tree) -> BTreeMap<String, (Nm, Nm)>
                     height = cap_height(millimetres(field.number(1).unwrap_or(1.0)));
                 } else if is(field, "strokeWidth") {
                     stroke = millimetres(field.number(1).unwrap_or(0.15));
+                } else if is(field, "fontFace") {
+                    face = read_face(field);
                 }
             }
         }
-        styles.insert(name.to_owned(), (height, stroke));
+        styles.insert(
+            name.to_owned(),
+            TextStyle {
+                height,
+                stroke,
+                face,
+            },
+        );
     }
     styles
+}
+
+/// A text style: the height its capitals reach, the pen it names and the face.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TextStyle {
+    /// Cap height.
+    pub height: Nm,
+    /// The stroke width the style states.
+    pub stroke: Nm,
+    /// The face the style names.
+    pub face: Face,
+}
+
+/// The face a style names, as the model knows it.
+///
+/// The file writes `QUALITY` in capitals for the square face its designators
+/// use and `Quality` for the round one its captions use; the two differ in case
+/// alone, so the word is matched exactly.
+fn read_face(field: &Node) -> Face {
+    match field.atom() {
+        Some("QUALITY") => Face::Sharp,
+        Some("Quality") => Face::Round,
+        _ => Face::Sharp,
+    }
 }
 
 /// The pen the exporter draws every string with, in nanometres.
