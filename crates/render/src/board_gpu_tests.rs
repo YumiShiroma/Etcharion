@@ -56,7 +56,7 @@ fn a_cut_pad_follows_the_drill_visibility() {
 }
 
 #[test]
-fn every_layer_is_visible_by_default() {
+fn documentation_is_not_drawn_by_default() {
     let layers = [
         LayerRange {
             kind: LayerKind::Mechanical,
@@ -71,7 +71,7 @@ fn every_layer_is_visible_by_default() {
             ..LayerRange::default()
         },
     ];
-    assert_eq!(default_visibility(&layers), vec![true, true, true]);
+    assert_eq!(default_visibility(&layers), vec![false, false, true]);
 }
 
 #[test]

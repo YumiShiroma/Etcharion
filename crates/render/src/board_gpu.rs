@@ -715,12 +715,16 @@ fn gated_range<'a>(gated: &'a GatedRange, visible: &[bool]) -> &'a std::ops::Ran
 
 /// Builds the visibility vector for a default view.
 ///
-/// A Gerber viewer shows what the files contain. Hiding documentation layers by
-/// default made files with objects in them look empty: the counts were in the
-/// table, nothing was on the canvas, and the dim dot was the only clue.
+/// The viewer opens on the fabrication layers, as the window does: mechanical
+/// and other documentation layers are in the table with their counts and a
+/// click away, but a board whose fab drawings were drawn by default measured
+/// four times slower than the one on screen.
 #[must_use]
 pub fn default_visibility(layers: &[LayerRange]) -> Vec<bool> {
-    vec![true; layers.len()]
+    layers
+        .iter()
+        .map(|layer| !matches!(layer.kind, LayerKind::Mechanical | LayerKind::Other))
+        .collect()
 }
 
 /// World half-width that draws `pixels` at the given zoom.

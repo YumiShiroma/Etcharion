@@ -530,6 +530,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.518 | **done** — a designator is placed by its pen box |
 | 0.0.519 | **done** — a caption hangs from the box it states |
 | 0.0.520 | **done** — a footprint string keeps its own box and pen |
+| 0.0.521 | **done** — the benchmark measures the view the window shows |
 | 0.0.476 | **done** — P-CAD text and reference designators are drawn |
 | 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
 | 0.0.478 | **done** — the import conventions have a shared home and a checklist |

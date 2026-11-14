@@ -7834,6 +7834,31 @@ bottom 0.745 -> 0.753.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.521 — The benchmark draws the view the window draws
+
+`bench` called every layer visible while the window opens on the fabrication
+layers and leaves mechanical and other documentation to the table, so the
+benchmark measured a picture nobody sees. On the heavy board that was no small
+difference: the fab drawings of `jetson-agx-thor` are 825 000 of its 1 038 235
+segment instances, and they are precisely the layers this view leaves out.
+
+The bench and the window now build their visibility from the same function, and
+`--all-layers` shows what the old default did.
+
+At 1280×720, release build, fabricated view:
+
+| Board | Objects | NVIDIA 940M | Intel HD 520 |
+|---|---:|---:|---:|
+| sample (P-CAD) | 19 947 | 3.194 ms | 3.686 ms |
+| jetson-agx-thor-baseboard | 993 714 | 10.051 ms | 19.251 ms |
+
+The heavy board with every layer drawn is 20.324 ms on the discrete adapter, and
+12.864 ms at 1920×1080. The budget is 16.7 ms, so the fabricated view of the
+heaviest board in the fixtures now fits on the discrete adapter, and the
+documentation-heavy view is named as the case that does not.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
