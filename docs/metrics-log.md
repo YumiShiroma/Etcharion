@@ -7596,6 +7596,20 @@ table still lays it out monospaced.
 
 Default tests 773; locale keys 2406.
 
+## 0.0.505 — A character steps less than its ink is tall
+
+The face keeps two scales, not one: the ink is 0.951 of the cap height and the
+step is 0.89 of it. They were the same in the first cut, which drew every string
+about a tenth longer than the export does - `3R13` came out 3.72 mm against
+3.32 mm - and the export's own steps say why: on `3R13` the gap between two
+glyph centres is 0.98 mm at a 1.01 mm cap, and on `C10` 1.16 mm at 1.22 mm,
+while the ink of those strings is 0.97 mm and 1.16 mm.
+
+With the step at 0.89 the same string is 3.48 mm against 3.32 mm, and the two
+renders of `3R13` line up by eye.
+
+Default tests 773; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

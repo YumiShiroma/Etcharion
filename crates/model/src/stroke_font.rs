@@ -21,11 +21,18 @@
 use crate::geometry::Point;
 use crate::units::Nm;
 
-/// How much of the cap height one step and the ink of a glyph take.
+/// How tall a glyph's ink is, as a part of the cap height.
 ///
-/// Measured, not chosen: a P-CAD designator of a 1.42 mm cap comes out of the
-/// export with a 1.351 mm step between characters and a 1.326 mm tall ink.
-const FACE: f64 = 0.951;
+/// Measured, not chosen: a designator of a 1.42 mm cap comes out of the export
+/// with a 1.35 mm tall ink, and one of a 1.22 mm cap with 1.16 mm.
+const INK: f64 = 0.951;
+
+/// How far a character steps, as a part of the cap height.
+///
+/// The step is shorter than the ink: a string drawn by the exporter is about a
+/// tenth shorter than the same string drawn with one step per ink height, which
+/// is what the printed board shows.
+const STEP: f64 = 0.89;
 
 /// The table states a thousand units across a step and up from the baseline.
 const UNIT: f64 = 1000.0;
@@ -144,7 +151,8 @@ fn ink(character: char) -> (f64, f64) {
 /// `height` is the cap height, so the cell scales to [`FACE`] of it; the stroke
 /// width is the caller's, because a face has no thickness of its own.
 pub fn text_segments(text: &str, height: Nm) -> Vec<(Point, Point)> {
-    let scale = height.get() as f64 * FACE / UNIT;
+    let scale = height.get() as f64 * INK / UNIT;
+    let across = height.get() as f64 * STEP / UNIT;
     let mut pen = 0.0;
     let mut out = Vec::new();
     for character in text.chars() {
@@ -157,7 +165,7 @@ pub fn text_segments(text: &str, height: Nm) -> Vec<(Point, Point)> {
                 let (Ok(x), Ok(y)) = (x.parse::<f64>(), y.parse::<f64>()) else {
                     continue;
                 };
-                let point = (pen + x * scale, y * scale);
+                let point = (pen + x * across, y * scale);
                 if let Some(from) = previous {
                     out.push((
                         Point::new(
@@ -173,7 +181,7 @@ pub fn text_segments(text: &str, height: Nm) -> Vec<(Point, Point)> {
                 previous = Some(point);
             }
         }
-        pen += height.get() as f64 * FACE;
+        pen += height.get() as f64 * STEP;
     }
     out
 }
@@ -183,16 +191,16 @@ pub fn text_segments(text: &str, height: Nm) -> Vec<(Point, Point)> {
 /// The width is the ink, not the steps: the face centres a glyph in its cell, so
 /// the ends of a line are the ink of its first and last characters.
 pub fn text_width(text: &str, height: Nm) -> Nm {
-    let scale = height.get() as f64 * FACE / UNIT;
-    let step = height.get() as f64 * FACE;
+    let across = height.get() as f64 * STEP / UNIT;
+    let step = height.get() as f64 * STEP;
     let mut pen = 0.0;
     let mut low = f64::INFINITY;
     let mut high = f64::NEG_INFINITY;
     for character in text.chars() {
         let (from, to) = ink(character);
         if to > from {
-            low = low.min(pen + from * scale);
-            high = high.max(pen + to * scale);
+            low = low.min(pen + from * across);
+            high = high.max(pen + to * across);
         }
         pen += step;
     }
@@ -241,7 +249,7 @@ mod tests {
             (step("11") - step("88")).abs() < 0.001,
             "a one and an eight"
         );
-        assert!((step("88") - FACE).abs() < 0.02, "step {}", step("88"));
+        assert!((step("88") - STEP).abs() < 0.02, "step {}", step("88"));
     }
 
     #[test]
