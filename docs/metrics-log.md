@@ -7727,6 +7727,19 @@ zones, against 0.42-0.56 before, and 102 711 of its 110 667.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.513 — Five characters drawn by hand
+
+`5`, `7`, `9`, `P` and `R` could not be cut from the export: on every line that
+carries them the cell next to them takes a wall, and the shape most instances
+agree on is a broken one - a `P` with no bowl, an `R` with no leg.
+
+They are now traced on the proportions the measured `0` gives: a cell one step
+wide and a cap high, with the 167-unit chamfers the exporter uses. That is the
+first hand-drawn part of the face since it was measured, and it is marked as such
+in the source; the other twenty-six characters stay measured.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
