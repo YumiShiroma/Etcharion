@@ -82,22 +82,55 @@ pub(crate) struct Style {
     pub mirror: bool,
     /// Which corner of the run the anchor names.
     pub justify: Justify,
-    /// Whether the exporter measures the string's box with the pen in it.
-    ///
-    /// A designator has no box of its own, so the exporter gives it one: the
-    /// ink grown by one pen on every side, and that box is what the anchor
-    /// names. A caption states its own extent and is placed by that instead.
-    pub pen_box: bool,
+    /// The box the anchor names.
+    pub anchoring: Anchoring,
+}
+
+/// The box the anchor names, measured along the string and across it.
+///
+/// A designator has no box of its own, so the exporter gives it one: the ink
+/// grown by one pen on every side. A caption states its own extent, and that
+/// extent is the box - which is why a caption's capitals hang from the bottom
+/// of a box much taller than they are.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) enum Anchoring {
+    /// The string's own ink.
+    #[default]
+    Ink,
+    /// The ink grown by one pen on every side.
+    Pen,
+    /// A box the record states.
+    Extent {
+        /// The box's length along the string.
+        width: Nm,
+        /// The box's height across it.
+        height: Nm,
+    },
 }
 
 /// How tall a caption's capitals are drawn, as a part of the height its style
-/// states.
+/// states, when the record states no extent of its own.
 ///
-/// A designator reaches 0.95 of its style; a caption of the same board reaches
-/// 0.78 - `SAP223P` and `sample` at a 2.438 mm style draw 1.905 mm of ink, and
-/// a laser cut number at 0.95 draws 0.75. The exporter draws everything that is
-/// not a designator smaller, and this is that share of the face's ink.
-pub(crate) const CAPTION: f64 = 0.78;
+/// The styles share a face but not a scale: a designator reaches 0.95 of its
+/// style, and a string inside a footprint reaches about 0.7.
+pub(crate) const CAPTION: f64 = 0.66;
+
+/// How tall a caption's capitals are drawn.
+///
+/// A caption states the box it occupies, and the exporter draws the capitals
+/// at half the box's height: `SAP223P` states 4.115 mm and draws a 1.905 mm cap,
+/// `Maxicom` states 4.522 mm and draws 2.245 mm.
+pub(crate) fn caption_height(style: Nm, stated: Option<[f64; 2]>) -> Nm {
+    match stated {
+        Some([_, height]) if height > 0.0 => millimetres(height / 2.0),
+        _ => Nm::new((style.get() as f64 * CAPTION).round() as i64),
+    }
+}
+
+/// A millimetre length in nanometres.
+pub(crate) fn millimetres(value: f64) -> Nm {
+    Nm::new((value * 1_000_000.0).round() as i64)
+}
 
 /// The angle a string is drawn at, never upside down.
 ///
@@ -128,19 +161,19 @@ pub(crate) fn draw(layer: &mut Layer, text: &str, style: Style) {
         mirror,
         justify,
         face,
-        pen_box,
+        anchoring,
     } = style;
-    let width = etcharion_model::stroke_font::text_width(text, height, face).get() as f64;
-    let (dx, dy) = justify.offset(width, height.get() as f64);
+    let ink = etcharion_model::stroke_font::text_width(text, height, face).get() as f64;
     // A designator's box is its ink grown by one pen on every side, and the
     // corner of that box goes on the anchor: the string sits one pen down and,
     // in its own frame, one pen to the left of the ink.
-    let (dx, dy) = if pen_box {
-        let pen = stroke.get() as f64;
-        (dx - pen, dy - pen)
-    } else {
-        (dx, dy)
+    let (width, cap, shift) = match anchoring {
+        Anchoring::Ink => (ink, height.get() as f64, 0.0),
+        Anchoring::Pen => (ink, height.get() as f64, stroke.get() as f64),
+        Anchoring::Extent { width, height } => (width.get() as f64, height.get() as f64, 0.0),
     };
+    let (dx, dy) = justify.offset(width, cap);
+    let (dx, dy) = (dx - shift, dy - shift);
     let degrees = if mirror { 360.0 - degrees } else { degrees };
     let (sin, cos) = (-degrees).to_radians().sin_cos();
     let turn = |point: Point| {

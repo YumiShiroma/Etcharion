@@ -7801,6 +7801,26 @@ regular bottom zones went from 0.31-0.41 to 0.47-0.53.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.519 — A caption hangs from the box it states
+
+A caption carries its own box in the file - `SAP223P` states 14.021 by 4.115 mm,
+`Maxicom` 15.238 by 4.522 - and the exporter draws it by that box: the capitals
+are half its height, they hang from its near edge and the string starts at its
+start, not at the middle of its own ink. This reader centred the ink on the
+anchor and scaled the style instead, which put a caption up to a millimetre off
+and made `Maxicom` a third too tall.
+
+The lower case was measured wrong as well - every letter stood a full cap high
+and the `i` carried a dot half a cap above that, so `Maxicom` printed taller than
+its own capitals. The letters are read again from the export's `Maxicom`: an
+x-height two thirds of the cap, and a capital `M` that the measurement had left
+one and a half cells tall.
+
+Mean IoU of the silkscreen against the export, 24 zones: top 0.697 -> 0.710,
+bottom 0.744 -> 0.745.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

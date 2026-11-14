@@ -448,7 +448,7 @@ fn add_patterns(
                             face: style.face,
                             mirror: pattern.flipped,
                             justify: crate::text::Justify::parse(&pattern.refdes_justify),
-                            pen_box: true,
+                            anchoring: crate::text::Anchoring::Pen,
                         },
                     );
                 }
@@ -564,7 +564,7 @@ fn place_shape(
                     face: style.face,
                     mirror: *mirror || pattern.flipped,
                     justify: *justify,
-                    pen_box: true,
+                    anchoring: crate::text::Anchoring::Pen,
                 },
             );
         }
@@ -777,6 +777,7 @@ fn add_design_text(
     let mut rotation = 0.0;
     let mut justify = crate::text::Justify::LowerLeft;
     let mut mirror = false;
+    let mut stated: Option<[f64; 2]> = None;
     for field in inner.iter().skip(1) {
         match head(field) {
             Some("pt") => {
@@ -789,6 +790,12 @@ fn add_design_text(
             Some("rotation") => rotation = field.number(1).unwrap_or(0.0),
             Some("justify") => justify = crate::text::Justify::parse(&crate::text_of(field)),
             Some("isFlipped") => mirror = crate::text_of(field).eq_ignore_ascii_case("true"),
+            Some("extent") => {
+                stated = Some([
+                    field.number(1).unwrap_or(0.0),
+                    field.number(2).unwrap_or(0.0),
+                ])
+            }
             None => {
                 if let Some(atom) = field.atom() {
                     content = atom.to_owned();
@@ -810,12 +817,20 @@ fn add_design_text(
         crate::text::Style {
             at: crate::text::anchor(at),
             degrees: -crate::text::upright(rotation),
-            height: Nm::new((found.height.get() as f64 * crate::text::CAPTION).round() as i64),
+            height: crate::text::caption_height(found.height, stated),
             stroke: found.stroke,
             face: found.face,
             mirror,
             justify,
-            pen_box: false,
+            anchoring: match stated {
+                Some([width, height]) if width > 0.0 && height > 0.0 => {
+                    crate::text::Anchoring::Extent {
+                        width: crate::text::millimetres(width),
+                        height: crate::text::millimetres(height),
+                    }
+                }
+                _ => crate::text::Anchoring::Ink,
+            },
         },
     );
 }

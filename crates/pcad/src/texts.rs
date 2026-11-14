@@ -56,6 +56,8 @@ pub struct TextRecord {
     pub anchor: [f64; 2],
     /// The angle this reader draws with, in degrees.
     pub drawn_angle: f64,
+    /// The box the record states, in millimetres, when it states one.
+    pub extent: Option<[f64; 2]>,
 }
 
 /// Reads every string of the design.
@@ -108,6 +110,7 @@ fn design_texts(
             let mut rotation = 0.0;
             let mut justify = String::new();
             let mut mirror = false;
+            let mut stated: Option<[f64; 2]> = None;
             for field in fields.iter().skip(1) {
                 match crate::head_of(field) {
                     Some("pt") => {
@@ -121,6 +124,12 @@ fn design_texts(
                     Some("justify") => justify = crate::text_of(field),
                     Some("isFlipped") => {
                         mirror = crate::text_of(field).eq_ignore_ascii_case("true")
+                    }
+                    Some("extent") => {
+                        stated = Some([
+                            field.number(1).unwrap_or(0.0),
+                            field.number(2).unwrap_or(0.0),
+                        ])
                     }
                     None => {
                         if let Some(atom) = field.atom() {
@@ -142,11 +151,12 @@ fn design_texts(
                 mirror,
                 flipped: false,
                 part_rotation: 0.0,
-                height: metrics_of(&style).height,
+                height: crate::text::caption_height(metrics_of(&style).height, stated),
                 stroke: metrics_of(&style).stroke,
                 face: metrics_of(&style).face,
                 anchor: at,
                 drawn_angle: if mirror { 360.0 + rotation } else { -rotation },
+                extent: stated,
             });
         }
     }
@@ -191,6 +201,7 @@ fn refdes_texts(
                 } else {
                     -pattern.refdes_rotation
                 },
+                extent: None,
             });
         }
     }
@@ -261,6 +272,10 @@ fn footprint_texts(
                     } else {
                         -rotation
                     },
+                    // A footprint's own text states an extent measured by the
+                    // library it came from, which its style no longer agrees
+                    // with; the style is the better witness.
+                    extent: None,
                 });
             }
         }
@@ -290,7 +305,18 @@ pub fn extent(record: &TextRecord) -> Option<[f64; 4]> {
             face: record.face,
             mirror: record.mirror,
             justify: crate::text::Justify::parse(&record.justify),
-            pen_box: !matches!(record.source, Source::Design),
+            anchoring: match record.extent {
+                Some([width, height])
+                    if matches!(record.source, Source::Design) && width > 0.0 && height > 0.0 =>
+                {
+                    crate::text::Anchoring::Extent {
+                        width: crate::text::millimetres(width),
+                        height: crate::text::millimetres(height),
+                    }
+                }
+                _ if matches!(record.source, Source::Design) => crate::text::Anchoring::Ink,
+                _ => crate::text::Anchoring::Pen,
+            },
         },
     );
     let bounds = layer.bounds()?;
@@ -321,6 +347,7 @@ mod tests {
             face: etcharion_model::stroke_font::Face::Sharp,
             anchor: [10.0, 20.0],
             drawn_angle: if mirror { 360.0 + rotation } else { -rotation },
+            extent: None,
         }
     }
 
@@ -334,7 +361,7 @@ mod tests {
     }
 
     #[test]
-    fn a_caption_in_millimetres_sits_centred_on_its_anchor() {
+    fn a_caption_hangs_from_the_box_it_states() {
         // The original P-CAD 2006 file states its units, a style name with a
         // variant suffix, what the anchor means and the string's own extent.
         // Altium's re-export drops the last two, so a reader that only ever saw
@@ -362,13 +389,21 @@ mod tests {
         assert_eq!(caption.text, "sample");
         assert_eq!(caption.justify, "Center");
         assert_eq!(caption.at, [251.252, 184.125]);
-        // A 120 mil line through the `[1]` variant suffix; its capitals reach
-        // 0.8 of that, the share the export and the made board both draw.
-        assert_eq!(caption.height.get(), 2_438_400);
-        // The anchor is the middle of the string, so the box straddles it.
+        // The record states a box 16.1163 by 4.1148. The exporter draws the
+        // capitals at half the box's height, so a 120 mil line through the `[1]`
+        // suffix draws a 2.057 mm cap, and the box is centred on the anchor:
+        // a right angle starts the string half its length below the anchor and
+        // puts the baseline half its height to the right of it.
+        assert_eq!(caption.height.get(), 2_057_400);
         let box_ = extent(caption).expect("a box");
-        let middle = (box_[1] + box_[3]) / 2.0;
-        assert!((middle - 184.125).abs() < 0.05, "{middle}");
+        assert!(
+            (box_[1] - (184.125 - 16.1163 / 2.0)).abs() < 0.05,
+            "{box_:?}"
+        );
+        assert!(
+            (box_[2] - (251.252 + 4.1148 / 2.0)).abs() < 0.05,
+            "{box_:?}"
+        );
         assert!(box_[3] - box_[1] > 12.0, "{box_:?}");
     }
 
