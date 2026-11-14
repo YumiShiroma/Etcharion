@@ -442,13 +442,7 @@ fn measure_line(strokes: &[Stroke], want: &Wanted) -> Option<(Vec<Sample>, f64, 
         heights.push(high - low);
     }
     let ink_low = median(&mut bottoms.clone());
-    let ink = median(&mut heights.clone());
-    if ink <= 0.0 || ink.is_nan() {
-        if debug {
-            eprintln!("skip {:?}: no ink", want.text);
-        }
-        return None;
-    }
+    let ink = cap_of(&heights, &want.text, debug)?;
     let mut out = Vec::with_capacity(count);
     for (centre, members) in groups {
         let cell = centre - step / 2.0;
@@ -474,6 +468,27 @@ fn measure_line(strokes: &[Stroke], want: &Wanted) -> Option<(Vec<Sample>, f64, 
         out.push(glyph);
     }
     Some((out, ink, step))
+}
+
+/// The height a line's capitals reach: its tallest cell.
+///
+/// Not the middle one: a line of mixed case has more small letters than
+/// capitals, and scaling by their median would draw its capitals twice their
+/// size. A cell far taller than the rest is a stroke of the artwork, not a
+/// character, and the line is refused rather than cut short.
+fn cap_of(heights: &[f64], text: &str, debug: bool) -> Option<f64> {
+    let middle = median(&mut heights.to_vec());
+    if middle <= 0.0 || middle.is_nan() {
+        if debug {
+            eprintln!("skip {text:?}: no ink");
+        }
+        return None;
+    }
+    let ceiling = 2.0 * middle;
+    let mut kept = heights.to_vec();
+    kept.retain(|height| *height <= ceiling);
+    let ink = kept.iter().copied().fold(0.0, f64::max);
+    if ink <= 0.0 { None } else { Some(ink) }
 }
 
 /// The middle of a list of measurements.

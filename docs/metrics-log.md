@@ -7623,6 +7623,20 @@ second, which puts an oval's cap outside the pad and a notch's bite inside it.
 
 Default tests 773; locale keys 2406.
 
+## 0.0.507 — A line's cap is its tallest character
+
+A line was scaled by the median height of its characters, which is right for a
+designator of capitals and digits and wrong for a line of mixed case: `Maxicom`
+has five small letters and two capitals, so its capitals came out twice their
+size and every glyph measured beside them came out wrong. The scale is now the
+tallest cell of the line, with a cell twice the median refused as a stroke of
+the artwork rather than a character.
+
+`Maxicom` measures 2.245 mm of ink at a 2.74 mm cap where it measured 1.428, and
+its `M` is `m` no longer.
+
+Default tests 773; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
