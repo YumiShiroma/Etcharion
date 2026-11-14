@@ -82,6 +82,12 @@ pub(crate) struct Style {
     pub mirror: bool,
     /// Which corner of the run the anchor names.
     pub justify: Justify,
+    /// Whether the exporter measures the string's box with the pen in it.
+    ///
+    /// A designator has no box of its own, so the exporter gives it one: the
+    /// ink grown by one pen on every side, and that box is what the anchor
+    /// names. A caption states its own extent and is placed by that instead.
+    pub pen_box: bool,
 }
 
 /// How tall a caption's capitals are drawn, as a part of the height its style
@@ -122,9 +128,19 @@ pub(crate) fn draw(layer: &mut Layer, text: &str, style: Style) {
         mirror,
         justify,
         face,
+        pen_box,
     } = style;
     let width = etcharion_model::stroke_font::text_width(text, height, face).get() as f64;
     let (dx, dy) = justify.offset(width, height.get() as f64);
+    // A designator's box is its ink grown by one pen on every side, and the
+    // corner of that box goes on the anchor: the string sits one pen down and,
+    // in its own frame, one pen to the left of the ink.
+    let (dx, dy) = if pen_box {
+        let pen = stroke.get() as f64;
+        (dx - pen, dy - pen)
+    } else {
+        (dx, dy)
+    };
     let degrees = if mirror { 360.0 - degrees } else { degrees };
     let (sin, cos) = (-degrees).to_radians().sin_cos();
     let turn = |point: Point| {

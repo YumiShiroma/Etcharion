@@ -290,6 +290,7 @@ pub fn extent(record: &TextRecord) -> Option<[f64; 4]> {
             face: record.face,
             mirror: record.mirror,
             justify: crate::text::Justify::parse(&record.justify),
+            pen_box: !matches!(record.source, Source::Design),
         },
     );
     let bounds = layer.bounds()?;

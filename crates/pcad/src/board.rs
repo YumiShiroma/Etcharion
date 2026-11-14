@@ -448,6 +448,7 @@ fn add_patterns(
                             face: style.face,
                             mirror: pattern.flipped,
                             justify: crate::text::Justify::parse(&pattern.refdes_justify),
+                            pen_box: true,
                         },
                     );
                 }
@@ -563,6 +564,7 @@ fn place_shape(
                     face: style.face,
                     mirror: *mirror || pattern.flipped,
                     justify: *justify,
+                    pen_box: true,
                 },
             );
         }
@@ -813,6 +815,7 @@ fn add_design_text(
             face: found.face,
             mirror,
             justify,
+            pen_box: false,
         },
     );
 }

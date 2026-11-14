@@ -7781,6 +7781,26 @@ They are drawn on the proportions the other traced characters use.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.518 — A designator's box is its ink grown by a pen
+
+A string's ink in the export sits one pen down and, in the string's own frame,
+one pen to the left of where this reader put it. The export gives a designator a
+box - the ink grown by one pen on every side - and names that box's corner as the
+anchor; a caption states its own extent and is placed by that instead, so the
+rule is applied to designators alone.
+
+Measured over the whole silkscreen, in 24 zones of the board:
+
+| Layer | Mean IoU before | after |
+|---|---|---|
+| Top silk | 0.626 | 0.697 |
+| Bottom silk | 0.601 | 0.744 |
+
+The worst bottom zone (0.128) is a pair of small marks at the board's edge; the
+regular bottom zones went from 0.31-0.41 to 0.47-0.53.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
