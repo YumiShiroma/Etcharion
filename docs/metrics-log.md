@@ -7764,6 +7764,14 @@ against a clean one, `SAP223P` is 2.22 mm of ink in the export and 2.11 mm at
 
 Default tests 774; locale keys 2406.
 
+## 0.0.516 — The six is drawn whole
+
+The measured `6` kept a bowl a third of a cell tall and a stray stroke across the
+middle, so `C26` printed a squashed six. It is drawn on the same proportions as
+the other seven: a stem down the left, a bowl below the middle, a cell tall.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
