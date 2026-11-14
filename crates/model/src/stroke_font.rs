@@ -148,6 +148,8 @@ fn sharp(character: char) -> &'static str {
         'x' => "181,0 819,1000|819,0 181,1000",
         // A dash has no height to measure, so it sits at the middle of the cap.
         '-' => "200,500 800,500",
+        // A polarity mark: a cross one cap high, as the exporter draws it.
+        '+' => "500,0 500,1000|0,500 1000,500",
         _ => "",
     }
 }

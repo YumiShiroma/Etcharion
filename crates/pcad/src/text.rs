@@ -91,7 +91,7 @@ pub(crate) struct Style {
 /// 0.78 - `SAP223P` and `sample` at a 2.438 mm style draw 1.905 mm of ink, and
 /// a laser cut number at 0.95 draws 0.75. The exporter draws everything that is
 /// not a designator smaller, and this is that share of the face's ink.
-pub(crate) const CAPTION: f64 = 0.55;
+pub(crate) const CAPTION: f64 = 0.78;
 
 /// The angle a string is drawn at, never upside down.
 ///

@@ -7752,6 +7752,18 @@ measured `0` gives and the source says which.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.515 — The polarity mark is drawn, and a caption is its size again
+
+A `+` designator is a string of its own, and the face had no `+`: every polarity
+mark on the board drew as nothing, which is why `4H1+` came out as `4H1`. The
+mark is a cross one cap high and one step wide, as the export draws it.
+
+The caption share was set too small on a measurement taken from a cropped render:
+against a clean one, `SAP223P` is 2.22 mm of ink in the export and 2.11 mm at
+0.78 of its style, where 0.55 gave 1.58 mm.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
