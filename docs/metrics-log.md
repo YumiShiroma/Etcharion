@@ -7821,6 +7821,19 @@ bottom 0.744 -> 0.745.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.520 — A footprint's text is placed by its own box and pen
+
+A string inside a footprint states an extent and a stroke width of its own, and
+the exporter uses both: the `+` by a designator is a 1.45 mm style drawn with a
+0.17 mm pen in a box 1.529 by 1.983 mm, so the mark is 0.82 mm across and stands
+a cap away from the digits. This reader drew it a full cap high with the
+designator's 0.254 mm pen, which is why the mark touched the number.
+
+Mean IoU of the silkscreen against the export, 24 zones: top 0.710 -> 0.721,
+bottom 0.745 -> 0.753.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

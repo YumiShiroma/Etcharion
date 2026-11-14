@@ -39,6 +39,8 @@ pub enum Shape {
         justify: crate::text::Justify,
         /// Whether the run is mirrored.
         mirror: bool,
+        /// The box the record states, in millimetres, when it states one.
+        extent: Option<[f64; 2]>,
     },
     /// A stroked arc: a cap or a rounded outline.
     Arc {
@@ -205,6 +207,7 @@ fn read_shape(node: &Node) -> Option<Shape> {
             let mut rotation = 0.0;
             let mut justify = crate::text::Justify::LowerLeft;
             let mut mirror = false;
+            let mut extent: Option<[f64; 2]> = None;
             for item in items.iter().skip(1) {
                 match head(item) {
                     Some("pt") => at = [item.number(1)?, item.number(2)?],
@@ -212,6 +215,9 @@ fn read_shape(node: &Node) -> Option<Shape> {
                     Some("rotation") => rotation = item.number(1).unwrap_or(0.0),
                     Some("justify") => justify = crate::text::Justify::parse(&text(item)),
                     Some("isFlipped") => mirror = text(item).eq_ignore_ascii_case("true"),
+                    Some("extent") => {
+                        extent = Some([item.number(1)?, item.number(2)?]);
+                    }
                     None => {
                         if let Some(atom) = item.atom() {
                             content = atom.to_owned();
@@ -227,6 +233,7 @@ fn read_shape(node: &Node) -> Option<Shape> {
                 rotation,
                 justify,
                 mirror,
+                extent,
             })
         }
         "line" => {

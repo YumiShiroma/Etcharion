@@ -247,6 +247,7 @@ fn footprint_texts(
                     rotation,
                     justify,
                     mirror,
+                    extent,
                 } = shape
                 else {
                     continue;
@@ -263,7 +264,7 @@ fn footprint_texts(
                     mirror: *mirror,
                     flipped: pattern.flipped,
                     part_rotation: pattern.rotation,
-                    height: metrics_of(style).height,
+                    height: crate::text::caption_height(metrics_of(style).height, *extent),
                     stroke: metrics_of(style).stroke,
                     face: metrics_of(style).face,
                     anchor: placement_of(&pattern).local(*at),
@@ -272,10 +273,7 @@ fn footprint_texts(
                     } else {
                         -rotation
                     },
-                    // A footprint's own text states an extent measured by the
-                    // library it came from, which its style no longer agrees
-                    // with; the style is the better witness.
-                    extent: None,
+                    extent: *extent,
                 });
             }
         }
@@ -306,9 +304,7 @@ pub fn extent(record: &TextRecord) -> Option<[f64; 4]> {
             mirror: record.mirror,
             justify: crate::text::Justify::parse(&record.justify),
             anchoring: match record.extent {
-                Some([width, height])
-                    if matches!(record.source, Source::Design) && width > 0.0 && height > 0.0 =>
-                {
+                Some([width, height]) if width > 0.0 && height > 0.0 => {
                     crate::text::Anchoring::Extent {
                         width: crate::text::millimetres(width),
                         height: crate::text::millimetres(height),

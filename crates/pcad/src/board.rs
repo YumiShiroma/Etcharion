@@ -524,6 +524,53 @@ fn target_layers(layer: u32, definitions: &[crate::LayerDef]) -> Vec<u32> {
         .collect()
 }
 
+/// Draws one string of a footprint, moved into place by its placement.
+#[allow(clippy::too_many_arguments)]
+fn place_text(
+    layer: &mut Layer,
+    text: &str,
+    at: [f64; 2],
+    style: &str,
+    rotation: f64,
+    justify: crate::text::Justify,
+    mirror: bool,
+    extent: Option<[f64; 2]>,
+    pattern: &crate::Pattern,
+    text_styles: &std::collections::BTreeMap<String, crate::TextStyle>,
+) {
+    let style = text_styles.get(style).copied().unwrap_or(crate::TextStyle {
+        height: Nm::new(1_000_000),
+        stroke: crate::EXPORT_PEN,
+        face: etcharion_model::stroke_font::Face::Sharp,
+    });
+    let anchor = place(at, pattern);
+    crate::text::draw(
+        layer,
+        text,
+        crate::text::Style {
+            at: crate::text::anchor(anchor),
+            degrees: -crate::text::upright(rotation),
+            height: crate::text::caption_height(style.height, extent),
+            // A footprint's own text keeps the pen its style names, where a
+            // designator of the same board is drawn with the exporter's fixed
+            // 0.254 mm.
+            stroke: style.stroke,
+            face: style.face,
+            mirror: mirror || pattern.flipped,
+            justify,
+            anchoring: match extent {
+                Some([width, height]) if width > 0.0 && height > 0.0 => {
+                    crate::text::Anchoring::Extent {
+                        width: crate::text::millimetres(width),
+                        height: crate::text::millimetres(height),
+                    }
+                }
+                _ => crate::text::Anchoring::Pen,
+            },
+        },
+    );
+}
+
 #[allow(clippy::too_many_arguments)]
 fn place_shape(
     layer: &mut Layer,
@@ -544,30 +591,19 @@ fn place_shape(
             rotation,
             justify,
             mirror,
-        } => {
-            let style = text_styles.get(style).copied().unwrap_or(crate::TextStyle {
-                height: Nm::new(1_000_000),
-                stroke: crate::EXPORT_PEN,
-                face: etcharion_model::stroke_font::Face::Sharp,
-            });
-            let anchor = place(*at, pattern);
-            crate::text::draw(
-                layer,
-                text,
-                crate::text::Style {
-                    at: crate::text::anchor(anchor),
-                    degrees: -crate::text::upright(*rotation),
-                    height: Nm::new(
-                        (style.height.get() as f64 * crate::text::CAPTION).round() as i64
-                    ),
-                    stroke: crate::EXPORT_PEN,
-                    face: style.face,
-                    mirror: *mirror || pattern.flipped,
-                    justify: *justify,
-                    anchoring: crate::text::Anchoring::Pen,
-                },
-            );
-        }
+            extent,
+        } => place_text(
+            layer,
+            text,
+            *at,
+            style,
+            *rotation,
+            *justify,
+            *mirror,
+            *extent,
+            pattern,
+            text_styles,
+        ),
         crate::Shape::Pad {
             style,
             at,
