@@ -7610,6 +7610,19 @@ renders of `3R13` line up by eye.
 
 Default tests 773; locale keys 2406.
 
+## 0.0.506 — A footprint's rounded ends are drawn
+
+A P-CAD footprint states a rounded end as `(triplePointArc (pt …) (pt …) (pt …)
+(width …))`: the centre and the two points the arc runs between, in that order.
+The reader had no shape for it, so a varistor's oval pad came out as two loose
+sides and a SO-8's pin-one notch as a plain edge. The top silk of the test board
+gains 694 objects and the bottom 429, and the ovals now close.
+
+The sweep is the one that turns counter-clockwise from the first point to the
+second, which puts an oval's cap outside the pad and a notch's bite inside it.
+
+Default tests 773; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

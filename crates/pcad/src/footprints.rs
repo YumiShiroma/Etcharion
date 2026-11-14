@@ -97,6 +97,39 @@ pub fn read_footprints(tree: &crate::Tree) -> BTreeMap<String, Footprint> {
     footprints
 }
 
+/// A rounded end stated as its centre and the two points it runs between.
+///
+/// The sweep is the one that turns counter-clockwise from the first point to
+/// the second, which is how an oval gets its cap outside the pad and a notch
+/// its bite.
+fn triple_point_arc(items: &[Node]) -> Option<Shape> {
+    let mut points: Vec<[f64; 2]> = Vec::new();
+    let mut width = 0.0;
+    for item in items.iter().skip(1) {
+        match head(item) {
+            Some("pt") => points.push([item.number(1)?, item.number(2)?]),
+            Some("width") => width = item.number(1).unwrap_or(0.0),
+            _ => {}
+        }
+    }
+    let (centre, start, end) = (points.first()?, points.get(1)?, points.get(2)?);
+    let radius = ((start[0] - centre[0]).powi(2) + (start[1] - centre[1]).powi(2)).sqrt();
+    if radius <= 0.0 {
+        return None;
+    }
+    let begin = (start[1] - centre[1])
+        .atan2(start[0] - centre[0])
+        .to_degrees();
+    let finish = (end[1] - centre[1]).atan2(end[0] - centre[0]).to_degrees();
+    Some(Shape::Arc {
+        centre: *centre,
+        radius,
+        start: begin,
+        sweep: (finish - begin).rem_euclid(360.0),
+        width,
+    })
+}
+
 /// One `patternGraphicsDef`: its variant name and its shapes.
 fn read_graphics(items: &[Node]) -> (String, Graphic) {
     let mut name = String::new();
@@ -218,6 +251,7 @@ fn read_shape(node: &Node) -> Option<Shape> {
             }
             Some(Shape::Line { a, b, width })
         }
+        "triplePointArc" => triple_point_arc(items),
         "arc" => {
             let mut centre = [0.0, 0.0];
             let mut radius = 0.0;
