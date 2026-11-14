@@ -7772,6 +7772,15 @@ the other seven: a stem down the left, a bowl below the middle, a cell tall.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.517 — The D, the N and the U are drawn whole
+
+Set against the export, three more characters came out wrong: `D` printed as a
+stem with a tick, `N` the same, and `U` carried a stray leg that made it read as
+an `R` - the silkscreen's `0U1` printed `1R0` where the export prints `1U0`.
+They are drawn on the proportions the other traced characters use.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
