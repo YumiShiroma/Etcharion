@@ -24,6 +24,7 @@ pub use error::PcadError;
 pub use footprints::{Footprint, Graphic, Shape, read_footprints};
 pub use layers::{LayerDef, LayerType, read_layers};
 pub use patterns::{Pattern, read_patterns};
+pub(crate) use styles::EXPORT_PEN;
 pub use styles::{LayerRef, PadShape, Style, read_library};
 pub use texts::extent;
 pub use texts::{Source, TextRecord, read_texts};

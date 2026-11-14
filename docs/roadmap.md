@@ -513,6 +513,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.501 | **done** — the graphics variant the placement names decides |
 | 0.0.502 | **done** — a footprint’s arcs are read and drawn |
 | 0.0.503 | **done** — a glyph is measured from an export |
+| 0.0.504 | **done** — the face is measured, not drawn |
 | 0.0.476 | **done** — P-CAD text and reference designators are drawn |
 | 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
 | 0.0.478 | **done** — the import conventions have a shared home and a checklist |

@@ -71,17 +71,18 @@ pub(super) fn measure(
 ) -> BTreeMap<char, Glyph> {
     let mut measured: Vec<(Wanted, Vec<Sample>, f64)> = Vec::new();
     for want in wanted {
-        let Some((glyphs, ink)) = measure_line(strokes, want) else {
+        let Some((glyphs, ink, step)) = measure_line(strokes, want) else {
             continue;
         };
         if std::env::var_os("GLYPHS_DEBUG").is_some() {
             let [a, b, c, d] = want.area;
             eprintln!(
-                "{:?} box {:.2}x{:.2} ink {:.3} glyphs {}",
+                "{:?} box {:.2}x{:.2} ink {:.3} step {:.3} glyphs {}",
                 want.text,
                 c - a,
                 d - b,
                 ink,
+                step,
                 glyphs.len()
             );
         }
@@ -366,7 +367,7 @@ fn near_line<'a>(
 }
 
 /// One string: its strokes grouped into characters and normalized.
-fn measure_line(strokes: &[Stroke], want: &Wanted) -> Option<(Vec<Sample>, f64)> {
+fn measure_line(strokes: &[Stroke], want: &Wanted) -> Option<(Vec<Sample>, f64, f64)> {
     let [x0, y0, x1, y1] = want.area;
     let horizontal = (x1 - x0) >= (y1 - y0);
     let cap = if horizontal { y1 - y0 } else { x1 - x0 };
@@ -472,7 +473,7 @@ fn measure_line(strokes: &[Stroke], want: &Wanted) -> Option<(Vec<Sample>, f64)>
         }
         out.push(glyph);
     }
-    Some((out, ink))
+    Some((out, ink, step))
 }
 
 /// The middle of a list of measurements.

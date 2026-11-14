@@ -7577,6 +7577,25 @@ design uses; `-` has no box height to measure.
 
 Default tests 773; locale keys 2406.
 
+## 0.0.504 — The face is measured, not drawn
+
+The hand-drawn table is gone. `stroke_font` now carries the glyphs measured from
+the Gerber export of the test board by `etcharion glyphs` - 31 characters, all
+that board's designators, captions and values use, in the exporter's own shapes.
+
+The pen changed with it. A P-CAD style states a stroke of its own, `T:H60W6`
+0.152 mm and `T:H120W12` 0.305 mm, and the export draws every string with
+0.254 mm whatever its style says, measured on two strings of different styles as
+0.255 mm and 0.261 mm. Every string is now drawn with that pen.
+
+What still differs, measured on `3R13` against the export: the ink height agrees
+(1.22 mm both), the string is 3.72 mm long against 3.32 mm, and it sits 0.2 mm
+high. The advance is fixed at 0.951 of the cap and the exporter's is not: a `3`
+and a `1` do not step the same distance, so the face is proportional and the
+table still lays it out monospaced.
+
+Default tests 773; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

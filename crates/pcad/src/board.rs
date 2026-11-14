@@ -423,10 +423,10 @@ fn add_patterns(
                 "Top Silk"
             };
             if let Some(index) = board.layers.iter().position(|layer| layer.name == silk) {
-                let (height, stroke) = text_styles
+                let (height, _) = text_styles
                     .get(&pattern.refdes_style)
                     .copied()
-                    .unwrap_or((Nm::new(1_000_000), Nm::new(150_000)));
+                    .unwrap_or((Nm::new(1_000_000), crate::EXPORT_PEN));
                 let anchor = crate::text::anchor(anchor);
                 if let Some(target) = board.layers.get_mut(index) {
                     crate::text::draw(
@@ -439,7 +439,7 @@ fn add_patterns(
                             // the placement is turned to.
                             degrees: -pattern.refdes_rotation,
                             height,
-                            stroke,
+                            stroke: crate::EXPORT_PEN,
                             mirror: pattern.flipped,
                             justify: crate::text::Justify::parse(&pattern.refdes_justify),
                         },
@@ -538,10 +538,10 @@ fn place_shape(
             justify,
             mirror,
         } => {
-            let (height, stroke) = text_styles
+            let (height, _) = text_styles
                 .get(style)
                 .copied()
-                .unwrap_or((Nm::new(1_000_000), Nm::new(150_000)));
+                .unwrap_or((Nm::new(1_000_000), crate::EXPORT_PEN));
             let anchor = place(*at, pattern);
             crate::text::draw(
                 layer,
@@ -550,7 +550,7 @@ fn place_shape(
                     at: crate::text::anchor(anchor),
                     degrees: -rotation,
                     height,
-                    stroke,
+                    stroke: crate::EXPORT_PEN,
                     mirror: *mirror || pattern.flipped,
                     justify: *justify,
                 },

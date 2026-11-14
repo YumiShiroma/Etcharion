@@ -129,6 +129,14 @@ pub(crate) fn read_text_styles(tree: &crate::Tree) -> BTreeMap<String, (Nm, Nm)>
     styles
 }
 
+/// The pen the exporter draws every string with, in nanometres.
+///
+/// A P-CAD style states a stroke width of its own - `T:H60W6` says 0.152 mm and
+/// `T:H120W12` says 0.305 - and the Gerber export of the same board draws every
+/// string with 0.254 mm whatever its style says: measured on two strings of
+/// different styles, 0.255 mm and 0.261 mm.
+pub(crate) const EXPORT_PEN: Nm = Nm::new(254_000);
+
 /// A line height turned into the height its capitals reach.
 fn cap_height(line: Nm) -> Nm {
     Nm::new((line.get() as f64 * CAP_HEIGHT_RATIO).round() as i64)
