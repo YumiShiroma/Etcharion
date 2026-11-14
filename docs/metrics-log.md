@@ -7637,6 +7637,24 @@ its `M` is `m` no longer.
 
 Default tests 773; locale keys 2406.
 
+## 0.0.508 — The glyph file reads back as it was written
+
+`glyphs` wrote a `strokes` key it could not read back: the writer opened the
+array twice, so every character came back with no strokes and a merge printed an
+empty arm for each. Regenerating the face from scratch therefore wiped it, and
+the loss was silent because an empty arm draws nothing.
+
+Two guards now hold it. A written table reads back as the same glyphs - the test
+`a_table_round_trips` - and a character with no strokes is reported by name when
+the Rust table is printed instead of disappearing.
+
+The window a line is found in changed with it: a stroke belongs to a line when
+its box reaches the box the file states, not when its middle does. The first
+character of a line often starts just outside that box, which cost `0` its left
+side and `1` half its height.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

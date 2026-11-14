@@ -24,7 +24,7 @@ pub(super) fn write_json(table: &BTreeMap<char, Glyph>) -> String {
         }
         first = false;
         out.push_str(&format!(
-            "  {}: {{\"samples\": {}, \"spread\": {:.3}, \"borrowed\": {}, \"ink\": [{:.4}, {:.4}], \"strokes\": [",
+            "  {}: {{\"samples\": {}, \"spread\": {:.3}, \"borrowed\": {}, \"ink\": [{:.4}, {:.4}], \"strokes\":",
             quote(*character),
             glyph.samples,
             glyph.spread,
@@ -32,8 +32,9 @@ pub(super) fn write_json(table: &BTreeMap<char, Glyph>) -> String {
             glyph.ink[0],
             glyph.ink[1]
         ));
+        out.push(' ');
         out.push_str(&strokes_json(&glyph.strokes));
-        out.push_str("]}");
+        out.push('}');
     }
     out.push_str("\n}\n");
     out
@@ -134,6 +135,10 @@ pub(super) fn read_json(text: &str) -> Result<BTreeMap<char, Glyph>, String> {
 pub(super) fn write_rust(table: &BTreeMap<char, Glyph>) -> String {
     let mut out = String::new();
     for (character, glyph) in table {
+        if glyph.strokes.is_empty() {
+            eprintln!("warning: {character:?} has no strokes and is left out");
+            continue;
+        }
         let strokes: Vec<String> = glyph
             .strokes
             .iter()
@@ -158,4 +163,32 @@ pub(super) fn write_rust(table: &BTreeMap<char, Glyph>) -> String {
         ));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A written table reads back as the same glyphs.
+    #[test]
+    fn a_table_round_trips() {
+        let mut table = BTreeMap::new();
+        table.insert(
+            'A',
+            Glyph {
+                strokes: vec![vec![[0.1, 0.0], [0.5, 1.0]], vec![[0.5, 1.0], [0.9, 0.0]]],
+                ink: [0.1, 0.9],
+                samples: 3,
+                spread: 0.5,
+                borrowed: false,
+            },
+        );
+        let text = write_json(&table);
+        let back = read_json(&text).expect("a written table reads");
+        let glyph = back.get(&'A').expect("the character survives");
+        assert_eq!(glyph.strokes.len(), 2, "{text}");
+        assert_eq!(glyph.strokes[0].len(), 2);
+        assert!((glyph.ink[0] - 0.1).abs() < 1e-6);
+        assert_eq!(glyph.samples, 3);
+    }
 }

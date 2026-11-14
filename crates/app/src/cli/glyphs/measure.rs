@@ -118,65 +118,44 @@ pub(super) fn measure(
 /// distance from its strokes to theirs - and any stroke they do not support is
 /// dropped.
 fn medoid(samples: &[Sample]) -> Sample {
-    let clouds: Vec<Vec<[f64; 2]>> = samples.iter().map(cloud).collect();
-    if clouds.len() == 1 {
+    if samples.len() == 1 {
         return samples[0].clone();
     }
+    let clouds: Vec<Vec<[f64; 2]>> = samples.iter().map(cloud).collect();
     let fields: Vec<Vec<f32>> = clouds.iter().map(|points| distances(points)).collect();
+    // What most samples draw is the character; a sample that is unlike the rest
+    // - a piece of artwork in its cell, or a glyph of a different face - is not.
+    let mut votes = vec![0_usize; GRID * GRID];
+    for field in &fields {
+        for (vote, distance) in votes.iter_mut().zip(field.iter()) {
+            if *distance < 2.0 {
+                *vote += 1;
+            }
+        }
+    }
+    let half = samples.len().div_ceil(2);
+    let mut agreed = Vec::new();
+    for (index, vote) in votes.iter().enumerate() {
+        if *vote >= half {
+            agreed.push([
+                (index % GRID) as f64 / (GRID as f64 - 1.0),
+                1.0 - (index / GRID) as f64 / (GRID as f64 - 1.0),
+            ]);
+        }
+    }
+    let support = distances(&agreed);
     let mut best = 0;
     let mut best_cost = f32::INFINITY;
     for (index, points) in clouds.iter().enumerate() {
-        let mut costs = Vec::with_capacity(fields.len());
-        for (other, field) in fields.iter().enumerate() {
-            if other == index {
-                continue;
-            }
-            costs.push(reach(points, field));
-        }
-        costs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        let cost = costs.get(costs.len() / 2).copied().unwrap_or(0.0);
+        let cost = reach(points, &support);
         if cost < best_cost {
             best_cost = cost;
             best = index;
         }
     }
-    // Six characters of a hundred straddle the artwork, and a stroke of it that
-    // lands in the cell stretches the glyph. The ink box most samples agree on
-    // is what a stroke has to stay inside.
-    let boxes: Vec<[f64; 4]> = samples
-        .iter()
-        .map(|sample| ink_box(&sample.strokes))
-        .collect();
-    let agreed = [
-        median_of(boxes.iter().map(|box_| box_[0]).collect()),
-        median_of(boxes.iter().map(|box_| box_[1]).collect()),
-        median_of(boxes.iter().map(|box_| box_[2]).collect()),
-        median_of(boxes.iter().map(|box_| box_[3]).collect()),
-    ];
-    let slack = [
-        (agreed[1] - agreed[0]) * 0.12,
-        (agreed[3] - agreed[2]) * 0.12,
-    ];
     let mut picked = samples[best].clone();
-    picked.strokes.retain(|stroke| {
-        stroke.iter().all(|point| {
-            point[0] >= agreed[0] - slack[0]
-                && point[0] <= agreed[1] + slack[0]
-                && point[1] >= agreed[2] - slack[1]
-                && point[1] <= agreed[3] + slack[1]
-        })
-    });
-    if picked.strokes.is_empty() {
-        picked = samples[best].clone();
-    }
     picked.ink = ink_of(&picked.strokes);
     picked
-}
-
-/// The middle of a set of measurements.
-fn median_of(mut values: Vec<f64>) -> f64 {
-    values.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    values.get(values.len() / 2).copied().unwrap_or(0.0)
 }
 
 /// A sample's points in its own ink box, which is how two samples of one
