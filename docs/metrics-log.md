@@ -7670,6 +7670,27 @@ What it changes is that the tool can now be told which face to measure -
 
 Default tests 774; locale keys 2406.
 
+## 0.0.510 — Every line is measured on its own
+
+Cutting one line can go wrong where it touches its neighbour, and a wrong cut
+used to poison the character it shared with ninety good lines. `glyphs --each
+<dir>` measures each line by itself and writes one file per line, so the lines
+can be judged and picked one at a time: 178 of the top layer's 183 and 153 of
+the bottom's 154 measure.
+
+Scored against the ink the export draws, the lines sort into two groups: most
+cover the ink under them (0.9 and up) and the ones near a neighbour or a caption
+fall to 0.2-0.5. Voting the instances of a character against their median then
+gives nineteen characters that agree with themselves completely - `0`, `2`, `3`,
+`4`, `6`, `8`, `A`, `C`, `D`, `H`, `L`, `T`, `U`, `V` - and six that do not yet
+(`1`, `5`, `7`, `9`, `P`, `R`).
+
+The table itself is unchanged: a cut that is wrong for every instance of a
+character (the walls of a `0` landing in the next cell) still wins a unanimous
+vote, so the cut has to be fixed before the table is rebuilt.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

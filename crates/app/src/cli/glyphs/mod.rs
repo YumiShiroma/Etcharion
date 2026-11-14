@@ -44,6 +44,13 @@ enum Job {
         borrow: Option<PathBuf>,
         face: Option<String>,
     },
+    /// Measure every line on its own, writing one file per line.
+    Each {
+        path: PathBuf,
+        strings: PathBuf,
+        out: PathBuf,
+        only: Option<String>,
+    },
     /// Merge measured files and print the table.
     Merge { files: Vec<PathBuf> },
 }
@@ -69,6 +76,12 @@ pub(crate) fn glyphs(args: &[String]) -> i32 {
             borrow.as_deref(),
             face.as_deref(),
         ),
+        Job::Each {
+            path,
+            strings,
+            out,
+            only,
+        } => each_job(&path, &strings, &out, only.as_deref()),
         Job::Merge { files } => merge_job(&files),
     }
 }
@@ -81,6 +94,7 @@ fn parse(args: &[String]) -> Option<Job> {
     let mut only: Option<String> = None;
     let mut borrow: Option<PathBuf> = None;
     let mut face: Option<String> = None;
+    let mut each: Option<PathBuf> = None;
     let mut files: Vec<PathBuf> = Vec::new();
     let mut index = 0;
     while index < args.len() {
@@ -112,6 +126,10 @@ fn parse(args: &[String]) -> Option<Job> {
                 face = Some(value?);
                 true
             }
+            "--each" => {
+                each = Some(PathBuf::from(value?));
+                true
+            }
             other => {
                 path = Some(PathBuf::from(other));
                 false
@@ -121,6 +139,14 @@ fn parse(args: &[String]) -> Option<Job> {
     }
     if !files.is_empty() {
         return Some(Job::Merge { files });
+    }
+    if let Some(out) = each {
+        return Some(Job::Each {
+            path: path?,
+            strings: strings?,
+            out,
+            only,
+        });
     }
     Some(Job::Measure {
         path: path?,
@@ -184,6 +210,49 @@ fn measure_job(
         }
         None => println!("{json}"),
     }
+    0
+}
+
+/// Measures every line on its own, so a line that cannot be cut cleanly is not
+/// mixed into the others.
+fn each_job(path: &Path, strings: &Path, out: &Path, only: Option<&str>) -> i32 {
+    let wanted = match read_wanted(strings, None) {
+        Ok(wanted) => wanted,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    if let Err(error) = std::fs::create_dir_all(out) {
+        eprintln!("cannot make {}: {error}", out.display());
+        return 1;
+    }
+    let loaded = match crate::cli::load::load(path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    let Some(layer) = pick_layer(&loaded.board.layers, only) else {
+        eprintln!("no layer matches {only:?}");
+        return 1;
+    };
+    let strokes = read_strokes(layer);
+    let mut written = 0;
+    for (index, want) in wanted.iter().enumerate() {
+        let table = measure(&strokes, std::slice::from_ref(want), &[]);
+        if table.is_empty() {
+            continue;
+        }
+        let file = out.join(format!("{index:03}.json"));
+        if std::fs::write(&file, write_json(&table)).is_err() {
+            eprintln!("cannot write {}", file.display());
+            return 1;
+        }
+        written += 1;
+    }
+    eprintln!("{written} lines of {} measured", wanted.len());
     0
 }
 
