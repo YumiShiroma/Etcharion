@@ -7552,6 +7552,31 @@ so a turned part's arc turns with it.
 
 Default tests 771; locale keys 2406.
 
+## 0.0.503 — A glyph is measured from an export
+
+Some formats carry text as strokes and some name a font; a reader that has only
+a name has to draw the glyphs itself, and until now the font was hand-drawn,
+which is why a P-CAD silkscreen never matched the Gerber, IPC-2581 and ODB++
+exports of the same board — those three carry the strokes already, so they agree
+with each other and we did not.
+
+The new `glyphs` command measures the face from an export instead. It takes a
+silkscreen layer and a list of strings with the box each occupies, groups the
+strokes of a line into characters by clustering their centres along the reading
+axis, and normalizes every character into one cell: across the step, up from the
+baseline, in units of the line's own ink height. A line that runs up the board
+is turned into the same cell, and a mirrored line - a bottom silkscreen seen
+through the board - is reversed and flipped. The sample kept is the one closest
+to what the others draw, with the strokes they do not support dropped.
+
+On the test board the top silkscreen yields 30 characters from 183 strings and
+the bottom 19 from 154, and the two agree with each other where they overlap:
+the extracted strokes of `R` and `3` sit a median of 0.5 px from the export's
+ink in a 1000 px crop. Merging the two files gives 31 of the 32 characters the
+design uses; `-` has no box height to measure.
+
+Default tests 773; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

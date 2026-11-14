@@ -63,6 +63,7 @@ fn main() {
         Some("export-ipc2581") => cli::export_with(&args[1..], "ipc2581"),
         Some("parse") => cli::parse_files(&args[1..]),
         Some("texts") => cli::texts(&args[1..]),
+        Some("glyphs") => cli::glyphs(&args[1..]),
         Some("native") => cli::native(&args[1..]),
         Some("schema") => cli::schema(&args[1..]),
         Some("stencil") => cli::stencil_cli(&args[1..]),
