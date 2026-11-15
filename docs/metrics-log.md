@@ -8157,6 +8157,16 @@ box, and `open-empty` goes away with the box it labelled.
 
 Default tests 787; locale keys 2432.
 
+## 0.0.539 — The status line no longer says it twice
+
+Hovering the last command's report - `opened /home/.../board.pcb` - drew the
+sentence three times: the row itself, a tooltip above it and a tooltip below it.
+A truncated `Label` already shows its full text on hover, and the row added
+`on_hover_text` with the same string on top of that. Both calls are gone; the
+Save dialog's target row had the same pair and is fixed with it.
+
+Default tests 787; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

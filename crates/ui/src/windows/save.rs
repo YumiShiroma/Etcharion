@@ -265,7 +265,10 @@ impl Shell {
         let label = self.localizer.tr("save-target");
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(label).size(9.5).color(quiet));
-            let path = ui.add(
+            // The full path is already the label's own text: a truncated label
+            // shows it on hover, and a second `on_hover_text` would draw the
+            // sentence twice.
+            ui.add(
                 egui::Label::new(
                     egui::RichText::new(target.display().to_string())
                         .size(10.0)
@@ -274,7 +277,6 @@ impl Shell {
                 )
                 .truncate(),
             );
-            path.on_hover_text(target.display().to_string());
         });
         if target.exists() {
             let warning = self.localizer.tr("save-overwrite");

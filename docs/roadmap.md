@@ -548,6 +548,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.536 | **done** — the view menu reads as one structure |
 | 0.0.537 | **done** — the origins submenu names its six rows |
 | 0.0.538 | **done** — recent lists projects, not everything that was opened |
+| 0.0.539 | **done** — the status line no longer says it twice |
 ## Stages
 
 | Version | Scope | Accepted when |

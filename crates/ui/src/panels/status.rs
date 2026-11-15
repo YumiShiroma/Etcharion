@@ -104,6 +104,10 @@ impl Shell {
         }
         // The last command's report: what the edit did, which file was opened,
         // why a pick was refused. One line, truncated rather than wrapped.
+        //
+        // A truncated label shows its full text on hover by itself, so adding
+        // `on_hover_text` here drew the same sentence twice: two tooltips, one
+        // above the row and one below, looked like the row had multiplied.
         if let Some(note) = &self.saved {
             ui.add(
                 egui::Label::new(
@@ -112,8 +116,7 @@ impl Shell {
                         .color(self.theme.text_secondary()),
                 )
                 .truncate(),
-            )
-            .on_hover_text(note);
+            );
         }
     }
 
