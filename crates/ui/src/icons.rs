@@ -118,9 +118,9 @@ pub(crate) enum Source {
 /// The icons in force: the bundled set, with the user's files on top.
 pub(crate) struct IconPack {
     /// Files found in the icons folder, by icon name.
-    custom: BTreeMap<&'static str, Arc<[u8]>>,
+    custom: Drawings,
     /// Files that carry an icon's name but cannot be drawn, and why.
-    broken: BTreeMap<&'static str, &'static str>,
+    broken: Refusals,
     /// The URI each icon is drawn under, rebuilt when the folder is read.
     uris: BTreeMap<&'static str, String>,
     /// Where those files live; `None` when the platform has no config folder.
@@ -164,38 +164,15 @@ impl IconPack {
     /// Reads the folder into a fresh map and swaps it in only if the read
     /// worked: a transient failure must not wipe the user's icons from the
     /// picture.
+    ///
+    /// The URIs are rebuilt even when there is no folder at all - a machine
+    /// with no config directory still draws the bundled pack, and an empty map
+    /// of names would leave every icon without a URI, which is how the first
+    /// version of this drew warning triangles instead of pictures.
     fn refresh(&mut self, ctx: Option<&egui::Context>) {
-        let Some(folder) = self.folder.clone() else {
-            return;
-        };
-        let Ok(entries) = std::fs::read_dir(&folder) else {
-            return;
-        };
-        let mut custom: BTreeMap<&'static str, Arc<[u8]>> = BTreeMap::new();
-        let mut broken: BTreeMap<&'static str, &'static str> = BTreeMap::new();
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
-            {
-                continue;
-            }
-            let Some(icon) = named_icon(&path) else {
-                // A file for an icon this build does not have is left alone: it
-                // may belong to a newer version, and deleting it would lose the
-                // user's work.
-                continue;
-            };
-            let bytes = match usable(&path) {
-                Ok(bytes) => bytes,
-                Err(reason) => {
-                    broken.insert(icon.name(), reason);
-                    continue;
-                }
-            };
-            custom.insert(icon.name(), bytes);
+        if let Some(read) = self.folder.as_deref().and_then(read_folder) {
+            self.custom = read.0;
+            self.broken = read.1;
         }
         if let Some(ctx) = ctx {
             for uri in self.uris.values() {
@@ -203,17 +180,17 @@ impl IconPack {
             }
         }
         self.generation = self.generation.wrapping_add(1);
-        self.custom = custom;
-        self.broken = broken;
         self.uris = Icon::ALL
             .iter()
             .map(|icon| {
-                let uri = format!(
-                    "bytes://etcharion/icons/{}/{}.svg",
+                (
                     icon.name(),
-                    self.generation
-                );
-                (icon.name(), uri)
+                    format!(
+                        "bytes://etcharion/icons/{}/{}.svg",
+                        icon.name(),
+                        self.generation
+                    ),
+                )
             })
             .collect();
     }
@@ -252,7 +229,7 @@ impl IconPack {
             .uris
             .get(icon.name())
             .cloned()
-            .unwrap_or_else(|| format!("bytes://etcharion/icons/{}", icon.name()));
+            .unwrap_or_else(|| format!("bytes://etcharion/icons/{}.svg", icon.name()));
         let bytes = match self.custom.get(icon.name()) {
             Some(bytes) => egui::load::Bytes::Shared(bytes.clone()),
             None => egui::load::Bytes::Static(icon.bundled()),
@@ -298,6 +275,47 @@ impl IconPack {
         self.refresh(Some(ctx));
         Ok(removed)
     }
+}
+
+/// The drawings a folder holds, by icon name.
+type Drawings = BTreeMap<&'static str, Arc<[u8]>>;
+
+/// Why the files of a folder are not drawn, by icon name.
+type Refusals = BTreeMap<&'static str, &'static str>;
+
+/// The files in one folder, or `None` when the folder cannot be read.
+///
+/// A missing folder is the ordinary case, not an error: it is where a user's
+/// copies would go.
+fn read_folder(folder: &Path) -> Option<(Drawings, Refusals)> {
+    let entries = std::fs::read_dir(folder).ok()?;
+    let mut custom = BTreeMap::new();
+    let mut broken = BTreeMap::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
+        {
+            continue;
+        }
+        let Some(icon) = named_icon(&path) else {
+            // A file for an icon this build does not have is left alone: it
+            // may belong to a newer version, and deleting it would lose the
+            // user's work.
+            continue;
+        };
+        match usable(&path) {
+            Ok(bytes) => {
+                custom.insert(icon.name(), bytes);
+            }
+            Err(reason) => {
+                broken.insert(icon.name(), reason);
+            }
+        }
+    }
+    Some((custom, broken))
 }
 
 /// The icon a file is named after, if this build has one.
@@ -350,6 +368,34 @@ mod tests {
                 "{} is not an SVG",
                 icon.name()
             );
+        }
+    }
+
+    #[test]
+    fn a_pack_with_no_folder_still_names_its_icons() {
+        // The regression this guards: an empty name map left every icon with no
+        // URI, and egui drew a warning triangle for all of them.
+        let pack = IconPack::at(None);
+        for icon in Icon::ALL {
+            let uri = pack
+                .uris
+                .get(icon.name())
+                .unwrap_or_else(|| panic!("{} has no uri", icon.name()));
+            assert!(uri.ends_with(".svg"), "{uri}");
+        }
+    }
+
+    #[test]
+    fn a_bundled_icon_loads() {
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx);
+        let pack = IconPack::at(None);
+        match pack
+            .image(Icon::Fit)
+            .load_for_size(&ctx, egui::vec2(16.0, 16.0))
+        {
+            Ok(_) => {}
+            Err(error) => panic!("the icon does not load: {error:?}"),
         }
     }
 

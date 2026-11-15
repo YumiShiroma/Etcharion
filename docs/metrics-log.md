@@ -8066,6 +8066,21 @@ saying so.
 
 Default tests 783; locale keys 2432.
 
+## 0.0.532 — An icon with no folder still has a name
+
+Every icon in the window drew as a warning triangle. The pack built its URIs
+from the list of files it had read, and returned before that when the folder was
+missing - which it is on every machine that has never opened Preferences - so
+each row fell back to a URI with no extension, egui found no loader for it, and
+drew the failure glyph. The URIs are now built whether or not a folder exists,
+the reader keeps the previous map when a read fails, and the fallback URI keeps
+its `.svg`.
+
+Two tests guard it: every icon of a pack without a folder has a URI ending in
+`.svg`, and a bundled icon loads through the real image loaders.
+
+Default tests 785; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

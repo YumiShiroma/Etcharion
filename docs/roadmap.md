@@ -541,6 +541,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.529 | **done** — the menus stop lying about what a row does |
 | 0.0.530 | **done** — the text tool names the angle it draws |
 | 0.0.531 | **done** — what the review found in the corners |
+| 0.0.532 | **done** — an icon with no folder still has a name |
 ## Stages
 
 | Version | Scope | Accepted when |
