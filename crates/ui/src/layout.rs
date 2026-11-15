@@ -513,19 +513,34 @@ pub(crate) fn default_theme() -> String {
     "dark".to_owned()
 }
 
+/// The folder this program keeps its settings in.
+///
+/// `XDG_CONFIG_HOME` is used only when it is absolute: the specification says a
+/// relative value must be ignored, and a value of `""` would otherwise put the
+/// icons folder of a program launched from a menu in `/`.
+fn config_base() -> Option<PathBuf> {
+    base_of(
+        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from),
+        std::env::var_os("HOME").map(PathBuf::from),
+    )
+}
+
+/// The rule itself, apart from the environment: a relative or empty
+/// `XDG_CONFIG_HOME` is ignored, as the specification says.
+pub(crate) fn base_of(xdg: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
+    match xdg {
+        Some(dir) if dir.is_absolute() => Some(dir),
+        _ => home.map(|home| home.join(".config")),
+    }
+}
+
 /// The folder a user's icons are read from, beside the layout.
 pub(crate) fn icons_dir() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-    Some(base.join("etcharion").join("icons"))
+    Some(config_base()?.join("etcharion").join("icons"))
 }
 
 pub(crate) fn config_path() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-    Some(base.join("etcharion").join("layout.json"))
+    Some(config_base()?.join("etcharion").join("layout.json"))
 }
 
 /// Serde default for a switch that is on for a fresh and an old layout.
@@ -551,6 +566,27 @@ fn default_panel_ratio_tolerance() -> f64 {
 
 fn yes() -> bool {
     true
+}
+
+#[cfg(test)]
+mod base_tests {
+    use super::base_of;
+    use std::path::PathBuf;
+
+    #[test]
+    fn a_relative_or_empty_xdg_home_falls_back_to_home() {
+        let home = Some(PathBuf::from("/home/user"));
+        for xdg in [None, Some(PathBuf::from("")), Some(PathBuf::from("config"))] {
+            assert_eq!(
+                base_of(xdg, home.clone()),
+                Some(PathBuf::from("/home/user/.config"))
+            );
+        }
+        assert_eq!(
+            base_of(Some(PathBuf::from("/xdg")), home),
+            Some(PathBuf::from("/xdg"))
+        );
+    }
 }
 
 #[cfg(test)]

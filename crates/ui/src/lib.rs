@@ -833,7 +833,7 @@ impl Shell {
             show_labels: options.labels,
             labels_drawn: 0,
             theme: Theme::from_name(&layout.theme),
-            icons: icons::IconPack::load(),
+            icons: icons::IconPack::load(&cc.egui_ctx),
             mode: layout.mode,
             layout: layout.clone(),
             view3d: false,

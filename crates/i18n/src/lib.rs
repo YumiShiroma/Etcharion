@@ -118,6 +118,28 @@ impl Localizer {
             .to_string()
     }
 
+    /// The message `key`, with named arguments filled in.
+    ///
+    /// A message that names its numbers is the language's to word: "Replaced:
+    /// { $count } of { $total }" cannot be assembled from two translated
+    /// halves.
+    pub fn tr_args(&self, key: &str, args: &[(&str, String)]) -> String {
+        let Some(message) = self.bundle.get_message(key) else {
+            return format!("⟦{key}⟧");
+        };
+        let Some(value) = message.value() else {
+            return format!("⟦{key}⟧");
+        };
+        let mut fluent = FluentArgs::new();
+        for (name, value) in args {
+            fluent.set(*name, value.clone());
+        }
+        let mut errors = Vec::new();
+        self.bundle
+            .format_pattern(value, Some(&fluent), &mut errors)
+            .to_string()
+    }
+
     /// Formats `key`, or returns a visible `⟦key⟧` marker when it is missing.
     #[must_use]
     pub fn tr(&self, key: &str) -> String {

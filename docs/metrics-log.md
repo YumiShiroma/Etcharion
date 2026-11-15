@@ -7987,6 +7987,33 @@ by name.
 
 Default tests 774; locale keys 2414.
 
+## 0.0.528 — The icon pack says what it did
+
+A review of the pack turned up more ways to lie to the user than ways to draw an
+icon. "Edit a copy" truncated whatever was at `<name>.svg`, which could be the
+user's own drawing saved a minute earlier; it now refuses to replace a file and
+says so. "Reset" unlinked the file on one click and this program has no other
+copy, so it asks twice. A failed read of the folder used to clear every
+customisation from the picture while the label still counted zero; the read now
+builds a fresh map and swaps it in only if it worked, and `reset` re-reads even
+when the file was already gone.
+
+A file is used only if it is an SVG: empty files, files over 256 KiB and files
+without an `<svg` are reported beside their name instead of counting as a
+replacement and drawing egui's warning glyph. The familiar names are built once
+per read - the URI, the bytes, the generation - so a menu drawn every frame
+costs a clone, and a reload forgets the textures of the old generation instead
+of keeping them. `xdg-open` failures surface, `gio open` is tried after it, and
+a relative `XDG_CONFIG_HOME` no longer puts the icons folder in the working
+directory.
+
+The enum, the order, the file name and the bundled bytes are now written from
+one line per icon, so a new icon cannot be added to three lists and forgotten in
+the fourth; the settings count is a Fluent message with its two numbers, not a
+sentence assembled in Rust.
+
+Tests: the pack has seven, over a folder of its own.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
