@@ -125,31 +125,50 @@ impl Shell {
     pub(crate) fn origins_menu(&mut self, ui: &mut egui::Ui) {
         let button = self.menu_sub(Some(Icon::Origins), self.localizer.tr("menu-origins"), None);
         let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
-            if ui.button(self.localizer.tr("origin-space")).clicked() {
-                self.origins_ui.pending = Some(OriginKind::Space);
-                ui.close();
-            }
-            if ui.button(self.localizer.tr("origin-grid")).clicked() {
-                self.origins_ui.pending = Some(OriginKind::Grid);
-                ui.close();
-            }
-            if ui.button(self.localizer.tr("origin-film-box")).clicked() {
-                self.origins_ui.pending = Some(OriginKind::FilmBox);
-                ui.close();
-            }
-            if ui.button(self.localizer.tr("origin-panel-array")).clicked() {
-                self.origins_ui.pending = Some(OriginKind::PanelArray);
-                ui.close();
+            for (icon, key, kind) in [
+                (Icon::SpaceOrigin, "origin-space", OriginKind::Space),
+                (Icon::GridOrigin, "origin-grid", OriginKind::Grid),
+                (Icon::FilmBoxOrigin, "origin-film-box", OriginKind::FilmBox),
+                (
+                    Icon::PanelArrayOrigin,
+                    "origin-panel-array",
+                    OriginKind::PanelArray,
+                ),
+            ] {
+                if self
+                    .menu_item(ui, Some(icon), self.localizer.tr(key), None)
+                    .clicked()
+                {
+                    self.origins_ui.pending = Some(kind);
+                    ui.close();
+                }
             }
             ui.separator();
-            if ui.button(self.localizer.tr("origin-datum")).clicked() {
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::DatumOrigin),
+                    self.localizer.tr("origin-datum"),
+                    None,
+                )
+                .clicked()
+            {
                 self.origins_ui.pick = self.cursor.world;
                 self.origins_ui.x_mm = 0.0;
                 self.origins_ui.y_mm = 0.0;
                 self.origins_ui.show = true;
                 ui.close();
             }
-            if ui.button(self.localizer.tr("origin-reset")).clicked() && !self.panel_read_only() {
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::ResetOrigins),
+                    self.localizer.tr("origin-reset"),
+                    None,
+                )
+                .clicked()
+                && !self.panel_read_only()
+            {
                 self.board.origins.reset();
                 self.refresh_overlay();
                 ui.close();

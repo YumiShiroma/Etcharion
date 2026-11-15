@@ -546,6 +546,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.534 | **done** — recognise stops wearing the magnifier |
 | 0.0.535 | **done** — a row that opens a list says so |
 | 0.0.536 | **done** — the view menu reads as one structure |
+| 0.0.537 | **done** — the origins submenu names its six rows |
 ## Stages
 
 | Version | Scope | Accepted when |

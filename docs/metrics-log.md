@@ -8132,6 +8132,17 @@ did not: a user on Compact saw no row current.
 
 Default tests 785; locale keys 2434.
 
+## 0.0.537 — The Origins submenu names its six rows
+
+Six rows of the Origins list were plain buttons: the one submenu that had no
+pictures at all, right after every other row in the menu got one. The pack gains
+six drawings - a framed cross for the space origin, a lattice for the grid, a
+film frame, one marked cell of four for the array, a ring with ticks for the
+datum and an arrow round a point for the reset - and no two rows of the list
+look alike at fourteen pixels.
+
+Default tests 785; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

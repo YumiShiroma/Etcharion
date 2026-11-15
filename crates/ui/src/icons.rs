@@ -97,6 +97,12 @@ pack! {
     MirrorX => "mirror-x", "Two halves about a vertical axis.";
     MirrorY => "mirror-y", "Two halves about a horizontal axis.";
     Origins => "origins", "A crosshair.";
+    SpaceOrigin => "space-origin", "A framed cross: the space origin.";
+    GridOrigin => "grid-origin", "A lattice: the grid origin.";
+    FilmBoxOrigin => "film-box-origin", "A film frame: the film box origin.";
+    PanelArrayOrigin => "panel-array-origin", "One marked cell of four: the array origin.";
+    DatumOrigin => "datum-origin", "A ring with ticks: place the datum origin.";
+    ResetOrigins => "reset-origins", "An arrow round a point: reset the origins.";
     Preferences => "preferences", "A gear.";
     About => "about", "An information mark.";
     Ruler => "ruler", "A ruler.";
