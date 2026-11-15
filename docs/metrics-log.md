@@ -8097,6 +8097,14 @@ and every one of those rows now draws its own.
 
 Default tests 785; locale keys 2432.
 
+## 0.0.534 — Recognise stops wearing the magnifier
+
+The last pair that shared a drawing: Find in the Edit menu and Recognise in the
+Tools menu were both a magnifier. Recognise is a shape seen through corner
+brackets now - which is what the tool does - and Find keeps the glass.
+
+Default tests 785; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

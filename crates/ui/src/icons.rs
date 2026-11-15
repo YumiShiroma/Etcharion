@@ -89,7 +89,8 @@ pack! {
     Export => "export", "An arrow out of a tray.";
     Print => "print", "A printer.";
     Quit => "quit", "A power symbol.";
-    Find => "find", "A magnifier.";
+    Find => "find", "A magnifier: find and filter.";
+    Recognise => "recognise", "A shape seen through corner brackets: recognise apertures.";
     Copy => "copy", "Two pages.";
     Rotate => "rotate", "A quarter turn with an arrow.";
     Mirror => "mirror", "Two halves about a dashed axis.";

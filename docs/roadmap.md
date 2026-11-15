@@ -543,6 +543,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.531 | **done** — what the review found in the corners |
 | 0.0.532 | **done** — an icon with no folder still has a name |
 | 0.0.533 | **done** — every row of a menu draws its own picture |
+| 0.0.534 | **done** — recognise stops wearing the magnifier |
 ## Stages
 
 | Version | Scope | Accepted when |
