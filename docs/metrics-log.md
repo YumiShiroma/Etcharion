@@ -7907,6 +7907,26 @@ geometry, triangulation and the scene itself are untouched.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.524 — The wider edge comes back
+
+The half-pixel edge of 0.0.523 is reverted: the drawing matters more than the
+last three milliseconds. The quad is again the ink plus two pixels on every side
+and the fade is one pixel wide, which puts the fitted view back where it was -
+the silk's mean IoU reads 0.722 (top) and 0.753 (bottom) against 0.708 and 0.734
+- and puts the integrated adapter back over the budget on the heavy board.
+
+At 1280×720, fabricated view:
+
+| Board | NVIDIA 940M | Intel HD 520 |
+|---|---:|---:|
+| sample | 3.201 ms | 3.847 ms |
+| jetson-agx-thor | 10.057 ms | 18.762 ms |
+
+The discrete adapter keeps its margin; the integrated one is 12 per cent over on
+the heaviest board in the fixtures. The heavy board at 1920×1080 is 12.814 ms.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
