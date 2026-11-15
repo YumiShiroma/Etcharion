@@ -3,30 +3,75 @@
 use crate::icons::Icon;
 use crate::*;
 
-/// A menu button that carries its icon, so the row reads at a glance.
+/// One row of a menu: the icon, the label and the shortcut.
 ///
-/// The button is built here and the menu is opened by the caller: the image
-/// borrows the pack while the menu body borrows the shell, and the two cannot
-/// be alive at the same time.
-pub(super) fn menu_button(
+/// Every row reserves the icon's width, so the labels of a menu line up whether
+/// or not an item carries a picture. The button is built and handed back, so a
+/// submenu can add its arrow to the same row.
+pub(super) fn item_button(
     icons: &icons::IconPack,
     theme: Theme,
-    icon: Icon,
+    icon: Option<Icon>,
     label: String,
+    shortcut: Option<&str>,
 ) -> egui::Button<'static> {
-    let image = icons
-        .image(icon)
-        .fit_to_exact_size(egui::vec2(14.0, 14.0))
-        .tint(theme.text_secondary());
-    egui::Button::image_and_text(image, egui::RichText::new(label).size(12.0))
+    let side = egui::vec2(14.0, 14.0);
+    let id = egui::Id::new(("menu-row", label.as_str(), shortcut));
+    let icon_atom = match icon {
+        Some(icon) => egui::Atom::from(
+            icons
+                .image(icon)
+                .fit_to_exact_size(side)
+                .tint(theme.text_secondary()),
+        ),
+        // An item without a picture keeps the column: the labels still line up.
+        None => egui::Atom::custom(id.with("icon"), side),
+    };
+    let gap = egui::Atom::custom(id.with("gap"), egui::vec2(7.0, 14.0));
+    let text = match shortcut {
+        Some(shortcut) => format!("{label}    {shortcut}"),
+        None => label,
+    };
+    egui::Button::new((icon_atom, gap, egui::Atom::from(text)))
+}
+
+impl Shell {
+    /// Draws one row of a menu with this shell's pack and theme.
+    pub(super) fn menu_item(
+        &self,
+        ui: &mut egui::Ui,
+        icon: Option<Icon>,
+        label: String,
+        shortcut: Option<&str>,
+    ) -> egui::Response {
+        ui.add(item_button(&self.icons, self.theme, icon, label, shortcut))
+    }
+
+    /// The row a submenu opens from.
+    pub(super) fn menu_sub(
+        &self,
+        icon: Option<Icon>,
+        label: String,
+        shortcut: Option<&str>,
+    ) -> egui::Button<'static> {
+        item_button(&self.icons, self.theme, icon, label, shortcut)
+            .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW)
+    }
 }
 
 impl Shell {
     /// Edit-menu entry for the Preferences window.
     pub(crate) fn preferences_item(&mut self, ui: &mut egui::Ui) {
         ui.separator();
-        let label = format!("{}    Ctrl+,", self.localizer.tr("menu-preferences"));
-        if ui.button(label).clicked() {
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Preferences),
+                self.localizer.tr("menu-preferences"),
+                Some("Ctrl+,"),
+            )
+            .clicked()
+        {
             self.preferences.open = true;
             ui.close();
         }
@@ -34,7 +79,10 @@ impl Shell {
 
     /// The Origins menu: arm one origin, or open the datum dialog.
     pub(crate) fn origins_menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button(self.localizer.tr("menu-origins"), |ui| {
+        let button = self
+            .menu_sub(Some(Icon::Origins), self.localizer.tr("menu-origins"), None)
+            .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW);
+        let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
             if ui.button(self.localizer.tr("origin-space")).clicked() {
                 self.origins_ui.pending = Some(OriginKind::Space);
                 ui.close();
@@ -70,15 +118,14 @@ impl Shell {
     /// View menu: toolbar placement, density, pointer profile, labels.
     /// Edit menu: history, transforms, selection commands and Preferences.
     pub(crate) fn edit_menu(&mut self, ui: &mut egui::Ui) {
-        let button = menu_button(
-            &self.icons,
-            self.theme,
-            Icon::Edit,
-            self.localizer.tr("menu-edit"),
-        );
-        let _ = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
-            if ui
-                .button(format!("{}    Ctrl+Z", self.localizer.tr("action-undo")))
+        ui.menu_button(self.localizer.tr("menu-edit"), |ui| {
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Undo),
+                    self.localizer.tr("action-undo"),
+                    Some("Ctrl+Z"),
+                )
                 .clicked()
             {
                 if self.panel_read_only() {
@@ -86,8 +133,13 @@ impl Shell {
                     self.rebuild();
                 }
             }
-            if ui
-                .button(format!("{}    Ctrl+U", self.localizer.tr("action-redo")))
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Redo),
+                    self.localizer.tr("action-redo"),
+                    Some("Ctrl+U"),
+                )
                 .clicked()
             {
                 if self.panel_read_only() {
@@ -97,15 +149,25 @@ impl Shell {
                 ui.close();
             }
             ui.separator();
-            if ui
-                .button(format!("{}    Ctrl+F", self.localizer.tr("action-find")))
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Find),
+                    self.localizer.tr("action-find"),
+                    Some("Ctrl+F"),
+                )
                 .clicked()
             {
                 self.focus_find();
                 ui.close();
             }
-            if ui
-                .button(format!("{}    M", self.localizer.tr("action-move")))
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Move),
+                    self.localizer.tr("action-move"),
+                    Some("M"),
+                )
                 .clicked()
             {
                 self.pending = None;
@@ -113,48 +175,40 @@ impl Shell {
                 self.tool_mode = ToolMode::Select;
                 ui.close();
             }
-            if ui
-                .button(format!("{}    C", self.localizer.tr("action-copy")))
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Copy),
+                    self.localizer.tr("action-copy"),
+                    Some("C"),
+                )
                 .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
                 self.copy_selected();
                 ui.close();
             }
-            if ui
-                .button(format!("{}    Ctrl+R", self.localizer.tr("action-rotate")))
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Rotate),
+                    self.localizer.tr("action-rotate"),
+                    Some("Ctrl+R"),
+                )
                 .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
                 self.edit_selected(EditAction::Rotate(90.0), 0.0);
                 ui.close();
             }
-            ui.menu_button(self.localizer.tr("action-mirror"), |ui| {
-                if ui
-                    .button(format!(
-                        "{}    Ctrl+T",
-                        self.localizer.tr("action-mirror-x")
-                    ))
-                    .on_hover_text(self.localizer.tr("hint-tool-pick"))
-                    .clicked()
-                {
-                    self.edit_selected(EditAction::MirrorX, 0.0);
-                    ui.close();
-                }
-                if ui
-                    .button(format!(
-                        "{}    Shift+Ctrl+T",
-                        self.localizer.tr("action-mirror-y")
-                    ))
-                    .on_hover_text(self.localizer.tr("hint-tool-pick"))
-                    .clicked()
-                {
-                    self.edit_selected(EditAction::MirrorY, 0.0);
-                    ui.close();
-                }
-            });
-            if ui
-                .button(self.localizer.tr("action-delete"))
+            self.edit_mirror_menu(ui);
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Delete),
+                    self.localizer.tr("action-delete"),
+                    None,
+                )
                 .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
@@ -167,93 +221,163 @@ impl Shell {
         });
     }
 
-    /// File menu: open, recent files, save and quit.
-    pub(crate) fn file_menu(&mut self, ui: &mut egui::Ui) {
-        let button = menu_button(
-            &self.icons,
-            self.theme,
-            Icon::File,
-            self.localizer.tr("menu-file"),
-        );
-        let _ = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
+    /// The Edit menu's Mirror submenu: the two axes.
+    fn edit_mirror_menu(&mut self, ui: &mut egui::Ui) {
+        let button = self
+            .menu_sub(Some(Icon::Mirror), self.localizer.tr("action-mirror"), None)
+            .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW);
+        let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
             if ui
                 .button(format!(
-                    "{}    Ctrl+N",
-                    self.localizer.tr("action-new-project")
+                    "{}    Ctrl+T",
+                    self.localizer.tr("action-mirror-x")
                 ))
+                .on_hover_text(self.localizer.tr("hint-tool-pick"))
+                .clicked()
+            {
+                self.edit_selected(EditAction::MirrorX, 0.0);
+                ui.close();
+            }
+            if ui
+                .button(format!(
+                    "{}    Shift+Ctrl+T",
+                    self.localizer.tr("action-mirror-y")
+                ))
+                .on_hover_text(self.localizer.tr("hint-tool-pick"))
+                .clicked()
+            {
+                self.edit_selected(EditAction::MirrorY, 0.0);
+                ui.close();
+            }
+        });
+    }
+
+    /// File menu: open, recent files, save and quit.
+    pub(crate) fn file_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button(self.localizer.tr("menu-file"), |ui| {
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::New),
+                    self.localizer.tr("action-new-project"),
+                    Some("Ctrl+N"),
+                )
                 .clicked()
             {
                 self.new_project();
                 ui.close();
             }
-            if ui
-                .button(format!("{}    Ctrl+O", self.localizer.tr("action-open")))
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Open),
+                    self.localizer.tr("action-open"),
+                    Some("Ctrl+O"),
+                )
                 .clicked()
             {
                 self.start_dialog(FileDialog::Open);
                 ui.close();
             }
-            let recent = self.layout.recent.clone();
-            ui.menu_button(self.localizer.tr("open-recent"), |ui| {
-                if recent.is_empty() {
-                    ui.weak(self.localizer.tr("open-empty"));
-                }
-                for entry in recent.iter().take(5) {
-                    if ui.button(entry).clicked() {
-                        self.open_board(std::path::PathBuf::from(entry));
-                        ui.close();
-                    }
-                }
-            });
+            self.open_recent_menu(ui);
             ui.separator();
-            if ui
-                .button(format!("{}    Ctrl+S", self.localizer.tr("action-save")))
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Save),
+                    self.localizer.tr("action-save"),
+                    Some("Ctrl+S"),
+                )
                 .clicked()
             {
                 self.save_project();
                 ui.close();
             }
-            if ui
-                .button(format!(
-                    "{}    Shift+Ctrl+S",
-                    self.localizer.tr("action-save-as")
-                ))
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Save),
+                    self.localizer.tr("action-save-as"),
+                    Some("Shift+Ctrl+S"),
+                )
                 .clicked()
             {
                 self.start_dialog(FileDialog::Save);
                 ui.close();
             }
             ui.separator();
-            if ui
-                .button(format!("{}    Ctrl+I", self.localizer.tr("action-import")))
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Import),
+                    self.localizer.tr("action-import"),
+                    Some("Ctrl+I"),
+                )
                 .clicked()
             {
                 self.start_dialog(FileDialog::Import);
                 ui.close();
             }
-            if ui.button(self.localizer.tr("action-export")).clicked() {
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Export),
+                    self.localizer.tr("action-export"),
+                    None,
+                )
+                .clicked()
+            {
                 self.open_export();
                 ui.close();
             }
-            if ui.button(self.localizer.tr("action-print")).clicked() {
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Print),
+                    self.localizer.tr("action-print"),
+                    None,
+                )
+                .clicked()
+            {
                 self.open_print();
                 ui.close();
             }
             ui.separator();
-            if ui.button(self.localizer.tr("action-quit")).clicked() {
+            if self
+                .menu_item(ui, Some(Icon::Quit), self.localizer.tr("action-quit"), None)
+                .clicked()
+            {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
             }
         });
     }
 
+    /// The File menu's Recent submenu: the paths the layout remembers.
+    fn open_recent_menu(&mut self, ui: &mut egui::Ui) {
+        let recent = self.layout.recent.clone();
+        let button = self
+            .menu_sub(Some(Icon::Recent), self.localizer.tr("open-recent"), None)
+            .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW);
+        let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
+            if recent.is_empty() {
+                ui.weak(self.localizer.tr("open-empty"));
+            }
+            for entry in recent.iter().take(5) {
+                if ui.button(entry).clicked() {
+                    self.open_board(std::path::PathBuf::from(entry));
+                    ui.close();
+                }
+            }
+        });
+    }
+
     pub(crate) fn view_menu(&mut self, ui: &mut egui::Ui) {
-        let button = menu_button(
-            &self.icons,
-            self.theme,
-            Icon::View,
-            self.localizer.tr("menu-view"),
-        );
-        let _ = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
+        ui.menu_button(self.localizer.tr("menu-view"), |ui| self.view_menu_body(ui));
+    }
+
+    /// The View menu's items: placement, density, anchors, profiles, overlays.
+    fn view_menu_body(&mut self, ui: &mut egui::Ui) {
+        {
             for (width, key) in [
                 (ToolbarWidth::Full, "toolbar-full"),
                 (ToolbarWidth::Left, "toolbar-left"),
@@ -304,41 +428,30 @@ impl Shell {
             }
             ui.checkbox(&mut self.layout.vsync, self.localizer.tr("view-vsync"))
                 .on_hover_text(self.localizer.tr("view-vsync-hint"));
-            if ui.button(self.localizer.tr("action-stackup")).clicked() {
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Stack),
+                    self.localizer.tr("action-stackup"),
+                    None,
+                )
+                .clicked()
+            {
                 self.show_stackup = true;
             }
-            ui.separator();
-            ui.label(self.localizer.tr("zoom-anchor"));
-            for (anchor, key) in [
-                (crate::layout::ZoomAnchor::Cursor, "zoom-anchor-cursor"),
-                (crate::layout::ZoomAnchor::Centre, "zoom-anchor-centre"),
-                (crate::layout::ZoomAnchor::Origin, "zoom-anchor-origin"),
-            ] {
-                if ui
-                    .selectable_label(self.layout.zoom_anchor == anchor, self.localizer.tr(key))
-                    .clicked()
-                {
-                    self.layout.zoom_anchor = anchor;
-                }
-            }
-            ui.separator();
-            ui.label(self.localizer.tr("input-profile"));
-            for (profile, key) in [
-                (InputProfile::Mouse, "input-mouse"),
-                (InputProfile::Touchpad, "input-touchpad"),
-            ] {
-                if ui
-                    .selectable_label(self.layout.input == profile, self.localizer.tr(key))
-                    .clicked()
-                {
-                    self.layout.input = profile;
-                }
-            }
+            self.view_menu_pointer(ui);
             ui.separator();
             // The board's annotations, in the order the reference's View menu
             // gives them: D-codes first, then the three that are new.
             self.view_show_menu(ui);
-            ui.menu_button(self.localizer.tr("view-compositing"), |ui| {
+            let button = self
+                .menu_sub(
+                    Some(Icon::Layers),
+                    self.localizer.tr("view-compositing"),
+                    None,
+                )
+                .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW);
+            let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
                 for (mode, key) in [
                     (crate::layout::Compositing::Over, "view-compositing-over"),
                     (crate::layout::Compositing::Under, "view-compositing-under"),
@@ -352,8 +465,13 @@ impl Shell {
                 }
             });
 
-            if ui
-                .button(self.localizer.tr("action-reset-layout"))
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Reset),
+                    self.localizer.tr("action-reset-layout"),
+                    None,
+                )
                 .clicked()
             {
                 let theme = self.theme;
@@ -361,15 +479,57 @@ impl Shell {
                 self.theme = theme;
             }
             ui.separator();
-            if ui.button(self.localizer.tr("action-workspaces")).clicked() {
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Workspaces),
+                    self.localizer.tr("action-workspaces"),
+                    None,
+                )
+                .clicked()
+            {
                 self.show_workspaces = true;
             }
-        });
+        }
+    }
+
+    /// The View menu's zoom anchor and pointer profile.
+    fn view_menu_pointer(&mut self, ui: &mut egui::Ui) {
+        ui.separator();
+        ui.label(self.localizer.tr("zoom-anchor"));
+        for (anchor, key) in [
+            (crate::layout::ZoomAnchor::Cursor, "zoom-anchor-cursor"),
+            (crate::layout::ZoomAnchor::Centre, "zoom-anchor-centre"),
+            (crate::layout::ZoomAnchor::Origin, "zoom-anchor-origin"),
+        ] {
+            if ui
+                .selectable_label(self.layout.zoom_anchor == anchor, self.localizer.tr(key))
+                .clicked()
+            {
+                self.layout.zoom_anchor = anchor;
+            }
+        }
+        ui.separator();
+        ui.label(self.localizer.tr("input-profile"));
+        for (profile, key) in [
+            (InputProfile::Mouse, "input-mouse"),
+            (InputProfile::Touchpad, "input-touchpad"),
+        ] {
+            if ui
+                .selectable_label(self.layout.input == profile, self.localizer.tr(key))
+                .clicked()
+            {
+                self.layout.input = profile;
+            }
+        }
     }
 
     /// The View menu's Show submenu: what the board draws besides copper.
     fn view_show_menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button(self.localizer.tr("view-show"), |ui| {
+        let button = self
+            .menu_sub(Some(Icon::Labels), self.localizer.tr("view-show"), None)
+            .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW);
+        let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
             let mut changed = false;
             changed |= ui
                 .checkbox(&mut self.show_labels, self.localizer.tr("action-labels"))

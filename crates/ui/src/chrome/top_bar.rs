@@ -14,17 +14,22 @@ impl Shell {
                 self.tools_menu(ui);
                 self.view_menu(ui);
 
-                let button = super::menus::menu_button(
-                    &self.icons,
-                    self.theme,
-                    Icon::Help,
-                    self.localizer.tr("menu-help"),
-                );
-                let _ = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
-                    if ui.button(self.localizer.tr("action-help")).clicked() {
+                ui.menu_button(self.localizer.tr("menu-help"), |ui| {
+                    if self
+                        .menu_item(ui, Some(Icon::Help), self.localizer.tr("action-help"), None)
+                        .clicked()
+                    {
                         self.show_help = true;
                     }
-                    if ui.button(self.localizer.tr("action-about")).clicked() {
+                    if self
+                        .menu_item(
+                            ui,
+                            Some(Icon::About),
+                            self.localizer.tr("action-about"),
+                            None,
+                        )
+                        .clicked()
+                    {
                         self.show_about = true;
                     }
                 });
@@ -213,7 +218,11 @@ impl Shell {
         if ui
             .add_enabled(
                 placement::available(self.mode),
-                egui::Button::new(self.localizer.tr("action-add-flash")),
+                self.menu_sub(
+                    Some(Icon::Plus),
+                    self.localizer.tr("action-add-flash"),
+                    None,
+                ),
             )
             .on_hover_text(self.localizer.tr("flash-hint"))
             .clicked()
@@ -223,7 +232,11 @@ impl Shell {
         if ui
             .add_enabled(
                 placement::available(self.mode),
-                egui::Button::new(self.localizer.tr("action-add-text")),
+                self.menu_sub(
+                    Some(Icon::Report),
+                    self.localizer.tr("action-add-text"),
+                    None,
+                ),
             )
             .on_hover_text(self.localizer.tr("text-hint"))
             .clicked()
@@ -232,32 +245,39 @@ impl Shell {
         }
         // The dropdown the specification asks for: basic or contour.
         ui.add_enabled_ui(placement::available(self.mode), |ui| {
-            ui.menu_button(self.localizer.tr("action-add-polygon"), |ui| {
-                // The width is chosen before drawing: the contour frame
-                // needs it, and the menu is where the tool is chosen.
-                ui.horizontal(|ui| {
-                    ui.label(self.localizer.tr("polygon-width"));
-                    ui.add(
-                        egui::DragValue::new(&mut self.ui.polygon.width_mm)
-                            .speed(0.01)
-                            .range(0.05..=5.0)
-                            .max_decimals(3)
-                            .suffix(" mm"),
-                    );
-                });
-                ui.separator();
-                for mode in [
-                    crate::polygon::PolygonMode::Basic,
-                    crate::polygon::PolygonMode::Contour,
-                ] {
-                    if ui.button(self.localizer.tr(mode.key())).clicked() {
-                        self.arm_polygon(mode);
-                        ui.close();
+            let button = self
+                .menu_sub(
+                    Some(Icon::Draw),
+                    self.localizer.tr("action-add-polygon"),
+                    None,
+                )
+                .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW);
+            let (response, _) =
+                egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
+                    // The width is chosen before drawing: the contour frame
+                    // needs it, and the menu is where the tool is chosen.
+                    ui.horizontal(|ui| {
+                        ui.label(self.localizer.tr("polygon-width"));
+                        ui.add(
+                            egui::DragValue::new(&mut self.ui.polygon.width_mm)
+                                .speed(0.01)
+                                .range(0.05..=5.0)
+                                .max_decimals(3)
+                                .suffix(" mm"),
+                        );
+                    });
+                    ui.separator();
+                    for mode in [
+                        crate::polygon::PolygonMode::Basic,
+                        crate::polygon::PolygonMode::Contour,
+                    ] {
+                        if ui.button(self.localizer.tr(mode.key())).clicked() {
+                            self.arm_polygon(mode);
+                            ui.close();
+                        }
                     }
-                }
-            })
-            .response
-            .on_hover_text(self.localizer.tr("polygon-hint"));
+                });
+            response.on_hover_text(self.localizer.tr("polygon-hint"));
         });
     }
 
@@ -268,8 +288,13 @@ impl Shell {
         // Both tools are enabled without a selection: the tool comes first,
         // the objects second. With nothing picked they arm themselves and wait
         // for a right-button confirmation.
-        if ui
-            .button(self.localizer.tr("action-draw-flash"))
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Draw),
+                self.localizer.tr("action-draw-flash"),
+                None,
+            )
             .on_hover_text(self.localizer.tr("hint-tool-pick"))
             .clicked()
         {
@@ -286,22 +311,26 @@ impl Shell {
         if ui
             .add_enabled(
                 self.mode != Mode::Stencil,
-                egui::Button::new(self.localizer.tr("action-draw-trace")),
+                self.menu_sub(
+                    Some(Icon::Draw),
+                    self.localizer.tr("action-draw-trace"),
+                    None,
+                ),
             )
             .on_hover_text(self.localizer.tr("tool-hint-draw-trace"))
             .clicked()
         {
             self.run_tool(Tool::DrawTrace);
         }
-        if ui
-            .button(self.localizer.tr("action-oversize"))
+        if self
+            .menu_item(ui, None, self.localizer.tr("action-oversize"), None)
             .on_hover_text(self.localizer.tr("hint-tool-pick"))
             .clicked()
         {
             self.ui.oversize.open = true;
         }
-        if ui
-            .button(self.localizer.tr("action-align"))
+        if self
+            .menu_item(ui, None, self.localizer.tr("action-align"), None)
             .on_hover_text(self.localizer.tr("hint-tool-pick"))
             .clicked()
         {
@@ -310,20 +339,71 @@ impl Shell {
     }
 
     fn tools_menu(&mut self, ui: &mut egui::Ui) {
-        let button = super::menus::menu_button(
-            &self.icons,
-            self.theme,
-            Icon::Tools,
-            self.localizer.tr("menu-tools"),
-        );
-        let _ = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
+        ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
+            self.tools_menu_body(ui)
+        });
+    }
+
+    /// The Tools menu's creation group: apertures, recognition, collection.
+    fn tools_menu_create(&mut self, ui: &mut egui::Ui) {
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Aperture),
+                self.localizer.tr("action-new-aperture"),
+                None,
+            )
+            .clicked()
+        {
+            self.run_tool(Tool::NewAperture);
+        }
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Library),
+                self.localizer.tr("action-aperture-library"),
+                None,
+            )
+            .clicked()
+        {
+            self.aperture_state.manager_open = true;
+        }
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Find),
+                self.localizer.tr("action-recognise"),
+                None,
+            )
+            .on_hover_text(self.localizer.tr("recognise-hint"))
+            .clicked()
+        {
+            self.ui.recognition.open = true;
+        }
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Collect),
+                self.localizer.tr("action-collect"),
+                None,
+            )
+            .clicked()
+        {
+            self.run_tool(Tool::Collect);
+        }
+    }
+
+    /// The Tools menu's items: measure, the drawing tools, the tables and the
+    /// reports.
+    fn tools_menu_body(&mut self, ui: &mut egui::Ui) {
+        {
             // The paper spec's list, in its order. The tools that are not
             // built yet stay visible but disabled, with the reason on hover, so
             // the menu never silently lacks an entry.
             if ui
                 .add_enabled(
                     windows::measure_available(self.mode),
-                    egui::Button::new(self.localizer.tr("panel-measure")),
+                    self.menu_sub(Some(Icon::Ruler), self.localizer.tr("panel-measure"), None),
                 )
                 .clicked()
             {
@@ -337,8 +417,13 @@ impl Shell {
             ui.separator();
             self.draw_menu(ui);
             ui.separator();
-            if ui
-                .button(self.localizer.tr("action-quick-part"))
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Part),
+                    self.localizer.tr("action-quick-part"),
+                    None,
+                )
                 .on_hover_text(self.localizer.tr("quick-hint"))
                 .clicked()
             {
@@ -348,55 +433,77 @@ impl Shell {
                     self.begin_quick_part();
                 }
             }
-            if ui.button(self.localizer.tr("action-reports")).clicked() {
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Report),
+                    self.localizer.tr("action-reports"),
+                    None,
+                )
+                .clicked()
+            {
                 self.open_reports();
             }
             ui.separator();
-            if ui.button(self.localizer.tr("action-tables")).clicked() {
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Table),
+                    self.localizer.tr("action-tables"),
+                    None,
+                )
+                .clicked()
+            {
                 self.show_tables = true;
             }
-            if ui
-                .button(self.localizer.tr("action-new-aperture"))
-                .clicked()
-            {
-                self.run_tool(Tool::NewAperture);
-            }
-            if ui
-                .button(self.localizer.tr("action-aperture-library"))
-                .clicked()
-            {
-                self.aperture_state.manager_open = true;
-            }
-            if ui
-                .button(self.localizer.tr("action-recognise"))
-                .on_hover_text(self.localizer.tr("recognise-hint"))
-                .clicked()
-            {
-                self.ui.recognition.open = true;
-            }
-            if ui.button(self.localizer.tr("action-collect")).clicked() {
-                self.run_tool(Tool::Collect);
-            }
+            self.tools_menu_create(ui);
             ui.separator();
-            if ui
-                .button(self.localizer.tr("action-new-footprint"))
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Footprint),
+                    self.localizer.tr("action-new-footprint"),
+                    None,
+                )
                 .clicked()
             {
                 self.run_tool(Tool::NewFootprint);
             }
-            if ui.button(self.localizer.tr("action-add-sample")).clicked() {
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Plus),
+                    self.localizer.tr("action-add-sample"),
+                    None,
+                )
+                .clicked()
+            {
                 self.run_tool(Tool::AddSample);
             }
-            if ui.button(self.localizer.tr("action-parts")).clicked() {
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Part),
+                    self.localizer.tr("action-parts"),
+                    None,
+                )
+                .clicked()
+            {
                 self.ui.parts_open = true;
             }
             ui.separator();
-            if ui.button(self.localizer.tr("action-dfm")).clicked() {
+            if self
+                .menu_item(ui, Some(Icon::Run), self.localizer.tr("action-dfm"), None)
+                .clicked()
+            {
                 self.run_dfm();
             }
-            if ui.button(self.localizer.tr("panel-film")).clicked() {
+            if self
+                .menu_item(ui, Some(Icon::Film), self.localizer.tr("panel-film"), None)
+                .clicked()
+            {
                 self.show_film = true;
             }
-        });
+        }
     }
 }

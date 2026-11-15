@@ -64,15 +64,61 @@ pub(crate) enum Icon {
     Undo,
     /// A redo arrow.
     Redo,
-    /// A page: the File menu.
-    File,
-    /// A pencil: the Edit menu.
-    Edit,
-    /// A wrench: the Tools menu.
-    Tools,
-    /// An eye: the View menu.
-    View,
-    /// A question mark: the Help menu.
+    /// A page with a plus: a new project.
+    New,
+    /// An open folder.
+    Open,
+    /// A clock: recently opened files.
+    Recent,
+    /// A floppy: save the project.
+    Save,
+    /// An arrow into a tray.
+    Import,
+    /// An arrow out of a tray.
+    Export,
+    /// A printer.
+    Print,
+    /// A power symbol.
+    Quit,
+    /// A magnifier.
+    Find,
+    /// Two pages.
+    Copy,
+    /// A quarter turn with an arrow.
+    Rotate,
+    /// Two halves about a dashed axis.
+    Mirror,
+    /// A crosshair.
+    Origins,
+    /// A gear.
+    Preferences,
+    /// An information mark.
+    About,
+    /// A ruler.
+    Ruler,
+    /// A plus.
+    Plus,
+    /// A page with lines.
+    Report,
+    /// A table.
+    Table,
+    /// A chip with its pins.
+    Footprint,
+    /// A part with two leads.
+    Part,
+    /// A film strip.
+    Film,
+    /// A cube: the 3D view.
+    Cube,
+    /// A stack of sheets.
+    Stack,
+    /// Two offset squares.
+    Layers,
+    /// Two arrows in a circle.
+    Reset,
+    /// Four squares.
+    Workspaces,
+    /// A question mark: help.
     Help,
 }
 
@@ -102,11 +148,34 @@ impl Icon {
         Self::Labels,
         Self::Undo,
         Self::Redo,
-        Self::File,
-        Self::Edit,
-        Self::Tools,
-        Self::View,
         Self::Help,
+        Self::New,
+        Self::Open,
+        Self::Recent,
+        Self::Save,
+        Self::Import,
+        Self::Export,
+        Self::Print,
+        Self::Quit,
+        Self::Find,
+        Self::Copy,
+        Self::Rotate,
+        Self::Mirror,
+        Self::Origins,
+        Self::Preferences,
+        Self::About,
+        Self::Ruler,
+        Self::Plus,
+        Self::Report,
+        Self::Table,
+        Self::Footprint,
+        Self::Part,
+        Self::Film,
+        Self::Cube,
+        Self::Stack,
+        Self::Layers,
+        Self::Reset,
+        Self::Workspaces,
     ];
 
     /// The file name a user's copy must carry, without the extension.
@@ -135,10 +204,33 @@ impl Icon {
             Self::Labels => "labels",
             Self::Undo => "undo",
             Self::Redo => "redo",
-            Self::File => "file",
-            Self::Edit => "edit",
-            Self::Tools => "tools",
-            Self::View => "view",
+            Self::New => "new",
+            Self::Open => "open",
+            Self::Recent => "recent",
+            Self::Save => "save",
+            Self::Import => "import",
+            Self::Export => "export",
+            Self::Print => "print",
+            Self::Quit => "quit",
+            Self::Find => "find",
+            Self::Copy => "copy",
+            Self::Rotate => "rotate",
+            Self::Mirror => "mirror",
+            Self::Origins => "origins",
+            Self::Preferences => "preferences",
+            Self::About => "about",
+            Self::Ruler => "ruler",
+            Self::Plus => "plus",
+            Self::Report => "report",
+            Self::Table => "table",
+            Self::Footprint => "footprint",
+            Self::Part => "part",
+            Self::Film => "film",
+            Self::Cube => "cube",
+            Self::Stack => "stack",
+            Self::Layers => "layers",
+            Self::Reset => "reset",
+            Self::Workspaces => "workspaces",
             Self::Help => "help",
         }
     }
@@ -169,10 +261,33 @@ impl Icon {
             Self::Labels => include_bytes!("../assets/icons/labels.svg"),
             Self::Undo => include_bytes!("../assets/icons/undo.svg"),
             Self::Redo => include_bytes!("../assets/icons/redo.svg"),
-            Self::File => include_bytes!("../assets/icons/file.svg"),
-            Self::Edit => include_bytes!("../assets/icons/edit.svg"),
-            Self::Tools => include_bytes!("../assets/icons/tools.svg"),
-            Self::View => include_bytes!("../assets/icons/view.svg"),
+            Self::New => include_bytes!("../assets/icons/new.svg"),
+            Self::Open => include_bytes!("../assets/icons/open.svg"),
+            Self::Recent => include_bytes!("../assets/icons/recent.svg"),
+            Self::Save => include_bytes!("../assets/icons/save.svg"),
+            Self::Import => include_bytes!("../assets/icons/import.svg"),
+            Self::Export => include_bytes!("../assets/icons/export.svg"),
+            Self::Print => include_bytes!("../assets/icons/print.svg"),
+            Self::Quit => include_bytes!("../assets/icons/quit.svg"),
+            Self::Find => include_bytes!("../assets/icons/find.svg"),
+            Self::Copy => include_bytes!("../assets/icons/copy.svg"),
+            Self::Rotate => include_bytes!("../assets/icons/rotate.svg"),
+            Self::Mirror => include_bytes!("../assets/icons/mirror.svg"),
+            Self::Origins => include_bytes!("../assets/icons/origins.svg"),
+            Self::Preferences => include_bytes!("../assets/icons/preferences.svg"),
+            Self::About => include_bytes!("../assets/icons/about.svg"),
+            Self::Ruler => include_bytes!("../assets/icons/ruler.svg"),
+            Self::Plus => include_bytes!("../assets/icons/plus.svg"),
+            Self::Report => include_bytes!("../assets/icons/report.svg"),
+            Self::Table => include_bytes!("../assets/icons/table.svg"),
+            Self::Footprint => include_bytes!("../assets/icons/footprint.svg"),
+            Self::Part => include_bytes!("../assets/icons/part.svg"),
+            Self::Film => include_bytes!("../assets/icons/film.svg"),
+            Self::Cube => include_bytes!("../assets/icons/cube.svg"),
+            Self::Stack => include_bytes!("../assets/icons/stack.svg"),
+            Self::Layers => include_bytes!("../assets/icons/layers.svg"),
+            Self::Reset => include_bytes!("../assets/icons/reset.svg"),
+            Self::Workspaces => include_bytes!("../assets/icons/workspaces.svg"),
             Self::Help => include_bytes!("../assets/icons/help.svg"),
         }
     }

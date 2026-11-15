@@ -7972,6 +7972,21 @@ body borrows the shell, so the two cannot be alive together.
 
 Default tests 774; locale keys 2414.
 
+## 0.0.527 — Every menu item carries its icon
+
+The menu bar goes back to words; the pictures belong to the items inside. Each
+row of File, Edit, Tools, View and Help is drawn as atoms - a fixed 14-pixel icon
+column, a gap, the label, the shortcut - so the labels of a menu line up whether
+or not an item has a picture, and a submenu opens from the same row.
+
+Twenty-seven drawings join the pack for the items that had none: new, open,
+recent, save, import, export, print, quit, find, copy, rotate, mirror, origins,
+preferences, about, ruler, plus, report, table, footprint, part, film, cube,
+stack, layers, reset and workspaces. They are the same files a user can replace
+by name.
+
+Default tests 774; locale keys 2414.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
