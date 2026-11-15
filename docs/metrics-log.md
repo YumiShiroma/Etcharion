@@ -8116,6 +8116,22 @@ stay, on every machine.
 
 Default tests 785; locale keys 2432.
 
+## 0.0.536 — The View menu reads as one structure
+
+Four groups of choices were drawn three different ways: the toolbar width and
+the density were highlighted labels with no marker, the overlays were
+checkboxes, V-Sync was a checkbox with a tick, and the two groups that did have
+a caption - the zoom anchor and the profile - sat under a plain line of text.
+A highlighted row beside a checkbox reads as a disabled row, and "Toolbar:"
+repeated in all three labels made the menu look like a list of statements.
+
+Every choice is a radio with its circle now, the toolbar and density groups
+carry captions like the two below them, and the labels no longer repeat their
+own group name. The menu also offers Compact, which Preferences has and the menu
+did not: a user on Compact saw no row current.
+
+Default tests 785; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -545,6 +545,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.533 | **done** — every row of a menu draws its own picture |
 | 0.0.534 | **done** — recognise stops wearing the magnifier |
 | 0.0.535 | **done** — a row that opens a list says so |
+| 0.0.536 | **done** — the view menu reads as one structure |
 ## Stages
 
 | Version | Scope | Accepted when |

@@ -43,10 +43,13 @@ pub(super) fn indent(ui: &mut egui::Ui) {
 }
 
 /// A radio row, indented to the icon column.
+///
+/// The circle is drawn, not implied by a highlight: beside a checkbox row, a
+/// highlighted label reads as a disabled item, not as the chosen one.
 pub(super) fn radio(ui: &mut egui::Ui, selected: bool, label: String) -> egui::Response {
     ui.horizontal(|ui| {
         indent(ui);
-        ui.selectable_label(selected, label)
+        ui.radio(selected, label)
     })
     .inner
 }
@@ -416,6 +419,7 @@ impl Shell {
 
     /// The View menu's items: placement, density, anchors, profiles, overlays.
     fn view_menu_body(&mut self, ui: &mut egui::Ui) {
+        ui.label(self.localizer.tr("view-toolbar"));
         for (width, key) in [
             (ToolbarWidth::Full, "toolbar-full"),
             (ToolbarWidth::Left, "toolbar-left"),
@@ -432,23 +436,17 @@ impl Shell {
             }
         }
         ui.separator();
-        if radio(
-            ui,
-            self.layout.density == Density::Labels,
-            self.localizer.tr("density-labels"),
-        )
-        .clicked()
-        {
-            self.layout.density = Density::Labels;
-        }
-        if radio(
-            ui,
-            self.layout.density == Density::Icons,
-            self.localizer.tr("density-icons"),
-        )
-        .clicked()
-        {
-            self.layout.density = Density::Icons;
+        ui.label(self.localizer.tr("view-density"));
+        // The same choices as Preferences: a menu that offers two of three
+        // leaves a user on Compact unable to see which row is current.
+        for (density, key) in [
+            (Density::Labels, "density-labels"),
+            (Density::Icons, "density-icons"),
+            (Density::Compact, "density-compact"),
+        ] {
+            if radio(ui, self.layout.density == density, self.localizer.tr(key)).clicked() {
+                self.layout.density = density;
+            }
         }
         ui.separator();
         check(
