@@ -7898,6 +7898,13 @@ The silkscreen's mean IoU against the export reads 0.708 (top) and 0.734
 (bottom) instead of 0.721 and 0.753: thinner lines forgive less of a reader's
 own error, and the lines are now nearer the width their pen states.
 
+The change is an edge and nothing else. Rendered both ways, the same board
+differs by 0.05 per cent of its ink at twelve times the fitted zoom, 0.2 per
+cent at four times, and at the fitted view the ink above a threshold falls 12
+per cent while the integrated coverage falls 1.4 - which is the sub-pixel
+fringe compressing, not a shape moving. Positions, widths, pad and via
+geometry, triangulation and the scene itself are untouched.
+
 Default tests 774; locale keys 2406.
 
 ## Test and build health
