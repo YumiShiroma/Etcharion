@@ -183,6 +183,33 @@ fn ink(character: char, face: Face) -> (f64, f64) {
     (low, high)
 }
 
+/// How far a character advances, in thousandths of a step.
+///
+/// The capitals and digits a designator uses fill one step exactly, but a
+/// caption's lower case is proportional: the export draws `Maxicom` with an `i`
+/// a quarter of a cell wide and an `o` at nine tenths. The shares are measured
+/// from that caption.
+fn advance(character: char) -> f64 {
+    match character {
+        'i' => 240.0,
+        'c' => 840.0,
+        'a' | 'o' => 900.0,
+        'x' => 940.0,
+        'm' => 1050.0,
+        _ => UNIT,
+    }
+}
+
+/// Where a character's own cell starts, and how far the pen moves after it.
+///
+/// The glyph is centred in the cell its advance gives it, which is the same
+/// inset a full step gives: a capital 728 units wide starts at 136.
+fn cell(character: char, face: Face) -> (f64, f64) {
+    let (from, to) = ink(character, face);
+    let advance = advance(character);
+    ((advance - (to - from)) / 2.0 - from, advance)
+}
+
 /// Segments of one line of text, from its anchor.
 ///
 /// `height` is the cap height, so the cell scales to [`FACE`] of it; the stroke
@@ -193,9 +220,12 @@ pub fn text_segments(text: &str, height: Nm, face: Face) -> Vec<(Point, Point)> 
     // The line starts where its ink starts, so a caller that centres a string by
     // its width centres the drawing and not the empty step before the first
     // character.
-    let mut pen = -ink(text.chars().next().unwrap_or(' '), face).0 * across;
+    let first = text.chars().next().unwrap_or(' ');
+    let (lead, _) = cell(first, face);
+    let mut pen = -(lead + ink(first, face).0) * across;
     let mut out = Vec::new();
     for character in text.chars() {
+        let (lead, advance) = cell(character, face);
         for polyline in glyph(character, face).split('|') {
             let mut previous: Option<(f64, f64)> = None;
             for pair in polyline.split_whitespace() {
@@ -205,7 +235,7 @@ pub fn text_segments(text: &str, height: Nm, face: Face) -> Vec<(Point, Point)> 
                 let (Ok(x), Ok(y)) = (x.parse::<f64>(), y.parse::<f64>()) else {
                     continue;
                 };
-                let point = (pen + x * across, y * scale);
+                let point = (pen + (lead + x) * across, y * scale);
                 if let Some(from) = previous {
                     out.push((
                         Point::new(
@@ -221,7 +251,7 @@ pub fn text_segments(text: &str, height: Nm, face: Face) -> Vec<(Point, Point)> 
                 previous = Some(point);
             }
         }
-        pen += height.get() as f64 * STEP;
+        pen += height.get() as f64 * STEP * advance / UNIT;
     }
     out
 }
@@ -237,12 +267,13 @@ pub fn text_width(text: &str, height: Nm, face: Face) -> Nm {
     let mut low = f64::INFINITY;
     let mut high = f64::NEG_INFINITY;
     for character in text.chars() {
+        let (lead, advance) = cell(character, face);
         let (from, to) = ink(character, face);
         if to > from {
-            low = low.min(pen + from * across);
-            high = high.max(pen + to * across);
+            low = low.min(pen + (lead + from) * across);
+            high = high.max(pen + (lead + to) * across);
         }
-        pen += step;
+        pen += step * advance / UNIT;
     }
     if low > high {
         return Nm::ZERO;

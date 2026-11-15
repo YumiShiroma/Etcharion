@@ -7859,6 +7859,21 @@ documentation-heavy view is named as the case that does not.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.522 — A caption's lower case is proportional
+
+The face is monospaced because a designator is: every digit and capital of the
+reference board steps the same amount, and the export draws them that way. A
+caption's lower case is not: `Maxicom` is 12.121 mm of ink in the export where
+this reader drew 13.81, and the whole difference is the letters - an `i` takes a
+quarter of the cell, an `o` nine tenths. The shares are measured from that
+caption, and a glyph is centred in the cell its share gives it, which leaves the
+capitals exactly where they were.
+
+`Maxicom` is now 11.44 mm against the export's 12.12, most of the rest being
+that this reader still draws its capitals four per cent smaller.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
