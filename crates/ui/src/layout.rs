@@ -513,6 +513,14 @@ pub(crate) fn default_theme() -> String {
     "dark".to_owned()
 }
 
+/// The folder a user's icons are read from, beside the layout.
+pub(crate) fn icons_dir() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
+    Some(base.join("etcharion").join("icons"))
+}
+
 pub(crate) fn config_path() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)

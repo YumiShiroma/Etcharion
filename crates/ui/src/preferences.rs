@@ -4,6 +4,8 @@
 //! layout is saved at the end of the frame when it differs from the last saved
 //! copy, so a preference needs no Apply button.
 
+use std::path::Path;
+
 use super::*;
 use crate::layout::ZoomAnchor;
 use crate::panels::layers::{colour32, rgba};
@@ -62,6 +64,7 @@ impl Shell {
 
     fn preferences_body(&mut self, ui: &mut egui::Ui) {
         self.preferences_appearance(ui);
+        self.preferences_icons(ui);
         self.preferences_common(ui);
         self.preferences_typography(ui);
         self.preferences_layer_colours(ui);
@@ -565,6 +568,82 @@ impl Shell {
             );
         });
         self.prefs_hint(ui, "prefs-panel-cache-hint");
+    }
+
+    /// The icon pack: where the drawings live and which ones are the user's.
+    fn preferences_icons(&mut self, ui: &mut egui::Ui) {
+        ui.strong(self.localizer.tr("prefs-icons"));
+        ui.separator();
+        self.prefs_hint(ui, "prefs-icons-hint");
+        let folder = self.icons.folder().map(Path::to_path_buf);
+        ui.horizontal(|ui| {
+            match folder.as_deref() {
+                Some(path) => {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(path.display().to_string())
+                                .size(9.0)
+                                .color(self.theme.text_tertiary()),
+                        )
+                        .truncate(),
+                    );
+                }
+                None => {
+                    ui.label(self.localizer.tr("prefs-icons-no-folder"));
+                }
+            }
+            if ui.button(self.localizer.tr("prefs-icons-open")).clicked()
+                && let Some(path) = folder.as_deref()
+            {
+                let _ = std::fs::create_dir_all(path);
+                let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+            }
+            if ui.button(self.localizer.tr("prefs-icons-reload")).clicked() {
+                self.icons.reload();
+            }
+        });
+        ui.add_space(4.0);
+        let replaced = self.icons.custom_count();
+        ui.label(format!(
+            "{}: {} / {}",
+            self.localizer.tr("prefs-icons-replaced"),
+            replaced,
+            icons::Icon::ALL.len()
+        ));
+        ui.add_space(2.0);
+        egui::Grid::new("icons-grid")
+            .num_columns(4)
+            .spacing([8.0, 4.0])
+            .show(ui, |ui| {
+                for icon in icons::Icon::ALL.iter().copied() {
+                    let custom = self.icons.source(icon) == icons::Source::Custom;
+                    ui.add(
+                        self.icons
+                            .image(icon)
+                            .fit_to_exact_size(egui::vec2(18.0, 18.0))
+                            .tint(if custom {
+                                self.theme.accent_strong()
+                            } else {
+                                self.theme.text_secondary()
+                            }),
+                    );
+                    ui.label(egui::RichText::new(icon.name()).size(10.0));
+                    if custom {
+                        if ui.button(self.localizer.tr("prefs-icons-reset")).clicked() {
+                            let _ = self.icons.reset(icon);
+                        }
+                    } else {
+                        if ui.button(self.localizer.tr("prefs-icons-edit")).clicked() {
+                            let _ = self.icons.save_copy(icon);
+                            if let Some(path) = self.icons.folder() {
+                                let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+                            }
+                        }
+                        ui.label("");
+                    }
+                    ui.end_row();
+                }
+            });
     }
 
     fn preferences_footer(&mut self, ui: &mut egui::Ui) {

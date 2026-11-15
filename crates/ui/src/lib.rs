@@ -26,6 +26,7 @@ mod draw_trace;
 mod files;
 mod fonts;
 mod hatch;
+mod icons;
 mod import;
 mod input;
 mod jobs;
@@ -636,6 +637,8 @@ struct Shell {
     show_labels: bool,
     labels_drawn: u64,
     theme: Theme,
+    /// The icon pack in force: bundled drawings with the user's copies on top.
+    icons: icons::IconPack,
     layout: Layout,
     mode: Mode,
     view3d: bool,
@@ -763,6 +766,13 @@ impl Shell {
         layout
     }
 
+    /// Hands the built scene to the paint callback, and keeps the state the
+    /// frame needs.
+    fn install_gpu(render_state: &egui_wgpu::RenderState, gpu: BoardGpu) -> egui_wgpu::RenderState {
+        render_state.renderer.write().callback_resources.insert(gpu);
+        (*render_state).clone()
+    }
+
     /// The camera the shell opens with: the board fitted, then the requested
     /// zoom factor.
     fn initial_camera(bounds: [f32; 4], zoom: f32) -> Camera {
@@ -791,8 +801,7 @@ impl Shell {
         let camera = Self::initial_camera(gpu.bounds(), options.zoom);
         let (layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
         let (layout, localizer) = language::start(&mut board, options, localizer);
-        render_state.renderer.write().callback_resources.insert(gpu);
-        let render_state: egui_wgpu::RenderState = (*render_state).clone();
+        let render_state = Self::install_gpu(render_state, gpu);
         Ok(Self {
             localizer,
             open,
@@ -824,6 +833,7 @@ impl Shell {
             show_labels: options.labels,
             labels_drawn: 0,
             theme: Theme::from_name(&layout.theme),
+            icons: icons::IconPack::load(),
             mode: layout.mode,
             layout: layout.clone(),
             view3d: false,

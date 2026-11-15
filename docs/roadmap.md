@@ -534,6 +534,8 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.522 | **done** — a caption's lower case is proportional |
 | 0.0.523 | **done** — the edge of a trace is half a pixel |
 | 0.0.524 | **done** — the wider edge comes back |
+| 0.0.525 | **done** — one icon pack and a page that lists it |
+| 0.0.525 | **done** — one icon pack, named by meaning |
 | 0.0.476 | **done** — P-CAD text and reference designators are drawn |
 | 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
 | 0.0.478 | **done** — the import conventions have a shared home and a checklist |

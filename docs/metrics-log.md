@@ -7927,6 +7927,39 @@ the heaviest board in the fixtures. The heavy board at 1920×1080 is 12.814 ms.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.525 — One icon pack, named by what an icon means
+
+The interface drew two kinds of icon: twenty-six SVG files in two folders and a
+subset of a symbol font for the little marks inside buttons. The files are one
+flat pack now, named by meaning (`fit`, not `dfm/fit`), compiled into the binary
+and asked for through a single `Icon` enum, so a new window cannot invent a
+second spelling of the same picture.
+
+Nothing is drawn differently yet: this is the seam the next two changes need -
+a user's copy of a drawing, and a settings page that lists them.
+
+Default tests 774; locale keys 2406.
+
+## 0.0.525 — One icon pack, and a page that lists it
+
+The interface drew two kinds of icon: twenty-six SVG files in two folders and a
+subset of a symbol font for the small marks inside buttons. The files are one
+flat pack now, named by meaning (`fit`, not `dfm/fit`), compiled into the binary
+and asked for through a single `Icon` enum, so a window cannot invent a second
+spelling of the same picture.
+
+A user's drawing replaces a bundled one by name: an SVG called `fit.svg` in
+`~/.config/etcharion/icons/` is what the `fit` icon draws, with no rebuild. The
+pack is read at startup and on demand, the URI carries a generation so egui does
+not keep the old texture, and a file whose name this build does not know is left
+alone rather than deleted.
+
+Preferences gains an Icons section: every icon with its name, the ones the user
+has replaced marked in the accent colour, "Edit a copy" writing the bundled
+drawing into the folder and opening it, "Reset" removing the copy, and a count.
+
+Default tests 774; locale keys 2414.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -2,7 +2,7 @@
 
 use crate::*;
 
-use super::icons;
+use crate::icons::{self, Icon};
 
 /// Breathing room between the first or last icon and the panel frame.
 const DFM_EDGE_PAD: f32 = 6.0;
@@ -298,12 +298,13 @@ impl Shell {
     }
 
     /// One DFM action with its tooltip and enabled/active state.
-    fn dfm_tool_button(&mut self, ui: &mut egui::Ui, tool: Tool, icon: egui::ImageSource<'static>) {
+    fn dfm_tool_button(&mut self, ui: &mut egui::Ui, tool: Tool, icon: Icon) {
         let label = self.localizer.tr(tool.key());
         let hint = self.localizer.tr(tool_hint(tool));
         if icon_button(
             ui,
             self.theme,
+            &self.icons,
             icon,
             &label,
             &hint,
@@ -336,6 +337,7 @@ impl Shell {
         if icon_button(
             ui,
             self.theme,
+            &self.icons,
             stencil_icon(tool),
             &label,
             &hint,
@@ -423,16 +425,16 @@ impl Shell {
 }
 
 /// The SVG icon of one Stencil tool.
-fn stencil_icon(tool: Tool) -> egui::ImageSource<'static> {
+fn stencil_icon(tool: Tool) -> Icon {
     match tool {
-        Tool::GeneratePaste => icons::GENERATE,
-        Tool::NewAperture => icons::APERTURE,
-        Tool::ApertureLibrary => icons::LIBRARY,
-        Tool::Collect => icons::COLLECT,
-        Tool::Apply => icons::APPLY,
-        Tool::SaveRecipe => icons::RECIPE,
-        Tool::Labels => icons::LABELS,
-        _ => icons::FIT,
+        Tool::GeneratePaste => Icon::Generate,
+        Tool::NewAperture => Icon::Aperture,
+        Tool::ApertureLibrary => Icon::Library,
+        Tool::Collect => Icon::Collect,
+        Tool::Apply => Icon::Apply,
+        Tool::SaveRecipe => Icon::Recipe,
+        Tool::Labels => Icon::Labels,
+        _ => Icon::Fit,
     }
 }
 
@@ -467,10 +469,12 @@ fn tool_hint(tool: Tool) -> &'static str {
 }
 
 /// A tinted SVG icon with a filled accent state and a name/hint tooltip.
+#[allow(clippy::too_many_arguments)]
 fn icon_button(
     ui: &mut egui::Ui,
     theme: Theme,
-    icon: egui::ImageSource<'static>,
+    icons: &icons::IconPack,
+    icon: Icon,
     label: &str,
     hint: &str,
     active: bool,
@@ -483,7 +487,8 @@ fn icon_button(
     } else {
         theme.text_secondary()
     };
-    let image = egui::Image::new(icon)
+    let image = icons
+        .image(icon)
         .fit_to_exact_size(egui::vec2(17.0, 17.0))
         .tint(tint);
     let mut button = egui::Button::image(image)
@@ -521,23 +526,23 @@ fn dfm_tools() -> Vec<Tool> {
 }
 
 /// The SVG icon of one DFM tool.
-fn dfm_icon(tool: Tool) -> egui::ImageSource<'static> {
+fn dfm_icon(tool: Tool) -> Icon {
     match tool {
-        Tool::Dfm => icons::RUN,
-        Tool::Checklist => icons::CHECKLIST,
-        Tool::ExtractNets => icons::NETLIST,
-        Tool::Net => icons::NET,
-        Tool::Connect => icons::CONNECT,
-        Tool::Cut => icons::CUT,
-        Tool::Via => icons::VIA,
-        Tool::FocusCopper => icons::COPPER,
-        Tool::FocusSilk => icons::SILK,
-        Tool::FocusMask => icons::MASK,
-        Tool::DrawTrace => icons::DRAW,
-        Tool::Move => icons::MOVE,
-        Tool::Delete => icons::DELETE,
-        Tool::Undo => icons::UNDO,
-        Tool::Redo => icons::REDO,
-        _ => icons::FIT,
+        Tool::Dfm => Icon::Run,
+        Tool::Checklist => Icon::Checklist,
+        Tool::ExtractNets => Icon::Netlist,
+        Tool::Net => Icon::Net,
+        Tool::Connect => Icon::Connect,
+        Tool::Cut => Icon::Cut,
+        Tool::Via => Icon::Via,
+        Tool::FocusCopper => Icon::Copper,
+        Tool::FocusSilk => Icon::Silk,
+        Tool::FocusMask => Icon::Mask,
+        Tool::DrawTrace => Icon::Draw,
+        Tool::Move => Icon::Move,
+        Tool::Delete => Icon::Delete,
+        Tool::Undo => Icon::Undo,
+        Tool::Redo => Icon::Redo,
+        _ => Icon::Fit,
     }
 }
