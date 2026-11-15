@@ -8167,6 +8167,20 @@ Save dialog's target row had the same pair and is fixed with it.
 
 Default tests 787; locale keys 2432.
 
+## 0.0.540 — Tooltips stop blinking while the pointer drifts
+
+Hovering between the mode chips made the chip row and its tooltip shimmer. A
+tooltip waits for a pointer that is perfectly still (`is_still`, i.e. zero
+smoothed velocity) and, while it is not, calls `request_repaint()` every frame.
+A resting finger on a touchpad keeps sending sub-pixel moves, so the tooltip
+showed and hid in turns and the bar repainted as fast as it could - a ripple
+that a screenshot cannot catch.
+
+Waiting out `tooltip_delay` since the last movement instead is what every
+desktop does, and it is one style flag.
+
+Default tests 787; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

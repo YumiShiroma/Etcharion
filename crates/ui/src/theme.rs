@@ -106,6 +106,14 @@ impl Theme {
             style
                 .text_styles
                 .insert(egui::TextStyle::Heading, egui::FontId::proportional(14.0));
+            // A tooltip that waits for a pointer that does not move at all
+            // blinks on a touchpad: a resting finger keeps sending sub-pixel
+            // moves, and each one hides the tooltip and asks for another
+            // repaint. The bar then shimmers for as long as the pointer rests
+            // there - the tooltip and the row under it look like they jitter.
+            // Waiting out `tooltip_delay` since the last movement is the
+            // behaviour every desktop has.
+            style.interaction.show_tooltips_only_when_still = false;
         });
     }
 
