@@ -88,9 +88,10 @@ struct CursorKey {
 struct CameraUniform {
     centre: [f32; 2],
     scale: f32,
-    min_px: f32,
+    /// Keeps `viewport` on its sixteen-byte boundary.
+    _pad: f32,
     viewport: [f32; 2],
-    _pad: [f32; 2],
+    _pad2: [f32; 2],
 }
 
 /// Builds the camera uniform layout and its bind group.
@@ -212,8 +213,9 @@ impl BoardGpu {
             drawn_instances: scene
                 .layers
                 .iter()
-                .filter(|layer| !matches!(layer.kind, LayerKind::Mechanical | LayerKind::Other))
-                .map(|layer| layer.segments.len() + layer.shapes.len())
+                .zip(default_visibility(&scene.layers))
+                .filter(|(_, on)| *on)
+                .map(|(layer, _)| layer.segments.len() + layer.shapes.len())
                 .sum(),
             scene_instances: scene.primitive_count(),
             skipped_clear: scene.skipped_clear,
@@ -262,9 +264,9 @@ impl BoardGpu {
         let uniform = CameraUniform {
             centre: camera.centre,
             scale: camera.scale,
-            min_px: MIN_PIXEL_SIZE,
+            _pad: 0.0,
             viewport,
-            _pad: [0.0; 2],
+            _pad2: [0.0; 2],
         };
         queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&uniform));
     }
@@ -642,15 +644,6 @@ impl BoardGpu {
         (lit, total)
     }
 }
-
-/// Objects smaller than this many pixels are dropped in the vertex shader.
-///
-/// A feature below a pixel is a dotted mess and costs a rasterised triangle
-/// each, so it is cheaper and clearer to skip it. The threshold is deliberately
-/// under one pixel: a trace that is one pixel wide must still be visible.
-/// Kept in the camera uniform for layout compatibility; geometry is no longer
-/// culled by size. Only the D-code labels are zoom-gated, in the UI.
-pub const MIN_PIXEL_SIZE: f32 = 0.0;
 
 /// The order the layers paint in: bottom first, drills over everything.
 ///

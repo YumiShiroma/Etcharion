@@ -198,11 +198,15 @@ pub fn run_bench(board: &Board, options: BenchOptions) -> Result<BenchReport, Re
     Ok(BenchReport {
         adapter: adapter_name,
         objects: board.object_count(),
-        drawn_instances: if options.all_layers {
-            gpu.scene_instances()
-        } else {
-            gpu.drawn_instances()
-        },
+        // One meaning for the number: every primitive the frame draws, whether
+        // it is a capsule, a flash or a triangle of a pour.
+        drawn_instances: scene
+            .layers
+            .iter()
+            .zip(&visible)
+            .filter(|(_, on)| **on)
+            .map(|(layer, _)| layer.segments.len() + layer.shapes.len() + layer.triangles.len() / 3)
+            .sum(),
         size: (width, height),
         frames: options.frames,
         median: frame_median,

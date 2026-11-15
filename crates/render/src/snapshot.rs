@@ -9,7 +9,7 @@ use std::path::Path;
 use etcharion_model::Board;
 
 use crate::adapter::{self, GpuPreference};
-use crate::board_gpu::{BoardGpu, CLEAR, Camera, default_visibility};
+use crate::board_gpu::{BoardGpu, CLEAR, Camera};
 use crate::error::RenderError;
 use crate::scene::Scene;
 
@@ -161,7 +161,9 @@ fn visible_layers(
     board: &Board,
     layers: &[crate::scene::LayerRange],
 ) -> Result<Vec<bool>, RenderError> {
-    let mut visible = default_visibility(layers);
+    // A picture tool shows what the files contain: a drawing of a drill or an
+    // assembly layer is a picture, not a layer the window would hide.
+    let mut visible = vec![true; layers.len()];
     let Some(only) = options.only.as_deref() else {
         return Ok(visible);
     };
