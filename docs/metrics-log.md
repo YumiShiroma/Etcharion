@@ -8221,6 +8221,23 @@ the whole row.
 
 Default tests 788; locale keys 2432.
 
+## 0.0.543 — The coordinates and the step read as values
+
+Two proportions were wrong. The unit sat at the far edge of a readout field that
+spanned the whole card, so `mm` read as a separate widget rather than the unit
+of the figures beside it, and the pair of coordinates huddled at the left of a
+half-empty box. The grid step was quiet 11 px text at the same far edge, which
+gave no hint that it is a number one drags.
+
+The field is now as wide as the pair it holds and the unit sits right after the
+second figure. Each figure owns a fixed 82 px slot: the text changes width
+across a `9.9999` / `10.0000` boundary, and a box that hugs its content would
+breathe with it while the pointer moves across the board. The step has a field
+of its own and the size the coordinates are read at, so it looks like a value
+one can change.
+
+Default tests 788; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -4,6 +4,34 @@ use crate::object_info::{layer_kind_name, object_kind_name};
 use crate::*;
 use etcharion_render::SnapKind;
 
+/// One axis of the readout: the letter and its editable figure.
+fn axis_readout(ui: &mut egui::Ui, letter: &str, value: &mut f32, theme: Theme) -> bool {
+    ui.label(
+        egui::RichText::new(letter)
+            .size(10.0)
+            .strong()
+            .color(theme.text_secondary()),
+    );
+    ui.scope(|ui| {
+        ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
+        ui.style_mut()
+            .text_styles
+            .insert(egui::TextStyle::Monospace, egui::FontId::monospace(15.0));
+        // A fixed slot: the figure changes width as the pointer crosses a
+        // 9.9999/10.0000 boundary, and a box that hugs its content would
+        // breathe with it while the pointer moves.
+        ui.add_sized(
+            [82.0, 20.0],
+            egui::DragValue::new(value)
+                .speed(0.01)
+                .max_decimals(4)
+                .custom_formatter(|number, _| format!("{number:.4}")),
+        )
+        .changed()
+    })
+    .inner
+}
+
 impl Shell {
     /// Pointer readout: the two coordinates and the unit they are read in.
     ///
@@ -33,43 +61,20 @@ impl Shell {
             .corner_radius(egui::CornerRadius::same(4))
             .inner_margin(egui::Margin::symmetric(8, 4))
             .show(ui, |ui| {
+                // The field is as wide as the pair it holds, not as wide as the
+                // card: the unit then sits beside the figures instead of at the
+                // far edge of a half-empty box.
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 5.0;
-                    for (axis, value) in [
-                        ("X", &mut self.cursor.goto_x),
-                        ("Y", &mut self.cursor.goto_y),
-                    ] {
-                        ui.label(
-                            egui::RichText::new(axis)
-                                .size(10.0)
-                                .strong()
-                                .color(theme.text_secondary()),
-                        );
-                        ui.scope(|ui| {
-                            ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
-                            ui.style_mut()
-                                .text_styles
-                                .insert(egui::TextStyle::Monospace, egui::FontId::monospace(15.0));
-                            changed |= ui
-                                .add(
-                                    egui::DragValue::new(value)
-                                        .speed(0.01)
-                                        .max_decimals(4)
-                                        .custom_formatter(move |number, _| format!("{number:.4}")),
-                                )
-                                .changed();
-                        });
-                        if axis == "X" {
-                            ui.add_space(8.0);
-                        }
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            egui::RichText::new(unit)
-                                .size(9.5)
-                                .color(theme.text_tertiary()),
-                        );
-                    });
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    changed |= axis_readout(ui, "X", &mut self.cursor.goto_x, theme);
+                    ui.add_space(10.0);
+                    changed |= axis_readout(ui, "Y", &mut self.cursor.goto_y, theme);
+                    ui.add_space(2.0);
+                    ui.label(
+                        egui::RichText::new(unit)
+                            .size(10.0)
+                            .color(theme.text_tertiary()),
+                    );
                 });
             })
             .response

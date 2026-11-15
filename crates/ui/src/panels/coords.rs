@@ -59,25 +59,37 @@ impl Shell {
                 self.snap_object = !self.snap_object;
             }
             // The step belongs to grid snapping: with the grid off it changes
-            // nothing, and a value that cannot act should not look live.
+            // nothing, and a value that cannot act should not look live. It sits
+            // in a field of its own, at the size the coordinates are read at:
+            // as quiet text at the far edge it was not clear that it is a value
+            // one can change.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_enabled_ui(self.snap_grid, |ui| {
-                    ui.scope(|ui| {
-                        ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
-                        ui.add(
-                            egui::DragValue::new(&mut self.snap_step_mm)
-                                .speed(0.001)
-                                .range(0.000_1..=99_999.999_9)
-                                .max_decimals(4)
-                                .suffix(" mm"),
-                        );
+                egui::Frame::NONE
+                    .fill(theme.field())
+                    .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
+                    .corner_radius(egui::CornerRadius::same(4))
+                    .inner_margin(egui::Margin::symmetric(7, 3))
+                    .show(ui, |ui| {
+                        ui.scope(|ui| {
+                            ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
+                            ui.style_mut()
+                                .text_styles
+                                .insert(egui::TextStyle::Monospace, egui::FontId::monospace(13.0));
+                            ui.add_enabled(
+                                self.snap_grid,
+                                egui::DragValue::new(&mut self.snap_step_mm)
+                                    .speed(0.001)
+                                    .range(0.000_1..=99_999.999_9)
+                                    .max_decimals(4)
+                                    .suffix(" mm"),
+                            );
+                        });
                     });
-                    ui.label(
-                        egui::RichText::new(step)
-                            .size(9.0)
-                            .color(theme.text_tertiary()),
-                    );
-                });
+                ui.label(
+                    egui::RichText::new(step)
+                        .size(10.0)
+                        .color(theme.text_tertiary()),
+                );
             });
         });
     }
