@@ -296,6 +296,26 @@ pub(crate) fn library_search(ui: &mut egui::Ui, localizer: &Localizer) -> String
     query
 }
 
+/// A button whose border is painted over it rather than given to the button.
+///
+/// `button_style` subtracts the *state's* stroke width from the inner margin,
+/// so a widget that keeps the theme's own border is the same size in every
+/// state. A constant border handed to the button breaks that sum: the button
+/// becomes two pixels wider the moment the pointer touches it, every neighbour
+/// in the row shifts, the pointer slides off it, it shrinks back - the row
+/// oscillates between two layouts at frame rate.
+pub(crate) fn bordered_button(
+    ui: &mut egui::Ui,
+    button: egui::Button<'static>,
+    stroke: egui::Stroke,
+    corner: u8,
+) -> egui::Response {
+    let response = ui.add(button.corner_radius(corner));
+    ui.painter()
+        .rect_stroke(response.rect, corner, stroke, egui::StrokeKind::Inside);
+    response
+}
+
 /// Draws the mode chips and reports the clicked mode.
 pub(crate) fn mode_chips(
     ui: &mut egui::Ui,
@@ -314,20 +334,24 @@ pub(crate) fn mode_chips(
             } else {
                 theme.text_secondary()
             });
-        let response = ui.add(
+        let response = bordered_button(
+            ui,
             egui::Button::new(text)
                 .fill(if selected {
                     theme.accent_soft()
                 } else {
                     egui::Color32::TRANSPARENT
                 })
-                .stroke(if selected {
-                    egui::Stroke::new(1.0, theme.accent_line())
-                } else {
-                    egui::Stroke::NONE
-                })
-                .corner_radius(4)
                 .min_size(egui::vec2(44.0, 26.0)),
+            egui::Stroke::new(
+                1.0,
+                if selected {
+                    theme.accent_line()
+                } else {
+                    egui::Color32::TRANSPARENT
+                },
+            ),
+            4,
         );
         if response.on_hover_text(localizer.tr(mode.key())).clicked() {
             picked = Some(*mode);

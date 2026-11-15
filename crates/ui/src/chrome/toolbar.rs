@@ -144,31 +144,36 @@ impl Shell {
         }
         for tool in mode_tools {
             let active = self.tool_mode == tool;
-            if ui
-                .add(
-                    egui::Button::new(
-                        egui::RichText::new(self.localizer.tr(tool.key()))
-                            .size(11.0)
-                            .color(if active {
-                                self.theme.accent_strong()
-                            } else {
-                                self.theme.text_secondary()
-                            }),
-                    )
-                    .fill(if active {
-                        self.theme.accent_soft()
+            // The border is painted rather than handed to the button, so
+            // hovering it cannot widen it and push the chips beside it.
+            if crate::widgets::bordered_button(
+                ui,
+                egui::Button::new(
+                    egui::RichText::new(self.localizer.tr(tool.key()))
+                        .size(11.0)
+                        .color(if active {
+                            self.theme.accent_strong()
+                        } else {
+                            self.theme.text_secondary()
+                        }),
+                )
+                .fill(if active {
+                    self.theme.accent_soft()
+                } else {
+                    egui::Color32::TRANSPARENT
+                })
+                .min_size(egui::vec2(0.0, 28.0)),
+                egui::Stroke::new(
+                    1.0,
+                    if active {
+                        self.theme.accent_line()
                     } else {
                         egui::Color32::TRANSPARENT
-                    })
-                    .stroke(if active {
-                        egui::Stroke::new(1.0, self.theme.accent_line())
-                    } else {
-                        egui::Stroke::NONE
-                    })
-                    .corner_radius(4)
-                    .min_size(egui::vec2(0.0, 28.0)),
-                )
-                .clicked()
+                    },
+                ),
+                4,
+            )
+            .clicked()
             {
                 self.tool_mode = tool;
                 // Switching the tool ends the move command and any other

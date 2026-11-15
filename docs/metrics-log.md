@@ -8181,6 +8181,30 @@ desktop does, and it is one style flag.
 
 Default tests 787; locale keys 2432.
 
+## 0.0.541 — A chip no longer changes size under the pointer
+
+The mode row rippled while the pointer rested between two chips. A debug print
+of the chips' rectangles showed them flipping every frame: the selected chip was
+44 px wide on one frame and 46 px on the next, and everything left of it moved
+with it, so the hover came and went - a two-frame feedback loop.
+
+`Style::button_style` computes the frame's inner margin as
+`button_padding - widgets[state].bg_stroke.width`, which keeps a button with the
+theme's own border the same size in every state. The theme leaves the resting
+stroke at `NONE`, so a chip that carries a 1 px border of its own is 18 px of
+chrome at rest and 16 px when hovered. Wide enough to shift, narrow the moment
+the pointer arrives, and the row oscillates.
+
+The border is painted over the button now - mode chips, the two top-bar badges
+that shift the chips when they grow, and the Select/Pan/Measure chips. The same
+print then showed one change over 839 frames instead of 824.
+
+No test: a kittest harness with the theme applied keeps the same rectangle for
+both the bordered and the plain button, so it cannot catch this; the running app
+could.
+
+Default tests 787; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

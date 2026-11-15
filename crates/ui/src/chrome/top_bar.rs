@@ -72,22 +72,23 @@ impl Shell {
             return;
         }
         let label = self.localizer.tr("panel-read-only");
-        if ui
-            .add(
-                egui::Button::new(
-                    egui::RichText::new(label)
-                        .size(9.5)
-                        .monospace()
-                        .color(self.theme.warn()),
-                )
-                .fill(egui::Color32::from_rgba_unmultiplied(0xf6, 0xc4, 0x53, 20))
-                .stroke(egui::Stroke::new(
-                    1.0,
-                    egui::Color32::from_rgba_unmultiplied(0xf6, 0xc4, 0x53, 86),
-                ))
-                .corner_radius(4)
-                .min_size(egui::vec2(0.0, 22.0)),
+        let response = crate::widgets::bordered_button(
+            ui,
+            egui::Button::new(
+                egui::RichText::new(label)
+                    .size(9.5)
+                    .monospace()
+                    .color(self.theme.warn()),
             )
+            .fill(egui::Color32::from_rgba_unmultiplied(0xf6, 0xc4, 0x53, 20))
+            .min_size(egui::vec2(0.0, 22.0)),
+            egui::Stroke::new(
+                1.0,
+                egui::Color32::from_rgba_unmultiplied(0xf6, 0xc4, 0x53, 86),
+            ),
+            4,
+        );
+        if response
             .on_hover_text(self.localizer.tr("panel-source-edit"))
             .clicked()
         {
@@ -132,21 +133,20 @@ impl Shell {
             ),
         };
 
-        if ui
-            .add(
-                egui::Button::new(
-                    egui::RichText::new(label)
-                        .size(9.5)
-                        .monospace()
-                        .color(colour),
-                )
-                .fill(fill)
-                .stroke(egui::Stroke::new(1.0, line))
-                .corner_radius(4)
-                .min_size(egui::vec2(0.0, 22.0)),
+        let response = crate::widgets::bordered_button(
+            ui,
+            egui::Button::new(
+                egui::RichText::new(label)
+                    .size(9.5)
+                    .monospace()
+                    .color(colour),
             )
-            .clicked()
-        {
+            .fill(fill)
+            .min_size(egui::vec2(0.0, 22.0)),
+            egui::Stroke::new(1.0, line),
+            4,
+        );
+        if response.clicked() {
             self.set_mode(Mode::Dfm);
             if self.dfm.is_none() {
                 self.run_dfm();
