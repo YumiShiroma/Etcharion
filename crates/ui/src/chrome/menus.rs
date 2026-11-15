@@ -82,7 +82,13 @@ impl Shell {
         item_button(&self.icons, icon, label, shortcut)
     }
 
-    /// The row a submenu opens from; the arrow is part of it.
+    /// The row a submenu opens from.
+    ///
+    /// The chevron is added here rather than by `SubMenuButton::new`, which
+    /// would take the atoms away and draw a plain text label in their place.
+    /// It is the same bundled glyph the panels use for their groups, so every
+    /// machine draws it: a user who cannot see the arrow cannot find the list
+    /// behind the row.
     pub(super) fn menu_sub(
         &self,
         icon: Option<Icon>,
@@ -90,6 +96,7 @@ impl Shell {
         shortcut: Option<&str>,
     ) -> egui::Button<'static> {
         self.menu_button(icon, label, shortcut)
+            .right_text(crate::fonts::ICON_CHEVRON_RIGHT)
     }
 }
 

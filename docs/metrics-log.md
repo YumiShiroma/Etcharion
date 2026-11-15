@@ -8105,6 +8105,17 @@ brackets now - which is what the tool does - and Find keeps the glass.
 
 Default tests 785; locale keys 2432.
 
+## 0.0.535 — A row that opens a list says so
+
+Recent, Mirror, Origins, Add polygon, Show and Compositing opened a list on
+hover, and nothing on the row said they would. `SubMenuButton::new` adds the
+arrow, but its atoms carry the icon and the label, and `new` takes them away;
+`from_button` - what every row here used - keeps them and leaves no arrow. The
+row adds the bundled chevron itself now, so the picture and the marker both
+stay, on every machine.
+
+Default tests 785; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
