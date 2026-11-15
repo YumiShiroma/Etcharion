@@ -271,7 +271,7 @@ impl Shell {
     fn dfm_icons(&mut self, ui: &mut egui::Ui, narrow: bool) {
         if narrow {
             for tool in [Tool::Dfm, Tool::Checklist, Tool::Cut, Tool::Fit] {
-                self.dfm_tool_button(ui, tool, dfm_icon(tool));
+                self.dfm_tool_button(ui, tool, tool.icon());
             }
             ui.separator();
             ui.menu_button(
@@ -292,7 +292,7 @@ impl Shell {
                 ui.separator();
             }
             for tool in *group {
-                self.dfm_tool_button(ui, *tool, dfm_icon(*tool));
+                self.dfm_tool_button(ui, *tool, tool.icon());
             }
         }
     }
@@ -317,17 +317,8 @@ impl Shell {
 
     /// The Stencil row: the tools the mode owns, each with an icon.
     fn stencil_icons(&mut self, ui: &mut egui::Ui) {
-        for tool in [
-            Tool::GeneratePaste,
-            Tool::NewAperture,
-            Tool::ApertureLibrary,
-            Tool::Collect,
-            Tool::Apply,
-            Tool::SaveRecipe,
-            Tool::Fit,
-            Tool::Labels,
-        ] {
-            self.stencil_tool_button(ui, tool);
+        for tool in Self::tools_for(Mode::Stencil) {
+            self.stencil_tool_button(ui, *tool);
         }
     }
 
@@ -338,7 +329,7 @@ impl Shell {
             ui,
             self.theme,
             &self.icons,
-            stencil_icon(tool),
+            tool.icon(),
             &label,
             &hint,
             self.tool_active(tool),
@@ -392,6 +383,7 @@ impl Shell {
                 Tool::Apply,
                 Tool::SaveRecipe,
                 Tool::Fit,
+                Tool::Labels,
             ],
         }
     }
@@ -424,17 +416,46 @@ impl Shell {
     }
 }
 
-/// The SVG icon of one Stencil tool.
-fn stencil_icon(tool: Tool) -> Icon {
-    match tool {
-        Tool::GeneratePaste => Icon::Generate,
-        Tool::NewAperture => Icon::Aperture,
-        Tool::ApertureLibrary => Icon::Library,
-        Tool::Collect => Icon::Collect,
-        Tool::Apply => Icon::Apply,
-        Tool::SaveRecipe => Icon::Recipe,
-        Tool::Labels => Icon::Labels,
-        _ => Icon::Fit,
+impl Tool {
+    /// The icon of this tool, drawn on every ribbon and in every menu.
+    ///
+    /// One table, so the Stencil row and the Tools menu cannot disagree about
+    /// what a tool looks like.
+    pub(crate) fn icon(self) -> Icon {
+        match self {
+            Tool::GeneratePaste => Icon::Generate,
+            Tool::NewAperture => Icon::Aperture,
+            Tool::ApertureLibrary => Icon::Library,
+            Tool::Collect => Icon::Collect,
+            Tool::Apply => Icon::Apply,
+            Tool::SaveRecipe => Icon::Recipe,
+            Tool::Labels => Icon::Labels,
+            Tool::Dfm => Icon::Run,
+            Tool::Checklist => Icon::Checklist,
+            Tool::ExtractNets => Icon::Netlist,
+            Tool::Net => Icon::Net,
+            Tool::Connect => Icon::Connect,
+            Tool::Cut => Icon::Cut,
+            Tool::Via => Icon::Via,
+            Tool::FocusCopper => Icon::Copper,
+            Tool::FocusSilk => Icon::Silk,
+            Tool::FocusMask => Icon::Mask,
+            Tool::DrawTrace => Icon::Draw,
+            Tool::Move => Icon::Move,
+            Tool::Delete => Icon::Delete,
+            Tool::Undo => Icon::Undo,
+            Tool::Redo => Icon::Redo,
+            Tool::Pour => Icon::Layers,
+            Tool::BuildPanel => Icon::Workspaces,
+            Tool::FitWindow => Icon::Fit,
+            Tool::NewFootprint => Icon::Footprint,
+            Tool::AddSample => Icon::Plus,
+            Tool::Stackup => Icon::Stack,
+            Tool::Tables => Icon::Table,
+            // A tool this table has not met keeps a neutral drawing rather than
+            // a hole: an unfamiliar button is better than a blank one.
+            _ => Icon::Fit,
+        }
     }
 }
 
@@ -523,26 +544,4 @@ fn dfm_tools() -> Vec<Tool> {
         .iter()
         .flat_map(|group| group.iter().copied())
         .collect()
-}
-
-/// The SVG icon of one DFM tool.
-fn dfm_icon(tool: Tool) -> Icon {
-    match tool {
-        Tool::Dfm => Icon::Run,
-        Tool::Checklist => Icon::Checklist,
-        Tool::ExtractNets => Icon::Netlist,
-        Tool::Net => Icon::Net,
-        Tool::Connect => Icon::Connect,
-        Tool::Cut => Icon::Cut,
-        Tool::Via => Icon::Via,
-        Tool::FocusCopper => Icon::Copper,
-        Tool::FocusSilk => Icon::Silk,
-        Tool::FocusMask => Icon::Mask,
-        Tool::DrawTrace => Icon::Draw,
-        Tool::Move => Icon::Move,
-        Tool::Delete => Icon::Delete,
-        Tool::Undo => Icon::Undo,
-        Tool::Redo => Icon::Redo,
-        _ => Icon::Fit,
-    }
 }

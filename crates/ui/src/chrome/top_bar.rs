@@ -218,7 +218,7 @@ impl Shell {
         if ui
             .add_enabled(
                 placement::available(self.mode),
-                self.menu_sub(
+                self.menu_button(
                     Some(Icon::Plus),
                     self.localizer.tr("action-add-flash"),
                     None,
@@ -245,13 +245,11 @@ impl Shell {
         }
         // The dropdown the specification asks for: basic or contour.
         ui.add_enabled_ui(placement::available(self.mode), |ui| {
-            let button = self
-                .menu_sub(
-                    Some(Icon::Draw),
-                    self.localizer.tr("action-add-polygon"),
-                    None,
-                )
-                .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW);
+            let button = self.menu_sub(
+                Some(Icon::Draw),
+                self.localizer.tr("action-add-polygon"),
+                None,
+            );
             let (response, _) =
                 egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
                     // The width is chosen before drawing: the contour frame
@@ -281,7 +279,6 @@ impl Shell {
         });
     }
 
-    /// The Tools menu: the tools, the tables and the reports.
     /// The hand-drawing tools: a flash, a trace, and the two edits that work on
     /// a whole selection.
     fn draw_menu(&mut self, ui: &mut egui::Ui) {
@@ -311,7 +308,7 @@ impl Shell {
         if ui
             .add_enabled(
                 self.mode != Mode::Stencil,
-                self.menu_sub(
+                self.menu_button(
                     Some(Icon::Draw),
                     self.localizer.tr("action-draw-trace"),
                     None,
@@ -403,7 +400,7 @@ impl Shell {
             if ui
                 .add_enabled(
                     windows::measure_available(self.mode),
-                    self.menu_sub(Some(Icon::Ruler), self.localizer.tr("panel-measure"), None),
+                    self.menu_button(Some(Icon::Ruler), self.localizer.tr("panel-measure"), None),
                 )
                 .clicked()
             {

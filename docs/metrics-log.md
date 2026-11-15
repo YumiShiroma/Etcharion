@@ -8014,6 +8014,28 @@ sentence assembled in Rust.
 
 Tests: the pack has seven, over a folder of its own.
 
+## 0.0.529 — The menus stop lying about what a row does
+
+A review of the menu refactor found the arrow drawn twice on every submenu (the
+helper added one and each call site added another), four plain actions wearing a
+submenu chevron (Add flash, Add text, Draw trace, Measure), and the compositing
+flyout that no longer closed on a click because `SubMenuButton` ignores clicks
+where `menu_button` used to close. All three are fixed.
+
+A disabled row kept a full-brightness icon: the picture was tinted when the row
+was built, and the button greys its text afterwards. The image now follows the
+text colour, so a disabled menu greys both halves.
+
+The View menu mixed icon rows with plain checkboxes and radios, so labels jumped
+twenty-one pixels between neighbours; both now indent by the icon column and
+line up. The two per-mode icon tables became one `Tool::icon` with no catch-all
+per mode, and the Stencil ribbon reads `tools_for` instead of its own copy of
+the list, which had already drifted (`Labels` was drawn but missing).
+
+The unused `cube` drawing is gone, so every file in the pack is drawn somewhere.
+
+Default tests 781; locale keys 2429.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

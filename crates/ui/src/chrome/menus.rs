@@ -3,36 +3,61 @@
 use crate::icons::Icon;
 use crate::*;
 
+/// The width of a row's icon column and the gap after it.
+///
+/// A row whose control is its own marker - a checkbox, a radio - indents by the
+/// same amount, so every label in a menu starts at one x.
+pub(super) const ROW_ICON: f32 = 14.0;
+/// The gap between the icon and the label.
+pub(super) const ROW_GAP: f32 = 7.0;
+
 /// One row of a menu: the icon, the label and the shortcut.
 ///
 /// Every row reserves the icon's width, so the labels of a menu line up whether
-/// or not an item carries a picture. The button is built and handed back, so a
-/// submenu can add its arrow to the same row.
-pub(super) fn item_button(
+/// or not an item carries a picture. The image follows the button's own colour,
+/// so a disabled row greys its icon with its text.
+fn item_button(
     icons: &icons::IconPack,
-    theme: Theme,
     icon: Option<Icon>,
     label: String,
     shortcut: Option<&str>,
 ) -> egui::Button<'static> {
-    let side = egui::vec2(14.0, 14.0);
+    let side = egui::vec2(ROW_ICON, ROW_ICON);
     let id = egui::Id::new(("menu-row", label.as_str(), shortcut));
     let icon_atom = match icon {
-        Some(icon) => egui::Atom::from(
-            icons
-                .image(icon)
-                .fit_to_exact_size(side)
-                .tint(theme.text_secondary()),
-        ),
+        Some(icon) => egui::Atom::from(icons.image(icon).fit_to_exact_size(side)),
         // An item without a picture keeps the column: the labels still line up.
         None => egui::Atom::custom(id.with("icon"), side),
     };
-    let gap = egui::Atom::custom(id.with("gap"), egui::vec2(7.0, 14.0));
+    let gap = egui::Atom::custom(id.with("gap"), egui::vec2(ROW_GAP, ROW_ICON));
     let text = match shortcut {
         Some(shortcut) => format!("{label}    {shortcut}"),
         None => label,
     };
-    egui::Button::new((icon_atom, gap, egui::Atom::from(text)))
+    egui::Button::new((icon_atom, gap, egui::Atom::from(text))).image_tint_follows_text_color(true)
+}
+
+/// Indents a row that carries its own marker so its label lines up.
+pub(super) fn indent(ui: &mut egui::Ui) {
+    ui.add_space(ROW_ICON + ROW_GAP);
+}
+
+/// A radio row, indented to the icon column.
+pub(super) fn radio(ui: &mut egui::Ui, selected: bool, label: String) -> egui::Response {
+    ui.horizontal(|ui| {
+        indent(ui);
+        ui.selectable_label(selected, label)
+    })
+    .inner
+}
+
+/// A checkbox row, indented to the icon column.
+pub(super) fn check(ui: &mut egui::Ui, value: &mut bool, label: String) -> egui::Response {
+    ui.horizontal(|ui| {
+        indent(ui);
+        ui.checkbox(value, label)
+    })
+    .inner
 }
 
 impl Shell {
@@ -44,18 +69,27 @@ impl Shell {
         label: String,
         shortcut: Option<&str>,
     ) -> egui::Response {
-        ui.add(item_button(&self.icons, self.theme, icon, label, shortcut))
+        ui.add(self.menu_button(icon, label, shortcut))
     }
 
-    /// The row a submenu opens from.
+    /// The button of a plain row, for a caller that has to add a condition.
+    pub(super) fn menu_button(
+        &self,
+        icon: Option<Icon>,
+        label: String,
+        shortcut: Option<&str>,
+    ) -> egui::Button<'static> {
+        item_button(&self.icons, icon, label, shortcut)
+    }
+
+    /// The row a submenu opens from; the arrow is part of it.
     pub(super) fn menu_sub(
         &self,
         icon: Option<Icon>,
         label: String,
         shortcut: Option<&str>,
     ) -> egui::Button<'static> {
-        item_button(&self.icons, self.theme, icon, label, shortcut)
-            .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW)
+        self.menu_button(icon, label, shortcut)
     }
 }
 
@@ -79,9 +113,7 @@ impl Shell {
 
     /// The Origins menu: arm one origin, or open the datum dialog.
     pub(crate) fn origins_menu(&mut self, ui: &mut egui::Ui) {
-        let button = self
-            .menu_sub(Some(Icon::Origins), self.localizer.tr("menu-origins"), None)
-            .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW);
+        let button = self.menu_sub(Some(Icon::Origins), self.localizer.tr("menu-origins"), None);
         let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
             if ui.button(self.localizer.tr("origin-space")).clicked() {
                 self.origins_ui.pending = Some(OriginKind::Space);
@@ -115,7 +147,6 @@ impl Shell {
         });
     }
 
-    /// View menu: toolbar placement, density, pointer profile, labels.
     /// Edit menu: history, transforms, selection commands and Preferences.
     pub(crate) fn edit_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(self.localizer.tr("menu-edit"), |ui| {
@@ -223,9 +254,7 @@ impl Shell {
 
     /// The Edit menu's Mirror submenu: the two axes.
     fn edit_mirror_menu(&mut self, ui: &mut egui::Ui) {
-        let button = self
-            .menu_sub(Some(Icon::Mirror), self.localizer.tr("action-mirror"), None)
-            .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW);
+        let button = self.menu_sub(Some(Icon::Mirror), self.localizer.tr("action-mirror"), None);
         let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
             if ui
                 .button(format!(
@@ -355,9 +384,7 @@ impl Shell {
     /// The File menu's Recent submenu: the paths the layout remembers.
     fn open_recent_menu(&mut self, ui: &mut egui::Ui) {
         let recent = self.layout.recent.clone();
-        let button = self
-            .menu_sub(Some(Icon::Recent), self.localizer.tr("open-recent"), None)
-            .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW);
+        let button = self.menu_sub(Some(Icon::Recent), self.localizer.tr("open-recent"), None);
         let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
             if recent.is_empty() {
                 ui.weak(self.localizer.tr("open-empty"));
@@ -371,125 +398,127 @@ impl Shell {
         });
     }
 
+    /// View menu: placement, density, anchors, overlays, workspaces.
     pub(crate) fn view_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(self.localizer.tr("menu-view"), |ui| self.view_menu_body(ui));
     }
 
     /// The View menu's items: placement, density, anchors, profiles, overlays.
     fn view_menu_body(&mut self, ui: &mut egui::Ui) {
+        for (width, key) in [
+            (ToolbarWidth::Full, "toolbar-full"),
+            (ToolbarWidth::Left, "toolbar-left"),
+            (ToolbarWidth::Centered, "toolbar-centred"),
+        ] {
+            if radio(
+                ui,
+                self.layout.toolbar_width == width,
+                self.localizer.tr(key),
+            )
+            .clicked()
+            {
+                self.layout.toolbar_width = width;
+            }
+        }
+        ui.separator();
+        if radio(
+            ui,
+            self.layout.density == Density::Labels,
+            self.localizer.tr("density-labels"),
+        )
+        .clicked()
         {
-            for (width, key) in [
-                (ToolbarWidth::Full, "toolbar-full"),
-                (ToolbarWidth::Left, "toolbar-left"),
-                (ToolbarWidth::Centered, "toolbar-centred"),
+            self.layout.density = Density::Labels;
+        }
+        if radio(
+            ui,
+            self.layout.density == Density::Icons,
+            self.localizer.tr("density-icons"),
+        )
+        .clicked()
+        {
+            self.layout.density = Density::Icons;
+        }
+        ui.separator();
+        check(
+            ui,
+            &mut self.layout.show_hud,
+            self.localizer.tr("camera-hud"),
+        );
+        check(ui, &mut self.view3d, self.localizer.tr("view-3d"));
+        if check(
+            ui,
+            &mut self.layout.show_top_parts,
+            self.localizer.tr("view-top-parts"),
+        )
+        .changed()
+            | check(
+                ui,
+                &mut self.layout.show_bottom_parts,
+                self.localizer.tr("view-bottom-parts"),
+            )
+            .changed()
+        {
+            self.refresh_overlay();
+        }
+        check(ui, &mut self.layout.vsync, self.localizer.tr("view-vsync"))
+            .on_hover_text(self.localizer.tr("view-vsync-hint"));
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Stack),
+                self.localizer.tr("action-stackup"),
+                None,
+            )
+            .clicked()
+        {
+            self.show_stackup = true;
+        }
+        self.view_menu_pointer(ui);
+        ui.separator();
+        // The board's annotations, in the order the reference's View menu
+        // gives them: D-codes first, then the three that are new.
+        self.view_show_menu(ui);
+        let button = self.menu_sub(
+            Some(Icon::Layers),
+            self.localizer.tr("view-compositing"),
+            None,
+        );
+        let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
+            for (mode, key) in [
+                (crate::layout::Compositing::Over, "view-compositing-over"),
+                (crate::layout::Compositing::Under, "view-compositing-under"),
             ] {
-                if ui
-                    .selectable_label(self.layout.toolbar_width == width, self.localizer.tr(key))
-                    .clicked()
-                {
-                    self.layout.toolbar_width = width;
+                if radio(ui, self.layout.compositing == mode, self.localizer.tr(key)).clicked() {
+                    self.layout.compositing = mode;
+                    ui.close();
                 }
             }
-            ui.separator();
-            if ui
-                .selectable_label(
-                    self.layout.density == Density::Labels,
-                    self.localizer.tr("density-labels"),
-                )
-                .clicked()
-            {
-                self.layout.density = Density::Labels;
-            }
-            if ui
-                .selectable_label(
-                    self.layout.density == Density::Icons,
-                    self.localizer.tr("density-icons"),
-                )
-                .clicked()
-            {
-                self.layout.density = Density::Icons;
-            }
-            ui.separator();
-            ui.checkbox(&mut self.layout.show_hud, self.localizer.tr("camera-hud"));
-            ui.checkbox(&mut self.view3d, self.localizer.tr("view-3d"));
-            if ui
-                .checkbox(
-                    &mut self.layout.show_top_parts,
-                    self.localizer.tr("view-top-parts"),
-                )
-                .changed()
-                | ui.checkbox(
-                    &mut self.layout.show_bottom_parts,
-                    self.localizer.tr("view-bottom-parts"),
-                )
-                .changed()
-            {
-                self.refresh_overlay();
-            }
-            ui.checkbox(&mut self.layout.vsync, self.localizer.tr("view-vsync"))
-                .on_hover_text(self.localizer.tr("view-vsync-hint"));
-            if self
-                .menu_item(
-                    ui,
-                    Some(Icon::Stack),
-                    self.localizer.tr("action-stackup"),
-                    None,
-                )
-                .clicked()
-            {
-                self.show_stackup = true;
-            }
-            self.view_menu_pointer(ui);
-            ui.separator();
-            // The board's annotations, in the order the reference's View menu
-            // gives them: D-codes first, then the three that are new.
-            self.view_show_menu(ui);
-            let button = self
-                .menu_sub(
-                    Some(Icon::Layers),
-                    self.localizer.tr("view-compositing"),
-                    None,
-                )
-                .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW);
-            let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
-                for (mode, key) in [
-                    (crate::layout::Compositing::Over, "view-compositing-over"),
-                    (crate::layout::Compositing::Under, "view-compositing-under"),
-                ] {
-                    if ui
-                        .selectable_label(self.layout.compositing == mode, self.localizer.tr(key))
-                        .clicked()
-                    {
-                        self.layout.compositing = mode;
-                    }
-                }
-            });
-
-            if self
-                .menu_item(
-                    ui,
-                    Some(Icon::Reset),
-                    self.localizer.tr("action-reset-layout"),
-                    None,
-                )
-                .clicked()
-            {
-                let theme = self.theme;
-                self.layout = Layout::default();
-                self.theme = theme;
-            }
-            ui.separator();
-            if self
-                .menu_item(
-                    ui,
-                    Some(Icon::Workspaces),
-                    self.localizer.tr("action-workspaces"),
-                    None,
-                )
-                .clicked()
-            {
-                self.show_workspaces = true;
-            }
+        });
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Reset),
+                self.localizer.tr("action-reset-layout"),
+                None,
+            )
+            .clicked()
+        {
+            let theme = self.theme;
+            self.layout = Layout::default();
+            self.theme = theme;
+        }
+        ui.separator();
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Workspaces),
+                self.localizer.tr("action-workspaces"),
+                None,
+            )
+            .clicked()
+        {
+            self.show_workspaces = true;
         }
     }
 
@@ -502,9 +531,12 @@ impl Shell {
             (crate::layout::ZoomAnchor::Centre, "zoom-anchor-centre"),
             (crate::layout::ZoomAnchor::Origin, "zoom-anchor-origin"),
         ] {
-            if ui
-                .selectable_label(self.layout.zoom_anchor == anchor, self.localizer.tr(key))
-                .clicked()
+            if radio(
+                ui,
+                self.layout.zoom_anchor == anchor,
+                self.localizer.tr(key),
+            )
+            .clicked()
             {
                 self.layout.zoom_anchor = anchor;
             }
@@ -515,10 +547,7 @@ impl Shell {
             (InputProfile::Mouse, "input-mouse"),
             (InputProfile::Touchpad, "input-touchpad"),
         ] {
-            if ui
-                .selectable_label(self.layout.input == profile, self.localizer.tr(key))
-                .clicked()
-            {
+            if radio(ui, self.layout.input == profile, self.localizer.tr(key)).clicked() {
                 self.layout.input = profile;
             }
         }
@@ -526,38 +555,39 @@ impl Shell {
 
     /// The View menu's Show submenu: what the board draws besides copper.
     fn view_show_menu(&mut self, ui: &mut egui::Ui) {
-        let button = self
-            .menu_sub(Some(Icon::Labels), self.localizer.tr("view-show"), None)
-            .right_text(egui::containers::menu::SubMenuButton::RIGHT_ARROW);
+        let button = self.menu_sub(Some(Icon::Labels), self.localizer.tr("view-show"), None);
         let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
             let mut changed = false;
-            changed |= ui
-                .checkbox(&mut self.show_labels, self.localizer.tr("action-labels"))
-                .changed();
-            changed |= ui
-                .checkbox(
-                    &mut self.layout.show_pin_numbers,
-                    self.localizer.tr("view-show-pins"),
-                )
-                .changed();
-            changed |= ui
-                .checkbox(
-                    &mut self.layout.show_padstack,
-                    self.localizer.tr("view-show-padstack"),
-                )
-                .changed();
-            changed |= ui
-                .checkbox(
-                    &mut self.layout.show_net_names,
-                    self.localizer.tr("view-show-nets"),
-                )
-                .changed();
-            changed |= ui
-                .checkbox(
-                    &mut self.layout.show_part_centroids,
-                    self.localizer.tr("view-show-centroids"),
-                )
-                .changed();
+            changed |= check(
+                ui,
+                &mut self.show_labels,
+                self.localizer.tr("action-labels"),
+            )
+            .changed();
+            changed |= check(
+                ui,
+                &mut self.layout.show_pin_numbers,
+                self.localizer.tr("view-show-pins"),
+            )
+            .changed();
+            changed |= check(
+                ui,
+                &mut self.layout.show_padstack,
+                self.localizer.tr("view-show-padstack"),
+            )
+            .changed();
+            changed |= check(
+                ui,
+                &mut self.layout.show_net_names,
+                self.localizer.tr("view-show-nets"),
+            )
+            .changed();
+            changed |= check(
+                ui,
+                &mut self.layout.show_part_centroids,
+                self.localizer.tr("view-show-centroids"),
+            )
+            .changed();
             if changed {
                 self.refresh_overlay();
             }
