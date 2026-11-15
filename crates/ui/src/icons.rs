@@ -64,6 +64,16 @@ pub(crate) enum Icon {
     Undo,
     /// A redo arrow.
     Redo,
+    /// A page: the File menu.
+    File,
+    /// A pencil: the Edit menu.
+    Edit,
+    /// A wrench: the Tools menu.
+    Tools,
+    /// An eye: the View menu.
+    View,
+    /// A question mark: the Help menu.
+    Help,
 }
 
 impl Icon {
@@ -92,6 +102,11 @@ impl Icon {
         Self::Labels,
         Self::Undo,
         Self::Redo,
+        Self::File,
+        Self::Edit,
+        Self::Tools,
+        Self::View,
+        Self::Help,
     ];
 
     /// The file name a user's copy must carry, without the extension.
@@ -120,6 +135,11 @@ impl Icon {
             Self::Labels => "labels",
             Self::Undo => "undo",
             Self::Redo => "redo",
+            Self::File => "file",
+            Self::Edit => "edit",
+            Self::Tools => "tools",
+            Self::View => "view",
+            Self::Help => "help",
         }
     }
 
@@ -149,6 +169,11 @@ impl Icon {
             Self::Labels => include_bytes!("../assets/icons/labels.svg"),
             Self::Undo => include_bytes!("../assets/icons/undo.svg"),
             Self::Redo => include_bytes!("../assets/icons/redo.svg"),
+            Self::File => include_bytes!("../assets/icons/file.svg"),
+            Self::Edit => include_bytes!("../assets/icons/edit.svg"),
+            Self::Tools => include_bytes!("../assets/icons/tools.svg"),
+            Self::View => include_bytes!("../assets/icons/view.svg"),
+            Self::Help => include_bytes!("../assets/icons/help.svg"),
         }
     }
 }

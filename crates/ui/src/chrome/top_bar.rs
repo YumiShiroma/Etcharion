@@ -1,5 +1,6 @@
 //! The top bar: project identity, process state, mode chips and edge stubs.
 
+use crate::icons::Icon;
 use crate::*;
 
 impl Shell {
@@ -13,7 +14,13 @@ impl Shell {
                 self.tools_menu(ui);
                 self.view_menu(ui);
 
-                ui.menu_button(self.localizer.tr("menu-help"), |ui| {
+                let button = super::menus::menu_button(
+                    &self.icons,
+                    self.theme,
+                    Icon::Help,
+                    self.localizer.tr("menu-help"),
+                );
+                let _ = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
                     if ui.button(self.localizer.tr("action-help")).clicked() {
                         self.show_help = true;
                     }
@@ -303,7 +310,13 @@ impl Shell {
     }
 
     fn tools_menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
+        let button = super::menus::menu_button(
+            &self.icons,
+            self.theme,
+            Icon::Tools,
+            self.localizer.tr("menu-tools"),
+        );
+        let _ = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
             // The paper spec's list, in its order. The tools that are not
             // built yet stay visible but disabled, with the reason on hover, so
             // the menu never silently lacks an entry.

@@ -1,6 +1,25 @@
 //! File, Edit, View and the Origins submenu.
 
+use crate::icons::Icon;
 use crate::*;
+
+/// A menu button that carries its icon, so the row reads at a glance.
+///
+/// The button is built here and the menu is opened by the caller: the image
+/// borrows the pack while the menu body borrows the shell, and the two cannot
+/// be alive at the same time.
+pub(super) fn menu_button(
+    icons: &icons::IconPack,
+    theme: Theme,
+    icon: Icon,
+    label: String,
+) -> egui::Button<'static> {
+    let image = icons
+        .image(icon)
+        .fit_to_exact_size(egui::vec2(14.0, 14.0))
+        .tint(theme.text_secondary());
+    egui::Button::image_and_text(image, egui::RichText::new(label).size(12.0))
+}
 
 impl Shell {
     /// Edit-menu entry for the Preferences window.
@@ -51,7 +70,13 @@ impl Shell {
     /// View menu: toolbar placement, density, pointer profile, labels.
     /// Edit menu: history, transforms, selection commands and Preferences.
     pub(crate) fn edit_menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button(self.localizer.tr("menu-edit"), |ui| {
+        let button = menu_button(
+            &self.icons,
+            self.theme,
+            Icon::Edit,
+            self.localizer.tr("menu-edit"),
+        );
+        let _ = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
             if ui
                 .button(format!("{}    Ctrl+Z", self.localizer.tr("action-undo")))
                 .clicked()
@@ -144,7 +169,13 @@ impl Shell {
 
     /// File menu: open, recent files, save and quit.
     pub(crate) fn file_menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button(self.localizer.tr("menu-file"), |ui| {
+        let button = menu_button(
+            &self.icons,
+            self.theme,
+            Icon::File,
+            self.localizer.tr("menu-file"),
+        );
+        let _ = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
             if ui
                 .button(format!(
                     "{}    Ctrl+N",
@@ -216,7 +247,13 @@ impl Shell {
     }
 
     pub(crate) fn view_menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button(self.localizer.tr("menu-view"), |ui| {
+        let button = menu_button(
+            &self.icons,
+            self.theme,
+            Icon::View,
+            self.localizer.tr("menu-view"),
+        );
+        let _ = egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
             for (width, key) in [
                 (ToolbarWidth::Full, "toolbar-full"),
                 (ToolbarWidth::Left, "toolbar-left"),

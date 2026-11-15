@@ -7960,6 +7960,18 @@ drawing into the folder and opening it, "Reset" removing the copy, and a count.
 
 Default tests 774; locale keys 2414.
 
+## 0.0.526 — The menu bar carries its icons
+
+`File`, `Edit`, `Tools`, `View` and `Help` are drawn with a page, a pencil, a
+wrench, an eye and a question mark, tinted by the theme like every other icon.
+They are part of the same pack, so a user can replace any of them by name
+(`file.svg` and so on) and the Preferences list shows them with the rest.
+
+The button is built before the menu body: the image borrows the pack while the
+body borrows the shell, so the two cannot be alive together.
+
+Default tests 774; locale keys 2414.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
