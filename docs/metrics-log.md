@@ -8064,7 +8064,7 @@ layout, and the stage table carried a duplicated block of twenty-nine rows, a
 duplicated 0.0.525 entry, and a health table that stopped at 0.0.360 without
 saying so.
 
-Default tests 787; locale keys 2429.
+Default tests 783; locale keys 2432.
 
 ## Test and build health
 
@@ -8426,8 +8426,11 @@ Default tests 787; locale keys 2429.
 | 0.0.359 | 626 | 16 | 39 | 2308 |
 | 0.0.360 | 626 | 16 | 39 | 2308 |
 
-The table stops at 0.0.360: later stages are counted by their entries above, and
-the two figures a stage reports are the default test run and the locale keys.
+The table stops at 0.0.360: later stages are counted by their entries above. The
+two figures a stage reports are the tests the default run passes and the messages
+in the two Fluent resources together, which are the numbers `cargo test
+--workspace` and `cargo xtask i18n-check` print; some entries between 0.0.503 and
+0.0.530 counted `#[test]` attributes instead and are a few higher than a run.
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
