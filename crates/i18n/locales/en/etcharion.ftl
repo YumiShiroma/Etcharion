@@ -231,7 +231,6 @@ action-save = Save project
 open-title = Open board
 open-path = Path
 open-recent = Recent
-open-empty = No recent files
 action-save-as = Save as…
 save-title = Save project
 save-subtitle = Project Etcharion · sources and edits in one file

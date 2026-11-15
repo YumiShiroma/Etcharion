@@ -8143,6 +8143,20 @@ look alike at fourteen pixels.
 
 Default tests 785; locale keys 2434.
 
+## 0.0.538 — Recent lists projects, not everything that was opened
+
+The File menu under Recent listed whatever the shell had read: a P-CAD board,
+the Gerbers and ODB++ folders exported from it, five absolute paths side by
+side. The list now holds only `.etchio` projects - the one thing this program
+saves - and each row reads as a name with its folder underneath, home written
+as `~`, the full path on hover. The row is two lines rather than one long one,
+which is what made the old list look like a tooltip.
+
+With no project saved yet the row is out of reach instead of opening an empty
+box, and `open-empty` goes away with the box it labelled.
+
+Default tests 787; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -414,21 +414,77 @@ impl Shell {
         });
     }
 
-    /// The File menu's Recent submenu: the paths the layout remembers.
+    /// The File menu's Recent submenu: the projects this build saved or opened.
+    ///
+    /// A source file the shell read - a Gerber set, an ODB++ archive - is not a
+    /// project and cannot be saved back, so it does not belong in a list under
+    /// Save. Opening a project counts: it was saved once.
     fn open_recent_menu(&mut self, ui: &mut egui::Ui) {
-        let recent = self.layout.recent.clone();
-        let button = self.menu_sub(Some(Icon::Recent), self.localizer.tr("open-recent"), None);
+        let recent = crate::files::project_paths(&self.layout.recent, 5);
+        let label = self.localizer.tr("open-recent");
+        if recent.is_empty() {
+            // Nothing to list. A row that opens an empty box looks broken; a
+            // row out of reach says the same thing without the click.
+            ui.add_enabled(false, self.menu_button(Some(Icon::Recent), label, None));
+            return;
+        }
+        let button = self.menu_sub(Some(Icon::Recent), label, None);
         let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
-            if recent.is_empty() {
-                ui.weak(self.localizer.tr("open-empty"));
-            }
-            for entry in recent.iter().take(5) {
-                if ui.button(entry).clicked() {
-                    self.open_board(std::path::PathBuf::from(entry));
+            for path in &recent {
+                let name = path.file_name().map_or_else(
+                    || path.display().to_string(),
+                    |name| name.to_string_lossy().into_owned(),
+                );
+                let folder = crate::files::folder_of(path);
+                let row = self.project_row(ui, &name, &folder);
+                if row.on_hover_text(path.display().to_string()).clicked() {
+                    self.open_board(path.clone());
                     ui.close();
                 }
             }
         });
+    }
+
+    /// One project of the Recent list: its name, and the folder under it.
+    ///
+    /// Two lines keep the row as narrow as the longest single one: a menu that
+    /// lists full paths side by side grows past the window and reads as a
+    /// tooltip, which is how this list looked before.
+    fn project_row(&self, ui: &mut egui::Ui, name: &str, folder: &str) -> egui::Response {
+        let body = egui::TextStyle::Body.resolve(ui.style());
+        let small = egui::TextStyle::Small.resolve(ui.style());
+        let mut text = egui::text::LayoutJob::default();
+        // The folder is the widest line; wrapping it would turn one row into
+        // three, so the menu takes the width instead.
+        text.wrap.max_width = f32::INFINITY;
+        text.append(
+            name,
+            0.0,
+            egui::TextFormat {
+                font_id: body,
+                color: egui::Color32::PLACEHOLDER,
+                ..Default::default()
+            },
+        );
+        text.append(
+            &format!("\n{folder}"),
+            0.0,
+            egui::TextFormat {
+                font_id: small,
+                color: self.theme.text_tertiary(),
+                ..Default::default()
+            },
+        );
+        // The rows keep the icon column, so their names start where the labels
+        // of New project and Open... start.
+        let id = egui::Id::new(("menu-recent", name, folder));
+        let column = egui::Atom::custom(id, egui::vec2(ROW_ICON, ROW_ICON));
+        let gap = egui::Atom::custom(id.with("gap"), egui::vec2(ROW_GAP, ROW_ICON));
+        ui.add(egui::Button::new((
+            column,
+            gap,
+            egui::Atom::from(egui::WidgetText::from(text)),
+        )))
     }
 
     /// View menu: placement, density, anchors, overlays, workspaces.

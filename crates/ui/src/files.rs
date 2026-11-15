@@ -19,6 +19,39 @@ pub(crate) fn is_project_file(path: &std::path::Path) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case(PROJECT_EXTENSION))
 }
 
+/// The `.etchio` projects of a recent list, newest first.
+///
+/// The list mixes everything the shell opened - Gerbers, ODB++, P-CAD - because
+/// it also feeds the import browser. The File menu offers what this program
+/// itself saves, and that is only a project.
+pub(crate) fn project_paths(recent: &[String], limit: usize) -> Vec<std::path::PathBuf> {
+    recent
+        .iter()
+        .map(std::path::PathBuf::from)
+        .filter(|path| is_project_file(path))
+        .take(limit)
+        .collect()
+}
+
+/// A folder as a person reads it: the home directory is `~`.
+pub(crate) fn short_folder(path: &std::path::Path, home: Option<&std::path::Path>) -> String {
+    let Some(home) = home else {
+        return path.display().to_string();
+    };
+    match path.strip_prefix(home) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => path.display().to_string(),
+    }
+}
+
+/// The folder a path lives in, written the way the interface shows it.
+pub(crate) fn folder_of(path: &std::path::Path) -> String {
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    path.parent()
+        .map_or_else(String::new, |folder| short_folder(folder, home.as_deref()))
+}
+
 /// The path a project is written to, whatever was typed.
 ///
 /// A project is always an `.etchio` file. A typed `out.zip` becomes
@@ -796,6 +829,34 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_recent_menu_lists_projects_only() {
+        let recent = vec![
+            "/work/board.gbl".to_owned(),
+            "/work/panel.etchio".to_owned(),
+            "/work/odb".to_owned(),
+            "/work/PLATE.ETCHIO".to_owned(),
+        ];
+        let paths = project_paths(&recent, 5);
+        assert_eq!(paths.len(), 2, "{paths:?}");
+        assert_eq!(paths[0], std::path::PathBuf::from("/work/panel.etchio"));
+        assert_eq!(project_paths(&recent, 1).len(), 1);
+        assert!(project_paths(&[], 5).is_empty());
+    }
+
+    #[test]
+    fn a_folder_under_home_is_written_with_a_tilde() {
+        use std::path::Path;
+        let home = Path::new("/home/ann");
+        assert_eq!(
+            short_folder(Path::new("/home/ann/work/cam"), Some(home)),
+            "~/work/cam"
+        );
+        assert_eq!(short_folder(Path::new("/home/ann"), Some(home)), "~");
+        assert_eq!(short_folder(Path::new("/srv/cam"), Some(home)), "/srv/cam");
+        assert_eq!(short_folder(Path::new("/home/ann"), None), "/home/ann");
+    }
 
     #[test]
     fn only_a_project_file_is_a_save_target() {

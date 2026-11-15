@@ -231,7 +231,6 @@ action-save = Сохранить проект
 open-title = Открыть плату
 open-path = Путь
 open-recent = Недавние
-open-empty = Недавних файлов нет
 action-save-as = Сохранить как…
 save-title = Сохранить проект
 save-subtitle = Проект Etcharion · источники и правки в одном файле
