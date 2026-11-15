@@ -13,10 +13,12 @@
 //! one into a cell. A cell is one step across and, from the baseline, as tall as
 //! the line's ink, a thousand units each way.
 //!
-//! The face is monospaced: a character steps [`FACE`] of the cap height and its
-//! ink is the same height. Both were measured on a board where the export draws
-//! a 1.42 mm cap: the step is 1.351 mm and the ink 1.826 mm including the pen,
-//! which the exporter makes 0.254 mm for every string whatever its style says.
+//! A capital or a digit steps [`STEP`] of the cap height and its ink is [`INK`]
+//! of it; a lower-case letter steps its own measured share, because the
+//! exporter's caption face is proportional. The capitals and digits were
+//! measured on a board where the export draws a 1.42 mm cap: the step is
+//! 1.351 mm and the ink 1.826 mm including the pen, which the exporter makes
+//! 0.254 mm for every string whatever its style says.
 
 use crate::geometry::Point;
 use crate::units::Nm;
@@ -212,7 +214,7 @@ fn cell(character: char, face: Face) -> (f64, f64) {
 
 /// Segments of one line of text, from its anchor.
 ///
-/// `height` is the cap height, so the cell scales to [`FACE`] of it; the stroke
+/// `height` is the cap height, so a cell scales to [`STEP`] of it; the stroke
 /// width is the caller's, because a face has no thickness of its own.
 pub fn text_segments(text: &str, height: Nm, face: Face) -> Vec<(Point, Point)> {
     let scale = height.get() as f64 * INK / UNIT;
@@ -220,9 +222,22 @@ pub fn text_segments(text: &str, height: Nm, face: Face) -> Vec<(Point, Point)> 
     // The line starts where its ink starts, so a caller that centres a string by
     // its width centres the drawing and not the empty step before the first
     // character.
-    let first = text.chars().next().unwrap_or(' ');
-    let (lead, _) = cell(first, face);
-    let mut pen = -(lead + ink(first, face).0) * across;
+    // The line starts where its ink starts. A leading space has none, so the
+    // first inked character sets the origin - the same character `text_width`
+    // measures from, or a caller that centres a string would be centring a
+    // different drawing. The characters before it still step the pen.
+    let mut lead_pen = 0.0;
+    let mut origin = 0.0;
+    for character in text.chars() {
+        let (from, to) = ink(character, face);
+        if to > from {
+            let (lead, _) = cell(character, face);
+            origin = -(lead_pen + lead + from) * across;
+            break;
+        }
+        lead_pen += advance(character);
+    }
+    let mut pen = origin;
     let mut out = Vec::new();
     for character in text.chars() {
         let (lead, advance) = cell(character, face);
@@ -314,9 +329,9 @@ mod tests {
     }
 
     #[test]
-    fn a_character_steps_the_same_whatever_it_is() {
-        // The face is monospaced: the export states one step per character, so
-        // a `1` takes the room of an `8`.
+    fn a_digit_steps_the_same_whatever_it_is() {
+        // The export states one step per digit, so a `1` takes the room of an
+        // `8`; a letter of a caption may step less, which the next test covers.
         let height = Nm::new(2_438_000);
         let step = |text: &str| {
             let one = text_width(&text[..1], height, Face::Sharp).get() as f64;
@@ -334,5 +349,21 @@ mod tests {
     fn an_unknown_character_draws_nothing() {
         let segments = text_segments("\u{4e2d}", Nm::new(1_000_000), Face::Sharp);
         assert!(segments.is_empty());
+    }
+
+    #[test]
+    fn a_line_that_starts_with_a_space_keeps_its_width() {
+        // The drawing starts at its first ink, and `text_width` measures the
+        // same ink: a leading space must not push the line half a step away
+        // from the width its caller centres it by.
+        let height = Nm::new(1_000_000);
+        let leftmost = |text: &str| {
+            text_segments(text, height, Face::Sharp)
+                .iter()
+                .map(|(from, to)| from.x.get().min(to.x.get()) as f64)
+                .fold(f64::INFINITY, f64::min)
+        };
+        assert!((leftmost(" A") - 0.0).abs() < 1_000.0, "{}", leftmost(" A"));
+        assert!((leftmost("A") - 0.0).abs() < 1_000.0);
     }
 }

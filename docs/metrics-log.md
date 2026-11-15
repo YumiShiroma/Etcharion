@@ -8036,6 +8036,27 @@ The unused `cube` drawing is gone, so every file in the pack is drawn somewhere.
 
 Default tests 781; locale keys 2429.
 
+## 0.0.530 — The text tool names the angle it draws
+
+Three things `etcharion texts` said were not what the reader draws. `drawn_angle`
+was the record's own turn, while the drawing uses `upright`: a caption stated
+between 90 and 270 was measured turned by half a circle, and the test could not
+see it because a half turn keeps a box's shape. A string on a flipped part was
+measured un-mirrored, while the board draws it with the part's flip. And a
+record that states a height but no width was anchored by a box of zero length.
+
+Both halves of the rule are now one function - `Anchoring::from_extent` - and the
+caption's height comes from it, so a box height without a box cannot exist. The
+`TextStyle` fallback is one constructor instead of five copies with two
+different pens.
+
+A line that begins with a space used to start half a step away from the width
+its caller centres it by; the origin now accounts for the steps of the
+characters in front of the first ink. Two placement rules have tests of their
+own: the one-pen offset of a designator, and a caption hanging from its box.
+
+Default tests 786; locale keys 2429.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -108,6 +108,23 @@ pub(crate) enum Anchoring {
     },
 }
 
+impl Anchoring {
+    /// The box a record states, or `absent` when it states none.
+    ///
+    /// A box needs both sides: a record that states a height and no width has
+    /// no box to anchor by, and the fallback keeps the height from being used
+    /// for one.
+    pub(crate) fn from_extent(stated: Option<[f64; 2]>, absent: Self) -> Self {
+        match stated {
+            Some([width, height]) if width > 0.0 && height > 0.0 => Self::Extent {
+                width: millimetres(width),
+                height: millimetres(height),
+            },
+            _ => absent,
+        }
+    }
+}
+
 /// How tall a caption's capitals are drawn, as a part of the height its style
 /// states, when the record states no extent of its own.
 ///
@@ -118,11 +135,11 @@ pub(crate) const CAPTION: f64 = 0.66;
 /// How tall a caption's capitals are drawn.
 ///
 /// A caption states the box it occupies, and the exporter draws the capitals
-/// at half the box's height: `SAP223P` states 4.115 mm and draws a 1.905 mm cap,
-/// `Maxicom` states 4.522 mm and draws 2.245 mm.
+/// at half the box's height: `SAP223P` states 4.115 mm and is drawn with a
+/// 2.057 mm cap, `Maxicom` states 4.522 mm and with 2.261 mm.
 pub(crate) fn caption_height(style: Nm, stated: Option<[f64; 2]>) -> Nm {
-    match stated {
-        Some([_, height]) if height > 0.0 => millimetres(height / 2.0),
+    match Anchoring::from_extent(stated, Anchoring::Ink) {
+        Anchoring::Extent { height, .. } => Nm::new((height.get() as f64 / 2.0).round() as i64),
         _ => Nm::new((style.get() as f64 * CAPTION).round() as i64),
     }
 }
@@ -164,9 +181,10 @@ pub(crate) fn draw(layer: &mut Layer, text: &str, style: Style) {
         anchoring,
     } = style;
     let ink = etcharion_model::stroke_font::text_width(text, height, face).get() as f64;
-    // A designator's box is its ink grown by one pen on every side, and the
-    // corner of that box goes on the anchor: the string sits one pen down and,
-    // in its own frame, one pen to the left of the ink.
+    // The exporter sets a designator's anchor one pen outside its ink: drawn in
+    // its own frame, the string sits one pen down and one pen to the left of
+    // the point the record names. Measured from the export, not argued: see
+    // `a_designator_sits_one_pen_from_its_anchor`.
     let (width, cap, shift) = match anchoring {
         Anchoring::Ink => (ink, height.get() as f64, 0.0),
         Anchoring::Pen => (ink, height.get() as f64, stroke.get() as f64),
@@ -198,4 +216,79 @@ pub(crate) fn anchor(at: [f64; 2]) -> Point {
         Nm::new((at[0] * 1_000_000.0).round() as i64),
         Nm::new((at[1] * 1_000_000.0).round() as i64),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{Layer, LayerKind, LayerSide};
+
+    fn drawn(text: &str, anchoring: Anchoring) -> [f64; 4] {
+        let mut layer = Layer::new("t", LayerKind::Silkscreen, LayerSide::None);
+        draw(
+            &mut layer,
+            text,
+            Style {
+                at: Point::new(Nm::new(0), Nm::new(0)),
+                degrees: 0.0,
+                height: Nm::new(1_000_000),
+                stroke: Nm::new(254_000),
+                face: etcharion_model::stroke_font::Face::Sharp,
+                mirror: false,
+                justify: Justify::Center,
+                anchoring,
+            },
+        );
+        let bounds = layer.bounds().expect("a box");
+        [
+            bounds.min().x.get() as f64 / 1e6,
+            bounds.min().y.get() as f64 / 1e6,
+            bounds.max().x.get() as f64 / 1e6,
+            bounds.max().y.get() as f64 / 1e6,
+        ]
+    }
+
+    #[test]
+    fn a_designator_sits_one_pen_from_its_anchor() {
+        // The exporter sets a designator's anchor one pen outside its ink, so
+        // a centred string is centred a pen down and to the left of the point.
+        let box_ = drawn("4R1", Anchoring::Pen);
+        let (cx, cy) = ((box_[0] + box_[2]) / 2.0, (box_[1] + box_[3]) / 2.0);
+        assert!((cx + 0.254).abs() < 0.05, "{cx}");
+        assert!((cy + 0.254).abs() < 0.05, "{cy}");
+    }
+
+    #[test]
+    fn a_caption_height_is_half_its_box() {
+        assert_eq!(
+            caption_height(Nm::new(1_000_000), Some([10.0, 4.0])).get(),
+            2_000_000
+        );
+        // Without a box the style's share is used.
+        assert_eq!(caption_height(Nm::new(1_000_000), None).get(), 660_000);
+        // A box needs both sides: a height alone is not a box.
+        assert_eq!(
+            caption_height(Nm::new(1_000_000), Some([0.0, 4.0])).get(),
+            660_000
+        );
+        assert_eq!(
+            caption_height(Nm::new(1_000_000), Some([10.0, -1.0])).get(),
+            660_000
+        );
+    }
+
+    #[test]
+    fn a_caption_is_anchored_by_the_box_it_states() {
+        // A box twice as long as the string: the ink starts at the box's start,
+        // which is half the box left of the anchor.
+        let box_ = drawn(
+            "4",
+            Anchoring::Extent {
+                width: Nm::new(10_000_000),
+                height: Nm::new(4_000_000),
+            },
+        );
+        assert!((box_[0] + 5.0).abs() < 0.05, "{box_:?}");
+        assert!((box_[1] + 2.0).abs() < 0.05, "{box_:?}");
+    }
 }

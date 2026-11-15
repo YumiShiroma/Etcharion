@@ -155,7 +155,11 @@ fn design_texts(
                 stroke: metrics_of(&style).stroke,
                 face: metrics_of(&style).face,
                 anchor: at,
-                drawn_angle: if mirror { 360.0 + rotation } else { -rotation },
+                drawn_angle: if mirror {
+                    360.0 + crate::text::upright(rotation)
+                } else {
+                    -crate::text::upright(rotation)
+                },
                 extent: stated,
             });
         }
@@ -197,9 +201,9 @@ fn refdes_texts(
                 // The designator's angle is stated against the board and turns
                 // clockwise; the placement's turn moves the anchor only.
                 drawn_angle: if pattern.flipped {
-                    360.0 + pattern.refdes_rotation
+                    360.0 + crate::text::upright(pattern.refdes_rotation)
                 } else {
-                    -pattern.refdes_rotation
+                    -crate::text::upright(pattern.refdes_rotation)
                 },
                 extent: None,
             });
@@ -269,9 +273,9 @@ fn footprint_texts(
                     face: metrics_of(style).face,
                     anchor: placement_of(&pattern).local(*at),
                     drawn_angle: if *mirror || pattern.flipped {
-                        360.0 + rotation
+                        360.0 + crate::text::upright(*rotation)
                     } else {
-                        -rotation
+                        -crate::text::upright(*rotation)
                     },
                     extent: *extent,
                 });
@@ -301,18 +305,16 @@ pub fn extent(record: &TextRecord) -> Option<[f64; 4]> {
             height: record.height,
             stroke: record.stroke,
             face: record.face,
-            mirror: record.mirror,
+            mirror: record.mirror || record.flipped,
             justify: crate::text::Justify::parse(&record.justify),
-            anchoring: match record.extent {
-                Some([width, height]) if width > 0.0 && height > 0.0 => {
-                    crate::text::Anchoring::Extent {
-                        width: crate::text::millimetres(width),
-                        height: crate::text::millimetres(height),
-                    }
-                }
-                _ if matches!(record.source, Source::Design) => crate::text::Anchoring::Ink,
-                _ => crate::text::Anchoring::Pen,
-            },
+            anchoring: crate::text::Anchoring::from_extent(
+                record.extent,
+                if matches!(record.source, Source::Design) {
+                    crate::text::Anchoring::Ink
+                } else {
+                    crate::text::Anchoring::Pen
+                },
+            ),
         },
     );
     let bounds = layer.bounds()?;
