@@ -532,6 +532,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.520 | **done** — a footprint string keeps its own box and pen |
 | 0.0.521 | **done** — the benchmark measures the view the window shows |
 | 0.0.522 | **done** — a caption's lower case is proportional |
+| 0.0.523 | **done** — the edge of a trace is half a pixel |
 | 0.0.476 | **done** — P-CAD text and reference designators are drawn |
 | 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
 | 0.0.478 | **done** — the import conventions have a shared home and a checklist |

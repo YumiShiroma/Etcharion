@@ -7874,6 +7874,32 @@ that this reader still draws its capitals four per cent smaller.
 
 Default tests 774; locale keys 2406.
 
+## 0.0.523 — The antialiased edge of a trace is half a pixel, not two
+
+A segment's quad was its ink plus two pixels on every side, and the fragment
+shader faded the edge over one of them. At a fitted view a 0.254 mm pen is one
+and a half pixels wide, so most of the quad was transparent and paid for anyway:
+on the integrated adapter that fringe was nine of the heavy board's eighteen
+milliseconds. The quad is now the line plus half a pixel on each side and the
+fade is half a pixel wide, which keeps the line where it was and halves the
+waste.
+
+Measured at 1280×720, fabricated view:
+
+| Board | NVIDIA 940M | Intel HD 520 |
+|---|---:|---:|
+| sample | 3.146 ms | 3.499 ms |
+| jetson-agx-thor | 9.754 ms | 14.925 ms |
+
+The heavy board at 1920×1080 is 12.473 ms on the discrete adapter. Both adapters
+are now inside the 16.7 ms budget on the view the window draws.
+
+The silkscreen's mean IoU against the export reads 0.708 (top) and 0.734
+(bottom) instead of 0.721 and 0.753: thinner lines forgive less of a reader's
+own error, and the lines are now nearer the width their pen states.
+
+Default tests 774; locale keys 2406.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

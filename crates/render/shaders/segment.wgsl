@@ -40,9 +40,11 @@ fn vs_main(@builtin(vertex_index) index: u32, instance: Instance) -> VertexOut {
     );
     let corner = corners[index];
 
-    // A hairline still needs a quad wide enough to hold the antialiased edge.
-    let margin = 2.0 / camera.scale;
-    let half = instance.half_width + margin;
+    // A hairline still needs a quad wide enough to hold the antialiased edge:
+    // the line itself, three quarters of a pixel at the least, and half a pixel
+    // of fade on each side.
+    let aa = 1.0 / camera.scale;
+    let half = max(instance.half_width, aa * 0.75) + aa * 0.5;
 
     let delta = instance.b - instance.a;
     let len = max(length(delta), 1e-6);
@@ -67,7 +69,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
 
     let aa = 1.0 / camera.scale;
     let half = max(in.half, aa * 0.75);
-    let alpha = 1.0 - smoothstep(half - aa, half + aa, d);
+    let alpha = 1.0 - smoothstep(half - aa * 0.5, half + aa * 0.5, d);
     if (alpha <= 0.002) {
         discard;
     }
