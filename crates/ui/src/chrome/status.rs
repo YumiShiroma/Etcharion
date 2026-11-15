@@ -7,8 +7,10 @@ use etcharion_render::SnapKind;
 impl Shell {
     /// Pointer readout: the two coordinates and the unit they are read in.
     ///
-    /// The grid step lives in the Snap row of the panel: printing it here as
-    /// well made the same number appear twice in one card.
+    /// The numbers sit in their own field, larger than anything else in the
+    /// card: a pad, a drill or a placement is checked against them, so they are
+    /// what the eye should land on first. The grid step lives in the Snap row:
+    /// printing it here as well made the same number appear twice in one card.
     pub(crate) fn cursor_status(&mut self, ui: &mut egui::Ui) {
         let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
         let unit = if self.units_mil { "mil" } else { "mm" };
@@ -24,37 +26,54 @@ impl Shell {
             self.cursor.goto_y = y;
         }
         let mut changed = false;
-        ui.horizontal(|ui| {
-            for (axis, key, pointer, horizontal) in [
-                ("X", "goto-x", shown.map(|value| value[0]), true),
-                ("Y", "goto-y", shown.map(|value| value[1]), false),
-            ] {
-                self.coords_text(ui, axis);
-                let value = if horizontal {
-                    &mut self.cursor.goto_x
-                } else {
-                    &mut self.cursor.goto_y
-                };
-                let field = ui.add(
-                    egui::DragValue::new(value)
-                        .speed(0.01)
-                        .max_decimals(4)
-                        .custom_formatter(move |number, _| format!("{number:.4}")),
-                );
-                changed |= field.changed();
-                if !horizontal {
-                    ui.add_space(6.0);
-                }
-                let _ = (key, pointer);
-            }
-            ui.label(
-                egui::RichText::new(unit)
-                    .size(9.5)
-                    .color(self.theme.text_tertiary()),
-            );
-        })
-        .response
-        .on_hover_text(self.localizer.tr("panel-goto-hint"));
+        let theme = self.theme;
+        egui::Frame::NONE
+            .fill(theme.field())
+            .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
+            .corner_radius(egui::CornerRadius::same(4))
+            .inner_margin(egui::Margin::symmetric(8, 4))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 5.0;
+                    for (axis, value) in [
+                        ("X", &mut self.cursor.goto_x),
+                        ("Y", &mut self.cursor.goto_y),
+                    ] {
+                        ui.label(
+                            egui::RichText::new(axis)
+                                .size(10.0)
+                                .strong()
+                                .color(theme.text_secondary()),
+                        );
+                        ui.scope(|ui| {
+                            ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
+                            ui.style_mut()
+                                .text_styles
+                                .insert(egui::TextStyle::Monospace, egui::FontId::monospace(15.0));
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(value)
+                                        .speed(0.01)
+                                        .max_decimals(4)
+                                        .custom_formatter(move |number, _| format!("{number:.4}")),
+                                )
+                                .changed();
+                        });
+                        if axis == "X" {
+                            ui.add_space(8.0);
+                        }
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            egui::RichText::new(unit)
+                                .size(9.5)
+                                .color(theme.text_tertiary()),
+                        );
+                    });
+                });
+            })
+            .response
+            .on_hover_text(self.localizer.tr("panel-goto-hint"));
         if changed {
             let world = [
                 self.cursor.goto_x / scale + space[0],

@@ -316,6 +316,42 @@ pub(crate) fn bordered_button(
     response
 }
 
+/// A chip that shows a choice: filled and bordered when on, plain otherwise.
+///
+/// The mode chips, the snap toggles and the unit picker share one look, so a
+/// filled chip always means "this is the current state" and never just "this is
+/// a button".
+pub(crate) fn toggle_chip(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    on: bool,
+    label: impl Into<String>,
+) -> egui::Response {
+    bordered_button(
+        ui,
+        egui::Button::new(egui::RichText::new(label.into()).size(10.5).color(if on {
+            theme.accent_strong()
+        } else {
+            theme.text_secondary()
+        }))
+        .fill(if on {
+            theme.accent_soft()
+        } else {
+            egui::Color32::TRANSPARENT
+        })
+        .min_size(egui::vec2(0.0, 19.0)),
+        egui::Stroke::new(
+            1.0,
+            if on {
+                theme.accent_line()
+            } else {
+                egui::Color32::TRANSPARENT
+            },
+        ),
+        4,
+    )
+}
+
 /// Draws the mode chips and reports the clicked mode.
 pub(crate) fn mode_chips(
     ui: &mut egui::Ui,
@@ -548,6 +584,32 @@ mod tests {
         assert!(
             (placed[2] - 340.0).abs() < 2.0 && (placed[3] - 210.0).abs() < 2.0,
             "the window ignored its size: {placed:?}"
+        );
+    }
+
+    #[test]
+    fn a_toggle_chip_flips_on_a_click_and_keeps_its_width() {
+        // On and off are the same size: a filled chip that grew would shift the
+        // row the moment it is switched, which is when the eye is on it.
+        let mut harness = Harness::new_ui_state(
+            |ui, on: &mut bool| {
+                Theme::Dark.apply(ui.ctx());
+                if toggle_chip(ui, Theme::Dark, *on, "Grid").clicked() {
+                    *on = !*on;
+                }
+            },
+            false,
+        );
+        harness.run();
+        assert!(!*harness.state(), "the chip started on");
+        let off = harness.get_by_label("Grid").rect();
+        harness.get_by_label("Grid").click();
+        harness.run();
+        assert!(*harness.state(), "the click did not flip the chip");
+        let on = harness.get_by_label("Grid").rect();
+        assert!(
+            (off.width() - on.width()).abs() < 0.5,
+            "the filled chip is wider: {off:?} then {on:?}"
         );
     }
 

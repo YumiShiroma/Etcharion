@@ -8205,6 +8205,22 @@ could.
 
 Default tests 787; locale keys 2432.
 
+## 0.0.542 — The coords panel reads at a glance
+
+The card was three plain rows of text: the coordinates were body-size figures on
+the panel background, snapping and units were `selectable_label` rows that read
+as disabled items, and the zoom track was a short stub with the percentage
+floating at the far edge. The eye had no place to land.
+
+The readout is a field now, with the two figures in 15 px monospace and the axis
+letters beside them; that is the number a pad, a drill or a placement is checked
+against. Snapping and units are chips with the same look as the mode chips -
+filled and bordered means on - and the grid step dims while grid snapping is
+off, because a value that cannot act should not look live. The zoom slider takes
+the whole row.
+
+Default tests 788; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
