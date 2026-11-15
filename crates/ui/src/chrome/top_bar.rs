@@ -219,7 +219,7 @@ impl Shell {
             .add_enabled(
                 placement::available(self.mode),
                 self.menu_button(
-                    Some(Icon::Plus),
+                    Some(Icon::Flash),
                     self.localizer.tr("action-add-flash"),
                     None,
                 ),
@@ -232,11 +232,7 @@ impl Shell {
         if ui
             .add_enabled(
                 placement::available(self.mode),
-                self.menu_sub(
-                    Some(Icon::Report),
-                    self.localizer.tr("action-add-text"),
-                    None,
-                ),
+                self.menu_button(Some(Icon::Text), self.localizer.tr("action-add-text"), None),
             )
             .on_hover_text(self.localizer.tr("text-hint"))
             .clicked()
@@ -246,7 +242,7 @@ impl Shell {
         // The dropdown the specification asks for: basic or contour.
         ui.add_enabled_ui(placement::available(self.mode), |ui| {
             let button = self.menu_sub(
-                Some(Icon::Draw),
+                Some(Icon::Polygon),
                 self.localizer.tr("action-add-polygon"),
                 None,
             );
@@ -288,7 +284,7 @@ impl Shell {
         if self
             .menu_item(
                 ui,
-                Some(Icon::Draw),
+                Some(Icon::Flash),
                 self.localizer.tr("action-draw-flash"),
                 None,
             )
@@ -309,7 +305,7 @@ impl Shell {
             .add_enabled(
                 self.mode != Mode::Stencil,
                 self.menu_button(
-                    Some(Icon::Draw),
+                    Some(Icon::Trace),
                     self.localizer.tr("action-draw-trace"),
                     None,
                 ),
@@ -320,14 +316,24 @@ impl Shell {
             self.run_tool(Tool::DrawTrace);
         }
         if self
-            .menu_item(ui, None, self.localizer.tr("action-oversize"), None)
+            .menu_item(
+                ui,
+                Some(Icon::Oversize),
+                self.localizer.tr("action-oversize"),
+                None,
+            )
             .on_hover_text(self.localizer.tr("hint-tool-pick"))
             .clicked()
         {
             self.ui.oversize.open = true;
         }
         if self
-            .menu_item(ui, None, self.localizer.tr("action-align"), None)
+            .menu_item(
+                ui,
+                Some(Icon::Align),
+                self.localizer.tr("action-align"),
+                None,
+            )
             .on_hover_text(self.localizer.tr("hint-tool-pick"))
             .clicked()
         {
@@ -480,7 +486,7 @@ impl Shell {
             if self
                 .menu_item(
                     ui,
-                    Some(Icon::Part),
+                    Some(Icon::Parts),
                     self.localizer.tr("action-parts"),
                     None,
                 )

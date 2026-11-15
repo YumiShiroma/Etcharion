@@ -8081,6 +8081,22 @@ Two tests guard it: every icon of a pack without a folder has a URI ending in
 
 Default tests 785; locale keys 2432.
 
+## 0.0.533 — Every row of a menu draws its own picture
+
+Three complaints, all fair. The Print drawing was a body whose bottom edge was
+never closed - `h16v9h-3` stops in mid air - so at fourteen pixels the printer
+read as a picture cut in half. It is a closed body with a sheet above it now, and
+no longer pretends to be an outline.
+
+The Mirror submenu had no pictures at all, and six rows shared three drawings:
+Add polygon, Draw to flash and Draw trace all wore the same polyline, Add text
+and Reports the same page, Add flash and Add sample the same plus. The pack gains
+eight drawings - a pentagon, a pad flash, a routed trace, a text T, two parts,
+arrows growing out of a shape, two bars beside a guide, and the two mirror axes -
+and every one of those rows now draws its own.
+
+Default tests 785; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

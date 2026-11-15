@@ -67,6 +67,10 @@ pack! {
     Mask => "mask", "A mask shield.";
     Move => "move", "A four-way move.";
     Draw => "draw", "A polyline with marked ends.";
+    Polygon => "polygon", "A closed polygon: the contour tool.";
+    Flash => "flash", "A pad flash: a square with its opening.";
+    Text => "text", "A capital T: a text tool.";
+    Trace => "trace", "A routed trace with its bend.";
     Delete => "delete", "A trash can.";
     Generate => "generate", "A stencil sheet with a squeegee.";
     Aperture => "aperture", "An aperture outline with a plus.";
@@ -89,6 +93,8 @@ pack! {
     Copy => "copy", "Two pages.";
     Rotate => "rotate", "A quarter turn with an arrow.";
     Mirror => "mirror", "Two halves about a dashed axis.";
+    MirrorX => "mirror-x", "Two halves about a vertical axis.";
+    MirrorY => "mirror-y", "Two halves about a horizontal axis.";
     Origins => "origins", "A crosshair.";
     Preferences => "preferences", "A gear.";
     About => "about", "An information mark.";
@@ -98,10 +104,13 @@ pack! {
     Table => "table", "A table.";
     Footprint => "footprint", "A chip with its pins.";
     Part => "part", "A part with two leads.";
+    Parts => "parts", "Two parts side by side: the parts list.";
     Film => "film", "A film strip.";
     Stack => "stack", "A stack of sheets.";
     Layers => "layers", "Two offset squares.";
     Reset => "reset", "Two arrows in a circle.";
+    Oversize => "oversize", "A shape with arrows growing out of it.";
+    Align => "align", "Two bars beside a guide line.";
     Workspaces => "workspaces", "Four squares.";
     Help => "help", "A question mark: help.";
 }

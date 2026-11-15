@@ -256,22 +256,26 @@ impl Shell {
     fn edit_mirror_menu(&mut self, ui: &mut egui::Ui) {
         let button = self.menu_sub(Some(Icon::Mirror), self.localizer.tr("action-mirror"), None);
         let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
-            if ui
-                .button(format!(
-                    "{}    Ctrl+T",
-                    self.localizer.tr("action-mirror-x")
-                ))
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::MirrorX),
+                    self.localizer.tr("action-mirror-x"),
+                    Some("Ctrl+T"),
+                )
                 .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
                 self.edit_selected(EditAction::MirrorX, 0.0);
                 ui.close();
             }
-            if ui
-                .button(format!(
-                    "{}    Shift+Ctrl+T",
-                    self.localizer.tr("action-mirror-y")
-                ))
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::MirrorY),
+                    self.localizer.tr("action-mirror-y"),
+                    Some("Shift+Ctrl+T"),
+                )
                 .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
