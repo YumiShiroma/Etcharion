@@ -83,6 +83,9 @@ impl eframe::App for Shell {
     }
 }
 
+/// How many frame times the exit summary keeps.
+const FRAME_SAMPLES: usize = 2400;
+
 impl Shell {
     /// Timing, theme, jobs, dropped files and shortcuts.
     fn frame_start(&mut self, ui: &mut egui::Ui) {
@@ -90,6 +93,11 @@ impl Shell {
         self.frames += 1;
         if let Some(previous) = self.last_frame {
             self.frame_times.push(now.duration_since(previous));
+            // The median is read once, on exit; a viewer left open overnight
+            // must not grow a sample per frame for ever.
+            if self.frame_times.len() > FRAME_SAMPLES {
+                self.frame_times.remove(0);
+            }
             let delta = now.duration_since(previous).as_secs_f32();
             if delta > 0.0 {
                 let instant = 1.0 / delta;

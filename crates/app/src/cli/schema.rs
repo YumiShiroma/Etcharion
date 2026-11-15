@@ -434,6 +434,7 @@ mod tests {
             "check-nets",
             "boolean",
             "stencil",
+            "panel",
         ] {
             let schema = document(kind).expect("schema");
             check(&schema, kind, &mut problems);

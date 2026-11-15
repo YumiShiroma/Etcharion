@@ -13,7 +13,7 @@ read-only reference and test oracle; see [`docs/legacy-parity.md`](docs/legacy-p
 
 ## Status
 
-Stages 0.0.1–0.447 are complete: the viewer, the canonical model, Gerber and
+Stages 0.0.1–0.531 are complete: the viewer, the canonical model, Gerber and
 Excellon writers, ODB++ and IPC-2581, editing with undo, DFM against cited
 fabricator requirements, panelization, stackup, connectivity, libraries,
 recipes, the release package, conformance cases and the test machinery.
@@ -51,6 +51,7 @@ crates/
   excellon/  drill and mill data
   odbpp/     ODB++ job directories and archives
   ipc2581/   IPC-2581 XML
+  pcad/      P-CAD 2006 ASCII: board, footprints, text
   ops/       editing commands, booleans, panelization, stencils
   dfm/       rule engine, profiles, streams, reports
   netlist/   connectivity extraction and IPC-D-356 comparison

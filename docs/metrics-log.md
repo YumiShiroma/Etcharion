@@ -7927,19 +7927,6 @@ the heaviest board in the fixtures. The heavy board at 1920×1080 is 12.814 ms.
 
 Default tests 774; locale keys 2406.
 
-## 0.0.525 — One icon pack, named by what an icon means
-
-The interface drew two kinds of icon: twenty-six SVG files in two folders and a
-subset of a symbol font for the little marks inside buttons. The files are one
-flat pack now, named by meaning (`fit`, not `dfm/fit`), compiled into the binary
-and asked for through a single `Icon` enum, so a new window cannot invent a
-second spelling of the same picture.
-
-Nothing is drawn differently yet: this is the seam the next two changes need -
-a user's copy of a drawing, and a settings page that lists them.
-
-Default tests 774; locale keys 2406.
-
 ## 0.0.525 — One icon pack, and a page that lists it
 
 The interface drew two kinds of icon: twenty-six SVG files in two folders and a
@@ -8056,6 +8043,28 @@ characters in front of the first ink. Two placement rules have tests of their
 own: the one-pen offset of a designator, and a caption hanging from its box.
 
 Default tests 786; locale keys 2429.
+
+## 0.0.531 — What the review found in the corners
+
+Four readers went over the tree and came back with more dirt than bugs. Fixed
+here: the frame history grew a sample per frame for ever, so a viewer left open
+overnight carried megabytes of timings into the exit summary; a `dead_code`
+allow hid a method that had been in use for months; `envelope_mesh` was a public
+3D helper no caller had used since the preview switched to the outline mesh, and
+its doc described a preview that no longer exists; the schema test validated
+nine reports while `document` knew ten, so the panel report was never checked.
+
+The documentation had drifted further than the code. `benchmarks.md` still
+measured the frame budget with `view --frames 300` - the very method the same
+file says cannot work - and concluded from an all-layers figure that the heavy
+board does not fit, which the fabricated view has since disproved; its parse row
+counted 29 Gerber files for a board that has 27 and a drill. The icon pack had no
+documentation at all outside this log, `pcad` had no README and no row in the
+layout, and the stage table carried a duplicated block of twenty-nine rows, a
+duplicated 0.0.525 entry, and a health table that stopped at 0.0.360 without
+saying so.
+
+Default tests 787; locale keys 2429.
 
 ## Test and build health
 
@@ -8416,6 +8425,9 @@ Default tests 786; locale keys 2429.
 | 0.0.358 | 624 | 16 | 39 | 2290 |
 | 0.0.359 | 626 | 16 | 39 | 2308 |
 | 0.0.360 | 626 | 16 | 39 | 2308 |
+
+The table stops at 0.0.360: later stages are counted by their entries above, and
+the two figures a stage reports are the default test run and the locale keys.
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.

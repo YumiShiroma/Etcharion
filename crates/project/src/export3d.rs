@@ -56,20 +56,6 @@ pub fn board_mesh(board: &Board) -> Mesh {
     extrude(&ring, mm(thickness))
 }
 
-/// A clean envelope solid: the board bounds extruded to its thickness.
-///
-/// The interactive preview uses this instead of the outline mesh, because a
-/// dense Edge_Cuts ring triangulates into long slivers that read as a spiderweb
-/// at preview scale. The OBJ/STL still use the hulled outline.
-#[must_use]
-pub fn envelope_mesh(board: &Board) -> Mesh {
-    let thickness = match board.stackup.total_thickness().get() {
-        0 => 1_600_000,
-        value => value,
-    };
-    extrude(&bounds_ring(board), mm(thickness))
-}
-
 fn outline_ring(board: &Board) -> Option<Vec<Point>> {
     let mut rings = Vec::new();
     for layer in &board.layers {

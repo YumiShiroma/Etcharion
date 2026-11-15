@@ -56,7 +56,6 @@ impl ProfileBook {
     }
 
     /// Removes a profile by identifier.
-    #[allow(dead_code)]
     pub(crate) fn remove(&mut self, id: &str) {
         self.profiles.retain(|profile| profile.id != id);
         self.save();

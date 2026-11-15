@@ -1,3 +1,21 @@
+# Bundled fonts and icons
+
+## Icons
+
+`icons/*.svg` is the whole icon pack: every picture the interface draws, on a
+24 × 24 canvas with a white stroke, so a widget can tint it with the theme and one
+file serves both palettes. The files are compiled into the binary and named after
+what an icon means (`fit`, not `dfm/fit`), and `crates/ui/src/icons.rs` declares
+them one per line - the enum, the order, the file name and the bytes all come
+from that line, so a new icon cannot be half-added.
+
+A user replaces an icon by dropping an SVG of the same name into
+`~/.config/etcharion/icons/` (or `$XDG_CONFIG_HOME/etcharion/icons/`); the pack
+is read when the window opens and on Reload in Preferences → Icons, which also
+lists every icon with its source, writes a copy out for editing and takes a
+replacement away again. A file that is empty, larger than 256 KiB or not an SVG
+is reported beside its name instead of being drawn.
+
 # Bundled fonts
 
 `SymbolsNerdFont-Regular.ttf` is a subset of Nerd Fonts `Symbols Nerd Font`

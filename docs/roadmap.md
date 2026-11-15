@@ -540,36 +540,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.528 | **done** — the icon pack says what it did |
 | 0.0.529 | **done** — the menus stop lying about what a row does |
 | 0.0.530 | **done** — the text tool names the angle it draws |
-| 0.0.525 | **done** — one icon pack, named by meaning |
-| 0.0.476 | **done** — P-CAD text and reference designators are drawn |
-| 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
-| 0.0.478 | **done** — the import conventions have a shared home and a checklist |
-| 0.0.479 | **done** — the working readers are audited against the checklist |
-| 0.0.480 | **done** — a Gerber clear area over a trace is counted |
-| 0.0.481 | **done** — a calibration tool for P-CAD text, and the angle rule it found |
-| 0.0.482 | **done** — P-CAD reports what it could not model |
-| 0.0.483 | **done** — an import can add to the open board |
-| 0.0.484 | **done** — a merged layer is tinted, and `shot --add` renders a merge |
-| 0.0.485 | **done** — the import box sits at the end of the row |
-| 0.0.486 | **done** — the add box leads the import row |
-| 0.0.487 | **done** — a footprint text turns with its part, and the listing tells captions apart |
-| 0.0.488 | **done** — a designator’s angle is stated against the board |
-| 0.0.489 | **done** — photographs of the made board sort the export from the reader |
-| 0.0.490 | **done** — the stroke font steps 0.875 heights, so a caption fits its frame |
-| 0.0.491 | **done** — the P-CAD original is the file to read, and `pcad.md` says why |
-| 0.0.492 | **done** — a layer counts flashes, draws, arcs and regions like a report |
-| 0.0.493 | **done** — a drill drawing is a picture, not drill data |
-| 0.0.494 | **done** — a rounded-rectangle pad is read and tested |
-| 0.0.495 | **done** — a glyph steps by its own width, not a cell |
-| 0.0.496 | **done** — the step is the one the P-CAD captions measure |
-| 0.0.497 | **done** — the drawing fits the photograph, and what that can and cannot show |
-| 0.0.498 | **done** — a style states a line height; the capitals reach 0.8 of it |
-| 0.0.499 | **done** — the glyphs are drawn as a face, and the step is monospaced |
-| 0.0.500 | **done** — a designator’s offset is stored already turned |
-| 0.0.501 | **done** — the graphics variant the placement names decides |
-| 0.0.502 | **done** — a footprint’s arcs are read and drawn |
-| 0.0.503 | **done** — a glyph is measured from an export |
-
+| 0.0.531 | **done** — what the review found in the corners |
 ## Stages
 
 | Version | Scope | Accepted when |

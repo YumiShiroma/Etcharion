@@ -16,7 +16,7 @@ that context is deleted, not quoted.
 
 | Check | Budget | Measured by | Current |
 |---|---:|---|---:|
-| Frame, 1280×720, OpenAir-Max | 16.7 ms median | `view --frames 300` | 16.8 ms (debug) |
+| Frame, 1280×720, fabricated view | 16.7 ms median | `bench --size 1280x720` | 3.2 ms (2026-11-15) |
 | Load, 29 Gerber files, OpenAir-Max | 2 s | `info` (release) | 56 ms (2026-10-29) |
 | DFM, OpenAir-Max, 29 files, net-aware | 1 s | `dfm` (release) | 639 ms (2026-10-29) |
 | Parse, 20 000 flashes | 10 ms | `gerber/parse/20k-flashes` | 4.92 ms (2026-10-29) |
@@ -80,11 +80,19 @@ record: 0.267 ms, wait: 70.830 ms
 Recording the frame costs a third of a millisecond; the GPU holds the frame.
 
 
-Two things follow. First, the board does not fit the 16.7 ms budget: 26.3 ms on
-the discrete adapter at 1280×720, 71.1 ms on the integrated one. Second, the cost
-is **not fill**: 36 times the pixels add 14% to the frame. The frame is bound by
-geometry — the instances and their vertices — so the next step is a profile of the
-scene build and the draw submission, not of the fragment work.
+Two things followed from that measurement, and both have since changed.
+
+First, the figures were of a picture nobody sees: `bench` drew every layer while
+the window opens on the fabricated ones, and the fab drawings of this board are
+825 000 of its 1 038 235 segment instances. Measured the way the window draws,
+the heavy board is 10.057 ms on the discrete adapter and 18.762 ms on the
+integrated one at 1280×720 (0.0.524), so the discrete adapter fits the 16.7 ms
+budget and the integrated one is 12 per cent over.
+
+Second, the cost is **not fill**: 36 times the pixels add 14% to the frame. The
+frame is bound by geometry — the instances and their vertices — which is why the
+antialiased edge of a segment, and not the fragment work, was where the time
+came back.
 
 ### Building the heavy board's scene, 2026-11-11
 
@@ -95,7 +103,7 @@ the ring's box once per hole; a full-board pour meets a thousand drills.
 
 | Phase | Before | After |
 |---|---:|---:|
-| Parse, 29 files, 993 714 objects | 4.7 s | 4.0 s (four threads) |
+| Parse, 27 Gerbers and a drill, 993 714 objects | 4.7 s | 4.0 s (four threads) |
 | Scene build | 76.3 s | 41.0 s |
 | — of it, cutting region holes | 75.3 s | 0.37 s |
 | — of it, triangulating regions | — | 40.0 s |
