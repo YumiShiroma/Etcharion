@@ -268,6 +268,9 @@ pub struct Layout {
     /// Default project folder; empty uses the built-in path.
     #[serde(default)]
     pub project_folder: String,
+    /// Read the figures in mils rather than millimetres.
+    #[serde(default)]
+    pub units_mil: bool,
     /// Interface scale, applied as the egui zoom factor.
     #[serde(default = "default_ui_scale")]
     pub ui_scale: f32,
@@ -346,6 +349,7 @@ impl Default for Layout {
             import_folders: Vec::new(),
             recent: Vec::new(),
             recent_count: default_recent_count(),
+            units_mil: false,
             project_folder: String::new(),
             ui_scale: default_ui_scale(),
             shortcut_overrides: std::collections::BTreeMap::new(),
@@ -683,6 +687,23 @@ mod tests {
         json.as_object_mut().unwrap().remove("selection_px");
         let back: Layout = serde_json::from_value(json).unwrap();
         assert!((back.selection_px - 1.5).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn the_units_a_user_chose_survive_a_restart() {
+        let layout = Layout {
+            units_mil: true,
+            ..Layout::default()
+        };
+        let json = serde_json::to_string(&layout).unwrap();
+        let back: Layout = serde_json::from_str(&json).unwrap();
+        assert!(back.units_mil);
+
+        // A layout written before the field existed reads in millimetres.
+        let mut json = serde_json::to_value(Layout::default()).unwrap();
+        json.as_object_mut().unwrap().remove("units_mil");
+        let old: Layout = serde_json::from_value(json).unwrap();
+        assert!(!old.units_mil);
     }
 
     #[test]

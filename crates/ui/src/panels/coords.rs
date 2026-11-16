@@ -66,9 +66,13 @@ impl Shell {
                 // Right to left: "mil" goes in first, so the pair reads mm | mil.
                 if crate::widgets::toggle_chip(ui, theme, self.units_mil, "mil").clicked() {
                     self.units_mil = true;
+                    self.layout.units_mil = true;
+                    self.layout.save();
                 }
                 if crate::widgets::toggle_chip(ui, theme, !self.units_mil, "mm").clicked() {
                     self.units_mil = false;
+                    self.layout.units_mil = false;
+                    self.layout.save();
                 }
             });
         });

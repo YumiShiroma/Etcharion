@@ -8345,6 +8345,16 @@ ribbon icons take the same path, so their tooltips cannot drift either.
 
 Default tests 787; locale keys 2429.
 
+## 0.0.551 — The unit a user chose survives a restart
+
+Millimetres or mils lived in the shell, so every launch started in millimetres
+whatever the last session read in. The choice is a layout field now, written when
+the chip is clicked rather than only on exit: a session that ends with a closed
+window keeps its units too. A layout saved before the field existed reads in
+millimetres.
+
+Default tests 788; locale keys 2429.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

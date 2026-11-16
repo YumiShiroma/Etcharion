@@ -872,7 +872,7 @@ impl Shell {
             cursor: canvas::Cursor::default(),
             overlay: paint::Overlay::default(),
             fit_scale: camera.scale,
-            units_mil: false,
+            units_mil: layout.units_mil,
             snap_grid: true,
             snap_object: true,
             snap_step_mm: 1.0,
