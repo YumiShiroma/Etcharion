@@ -8404,6 +8404,20 @@ for layer data.
 
 Default tests 792; locale keys 2434.
 
+## 0.0.555 — The status line names what is selected
+
+"Selected: 2" answered the count and left the next question - count of what? - to
+the Info panel on the other side of the window. The line now names the object the
+pointer picked last, with its D-code when it has one, the way the hover hint
+names what is under the pointer: "Selected: 1 · D12 · Pad".
+
+The other half of the backlog row - collapsing the layer list into groups by
+type - is rejected rather than built: the list is flat in board order on purpose,
+because a heading per type breaks the drag that arranges the stack, and the type
+is already a column. The backlog says so now.
+
+Default tests 793; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

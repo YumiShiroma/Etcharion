@@ -2,7 +2,25 @@
 
 use crate::*;
 
+/// The kind of an object, with its D-code when it has one.
+fn object_note(kind: &str, aperture: u32) -> String {
+    if aperture == 0 {
+        kind.to_owned()
+    } else {
+        format!("D{aperture} · {kind}")
+    }
+}
+
 impl Shell {
+    /// The object the pointer picked last, named for the status line.
+    fn primary_object_note(&self) -> Option<String> {
+        let hit = self.selection?;
+        let layer = self.board.layers.get(hit.layer)?;
+        let object = layer.objects.get(hit.object)?;
+        let kind = crate::object_info::object_kind_name(&self.localizer, object.kind);
+        Some(object_note(&kind, object.aperture))
+    }
+
     /// The thin status line: selection, the armed command and the DFM state.
     ///
     /// The coordinates and the view controls live in the Coords panel above;
@@ -199,12 +217,30 @@ impl Shell {
         let text = if count == 0 {
             self.localizer.tr("status-nothing-selected")
         } else {
-            format!("{}: {count}", self.localizer.tr("panel-selected"))
+            // The count alone leaves the next question - "count of what?" -
+            // to the Info panel. The object the pointer picked last names it,
+            // the way the hover hint names what is under the pointer.
+            let mut text = format!("{}: {count}", self.localizer.tr("panel-selected"));
+            if let Some(note) = self.primary_object_note() {
+                text = format!("{text} · {note}");
+            }
+            text
         };
         ui.label(egui::RichText::new(text).size(12.0).color(if count == 0 {
             self.theme.text_tertiary()
         } else {
             self.theme.text_secondary()
         }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_object_is_named_by_its_kind_and_code() {
+        assert_eq!(object_note("площадка", 0), "площадка");
+        assert_eq!(object_note("площадка", 12), "D12 · площадка");
     }
 }
