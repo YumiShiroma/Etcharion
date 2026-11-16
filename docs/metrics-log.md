@@ -8292,6 +8292,26 @@ ribbon is there, and a test pins the fifty-point difference.
 
 Default tests 790; locale keys 2431.
 
+## 0.0.548 — The CAM ribbon is the action row
+
+The CAM ribbon carried the five preparation stages, the Select/Pan/Measure chips
+and a short list of tools. With a picture on every action it can be what a
+working session touches, in order: new, save, open, import, origins, undo/redo,
+move, copy, rotate, mirror, delete, measure, align, oversize, quick part,
+reports. Every entry names itself on hover and shows its shortcut.
+
+The stages keep their state and their fifty-point chip row goes: they live under
+Tools -> Stages, with the same counts and the same effect (Etch opens the film
+window). The status badge that used to sit at the right of the ribbon is gone;
+the layer count has a home in the left column, and it was what made the measured
+width disagree with the drawn one.
+
+The stage chip widget, the narrow-toolbar tool list and the Select/Pan/Measure
+chips are deleted with their tests; two of the three snapshot goldens go with
+them.
+
+Default tests 786; locale keys 2429.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

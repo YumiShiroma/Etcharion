@@ -124,56 +124,60 @@ impl Shell {
     /// The Origins menu: arm one origin, or open the datum dialog.
     pub(crate) fn origins_menu(&mut self, ui: &mut egui::Ui) {
         let button = self.menu_sub(Some(Icon::Origins), self.localizer.tr("menu-origins"), None);
-        let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
-            for (icon, key, kind) in [
-                (Icon::SpaceOrigin, "origin-space", OriginKind::Space),
-                (Icon::GridOrigin, "origin-grid", OriginKind::Grid),
-                (Icon::FilmBoxOrigin, "origin-film-box", OriginKind::FilmBox),
-                (
-                    Icon::PanelArrayOrigin,
-                    "origin-panel-array",
-                    OriginKind::PanelArray,
-                ),
-            ] {
-                if self
-                    .menu_item(ui, Some(icon), self.localizer.tr(key), None)
-                    .clicked()
-                {
-                    self.origins_ui.pending = Some(kind);
-                    ui.close();
-                }
-            }
-            ui.separator();
+        let _ = egui::containers::menu::SubMenuButton::from_button(button)
+            .ui(ui, |ui| self.origins_items(ui));
+    }
+
+    /// The rows of the Origins menu, shared by the menu bar and the ribbon.
+    pub(crate) fn origins_items(&mut self, ui: &mut egui::Ui) {
+        for (icon, key, kind) in [
+            (Icon::SpaceOrigin, "origin-space", OriginKind::Space),
+            (Icon::GridOrigin, "origin-grid", OriginKind::Grid),
+            (Icon::FilmBoxOrigin, "origin-film-box", OriginKind::FilmBox),
+            (
+                Icon::PanelArrayOrigin,
+                "origin-panel-array",
+                OriginKind::PanelArray,
+            ),
+        ] {
             if self
-                .menu_item(
-                    ui,
-                    Some(Icon::DatumOrigin),
-                    self.localizer.tr("origin-datum"),
-                    None,
-                )
+                .menu_item(ui, Some(icon), self.localizer.tr(key), None)
                 .clicked()
             {
-                self.origins_ui.pick = self.cursor.world;
-                self.origins_ui.x_mm = 0.0;
-                self.origins_ui.y_mm = 0.0;
-                self.origins_ui.show = true;
+                self.origins_ui.pending = Some(kind);
                 ui.close();
             }
-            if self
-                .menu_item(
-                    ui,
-                    Some(Icon::ResetOrigins),
-                    self.localizer.tr("origin-reset"),
-                    None,
-                )
-                .clicked()
-                && !self.panel_read_only()
-            {
-                self.board.origins.reset();
-                self.refresh_overlay();
-                ui.close();
-            }
-        });
+        }
+        ui.separator();
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::DatumOrigin),
+                self.localizer.tr("origin-datum"),
+                None,
+            )
+            .clicked()
+        {
+            self.origins_ui.pick = self.cursor.world;
+            self.origins_ui.x_mm = 0.0;
+            self.origins_ui.y_mm = 0.0;
+            self.origins_ui.show = true;
+            ui.close();
+        }
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::ResetOrigins),
+                self.localizer.tr("origin-reset"),
+                None,
+            )
+            .clicked()
+            && !self.panel_read_only()
+        {
+            self.board.origins.reset();
+            self.refresh_overlay();
+            ui.close();
+        }
     }
 
     /// Edit menu: history, transforms, selection commands and Preferences.
@@ -284,34 +288,38 @@ impl Shell {
     /// The Edit menu's Mirror submenu: the two axes.
     fn edit_mirror_menu(&mut self, ui: &mut egui::Ui) {
         let button = self.menu_sub(Some(Icon::Mirror), self.localizer.tr("action-mirror"), None);
-        let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
-            if self
-                .menu_item(
-                    ui,
-                    Some(Icon::MirrorX),
-                    self.localizer.tr("action-mirror-x"),
-                    Some("Ctrl+T"),
-                )
-                .on_hover_text(self.localizer.tr("hint-tool-pick"))
-                .clicked()
-            {
-                self.edit_selected(EditAction::MirrorX, 0.0);
-                ui.close();
-            }
-            if self
-                .menu_item(
-                    ui,
-                    Some(Icon::MirrorY),
-                    self.localizer.tr("action-mirror-y"),
-                    Some("Shift+Ctrl+T"),
-                )
-                .on_hover_text(self.localizer.tr("hint-tool-pick"))
-                .clicked()
-            {
-                self.edit_selected(EditAction::MirrorY, 0.0);
-                ui.close();
-            }
-        });
+        let _ = egui::containers::menu::SubMenuButton::from_button(button)
+            .ui(ui, |ui| self.mirror_items(ui));
+    }
+
+    /// The two axes, shared by the Edit menu and the ribbon.
+    pub(crate) fn mirror_items(&mut self, ui: &mut egui::Ui) {
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::MirrorX),
+                self.localizer.tr("action-mirror-x"),
+                Some("Ctrl+T"),
+            )
+            .on_hover_text(self.localizer.tr("hint-tool-pick"))
+            .clicked()
+        {
+            self.edit_selected(EditAction::MirrorX, 0.0);
+            ui.close();
+        }
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::MirrorY),
+                self.localizer.tr("action-mirror-y"),
+                Some("Shift+Ctrl+T"),
+            )
+            .on_hover_text(self.localizer.tr("hint-tool-pick"))
+            .clicked()
+        {
+            self.edit_selected(EditAction::MirrorY, 0.0);
+            ui.close();
+        }
     }
 
     /// File menu: open, recent files, save and quit.

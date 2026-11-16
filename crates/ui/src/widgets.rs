@@ -46,32 +46,14 @@ pub(crate) fn window_rect<R>(shown: &Option<egui::InnerResponse<R>>) -> Option<[
     Some([rect.min.x, rect.min.y, rect.width(), rect.height()])
 }
 
-/// The five CAM preparation stages, in ribbon order.
-const STAGES: [(&str, Mode); 5] = [
+/// The five CAM preparation stages, in workflow order.
+pub(crate) const STAGES: [(&str, Mode); 5] = [
     ("stage-import", Mode::Cam),
     ("stage-dfm", Mode::Dfm),
     ("stage-etch", Mode::Cam),
     ("stage-panel", Mode::Panelize),
     ("stage-output", Mode::Cam),
 ];
-
-/// Tools that survive the narrow toolbar.
-///
-/// A toolbar narrower than 1180 points keeps only the actions that have no
-/// menu equivalent; everything else moves into the "More" menu.
-#[must_use]
-pub(crate) fn is_primary(tool: Tool) -> bool {
-    matches!(
-        tool,
-        Tool::Fit
-            | Tool::Dfm
-            | Tool::Undo
-            | Tool::Redo
-            | Tool::BuildPanel
-            | Tool::Move
-            | Tool::Delete
-    )
-}
 
 /// Builds one row per board layer, with visibility taken from `visible`.
 pub(crate) fn layer_rows(board: &Board, visible: &[bool]) -> Vec<LayerRow> {
@@ -438,93 +420,6 @@ pub(crate) fn aperture_thumb(
     }
 }
 
-/// Draws the CAM ribbon and reports the clicked stage with its mode.
-pub(crate) fn stage_buttons(
-    ui: &mut egui::Ui,
-    theme: Theme,
-    localizer: &Localizer,
-    current: usize,
-    states: &[String; 5],
-) -> Option<(usize, Mode)> {
-    let mut picked = None;
-    for (index, (key, mode)) in STAGES.iter().enumerate() {
-        let active = current == index;
-        let text = egui::RichText::new(format!(
-            "{:02}  {}  {}",
-            index + 1,
-            localizer.tr(key),
-            states[index]
-        ))
-        .size(11.0)
-        .color(if active {
-            theme.accent_strong()
-        } else {
-            theme.text_secondary()
-        });
-        if ui
-            .add(
-                egui::Button::new(text)
-                    .fill(if active {
-                        theme.accent_soft()
-                    } else {
-                        egui::Color32::TRANSPARENT
-                    })
-                    .stroke(if active {
-                        egui::Stroke::new(1.0, theme.accent_line())
-                    } else {
-                        egui::Stroke::NONE
-                    })
-                    .corner_radius(4)
-                    .min_size(egui::vec2(0.0, 30.0)),
-            )
-            .clicked()
-        {
-            picked = Some((index, *mode));
-        }
-    }
-    picked
-}
-
-/// Draws one row of tool buttons and reports the clicked tool.
-///
-/// `enabled` and `active` are owned by the shell: a tool is enabled when the
-/// state can run it and active when it already is running.
-pub(crate) fn tool_buttons(
-    ui: &mut egui::Ui,
-    theme: Theme,
-    localizer: &Localizer,
-    tools: &[Tool],
-    enabled: impl Fn(Tool) -> bool,
-    active: impl Fn(Tool) -> bool,
-) -> Option<Tool> {
-    let mut picked = None;
-    for tool in tools {
-        let on = active(*tool);
-        if ui
-            .add_enabled(
-                enabled(*tool),
-                egui::Button::new(egui::RichText::new(localizer.tr(tool.key())).size(11.0))
-                    .fill(if on {
-                        theme.accent_soft()
-                    } else {
-                        egui::Color32::TRANSPARENT
-                    })
-                    .stroke(if on {
-                        egui::Stroke::new(1.0, theme.accent_line())
-                    } else {
-                        egui::Stroke::NONE
-                    })
-                    .corner_radius(4)
-                    .min_size(egui::vec2(0.0, 28.0)),
-            )
-            .clicked()
-        {
-            picked = Some(*tool);
-        }
-    }
-    picked
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -636,109 +531,6 @@ mod tests {
         assert_eq!(*harness.state(), Mode::Cam);
     }
 
-    #[test]
-    fn the_dfm_stage_opens_the_dfm_workspace() {
-        let localizer = localizer();
-        let mut harness = Harness::new_ui_state(
-            |ui, picked: &mut Option<(usize, Mode)>| {
-                let states = [
-                    "3".to_owned(),
-                    "OK".to_owned(),
-                    "0".to_owned(),
-                    "0".to_owned(),
-                    "0".to_owned(),
-                ];
-                if let Some(stage) = stage_buttons(ui, Theme::Dark, &localizer, 0, &states) {
-                    *picked = Some(stage);
-                }
-            },
-            None,
-        );
-        harness.run();
-
-        harness.get_by_label_contains("DFM").click();
-        harness.run();
-        assert_eq!(*harness.state(), Some((1, Mode::Dfm)));
-    }
-
-    #[test]
-    fn a_tool_click_reports_the_tool() {
-        let localizer = localizer();
-        let mut harness = Harness::new_ui_state(
-            |ui, picked: &mut Option<Tool>| {
-                if let Some(tool) = tool_buttons(
-                    ui,
-                    Theme::Dark,
-                    &localizer,
-                    &[Tool::Fit],
-                    |_| true,
-                    |_| false,
-                ) {
-                    *picked = Some(tool);
-                }
-            },
-            None,
-        );
-        harness.run();
-
-        harness.get_by_label("Fit to board").click();
-        harness.run();
-        assert_eq!(*harness.state(), Some(Tool::Fit));
-    }
-
-    #[test]
-    fn a_disabled_tool_ignores_the_click() {
-        let localizer = localizer();
-        let mut harness = Harness::new_ui_state(
-            |ui, picked: &mut Option<Tool>| {
-                if let Some(tool) = tool_buttons(
-                    ui,
-                    Theme::Dark,
-                    &localizer,
-                    &[Tool::Undo, Tool::Fit],
-                    |tool| tool != Tool::Undo,
-                    |_| false,
-                ) {
-                    *picked = Some(tool);
-                }
-            },
-            None,
-        );
-        harness.run();
-
-        // Nothing to undo, so the button is disabled and the click is dropped.
-        harness.get_by_label("Undo").click();
-        harness.run();
-        assert_eq!(*harness.state(), None);
-
-        harness.get_by_label("Fit to board").click();
-        harness.run();
-        assert_eq!(*harness.state(), Some(Tool::Fit));
-    }
-
-    #[test]
-    fn the_narrow_toolbar_keeps_only_the_actions_without_a_menu_entry() {
-        let kept = [
-            Tool::Fit,
-            Tool::Dfm,
-            Tool::Undo,
-            Tool::Redo,
-            Tool::BuildPanel,
-        ];
-        let dropped = [
-            Tool::FitWindow,
-            Tool::Pour,
-            Tool::Stackup,
-            Tool::Tables,
-            Tool::Labels,
-            Tool::Collect,
-            Tool::NewAperture,
-            Tool::GeneratePaste,
-        ];
-        assert!(kept.iter().all(|tool| is_primary(*tool)));
-        assert!(dropped.iter().all(|tool| !is_primary(*tool)));
-    }
-
     #[cfg(feature = "snapshots")]
     #[test]
     fn the_dark_mode_chips_snapshot_matches() {
@@ -758,29 +550,6 @@ mod tests {
         harness.run();
         harness.fit_contents();
         harness.snapshot("mode_chips_dark");
-    }
-
-    #[cfg(feature = "snapshots")]
-    #[test]
-    fn the_dark_stage_buttons_snapshot_matches() {
-        let localizer = localizer();
-        let states = [
-            "24".to_owned(),
-            "3".to_owned(),
-            "OK".to_owned(),
-            "0".to_owned(),
-            "2".to_owned(),
-        ];
-        let mut harness = Harness::builder()
-            .with_size(egui::vec2(240.0, 200.0))
-            .with_theme(egui::Theme::Dark)
-            .wgpu()
-            .build_ui(move |ui| {
-                stage_buttons(ui, Theme::Dark, &localizer, 1, &states);
-            });
-        harness.run();
-        harness.fit_contents();
-        harness.snapshot("stage_buttons_dark");
     }
 
     #[cfg(feature = "snapshots")]

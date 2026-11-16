@@ -315,16 +315,6 @@ enum ToolMode {
     Measure,
 }
 
-impl ToolMode {
-    fn key(self) -> &'static str {
-        match self {
-            Self::Select => "tool-select",
-            Self::Pan => "tool-pan",
-            Self::Measure => "tool-measure",
-        }
-    }
-}
-
 /// A contextual toolbar action.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum Tool {

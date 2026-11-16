@@ -98,6 +98,7 @@ datum-hint = Выбранная точка получит эти координ�
 datum-pick = Взять курсор
 datum-apply = Применить
 menu-view = Вид
+menu-stages = Этапы
 menu-tools = Инструменты
 menu-help = Справка
 
@@ -1203,9 +1204,6 @@ object-region = Полигон
 object-arc = Дуга
 object-polygon = Контур
 
-tool-select = Выбор
-tool-pan = Панорама
-tool-measure = Замер
 help-select = Инструмент выбора
 help-pan = Инструмент панорамы
 tool-hint-fit = Вписать плату в окно

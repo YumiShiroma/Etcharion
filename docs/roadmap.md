@@ -557,6 +557,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.545 | **done** — a mil is a thousandth of an inch |
 | 0.0.546 | **done** — the card reads without leaning in |
 | 0.0.547 | **done** — panel mode has no ribbon |
+| 0.0.548 | **done** — the CAM ribbon is the action row |
 ## Stages
 
 | Version | Scope | Accepted when |

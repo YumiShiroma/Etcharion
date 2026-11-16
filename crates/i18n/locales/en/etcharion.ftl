@@ -98,6 +98,7 @@ datum-hint = The picked point receives these coordinates.
 datum-pick = Use cursor
 datum-apply = Apply
 menu-view = View
+menu-stages = Stages
 menu-tools = Tools
 menu-help = Help
 
@@ -1203,9 +1204,6 @@ object-region = Region
 object-arc = Arc
 object-polygon = Polygon
 
-tool-select = Select
-tool-pan = Pan
-tool-measure = Measure
 help-select = Select tool
 help-pan = Pan tool
 tool-hint-fit = Fit the board to the window

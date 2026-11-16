@@ -16,182 +16,165 @@ impl Shell {
     /// workflow. Every other mode gets only the actions it owns, which is the
     /// point of a contextual toolbar: no dead buttons from another workspace.
     pub(crate) fn toolbar(&mut self, ui: &mut egui::Ui) {
-        self.toolbar_body(ui, false);
+        self.toolbar_body(ui);
     }
 
     /// The toolbar body, with the right-side status left out while measuring.
-    fn toolbar_body(&mut self, ui: &mut egui::Ui, measuring: bool) {
-        if self.mode == Mode::Dfm {
-            self.dfm_toolbar(ui);
-            return;
+    fn toolbar_body(&mut self, ui: &mut egui::Ui) {
+        match self.mode {
+            Mode::Dfm => self.dfm_toolbar(ui),
+            Mode::Stencil => {
+                // Stencil owns the row: the mode chips and the mode name are
+                // not part of its tool list, and the top bar already names the
+                // mode.
+                self.tool_mode = ToolMode::Select;
+                ui.horizontal_centered(|ui| self.stencil_icons(ui));
+            }
+            Mode::Cam => {
+                ui.horizontal_centered(|ui| self.cam_tools(ui));
+            }
+            // The panel assembly works from its own column and has no ribbon.
+            Mode::Panelize => {}
         }
-        if self.mode == Mode::Stencil {
-            // Stencil owns the row: the mode chips and the mode name are not
-            // part of its tool list, and the top bar already names the mode.
-            self.tool_mode = ToolMode::Select;
-            ui.horizontal_centered(|ui| self.stencil_icons(ui));
-            return;
+    }
+
+    /// The CAM ribbon: one icon per action, in the order a session uses them.
+    ///
+    /// Every entry is a picture with a name on hover; the five preparation
+    /// stages this ribbon used to carry live in the Tools menu now.
+    fn cam_tools(&mut self, ui: &mut egui::Ui) {
+        if self.cam_icon(ui, Icon::New, "action-new-project", "Ctrl+N", false, true) {
+            self.new_project();
         }
-        let wide = ui.available_width() > 1180.0;
-        ui.horizontal_centered(|ui| {
-            self.tool_mode_chips(ui);
-            ui.separator();
-            if self.mode == Mode::Cam {
-                let states = [0, 1, 2, 3, 4].map(|index| self.stage_state(index));
-                if let Some((index, mode)) =
-                    widgets::stage_buttons(ui, self.theme, &self.localizer, self.cam_stage, &states)
-                {
-                    self.cam_stage = index;
-                    self.set_mode(mode);
-                    // Etch has no tools of its own: the step is the film
-                    // compensation, so opening it is what the chip is for.
-                    if index == 2 {
-                        self.show_film = true;
-                    }
-                }
-                ui.separator();
-            } else {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr(self.mode.key()).to_uppercase())
-                        .size(11.0)
-                        .strong()
-                        .color(self.theme.accent_strong()),
-                );
-                ui.separator();
-            }
-
-            let mut tools = Self::tools_for(self.mode).to_vec();
-            if !wide {
-                tools.retain(|tool| widgets::is_primary(*tool));
-            }
-            if let Some(tool) = widgets::tool_buttons(
-                ui,
-                self.theme,
-                &self.localizer,
-                &tools,
-                |tool| self.tool_enabled(tool),
-                |tool| self.tool_active(tool),
-            ) {
-                self.run_tool(tool);
-            }
-
-            if !wide {
-                ui.menu_button(
-                    egui::RichText::new(self.localizer.tr("action-more")).size(11.0),
-                    |ui| {
-                        for tool in Self::tools_for(self.mode) {
-                            if ui.button(self.localizer.tr(tool.key())).clicked() {
-                                self.run_tool(*tool);
-                                ui.close();
-                            }
-                        }
-                        ui.checkbox(&mut self.show_labels, self.localizer.tr("action-labels"));
-                    },
-                );
-            }
-
-            if wide && !measuring {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    egui::Frame::NONE
-                        .fill(self.theme.field())
-                        .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
-                        .corner_radius(egui::CornerRadius::same(4))
-                        .inner_margin(egui::Margin::symmetric(8, 3))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                let (rect, _) = ui.allocate_exact_size(
-                                    egui::vec2(5.0, 5.0),
-                                    egui::Sense::hover(),
-                                );
-                                ui.painter()
-                                    .circle_filled(rect.center(), 2.5, self.theme.accent());
-                                ui.label(
-                                    egui::RichText::new(format!(
-                                        "{} · {} · {}",
-                                        self.layers.len(),
-                                        self.localizer
-                                            .tr_count("unit-layer", self.layers.len() as i64),
-                                        if self.units_mil { "mil" } else { "mm" }
-                                    ))
-                                    .size(9.5)
-                                    .monospace()
-                                    .color(self.theme.text_secondary()),
-                                );
-                            });
-                        });
-                });
-            }
+        if self.cam_icon(ui, Icon::Save, "action-save", "Ctrl+S", false, true) {
+            self.save_project();
+        }
+        if self.cam_icon(ui, Icon::Open, "action-open", "Ctrl+O", false, true) {
+            self.start_dialog(FileDialog::Open);
+        }
+        if self.cam_icon(ui, Icon::Import, "action-import", "Ctrl+I", false, true) {
+            self.start_dialog(FileDialog::Import);
+        }
+        ui.separator();
+        self.cam_menu(ui, Icon::Origins, "menu-origins", "", |shell, ui| {
+            shell.origins_items(ui)
         });
-    }
-
-    /// The Select / Pan / Measure chips of the current mode.
-    ///
-    /// Rules mode has no measure tool, so the chip is not drawn there and a
-    /// measure armed in another mode falls back to Select on the way in.
-    fn tool_mode_chips(&mut self, ui: &mut egui::Ui) {
-        if self.tool_mode == ToolMode::Measure && !windows::measure_available(self.mode) {
+        ui.separator();
+        let undo = self.history.depth() > 0;
+        let redo = self.history.redo_depth() > 0;
+        if self.cam_icon(ui, Icon::Undo, "action-undo", "Ctrl+Z", false, undo) {
+            self.run_tool(Tool::Undo);
+        }
+        if self.cam_icon(ui, Icon::Redo, "action-redo", "Ctrl+U", false, redo) {
+            self.run_tool(Tool::Redo);
+        }
+        ui.separator();
+        if self.cam_icon(
+            ui,
+            Icon::Move,
+            "action-move",
+            "M",
+            self.cursor.move_mode,
+            true,
+        ) {
+            self.pending = None;
+            self.cursor.move_mode = true;
             self.tool_mode = ToolMode::Select;
         }
-        if !placement::available(self.mode) {
-            // Rules mode has no placement tools: leave the armed one on entry.
-            self.leave_flash_place();
-            self.leave_text_tool();
-            self.leave_polygon();
+        if self.cam_icon(ui, Icon::Copy, "action-copy", "C", false, true) {
+            self.copy_selected();
         }
-        let mut mode_tools = vec![ToolMode::Select, ToolMode::Pan];
-        if windows::measure_available(self.mode) {
-            mode_tools.push(ToolMode::Measure);
+        if self.cam_icon(ui, Icon::Rotate, "action-rotate", "Ctrl+R", false, true) {
+            self.edit_selected(EditAction::Rotate(90.0), 0.0);
         }
-        for tool in mode_tools {
-            let active = self.tool_mode == tool;
-            // The border is painted rather than handed to the button, so
-            // hovering it cannot widen it and push the chips beside it.
-            if crate::widgets::bordered_button(
-                ui,
-                egui::Button::new(
-                    egui::RichText::new(self.localizer.tr(tool.key()))
-                        .size(11.0)
-                        .color(if active {
-                            self.theme.accent_strong()
-                        } else {
-                            self.theme.text_secondary()
-                        }),
-                )
-                .fill(if active {
-                    self.theme.accent_soft()
-                } else {
-                    egui::Color32::TRANSPARENT
-                })
-                .min_size(egui::vec2(0.0, 28.0)),
-                egui::Stroke::new(
-                    1.0,
-                    if active {
-                        self.theme.accent_line()
-                    } else {
-                        egui::Color32::TRANSPARENT
-                    },
-                ),
-                4,
-            )
-            .clicked()
-            {
-                self.tool_mode = tool;
-                // Switching the tool ends the move command and any other
-                // command that was waiting for its selection.
-                self.pending = None;
-                self.cancel_move();
+        self.cam_menu(ui, Icon::Mirror, "action-mirror", "", |shell, ui| {
+            shell.mirror_items(ui)
+        });
+        if self.cam_icon(ui, Icon::Delete, "action-delete", "", false, true) {
+            self.edit_selected(EditAction::Delete, 0.0);
+        }
+        ui.separator();
+        let measure = windows::measure_available(self.mode);
+        if self.cam_icon(
+            ui,
+            Icon::Ruler,
+            "panel-measure",
+            "",
+            self.tool_mode == ToolMode::Measure,
+            measure,
+        ) {
+            self.tool_mode = if self.tool_mode == ToolMode::Measure {
+                ToolMode::Select
+            } else {
+                ToolMode::Measure
+            };
+        }
+        if self.cam_icon(ui, Icon::Align, "action-align", "", false, true) {
+            self.open_align();
+        }
+        if self.cam_icon(ui, Icon::Oversize, "action-oversize", "", false, true) {
+            self.ui.oversize.open = true;
+        }
+        ui.separator();
+        if self.cam_icon(ui, Icon::Part, "action-quick-part", "", false, true) {
+            if self.selection_count() == 0 {
+                self.arm_pending(Pending::QuickPart);
+            } else {
+                self.begin_quick_part();
             }
+        }
+        if self.cam_icon(ui, Icon::Report, "action-reports", "", false, true) {
+            self.open_reports();
         }
     }
 
-    /// The width the DFM panel needs for its icons and their margins.
-    ///
-    /// The row is content sized, so it is measured once with an invisible
-    /// sizing pass — no paint, no clicks — and the result cached. Measuring
-    /// before the panel is placed keeps the panel the right size on the first
-    /// frame instead of snapping after one.
-    /// The natural width of the whole toolbar, measured with the same code that
-    /// draws it, without the right-side status.
+    /// One icon of the CAM ribbon.
+    fn cam_icon(
+        &mut self,
+        ui: &mut egui::Ui,
+        icon: Icon,
+        key: &str,
+        hint: &str,
+        active: bool,
+        enabled: bool,
+    ) -> bool {
+        let theme = self.theme;
+        let label = self.localizer.tr(key);
+        icon_button(ui, theme, &self.icons, icon, &label, hint, active, enabled)
+    }
+
+    /// An icon that opens a list, for the two entries that have one.
+    fn cam_menu(
+        &mut self,
+        ui: &mut egui::Ui,
+        icon: Icon,
+        key: &str,
+        hint: &str,
+        items: impl FnOnce(&mut Self, &mut egui::Ui),
+    ) {
+        let theme = self.theme;
+        let label = self.localizer.tr(key);
+        let image = self
+            .icons
+            .image(icon)
+            .fit_to_exact_size(egui::vec2(17.0, 17.0))
+            .tint(theme.text_secondary());
+        let button = egui::Button::image(image)
+            .frame(false)
+            .corner_radius(egui::CornerRadius::same(5))
+            .min_size(egui::vec2(30.0, 28.0));
+        let (response, _) =
+            egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
+                items(self, ui);
+            });
+        let tip = if hint.is_empty() {
+            label
+        } else {
+            format!("{label}\n{hint}")
+        };
+        response.on_hover_text(tip);
+    }
+
     pub(crate) fn toolbar_panel_width(&mut self, ctx: &egui::Context, screen: egui::Rect) -> f32 {
         if self.mode == Mode::Dfm {
             return self.dfm_panel_width(ctx, screen);
@@ -206,7 +189,7 @@ impl Shell {
                 .sizing_pass()
                 .invisible(),
         );
-        ui.horizontal(|ui| self.toolbar_body(ui, true))
+        ui.horizontal(|ui| self.toolbar_body(ui))
             .response
             .rect
             .width()
@@ -517,18 +500,32 @@ fn icon_button(
         .image(icon)
         .fit_to_exact_size(egui::vec2(17.0, 17.0))
         .tint(tint);
-    let mut button = egui::Button::image(image)
+    let button = egui::Button::image(image)
         .frame(false)
         .corner_radius(egui::CornerRadius::same(5))
         .min_size(egui::vec2(30.0, 28.0));
-    if active {
-        button = button
-            .fill(theme.accent_soft())
-            .stroke(egui::Stroke::new(1.0, theme.accent_line()));
-    }
-    ui.add_enabled(enabled, button)
-        .on_hover_text(format!("{label}\n{hint}"))
-        .clicked()
+    // The border of a running tool is painted, not given to the button: a
+    // border in the frame widens it by two points and shifts its neighbours.
+    let response = ui
+        .add_enabled_ui(enabled, |ui| {
+            if active {
+                crate::widgets::bordered_button(
+                    ui,
+                    button,
+                    egui::Stroke::new(1.0, theme.accent_line()),
+                    5,
+                )
+            } else {
+                ui.add(button)
+            }
+        })
+        .inner;
+    let tip = if hint.is_empty() {
+        label.to_owned()
+    } else {
+        format!("{label}\n{hint}")
+    };
+    response.on_hover_text(tip).clicked()
 }
 
 /// The DFM tools in reading order, one slice per group.
