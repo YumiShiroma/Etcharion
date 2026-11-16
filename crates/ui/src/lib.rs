@@ -9,6 +9,7 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -718,7 +719,7 @@ struct Shell {
     footprint_name: String,
     footprint_pads: Vec<[f32; 3]>,
     frames: u64,
-    frame_times: Vec<Duration>,
+    frame_times: VecDeque<Duration>,
     exit_after: Option<u32>,
     object_count: usize,
     history: History,
@@ -903,7 +904,7 @@ impl Shell {
             footprint_name: "0603".to_owned(),
             footprint_pads: vec![[-0.5, 0.0, 0.6], [0.5, 0.0, 0.6]],
             frames: 0,
-            frame_times: Vec::new(),
+            frame_times: VecDeque::new(),
             exit_after: options.exit_after,
             object_count: objects,
         })

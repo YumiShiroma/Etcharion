@@ -57,7 +57,7 @@ impl eframe::App for Shell {
             self.layout.panel_camera = Some(crate::documents::camera_value(*self.camera));
         }
         self.layout.save();
-        let mut times = self.frame_times.clone();
+        let mut times: Vec<Duration> = self.frame_times.iter().copied().collect();
         times.sort_unstable();
         let median = times
             .get(times.len() / 2)
@@ -92,11 +92,11 @@ impl Shell {
         let now = Instant::now();
         self.frames += 1;
         if let Some(previous) = self.last_frame {
-            self.frame_times.push(now.duration_since(previous));
+            self.frame_times.push_back(now.duration_since(previous));
             // The median is read once, on exit; a viewer left open overnight
             // must not grow a sample per frame for ever.
             if self.frame_times.len() > FRAME_SAMPLES {
-                self.frame_times.remove(0);
+                self.frame_times.pop_front();
             }
             let delta = now.duration_since(previous).as_secs_f32();
             if delta > 0.0 {

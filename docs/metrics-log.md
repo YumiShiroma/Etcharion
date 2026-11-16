@@ -8587,6 +8587,15 @@ single `filter`, and with some it builds the set of waived indices once.
 
 Default tests 774; locale keys 2433.
 
+## 0.0.569 — Frame times are kept in a queue
+
+The frame-time sample the exit summary takes its median from is capped at 2400
+entries, and the cap was enforced with `Vec::remove(0)` - a shift of 2400
+`Duration`s on every frame past the cap, for ever. A `VecDeque` pushes at the
+back and drops at the front in constant time.
+
+Default tests 774; locale keys 2433.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
