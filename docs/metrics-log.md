@@ -8332,6 +8332,19 @@ the framed button, so it cannot tell them apart - the running app can.
 
 Default tests 786; locale keys 2429.
 
+## 0.0.550 — The menus read their shortcuts from the table
+
+Every row in File and Edit spelled its keys out: "Ctrl+Z" as a literal, next to a
+binding table that is the only thing the keyboard actually obeys. Rebind undo in
+the preferences and the menu kept saying Ctrl+Z. The command palette was worse:
+it labelled Measure "M", which is Move (the binding is Shift+M).
+
+Both ask `shortcuts::label` now, through `Shell::shortcut_hint`: a row shows the
+default or the keys the user chose, and a missing binding draws no hint. The
+ribbon icons take the same path, so their tooltips cannot drift either.
+
+Default tests 787; locale keys 2429.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

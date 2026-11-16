@@ -786,6 +786,22 @@ impl Shell {
             .inner_margin(egui::Margin::symmetric(16, 0))
     }
     /// An uppercase panel title with a right-aligned count.
+    /// The keys a row prints for an action, empty when the action has none.
+    pub(crate) fn shortcut_hint(&self, shortcut: crate::shortcuts::Shortcut) -> Option<String> {
+        let text = crate::shortcuts::label(shortcut, &self.layout.shortcut_overrides);
+        (!text.is_empty()).then_some(text)
+    }
+
+    /// The same, for a row that may have no binding at all.
+    pub(crate) fn shortcut_hint_or_blank(
+        &self,
+        shortcut: Option<crate::shortcuts::Shortcut>,
+    ) -> String {
+        shortcut
+            .and_then(|shortcut| self.shortcut_hint(shortcut))
+            .unwrap_or_default()
+    }
+
     pub(crate) fn panel_header(&self, ui: &mut egui::Ui, key: &str, meta: &str) {
         ui.horizontal(|ui| {
             ui.label(

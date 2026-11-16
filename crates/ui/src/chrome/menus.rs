@@ -1,6 +1,7 @@
 //! File, Edit, View and the Origins submenu.
 
 use crate::icons::Icon;
+use crate::shortcuts::Shortcut;
 use crate::*;
 
 /// The width of a row's icon column and the gap after it.
@@ -112,7 +113,7 @@ impl Shell {
                 ui,
                 Some(Icon::Preferences),
                 self.localizer.tr("menu-preferences"),
-                Some("Ctrl+,"),
+                self.shortcut_hint(Shortcut::Preferences).as_deref(),
             )
             .clicked()
         {
@@ -188,7 +189,7 @@ impl Shell {
                     ui,
                     Some(Icon::Undo),
                     self.localizer.tr("action-undo"),
-                    Some("Ctrl+Z"),
+                    self.shortcut_hint(Shortcut::Undo).as_deref(),
                 )
                 .clicked()
             {
@@ -202,7 +203,7 @@ impl Shell {
                     ui,
                     Some(Icon::Redo),
                     self.localizer.tr("action-redo"),
-                    Some("Ctrl+U"),
+                    self.shortcut_hint(Shortcut::Redo).as_deref(),
                 )
                 .clicked()
             {
@@ -218,7 +219,7 @@ impl Shell {
                     ui,
                     Some(Icon::Find),
                     self.localizer.tr("action-find"),
-                    Some("Ctrl+F"),
+                    self.shortcut_hint(Shortcut::Find).as_deref(),
                 )
                 .clicked()
             {
@@ -230,7 +231,7 @@ impl Shell {
                     ui,
                     Some(Icon::Move),
                     self.localizer.tr("action-move"),
-                    Some("M"),
+                    self.shortcut_hint(Shortcut::Move).as_deref(),
                 )
                 .clicked()
             {
@@ -244,7 +245,7 @@ impl Shell {
                     ui,
                     Some(Icon::Copy),
                     self.localizer.tr("action-copy"),
-                    Some("C"),
+                    self.shortcut_hint(Shortcut::Copy).as_deref(),
                 )
                 .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
@@ -257,7 +258,7 @@ impl Shell {
                     ui,
                     Some(Icon::Rotate),
                     self.localizer.tr("action-rotate"),
-                    Some("Ctrl+R"),
+                    self.shortcut_hint(Shortcut::RotateClockwise).as_deref(),
                 )
                 .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
@@ -271,7 +272,7 @@ impl Shell {
                     ui,
                     Some(Icon::Delete),
                     self.localizer.tr("action-delete"),
-                    None,
+                    self.shortcut_hint(Shortcut::Delete).as_deref(),
                 )
                 .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
@@ -299,7 +300,7 @@ impl Shell {
                 ui,
                 Some(Icon::MirrorX),
                 self.localizer.tr("action-mirror-x"),
-                Some("Ctrl+T"),
+                self.shortcut_hint(Shortcut::MirrorX).as_deref(),
             )
             .on_hover_text(self.localizer.tr("hint-tool-pick"))
             .clicked()
@@ -312,7 +313,7 @@ impl Shell {
                 ui,
                 Some(Icon::MirrorY),
                 self.localizer.tr("action-mirror-y"),
-                Some("Shift+Ctrl+T"),
+                self.shortcut_hint(Shortcut::MirrorY).as_deref(),
             )
             .on_hover_text(self.localizer.tr("hint-tool-pick"))
             .clicked()
@@ -330,7 +331,7 @@ impl Shell {
                     ui,
                     Some(Icon::New),
                     self.localizer.tr("action-new-project"),
-                    Some("Ctrl+N"),
+                    self.shortcut_hint(Shortcut::NewProject).as_deref(),
                 )
                 .clicked()
             {
@@ -342,7 +343,7 @@ impl Shell {
                     ui,
                     Some(Icon::Open),
                     self.localizer.tr("action-open"),
-                    Some("Ctrl+O"),
+                    self.shortcut_hint(Shortcut::OpenFile).as_deref(),
                 )
                 .clicked()
             {
@@ -356,7 +357,7 @@ impl Shell {
                     ui,
                     Some(Icon::Save),
                     self.localizer.tr("action-save"),
-                    Some("Ctrl+S"),
+                    self.shortcut_hint(Shortcut::Save).as_deref(),
                 )
                 .clicked()
             {
@@ -368,7 +369,7 @@ impl Shell {
                     ui,
                     Some(Icon::Save),
                     self.localizer.tr("action-save-as"),
-                    Some("Shift+Ctrl+S"),
+                    self.shortcut_hint(Shortcut::SaveAs).as_deref(),
                 )
                 .clicked()
             {
@@ -381,7 +382,7 @@ impl Shell {
                     ui,
                     Some(Icon::Import),
                     self.localizer.tr("action-import"),
-                    Some("Ctrl+I"),
+                    self.shortcut_hint(Shortcut::Import).as_deref(),
                 )
                 .clicked()
             {

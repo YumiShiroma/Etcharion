@@ -333,3 +333,17 @@ fn shift_on_a_symbol_is_not_a_modifier() {
     };
     assert_eq!(text, "Plus");
 }
+
+#[test]
+fn a_menu_hint_is_read_from_the_table_and_the_overrides() {
+    // The menus used to spell "Ctrl+Z" out; a rebound key left them lying.
+    let plain = BTreeMap::new();
+    assert_eq!(label(Shortcut::Undo, &plain), "Ctrl+Z");
+    assert_eq!(label(Shortcut::MirrorY, &plain), "Shift+Ctrl+T");
+    assert_eq!(label(Shortcut::Delete, &plain), "Delete / Backspace");
+
+    let mut rebound = BTreeMap::new();
+    rebound.insert("undo".to_owned(), "Ctrl+Shift+Z".to_owned());
+    assert_eq!(label(Shortcut::Undo, &rebound), "Ctrl+Shift+Z");
+    assert_eq!(label(Shortcut::Redo, &rebound), "Ctrl+U");
+}

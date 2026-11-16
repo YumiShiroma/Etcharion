@@ -561,6 +561,18 @@ pub(crate) fn capture(events: &[egui::Event]) -> Option<Capture> {
     None
 }
 
+/// The keys a row prints for an action: the default or what the user chose.
+///
+/// A menu that spells "Ctrl+Z" out in a literal keeps saying so after the
+/// binding is changed in the preferences, which is a lie the shortcut reference
+/// does not tell.
+pub(crate) fn label(shortcut: Shortcut, overrides: &BTreeMap<String, String>) -> String {
+    BINDINGS
+        .iter()
+        .find(|binding| binding.shortcut == shortcut)
+        .map_or_else(String::new, |binding| effective_text(binding, overrides))
+}
+
 /// The effective text of a binding, default or override.
 pub(crate) fn effective_text(binding: &Binding, overrides: &BTreeMap<String, String>) -> String {
     overrides

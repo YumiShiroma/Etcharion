@@ -1,6 +1,7 @@
 //! Command palette: the entry list and the actions it runs.
 
 use super::*;
+use crate::shortcuts::Shortcut;
 
 /// A command reachable from the palette.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -39,70 +40,87 @@ pub(crate) enum PaletteAction {
 
 impl Shell {
     /// Every command the palette can run, with its shortcut.
-    pub(crate) fn palette_entries(&self) -> Vec<(String, &'static str, PaletteAction)> {
+    pub(crate) fn palette_entries(&self) -> Vec<(String, String, PaletteAction)> {
+        let hint = |shortcut: Option<Shortcut>| self.shortcut_hint_or_blank(shortcut);
         let mut entries = Mode::ALL
             .iter()
             .map(|mode| {
                 (
                     self.localizer.tr(mode.key()),
-                    "",
+                    String::new(),
                     PaletteAction::Mode(*mode),
                 )
             })
             .collect::<Vec<_>>();
         entries.extend([
-            (self.localizer.tr("action-fit"), "F", PaletteAction::Fit),
+            (
+                self.localizer.tr("action-fit"),
+                hint(Some(Shortcut::Fit)),
+                PaletteAction::Fit,
+            ),
             (
                 self.localizer.tr("action-fit-window"),
-                "Shift+F",
+                hint(Some(Shortcut::FitWindow)),
                 PaletteAction::FitWindow,
             ),
-            (self.localizer.tr("action-pour"), "", PaletteAction::Pour),
-            (self.localizer.tr("action-dfm"), "", PaletteAction::Dfm),
+            (
+                self.localizer.tr("action-pour"),
+                String::new(),
+                PaletteAction::Pour,
+            ),
+            (
+                self.localizer.tr("action-dfm"),
+                String::new(),
+                PaletteAction::Dfm,
+            ),
             (
                 self.localizer.tr("action-stackup"),
-                "",
+                String::new(),
                 PaletteAction::Stackup,
             ),
             (
                 self.localizer.tr("action-tables"),
-                "",
+                String::new(),
                 PaletteAction::Tables,
             ),
             (
                 self.localizer.tr("action-open"),
-                "Ctrl+O",
+                hint(Some(Shortcut::OpenFile)),
                 PaletteAction::OpenFile,
             ),
             (
                 self.localizer.tr("action-save"),
-                "Ctrl+S",
+                hint(Some(Shortcut::Save)),
                 PaletteAction::Save,
             ),
             (
                 self.localizer.tr("action-labels"),
-                "L",
+                hint(Some(Shortcut::Labels)),
                 PaletteAction::Labels,
             ),
             (
                 self.localizer.tr("panel-measure"),
-                "M",
+                hint(Some(Shortcut::Measure)),
                 PaletteAction::Measure,
             ),
-            (self.localizer.tr("action-help"), "F1", PaletteAction::Help),
+            (
+                self.localizer.tr("action-help"),
+                hint(Some(Shortcut::Help)),
+                PaletteAction::Help,
+            ),
             (
                 self.localizer.tr("action-collapse-left"),
-                "[",
+                hint(Some(Shortcut::LeftStack)),
                 PaletteAction::Left,
             ),
             (
                 self.localizer.tr("action-collapse-right"),
-                "]",
+                hint(Some(Shortcut::RightStack)),
                 PaletteAction::Right,
             ),
             (
                 self.localizer.tr("action-workspaces"),
-                "",
+                String::new(),
                 PaletteAction::Workspaces,
             ),
         ]);
