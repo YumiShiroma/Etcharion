@@ -40,7 +40,7 @@ impl Shell {
     /// what the eye should land on first. The unit is chosen on the card's
     /// header, and the grid step is the field beside this one.
     pub(crate) fn cursor_status(&mut self, ui: &mut egui::Ui) {
-        let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
+        let scale = crate::unit_scale(self.units_mil) as f32;
         let space = self.board.origins.space();
         let space = [space.x.get() as f32 / 1e6, space.y.get() as f32 / 1e6];
         let cursor_relative = self.cursor.world.map(|[x, y]| [x - space[0], y - space[1]]);

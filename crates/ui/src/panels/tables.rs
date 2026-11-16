@@ -489,7 +489,7 @@ impl Shell {
         let component = &self.board.components[index];
         let reference = component.reference.clone();
         let value = component.value.clone();
-        let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
+        let scale = crate::unit_scale(self.units_mil);
         let x = component.position.x.get() as f64 / 1e6 * scale;
         let y = component.position.y.get() as f64 / 1e6 * scale;
         let angle = component.rotation.get();

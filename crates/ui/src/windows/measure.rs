@@ -72,7 +72,7 @@ impl Shell {
         let Some(measure) = measured(&self.measure) else {
             return;
         };
-        let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
+        let scale = crate::unit_scale(self.units_mil) as f32;
         let unit = if self.units_mil { "mil" } else { "mm" };
         let decimals = if self.units_mil { 3 } else { 4 };
         egui::Grid::new("measure-values")

@@ -1,3 +1,22 @@
+mod unit_tests {
+    use crate::*;
+
+    #[test]
+    fn a_millimetre_is_thirty_nine_mils() {
+        // The interface used to show inches under the name "mil": one
+        // millimetre came out as 0.0394, a thousand times too small.
+        assert_eq!(unit_scale(false), 1.0);
+        assert!((unit_scale(true) - 39.370_078_740_157_48).abs() < 1e-9);
+        assert!(
+            (25.4 * MIL_PER_MM - 1000.0).abs() < 1e-9,
+            "an inch is a thousand mils"
+        );
+        let mm = 12.5;
+        let back = mm * MIL_PER_MM / MIL_PER_MM;
+        assert!((back - mm).abs() < 1e-12);
+    }
+}
+
 mod filter_tests {
     use crate::*;
 

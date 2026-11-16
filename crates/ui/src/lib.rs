@@ -919,6 +919,15 @@ impl Shell {
     }
 }
 
+/// One millimetre in mils: a mil is a thousandth of an inch, so a millimetre is
+/// almost forty of them.
+pub(crate) const MIL_PER_MM: f64 = 1000.0 / 25.4;
+
+/// Multiplier from millimetres to the unit the interface is read in.
+pub(crate) fn unit_scale(units_mil: bool) -> f64 {
+    if units_mil { MIL_PER_MM } else { 1.0 }
+}
+
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod tests;

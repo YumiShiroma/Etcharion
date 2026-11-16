@@ -107,13 +107,34 @@ impl Shell {
                             ui.style_mut()
                                 .text_styles
                                 .insert(egui::TextStyle::Monospace, egui::FontId::monospace(13.0));
-                            ui.add(
-                                egui::DragValue::new(&mut self.snap_step_mm)
-                                    .speed(0.001)
-                                    .range(0.000_1..=99_999.999_9)
-                                    .max_decimals(4)
-                                    .suffix(" mm"),
-                            );
+                            // The unit is chosen on the header, so the field
+                            // carries a bare number - and it is that unit's
+                            // number, not millimetres wearing another name.
+                            let mut step = if self.units_mil {
+                                f64::from(self.snap_step_mm) * crate::MIL_PER_MM
+                            } else {
+                                f64::from(self.snap_step_mm)
+                            };
+                            let decimals = if self.units_mil { 2 } else { 4 };
+                            if ui
+                                .add(
+                                    egui::DragValue::new(&mut step)
+                                        .speed(if self.units_mil { 0.01 } else { 0.001 })
+                                        .range(0.000_1..=99_999.999_9)
+                                        .max_decimals(decimals),
+                                )
+                                .changed()
+                            {
+                                // The field's range is in the unit shown; the
+                                // snap code works in millimetres and keeps its
+                                // own floor.
+                                let mm = if self.units_mil {
+                                    step / crate::MIL_PER_MM
+                                } else {
+                                    step
+                                };
+                                self.snap_step_mm = (mm as f32).max(0.000_1);
+                            }
                         });
                     });
                 });

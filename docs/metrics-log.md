@@ -8253,6 +8253,20 @@ next line instead of running past the edge (`STEP_ROW_MIN`). The label
 
 Default tests 788; locale keys 2431.
 
+## 0.0.545 — A mil is a thousandth of an inch
+
+Switching the card to mil showed a millimetre as 0.0394. The factor was
+`1 / 25.4`, which converts millimetres to *inches*; a mil is a thousandth of an
+inch, so a millimetre is 39.37 of them. The same wrong factor sat in the measure
+window and in the parts table, and there the columns were read as mils too.
+
+`unit_scale` is the one place the conversion lives now, with a test that an inch
+is a thousand mils. The step field lost its `mm` suffix - the unit is chosen on
+the header - and shows the number in that unit, converting to millimetres for
+the snap code.
+
+Default tests 789; locale keys 2431.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
