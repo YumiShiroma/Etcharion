@@ -8380,6 +8380,30 @@ shown". The tabs take the same chip, so the interface has one way of saying it.
 
 Default tests 792; locale keys 2432.
 
+## 0.0.554 — The Russian interface speaks one language
+
+The translation had grown a second name for most things. The row under the top
+bar was "панель" in Appearance and "лента" in the ribbon section; the parts table
+said "детали" and the parts tab "компоненты"; the same object was a "пад", a
+"площадка" and a "контактная площадка"; a region was called a polygon and a
+polygon a contour; a datasheet name was a "десигнатор", and datum was "базовая
+точка" here and "опорная" there. There was also one orthographic split:
+"шелкография" beside 86 other words that carry their ё.
+
+The pass settles on one word per thing: лента, деталь, площадка, проводник,
+регион, полигон, позиционное обозначение, опорная точка, шёлкография. It also
+rewrites the places that were calques or raw material: the help told a user to
+drag with "Space+drag" and named the export keys `export-panel`, the palette
+footer drew "↑↓" which the interface font renders as boxes, the film estimate
+agreed a plural with the wrong noun, and the window help still described the
+Select/Pan/Measure chips this ribbon no longer has.
+
+The English side takes the three fixes it had the same way: the cut hint said
+"remove a gap" for a tool that makes one, and the column stubs said "job data"
+for layer data.
+
+Default tests 792; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -563,6 +563,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.551 | **done** — the unit a user chose survives a restart |
 | 0.0.552 | **done** — the CAM ribbon follows a list the user owns |
 | 0.0.553 | **done** — the filter tabs are chips like the rest |
+| 0.0.554 | **done** — the russian interface speaks one language |
 ## Stages
 
 | Version | Scope | Accepted when |
