@@ -8432,6 +8432,20 @@ line limit the shape check enforces.
 
 Default tests 794; locale keys 2434.
 
+## 0.0.557 — An inch surface keeps the file units
+
+`Surface::consume` converted `OB`/`OS` coordinates with a hardcoded millimetre
+factor while `pad`, `line_feature` and `text_feature` used the `scale` the
+`UNITS=` line set. An ODB++ job in inches therefore read its pours 25.4 times too
+small: a filled plane came out as a speck in the corner. The reader takes the
+file's scale now, and a test draws a 0.1-inch square and checks it lands at
+2.54 mm.
+
+Found in the workspace review; `crates/odbpp/src/features.rs` had the only copy of
+the conversion that did not belong to `features.rs`.
+
+Default tests 795; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

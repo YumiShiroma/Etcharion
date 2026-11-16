@@ -746,6 +746,29 @@ SE\n";
     }
 
     #[test]
+    fn an_inch_surface_keeps_the_file_units() {
+        // The pour reader had its own millimetre factor while every other
+        // feature read `UNITS=`; an inch job came out 25.4 times too small.
+        let text = "UNITS=INCH\n\
+S P 0\n\
+OB 0.0 0.0 I\n\
+OS 0.1 0.0\n\
+OS 0.1 0.1\n\
+OS 0.0 0.1\n\
+OE\n\
+SE\n";
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        let stats = features::parse_features_with_font(text, &mut layer, None);
+        assert_eq!(stats.surfaces, 1);
+        let object = &layer.objects[0];
+        let points = layer.object_points(object);
+        // 0.1 inch is 2.54 mm, i.e. 2 540 000 nanometres.
+        assert_eq!(points[1].x.get(), 2_540_000);
+        assert_eq!(points[2].x.get(), 2_540_000);
+        assert_eq!(points[2].y.get(), 2_540_000);
+    }
+
+    #[test]
     fn a_miscellaneous_layer_belongs_to_the_job() {
         let text = "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=MISC\n    TYPE=DOCUMENT\n    NAME=EDGE.CUTS\n    POLARITY=POSITIVE\n}\n";
         let (_, layers) = parse_matrix(text);

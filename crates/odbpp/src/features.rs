@@ -74,7 +74,7 @@ pub(crate) fn parse_features_with_font(
         let Some(kind) = fields.next() else {
             continue;
         };
-        if surface.consume(kind, &mut fields, layer, &mut stats) {
+        if surface.consume(kind, &mut fields, layer, &mut stats, scale) {
             continue;
         }
         match kind {
@@ -109,6 +109,7 @@ impl Surface {
         fields: &mut impl Iterator<Item = &'a str>,
         layer: &mut Layer,
         stats: &mut FeatureStats,
+        scale: i64,
     ) -> bool {
         match kind {
             "S" => {
@@ -118,7 +119,7 @@ impl Surface {
             }
             "OB" => {
                 if let Some((_, rings)) = self.open.as_mut() {
-                    rings.push(vec![point(fields.next(), fields.next())]);
+                    rings.push(vec![point(fields.next(), fields.next(), scale)]);
                 }
                 true
             }
@@ -126,7 +127,7 @@ impl Surface {
                 if let Some((_, rings)) = self.open.as_mut()
                     && let Some(ring) = rings.last_mut()
                 {
-                    ring.push(point(fields.next(), fields.next()));
+                    ring.push(point(fields.next(), fields.next(), scale));
                 }
                 true
             }
@@ -423,12 +424,16 @@ fn parse_mm(text: &str) -> Option<f64> {
     text.parse().ok()
 }
 
-/// `OB`/`OS` coordinates; a missing or malformed value is the origin.
-fn point(x: Option<&str>, y: Option<&str>) -> Point {
-    Point::new(
-        Nm::new((x.and_then(parse_mm).unwrap_or(0.0) * 1_000_000.0) as i64),
-        Nm::new((y.and_then(parse_mm).unwrap_or(0.0) * 1_000_000.0) as i64),
-    )
+/// `OB`/`OS` coordinates, in the units the file declared.
+///
+/// A missing or malformed value is the origin; the scale is the one `UNITS=`
+/// set, as every other feature reader uses. A hardcoded millimetre factor made
+/// an inch job's pours twenty-five times too small.
+fn point(x: Option<&str>, y: Option<&str>, scale: i64) -> Point {
+    let nm = |value: Option<&str>| {
+        Nm::new((value.and_then(parse_mm).unwrap_or(0.0) * scale as f64) as i64)
+    };
+    Point::new(nm(x), nm(y))
 }
 
 #[cfg(test)]
