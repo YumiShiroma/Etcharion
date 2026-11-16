@@ -575,6 +575,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.563 | **done** — layer bounds read the cached extents |
 | 0.0.564 | **done** — a drill file is written in one pass |
 | 0.0.565 | **done** — hole spacing asks a tree, not every other hole |
+| 0.0.566 | **done** — the tool table counts holes in one pass |
 ## Stages
 
 | Version | Scope | Accepted when |

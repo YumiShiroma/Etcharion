@@ -8554,6 +8554,18 @@ tree hands neighbours back.
 
 Default tests 773; locale keys 2433.
 
+## 0.0.566 — The tool table counts holes in one pass
+
+`drill_rows` walked every object of a drill layer once per tool in `apertures`,
+and the data dock calls it every frame - twice, once for the rows and once for
+the footer count. A file of a hundred tools read its hundred thousand holes a
+hundred times per frame.
+
+The counts are collected in one pass into a map keyed by code; the rows then read
+their hits and slots from it. The same table, in a single walk.
+
+Default tests 773; locale keys 2433.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

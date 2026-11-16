@@ -166,20 +166,22 @@ pub(crate) fn drill_rows(board: &Board) -> Vec<DrillRow> {
         if layer.kind() != LayerKind::Drill {
             continue;
         }
+        // Counted in one pass over the objects, not one pass per tool: a drill
+        // file of a hundred tools walked its hundred thousand holes a hundred
+        // times, and this table is drawn every frame.
+        let mut counts: std::collections::BTreeMap<u32, (usize, usize)> =
+            std::collections::BTreeMap::new();
+        for object in &layer.objects {
+            let entry = counts.entry(object.aperture).or_default();
+            match object.kind {
+                ObjectKind::Flash => entry.0 += 1,
+                ObjectKind::Trace | ObjectKind::Arc => entry.1 += 1,
+                _ => {}
+            }
+        }
         for (code, aperture) in &layer.apertures {
             let tool = layer.drill_tools.get(code).copied().unwrap_or_default();
-            let mut hits = 0;
-            let mut slots = 0;
-            for object in &layer.objects {
-                if object.aperture != *code {
-                    continue;
-                }
-                match object.kind {
-                    ObjectKind::Flash => hits += 1,
-                    ObjectKind::Trace | ObjectKind::Arc => slots += 1,
-                    _ => {}
-                }
-            }
+            let (hits, slots) = counts.get(code).copied().unwrap_or_default();
             let diameter_nm = match &aperture.shape {
                 etcharion_model::ApertureShape::Circle { diameter } => diameter.get(),
                 _ => 0,
