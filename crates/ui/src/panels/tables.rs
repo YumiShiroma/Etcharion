@@ -57,6 +57,8 @@ impl Shell {
             self.filter.kinds[index] = !self.filter.kinds[index];
         }
         ui.horizontal_wrapped(|ui| {
+            // The same chip the mode row and the units use: a filled chip means
+            // "this is the one being shown" everywhere in the interface.
             for (index, key) in [
                 (0, "tab-layers"),
                 (1, "tab-apertures"),
@@ -65,7 +67,11 @@ impl Shell {
                 (4, "tab-nets"),
                 (5, "tab-findings"),
             ] {
-                ui.selectable_value(&mut self.table_tab, index, self.localizer.tr(key));
+                let on = self.table_tab == index;
+                if crate::widgets::toggle_chip(ui, self.theme, on, self.localizer.tr(key)).clicked()
+                {
+                    self.table_tab = index;
+                }
             }
         });
         ui.separator();

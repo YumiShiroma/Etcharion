@@ -8371,6 +8371,15 @@ bundled font's, not `↑` from the system face, which drew as a box.
 
 Default tests 792; locale keys 2432.
 
+## 0.0.553 — The filter tabs are chips like the rest
+
+The right column's tabs were `selectable_value`, which highlights a row the way
+a list marks a selection. Every other choice in the window - the mode row, snap,
+units, the ribbon - is a chip, where a filled box means "this is the one being
+shown". The tabs take the same chip, so the interface has one way of saying it.
+
+Default tests 792; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
