@@ -8267,6 +8267,20 @@ the snap code.
 
 Default tests 789; locale keys 2431.
 
+## 0.0.546 — The card's labels are read without leaning in
+
+The axis letters and the step's label were 10 px - the same size as the quiet row
+labels, which made them look like captions rather than names of fields. Both are
+12 px now, and the step says what it steps: "Grid step" in English ("Шаг сетки"
+already said it in Russian).
+
+The step also lost the empty space that separated it from the coordinates: it
+follows the readout at a four-point gap instead of being pushed to the card's
+far edge, and on a card too narrow for both fields it takes the next line
+(`STEP_ROW_MIN`, 372 points with the larger labels).
+
+Default tests 789; locale keys 2431.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

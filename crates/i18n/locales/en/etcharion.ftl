@@ -1123,7 +1123,7 @@ panel-footprint = Footprint
 action-select-all = All
 action-select-none = None
 panel-grid-scale-hint = Grid scale: the grid is drawn and snapped at this step
-panel-grid-step = Step
+panel-grid-step = Grid step
 status-nothing-selected = Nothing selected
 
 action-more = More

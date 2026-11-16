@@ -555,6 +555,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.543 | **done** — the coordinates and the step read as values |
 | 0.0.544 | **done** — the coords card reads in one line |
 | 0.0.545 | **done** — a mil is a thousandth of an inch |
+| 0.0.546 | **done** — the card reads without leaning in |
 ## Stages
 
 | Version | Scope | Accepted when |

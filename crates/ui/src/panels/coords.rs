@@ -10,7 +10,7 @@ use crate::*;
 const LABEL_W: f32 = 44.0;
 
 /// The narrowest card that holds the readout and the step on one line.
-const STEP_ROW_MIN: f32 = 392.0;
+const STEP_ROW_MIN: f32 = 372.0;
 
 /// One row of the card: the quiet label, then the control.
 fn coords_row(
@@ -38,17 +38,12 @@ impl Shell {
         if ui.available_width() >= STEP_ROW_MIN {
             ui.horizontal(|ui| {
                 self.cursor_status(ui);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    self.coords_step(ui);
-                });
+                ui.add_space(4.0);
+                self.coords_step(ui);
             });
         } else {
             self.cursor_status(ui);
-            ui.horizontal(|ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    self.coords_step(ui);
-                });
-            });
+            self.coords_step(ui);
         }
         ui.add_space(2.0);
         self.coords_zoom(ui);
@@ -94,12 +89,10 @@ impl Shell {
                 .corner_radius(egui::CornerRadius::same(4))
                 .inner_margin(egui::Margin::symmetric(7, 3))
                 .show(ui, |ui| {
-                    // The field is placed right to left by the row; its own
-                    // content reads left to right like every other label.
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.horizontal(|ui| {
                         ui.label(
                             egui::RichText::new(step)
-                                .size(10.0)
+                                .size(12.0)
                                 .color(theme.text_tertiary()),
                         );
                         ui.scope(|ui| {
