@@ -42,8 +42,6 @@ pub struct IpcStats {
     pub regions: usize,
     /// Stackup entries seen but not stored.
     pub stackup_entries: usize,
-    /// Features this build does not model, such as arcs.
-    pub skipped: usize,
     /// Placed components.
     pub components: usize,
     /// Component pins.
@@ -783,7 +781,6 @@ mod tests {
   </Content>
 </IPC-2581>"#;
         let parsed = parse(text).unwrap();
-        assert_eq!(parsed.stats.skipped, 0);
         let layer = &parsed.board.layers[0];
         assert_eq!(layer.objects.len(), 1);
         assert_eq!(layer.objects[0].kind, ObjectKind::Arc);

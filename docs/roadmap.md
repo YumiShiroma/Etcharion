@@ -570,6 +570,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.558 | **done** — the odb++ header counts what the body writes |
 | 0.0.559 | **done** — a routed slot keeps every segment |
 | 0.0.560 | **done** — a layer with attributes still names its generator |
+| 0.0.561 | **done** — a counter that never counted is gone |
 ## Stages
 
 | Version | Scope | Accepted when |

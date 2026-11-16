@@ -8481,6 +8481,16 @@ expects both attributes.
 
 Default tests 798; locale keys 2434.
 
+## 0.0.561 — A counter that never counted is gone
+
+`IpcStats::skipped` was printed by the `info` command as "{} skipped" and never
+incremented: it described features the build did not model, and the only one it
+named - arcs - has been modelled since the self-closing arc test. The field and
+the phrase go; a zero that can never be anything else is a claim the reader has
+to spend a moment on.
+
+Default tests 798; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
