@@ -444,19 +444,30 @@ fn write_matrix(root: &Path, board: &etcharion_model::Board) -> Result<(), OdbEr
 
 /// One layer's `features` file.
 fn write_layer(directory: &Path, layer: &etcharion_model::Layer) -> Result<(), OdbError> {
+    let text = features_text(layer);
+    std::fs::write(directory.join("features"), text).map_err(|source| io(directory, source))
+}
+
+/// The `features` file of one layer, count included.
+///
+/// The header counts what the body writes, not what the layer holds: a shape
+/// without an ODB++ symbol - a polygon, a macro, a donut - is left out, and a
+/// count that included it made a reader expect features that are not there.
+fn features_text(layer: &etcharion_model::Layer) -> String {
     use std::fmt::Write as _;
 
-    let mut text = String::from("UNITS=MM\n");
     let mut codes = BTreeMap::new();
+    let mut symbols = String::new();
     for (index, (code, aperture)) in layer.apertures.iter().enumerate() {
         if let Some(symbol) = symbol_text(&aperture.shape) {
-            let _ = writeln!(text, "${index} {symbol}");
+            let _ = writeln!(symbols, "${index} {symbol}");
             codes.insert(*code, index);
         }
     }
-    let _ = writeln!(text, "F {}\n", layer.objects.len());
-
+    let mut body = String::new();
+    let mut features = 0usize;
     for object in &layer.objects {
+        let before = body.len();
         match object.kind {
             ObjectKind::Flash => {
                 let points = layer.object_points(object);
@@ -467,23 +478,29 @@ fn write_layer(directory: &Path, layer: &etcharion_model::Layer) -> Result<(), O
                     continue;
                 };
                 let _ = writeln!(
-                    text,
+                    body,
                     "P {} {} {index} P 0 8 0.0",
                     mm_text(centre.x.get()),
                     mm_text(centre.y.get())
                 );
             }
             ObjectKind::Trace | ObjectKind::Arc => {
-                write_trace_feature(&mut text, layer, object, &codes);
+                write_trace_feature(&mut body, layer, object, &codes);
             }
             ObjectKind::Polygon => {
-                write_polygon_feature(&mut text, layer, object, &codes);
+                write_polygon_feature(&mut body, layer, object, &codes);
             }
             ObjectKind::Region => {}
         }
+        if body.len() > before {
+            features += 1;
+        }
     }
-
-    std::fs::write(directory.join("features"), text).map_err(|source| io(directory, source))
+    let mut text = String::from("UNITS=MM\n");
+    text.push_str(&symbols);
+    let _ = writeln!(text, "F {features}\n");
+    text.push_str(&body);
+    text
 }
 
 /// The net names and the component files, when the board has components.
@@ -705,6 +722,42 @@ mod tests {
     use super::*;
 
     const MATRIX: &str = "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SOLDER_MASK\n    NAME=B.MASK\n    POLARITY=NEGATIVE\n}\n";
+
+    #[test]
+    fn the_feature_count_skips_what_has_no_symbol() {
+        // A donut has no ODB++ symbol, so its flash is left out; counting the
+        // layer's objects made the header promise a feature the body lacks.
+        use etcharion_model::{
+            Aperture, ApertureShape, Deg, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
+        };
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        let shapes = [
+            ApertureShape::Circle {
+                diameter: Nm::new(1_000_000),
+            },
+            ApertureShape::Donut {
+                width: Nm::new(2_000_000),
+                height: Nm::new(2_000_000),
+                thickness: Nm::new(500_000),
+                rotation: Deg::ZERO,
+            },
+        ];
+        for (code, shape) in shapes.into_iter().enumerate() {
+            let code = 10 + code as u32;
+            layer.apertures.insert(code, Aperture { code, shape });
+            layer.add_object(
+                ObjectKind::Flash,
+                code,
+                Nm::ZERO,
+                &[Point::new(Nm::ZERO, Nm::ZERO)],
+                &[],
+            );
+        }
+        let text = features_text(&layer);
+        let header = text.lines().find(|line| line.starts_with("F "));
+        assert_eq!(header, Some("F 1"), "{text}");
+        assert_eq!(text.matches("\nP ").count(), 1, "{text}");
+    }
 
     #[test]
     fn the_matrix_names_and_types_layers() {

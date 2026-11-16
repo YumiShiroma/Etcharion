@@ -8446,6 +8446,18 @@ the conversion that did not belong to `features.rs`.
 
 Default tests 795; locale keys 2434.
 
+## 0.0.558 — The ODB++ header counts what the body writes
+
+`write_layer` wrote `F <objects.len()>` and then skipped every flash whose
+aperture has no ODB++ symbol - a polygon, a macro, a donut, a thermal. A reader
+that trusts the count waits for features that are not in the file.
+
+The body is built first and the header counts what it holds; a feature is counted
+when its text grew. A test draws a circle flash and a donut flash and expects
+`F 1` and one `P` line.
+
+Default tests 796; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

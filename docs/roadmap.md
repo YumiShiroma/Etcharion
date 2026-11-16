@@ -567,6 +567,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.555 | **done** — the status line names what is selected |
 | 0.0.556 | **done** — the export starts where the last one went |
 | 0.0.557 | **done** — an inch surface keeps the file units |
+| 0.0.558 | **done** — the odb++ header counts what the body writes |
 ## Stages
 
 | Version | Scope | Accepted when |
