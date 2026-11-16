@@ -72,15 +72,14 @@ impl Shell {
                                     } else {
                                         egui::RichText::new(format!("{label}    {hint}")).size(13.0)
                                     };
-                                    if ui
-                                        .add_sized(
-                                            [520.0, 22.0],
-                                            egui::Button::new(text)
-                                                .selected(selected)
-                                                .stroke(egui::Stroke::NONE)
-                                                .corner_radius(egui::CornerRadius::same(4)),
-                                        )
-                                        .clicked()
+                                    if crate::widgets::bordered_button_sized(
+                                        ui,
+                                        egui::vec2(520.0, 22.0),
+                                        egui::Button::new(text).selected(selected),
+                                        egui::Stroke::NONE,
+                                        4,
+                                    )
+                                    .clicked()
                                     {
                                         chosen = Some(*action);
                                     }

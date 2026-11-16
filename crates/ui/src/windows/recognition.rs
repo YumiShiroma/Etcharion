@@ -114,19 +114,20 @@ impl Shell {
                         scan = true;
                     }
                     let ready = !self.ui.recognition.findings.is_empty();
-                    if ui
-                        .add_enabled(
-                            ready,
-                            egui::Button::new(
-                                egui::RichText::new(self.localizer.tr("recognise-apply"))
-                                    .size(11.5)
-                                    .color(self.theme.accent_strong()),
-                            )
-                            .fill(self.theme.accent_soft())
-                            .stroke(egui::Stroke::new(1.0, self.theme.accent_line()))
-                            .min_size(egui::vec2(120.0, 26.0)),
+                    if crate::widgets::bordered_enabled(
+                        ui,
+                        ready,
+                        egui::Button::new(
+                            egui::RichText::new(self.localizer.tr("recognise-apply"))
+                                .size(11.5)
+                                .color(self.theme.accent_strong()),
                         )
-                        .clicked()
+                        .fill(self.theme.accent_soft())
+                        .min_size(egui::vec2(120.0, 26.0)),
+                        egui::Stroke::new(1.0, self.theme.accent_line()),
+                        4,
+                    )
+                    .clicked()
                     {
                         apply = true;
                     }

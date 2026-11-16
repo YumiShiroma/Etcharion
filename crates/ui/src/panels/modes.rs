@@ -141,15 +141,20 @@ impl Shell {
             // A field-styled button, not a wide amber bar: the rest of the
             // console has no filled call-to-action, and a primary action reads
             // as primary by its accent text and its one-per-panel position.
-            let button = egui::Button::new(
-                egui::RichText::new(self.localizer.tr("action-run-dfm"))
-                    .size(11.5)
-                    .color(self.theme.accent_strong()),
+            if crate::widgets::bordered_button(
+                ui,
+                egui::Button::new(
+                    egui::RichText::new(self.localizer.tr("action-run-dfm"))
+                        .size(11.5)
+                        .color(self.theme.accent_strong()),
+                )
+                .fill(self.theme.field())
+                .min_size(egui::vec2(104.0, 24.0)),
+                egui::Stroke::new(1.0, self.theme.panel_stroke()),
+                4,
             )
-            .fill(self.theme.field())
-            .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
-            .min_size(egui::vec2(104.0, 24.0));
-            if ui.add(button).clicked() {
+            .clicked()
+            {
                 self.run_dfm();
             }
             if let Some((errors, warnings)) = counts {

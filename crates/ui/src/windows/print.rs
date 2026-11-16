@@ -130,16 +130,17 @@ impl Shell {
                             );
                         });
                         ui.add_space(8.0);
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new(self.localizer.tr("print-run")).size(12.0),
-                                )
-                                .min_size(egui::vec2(110.0, 28.0))
-                                .fill(self.theme.accent_soft())
-                                .stroke(egui::Stroke::new(1.0, self.theme.accent_line())),
+                        if crate::widgets::bordered_button(
+                            ui,
+                            egui::Button::new(
+                                egui::RichText::new(self.localizer.tr("print-run")).size(12.0),
                             )
-                            .clicked()
+                            .min_size(egui::vec2(110.0, 28.0))
+                            .fill(self.theme.accent_soft()),
+                            egui::Stroke::new(1.0, self.theme.accent_line()),
+                            4,
+                        )
+                        .clicked()
                         {
                             run = true;
                         }

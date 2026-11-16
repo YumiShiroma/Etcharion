@@ -35,20 +35,24 @@ pub(crate) fn kind_chips(
             } else {
                 theme.text_tertiary()
             });
-            let response = ui.add(
+            let response = crate::widgets::bordered_button(
+                ui,
                 egui::Button::new(text)
                     .fill(if allowed {
                         theme.accent_soft()
                     } else {
                         egui::Color32::TRANSPARENT
                     })
-                    .stroke(if allowed {
-                        egui::Stroke::new(1.0, theme.accent_line())
-                    } else {
-                        egui::Stroke::new(1.0, theme.panel_stroke())
-                    })
-                    .corner_radius(4)
                     .min_size(egui::vec2(0.0, 22.0)),
+                egui::Stroke::new(
+                    1.0,
+                    if allowed {
+                        theme.accent_line()
+                    } else {
+                        theme.panel_stroke()
+                    },
+                ),
+                4,
             );
             if response
                 .on_hover_text(localizer.tr(if allowed {

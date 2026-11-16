@@ -600,14 +600,20 @@ impl Shell {
                 let can_run = !self.ui.export.path.trim().is_empty()
                     && self.export_file_count() > 0
                     && (!per_layer(self.ui.export.format) || selected > 0);
-                let button = egui::Button::new(
-                    egui::RichText::new(self.localizer.tr("export-run"))
-                        .strong()
-                        .color(theme.accent_strong()),
+                if crate::widgets::bordered_enabled(
+                    ui,
+                    can_run,
+                    egui::Button::new(
+                        egui::RichText::new(self.localizer.tr("export-run"))
+                            .strong()
+                            .color(theme.accent_strong()),
+                    )
+                    .fill(theme.accent_soft()),
+                    egui::Stroke::new(1.0, theme.accent_line()),
+                    4,
                 )
-                .fill(theme.accent_soft())
-                .stroke(egui::Stroke::new(1.0, theme.accent_line()));
-                if ui.add_enabled(can_run, button).clicked() {
+                .clicked()
+                {
                     *run = true;
                 }
             });

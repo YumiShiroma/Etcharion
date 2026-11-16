@@ -162,16 +162,19 @@ impl Shell {
                         // The chosen format keeps a frame, not only a fill: the
                         // row has to say what will be imported after the menu
                         // closes.
-                        let response = ui.add_sized(
-                            [178.0, 22.0],
-                            egui::Button::new(text)
-                                .selected(selected)
-                                .frame_when_inactive(selected)
-                                .stroke(if selected {
-                                    egui::Stroke::new(1.0, self.theme.accent_line())
+                        let response = crate::widgets::bordered_button_sized(
+                            ui,
+                            egui::vec2(178.0, 22.0),
+                            egui::Button::new(text).selected(selected),
+                            egui::Stroke::new(
+                                1.0,
+                                if selected {
+                                    self.theme.accent_line()
                                 } else {
-                                    egui::Stroke::NONE
-                                }),
+                                    egui::Color32::TRANSPARENT
+                                },
+                            ),
+                            4,
                         );
                         if response.clicked() {
                             self.files.import.format = format;
@@ -266,17 +269,23 @@ impl Shell {
                     let typed = !self.files.import.path.trim().is_empty();
                     let selected = !self.files.import.browser.selection.is_empty();
                     let enabled = self.files.import.format.supported() && (typed || selected);
-                    let import = egui::Button::new(
-                        egui::RichText::new(self.localizer.tr("import-run")).size(11.5),
+                    if crate::widgets::bordered_enabled(
+                        ui,
+                        enabled,
+                        egui::Button::new(
+                            egui::RichText::new(self.localizer.tr("import-run")).size(11.5),
+                        )
+                        .min_size(egui::vec2(96.0, 28.0))
+                        .fill(if enabled {
+                            self.theme.accent_soft()
+                        } else {
+                            egui::Color32::TRANSPARENT
+                        }),
+                        egui::Stroke::new(1.0, self.theme.accent_line()),
+                        4,
                     )
-                    .min_size(egui::vec2(96.0, 28.0))
-                    .fill(if enabled {
-                        self.theme.accent_soft()
-                    } else {
-                        egui::Color32::TRANSPARENT
-                    })
-                    .stroke(egui::Stroke::new(1.0, self.theme.accent_line()));
-                    if ui.add_enabled(enabled, import).clicked() {
+                    .clicked()
+                    {
                         run = Some(self.import_paths());
                     }
                     if ui

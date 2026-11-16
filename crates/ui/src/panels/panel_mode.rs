@@ -697,15 +697,17 @@ impl Shell {
     fn panel_build_footer(&mut self, ui: &mut egui::Ui) {
         ui.separator();
         ui.horizontal(|ui| {
-            let build = ui.add(
+            let build = crate::widgets::bordered_button(
+                ui,
                 egui::Button::new(
                     egui::RichText::new(self.localizer.tr("action-build-panel"))
                         .size(11.5)
                         .color(self.theme.accent_strong()),
                 )
                 .fill(self.theme.accent_soft())
-                .stroke(egui::Stroke::new(1.0, self.theme.accent_line()))
                 .min_size(egui::vec2(ui.available_width() - 70.0, 30.0)),
+                egui::Stroke::new(1.0, self.theme.accent_line()),
+                4,
             );
             if build.clicked() {
                 self.build_panel();

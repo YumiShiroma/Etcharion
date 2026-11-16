@@ -78,14 +78,20 @@ impl Shell {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(hint).size(9.5).color(quiet));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let button = egui::Button::new(
-                            egui::RichText::new(action)
-                                .strong()
-                                .color(theme.accent_strong()),
+                        if crate::widgets::bordered_enabled(
+                            ui,
+                            can_save,
+                            egui::Button::new(
+                                egui::RichText::new(action)
+                                    .strong()
+                                    .color(theme.accent_strong()),
+                            )
+                            .fill(theme.accent_soft()),
+                            egui::Stroke::new(1.0, theme.accent_line()),
+                            4,
                         )
-                        .fill(theme.accent_soft())
-                        .stroke(egui::Stroke::new(1.0, theme.accent_line()));
-                        if ui.add_enabled(can_save, button).clicked() {
+                        .clicked()
+                        {
                             save = true;
                         }
                         if ui.button(cancel).clicked() {

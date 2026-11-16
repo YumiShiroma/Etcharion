@@ -102,11 +102,16 @@ impl Shell {
                         } else {
                             self.localizer.tr("action-apply")
                         };
-                        let button = egui::Button::new(egui::RichText::new(label).size(12.0))
-                            .min_size(egui::vec2(112.0, 28.0))
-                            .fill(self.theme.accent_soft())
-                            .stroke(egui::Stroke::new(1.0, self.theme.accent_line()));
-                        if ui.add(button).clicked() {
+                        if crate::widgets::bordered_button(
+                            ui,
+                            egui::Button::new(egui::RichText::new(label).size(12.0))
+                                .min_size(egui::vec2(112.0, 28.0))
+                                .fill(self.theme.accent_soft()),
+                            egui::Stroke::new(1.0, self.theme.accent_line()),
+                            4,
+                        )
+                        .clicked()
+                        {
                             if picking {
                                 self.arm_pending(Pending::Oversize);
                                 cancel = true;
@@ -193,23 +198,27 @@ impl Shell {
                     } else {
                         self.theme.text_secondary()
                     });
-                let button = egui::Button::new(text)
-                    .min_size(egui::vec2(108.0, 26.0))
-                    .fill(if selected {
-                        self.theme.accent_soft()
-                    } else {
-                        self.theme.field()
-                    })
-                    .stroke(egui::Stroke::new(
+                if crate::widgets::bordered_button(
+                    ui,
+                    egui::Button::new(text)
+                        .min_size(egui::vec2(108.0, 26.0))
+                        .fill(if selected {
+                            self.theme.accent_soft()
+                        } else {
+                            self.theme.field()
+                        }),
+                    egui::Stroke::new(
                         1.0,
                         if selected {
                             self.theme.accent_line()
                         } else {
                             self.theme.panel_stroke()
                         },
-                    ))
-                    .corner_radius(egui::CornerRadius::same(5));
-                if ui.add(button).clicked() {
+                    ),
+                    5,
+                )
+                .clicked()
+                {
                     self.ui.oversize.target = target;
                 }
             }

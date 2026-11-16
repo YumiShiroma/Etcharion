@@ -298,6 +298,35 @@ pub(crate) fn bordered_button(
     response
 }
 
+/// A button of a fixed size whose border is painted over it.
+///
+/// The sized twin of [`bordered_button`]: `add_sized` sets the box, and the
+/// border is drawn inside it instead of widening it.
+pub(crate) fn bordered_button_sized(
+    ui: &mut egui::Ui,
+    size: egui::Vec2,
+    button: egui::Button<'static>,
+    stroke: egui::Stroke,
+    corner: u8,
+) -> egui::Response {
+    let response = ui.add_sized(size, button.corner_radius(corner));
+    ui.painter()
+        .rect_stroke(response.rect, corner, stroke, egui::StrokeKind::Inside);
+    response
+}
+
+/// [`bordered_button`] that can be disabled, for a dialog's primary action.
+pub(crate) fn bordered_enabled(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    button: egui::Button<'static>,
+    stroke: egui::Stroke,
+    corner: u8,
+) -> egui::Response {
+    ui.add_enabled_ui(enabled, |ui| bordered_button(ui, button, stroke, corner))
+        .inner
+}
+
 /// A chip that shows a choice: filled and bordered when on, plain otherwise.
 ///
 /// The mode chips, the snap toggles and the unit picker share one look, so a

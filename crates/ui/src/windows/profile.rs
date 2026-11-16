@@ -109,14 +109,19 @@ impl Shell {
                         close = true;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let button = egui::Button::new(
-                            egui::RichText::new(keep)
-                                .strong()
-                                .color(self.theme.accent_strong()),
+                        if crate::widgets::bordered_button(
+                            ui,
+                            egui::Button::new(
+                                egui::RichText::new(keep)
+                                    .strong()
+                                    .color(self.theme.accent_strong()),
+                            )
+                            .fill(self.theme.accent_soft()),
+                            egui::Stroke::new(1.0, self.theme.accent_line()),
+                            4,
                         )
-                        .fill(self.theme.accent_soft())
-                        .stroke(egui::Stroke::new(1.0, self.theme.accent_line()));
-                        if ui.add(button).clicked() {
+                        .clicked()
+                        {
                             save = true;
                         }
                     });

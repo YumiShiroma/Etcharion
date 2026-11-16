@@ -294,16 +294,22 @@ impl Shell {
         } else {
             self.theme.field()
         })
-        .stroke(egui::Stroke::new(
-            1.0,
-            if empty {
-                self.theme.accent_line()
-            } else {
-                self.theme.panel_stroke()
-            },
-        ))
         .min_size(egui::vec2(RAIL - 24.0, 24.0));
-        if ui.add(button).clicked() {
+        if crate::widgets::bordered_button(
+            ui,
+            button,
+            egui::Stroke::new(
+                1.0,
+                if empty {
+                    self.theme.accent_line()
+                } else {
+                    self.theme.panel_stroke()
+                },
+            ),
+            4,
+        )
+        .clicked()
+        {
             self.create_aperture_code();
         }
         ui.add_space(4.0);
@@ -313,9 +319,15 @@ impl Shell {
                 .color(self.theme.text_secondary()),
         )
         .fill(self.theme.field())
-        .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
         .min_size(egui::vec2(RAIL - 24.0, 24.0));
-        if ui.add(from_file).clicked() {
+        if crate::widgets::bordered_button(
+            ui,
+            from_file,
+            egui::Stroke::new(1.0, self.theme.panel_stroke()),
+            4,
+        )
+        .clicked()
+        {
             self.aperture_state.import_open = true;
         }
     }
@@ -607,12 +619,16 @@ impl Shell {
                         .color(self.theme.accent_strong()),
                 )
                 .fill(self.theme.accent_soft())
-                .stroke(egui::Stroke::new(1.0, self.theme.accent_line()))
                 .min_size(egui::vec2(0.0, 30.0));
-                let applied = ui
-                    .add_enabled(marks.any() && code != 0 && !read_only, apply)
-                    .on_hover_text(self.localizer.tr("aperture-apply-hint"))
-                    .clicked();
+                let applied = crate::widgets::bordered_enabled(
+                    ui,
+                    marks.any() && code != 0 && !read_only,
+                    apply,
+                    egui::Stroke::new(1.0, self.theme.accent_line()),
+                    4,
+                )
+                .on_hover_text(self.localizer.tr("aperture-apply-hint"))
+                .clicked();
                 if applied
                     && let Some(layer) = self.aperture_layer()
                     && etcharion_ops::set_aperture_shape(

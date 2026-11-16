@@ -8312,6 +8312,26 @@ them.
 
 Default tests 786; locale keys 2429.
 
+## 0.0.549 — A button's border no longer changes its size
+
+The mode chips taught us why a bordered button ripples: `button_style` computes
+the frame's inner margin as `button_padding - widgets[state].bg_stroke.width`, so
+a border handed to the button is 18 points of chrome at rest and 16 under the
+pointer. The chips got a painted border; the rest of the interface still had
+twenty buttons with the same `.stroke(...)` - import formats, the command
+palette, save, export, print, profile, align, oversize, quick part, text,
+recognition, the aperture editor, the DFM run button and the panel build footer.
+Each grew by two points the moment the pointer touched it.
+
+All of them go through `bordered_button` now (with `bordered_enabled` and
+`bordered_button_sized` for the disabled and fixed-size cases), which paints the
+border over the widget and leaves the layout alone.
+
+No new test: a kittest harness keeps the same rectangle for both the painted and
+the framed button, so it cannot tell them apart - the running app can.
+
+Default tests 786; locale keys 2429.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

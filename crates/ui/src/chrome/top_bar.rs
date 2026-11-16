@@ -190,19 +190,19 @@ impl Shell {
             .fixed_pos(egui::pos2(x, top + 10.0))
             .order(egui::Order::Middle)
             .show(ctx, |ui| {
-                let response = ui
-                    .add(
-                        egui::Button::new(
-                            egui::RichText::new(glyph)
-                                .size(10.0)
-                                .color(self.theme.text_tertiary()),
-                        )
-                        .fill(self.theme.panel())
-                        .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
-                        .corner_radius(egui::CornerRadius::same(4))
-                        .min_size(egui::vec2(14.0, 64.0)),
+                let response = crate::widgets::bordered_button(
+                    ui,
+                    egui::Button::new(
+                        egui::RichText::new(glyph)
+                            .size(10.0)
+                            .color(self.theme.text_tertiary()),
                     )
-                    .on_hover_text(self.localizer.tr(hint));
+                    .fill(self.theme.panel())
+                    .min_size(egui::vec2(14.0, 64.0)),
+                    egui::Stroke::new(1.0, self.theme.panel_stroke()),
+                    4,
+                )
+                .on_hover_text(self.localizer.tr(hint));
                 if response.clicked() {
                     if left {
                         self.layout.left.collapsed = !self.layout.left.collapsed;
