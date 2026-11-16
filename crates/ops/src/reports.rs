@@ -101,6 +101,24 @@ pub fn bom_report(board: &Board, undefined_only: bool) -> Report {
     report
 }
 
+/// How many nets the component pins name.
+///
+/// The data dock prints this number under the nets table every frame, and
+/// `netlist_report` clones a string per pin and joins a list per net to build
+/// rows that a count throws away.
+#[must_use]
+pub fn netlist_count(board: &Board) -> usize {
+    let mut nets: BTreeSet<&str> = BTreeSet::new();
+    for component in &board.components {
+        for pin in &component.pins {
+            if let Some(net) = &pin.net {
+                nets.insert(net.as_str());
+            }
+        }
+    }
+    nets.len()
+}
+
 /// Nets named by component pins, with the pins that carry them.
 #[must_use]
 pub fn netlist_report(board: &Board) -> Report {
@@ -324,6 +342,27 @@ mod tests {
         let mut board = Board::new();
         board.push(layer);
         board
+    }
+
+    #[test]
+    fn the_net_count_matches_the_table() {
+        let mut board = board();
+        let pin = |reference: &str, number: &str, net: &str| {
+            let mut component =
+                Component::new(reference, "", "", LayerSide::Top, Point::ORIGIN, Deg::ZERO);
+            component.pins.push(ComponentPin {
+                number: number.to_owned(),
+                net: Some(net.to_owned()),
+                position: Point::ORIGIN,
+                rotation: Deg::ZERO,
+            });
+            component
+        };
+        board.components.push(pin("U1", "1", "GND"));
+        board.components.push(pin("U1", "2", "VCC"));
+        board.components.push(pin("R1", "1", "GND"));
+        assert_eq!(netlist_count(&board), netlist_report(&board).rows.len());
+        assert_eq!(netlist_count(&board), 2);
     }
 
     #[test]

@@ -8566,6 +8566,18 @@ their hits and slots from it. The same table, in a single walk.
 
 Default tests 773; locale keys 2433.
 
+## 0.0.567 — One number, not a whole nets table
+
+The data dock prints "N nets" under the nets table, and asked `netlist_report` for
+it every frame: a clone of every pin's net name, a `format!` of every reference
+and pin, a sorted set per net and a joined string of them - rows that were
+dropped on the next line.
+
+`netlist_count` answers with a set of net names. A test pins it to the row count,
+so the two cannot drift.
+
+Default tests 774; locale keys 2433.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

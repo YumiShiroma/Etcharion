@@ -801,7 +801,7 @@ impl Shell {
                 )
             }
             4 => {
-                let total = etcharion_ops::netlist_report(&self.board).rows.len();
+                let total = etcharion_ops::netlist_count(&self.board);
                 format!(
                     "{total} {}",
                     self.localizer.tr_count("unit-net", total as i64)

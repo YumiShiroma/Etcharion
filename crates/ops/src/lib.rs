@@ -46,7 +46,8 @@ pub use recognition::{
     recognise, scan as scan_recognition,
 };
 pub use reports::{
-    Report, bom_report, centroid_report, d_code_report, nc_tools_report, netlist_report,
+    Report, bom_report, centroid_report, d_code_report, nc_tools_report, netlist_count,
+    netlist_report,
 };
 pub use shapes::object_rings;
 pub use stencil::{
