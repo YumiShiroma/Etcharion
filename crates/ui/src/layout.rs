@@ -271,6 +271,12 @@ pub struct Layout {
     /// Read the figures in mils rather than millimetres.
     #[serde(default)]
     pub units_mil: bool,
+    /// The CAM ribbon's order; empty keeps the default one.
+    #[serde(default)]
+    pub ribbon_order: Vec<String>,
+    /// Ribbon entries the user switched off.
+    #[serde(default)]
+    pub ribbon_hidden: Vec<String>,
     /// Interface scale, applied as the egui zoom factor.
     #[serde(default = "default_ui_scale")]
     pub ui_scale: f32,
@@ -350,6 +356,8 @@ impl Default for Layout {
             recent: Vec::new(),
             recent_count: default_recent_count(),
             units_mil: false,
+            ribbon_order: Vec::new(),
+            ribbon_hidden: Vec::new(),
             project_folder: String::new(),
             ui_scale: default_ui_scale(),
             shortcut_overrides: std::collections::BTreeMap::new(),

@@ -99,6 +99,7 @@ impl Shell {
 
     fn preferences_body(&mut self, ui: &mut egui::Ui) {
         self.preferences_appearance(ui);
+        self.preferences_ribbon(ui);
         self.preferences_icons(ui);
         self.preferences_common(ui);
         self.preferences_typography(ui);
@@ -167,6 +168,73 @@ impl Shell {
                 }
             }
         });
+    }
+
+    /// The CAM ribbon: which entries it holds and in what order.
+    fn preferences_ribbon(&mut self, ui: &mut egui::Ui) {
+        use crate::ribbon;
+        ui.add_space(10.0);
+        ui.strong(self.localizer.tr("prefs-ribbon"));
+        ui.separator();
+        self.prefs_hint(ui, "prefs-ribbon-hint");
+        let rows = ribbon::order(&self.layout);
+        let mut moved = None;
+        for (index, action) in rows.iter().enumerate() {
+            ui.horizontal(|ui| {
+                let mut on = !self
+                    .layout
+                    .ribbon_hidden
+                    .iter()
+                    .any(|key| key == action.key());
+                if ui
+                    .checkbox(&mut on, self.localizer.tr(action.label_key()))
+                    .changed()
+                {
+                    if on {
+                        self.layout.ribbon_hidden.retain(|key| key != action.key());
+                    } else if !self
+                        .layout
+                        .ribbon_hidden
+                        .iter()
+                        .any(|key| key == action.key())
+                    {
+                        self.layout.ribbon_hidden.push(action.key().to_owned());
+                    }
+                    self.layout.save();
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if index + 1 < rows.len()
+                        && ui
+                            .add(egui::Button::new(crate::fonts::arrow_down()))
+                            .clicked()
+                    {
+                        moved = Some((index, 1));
+                    }
+                    if index > 0
+                        && ui
+                            .add(egui::Button::new(crate::fonts::arrow_up()))
+                            .clicked()
+                    {
+                        moved = Some((index, -1));
+                    }
+                });
+            });
+        }
+        // Applied after the loop: the list is borrowed while it is drawn.
+        if let Some((index, delta)) = moved {
+            let mut order = rows;
+            let other = (index as isize + delta) as usize;
+            order.swap(index, other);
+            self.layout.ribbon_order = order.iter().map(|action| action.key().to_owned()).collect();
+            self.layout.save();
+        }
+        let customised =
+            !self.layout.ribbon_hidden.is_empty() || !self.layout.ribbon_order.is_empty();
+        if customised && ui.button(self.localizer.tr("prefs-ribbon-reset")).clicked() {
+            self.layout.ribbon_order.clear();
+            self.layout.ribbon_hidden.clear();
+            self.layout.save();
+        }
     }
 
     fn preferences_common(&mut self, ui: &mut egui::Ui) {

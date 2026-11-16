@@ -8355,6 +8355,22 @@ millimetres.
 
 Default tests 788; locale keys 2429.
 
+## 0.0.552 — The CAM ribbon follows a list the user owns
+
+The ribbon was a hard-coded row of calls, so the stage of the roadmap that asks
+for a customisable ribbon had nothing to customise. Its entries are a table now -
+name, picture, label, shortcut, group - and the layout holds two lists: the order
+and the entries switched off. An entry the stored order does not mention is
+appended rather than dropped, so a build that gains one shows it; entries are
+grouped by a separator only where the group changes, which keeps the default row
+looking as designed after a reorder.
+
+Preferences -> Ribbon lists every entry with a checkbox and the two arrows: a row
+that is off stays in the list, and Reset puts the ribbon back. The arrows are the
+bundled font's, not `↑` from the system face, which drew as a box.
+
+Default tests 792; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

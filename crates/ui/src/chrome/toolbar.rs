@@ -3,7 +3,7 @@
 use crate::*;
 
 use crate::icons::{self, Icon};
-use crate::shortcuts::Shortcut;
+use crate::ribbon::RibbonAction;
 
 /// Breathing room between the first or last icon and the panel frame.
 const DFM_EDGE_PAD: f32 = 6.0;
@@ -39,198 +39,97 @@ impl Shell {
         }
     }
 
-    /// The CAM ribbon: one icon per action, in the order a session uses them.
+    /// The CAM ribbon: the entries the layout asks for, in its order.
     ///
-    /// Every entry is a picture with a name on hover; the five preparation
-    /// stages this ribbon used to carry live in the Tools menu now.
+    /// A separator marks a change of group, so the default order reads as the
+    /// groups it was designed as and a reordered ribbon still holds together.
     fn cam_tools(&mut self, ui: &mut egui::Ui) {
-        self.cam_file_group(ui);
-        ui.separator();
-        self.cam_menu(ui, Icon::Origins, "menu-origins", "", |shell, ui| {
-            shell.origins_items(ui)
-        });
-        ui.separator();
-        self.cam_history_group(ui);
-        ui.separator();
-        self.cam_edit_group(ui);
-        ui.separator();
-        self.cam_review_group(ui);
-        ui.separator();
-        self.cam_output_group(ui);
-    }
-
-    /// New, save, open, import.
-    fn cam_file_group(&mut self, ui: &mut egui::Ui) {
-        if self.cam_icon(
-            ui,
-            Icon::New,
-            "action-new-project",
-            Some(Shortcut::NewProject),
-            false,
-            true,
-        ) {
-            self.new_project();
-        }
-        if self.cam_icon(
-            ui,
-            Icon::Save,
-            "action-save",
-            Some(Shortcut::Save),
-            false,
-            true,
-        ) {
-            self.save_project();
-        }
-        if self.cam_icon(
-            ui,
-            Icon::Open,
-            "action-open",
-            Some(Shortcut::OpenFile),
-            false,
-            true,
-        ) {
-            self.start_dialog(FileDialog::Open);
-        }
-        if self.cam_icon(
-            ui,
-            Icon::Import,
-            "action-import",
-            Some(Shortcut::Import),
-            false,
-            true,
-        ) {
-            self.start_dialog(FileDialog::Import);
-        }
-    }
-
-    /// Undo and redo, dead without history.
-    fn cam_history_group(&mut self, ui: &mut egui::Ui) {
-        let undo = self.history.depth() > 0;
-        let redo = self.history.redo_depth() > 0;
-        if self.cam_icon(
-            ui,
-            Icon::Undo,
-            "action-undo",
-            Some(Shortcut::Undo),
-            false,
-            undo,
-        ) {
-            self.run_tool(Tool::Undo);
-        }
-        if self.cam_icon(
-            ui,
-            Icon::Redo,
-            "action-redo",
-            Some(Shortcut::Redo),
-            false,
-            redo,
-        ) {
-            self.run_tool(Tool::Redo);
-        }
-    }
-
-    /// Move, copy, rotate, mirror and delete.
-    fn cam_edit_group(&mut self, ui: &mut egui::Ui) {
-        if self.cam_icon(
-            ui,
-            Icon::Move,
-            "action-move",
-            Some(Shortcut::Move),
-            self.cursor.move_mode,
-            true,
-        ) {
-            self.pending = None;
-            self.cursor.move_mode = true;
-            self.tool_mode = ToolMode::Select;
-        }
-        if self.cam_icon(
-            ui,
-            Icon::Copy,
-            "action-copy",
-            Some(Shortcut::Copy),
-            false,
-            true,
-        ) {
-            self.copy_selected();
-        }
-        if self.cam_icon(
-            ui,
-            Icon::Rotate,
-            "action-rotate",
-            Some(Shortcut::RotateClockwise),
-            false,
-            true,
-        ) {
-            self.edit_selected(EditAction::Rotate(90.0), 0.0);
-        }
-        self.cam_menu(ui, Icon::Mirror, "action-mirror", "", |shell, ui| {
-            shell.mirror_items(ui)
-        });
-        if self.cam_icon(
-            ui,
-            Icon::Delete,
-            "action-delete",
-            Some(Shortcut::Delete),
-            false,
-            true,
-        ) {
-            self.edit_selected(EditAction::Delete, 0.0);
-        }
-    }
-
-    /// Measure, align and oversize.
-    fn cam_review_group(&mut self, ui: &mut egui::Ui) {
-        let measure = windows::measure_available(self.mode);
-        if self.cam_icon(
-            ui,
-            Icon::Ruler,
-            "panel-measure",
-            Some(Shortcut::Measure),
-            self.tool_mode == ToolMode::Measure,
-            measure,
-        ) {
-            self.tool_mode = if self.tool_mode == ToolMode::Measure {
-                ToolMode::Select
-            } else {
-                ToolMode::Measure
-            };
-        }
-        if self.cam_icon(ui, Icon::Align, "action-align", None, false, true) {
-            self.open_align();
-        }
-        if self.cam_icon(ui, Icon::Oversize, "action-oversize", None, false, true) {
-            self.ui.oversize.open = true;
-        }
-    }
-
-    /// Quick part and the report window.
-    fn cam_output_group(&mut self, ui: &mut egui::Ui) {
-        if self.cam_icon(ui, Icon::Part, "action-quick-part", None, false, true) {
-            if self.selection_count() == 0 {
-                self.arm_pending(Pending::QuickPart);
-            } else {
-                self.begin_quick_part();
+        let actions = crate::ribbon::actions(&self.layout);
+        let mut group = None;
+        for action in actions {
+            if group.is_some_and(|last| last != action.group()) {
+                ui.separator();
             }
-        }
-        if self.cam_icon(ui, Icon::Report, "action-reports", None, false, true) {
-            self.open_reports();
+            group = Some(action.group());
+            self.ribbon_action(ui, action);
         }
     }
 
-    /// One icon of the CAM ribbon.
-    fn cam_icon(
-        &mut self,
-        ui: &mut egui::Ui,
-        icon: Icon,
-        key: &str,
-        shortcut: Option<Shortcut>,
-        active: bool,
-        enabled: bool,
-    ) -> bool {
+    /// Draws one entry and, on a click, runs it.
+    fn ribbon_action(&mut self, ui: &mut egui::Ui, action: RibbonAction) {
+        if matches!(action, RibbonAction::Origins | RibbonAction::Mirror) {
+            self.cam_menu(
+                ui,
+                action.icon(),
+                action.label_key(),
+                "",
+                |shell, ui| match action {
+                    RibbonAction::Origins => shell.origins_items(ui),
+                    _ => shell.mirror_items(ui),
+                },
+            );
+            return;
+        }
+        let enabled = match action {
+            RibbonAction::Undo => self.history.depth() > 0,
+            RibbonAction::Redo => self.history.redo_depth() > 0,
+            RibbonAction::Measure => windows::measure_available(self.mode),
+            _ => true,
+        };
+        let active = match action {
+            RibbonAction::Move => self.cursor.move_mode,
+            RibbonAction::Measure => self.tool_mode == ToolMode::Measure,
+            _ => false,
+        };
         let theme = self.theme;
-        let label = self.localizer.tr(key);
-        let hint = self.shortcut_hint_or_blank(shortcut);
-        icon_button(ui, theme, &self.icons, icon, &label, &hint, active, enabled)
+        let label = self.localizer.tr(action.label_key());
+        let hint = self.shortcut_hint_or_blank(action.shortcut());
+        if !icon_button(
+            ui,
+            theme,
+            &self.icons,
+            action.icon(),
+            &label,
+            &hint,
+            active,
+            enabled,
+        ) {
+            return;
+        }
+        match action {
+            RibbonAction::New => self.new_project(),
+            RibbonAction::Save => self.save_project(),
+            RibbonAction::Open => self.start_dialog(FileDialog::Open),
+            RibbonAction::Import => self.start_dialog(FileDialog::Import),
+            RibbonAction::Undo => self.run_tool(Tool::Undo),
+            RibbonAction::Redo => self.run_tool(Tool::Redo),
+            RibbonAction::Move => {
+                self.pending = None;
+                self.cursor.move_mode = true;
+                self.tool_mode = ToolMode::Select;
+            }
+            RibbonAction::Copy => self.copy_selected(),
+            RibbonAction::Rotate => self.edit_selected(EditAction::Rotate(90.0), 0.0),
+            RibbonAction::Delete => self.edit_selected(EditAction::Delete, 0.0),
+            RibbonAction::Measure => {
+                self.tool_mode = if self.tool_mode == ToolMode::Measure {
+                    ToolMode::Select
+                } else {
+                    ToolMode::Measure
+                };
+            }
+            RibbonAction::Align => self.open_align(),
+            RibbonAction::Oversize => self.ui.oversize.open = true,
+            RibbonAction::QuickPart => {
+                if self.selection_count() == 0 {
+                    self.arm_pending(Pending::QuickPart);
+                } else {
+                    self.begin_quick_part();
+                }
+            }
+            RibbonAction::Report => self.open_reports(),
+            RibbonAction::Origins | RibbonAction::Mirror => {}
+        }
     }
 
     /// An icon that opens a list, for the two entries that have one.

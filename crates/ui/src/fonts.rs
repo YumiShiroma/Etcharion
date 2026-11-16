@@ -45,6 +45,11 @@ pub(crate) fn arrow_up() -> &'static str {
     "\u{f062}"
 }
 
+/// The same arrow, pointing down.
+pub(crate) fn arrow_down() -> &'static str {
+    "\u{f063}"
+}
+
 /// Adds the bundled icon font after the built-in families.
 pub(crate) fn install(ctx: &egui::Context) {
     egui_extras::install_image_loaders(ctx);
@@ -94,6 +99,7 @@ mod tests {
             ICON_CHEVRON_DOWN,
             ICON_CHEVRON_LEFT,
             ICON_ARROW_RIGHT,
+            arrow_down(),
         ] {
             let code = icon.chars().next().expect("an icon is one character");
             assert!(

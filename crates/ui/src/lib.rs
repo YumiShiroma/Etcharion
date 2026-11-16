@@ -32,6 +32,7 @@ mod input;
 mod jobs;
 mod kind_chips;
 mod net_cache;
+mod ribbon;
 
 mod api;
 
