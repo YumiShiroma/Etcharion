@@ -24,7 +24,7 @@ impl eframe::App for Shell {
         let screen = ctx.content_rect();
         let pixels_per_point = ctx.pixels_per_point();
         let layout = self.layout.clone();
-        let visible = layout.visible_rect(screen);
+        let visible = layout.visible_rect_with(screen, self.mode != Mode::Panelize);
         self.fit_target = visible;
         self.ppp = pixels_per_point;
         if self.last_screen != Some(screen) {
@@ -152,10 +152,17 @@ impl Shell {
     fn draw_stage(&mut self, ctx: &egui::Context, screen: egui::Rect, layout: &Layout) {
         let outer = layout::CHROME_MARGIN;
         let gap = layout::CHROME_GAP;
+        // The panel assembly works from its own panel and owns no ribbon, so
+        // the board starts right under the top bar in that mode.
+        let toolbar = self.mode != Mode::Panelize;
         let stage = egui::Rect::from_min_max(
             egui::pos2(
                 screen.min.x + outer,
-                screen.min.y + outer + layout.topbar_h + gap + layout.toolbar_h + gap,
+                screen.min.y
+                    + outer
+                    + layout.topbar_h
+                    + gap
+                    + if toolbar { layout.toolbar_h + gap } else { 0.0 },
             ),
             egui::pos2(screen.max.x - outer, screen.max.y - outer),
         );
@@ -163,7 +170,9 @@ impl Shell {
         let right_width = layout.right.effective_width();
         self.draw_splitters(ctx, screen, stage, left_width, right_width, layout);
         self.draw_topbar(ctx, screen, layout);
-        self.draw_toolbar(ctx, screen, layout);
+        if toolbar {
+            self.draw_toolbar(ctx, screen, layout);
+        }
         self.draw_left_stack(ctx, stage, left_width, layout);
         self.draw_right_stack(ctx, screen, stage, right_width, layout);
         self.edge_stub(ctx, screen, stage.min.y, true);

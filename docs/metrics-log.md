@@ -8281,6 +8281,17 @@ far edge, and on a card too narrow for both fields it takes the next line
 
 Default tests 789; locale keys 2431.
 
+## 0.0.547 — Panel mode has no ribbon
+
+In every other mode the ribbon is where the work happens. The panel assembly
+does its work in the left column - size, features, build - and the ribbon above
+the board only repeated Build and DFM from the menu, while taking fifty points
+of height from the board it was meant to show. The mode draws no ribbon now, and
+the stage starts right under the top bar: `visible_rect_with` takes whether the
+ribbon is there, and a test pins the fifty-point difference.
+
+Default tests 790; locale keys 2431.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

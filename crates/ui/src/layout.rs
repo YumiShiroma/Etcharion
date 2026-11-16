@@ -484,6 +484,14 @@ impl Layout {
     /// The rectangle left for the canvas by the chrome, in points.
     #[must_use]
     pub fn visible_rect(&self, screen: egui::Rect) -> egui::Rect {
+        self.visible_rect_with(screen, true)
+    }
+
+    /// The stage, with or without the tool ribbon under the top bar.
+    ///
+    /// A mode whose work lives in its own panel - the panel assembly - owns no
+    /// ribbon, and an empty band above the board would only push it down.
+    pub fn visible_rect_with(&self, screen: egui::Rect, toolbar: bool) -> egui::Rect {
         let left = CHROME_MARGIN
             + if self.left.collapsed {
                 0.0
@@ -496,7 +504,14 @@ impl Layout {
             } else {
                 self.right.effective_width() + CHROME_GAP
             };
-        let top = CHROME_MARGIN + self.topbar_h + CHROME_GAP + self.toolbar_h + CHROME_GAP;
+        let top = CHROME_MARGIN
+            + self.topbar_h
+            + CHROME_GAP
+            + if toolbar {
+                self.toolbar_h + CHROME_GAP
+            } else {
+                0.0
+            };
         let bottom = CHROME_MARGIN;
 
         egui::Rect::from_min_max(
@@ -605,6 +620,18 @@ mod tests {
         );
         assert_eq!(visible.max.x, 1600.0 - 360.0);
         assert_eq!(visible.max.y, 900.0 - 12.0);
+    }
+
+    #[test]
+    fn a_mode_without_a_ribbon_gets_its_band_back() {
+        let layout = Layout::default();
+        let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
+        let without = layout.visible_rect_with(screen, false);
+        assert_eq!(without.min.y, CHROME_MARGIN + layout.topbar_h + CHROME_GAP);
+        assert_eq!(
+            layout.visible_rect(screen).min.y - without.min.y,
+            layout.toolbar_h + CHROME_GAP
+        );
     }
 
     #[test]
