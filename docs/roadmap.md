@@ -568,6 +568,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.556 | **done** — the export starts where the last one went |
 | 0.0.557 | **done** — an inch surface keeps the file units |
 | 0.0.558 | **done** — the odb++ header counts what the body writes |
+| 0.0.559 | **done** — a routed slot keeps every segment |
 ## Stages
 
 | Version | Scope | Accepted when |

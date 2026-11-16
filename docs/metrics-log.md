@@ -8458,6 +8458,16 @@ when its text grew. A test draws a circle flash and a donut flash and expects
 
 Default tests 796; locale keys 2434.
 
+## 0.0.559 — A routed slot keeps every segment
+
+The Excellon writer emitted `G00` to the first point and `G01` to the second, and
+nothing for the rest: a routed groove of three or more points came out as one
+segment, so the file described a different board than the one on screen, and
+nothing said a counter was off. It writes one `G01` per point now, inside the
+same `M15`/`M16` block.
+
+Default tests 797; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

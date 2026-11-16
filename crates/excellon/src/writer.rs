@@ -114,14 +114,17 @@ pub fn excellon_text(layer: &Layer) -> String {
                 continue;
             }
             let points = layer.object_points(object);
-            if points.len() < 2 {
+            let Some(first) = points.first() else {
                 continue;
+            };
+            text.push_str(&format!("G00{}\nM15\n", pair(*first)));
+            // Every segment, not the first one: a routed slot is a polyline,
+            // and stopping at the second point lost the rest of the groove
+            // without saying so.
+            for point in &points[1..] {
+                text.push_str(&format!("G01{}\n", pair(*point)));
             }
-            text.push_str(&format!(
-                "G00{}\nM15\nG01{}\nM16\n",
-                pair(points[0]),
-                pair(points[1])
-            ));
+            text.push_str("M16\n");
         }
     }
 
@@ -205,6 +208,25 @@ mod tests {
             &[],
         );
         layer
+    }
+
+    #[test]
+    fn a_routed_slot_keeps_every_segment() {
+        let mut layer = drill_layer();
+        layer.add_object(
+            ObjectKind::Trace,
+            2,
+            Nm::new(3_200_000),
+            &[
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(5_000_000), Nm::new(0)),
+                Point::new(Nm::new(5_000_000), Nm::new(5_000_000)),
+            ],
+            &[],
+        );
+        let text = excellon_text(&layer);
+        assert_eq!(text.matches("G01").count(), 3, "{text}");
+        assert!(text.contains("X5.000Y5.000"), "{text}");
     }
 
     #[test]
