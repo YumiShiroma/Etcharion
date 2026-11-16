@@ -572,6 +572,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.560 | **done** — a layer with attributes still names its generator |
 | 0.0.561 | **done** — a counter that never counted is gone |
 | 0.0.562 | **done** — p-cad leaves the main branch |
+| 0.0.563 | **done** — layer bounds read the cached extents |
 ## Stages
 
 | Version | Scope | Accepted when |

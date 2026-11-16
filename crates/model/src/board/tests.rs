@@ -1,0 +1,174 @@
+//! Tests for the layer and board model.
+
+use super::*;
+
+fn point(x: i64, y: i64) -> Point {
+    Point::new(Nm::new(x), Nm::new(y))
+}
+
+#[test]
+fn objects_index_their_points() {
+    let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Trace,
+        10,
+        Nm::new(100),
+        &[point(0, 0), point(1000, 0)],
+        &[],
+    );
+    layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(500, 500)], &[]);
+
+    assert_eq!(layer.len(), 2);
+    assert_eq!(layer.object_points(&layer.objects[0]).len(), 2);
+    assert_eq!(layer.object_points(&layer.objects[1]), &[point(500, 500)]);
+}
+
+#[test]
+fn an_arc_hint_belongs_to_its_object_and_starts_empty() {
+    let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Arc,
+        10,
+        Nm::new(200_000),
+        &[point(1_000_000, 0), point(0, 1_000_000)],
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        10,
+        Nm::new(200_000),
+        &[point(0, 0), point(0, 1_000_000)],
+        &[],
+    );
+    // A reader that knows the circle says so; a trace is never given one.
+    assert!(layer.objects[0].arc.is_none(), "the hint starts empty");
+    assert!(layer.objects[1].arc.is_none(), "only arcs carry a hint");
+    let spec = ArcSpec {
+        centre: point(0, 0),
+        clockwise: false,
+    };
+    layer.set_arc(0, Some(spec));
+    assert_eq!(layer.objects[0].arc, Some(spec));
+    // An index that is not in the layer changes nothing.
+    layer.set_arc(7, Some(spec));
+    assert_eq!(layer.objects.len(), 2);
+    layer.set_arc(0, None);
+    assert!(layer.objects[0].arc.is_none());
+}
+
+#[test]
+fn holes_are_reachable_per_object() {
+    let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+    let ring = [point(0, 0), point(10, 0), point(10, 10), point(0, 10)];
+    let hole = [point(2, 2), point(4, 2), point(4, 4)];
+    layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &ring, &[&hole]);
+
+    let object = layer.objects[0];
+    let holes = layer.object_holes(&object).collect::<Vec<_>>();
+    assert_eq!(holes.len(), 1);
+    assert_eq!(holes[0], &hole);
+}
+
+#[test]
+fn moving_an_object_shrinks_the_layer_bounds() {
+    let mut layer = Layer::new("F.Cu", super::LayerKind::Copper, super::LayerSide::Top);
+    layer.add_object(
+        super::ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Point::new(Nm::new(10_000_000), Nm::ZERO),
+        ],
+        &[],
+    );
+    assert_eq!(layer.bounds().unwrap().width(), Nm::new(10_000_000));
+
+    // Replacing a trace with a shorter one must not keep the old extent.
+    layer.replace_object(
+        0,
+        super::ObjectSpec {
+            kind: super::ObjectKind::Trace,
+            aperture: 0,
+            width: Nm::new(100_000),
+            clear: false,
+        },
+        &[
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Point::new(Nm::new(2_000_000), Nm::ZERO),
+        ],
+        &[],
+    );
+    assert_eq!(layer.bounds().unwrap().width(), Nm::new(2_000_000));
+}
+
+#[test]
+fn layer_bounds_fold_the_cached_extents() {
+    // A trace is bounded by its polyline, not by its ink: `object_bounds`
+    // is the one that adds the half stroke. The layer reads the extent
+    // recorded at insertion, so a query costs one step per object instead
+    // of one per point.
+    let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+    let object = layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Point::new(Nm::new(10_000_000), Nm::ZERO),
+        ],
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[Point::new(Nm::new(20_000_000), Nm::new(1_000_000))],
+        &[],
+    );
+    let bounds = layer.bounds().unwrap();
+    assert_eq!(bounds.min(), Point::new(Nm::ZERO, Nm::ZERO));
+    assert_eq!(
+        bounds.max(),
+        Point::new(Nm::new(20_000_000), Nm::new(1_000_000))
+    );
+    assert_eq!(
+        layer.object_bounds(&object).unwrap().min(),
+        Point::new(Nm::new(-50_000), Nm::new(-50_000))
+    );
+}
+
+#[test]
+fn bounds_grow_by_half_the_stroke() {
+    let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+    let object = layer.add_object(
+        ObjectKind::Trace,
+        10,
+        Nm::new(200),
+        &[point(0, 0), point(1000, 0)],
+        &[],
+    );
+    let bbox = layer.object_bounds(&object).unwrap();
+    assert_eq!(bbox.min(), point(-100, -100));
+    assert_eq!(bbox.max(), point(1100, 100));
+}
+
+#[test]
+fn board_bounds_cover_every_layer() {
+    let mut a = Layer::new("a", LayerKind::Copper, LayerSide::Top);
+    a.add_object(ObjectKind::Flash, 0, Nm::ZERO, &[point(0, 0)], &[]);
+    let mut b = Layer::new("b", LayerKind::Copper, LayerSide::Bottom);
+    b.add_object(ObjectKind::Flash, 0, Nm::ZERO, &[point(100, 50)], &[]);
+
+    let mut board = Board::new();
+    board.push(a);
+    board.push(b);
+
+    assert_eq!(board.object_count(), 2);
+    assert_eq!(board.bounds().unwrap().max(), point(100, 50));
+}
+
+#[test]
+fn empty_boards_have_no_bounds() {
+    assert!(Board::new().bounds().is_none());
+}

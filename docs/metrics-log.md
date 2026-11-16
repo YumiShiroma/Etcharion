@@ -8507,6 +8507,24 @@ instead of four.
 
 Default tests 772; locale keys 2433.
 
+## 0.0.563 — Layer bounds read the cached extents
+
+`Extent` was stored already grown by half the stroke, which fit picking and
+culling but not `Layer::bounds`: a layer's own box is the geometry, and a trace
+is bounded by its polyline. Recomputing the growth at query time lets one fold
+serve both.
+
+`Layer::bounds` no longer walks a layer's points. It folds the extent recorded
+when each object was added, through `bounds_index` - the index that exists
+because `replace_object` appends an extent instead of rewriting one. The panel,
+the film pass and every board rule in DFM ask for this box; a million-object
+board paid a full point pass for each.
+
+`board.rs` crossed 1000 lines with the new documentation, so it became
+`board/mod.rs` and its tests `board/tests.rs` (844 + 174).
+
+Default tests 773; locale keys 2433.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

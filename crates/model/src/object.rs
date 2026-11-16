@@ -85,7 +85,12 @@ pub struct Extent {
 }
 
 impl Extent {
-    pub(crate) fn of(points: &[Point], grow: i64) -> Self {
+    /// The extent of a point run, before any stroke width is added.
+    ///
+    /// The stroke is applied at query time, not here: the layer's own bounds
+    /// are the geometry it was drawn at, while a pick or a cull needs the
+    /// rectangle the ink covers.
+    pub(crate) fn of(points: &[Point]) -> Self {
         let mut iter = points.iter();
         let Some(first) = iter.next() else {
             return Self::default();
@@ -102,10 +107,6 @@ impl Extent {
             extent.max_x = extent.max_x.max(point.x.get());
             extent.max_y = extent.max_y.max(point.y.get());
         }
-        extent.min_x -= grow;
-        extent.min_y -= grow;
-        extent.max_x += grow;
-        extent.max_y += grow;
         extent
     }
 
@@ -116,6 +117,18 @@ impl Extent {
         BBox::new(
             Point::new(Nm::new(self.min_x), Nm::new(self.min_y)),
             Point::new(Nm::new(self.max_x), Nm::new(self.max_y)),
+        )
+        .ok()
+    }
+
+    /// The extent as a box, grown by `by` on every side.
+    pub(crate) fn grown(self, by: i64) -> Option<BBox> {
+        if self.min_x > self.max_x {
+            return None;
+        }
+        BBox::new(
+            Point::new(Nm::new(self.min_x - by), Nm::new(self.min_y - by)),
+            Point::new(Nm::new(self.max_x + by), Nm::new(self.max_y + by)),
         )
         .ok()
     }
