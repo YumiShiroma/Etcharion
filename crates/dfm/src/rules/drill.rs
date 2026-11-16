@@ -3,6 +3,9 @@
 use crate::*;
 
 pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    // Asked once: the answer is a property of the board, and asking inside
+    // the object loop recounted every layer for every hole.
+    let multilayer = copper_layers(board) >= 4;
     for layer in &board.layers {
         if layer.kind() != LayerKind::Drill {
             continue;
@@ -15,7 +18,7 @@ pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<
                 etcharion_model::ApertureShape::Circle { diameter } => diameter.get(),
                 _ => continue,
             };
-            let minimum = if copper_layers(board) >= 4 {
+            let minimum = if multilayer {
                 profile
                     .drill_min_nm_multilayer
                     .unwrap_or(profile.drill_min_nm)
@@ -26,7 +29,7 @@ pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<
             // separate microvia rule validated by surface finish, which this
             // build does not model. Reporting it as information keeps a real
             // microvia from looking like a broken mechanical drill.
-            if copper_layers(board) >= 4
+            if multilayer
                 && let (Some(low), Some(high)) = (profile.microvia_min_nm, profile.microvia_max_nm)
                 && (low..=high).contains(&diameter)
             {
@@ -215,18 +218,41 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
     }
 }
 
+/// One drilled hole in the spacing tree.
+struct Hole {
+    envelope: rstar::AABB<[f64; 2]>,
+    x: i64,
+    y: i64,
+    radius: i64,
+    index: usize,
+}
+
+impl rstar::RTreeObject for Hole {
+    type Envelope = rstar::AABB<[f64; 2]>;
+
+    fn envelope(&self) -> Self::Envelope {
+        self.envelope
+    }
+}
+
 /// Holes need a copper web between them as well.
+///
+/// The pair search is a box tree, not two nested loops: a board with ten
+/// thousand vias compared every one with every other, and the rule only has to
+/// look as far as the limit plus both radii.
 pub(crate) fn check_hole_spacing(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
     let limit_nm = profile.hole_spacing_nm;
     if limit_nm <= 0 {
         return;
     }
+    let limit = limit_nm as f64 / 1e6;
 
     for layer in &board.layers {
         if layer.kind() != LayerKind::Drill {
             continue;
         }
         let mut holes = Vec::new();
+        let mut widest = 0i64;
         for object in &layer.objects {
             let Some(point) = layer.object_points(object).first() else {
                 continue;
@@ -238,14 +264,42 @@ pub(crate) fn check_hole_spacing(board: &Board, profile: &Profile, findings: &mu
                 etcharion_model::ApertureShape::Circle { diameter } => diameter.get() / 2,
                 _ => continue,
             };
-            holes.push((point.x.get(), point.y.get(), radius));
+            widest = widest.max(radius);
+            holes.push(Hole {
+                envelope: rstar::AABB::from_point([
+                    point.x.get() as f64 / 1e6,
+                    point.y.get() as f64 / 1e6,
+                ]),
+                x: point.x.get(),
+                y: point.y.get(),
+                radius,
+                index: holes.len(),
+            });
         }
-        for (index, (x, y, radius)) in holes.iter().enumerate() {
-            for (other_x, other_y, other_radius) in holes.iter().skip(index + 1) {
-                let dx = i128::from(*x) - i128::from(*other_x);
-                let dy = i128::from(*y) - i128::from(*other_y);
+        if holes.len() < 2 {
+            continue;
+        }
+        let tree = rstar::RTree::bulk_load(holes);
+
+        for hole in tree.iter() {
+            // Every hole whose box can come within the limit, whatever its
+            // own size: the widest radius covers the rest.
+            let reach = (hole.radius + widest) as f64 / 1e6 + limit;
+            let centre = [hole.x as f64 / 1e6, hole.y as f64 / 1e6];
+            let query = rstar::AABB::from_corners(
+                [centre[0] - reach, centre[1] - reach],
+                [centre[0] + reach, centre[1] + reach],
+            );
+            for other in tree.locate_in_envelope_intersecting(query) {
+                // Each pair once: the hole that comes first in the file reports
+                // it, whatever order the tree hands the neighbour back in.
+                if other.index <= hole.index {
+                    continue;
+                }
+                let dx = i128::from(hole.x) - i128::from(other.x);
+                let dy = i128::from(hole.y) - i128::from(other.y);
                 let distance = ((dx * dx + dy * dy) as f64).sqrt() as i64;
-                let gap = distance - radius - other_radius;
+                let gap = distance - hole.radius - other.radius;
                 if gap >= limit_nm {
                     continue;
                 }
@@ -256,7 +310,7 @@ pub(crate) fn check_hole_spacing(board: &Board, profile: &Profile, findings: &mu
                     layer: layer.name.clone(),
                     measured_nm: gap.max(0),
                     limit_nm,
-                    position_nm: [*x, *y],
+                    position_nm: [hole.x, hole.y],
                     message: "holes are closer than the profile allows".to_owned(),
                     sites: Vec::new(),
                 });

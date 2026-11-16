@@ -8538,6 +8538,22 @@ numbers.
 
 Default tests 773; locale keys 2433.
 
+## 0.0.565 — Hole spacing asks a tree, not every other hole
+
+`check_hole_spacing` compared every drilled hole with every other one. A via
+field of ten thousand holes meant fifty million distance tests per run of the
+checklist, and the board that needs the rule most is the one it ran slowest on.
+
+The holes go into an rstar tree and each asks only for the neighbourhood its own
+radius plus the widest radius plus the limit reaches. A pair is reported by the
+hole that comes first in the file, so the answer does not depend on the order the
+tree hands neighbours back.
+
+`copper_layers(board)` was also counted inside the per-object loop of
+`check_drills`, twice per hole; it is a property of the board and is asked once.
+
+Default tests 773; locale keys 2433.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
