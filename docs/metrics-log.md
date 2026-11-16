@@ -8491,6 +8491,22 @@ to spend a moment on.
 
 Default tests 798; locale keys 2434.
 
+## 0.0.562 — P-CAD leaves the main branch
+
+The format has a reader and a writer that are not finished - inner layers
+collapse to `Bottom`, and no real `.asc` sample has arrived to settle the rest -
+so every question about opening one costs more than the format returns. It is
+kept whole on `testing_formats`, with `docs/pcad-branch.md` listing every
+touchpoint and the removal commit to revert.
+
+Master loses the crate and its 18 tests, the import-dialog row, the `texts`
+command, the CLI routing, the i18n key, the format document and the crate's row
+in the architecture and agent tables. The stroke font stays: ODB++ and IPC-2581
+draw text with it. The three-export fixture test now compares three exports
+instead of four.
+
+Default tests 772; locale keys 2433.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
