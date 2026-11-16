@@ -577,6 +577,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.565 | **done** — hole spacing asks a tree, not every other hole |
 | 0.0.566 | **done** — the tool table counts holes in one pass |
 | 0.0.567 | **done** — one number, not a whole nets table |
+| 0.0.568 | **done** — a count is one pass, waivers or not |
 ## Stages
 
 | Version | Scope | Accepted when |

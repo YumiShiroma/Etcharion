@@ -133,12 +133,25 @@ pub struct Report {
 
 impl Report {
     /// Counts active findings of one severity.
+    ///
+    /// The dock asks for the three counts several times per frame. Waivers are
+    /// usually none and never many, so the set is built only when there are
+    /// any: checking each finding against each waiver made the count grow with
+    /// the product of the two.
     #[must_use]
     pub fn count(&self, severity: Severity) -> usize {
+        if self.waived.is_empty() {
+            return self
+                .findings
+                .iter()
+                .filter(|finding| finding.severity == severity)
+                .count();
+        }
+        let waived: BTreeSet<usize> = self.waived.iter().map(|waived| waived.index).collect();
         self.findings
             .iter()
             .enumerate()
-            .filter(|(index, finding)| finding.severity == severity && !self.is_waived(*index))
+            .filter(|(index, finding)| finding.severity == severity && !waived.contains(index))
             .count()
     }
 

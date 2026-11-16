@@ -8578,6 +8578,15 @@ so the two cannot drift.
 
 Default tests 774; locale keys 2433.
 
+## 0.0.568 — A count is one pass, waivers or not
+
+`Report::count` asked `is_waived` for every finding, and `is_waived` walked the
+waiver list: the cost of the number the dock prints was findings times waivers,
+five to seven times a frame. With no waiver - the usual case - it now runs a
+single `filter`, and with some it builds the set of waived indices once.
+
+Default tests 774; locale keys 2433.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
