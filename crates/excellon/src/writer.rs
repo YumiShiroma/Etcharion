@@ -14,11 +14,24 @@ const NM_PER_MM: i64 = 1_000_000;
 const DIGITS: usize = 3;
 
 fn length(nm: i64) -> String {
-    format!("{:.1$}", nm as f64 / NM_PER_MM as f64, DIGITS)
+    format!("{:.*}", DIGITS, nm as f64 / NM_PER_MM as f64)
 }
 
-fn pair(point: etcharion_model::Point) -> String {
-    format!("X{}Y{}", length(point.x.get()), length(point.y.get()))
+/// Writes a coordinate pair straight into the document.
+///
+/// A hole is three numbers, and a drill file is mostly holes: formatting each
+/// coordinate into a `String` and copying it gave every one of them an
+/// allocation of its own.
+fn push_pair(text: &mut String, point: etcharion_model::Point) {
+    use std::fmt::Write as _;
+    let _ = write!(
+        text,
+        "X{:.*}Y{:.*}",
+        DIGITS,
+        point.x.get() as f64 / NM_PER_MM as f64,
+        DIGITS,
+        point.y.get() as f64 / NM_PER_MM as f64
+    );
 }
 
 /// What makes two drill tools different: the size and everything that changes
@@ -95,34 +108,49 @@ pub fn excellon_text(layer: &Layer) -> String {
     }
     text.push_str("%\nG05\n");
 
+    // Bucketed in one pass, not scanned once per tool: a drill file of a
+    // hundred thousand holes spent its time walking the whole layer again for
+    // every tool in turn.
+    let mut flashes: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+    let mut routes: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+    for (index, object) in layer.objects.iter().enumerate() {
+        let Some(tool) = tool_of.get(&object.aperture).copied() else {
+            continue;
+        };
+        let bucket = match object.kind {
+            ObjectKind::Flash => &mut flashes,
+            ObjectKind::Trace => &mut routes,
+            _ => continue,
+        };
+        bucket.entry(tool).or_default().push(index);
+    }
+
     for tool in 1..=codes.len() as u32 {
         text.push_str(&format!("T{tool}\n"));
 
-        for object in &layer.objects {
-            if object.kind != ObjectKind::Flash || tool_of.get(&object.aperture) != Some(&tool) {
-                continue;
-            }
-            let points = layer.object_points(object);
-            if let Some(point) = points.first() {
-                text.push_str(&pair(*point));
+        for index in flashes.get(&tool).into_iter().flatten() {
+            let object = &layer.objects[*index];
+            if let Some(point) = layer.object_points(object).first() {
+                push_pair(&mut text, *point);
                 text.push('\n');
             }
         }
 
-        for object in &layer.objects {
-            if object.kind != ObjectKind::Trace || tool_of.get(&object.aperture) != Some(&tool) {
-                continue;
-            }
-            let points = layer.object_points(object);
+        for index in routes.get(&tool).into_iter().flatten() {
+            let points = layer.object_points(&layer.objects[*index]);
             let Some(first) = points.first() else {
                 continue;
             };
-            text.push_str(&format!("G00{}\nM15\n", pair(*first)));
+            text.push_str("G00");
+            push_pair(&mut text, *first);
+            text.push_str("\nM15\n");
             // Every segment, not the first one: a routed slot is a polyline,
             // and stopping at the second point lost the rest of the groove
             // without saying so.
             for point in &points[1..] {
-                text.push_str(&format!("G01{}\n", pair(*point)));
+                text.push_str("G01");
+                push_pair(&mut text, *point);
+                text.push('\n');
             }
             text.push_str("M16\n");
         }

@@ -8525,6 +8525,19 @@ board paid a full point pass for each.
 
 Default tests 773; locale keys 2433.
 
+## 0.0.564 — A drill file is written in one pass
+
+The Excellon writer walked the whole layer once per tool, and twice per tool -
+flashes, then routes - so a file of forty tools read a hundred thousand objects
+eighty times to find the two hundred holes of each.
+
+Objects are bucketed by tool in a single pass now. Coordinates also go straight
+into the document: `pair` formatted every coordinate into a fresh `String` and
+copied it, which is one allocation per number in a file that is nothing but
+numbers.
+
+Default tests 773; locale keys 2433.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

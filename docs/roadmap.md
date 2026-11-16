@@ -573,6 +573,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.561 | **done** — a counter that never counted is gone |
 | 0.0.562 | **done** — p-cad leaves the main branch |
 | 0.0.563 | **done** — layer bounds read the cached extents |
+| 0.0.564 | **done** — a drill file is written in one pass |
 ## Stages
 
 | Version | Scope | Accepted when |
