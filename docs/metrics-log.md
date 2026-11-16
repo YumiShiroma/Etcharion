@@ -8468,6 +8468,19 @@ same `M15`/`M16` block.
 
 Default tests 797; locale keys 2434.
 
+## 0.0.560 — A layer with attributes still names its generator
+
+`gerber_text` appended `%TF.GenerationSoftware%` only when the layer carried no
+attributes at all. A modern Gerber carries `%TF.FileFunction%`, so the one string
+that says which program wrote the file was left out of almost every layer the
+program exports.
+
+The generator joins the attribute map like the polarity does, and a layer's own
+value wins when it has one. A test exports a layer with a `FileFunction` and
+expects both attributes.
+
+Default tests 798; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

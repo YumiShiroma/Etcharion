@@ -456,13 +456,16 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
         ".FilePolarity".to_owned(),
         if positive { "Positive" } else { "Negative" }.to_owned(),
     );
+    // The generator is an attribute like any other: adding it to the map
+    // rather than past the map included it only for layers that had no
+    // attributes at all, which is the opposite of a modern Gerber.
+    attributes
+        .entry(".GenerationSoftware".to_owned())
+        .or_insert_with(|| software.to_owned());
 
     let mut body = String::new();
     for (key, value) in &attributes {
         body.push_str(&format!("%TF{key},{value}*%\n"));
-    }
-    if layer.attributes.is_empty() {
-        body.push_str(&format!("%TF.GenerationSoftware,{software}*%\n"));
     }
     body.push_str(&format!(
         "%FSLAX{INTEGER_DIGITS}{DECIMAL_DIGITS}Y{INTEGER_DIGITS}{DECIMAL_DIGITS}*%\n%MOMM*%\n"
@@ -537,6 +540,20 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_layer_with_attributes_still_names_its_generator() {
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer
+            .attributes
+            .insert(".FileFunction".to_owned(), "Copper,L1,Top".to_owned());
+        let text = gerber_text(&layer, "Etcharion 0.0.1");
+        assert!(
+            text.contains("%TF.GenerationSoftware,Etcharion 0.0.1*%"),
+            "{text}"
+        );
+        assert!(text.contains("%TF.FileFunction,Copper,L1,Top*%"), "{text}");
+    }
+
     use super::*;
     use crate::parse;
     use etcharion_model::{LayerKind, LayerSide};
