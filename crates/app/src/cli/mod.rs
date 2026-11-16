@@ -28,10 +28,8 @@ pub(crate) use load::*;
 pub(crate) use net::*;
 pub(crate) use panel::panel;
 pub(crate) use release::release;
-mod texts;
 pub(crate) use render::*;
 pub(crate) use schema::schema;
-pub(crate) use texts::*;
 
 #[cfg(test)]
 mod tests;

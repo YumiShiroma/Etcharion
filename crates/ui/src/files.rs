@@ -21,7 +21,7 @@ pub(crate) fn is_project_file(path: &std::path::Path) -> bool {
 
 /// The `.etchio` projects of a recent list, newest first.
 ///
-/// The list mixes everything the shell opened - Gerbers, ODB++, P-CAD - because
+/// The list mixes everything the shell opened - Gerbers, ODB++, IPC-2581 - because
 /// it also feeds the import browser. The File menu offers what this program
 /// itself saves, and that is only a project.
 pub(crate) fn project_paths(recent: &[String], limit: usize) -> Vec<std::path::PathBuf> {

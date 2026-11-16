@@ -70,7 +70,6 @@ model <- render <- ui
 | `etcharion-excellon` | model, geom |
 | `etcharion-odbpp` | model, geom |
 | `etcharion-ipc2581` | model, geom |
-| `etcharion-pcad` | model, geom |
 | `etcharion-ops` | model, geom |
 | `etcharion-dfm` | model |
 | `etcharion-netlist` | model |

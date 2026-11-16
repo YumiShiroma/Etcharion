@@ -1,15 +1,15 @@
 # Import conventions
 
-Every reader in `crates/{gerber,excellon,odbpp,ipc2581,pcad}` turns a foreign file into
+Every reader in `crates/{gerber,excellon,odbpp,ipc2581}` turns a foreign file into
 one model. They were written one after another, each solving the same problems again, and
 the same mistakes came back:
 
-- a P-CAD ASCII export written in mils collapsed to a 0.6 mm square because `100mil`
+- an ASCII plot written in mils collapsed to a 0.6 mm square because `100mil`
   parsed as nothing;
 - an IPC-2581 pour swallowed every trace because the clear areas were skipped;
-- a P-CAD plane covered the board because the pour outline was drawn as copper next to the
+- a plane covered the board because the pour outline was drawn as copper next to the
   fill that had the clearance;
-- a flipped P-CAD part drew its silkscreen on the top layers, so the silk came out mixed;
+- a flipped part drew its silkscreen on the top layers, so the silk came out mixed;
 - an IPC-2581 pad from a pad stack sat where the file did not put it, because the merged
   objects kept index ranges from their own layer.
 
@@ -56,7 +56,7 @@ caption — moves by the same rule: mirror along the local X when flipped, then 
 translate. Use `Placement`; do not write the trigonometry again.
 
 Angles are the trap. A pad's own turn adds to the placement's (`Placement::angle`); a text
-angle is stated against the board and does not add — a P-CAD varistor turned 90 with its
+angle is stated against the board and does not add — a varistor turned 90 with its
 designator at 270 reads up the board, not across it. The placement still moves the anchor,
 because the attribute's point is stored in the part's frame; it does not turn the string.
 Check which one the format means before drawing, and check it on a board that exists: a
@@ -140,6 +140,5 @@ unordered by a stable key. A picture of the same board must not depend on hash o
 | Excellon | `METRIC`/`INCH` | one drill layer | — | tools | — | native | — | — | `DrillStats` |
 | ODB++ | `UNITS=` | matrix | — | symbols | `T` + `fonts/` | native | native | surfaces | `FeatureStats` |
 | IPC-2581 | `units` | `<Layer>` | components | `<LayerPad>` | — (strokes) | `<Hole>` | `<LayerPad>` | `<Contour>` + cutouts | `IpcStats` |
-| P-CAD | `fileUnits` + suffixes | `layerDef` | `pattern` | `padStyleDef` | `text` + `RefDes` | derived | derived | `copperPour` + spacing | `PcadStats` |
 
 A dash is a gap worth naming in the format's own page.

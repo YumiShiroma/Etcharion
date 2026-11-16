@@ -4,8 +4,8 @@
 //! points at a font file, Gerber draws the glyphs itself. A reader that has only
 //! a name cannot do anything with a name, so the model carries one small face of
 //! its own - capitals, digits, the lower case of the reference texts and the
-//! punctuation a designator uses - and the P-CAD, ODB++ and IPC-2581 readers
-//! draw text with it.
+//! punctuation a designator uses - and the ODB++ and IPC-2581 readers draw text
+//! with it.
 //!
 //! The glyphs are measured, not drawn by hand. They were taken from the
 //! silkscreen of a board whose Gerber export states the same strings, by
@@ -41,9 +41,10 @@ const UNIT: f64 = 1000.0;
 
 /// The stroke face a style names.
 ///
-/// A P-CAD design carries two: `QUALITY`, which its designators use and which
-/// draws an octagonal `0` and a square `R`, and `Quality`, which its captions
-/// use and which draws the same letters round. One table cannot hold both, so
+/// The legacy ASCII designs this table was taken from carry two: `QUALITY`,
+/// which their designators use and which draws an octagonal `0` and a square
+/// `R`, and `Quality`, which their captions use and which draws the same letters
+/// round. One table cannot hold both, so
 /// the reader says which it wants and the model picks the drawing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Face {

@@ -3,7 +3,7 @@
 //! Every importer met the same two shapes of data. A measure arrives either as
 //! `30mil` — the unit glued to the number — or as `-0.00001 mm`, with the unit
 //! as its own word; a bare number is in the file's own unit. Getting this wrong
-//! silently moves a board: a P-CAD ASCII export written in mils collapsed to a
+//! silently moves a board: an ASCII plot written in mils collapsed to a
 //! six-tenths-of-a-millimetre square because `100mil` parsed as nothing.
 //!
 //! A placement is the other shared shape: a part states where it sits, how far

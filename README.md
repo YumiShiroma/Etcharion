@@ -51,7 +51,6 @@ crates/
   excellon/  drill and mill data
   odbpp/     ODB++ job directories and archives
   ipc2581/   IPC-2581 XML
-  pcad/      P-CAD 2006 ASCII: board, footprints, text
   ops/       editing commands, booleans, panelization, stencils
   dfm/       rule engine, profiles, streams, reports
   netlist/   connectivity extraction and IPC-D-356 comparison

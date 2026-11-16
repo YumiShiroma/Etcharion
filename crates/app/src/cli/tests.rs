@@ -226,8 +226,6 @@ fn three_exports_of_one_board_agree() {
         ("gerber", root.join("gerbers")),
         ("odb", root.join("odb")),
         ("ipc", root.join("ipc").join("sample.cvg")),
-        // The source itself: the same copper as the three exports above.
-        ("pcad", root.join("sample.pcb")),
     ] {
         let loaded = crate::cli::load(&path).unwrap_or_else(|error| panic!("{name}: {error}"));
         let copper = loaded
@@ -262,8 +260,8 @@ fn three_exports_of_one_board_agree() {
     }
 
     for (name, count, bounds) in &boards {
-        // The P-CAD source carries no pads for its placed parts yet, so it is
-        // smaller than the exports; the box is what all four must agree on.
+        // The source carries no pads for its placed parts yet, so it is smaller
+        // than the exports; the box is what all three must agree on.
         assert!(*count > 8_000, "{name}: only {count} objects");
         for side in 0..4 {
             let edge = bounds[side];
