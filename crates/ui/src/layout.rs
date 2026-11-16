@@ -277,6 +277,9 @@ pub struct Layout {
     /// Ribbon entries the user switched off.
     #[serde(default)]
     pub ribbon_hidden: Vec<String>,
+    /// The folder the last export went to; empty starts beside the project.
+    #[serde(default)]
+    pub export_folder: String,
     /// Interface scale, applied as the egui zoom factor.
     #[serde(default = "default_ui_scale")]
     pub ui_scale: f32,
@@ -358,6 +361,7 @@ impl Default for Layout {
             units_mil: false,
             ribbon_order: Vec::new(),
             ribbon_hidden: Vec::new(),
+            export_folder: String::new(),
             project_folder: String::new(),
             ui_scale: default_ui_scale(),
             shortcut_overrides: std::collections::BTreeMap::new(),
@@ -712,6 +716,22 @@ mod tests {
         json.as_object_mut().unwrap().remove("units_mil");
         let old: Layout = serde_json::from_value(json).unwrap();
         assert!(!old.units_mil);
+    }
+
+    #[test]
+    fn the_export_folder_a_user_used_survives_a_restart() {
+        let layout = Layout {
+            export_folder: "/tmp/gerbers".to_owned(),
+            ..Layout::default()
+        };
+        let json = serde_json::to_string(&layout).unwrap();
+        let back: Layout = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.export_folder, "/tmp/gerbers");
+
+        let mut json = serde_json::to_value(Layout::default()).unwrap();
+        json.as_object_mut().unwrap().remove("export_folder");
+        let old: Layout = serde_json::from_value(json).unwrap();
+        assert!(old.export_folder.is_empty());
     }
 
     #[test]

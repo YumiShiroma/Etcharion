@@ -112,6 +112,33 @@ pub(crate) fn fault_text(localizer: &etcharion_i18n::Localizer, fault: Fault) ->
     }
 }
 
+/// Keeps a typed destination, replaces one that was only the previous default.
+pub(crate) fn next_export_path(current: &str, last_default: &str, new_default: &str) -> String {
+    if current.trim().is_empty() || current == last_default {
+        new_default.to_owned()
+    } else {
+        current.to_owned()
+    }
+}
+
+/// The extension a single-file format writes.
+pub(crate) fn file_extension(format: usize) -> &'static str {
+    match format {
+        2 => "ipc2581",
+        4 => "dxf",
+        _ => "",
+    }
+}
+
+/// The file name used when a file format has no path yet.
+pub(crate) fn default_file_name(format: usize) -> std::ffi::OsString {
+    match format {
+        2 => "board.ipc2581".into(),
+        4 => "board.dxf".into(),
+        _ => "export".into(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

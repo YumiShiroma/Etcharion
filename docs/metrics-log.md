@@ -8418,6 +8418,20 @@ is already a column. The backlog says so now.
 
 Default tests 793; locale keys 2434.
 
+## 0.0.556 — The export starts where the last one went
+
+The format was remembered and the folder was not: a board opened from a shared
+drive put its Gerbers beside the project, and the next export of the same board
+started there again even after a week of writing into a work folder. The folder
+is a layout field now, written when an export starts - after the destination
+passes its checks - and used as the base for the next default, with the project's
+own folder as the fallback for the first export on a machine.
+
+The path helpers moved to `export_paths.rs`: the file had reached the thousand
+line limit the shape check enforces.
+
+Default tests 794; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -565,6 +565,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.553 | **done** — the filter tabs are chips like the rest |
 | 0.0.554 | **done** — the russian interface speaks one language |
 | 0.0.555 | **done** — the status line names what is selected |
+| 0.0.556 | **done** — the export starts where the last one went |
 ## Stages
 
 | Version | Scope | Accepted when |

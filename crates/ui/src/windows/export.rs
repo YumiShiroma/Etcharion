@@ -7,7 +7,10 @@
 
 use crate::*;
 
-use super::export_paths::{Fault, export_path_for, fault_text, typed_fault};
+use super::export_paths::{
+    Fault, default_file_name, export_path_for, fault_text, file_extension, next_export_path,
+    typed_fault,
+};
 
 /// One format as the cards show it.
 struct FormatInfo {
@@ -204,14 +207,22 @@ impl Shell {
         name.strip_suffix(".etchio").unwrap_or(&name).to_owned()
     }
 
-    /// A destination beside the project, or in the working directory.
+    /// The folder an export starts from: the last one used, else the project's.
+    ///
+    /// A board is opened from wherever it lives, but its Gerbers belong where
+    /// the previous ones went; the project's own folder is the fallback for the
+    /// first export on a machine.
     fn default_export_path(&self) -> String {
-        let base = self
-            .current_save_path()
-            .parent()
-            .map(std::path::Path::to_path_buf)
-            .or_else(|| std::env::current_dir().ok())
-            .unwrap_or_default();
+        let remembered = std::path::Path::new(&self.layout.export_folder);
+        let base = if remembered.is_dir() {
+            remembered.to_path_buf()
+        } else {
+            self.current_save_path()
+                .parent()
+                .map(std::path::Path::to_path_buf)
+                .or_else(|| std::env::current_dir().ok())
+                .unwrap_or_default()
+        };
         export_path_for(
             &base,
             &self.export_file_stem(),
@@ -685,6 +696,9 @@ impl Shell {
             self.saved = Some(format!("{}: {error}", directory.display()));
             return;
         }
+        // The next export starts here, whether this one writes or fails later.
+        self.layout.export_folder = directory.display().to_string();
+        self.layout.save();
         // A plot of a million objects takes seconds to write; the window keeps
         // painting while the worker does it.
         let export = std::sync::Arc::clone(&self.hooks.export);
@@ -753,33 +767,6 @@ fn export_selection(board: &Board, scope: &str) -> Vec<bool> {
         paste
     } else {
         vec![true; board.layers.len()]
-    }
-}
-
-/// Keeps a typed destination, replaces one that was only the previous default.
-fn next_export_path(current: &str, last_default: &str, new_default: &str) -> String {
-    if current.trim().is_empty() || current == last_default {
-        new_default.to_owned()
-    } else {
-        current.to_owned()
-    }
-}
-
-/// The extension a single-file format writes.
-fn file_extension(format: usize) -> &'static str {
-    match format {
-        2 => "ipc2581",
-        4 => "dxf",
-        _ => "",
-    }
-}
-
-/// The file name used when a file format has no path yet.
-fn default_file_name(format: usize) -> std::ffi::OsString {
-    match format {
-        2 => "board.ipc2581".into(),
-        4 => "board.dxf".into(),
-        _ => "export".into(),
     }
 }
 
