@@ -1086,7 +1086,6 @@ stage-dfm = DFM
 stage-etch = Травление
 stage-panel = Панель
 stage-output = Вывод
-panel-units = Единицы
 panel-objects = Объекты
 panel-history = История
 

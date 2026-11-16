@@ -553,6 +553,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.541 | **done** — a chip no longer changes size under the pointer |
 | 0.0.542 | **done** — the coords panel reads at a glance |
 | 0.0.543 | **done** — the coordinates and the step read as values |
+| 0.0.544 | **done** — the coords card reads in one line |
 ## Stages
 
 | Version | Scope | Accepted when |

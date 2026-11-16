@@ -8238,6 +8238,21 @@ one can change.
 
 Default tests 788; locale keys 2432.
 
+## 0.0.544 — The coords card reads in one line
+
+Three changes from looking at the card as a whole. The grid step shared a row
+with the snap chips, a field away from the coordinates it moves; it now stands
+beside them, on the same line, where both are read together. The units took a
+row of their own at the bottom; they apply to every figure in the card, so they
+sit on its header line, right of the title. Zoom moved above snapping: the
+figure one drags most is nearer the coordinates it rescales.
+
+On a card dragged narrow there is no room for two fields, and the step takes the
+next line instead of running past the edge (`STEP_ROW_MIN`). The label
+`panel-units` goes with the row that was removed.
+
+Default tests 788; locale keys 2431.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

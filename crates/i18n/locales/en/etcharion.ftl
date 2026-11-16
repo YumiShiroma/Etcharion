@@ -1086,7 +1086,6 @@ stage-dfm = DFM
 stage-etch = Etch
 stage-panel = Panel
 stage-output = Output
-panel-units = Units
 panel-objects = Objects
 panel-history = History
 

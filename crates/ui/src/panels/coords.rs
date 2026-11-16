@@ -1,14 +1,16 @@
 //! The Coords panel: where the pointer is and how the view behaves.
 //!
-//! One design in every mode: the two coordinates first, then three aligned
-//! rows — snap and grid step, zoom, units. The label column is fixed so the
-//! controls line up, and the grid step appears once, in the row it belongs to,
-//! instead of being printed under the coordinates as well.
+//! One design in every mode: the units sit on the card's own header line, the
+//! two coordinates share a row with the grid step that moves them, and zoom and
+//! snapping follow. The label column is fixed so the rows line up.
 
 use crate::*;
 
 /// Width of the row label column, in points.
 const LABEL_W: f32 = 44.0;
+
+/// The narrowest card that holds the readout and the step on one line.
+const STEP_ROW_MIN: f32 = 392.0;
 
 /// One row of the card: the quiet label, then the control.
 fn coords_row(
@@ -28,21 +30,102 @@ fn coords_row(
 
 impl Shell {
     pub(crate) fn coords_panel(&mut self, ui: &mut egui::Ui) {
-        self.panel_header(ui, "panel-coords", "");
-        self.cursor_status(ui);
+        self.coords_header(ui);
+        // The step belongs to the figures: both are values the pointer is read
+        // and moved in, so they share a line. On a card dragged narrow there is
+        // no room for two fields, and the step takes the next line rather than
+        // running past the edge.
+        if ui.available_width() >= STEP_ROW_MIN {
+            ui.horizontal(|ui| {
+                self.cursor_status(ui);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    self.coords_step(ui);
+                });
+            });
+        } else {
+            self.cursor_status(ui);
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    self.coords_step(ui);
+                });
+            });
+        }
         ui.add_space(2.0);
-        self.coords_snap(ui);
         self.coords_zoom(ui);
-        self.coords_units(ui);
+        self.coords_snap(ui);
     }
 
-    /// Grid and object snapping, with the grid step that belongs to them.
+    /// The card header: its title, and the units the whole card is read in.
+    ///
+    /// The unit belongs to every figure below, so it sits beside the title
+    /// instead of taking a row of its own at the bottom.
+    fn coords_header(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("panel-coords").to_uppercase())
+                    .size(10.5)
+                    .color(theme.text_tertiary()),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // Right to left: "mil" goes in first, so the pair reads mm | mil.
+                if crate::widgets::toggle_chip(ui, theme, self.units_mil, "mil").clicked() {
+                    self.units_mil = true;
+                }
+                if crate::widgets::toggle_chip(ui, theme, !self.units_mil, "mm").clicked() {
+                    self.units_mil = false;
+                }
+            });
+        });
+        ui.separator();
+    }
+
+    /// The grid step, beside the coordinates it moves.
+    ///
+    /// It belongs to grid snapping: with the grid off it changes nothing, and a
+    /// value that cannot act should not look live.
+    fn coords_step(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
+        let step = self.localizer.tr("panel-grid-step");
+        ui.add_enabled_ui(self.snap_grid, |ui| {
+            egui::Frame::NONE
+                .fill(theme.field())
+                .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
+                .corner_radius(egui::CornerRadius::same(4))
+                .inner_margin(egui::Margin::symmetric(7, 3))
+                .show(ui, |ui| {
+                    // The field is placed right to left by the row; its own
+                    // content reads left to right like every other label.
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.label(
+                            egui::RichText::new(step)
+                                .size(10.0)
+                                .color(theme.text_tertiary()),
+                        );
+                        ui.scope(|ui| {
+                            ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
+                            ui.style_mut()
+                                .text_styles
+                                .insert(egui::TextStyle::Monospace, egui::FontId::monospace(13.0));
+                            ui.add(
+                                egui::DragValue::new(&mut self.snap_step_mm)
+                                    .speed(0.001)
+                                    .range(0.000_1..=99_999.999_9)
+                                    .max_decimals(4)
+                                    .suffix(" mm"),
+                            );
+                        });
+                    });
+                });
+        });
+    }
+
+    /// Grid and object snapping.
     fn coords_snap(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let label = self.localizer.tr("panel-snap");
         let grid = self.localizer.tr("panel-grid");
         let object = self.localizer.tr("panel-snap-object-short");
-        let step = self.localizer.tr("panel-grid-step");
         let grid_hint = self.localizer.tr("panel-snap-grid");
         let object_hint = self.localizer.tr("panel-snap-object");
         coords_row(ui, label, theme.text_tertiary(), |ui| {
@@ -58,39 +141,6 @@ impl Shell {
             {
                 self.snap_object = !self.snap_object;
             }
-            // The step belongs to grid snapping: with the grid off it changes
-            // nothing, and a value that cannot act should not look live. It sits
-            // in a field of its own, at the size the coordinates are read at:
-            // as quiet text at the far edge it was not clear that it is a value
-            // one can change.
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                egui::Frame::NONE
-                    .fill(theme.field())
-                    .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
-                    .corner_radius(egui::CornerRadius::same(4))
-                    .inner_margin(egui::Margin::symmetric(7, 3))
-                    .show(ui, |ui| {
-                        ui.scope(|ui| {
-                            ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
-                            ui.style_mut()
-                                .text_styles
-                                .insert(egui::TextStyle::Monospace, egui::FontId::monospace(13.0));
-                            ui.add_enabled(
-                                self.snap_grid,
-                                egui::DragValue::new(&mut self.snap_step_mm)
-                                    .speed(0.001)
-                                    .range(0.000_1..=99_999.999_9)
-                                    .max_decimals(4)
-                                    .suffix(" mm"),
-                            );
-                        });
-                    });
-                ui.label(
-                    egui::RichText::new(step)
-                        .size(10.0)
-                        .color(theme.text_tertiary()),
-                );
-            });
         });
     }
 
@@ -128,20 +178,6 @@ impl Shell {
                         .color(theme.text_secondary()),
                 );
             });
-        });
-    }
-
-    /// Millimetres or mils.
-    fn coords_units(&mut self, ui: &mut egui::Ui) {
-        let theme = self.theme;
-        let label = self.localizer.tr("panel-units");
-        coords_row(ui, label, theme.text_tertiary(), |ui| {
-            if crate::widgets::toggle_chip(ui, theme, !self.units_mil, "mm").clicked() {
-                self.units_mil = false;
-            }
-            if crate::widgets::toggle_chip(ui, theme, self.units_mil, "mil").clicked() {
-                self.units_mil = true;
-            }
         });
     }
 }

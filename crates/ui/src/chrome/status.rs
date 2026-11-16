@@ -33,15 +33,14 @@ fn axis_readout(ui: &mut egui::Ui, letter: &str, value: &mut f32, theme: Theme) 
 }
 
 impl Shell {
-    /// Pointer readout: the two coordinates and the unit they are read in.
+    /// Pointer readout: the two coordinates.
     ///
     /// The numbers sit in their own field, larger than anything else in the
     /// card: a pad, a drill or a placement is checked against them, so they are
-    /// what the eye should land on first. The grid step lives in the Snap row:
-    /// printing it here as well made the same number appear twice in one card.
+    /// what the eye should land on first. The unit is chosen on the card's
+    /// header, and the grid step is the field beside this one.
     pub(crate) fn cursor_status(&mut self, ui: &mut egui::Ui) {
         let scale = if self.units_mil { 1.0 / 25.4 } else { 1.0 };
-        let unit = if self.units_mil { "mil" } else { "mm" };
         let space = self.board.origins.space();
         let space = [space.x.get() as f32 / 1e6, space.y.get() as f32 / 1e6];
         let cursor_relative = self.cursor.world.map(|[x, y]| [x - space[0], y - space[1]]);
@@ -62,19 +61,13 @@ impl Shell {
             .inner_margin(egui::Margin::symmetric(8, 4))
             .show(ui, |ui| {
                 // The field is as wide as the pair it holds, not as wide as the
-                // card: the unit then sits beside the figures instead of at the
-                // far edge of a half-empty box.
+                // card: the step and the units sit beside it, so the box does
+                // not stretch into empty space.
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     changed |= axis_readout(ui, "X", &mut self.cursor.goto_x, theme);
                     ui.add_space(10.0);
                     changed |= axis_readout(ui, "Y", &mut self.cursor.goto_y, theme);
-                    ui.add_space(2.0);
-                    ui.label(
-                        egui::RichText::new(unit)
-                            .size(10.0)
-                            .color(theme.text_tertiary()),
-                    );
                 });
             })
             .response
