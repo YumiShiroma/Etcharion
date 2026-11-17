@@ -21,14 +21,7 @@ pub fn set_net(
     let name = net.map(str::trim).filter(|name| !name.is_empty());
     let mut changes = Vec::new();
     for &(layer_index, object_index) in targets {
-        let layer = board
-            .layers
-            .get(layer_index)
-            .ok_or(EditError::NoLayer(layer_index))?;
-        let before = Snapshot::capture(layer, object_index).ok_or(EditError::NoObject {
-            layer: layer_index,
-            object: object_index,
-        })?;
+        let (layer, before) = capture_in(board, layer_index, object_index)?;
         let mut attributes = layer
             .object_attributes(&before.object)
             .cloned()

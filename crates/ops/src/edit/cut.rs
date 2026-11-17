@@ -23,14 +23,7 @@ pub fn cut_trace(
     if gap.get() <= 0 {
         return Err(EditError::InvalidCut);
     }
-    let layer = board
-        .layers
-        .get(layer_index)
-        .ok_or(EditError::NoLayer(layer_index))?;
-    let before = Snapshot::capture(layer, object_index).ok_or(EditError::NoObject {
-        layer: layer_index,
-        object: object_index,
-    })?;
+    let (layer, before) = capture_in(board, layer_index, object_index)?;
     if !matches!(before.object.kind, ObjectKind::Trace | ObjectKind::Arc) || before.points.len() < 2
     {
         return Err(EditError::InvalidCut);
@@ -130,14 +123,7 @@ pub fn cut_region(
     if gap.get() <= 0 {
         return Err(EditError::InvalidCut);
     }
-    let layer = board
-        .layers
-        .get(layer_index)
-        .ok_or(EditError::NoLayer(layer_index))?;
-    let before = Snapshot::capture(layer, object_index).ok_or(EditError::NoObject {
-        layer: layer_index,
-        object: object_index,
-    })?;
+    let (layer, before) = capture_in(board, layer_index, object_index)?;
     if before.object.kind != ObjectKind::Region || before.points.len() < 3 {
         return Err(EditError::InvalidCut);
     }

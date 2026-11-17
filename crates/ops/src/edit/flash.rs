@@ -35,10 +35,7 @@ pub fn draw_to_flash(
     let mut changes = Vec::new();
     let mut apertures = layer.apertures.clone();
     for &index in objects {
-        let before = Snapshot::capture(layer, index).ok_or(EditError::NoObject {
-            layer: layer_index,
-            object: index,
-        })?;
+        let (_, before) = capture_in(board, layer_index, index)?;
         // A region gets an aperture built from its outline. A line that already
         // carries one — a draw command with a round tool — becomes a flash of
         // that same aperture; a line without one has nothing to flash with.

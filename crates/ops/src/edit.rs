@@ -367,6 +367,19 @@ pub fn rotate_point(point: Point, pivot: Point, degrees: f64) -> Point {
     )
 }
 
+/// Fetches a layer and captures one of its objects for undo.
+///
+/// The two failures stay distinct: a layer index past the end of the board is
+/// [`EditError::NoLayer`], an object index past the end of that layer is
+/// [`EditError::NoObject`]. Every command that records a change asks this
+/// instead of repeating the fetch and the capture.
+fn capture_in(board: &Board, layer: usize, object: usize) -> Result<(&Layer, Snapshot), EditError> {
+    let layer_ref = board.layers.get(layer).ok_or(EditError::NoLayer(layer))?;
+    let before =
+        Snapshot::capture(layer_ref, object).ok_or(EditError::NoObject { layer, object })?;
+    Ok((layer_ref, before))
+}
+
 /// Applies a pure point transform to objects on any layer, as one commit.
 fn transform_targets(
     board: &mut Board,
@@ -377,14 +390,7 @@ fn transform_targets(
 ) -> Result<usize, EditError> {
     let mut changes = Vec::with_capacity(targets.len());
     for &(layer_index, object) in targets {
-        let layer = board
-            .layers
-            .get(layer_index)
-            .ok_or(EditError::NoLayer(layer_index))?;
-        let before = Snapshot::capture(layer, object).ok_or(EditError::NoObject {
-            layer: layer_index,
-            object,
-        })?;
+        let (_, before) = capture_in(board, layer_index, object)?;
         let points = before
             .points
             .iter()
@@ -473,14 +479,7 @@ pub fn duplicate(
     layer_index: usize,
     object: usize,
 ) -> Result<usize, EditError> {
-    let layer = board
-        .layers
-        .get(layer_index)
-        .ok_or(EditError::NoLayer(layer_index))?;
-    let before = Snapshot::capture(layer, object).ok_or(EditError::NoObject {
-        layer: layer_index,
-        object,
-    })?;
+    let (layer, before) = capture_in(board, layer_index, object)?;
     let base_len = layer.objects.len();
     let attributes = before.object.attributes;
 
@@ -640,14 +639,7 @@ pub fn delete_many(
 ) -> Result<usize, EditError> {
     let mut changes = Vec::with_capacity(targets.len());
     for &(layer_index, object) in targets {
-        let layer = board
-            .layers
-            .get(layer_index)
-            .ok_or(EditError::NoLayer(layer_index))?;
-        let before = Snapshot::capture(layer, object).ok_or(EditError::NoObject {
-            layer: layer_index,
-            object,
-        })?;
+        let (_, before) = capture_in(board, layer_index, object)?;
         let after = Snapshot {
             object: before.object,
             points: Vec::new(),
@@ -731,9 +723,7 @@ fn set_object(
     label: &str,
     update: impl FnOnce(&GraphicObject) -> GraphicObject,
 ) -> Result<(), EditError> {
-    let layer_ref = board.layers.get(layer).ok_or(EditError::NoLayer(layer))?;
-    let before =
-        Snapshot::capture(layer_ref, object).ok_or(EditError::NoObject { layer, object })?;
+    let (_, before) = capture_in(board, layer, object)?;
     let after = Snapshot {
         object: update(&before.object),
         points: before.points.clone(),

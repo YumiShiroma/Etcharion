@@ -9432,6 +9432,18 @@ tolerance comparisons are untouched.
 
 Default tests 787; locale keys 2432.
 
+## 0.0.631 — The undo snapshot is fetched in one place
+
+`transform_targets`, `duplicate`, `delete_many`, `set_object`, `set_net`,
+`draw_to_flash`, both cuts and the oversize measurements each opened with the
+same two steps: fetch the layer, then capture the object, answering a missing
+layer and a missing object with different errors. `capture_in` now performs both
+and returns the layer with the snapshot, so each call site keeps only its own
+`?` and its own record. The undo labels, the recorded geometry and the two error
+variants are unchanged at every site.
+
+Default tests 787; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

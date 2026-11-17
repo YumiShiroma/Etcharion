@@ -88,19 +88,20 @@ struct Copies {
 
 /// Measures every selected object and leaves the geometry untouched.
 fn measure(
-    layer: &Layer,
+    board: &Board,
     layer_index: usize,
     objects: &[usize],
     grow: Nm,
     percent: f64,
 ) -> Result<Copies, EditError> {
+    let layer = board
+        .layers
+        .get(layer_index)
+        .ok_or(EditError::NoLayer(layer_index))?;
     let mut apertures = layer.apertures.clone();
     let mut after = Vec::new();
     for &index in objects {
-        let before = Snapshot::capture(layer, index).ok_or(EditError::NoObject {
-            layer: layer_index,
-            object: index,
-        })?;
+        let (_, before) = capture_in(board, layer_index, index)?;
         let object = match before.object.kind {
             ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Polygon => {
                 let width = (before.object.width.get() as f64 * percent / 100.0).round() as i64
@@ -158,19 +159,12 @@ pub fn oversize(
     grow: Nm,
     percent: f64,
 ) -> Result<usize, EditError> {
-    let layer = board
-        .layers
-        .get(layer_index)
-        .ok_or(EditError::NoLayer(layer_index))?;
-    let Copies { after, apertures } = measure(layer, layer_index, objects, grow, percent)?;
-    let layer = &mut board.layers[layer_index];
-    layer.apertures = apertures;
+    let Copies { after, apertures } = measure(board, layer_index, objects, grow, percent)?;
+    board.layers[layer_index].apertures = apertures;
     let mut changes = Vec::with_capacity(after.len());
     for (index, snapshot) in after {
-        let before = Snapshot::capture(layer, index).ok_or(EditError::NoObject {
-            layer: layer_index,
-            object: index,
-        })?;
+        let (_, before) = capture_in(board, layer_index, index)?;
+        let layer = &mut board.layers[layer_index];
         snapshot.restore(layer, index);
         changes.push(Change {
             layer: layer_index,
@@ -216,7 +210,7 @@ pub fn oversize_to_new_layer(
         .get(layer_index)
         .ok_or(EditError::NoLayer(layer_index))?;
     let (ty, side, colors) = (source.ty, source.side, source.colors);
-    let Copies { after, apertures } = measure(source, layer_index, objects, grow, percent)?;
+    let Copies { after, apertures } = measure(board, layer_index, objects, grow, percent)?;
     if after.is_empty() {
         return Ok(None);
     }
