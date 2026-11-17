@@ -13,41 +13,21 @@ impl Shell {
     pub(crate) fn table_drill(&mut self, ui: &mut egui::Ui, needle: &str) {
         let quiet = self.theme.text_tertiary();
         let secondary = self.theme.text_secondary();
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("panel-tool").to_uppercase())
-                    .size(9.0)
-                    .color(quiet),
-            );
-            ui.label(
-                egui::RichText::new(self.localizer.tr("panel-plating").to_uppercase())
-                    .size(9.0)
-                    .color(quiet),
-            );
-            ui.label(
-                egui::RichText::new(self.localizer.tr("panel-hole-type").to_uppercase())
-                    .size(9.0)
-                    .color(quiet),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("panel-slots").to_uppercase())
-                        .size(9.0)
-                        .color(quiet),
-                );
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("panel-hits").to_uppercase())
-                        .size(9.0)
-                        .color(quiet),
-                );
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("panel-diameter").to_uppercase())
-                        .size(9.0)
-                        .color(quiet),
-                );
-            });
-        });
-        ui.separator();
+        crate::widgets::column_header(
+            ui,
+            &self.theme,
+            &self.localizer,
+            &[
+                crate::widgets::HeaderCaption::new("panel-tool"),
+                crate::widgets::HeaderCaption::new("panel-plating"),
+                crate::widgets::HeaderCaption::new("panel-hole-type"),
+            ],
+            &[
+                crate::widgets::HeaderCaption::new("panel-slots"),
+                crate::widgets::HeaderCaption::new("panel-hits"),
+                crate::widgets::HeaderCaption::new("panel-diameter"),
+            ],
+        );
         let rows = drill_rows(&self.board);
         let mut shown = 0usize;
         let mut current_layer = None;

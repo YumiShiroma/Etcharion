@@ -327,6 +327,108 @@ pub(crate) fn bordered_enabled(
         .inner
 }
 
+/// A dialog's primary and cancel buttons, right-aligned over a separator.
+///
+/// The primary action is the bordered button on the right and Cancel sits to its
+/// left; the separator and the spacing around it are the same in every dialog.
+/// The caller keeps the meaning of each click, so a dialog whose primary only
+/// arms a tool still reads the same response.
+pub(crate) fn dialog_footer(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    localizer: &Localizer,
+    primary: &str,
+    primary_width: f32,
+) -> (bool, bool) {
+    let mut primary_clicked = false;
+    let mut cancel_clicked = false;
+    ui.add_space(12.0);
+    ui.separator();
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if bordered_button(
+                ui,
+                egui::Button::new(egui::RichText::new(primary).size(12.0))
+                    .min_size(egui::vec2(primary_width, 28.0))
+                    .fill(theme.accent_soft()),
+                egui::Stroke::new(1.0, theme.accent_line()),
+                4,
+            )
+            .clicked()
+            {
+                primary_clicked = true;
+            }
+            if ui
+                .add(
+                    egui::Button::new(egui::RichText::new(localizer.tr("cancel")).size(12.0))
+                        .min_size(egui::vec2(86.0, 28.0)),
+                )
+                .clicked()
+            {
+                cancel_clicked = true;
+            }
+        });
+    });
+    (primary_clicked, cancel_clicked)
+}
+
+/// One caption in a table header, with extra space placed before it.
+pub(crate) struct HeaderCaption {
+    key: &'static str,
+    gap: f32,
+}
+
+impl HeaderCaption {
+    pub(crate) const fn new(key: &'static str) -> Self {
+        Self { key, gap: 0.0 }
+    }
+
+    /// The same caption with `gap` pixels of space before it.
+    pub(crate) const fn with_gap(mut self, gap: f32) -> Self {
+        self.gap = gap;
+        self
+    }
+}
+
+/// A table header: captions on the left, captions on the right, a separator.
+///
+/// The captions are uppercased at the tertiary size the dock uses everywhere.
+/// In `right` the order is the one the right-to-left layout wants: the first
+/// caption is the rightmost.
+pub(crate) fn column_header(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    localizer: &Localizer,
+    left: &[HeaderCaption],
+    right: &[HeaderCaption],
+) {
+    let caption = |ui: &mut egui::Ui, key: &str| {
+        ui.label(
+            egui::RichText::new(localizer.tr(key).to_uppercase())
+                .size(9.0)
+                .color(theme.text_tertiary()),
+        );
+    };
+    ui.horizontal(|ui| {
+        for item in left {
+            if item.gap > 0.0 {
+                ui.add_space(item.gap);
+            }
+            caption(ui, item.key);
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            for item in right {
+                if item.gap > 0.0 {
+                    ui.add_space(item.gap);
+                }
+                caption(ui, item.key);
+            }
+        });
+    });
+    ui.separator();
+}
+
 /// A chip that shows a choice: filled and bordered when on, plain otherwise.
 ///
 /// The mode chips, the snap toggles and the unit picker share one look, so a

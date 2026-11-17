@@ -9258,6 +9258,20 @@ and every row is the one the window showed before.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.617 — The dialog footers and table headers are drawn in one place
+
+The quick-part, text, align and oversize dialogs each laid out the same footer:
+twelve pixels, a separator, six pixels, the right-aligned bordered primary action
+and the wide Cancel beside it. The drill, findings and layer tables each laid out
+the same header: uppercased tertiary captions split left and right over a
+separator. `widgets` now holds `dialog_footer` and `column_header`, and each call
+site passes only what differs: the primary's caption and width, or the caption
+lists and the one gap before the layer name. The spacing, font size, colours,
+button order and separator are the ones the four dialogs and three tables showed
+before.
+
+Default tests 782; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

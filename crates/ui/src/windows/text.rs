@@ -134,38 +134,15 @@ impl Shell {
                 );
                 ui.add_space(10.0);
                 self.text_fields(ui);
-                ui.add_space(12.0);
-                ui.separator();
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::widgets::bordered_button(
-                            ui,
-                            egui::Button::new(
-                                egui::RichText::new(self.localizer.tr("action-apply")).size(12.0),
-                            )
-                            .min_size(egui::vec2(96.0, 28.0))
-                            .fill(self.theme.accent_soft()),
-                            egui::Stroke::new(1.0, self.theme.accent_line()),
-                            4,
-                        )
-                        .clicked()
-                        {
-                            place = true;
-                        }
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new(self.localizer.tr("cancel")).size(12.0),
-                                )
-                                .min_size(egui::vec2(86.0, 28.0)),
-                            )
-                            .clicked()
-                        {
-                            cancel = true;
-                        }
-                    });
-                });
+                let label = self.localizer.tr("action-apply");
+                let (primary, cancelled) =
+                    crate::widgets::dialog_footer(ui, &self.theme, &self.localizer, &label, 96.0);
+                if primary {
+                    place = true;
+                }
+                if cancelled {
+                    cancel = true;
+                }
             });
         if place && self.place_text() {
             cancel = true;

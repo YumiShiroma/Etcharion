@@ -88,50 +88,28 @@ impl Shell {
                         .size(11.0)
                         .color(self.theme.text_tertiary()),
                 );
-                ui.add_space(12.0);
-                ui.separator();
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // With nothing picked the button arms the tool instead
-                        // of applying: the numbers stay, the picks come next,
-                        // the right button confirms.
-                        let picking = self.selection_count() == 0;
-                        let label = if picking {
-                            self.localizer.tr("action-pick-objects")
-                        } else {
-                            self.localizer.tr("action-apply")
-                        };
-                        if crate::widgets::bordered_button(
-                            ui,
-                            egui::Button::new(egui::RichText::new(label).size(12.0))
-                                .min_size(egui::vec2(112.0, 28.0))
-                                .fill(self.theme.accent_soft()),
-                            egui::Stroke::new(1.0, self.theme.accent_line()),
-                            4,
-                        )
-                        .clicked()
-                        {
-                            if picking {
-                                self.arm_pending(Pending::Oversize);
-                                cancel = true;
-                            } else {
-                                apply = true;
-                            }
-                        }
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new(self.localizer.tr("cancel")).size(12.0),
-                                )
-                                .min_size(egui::vec2(86.0, 28.0)),
-                            )
-                            .clicked()
-                        {
-                            cancel = true;
-                        }
-                    });
-                });
+                // With nothing picked the button arms the tool instead
+                // of applying: the numbers stay, the picks come next,
+                // the right button confirms.
+                let picking = self.selection_count() == 0;
+                let label = if picking {
+                    self.localizer.tr("action-pick-objects")
+                } else {
+                    self.localizer.tr("action-apply")
+                };
+                let (primary, cancelled) =
+                    crate::widgets::dialog_footer(ui, &self.theme, &self.localizer, &label, 112.0);
+                if primary {
+                    if picking {
+                        self.arm_pending(Pending::Oversize);
+                        cancel = true;
+                    } else {
+                        apply = true;
+                    }
+                }
+                if cancelled {
+                    cancel = true;
+                }
             });
         if apply {
             self.apply_oversize();

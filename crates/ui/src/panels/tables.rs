@@ -300,26 +300,16 @@ impl Shell {
             ui.weak(self.localizer.tr("dfm-filter-empty"));
             return;
         }
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("panel-rule").to_uppercase())
-                    .size(9.0)
-                    .color(self.theme.text_tertiary()),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("panel-limit").to_uppercase())
-                        .size(9.0)
-                        .color(self.theme.text_tertiary()),
-                );
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("panel-measured").to_uppercase())
-                        .size(9.0)
-                        .color(self.theme.text_tertiary()),
-                );
-            });
-        });
-        ui.separator();
+        crate::widgets::column_header(
+            ui,
+            &self.theme,
+            &self.localizer,
+            &[crate::widgets::HeaderCaption::new("panel-rule")],
+            &[
+                crate::widgets::HeaderCaption::new("panel-limit"),
+                crate::widgets::HeaderCaption::new("panel-measured"),
+            ],
+        );
         let groups = widgets::group_findings(report, &included);
         let mut clicked = None;
         for group in &groups {
@@ -353,32 +343,19 @@ impl Shell {
     /// One row per layer: the Show checkbox decides whether a click may reach
     /// it, the rest is the reference program's columns in our vocabulary.
     fn table_layers(&mut self, ui: &mut egui::Ui, needle: &str) {
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("filter-show").to_uppercase())
-                    .size(9.0)
-                    .color(self.theme.text_tertiary()),
-            );
-            ui.add_space(22.0);
-            ui.label(
-                egui::RichText::new(self.localizer.tr("panel-layer").to_uppercase())
-                    .size(9.0)
-                    .color(self.theme.text_tertiary()),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("panel-objects").to_uppercase())
-                        .size(9.0)
-                        .color(self.theme.text_tertiary()),
-                );
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("filter-type").to_uppercase())
-                        .size(9.0)
-                        .color(self.theme.text_tertiary()),
-                );
-            });
-        });
-        ui.separator();
+        crate::widgets::column_header(
+            ui,
+            &self.theme,
+            &self.localizer,
+            &[
+                crate::widgets::HeaderCaption::new("filter-show"),
+                crate::widgets::HeaderCaption::new("panel-layer").with_gap(22.0),
+            ],
+            &[
+                crate::widgets::HeaderCaption::new("panel-objects"),
+                crate::widgets::HeaderCaption::new("filter-type"),
+            ],
+        );
         let stencil = self.mode == Mode::Stencil;
         for (index, row) in self.layers.iter().enumerate() {
             if stencil && !row.on_stencil() {
