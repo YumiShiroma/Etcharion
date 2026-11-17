@@ -9556,6 +9556,21 @@ render the dock.
 
 Default tests 795; locale keys 2432.
 
+## 0.0.644 — ODB++ keeps the copper the reader can see
+
+A live round trip of sample's top copper exported 3392 of 3407 objects with
+the shape fixes: the fifteen regions were the only kind still missing. Regions
+now become one `S` surface each, body first and every hole as another contour,
+with `S N` for clear; the writer also writes every polyline segment, a hinted
+arc as an `A` record, every clear flag, and a synthetic round symbol for a line
+that has no symbol or has zero width. The board now writes 3407 of 3407
+objects: 1236 flashes become 1093 pads and 143 region contours, 15 regions stay
+regions, and 2156 traces stay traces. Polygons and unhinted arcs reopen as one
+trace per edge because this reader has no stroked-polygon primitive; that is
+documented and tested rather than left to be discovered.
+
+Default tests 797; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

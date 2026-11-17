@@ -114,6 +114,10 @@ Round trip on the Arduino Mega board: 19 layers written, read back, poured —
 **86 compounds, 198.394 mm², 79.424 x 49.960 mm**, identical to the Gerber import
 of the same board.
 
+Round trip on sample's top copper: **3407 objects in, 3407 out**. The 1236
+flashes reopen as 1093 pads and 143 region contours, the 15 regions stay
+regions, and the 2156 traces stay traces. No object is dropped.
+
 ## Write (spec notes)
 
 - Directory, ZIP and `.tgz` output.

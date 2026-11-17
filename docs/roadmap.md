@@ -653,6 +653,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.641 | **done** — the plain dialog footer is one helper, shared by the cut, connect, net and via dialogs |
 | 0.0.642 | **done** — every aperture shape is exported: symbols where the format agrees, one contour per outline ring otherwise, and only `Unsupported` is counted |
 | 0.0.643 | **done** — the criterion set after the perf queue |
+| 0.0.644 | **done** — ODB++ writes regions, every polyline segment, arcs with hints, clear flags and zero-width lines; sample round-trips 3407 of 3407 objects |
 ## Stages
 
 | Version | Scope | Accepted when |
