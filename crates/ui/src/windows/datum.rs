@@ -62,18 +62,8 @@ impl Shell {
     }
 
     /// The lower-left corner of the board, in world millimetres.
-    ///
-    /// The outline layer is the board; a job without one uses the whole
-    /// drawing, which is the best the file offers.
     fn board_corner(&self) -> Option<[f32; 2]> {
-        let outline = self
-            .board
-            .layers
-            .iter()
-            .filter(|layer| layer.kind() == LayerKind::Outline)
-            .filter_map(|layer| layer.bounds())
-            .reduce(|left, right| left.union(&right));
-        let bounds = outline.or_else(|| self.board.bounds())?;
-        Some([bounds.min().x.to_mm() as f32, bounds.min().y.to_mm() as f32])
+        let corner = self.board.datum_corner()?;
+        Some([corner.x.to_mm() as f32, corner.y.to_mm() as f32])
     }
 }

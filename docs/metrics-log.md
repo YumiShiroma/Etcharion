@@ -9684,6 +9684,21 @@ the datum.
 
 Default tests 813; locale keys 2434.
 
+## 0.0.650 — An imported job opens datumed at its outline
+
+The datum was manual: open a job, open the Datum dialog, pick the corner, apply.
+CAM350 datums the drawing itself, and the owner asked why we do not. Nothing in
+Gerber, ODB++ or IPC-2581 states a datum, so there is no file field to honour;
+the convention is the board's own corner.
+
+A parsed board is now datumed when it is installed: the lower-left of the outline
+layer, or of the whole drawing when a job has no outline. A project archive keeps
+the origins it saved, and an origin that is already non-zero is left alone, so a
+deliberate datum is never overwritten. Exports still write absolute coordinates -
+the datum moves the readout, the grid and the marker, not the geometry.
+
+Default tests 815; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -7,6 +7,51 @@ fn point(x: i64, y: i64) -> Point {
 }
 
 #[test]
+fn a_job_is_datumed_at_its_outline() {
+    // None of the import formats states a datum; the outline is the board, so
+    // its lower-left is where the origin belongs.
+    let mut board = Board::new();
+    let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    copper.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[point(10_000_000, 10_000_000)],
+        &[],
+    );
+    let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    outline.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[
+            point(15_000_000, 20_000_000),
+            point(50_000_000, 20_000_000),
+            point(50_000_000, 45_000_000),
+        ],
+        &[],
+    );
+    board.push(copper);
+    board.push(outline);
+    assert_eq!(board.datum_corner(), Some(point(15_000_000, 20_000_000)));
+}
+
+#[test]
+fn a_board_without_an_outline_datums_at_its_drawing() {
+    let mut board = Board::new();
+    let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    copper.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[point(1_000_000, 2_000_000), point(3_000_000, 4_000_000)],
+        &[],
+    );
+    board.push(copper);
+    assert_eq!(board.datum_corner(), Some(point(1_000_000, 2_000_000)));
+}
+
+#[test]
 fn objects_index_their_points() {
     let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
     layer.add_object(

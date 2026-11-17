@@ -878,6 +878,25 @@ impl Board {
         Self::default()
     }
 
+    /// The point a job is datumed at: the lower-left of its outline.
+    ///
+    /// No import format states a datum - Gerber, ODB++ and IPC-2581 all carry
+    /// coordinates in whatever space the CAD used, and a job can sit two hundred
+    /// millimetres from that space's zero. The outline is the board, so its
+    /// lower-left corner is where an operator expects the origin; a drawing with
+    /// no outline falls back to its own bounds.
+    #[must_use]
+    pub fn datum_corner(&self) -> Option<Point> {
+        let outline = self
+            .layers
+            .iter()
+            .filter(|layer| layer.kind() == crate::LayerKind::Outline)
+            .filter_map(Layer::bounds)
+            .reduce(|left, right| left.union(&right));
+        let bounds = outline.or_else(|| self.bounds())?;
+        Some(bounds.min())
+    }
+
     /// Adds a layer.
     pub fn push(&mut self, layer: Layer) {
         self.layers.push(layer);
