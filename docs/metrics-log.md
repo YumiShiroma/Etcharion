@@ -9852,6 +9852,25 @@ The gap and the diagonal move are both covered without a window or a GPU.
 
 Default tests 837; locale keys 2434.
 
+## 0.0.658 — an armed origin names itself in the status line
+
+The owner armed an origin from the ribbon — Space, Grid, Film box or Panel
+array — and the status line kept saying "Nothing selected", as it does with
+nothing armed. Every other armed tool names itself, so the arm looked like it had
+not taken, and the only feedback was the click that moved the datum.
+
+`origins_ui::origin_armed_text` now feeds the status line with one message
+(`origin-armed`) and the origin's own name substituted: `Grid origin: click a
+point on the board · Esc cancels`. The selection, the hover hint and the file
+path stay where they are, the way they do for Polygon and Cut. Escape now drops
+the armed origin too, which is what the line promises and what every armed tool
+already did; before this it stayed armed. The Origins menu reads the same naming
+key, so the four rows and the line cannot drift apart.
+
+`an_armed_origin_is_named_and_its_gesture_given` pins the English wording.
+
+Default tests 838; locale keys 2436.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

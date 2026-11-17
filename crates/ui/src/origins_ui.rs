@@ -32,6 +32,24 @@ impl Default for OriginsUi {
     }
 }
 
+/// The key that names an origin, shared by the menu and the status line.
+pub(crate) fn origin_key(kind: OriginKind) -> &'static str {
+    match kind {
+        OriginKind::Space => "origin-space",
+        OriginKind::Grid => "origin-grid",
+        OriginKind::FilmBox => "origin-film-box",
+        OriginKind::PanelArray => "origin-panel-array",
+    }
+}
+
+/// What an armed origin asks for: its name, the click and the way out.
+pub(crate) fn origin_armed_text(localizer: &Localizer, kind: OriginKind) -> String {
+    localizer.tr_args(
+        "origin-armed",
+        &[("origin", localizer.tr(origin_key(kind)))],
+    )
+}
+
 impl OriginsUi {
     /// Adopts the grid origin saved by an older layout, when the board has no
     /// grid origin of its own yet.
@@ -49,6 +67,20 @@ impl OriginsUi {
                 Nm::new((layout.origin_mm[0] * 1_000_000.0) as i64),
                 Nm::new((layout.origin_mm[1] * 1_000_000.0) as i64),
             )),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_armed_origin_is_named_and_its_gesture_given() {
+        let en = Localizer::new("en").expect("the test locale loads");
+        assert_eq!(
+            origin_armed_text(&en, OriginKind::Grid),
+            "Grid origin: click a point on the board · Esc cancels"
         );
     }
 }

@@ -357,6 +357,9 @@ impl Shell {
             self.ui.cut.pending = None;
             self.ui.cut.region_ready = false;
             self.refresh_overlay();
+        } else if self.origins_ui.pending.is_some() {
+            // The armed origin leaves the way its status line says it does.
+            self.origins_ui.pending = None;
         } else if self.pending.is_some() {
             self.pending = None;
         } else if self.cursor.move_mode || self.cursor.move_from.is_some() {

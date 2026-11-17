@@ -671,6 +671,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.655 | **done** — a pad centred on the pin frames the part, not the 0.45 mm neighbour that happened to contain it |
 | 0.0.656 | **done** — a folder import reads numbered CAM350 exports by content, so `drl1`, `GRB_6` and the `.brd` frame become layers |
 | 0.0.657 | **done** — the ribbon Origins list stays open while the pointer crosses into it, so a row can be chosen |
+| 0.0.658 | **done** — an armed origin names itself in the status line, says a click on the board sets it and that Esc cancels |
 ## Stages
 
 | Version | Scope | Accepted when |

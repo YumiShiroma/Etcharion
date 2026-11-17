@@ -95,6 +95,7 @@ origin-space = Пространственное начало
 origin-grid = Начало сетки
 origin-film-box = Начало рамки плёнки
 origin-panel-array = Начало массива
+origin-armed = { $origin }: укажите точку на плате кликом · Esc — отмена
 origin-datum = Опорная точка…
 origin-reset = Сбросить начала координат
 datum-hint = Выбранная точка получит эти координаты.

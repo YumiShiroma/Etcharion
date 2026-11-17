@@ -95,6 +95,7 @@ origin-space = Space origin
 origin-grid = Grid origin
 origin-film-box = Film box origin
 origin-panel-array = Panel array origin
+origin-armed = { $origin }: click a point on the board · Esc cancels
 origin-datum = Datum origin…
 origin-reset = Reset origins
 datum-hint = The picked point receives these coordinates.

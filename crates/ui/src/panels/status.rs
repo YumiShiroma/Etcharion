@@ -73,6 +73,7 @@ impl Shell {
             );
         }
         self.cut_status(ui);
+        self.origin_status(ui);
         self.trace_status_line(ui);
         if self.cursor.move_mode {
             ui.separator();
@@ -208,6 +209,19 @@ impl Shell {
             egui::RichText::new(self.localizer.tr("status-cancel-esc"))
                 .size(12.0)
                 .color(self.theme.text_tertiary()),
+        );
+    }
+
+    /// The armed origin, with the gesture that sets it.
+    fn origin_status(&self, ui: &mut egui::Ui) {
+        let Some(kind) = self.origins_ui.pending else {
+            return;
+        };
+        ui.separator();
+        ui.label(
+            egui::RichText::new(crate::origins_ui::origin_armed_text(&self.localizer, kind))
+                .size(12.0)
+                .color(self.theme.accent()),
         );
     }
 

@@ -1,6 +1,7 @@
 //! File, Edit, View and the Origins submenu.
 
 use crate::icons::Icon;
+use crate::origins_ui::origin_key;
 use crate::shortcuts::Shortcut;
 use crate::*;
 
@@ -131,20 +132,14 @@ impl Shell {
 
     /// The rows of the Origins menu, shared by the menu bar and the ribbon.
     pub(crate) fn origins_items(&mut self, ui: &mut egui::Ui) {
-        for (icon, key, kind) in [
-            (Icon::SpaceOrigin, "origin-space", OriginKind::Space),
-            (Icon::GridOrigin, "origin-grid", OriginKind::Grid),
-            (Icon::FilmBoxOrigin, "origin-film-box", OriginKind::FilmBox),
-            (
-                Icon::PanelArrayOrigin,
-                "origin-panel-array",
-                OriginKind::PanelArray,
-            ),
+        for (icon, kind) in [
+            (Icon::SpaceOrigin, OriginKind::Space),
+            (Icon::GridOrigin, OriginKind::Grid),
+            (Icon::FilmBoxOrigin, OriginKind::FilmBox),
+            (Icon::PanelArrayOrigin, OriginKind::PanelArray),
         ] {
-            if self
-                .menu_item(ui, Some(icon), self.localizer.tr(key), None)
-                .clicked()
-            {
+            let name = self.localizer.tr(origin_key(kind));
+            if self.menu_item(ui, Some(icon), name, None).clicked() {
                 self.origins_ui.pending = Some(kind);
                 ui.close();
             }
