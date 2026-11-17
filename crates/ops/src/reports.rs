@@ -103,9 +103,9 @@ pub fn bom_report(board: &Board, undefined_only: bool) -> Report {
 
 /// How many nets the component pins name.
 ///
-/// The data dock prints this number under the nets table every frame, and
-/// `netlist_report` clones a string per pin and joins a list per net to build
-/// rows that a count throws away.
+/// The row count of [`netlist_report`] without building the rows, which the test
+/// below pins together. The data dock reads the report's rows now, so this is the
+/// cheap answer for a caller that wants only the number.
 #[must_use]
 pub fn netlist_count(board: &Board) -> usize {
     let mut nets: BTreeSet<&str> = BTreeSet::new();

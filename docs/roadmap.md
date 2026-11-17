@@ -644,6 +644,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.632 | **done** — the segment uploads go through the one buffer helper |
 | 0.0.633 | **done** — a new history field defaults in one place |
 | 0.0.634 | **done** — the layer search reuses the row's lowercased name |
+| 0.0.635 | **done** — the nets table keeps the pin report it prints |
 ## Stages
 
 | Version | Scope | Accepted when |

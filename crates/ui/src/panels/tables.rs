@@ -711,7 +711,7 @@ impl Shell {
             ui.add_space(8.0);
             ui.separator();
         }
-        let report = etcharion_ops::netlist_report(&self.board);
+        let report = self.net_report.report();
         if report.rows.is_empty() {
             ui.weak(self.localizer.tr("panel-no-nets"));
             return;
@@ -778,7 +778,9 @@ impl Shell {
                 )
             }
             4 => {
-                let total = etcharion_ops::netlist_count(&self.board);
+                // The nets tab counts the rows of the report the table shows:
+                // one row per net, so the footer and the table cannot disagree.
+                let total = self.net_report.report().rows.len();
                 format!(
                     "{total} {}",
                     self.localizer.tr_count("unit-net", total as i64)

@@ -9479,7 +9479,13 @@ in the left column and in `widgets::layer_rows` — and both now call
 `LayerRow::for_layer`, so the count and the search fields of a new field are
 filled in one place. The rows, the counts and the height are the same as before.
 
-Default tests 787; locale keys 2432.
+Default tests 789; locale keys 2432.
+
+## 0.0.635 — The nets table keeps the pin report it prints
+
+The nets table called `etcharion_ops::netlist_report` on every frame the tab was open, and that report builds a `reference.pin` string for every pin and joins the references of every net, only for the panel to print the same rows again. The shell now keeps the report beside the object-to-net answers, keyed by the board's identity and revision, and the panel prints the cached rows. The footer count reads the same rows instead of calling `netlist_count`, so the number under the table and the table itself cannot disagree. `refresh_nets` rebuilds it for a load, a document switch and a panel build, which are the calls that already refresh the answers the picker uses.
+
+Default tests 789; locale keys 2432.
 
 ## Test and build health
 

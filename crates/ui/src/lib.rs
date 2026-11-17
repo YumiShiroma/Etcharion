@@ -445,7 +445,7 @@ pub enum Theme {
 
 pub(crate) use kind_chips::kind_chips;
 pub(crate) use layer_row::LayerRow;
-pub(crate) use net_cache::NetCache;
+pub(crate) use net_cache::{NetCache, NetReportCache};
 pub(crate) use widgets::{floating_window, window_rect};
 /// Opens the shell on a board and blocks until the window closes.
 ///
@@ -654,6 +654,8 @@ struct Shell {
     filter: SelectionFilter,
     /// Object-to-net answers, rebuilt when the board changes.
     net_cache: NetCache,
+    /// The pin report of the nets table, rebuilt when the board changes.
+    net_report: NetReportCache,
     preferences: preferences::PreferencesUi,
     cursor: canvas::Cursor,
     overlay: paint::Overlay,
@@ -790,6 +792,7 @@ impl Shell {
             renaming: None,
             filter: SelectionFilter::default(),
             net_cache: NetCache::default(),
+            net_report: NetReportCache::default(),
             preferences: preferences::PreferencesUi::default(),
             cursor: canvas::Cursor::default(),
             overlay: paint::Overlay::default(),
