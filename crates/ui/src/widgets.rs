@@ -67,14 +67,14 @@ pub(crate) fn layer_rows(board: &Board, visible: &[bool]) -> Vec<LayerRow> {
             for object in &layer.objects {
                 *counts.entry(object.aperture).or_default() += 1;
             }
-            LayerRow {
-                name: layer.name.clone(),
-                ty: layer.ty,
-                side: layer.side,
-                visible: *visible,
-                objects: layer.len(),
-                apertures: counts.into_iter().collect(),
-            }
+            LayerRow::new(
+                layer.name.clone(),
+                layer.ty,
+                layer.side,
+                *visible,
+                layer.len(),
+                counts.into_iter().collect(),
+            )
         })
         .collect()
 }

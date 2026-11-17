@@ -24,17 +24,17 @@ impl Shell {
                 for object in &layer.objects {
                     *counts.entry(object.aperture).or_default() += 1;
                 }
-                LayerRow {
-                    name: layer.name.clone(),
-                    ty: layer.ty,
-                    side: layer.side,
-                    visible: previous.get(&layer.name).copied().unwrap_or(!matches!(
+                LayerRow::new(
+                    layer.name.clone(),
+                    layer.ty,
+                    layer.side,
+                    previous.get(&layer.name).copied().unwrap_or(!matches!(
                         layer.kind(),
                         LayerKind::Mechanical | LayerKind::Other
                     )),
-                    objects: layer.len(),
-                    apertures: counts.into_iter().collect(),
-                }
+                    layer.len(),
+                    counts.into_iter().collect(),
+                )
             })
             .collect();
         // The filter follows the stack: a new layer is pickable until the user

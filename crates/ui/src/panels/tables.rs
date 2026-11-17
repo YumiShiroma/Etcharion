@@ -385,8 +385,8 @@ impl Shell {
                 continue;
             }
             if !needle.is_empty()
-                && !row.name.to_lowercase().contains(needle)
-                && !row.ty.to_string().to_lowercase().contains(needle)
+                && !row.name_lower.contains(needle)
+                && !row.ty_lower.contains(needle)
             {
                 continue;
             }

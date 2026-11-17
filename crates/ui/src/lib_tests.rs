@@ -149,3 +149,25 @@ mod finding_search_tests {
         assert_eq!(text[0], "copper.spacing f.cu close pair");
     }
 }
+
+mod layer_row_tests {
+    use crate::*;
+
+    #[test]
+    fn a_row_carries_the_lowercase_name_and_type_the_search_uses() {
+        let row = LayerRow::new(
+            "F.Cu".to_owned(),
+            etcharion_model::LayerType::Top,
+            etcharion_model::LayerSide::Top,
+            true,
+            3,
+            Vec::new(),
+        );
+        assert_eq!(row.name_lower, "f.cu");
+        assert_eq!(row.ty_lower, row.ty.to_string().to_lowercase());
+        // The table lowercases the needle, so a mixed-case query still matches.
+        let needle = "F.Cu".trim().to_lowercase();
+        assert!(row.name_lower.contains(&needle));
+        assert!(row.ty_lower.contains(&"TOP".trim().to_lowercase()));
+    }
+}

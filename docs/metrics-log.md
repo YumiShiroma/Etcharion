@@ -8807,6 +8807,22 @@ checks a mixed-case needle against all three fields.
 
 Default tests 780; locale keys 2432.
 
+## 0.0.583 — A layer row carries its own search text
+
+Both the layer panel and the layer picker in the tables panel lowercased every
+row's name on every frame, and the picker also spelled and lowercased each row's
+type there, so a twenty-layer board paid forty string allocations per frame to
+answer a filter that usually reads the same thing.
+
+`LayerRow` now stores `name_lower` and `ty_lower`, filled by `LayerRow::new` at
+the two places that build a row, and both searches read those fields. The rename
+field refreshes the stored name as it is typed, so a half-typed name is not
+filtered by the old one. The match is the same: the needle is still lowercased
+once, so a mixed-case query finds the same rows,
+`a_row_carries_the_lowercase_name_and_type_the_search_uses` included.
+
+Default tests 781; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

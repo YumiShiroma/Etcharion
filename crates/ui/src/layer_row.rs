@@ -5,11 +5,41 @@ use crate::*;
 /// Everything the shell needs to describe one layer.
 pub(crate) struct LayerRow {
     pub(crate) name: String,
+    /// The name lowercased, so a search does not lowercase every row every
+    /// frame.
+    pub(crate) name_lower: String,
     pub(crate) ty: etcharion_model::LayerType,
+    /// The type spelled the way the table shows it, lowercased, for the same
+    /// reason.
+    pub(crate) ty_lower: String,
     pub(crate) side: etcharion_model::LayerSide,
     pub(crate) visible: bool,
     pub(crate) objects: usize,
     pub(crate) apertures: Vec<(u32, usize)>,
+}
+
+impl LayerRow {
+    /// Builds a row, keeping the lowercased name and type in step with what the
+    /// table displays.
+    pub(crate) fn new(
+        name: String,
+        ty: etcharion_model::LayerType,
+        side: etcharion_model::LayerSide,
+        visible: bool,
+        objects: usize,
+        apertures: Vec<(u32, usize)>,
+    ) -> Self {
+        Self {
+            name_lower: name.to_lowercase(),
+            ty_lower: ty.to_string().to_lowercase(),
+            name,
+            ty,
+            side,
+            visible,
+            objects,
+            apertures,
+        }
+    }
 }
 
 impl LayerRow {

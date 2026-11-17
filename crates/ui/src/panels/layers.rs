@@ -40,7 +40,7 @@ impl Shell {
                     .enumerate()
                     .filter(|(_, layer)| {
                         (!stencil || layer.on_stencil())
-                            && (filter.is_empty() || layer.name.to_lowercase().contains(&filter))
+                            && (filter.is_empty() || layer.name_lower.contains(&filter))
                     })
                     .map(|(index, _)| index)
                     .collect::<Vec<_>>();
@@ -433,6 +433,9 @@ impl Shell {
                 .desired_width(110.0)
                 .hint_text(self.localizer.tr("action-layer-rename")),
         );
+        // The row is searched by its stored lowercase name, so typing a new one
+        // updates it without waiting for the rebuild.
+        row.name_lower = row.name.to_lowercase();
         if response.lost_focus() {
             let name = row.name.clone();
             self.renaming = None;
