@@ -286,6 +286,41 @@ pub fn read(path: &Path) -> Result<Project, ProjectError> {
     read_from(file)
 }
 
+/// One member a manifest entry names, with the defaults both readers apply.
+struct Entry {
+    /// Path inside the archive.
+    member: String,
+    /// Layer name shown in the interface, the path when the entry has none.
+    name: String,
+    /// Layer kind.
+    kind: LayerKind,
+    /// Board side.
+    side: LayerSide,
+}
+
+/// Reads one manifest entry, or `None` when it names no member.
+fn manifest_entry(entry: &Value, default_kind: LayerKind) -> Option<Entry> {
+    let member = entry.get("path").and_then(Value::as_str)?;
+    Some(Entry {
+        member: member.to_owned(),
+        name: entry
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or(member)
+            .to_owned(),
+        kind: entry
+            .get("kind")
+            .and_then(Value::as_str)
+            .map(kind_from_str)
+            .unwrap_or(default_kind),
+        side: entry
+            .get("side")
+            .and_then(Value::as_str)
+            .map(side_from_str)
+            .unwrap_or(LayerSide::None),
+    })
+}
+
 fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
     let mut archive =
         zip::ZipArchive::new(reader).map_err(|error| ProjectError::Archive(error.to_string()))?;
@@ -323,45 +358,29 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
         let Some(entries) = manifest.get(key).and_then(Value::as_array) else {
             continue;
         };
+        let default_kind = if key == "drills" {
+            LayerKind::Drill
+        } else {
+            LayerKind::Other
+        };
         for entry in entries {
-            let Some(member) = entry.get("path").and_then(Value::as_str) else {
+            let Some(fields) = manifest_entry(entry, default_kind) else {
                 continue;
             };
-            let name = entry
-                .get("name")
-                .and_then(Value::as_str)
-                .unwrap_or(member)
-                .to_owned();
-            let kind = entry
-                .get("kind")
-                .and_then(Value::as_str)
-                .map(kind_from_str)
-                .unwrap_or_else(|| {
-                    if key == "drills" {
-                        LayerKind::Drill
-                    } else {
-                        LayerKind::Other
-                    }
-                });
-            let side = entry
-                .get("side")
-                .and_then(Value::as_str)
-                .map(side_from_str)
-                .unwrap_or(LayerSide::None);
 
             let mut buffer = Vec::new();
             let mut member_file = archive
-                .by_name(member)
-                .map_err(|_| ProjectError::MissingMember(member.to_owned()))?;
+                .by_name(&fields.member)
+                .map_err(|_| ProjectError::MissingMember(fields.member.clone()))?;
             member_file
                 .read_to_end(&mut buffer)
                 .map_err(|error| ProjectError::Archive(error.to_string()))?;
 
             sources.push(SourceFile {
-                member: member.to_owned(),
-                name,
-                kind,
-                side,
+                member: fields.member,
+                name: fields.name,
+                kind: fields.kind,
+                side: fields.side,
                 bytes: buffer,
             });
         }
@@ -523,43 +542,28 @@ fn read_board_layers<R: Read + Seek>(
     };
     let mut board = Board::new();
     for entry in entries {
-        let Some(member) = entry.get("path").and_then(Value::as_str) else {
+        let Some(fields) = manifest_entry(entry, LayerKind::Other) else {
             continue;
         };
-        let name = entry
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or(member)
-            .to_owned();
-        let kind = entry
-            .get("kind")
-            .and_then(Value::as_str)
-            .map(kind_from_str)
-            .unwrap_or(LayerKind::Other);
-        let side = entry
-            .get("side")
-            .and_then(Value::as_str)
-            .map(side_from_str)
-            .unwrap_or(LayerSide::None);
         let mut bytes = Vec::new();
         let mut file = archive
-            .by_name(member)
-            .map_err(|_| ProjectError::MissingMember(member.to_owned()))?;
+            .by_name(&fields.member)
+            .map_err(|_| ProjectError::MissingMember(fields.member.clone()))?;
         file.read_to_end(&mut bytes)
             .map_err(|error| ProjectError::Archive(error.to_string()))?;
-        let parsed = if kind == LayerKind::Drill {
-            etcharion_excellon::parse(&name, &bytes)
+        let parsed = if fields.kind == LayerKind::Drill {
+            etcharion_excellon::parse(&fields.name, &bytes)
                 .map(|parsed| parsed.layer)
                 .ok()
         } else {
-            etcharion_gerber::parse(&name, &bytes)
+            etcharion_gerber::parse(&fields.name, &bytes)
                 .map(|parsed| parsed.layer)
                 .ok()
         };
         if let Some(mut layer) = parsed {
-            layer.ty = LayerType::from_name(&name, kind, side);
-            layer.name = name;
-            layer.side = side;
+            layer.ty = LayerType::from_name(&fields.name, fields.kind, fields.side);
+            layer.name = fields.name;
+            layer.side = fields.side;
             board.push(layer);
         }
     }

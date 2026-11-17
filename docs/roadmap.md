@@ -586,6 +586,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.574 | **done** — a hole ring is built once and the query reuses its vectors |
 | 0.0.575 | **done** — the mask rule builds an opening once, not twice |
 | 0.0.576 | **done** — a layer is rendered when its member is written |
+| 0.0.577 | **done** — a manifest entry is read once |
 ## Stages
 
 | Version | Scope | Accepted when |

@@ -8701,6 +8701,22 @@ names, their order and their bytes are unchanged, which
 
 Default tests 774; locale keys 2432.
 
+## 0.0.577 — A manifest entry is read once
+
+`read_from` and `read_board_layers` pulled `path`, `name`, `kind` and `side` out
+of a manifest entry with the same four fallbacks: the path for a missing name,
+`None` for a missing side, and `Other` for a missing kind. The sources loop was
+the only one that defaulted a missing kind by the list the entry came from, so
+one rule lived in two places and had to be kept in step by hand.
+
+`manifest_entry` now returns a single `Entry` with those fields and takes the
+default kind as its argument, so each loop states only what it alone decides.
+Nothing else moved: an entry without a path is still skipped, a missing member
+still reports `MissingMember`, and the layer name, kind and side are restored
+exactly as before.
+
+Default tests 774; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
