@@ -504,26 +504,10 @@ fn object_ring(
     layer: &etcharion_model::Layer,
     object: &etcharion_model::GraphicObject,
 ) -> Vec<etcharion_model::Point> {
-    if object.kind != ObjectKind::Flash {
-        return layer.object_points(object).to_vec();
-    }
-    let Some(centre) = layer.object_points(object).first().copied() else {
-        return Vec::new();
-    };
-    let Some(aperture) = layer.apertures.get(&object.aperture) else {
-        return Vec::new();
-    };
-    let Some(rings) = aperture.shape.outline() else {
-        return Vec::new();
-    };
-    rings
+    layer
+        .object_rings(object)
         .into_iter()
         .next()
-        .map(|ring| {
-            ring.into_iter()
-                .map(|offset| etcharion_model::Point::new(centre.x + offset.x, centre.y + offset.y))
-                .collect()
-        })
         .unwrap_or_default()
 }
 

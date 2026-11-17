@@ -519,6 +519,42 @@ impl Layer {
         self.points.get(start..end).unwrap_or(&[])
     }
 
+    /// Returns the outline rings of an object, placed in board coordinates.
+    ///
+    /// A flash has no geometry of its own beyond its position: its rings come
+    /// from the aperture outline, moved onto that position. Every other kind is
+    /// its point run as one ring — a trace or an arc is described by the
+    /// centreline, and widening it is the caller's job. A region's holes are
+    /// cutouts rather than rings of its outline, so [`Self::object_holes`]
+    /// reports them separately.
+    #[must_use]
+    pub fn object_rings(&self, object: &GraphicObject) -> Vec<Ring> {
+        if object.kind == ObjectKind::Flash {
+            let Some(centre) = self.object_points(object).first().copied() else {
+                return Vec::new();
+            };
+            let Some(aperture) = self.apertures.get(&object.aperture) else {
+                return Vec::new();
+            };
+            let Some(rings) = aperture.shape.outline() else {
+                return Vec::new();
+            };
+            return rings
+                .into_iter()
+                .map(|ring| {
+                    ring.into_iter()
+                        .map(|offset| Point::new(centre.x + offset.x, centre.y + offset.y))
+                        .collect()
+                })
+                .collect();
+        }
+        let points = self.object_points(object);
+        if points.is_empty() {
+            return Vec::new();
+        }
+        vec![points.to_vec()]
+    }
+
     /// Iterates the holes of an object.
     pub fn object_holes<'a>(
         &'a self,

@@ -473,31 +473,11 @@ fn rings(
     layer: &etcharion_model::Layer,
     object: &etcharion_model::GraphicObject,
 ) -> Vec<Vec<Point>> {
+    let rings = layer.object_rings(object);
     if object.kind == ObjectKind::Flash {
-        let Some(centre) = layer.object_points(object).first().copied() else {
-            return Vec::new();
-        };
-        let Some(aperture) = layer.apertures.get(&object.aperture) else {
-            return Vec::new();
-        };
-        let Some(rings) = aperture.shape.outline() else {
-            return Vec::new();
-        };
-        return rings
-            .into_iter()
-            .map(|ring| {
-                ring.into_iter()
-                    .map(|offset| Point::new(centre.x + offset.x, centre.y + offset.y))
-                    .collect()
-            })
-            .collect();
+        return rings;
     }
-
-    let points = layer.object_points(object);
-    if points.len() < 2 {
-        return Vec::new();
-    }
-    vec![points.to_vec()]
+    rings.into_iter().filter(|ring| ring.len() >= 2).collect()
 }
 
 fn segment_distance(a: Point, b: Point, c: Point, d: Point) -> i64 {

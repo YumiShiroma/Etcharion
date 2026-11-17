@@ -6,7 +6,7 @@
 //! stroked polyline into an outline needs an offset, which is a separate
 //! operation and is not implemented yet.
 
-use etcharion_model::{GraphicObject, Layer, ObjectKind, Point, Ring};
+use etcharion_model::{GraphicObject, Layer, ObjectKind, Ring};
 
 /// Returns the rings of one object, positioned in board coordinates.
 ///
@@ -15,33 +15,13 @@ use etcharion_model::{GraphicObject, Layer, ObjectKind, Point, Ring};
 #[must_use]
 pub fn object_rings(layer: &Layer, object: &GraphicObject) -> Vec<Ring> {
     match object.kind {
-        ObjectKind::Region => {
-            let points = layer.object_points(object);
-            if points.len() < 3 {
-                return Vec::new();
-            }
-            vec![points.to_vec()]
-        }
+        ObjectKind::Region => layer
+            .object_rings(object)
+            .into_iter()
+            .filter(|ring| ring.len() >= 3)
+            .collect(),
         ObjectKind::Polygon => Vec::new(),
-        ObjectKind::Flash => {
-            let Some(centre) = layer.object_points(object).first().copied() else {
-                return Vec::new();
-            };
-            let Some(aperture) = layer.apertures.get(&object.aperture) else {
-                return Vec::new();
-            };
-            let Some(rings) = aperture.shape.outline() else {
-                return Vec::new();
-            };
-            rings
-                .into_iter()
-                .map(|ring| {
-                    ring.into_iter()
-                        .map(|offset| Point::new(centre.x + offset.x, centre.y + offset.y))
-                        .collect()
-                })
-                .collect()
-        }
+        ObjectKind::Flash => layer.object_rings(object),
         ObjectKind::Trace | ObjectKind::Arc => {
             let points = layer.object_points(object);
             if object.width.get() <= 1 {
@@ -61,7 +41,7 @@ pub fn object_rings(layer: &Layer, object: &GraphicObject) -> Vec<Ring> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use etcharion_model::{Aperture, ApertureShape, LayerKind, LayerSide, Nm};
+    use etcharion_model::{Aperture, ApertureShape, LayerKind, LayerSide, Nm, Point};
 
     #[test]
     fn a_region_passes_through() {

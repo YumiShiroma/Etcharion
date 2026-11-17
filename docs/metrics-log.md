@@ -8835,6 +8835,19 @@ extents, which already removed the sixth copy.
 
 Default tests 781; locale keys 2432.
 
+## 0.0.585 — One way to lay an object's rings on the board
+
+A flash's aperture outline was placed at its position, and a region or trace
+point run turned into a ring, in three separate functions: `object_rings` in
+ops, `object_ring` in DFM and `rings` in the netlist, with slightly different
+handling of short runs. `Layer::object_rings` in the model crate now returns the
+positioned rings for a flash and the point run as one ring otherwise, and the
+three call sites keep only their own rule: ops filters regions shorter than
+three points, the netlist drops non-flash runs shorter than two, and DFM takes
+the first ring.
+
+Default tests 781; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
