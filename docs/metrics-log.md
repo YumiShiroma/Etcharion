@@ -9396,6 +9396,18 @@ film tests compare the resulting layers.
 
 Default tests 787; locale keys 2432.
 
+## 0.0.628 — Element names are borrowed instead of built
+
+Every `Start` and `End` event built a `String` for the element name with the
+namespace prefix stripped, so an IPC-2581 file paid two allocations per element
+— a million-pad file paid two million before reading a single attribute. The
+name now borrows the reader's own buffer, since the local part is a suffix of the
+qualified name, and the match arms compare it against the same literals as
+before. The reader's own `QName` supplies the suffix, which keeps the stripped
+name identical for every valid element.
+
+Default tests 787; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

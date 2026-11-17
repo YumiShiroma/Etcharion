@@ -94,12 +94,16 @@ pub fn read(path: &Path) -> Result<Parsed, IpcError> {
     parse(&text)
 }
 
-fn local(start: &BytesStart<'_>) -> String {
-    local_bytes(start.name().as_ref())
+/// The element name without its XML namespace prefix.
+///
+/// The name borrows the reader's buffer, so an element start and end cost no
+/// allocation: the local part is a suffix of the qualified name.
+fn local<'a>(start: &'a BytesStart<'_>) -> &'a str {
+    local_bytes(start.name().into_inner())
 }
 
-fn local_bytes(name: &str) -> String {
-    name.rsplit(':').next().unwrap_or(name).to_owned()
+fn local_bytes(name: &str) -> &str {
+    name.rsplit(':').next().unwrap_or(name)
 }
 
 fn attr(event: &BytesStart<'_>, name: &str) -> Option<String> {

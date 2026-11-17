@@ -98,7 +98,7 @@ impl State {
     )]
     fn start(&mut self, start: &BytesStart<'_>) {
         let name = local(start);
-        if self.start_shape(&name, start) || self.start_standard(&name, start) {
+        if self.start_shape(name, start) || self.start_standard(name, start) {
             return;
         }
         let Self {
@@ -126,7 +126,7 @@ impl State {
             ..
         } = self;
 
-        match name.as_str() {
+        match name {
             "CadHeader" => *scale = units_scale(start, *scale),
             // A dictionary may state units of its own; they govern the sizes
             // inside it and nothing after it.
@@ -265,7 +265,7 @@ impl State {
     }
 
     fn empty(&mut self, empty: &BytesStart<'_>) {
-        match local(empty).as_str() {
+        match local(empty) {
             "Layer" => self.empty_layer(empty),
             "Circle" | "RectCenter" | "RectRound" | "Oval" => self.empty_primitive(empty),
             "LineDesc" => self.empty_line_desc(empty),
@@ -330,7 +330,7 @@ impl State {
     /// The four standard primitives: one id, one shape, one insert.
     fn empty_primitive(&mut self, empty: &BytesStart<'_>) {
         let id = self.primitive_id.clone().unwrap_or_default();
-        let shape = match local(empty).as_str() {
+        let shape = match local(empty) {
             "Circle" => ApertureShape::Circle {
                 diameter: length_attr(empty, "diameter", self.scale),
             },
@@ -439,7 +439,7 @@ impl State {
     }
 
     fn end(&mut self, end: &BytesEnd<'_>) {
-        match local_bytes(end.name().as_ref()).as_str() {
+        match local_bytes(end.name().into_inner()) {
             "EntryLineDesc" => self.end_line_desc(),
             "Pad" | "LayerPad" => {
                 self.in_pad = false;
