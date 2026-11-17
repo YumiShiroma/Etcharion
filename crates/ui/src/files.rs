@@ -558,6 +558,9 @@ impl Shell {
         let rebuilt = panel_spec.and_then(|spec| crate::documents::restored_panel(&board, spec));
         self.frame.lit_pixels = gpu.verify(&self.render_state.device, &self.render_state.queue);
         self.frame.bounds = gpu.bounds();
+        // The old fit belongs to the old board: the zoom label reads the new
+        // scale against it until the fit below runs.
+        self.frame.fit_scale = 0.0;
         self.frame.drawn_instances = gpu.drawn_instances();
         // The scene is the shell's now: a colour change repaints it instead of
         // rebuilding the board, and a scene left over from the previous project

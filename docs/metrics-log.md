@@ -9571,6 +9571,24 @@ documented and tested rather than left to be discovered.
 
 Default tests 797; locale keys 2432.
 
+## 0.0.644 — A board opens fitted, not as a thumbnail
+
+The first frames of a window arrive before the compositor has sized it, and an
+empty scene reported its bounds as a one-millimetre box - a placeholder that kept
+a division from zero. The automatic fit ran on the first frame, took the
+placeholder for a real board and the eighty-pixel stage for a real stage, and
+produced a scale of 0.44 px/mm. Nothing fitted again until the window was
+resized, so a board could sit in the middle of the canvas as a thumbnail while
+the zoom read 100%.
+
+An empty scene now reports no box at all, and a fit is refused until both the
+board and the stage are measurable (240x160 points). Holding the pending flag
+instead of clearing it means the fit happens on the first frame where it can be
+right. The zoom label reads the new scale against the old fit for one frame
+after a load, so that fit is cleared too.
+
+Default tests 800; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

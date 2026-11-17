@@ -32,7 +32,9 @@ impl eframe::App for Shell {
             self.frame.last_screen = Some(screen);
             self.frame.needs_fit = true;
         }
-        if self.frame.needs_fit && visible.width() > 1.0 {
+        // A fit on a window the compositor has not sized yet, or on a board that
+        // has not arrived, leaves a scale for nothing: wait for both.
+        if self.frame.needs_fit && crate::canvas::fit_ready(self.frame.bounds, visible) {
             self.fit();
             self.frame.needs_fit = false;
         }

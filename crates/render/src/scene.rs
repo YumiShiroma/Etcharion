@@ -401,7 +401,10 @@ impl Scene {
         }
 
         assemble_regions(&mut scene, &jobs, &layer_jobs, &mut bounds);
-        scene.bounds = bounds.unwrap_or([0.0, 0.0, 1.0, 1.0]);
+        // An empty scene has no box. The old `[0, 0, 1, 1]` was a placeholder to
+        // keep a division from zero, but it read as a one-millimetre board: the
+        // fit took it for a real one and the window opened on a thumbnail.
+        scene.bounds = bounds.unwrap_or([0.0; 4]);
         scene
     }
 

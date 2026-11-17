@@ -20,6 +20,13 @@ impl Shell {
 
     pub(crate) fn fit(&mut self) {
         let target = self.frame.fit_target;
+        if !fit_ready(self.frame.bounds, target) {
+            // The board is not loaded or the window is not laid out yet. A fit
+            // on those numbers is a scale for nothing, and it used to stick:
+            // the stage was eighty pixels wide on the first frame and the board
+            // stayed a thumbnail until the window was resized.
+            return;
+        }
         if target.width() <= 1.0 || target.height() <= 1.0 {
             self.camera
                 .set(Camera::fit(self.frame.bounds, self.frame.viewport));
@@ -38,6 +45,9 @@ impl Shell {
 
     /// Fits the board into the whole window, under the chrome.
     pub(crate) fn fit_window(&mut self) {
+        if !fit_ready(self.frame.bounds, self.frame.fit_target) {
+            return;
+        }
         self.camera
             .set(Camera::fit(self.frame.bounds, self.frame.viewport));
     }
@@ -157,4 +167,48 @@ fn confirm_gesture(ui: &egui::Ui, over_canvas: bool) -> (bool, bool) {
                 .button_released(egui::PointerButton::Secondary),
         )
     })
+}
+
+/// The smallest stage a fit is allowed to work from, in points.
+const MIN_STAGE: (f32, f32) = (240.0, 160.0);
+
+/// Whether the board and the stage are both measurable.
+///
+/// A window's first frames can arrive before the compositor has sized it, and a
+/// board's bounds arrive with its load. Fitting on either of those produced a
+/// scale for an eighty-pixel stage that nothing corrected until a resize, which
+/// is why a board could open as a thumbnail.
+#[must_use]
+pub(crate) fn fit_ready(bounds: [f32; 4], target: egui::Rect) -> bool {
+    let board = bounds[2] > bounds[0] && bounds[3] > bounds[1];
+    board && target.width() >= MIN_STAGE.0 && target.height() >= MIN_STAGE.1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fit_ready;
+    use eframe::egui;
+
+    fn stage(width: f32, height: f32) -> egui::Rect {
+        egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(width, height))
+    }
+
+    #[test]
+    fn a_placeholder_board_is_not_fitted() {
+        assert!(!fit_ready([0.0, 0.0, 0.0, 0.0], stage(900.0, 600.0)));
+        assert!(!fit_ready([10.0, 10.0, 10.0, 10.0], stage(900.0, 600.0)));
+    }
+
+    #[test]
+    fn an_unlaid_window_is_not_fitted() {
+        let board = [0.0, 0.0, 175.0, 98.0];
+        assert!(!fit_ready(board, stage(85.0, 859.0)), "the first frame");
+        assert!(!fit_ready(board, stage(900.0, 100.0)), "a collapsed stage");
+        assert!(fit_ready(board, stage(900.0, 600.0)));
+    }
+
+    #[test]
+    fn an_inverted_box_is_not_fitted() {
+        assert!(!fit_ready([10.0, 10.0, 0.0, 0.0], stage(900.0, 600.0)));
+    }
 }
