@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use etcharion_model::{ApertureShape, Nm, ObjectKind, Point};
+use etcharion_model::{ApertureShape, Deg, Nm, ObjectKind, Point};
 
 use crate::OdbError;
 
@@ -289,27 +289,77 @@ fn odb_type(kind: etcharion_model::LayerKind) -> &'static str {
     }
 }
 
+/// The symbol for a shape the format and the reader name identically.
+///
+/// A symbol is written only when it restores the same geometry. The reader's
+/// symbols are unrotated, so a rotated shape that cannot keep its angle returns
+/// `None`. A corner style or a radius is never dropped to make a symbol fit.
 fn symbol_text(shape: &ApertureShape) -> Option<String> {
     let um = |value: i64| format!("{:.1}", value as f64 / 1_000.0);
+    let unrotated = |rotation: &Deg| rotation.get() == 0.0;
     match shape {
         ApertureShape::Circle { diameter } => Some(format!("r{}", um(diameter.get()))),
-        ApertureShape::Rectangle { width, height, .. } => {
-            Some(format!("rect{}x{}", um(width.get()), um(height.get())))
+        ApertureShape::Rectangle {
+            width,
+            height,
+            rotation,
+            corner: etcharion_model::CornerStyle::Square,
+            ..
+        } if unrotated(rotation) => Some(format!("rect{}x{}", um(width.get()), um(height.get()))),
+        ApertureShape::RoundedRectangle {
+            width,
+            height,
+            radius,
+            rotation,
+        } if unrotated(rotation) => Some(format!(
+            "rect{}x{}xr{}",
+            um(width.get()),
+            um(height.get()),
+            um(radius.get())
+        )),
+        ApertureShape::Obround {
+            width,
+            height,
+            rotation,
+        } if unrotated(rotation) => Some(format!("oval{}x{}", um(width.get()), um(height.get()))),
+        ApertureShape::Polygon {
+            diameter,
+            vertices: 8,
+            rotation,
+        } if unrotated(rotation) => {
+            Some(format!("oct{}x{}", um(diameter.get()), um(diameter.get())))
         }
-        ApertureShape::Obround { width, height, .. } => {
-            Some(format!("oval{}x{}", um(width.get()), um(height.get())))
+        ApertureShape::Donut {
+            width,
+            height,
+            thickness,
+            rotation,
+        } if unrotated(rotation) && width == height => {
+            let inner = width.get() - 2 * thickness.get();
+            (thickness.get() > 0 && inner > 0)
+                .then(|| format!("donut_r{}x{}", um(width.get()), um(inner)))
         }
-        ApertureShape::RoundedRectangle { width, height, .. } => {
-            Some(format!("rect{}x{}", um(width.get()), um(height.get())))
+        ApertureShape::Thermal {
+            outer,
+            inner,
+            spokes: 4,
+            spoke_angle,
+            gap,
+            rotation,
+        } if unrotated(rotation) && outer > inner => {
+            let half = (spoke_angle.get() / 2.0).to_radians().sin();
+            let spoke = (outer.get() as f64 * half).round() as i64;
+            (spoke > 0).then(|| {
+                format!(
+                    "th{}x{}x{}x{}",
+                    um(outer.get()),
+                    um(inner.get()),
+                    um(gap.get()),
+                    um(spoke)
+                )
+            })
         }
-        ApertureShape::Polygon { .. }
-        | ApertureShape::Outline { .. }
-        | ApertureShape::Macro { .. }
-        | ApertureShape::Donut { .. }
-        | ApertureShape::Thermal { .. }
-        | ApertureShape::DPack { .. }
-        | ApertureShape::HomePlate { .. }
-        | ApertureShape::Unsupported => None,
+        _ => None,
     }
 }
 
@@ -329,42 +379,230 @@ fn push_mm_text(out: &mut String, value: i64) {
 mod tests {
     use super::*;
     use crate::read;
-    use etcharion_model::{Deg, Layer, LayerKind, LayerSide};
+    use etcharion_model::{Aperture, Board, CornerStyle, Deg, Layer, LayerKind, LayerSide, Mirror};
 
-    #[test]
-    fn the_feature_count_skips_what_has_no_symbol() {
-        // A donut has no ODB++ symbol, so its flash is left out; counting the
-        // layer's objects made the header promise a feature the body lacks.
-        use etcharion_model::{
-            Aperture, ApertureShape, Deg, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
-        };
+    /// The flash every shape test uses; away from the origin so a missing
+    /// offset cannot hide behind zero.
+    fn flash() -> Point {
+        Point::new(Nm::new(3_000_000), Nm::new(-2_000_000))
+    }
+
+    fn unique_root() -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!("etcharion-odb-shapes-{}-{id}", std::process::id()))
+    }
+
+    struct RoundTrip {
+        text: String,
+        layer: Layer,
+    }
+
+    /// Writes one flash on one layer and reads the job back.
+    fn round_trip(shape: &ApertureShape) -> RoundTrip {
         let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
-        let shapes = [
-            ApertureShape::Circle {
-                diameter: Nm::new(1_000_000),
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: shape.clone(),
             },
-            ApertureShape::Donut {
-                width: Nm::new(2_000_000),
-                height: Nm::new(2_000_000),
-                thickness: Nm::new(500_000),
-                rotation: Deg::ZERO,
-            },
-        ];
-        for (code, shape) in shapes.into_iter().enumerate() {
-            let code = 10 + code as u32;
-            layer.apertures.insert(code, Aperture { code, shape });
-            layer.add_object(
-                ObjectKind::Flash,
-                code,
-                Nm::ZERO,
-                &[Point::new(Nm::ZERO, Nm::ZERO)],
-                &[],
+        );
+        layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[flash()], &[]);
+        let text = features_text(&layer);
+        let mut board = Board::new();
+        board.push(layer);
+        let root = unique_root();
+        write(&board, &root).unwrap();
+        let parsed = read(&root).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        RoundTrip {
+            text,
+            layer: parsed.board.layers.into_iter().next().unwrap(),
+        }
+    }
+
+    fn header_count(text: &str) -> usize {
+        text.lines()
+            .find_map(|line| line.strip_prefix("F "))
+            .and_then(|value| value.trim().parse().ok())
+            .unwrap()
+    }
+
+    fn body_count(text: &str) -> usize {
+        text.lines()
+            .filter(|line| {
+                line.starts_with("P ") || line.starts_with("L ") || line.starts_with("S ")
+            })
+            .count()
+    }
+
+    type Box2 = (i64, i64, i64, i64);
+
+    fn grow(bounds: &mut Box2, x: i64, y: i64) {
+        bounds.0 = bounds.0.min(x);
+        bounds.1 = bounds.1.min(y);
+        bounds.2 = bounds.2.max(x);
+        bounds.3 = bounds.3.max(y);
+    }
+
+    fn outline_box(shape: &ApertureShape, centre: Point) -> Box2 {
+        let mut bounds = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
+        for point in shape.outline().unwrap().iter().flatten() {
+            grow(
+                &mut bounds,
+                centre.x.get() + point.x.get(),
+                centre.y.get() + point.y.get(),
             );
         }
-        let text = features_text(&layer);
-        let header = text.lines().find(|line| line.starts_with("F "));
-        assert_eq!(header, Some("F 1"), "{text}");
-        assert_eq!(text.matches("\nP ").count(), 1, "{text}");
+        bounds
+    }
+
+    fn layer_box(layer: &Layer) -> Option<Box2> {
+        let mut bounds = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
+        let mut any = false;
+        for object in &layer.objects {
+            let Some(bbox) = layer.object_bounds_geometry(object) else {
+                continue;
+            };
+            grow(&mut bounds, bbox.min().x.get(), bbox.min().y.get());
+            grow(&mut bounds, bbox.max().x.get(), bbox.max().y.get());
+            any = true;
+        }
+        any.then_some(bounds)
+    }
+
+    /// Writes, reads back and checks every promise the symbol makes.
+    fn assert_symbol_survives(name: &str, shape: &ApertureShape) {
+        let trip = round_trip(shape);
+        assert_eq!(
+            header_count(&trip.text),
+            body_count(&trip.text),
+            "{name}: the count does not match the body\n{}",
+            trip.text
+        );
+        assert_eq!(
+            header_count(&trip.text),
+            1,
+            "{name}: unexpected feature count\n{}",
+            trip.text
+        );
+        assert_eq!(
+            trip.layer.objects.len(),
+            1,
+            "{name}: lost geometry\n{}",
+            trip.text
+        );
+        assert!(
+            trip.layer.apertures.contains_key(&10),
+            "{name}: no aperture came back\n{}",
+            trip.text
+        );
+
+        let expected = outline_box(shape, flash());
+        let actual = layer_box(&trip.layer).unwrap();
+        for (axis, want, got) in [
+            ("min x", expected.0, actual.0),
+            ("min y", expected.1, actual.1),
+            ("max x", expected.2, actual.2),
+            ("max y", expected.3, actual.3),
+        ] {
+            assert!(
+                (want - got).abs() <= 1_000,
+                "{name}: {axis} is {got}, expected {want}\n{}",
+                trip.text
+            );
+        }
+    }
+
+    fn polygon(diameter: i64, vertices: u32) -> ApertureShape {
+        ApertureShape::Polygon {
+            diameter: Nm::new(diameter),
+            vertices,
+            rotation: Deg::ZERO,
+        }
+    }
+
+    #[test]
+    fn every_symbol_shape_reads_back_with_its_bounds() {
+        let cases = [
+            (
+                "circle",
+                ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            ),
+            (
+                "square-cornered rectangle",
+                ApertureShape::Rectangle {
+                    width: Nm::new(1_700_000),
+                    height: Nm::new(900_000),
+                    rotation: Deg::ZERO,
+                    corner: CornerStyle::Square,
+                    mirror: Mirror::None,
+                    corner_size: Nm::ZERO,
+                },
+            ),
+            (
+                "rounded rectangle",
+                ApertureShape::RoundedRectangle {
+                    width: Nm::new(1_200_000),
+                    height: Nm::new(660_000),
+                    radius: Nm::new(165_000),
+                    rotation: Deg::ZERO,
+                },
+            ),
+            (
+                "obround",
+                ApertureShape::Obround {
+                    width: Nm::new(1_200_000),
+                    height: Nm::new(800_000),
+                    rotation: Deg::ZERO,
+                },
+            ),
+            ("octagon", polygon(1_600_000, 8)),
+            (
+                "donut",
+                ApertureShape::Donut {
+                    width: Nm::new(2_000_000),
+                    height: Nm::new(2_000_000),
+                    thickness: Nm::new(400_000),
+                    rotation: Deg::ZERO,
+                },
+            ),
+            (
+                "thermal",
+                ApertureShape::Thermal {
+                    outer: Nm::new(2_000_000),
+                    inner: Nm::new(1_200_000),
+                    spokes: 4,
+                    spoke_angle: Deg::new(45.0),
+                    gap: Nm::new(300_000),
+                    rotation: Deg::ZERO,
+                },
+            ),
+        ];
+        for (name, shape) in cases {
+            assert_symbol_survives(name, &shape);
+        }
+    }
+
+    #[test]
+    fn a_rounded_rectangle_keeps_its_radius() {
+        let shape = ApertureShape::RoundedRectangle {
+            width: Nm::new(1_200_000),
+            height: Nm::new(660_000),
+            radius: Nm::new(165_000),
+            rotation: Deg::ZERO,
+        };
+        let trip = round_trip(&shape);
+        match &trip.layer.apertures[&10].shape {
+            ApertureShape::RoundedRectangle { radius, .. } => {
+                assert_eq!(*radius, Nm::new(165_000), "{}", trip.text);
+            }
+            other => panic!("the radius became {other:?}\n{}", trip.text),
+        }
     }
 
     #[test]
