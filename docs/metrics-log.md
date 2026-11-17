@@ -8754,6 +8754,23 @@ The same edit split `crates/gerber/src/parser.rs`, which the change pushed past
 
 Default tests 775; locale keys 2432.
 
+## 0.0.580 — Attribute keys are compared without allocating
+
+`attr()` looked for an attribute by building a `String` from every key it
+inspected — `local_bytes` split the name at the namespace prefix and `to_owned`
+it — only to compare the result with the wanted name and drop it. An IPC-2581
+document carries dozens of attributes on every `Pad`, `Line` and `Polygon`, and
+most of them are rejected by that comparison, so the reader allocated once per
+rejected attribute.
+
+`key_is` now borrows the key, takes the part after the last `:` and compares it
+with the wanted name, so a rejected attribute costs no allocation. The match is
+the same as before: an unprefixed key still matches itself, and a prefixed one
+matches on its local part, which `an_attribute_key_ignores_a_namespace_prefix`
+pins down.
+
+Default tests 776; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -496,4 +496,13 @@ mod component_tests {
         assert_eq!(component.pins.len(), 1);
         assert_eq!(component.pins[0].net.as_deref(), Some("GND"));
     }
+
+    #[test]
+    fn an_attribute_key_ignores_a_namespace_prefix() {
+        assert!(key_is("units", "units"));
+        assert!(key_is("ipc:units", "units"));
+        assert!(key_is("a:b:units", "units"));
+        assert!(!key_is("ipc:unit", "units"));
+        assert!(!key_is("unitsx", "units"));
+    }
 }

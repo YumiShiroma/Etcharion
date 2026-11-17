@@ -589,6 +589,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.577 | **done** — a manifest entry is read once |
 | 0.0.578 | **done** — a recognised aperture changes the layer in place |
 | 0.0.579 | **done** — one attribute set per run of primitives |
+| 0.0.580 | **done** — attribute keys are compared without allocating |
 ## Stages
 
 | Version | Scope | Accepted when |

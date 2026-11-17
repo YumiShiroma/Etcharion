@@ -106,13 +106,18 @@ fn attr(event: &BytesStart<'_>, name: &str) -> Option<String> {
     event
         .attributes()
         .flatten()
-        .find(|attribute| local_bytes(attribute.key.as_ref()) == name)
+        .find(|attribute| key_is(attribute.key.as_ref(), name))
         .and_then(|attribute| {
             attribute
                 .normalized_value(quick_xml::XmlVersion::Explicit1_0)
                 .ok()
                 .map(|value| value.into_owned())
         })
+}
+
+/// Whether an attribute key names `name`, ignoring an XML namespace prefix.
+fn key_is(key: &str, name: &str) -> bool {
+    key.rsplit(':').next().unwrap_or(key) == name
 }
 
 fn units_scale(event: &BytesStart<'_>, fallback: i64) -> i64 {
