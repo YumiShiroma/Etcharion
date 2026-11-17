@@ -1,0 +1,328 @@
+//! Copper rules.
+
+use super::*;
+
+#[test]
+fn a_narrow_trace_is_reported() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(50_000),
+        &[point(0.0, 0.0), point(5.0, 0.0)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+
+    let report = run(&board, &profile());
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.trace_width")
+        .unwrap();
+    assert_eq!(finding.measured_nm, 50_000);
+    assert_eq!(finding.severity, Severity::Error);
+}
+
+#[test]
+fn a_wide_trace_is_not_reported() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(500_000),
+        &[point(0.0, 0.0), point(5.0, 0.0)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+
+    let report = run(&board, &profile());
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.trace_width")
+    );
+}
+
+#[test]
+fn copper_near_the_edge_is_reported() {
+    let mut outline = Layer::new("edge", LayerKind::Outline, LayerSide::None);
+    outline.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[
+            point(0.0, 0.0),
+            point(10.0, 0.0),
+            point(10.0, 10.0),
+            point(0.0, 10.0),
+        ],
+        &[],
+    );
+    let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    copper.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(0.1, 5.0), point(5.0, 5.0)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(outline);
+    board.push(copper);
+
+    let report = run(&board, &profile());
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.copper_to_edge"),
+        "{:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn same_net_copper_is_not_a_clearance_violation() {
+    let mut nets = NetMap::new();
+    nets.insert((0, 0), 7);
+    nets.insert((0, 1), 7);
+
+    let report = run_with_nets(&close_pair(), &profile(), Some(&nets));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.spacing")
+    );
+}
+
+#[test]
+fn different_nets_still_report_clearance() {
+    let mut nets = NetMap::new();
+    nets.insert((0, 0), 7);
+    nets.insert((0, 1), 8);
+
+    let report = run_with_nets(&close_pair(), &profile(), Some(&nets));
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.spacing")
+    );
+}
+
+#[test]
+fn a_trace_close_to_a_pour_is_reported() {
+    let (board, nets) = pour_and_trace(10.1, false);
+    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.pour_spacing")
+        .expect("pour spacing finding");
+    assert_eq!(finding.measured_nm, 50_000);
+}
+
+#[test]
+fn a_same_net_trace_in_a_pour_is_not_reported() {
+    let (board, nets) = pour_and_trace(10.1, true);
+    let report = run_with_nets(&board, &profile(), Some(&nets));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.spacing")
+    );
+}
+
+#[test]
+fn two_close_pours_are_reported() {
+    let report = run(&two_pours(0.05), &profile());
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.pour_spacing")
+        .expect("pour spacing finding");
+    assert_eq!(finding.measured_nm, 50_000);
+    assert!(finding.message.contains("pours"));
+}
+
+#[test]
+fn two_pours_on_the_same_net_are_not_reported() {
+    let board = two_pours(0.05);
+    let mut nets = NetMap::new();
+    nets.insert((0, 0), 7);
+    nets.insert((0, 1), 7);
+    let report = run_with_nets(&board, &profile(), Some(&nets));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.pour_spacing")
+    );
+}
+
+#[test]
+fn two_pours_with_space_are_not_reported() {
+    let report = run(&two_pours(0.2), &profile());
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.pour_spacing")
+    );
+}
+
+#[test]
+fn a_trace_away_from_a_pour_is_not_reported() {
+    let (board, nets) = pour_and_trace(12.0, false);
+    let report = run_with_nets(&board, &profile(), Some(&nets));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.pour_spacing")
+    );
+}
+
+#[test]
+fn two_close_traces_are_reported() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(0.0, 0.0), point(5.0, 0.0)],
+        &[],
+    );
+    // Centrelines 0.25 mm apart, strokes 0.2 mm: 0.05 mm of copper gap.
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(0.0, 0.25), point(5.0, 0.25)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+
+    let report = run(&board, &profile());
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.spacing")
+        .expect("spacing finding");
+    assert_eq!(finding.measured_nm, 50_000);
+}
+
+#[test]
+fn well_spaced_traces_are_not_reported() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(0.0, 0.0), point(5.0, 0.0)],
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(0.0, 2.0), point(5.0, 2.0)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+
+    let report = run(&board, &profile());
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.spacing")
+    );
+}
+
+#[test]
+fn a_spacing_row_carries_the_places_it_stands_for() {
+    // Two traces side by side: the gap is smaller than the profile allows, so
+    // the row must point at the pair that achieved it.
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(0.0, 0.0), point(5.0, 0.0)],
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(0.0, 0.25), point(5.0, 0.25)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+
+    let report = run(&board, &profile());
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.spacing")
+        .expect("a spacing row");
+    assert_eq!(finding.count, finding.sites.len(), "one place per pair");
+    let site = &finding.sites[0];
+    assert_eq!(
+        site.measured_nm, 50_000,
+        "0.25 mm between centres of 0.2 mm strokes"
+    );
+    assert!(
+        site.a_nm.is_some() && site.b_nm.is_some(),
+        "the pair travels with the site"
+    );
+    let (a, b) = (site.a_nm.unwrap(), site.b_nm.unwrap());
+    // The pair is on the centrelines; the gap subtracts the two half strokes.
+    assert!(
+        ((a[1] - b[1]).abs() - 250_000).abs() < 2_000,
+        "the pair spans the two centrelines"
+    );
+}
+
+#[test]
+fn every_merged_pair_leaves_a_site() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    // Five parallel pairs, each 0.05 mm apart, all on one layer.
+    for index in 0..5 {
+        let y = index as f64 * 2.0;
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, y), point(5.0, y)],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, y + 0.25), point(5.0, y + 0.25)],
+            &[],
+        );
+    }
+    let mut board = Board::new();
+    board.push(layer);
+    let report = run(&board, &profile());
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.spacing")
+        .expect("a spacing row");
+    assert_eq!(finding.count, 5);
+    assert_eq!(finding.sites.len(), 5, "every pair is walkable");
+}

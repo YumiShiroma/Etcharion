@@ -8969,6 +8969,19 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.604 — The DFM rule tests are a file per rule family
+
+`crates/dfm/src/tests.rs` was 997 lines and every rule family's tests were in
+one list. The drill, mask, copper, silkscreen, assembly and board tests now live
+in `tests/drill.rs`, `tests/mask.rs`, `tests/copper.rs`, `tests/silkscreen.rs`,
+`tests/assembly.rs` and `tests/board.rs`, one module declaration each. The
+fixtures — `profile`, `close_pair`, `pad_and_drill`, `mask_and_copper`,
+`component_board`, `pour_and_trace` and `two_pours` — stay in `tests.rs` and are
+reached through the same `use super::*` glob. No test body changed: the file has
+forty `#[test]` functions before and after, and the gate runs all of them.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.603 — An object's geometry is copied and written back in one place
 
 The panel copied every source object into every instance, the film scale moved

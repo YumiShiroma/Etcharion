@@ -613,6 +613,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.601 | **done** — the shell's fields are grouped by the surface that reads them |
 | 0.0.602 | **done** — the row tooltips are formatted once instead of once per row |
 | 0.0.603 | **done** — an object's geometry is copied and written back in one place |
+| 0.0.604 | **done** — the DFM rule tests are a file per rule family |
 ## Stages
 
 | Version | Scope | Accepted when |
