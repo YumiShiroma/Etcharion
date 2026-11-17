@@ -17,7 +17,7 @@ impl Shell {
         painter.rect_filled(rect, egui::CornerRadius::same(6), self.theme.field());
         let edited = self.aperture_shape();
         let Some(rings) = edited.outline() else {
-            preview_grid(&painter, self.theme, self.ppp, rect, rect.center());
+            preview_grid(&painter, self.theme, self.editors.ppp, rect, rect.center());
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
@@ -34,7 +34,7 @@ impl Shell {
         // The shape as loaded stays visible when it differs: an edit is only
         // meaningful next to what it replaced.
         let mut originals = Vec::new();
-        if let Some(original) = self.aperture_state.original.as_ref()
+        if let Some(original) = self.editors.aperture_state.original.as_ref()
             && *original != edited
             && let Some(original_rings) = original.outline()
         {
@@ -53,7 +53,7 @@ impl Shell {
         );
         // The grid is anchored to the shape, not to the panel: the pad sits on a
         // crossing, which is what makes "centred" visible at a glance.
-        preview_grid(&painter, self.theme, self.ppp, rect, centre);
+        preview_grid(&painter, self.theme, self.editors.ppp, rect, centre);
         let to_screen = |point: &Point| {
             egui::pos2(
                 centre.x + point.x.get() as f32 * scale,
@@ -84,7 +84,7 @@ impl Shell {
         }
         // A vertex the edit moved is marked, so a hand-drawn outline can be
         // checked corner by corner.
-        if self.aperture_shape == ShapeChoice::Outline && self.field_marks().any() {
+        if self.editors.aperture_shape == ShapeChoice::Outline && self.field_marks().any() {
             for ring in &rings {
                 for point in ring {
                     painter.circle_filled(to_screen(point), 2.5, self.theme.accent());
@@ -95,10 +95,13 @@ impl Shell {
             return;
         }
         let bounds = bounds_of(&drawn);
-        let (width_mm, height_mm) = if self.aperture_shape == ShapeChoice::Outline {
+        let (width_mm, height_mm) = if self.editors.aperture_shape == ShapeChoice::Outline {
             (bounds.width() / scale / 1e6, bounds.height() / scale / 1e6)
         } else {
-            (self.aperture_width_mm, self.aperture_height_mm)
+            (
+                self.editors.aperture_width_mm,
+                self.editors.aperture_height_mm,
+            )
         };
         self.aperture_dimensions(&painter, rect, bounds, width_mm, height_mm);
         if self.field_marks().any() {
@@ -124,7 +127,7 @@ impl Shell {
         height_mm: f32,
     ) {
         let circle = matches!(
-            self.aperture_shape,
+            self.editors.aperture_shape,
             ShapeChoice::Circle | ShapeChoice::Polygon
         );
         dimension_width(

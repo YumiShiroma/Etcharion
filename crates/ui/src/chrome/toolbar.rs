@@ -369,7 +369,7 @@ impl Shell {
         match tool {
             Tool::Undo => self.history.depth() > 0,
             Tool::Redo => self.history.redo_depth() > 0,
-            Tool::Apply => self.library_selection.is_some(),
+            Tool::Apply => self.editors.library_selection.is_some(),
             Tool::Delete | Tool::Net | Tool::Via => {
                 self.selection.is_some() || !self.multi_selection.is_empty()
             }
@@ -382,8 +382,8 @@ impl Shell {
     pub(crate) fn tool_active(&self, tool: Tool) -> bool {
         match tool {
             Tool::Labels => self.show_labels,
-            Tool::Dfm => self.job == Some(JobKind::Dfm),
-            Tool::ExtractNets => self.job == Some(JobKind::Nets),
+            Tool::Dfm => self.frame.job == Some(JobKind::Dfm),
+            Tool::ExtractNets => self.frame.job == Some(JobKind::Nets),
             Tool::Move => self.cursor.move_mode,
             Tool::Cut => self.ui.cut.armed || self.ui.cut.open,
             Tool::Connect => self.pending == Some(Pending::Connect),

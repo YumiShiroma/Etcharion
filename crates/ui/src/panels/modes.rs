@@ -54,7 +54,7 @@ impl Shell {
                 ui.separator();
                 self.dfm_netlist_row(ui);
 
-                if self.job == Some(JobKind::Dfm) {
+                if self.frame.job == Some(JobKind::Dfm) {
                     ui.horizontal(|ui| {
                         ui.spinner();
                         ui.label(self.localizer.tr("job-running-dfm"));
@@ -71,7 +71,7 @@ impl Shell {
                 ui.label(
                     egui::RichText::new(format!(
                         "{} {} · {} {}",
-                        self.objects,
+                        self.frame.objects,
                         self.localizer.tr("dfm-objects-short"),
                         self.board.layers.len(),
                         self.localizer.tr("dfm-layers-short")
@@ -94,20 +94,23 @@ impl Shell {
             .collect::<Vec<_>>();
         ui.horizontal_wrapped(|ui| {
             for id in etcharion_dfm::Profile::available() {
-                if ui.selectable_label(self.profile == *id, *id).clicked() {
-                    self.profile = (*id).to_owned();
+                if ui
+                    .selectable_label(self.editors.profile == *id, *id)
+                    .clicked()
+                {
+                    self.editors.profile = (*id).to_owned();
                 }
             }
             for (id, name) in &custom {
                 if ui
-                    .selectable_label(self.profile == *id, name.as_str())
+                    .selectable_label(self.editors.profile == *id, name.as_str())
                     .clicked()
                 {
-                    self.profile = id.clone();
+                    self.editors.profile = id.clone();
                 }
             }
         });
-        let custom_selected = custom.iter().any(|(id, _)| *id == self.profile);
+        let custom_selected = custom.iter().any(|(id, _)| *id == self.editors.profile);
         ui.horizontal(|ui| {
             let link = |ui: &mut egui::Ui, text: String, enabled: bool| {
                 ui.add_enabled(
@@ -319,7 +322,7 @@ impl Shell {
                 .size(10.0)
                 .color(self.theme.text_tertiary()),
         );
-        if self.job == Some(JobKind::Nets) {
+        if self.frame.job == Some(JobKind::Nets) {
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label(self.localizer.tr("job-running-nets"));
@@ -645,7 +648,7 @@ impl Shell {
                 if custom {
                     self.ui
                         .stencil_overrides
-                        .insert(key, self.stencil_expansion_mm);
+                        .insert(key, self.editors.stencil_expansion_mm);
                 } else {
                     self.ui.stencil_overrides.remove(&key);
                 }
@@ -657,7 +660,7 @@ impl Shell {
                     .stencil_overrides
                     .get(&key)
                     .copied()
-                    .unwrap_or(self.stencil_expansion_mm);
+                    .unwrap_or(self.editors.stencil_expansion_mm);
                 if ui
                     .add(
                         egui::DragValue::new(&mut value)
@@ -674,7 +677,7 @@ impl Shell {
                 ui.label(
                     egui::RichText::new(format!(
                         "{:.3} {}",
-                        self.stencil_expansion_mm,
+                        self.editors.stencil_expansion_mm,
                         self.localizer.tr("panel-stencil-default")
                     ))
                     .size(9.0)
@@ -739,7 +742,7 @@ impl Shell {
             .show(ui, |ui| {
                 ui.label(self.localizer.tr("panel-expansion"));
                 ui.add(
-                    egui::DragValue::new(&mut self.stencil_expansion_mm)
+                    egui::DragValue::new(&mut self.editors.stencil_expansion_mm)
                         .speed(0.01)
                         .range(-0.1..=0.3),
                 );
@@ -747,7 +750,7 @@ impl Shell {
 
                 ui.label(self.localizer.tr("panel-thickness"));
                 ui.add(
-                    egui::DragValue::new(&mut self.stencil_thickness_mm)
+                    egui::DragValue::new(&mut self.editors.stencil_thickness_mm)
                         .speed(0.01)
                         .range(0.02..=0.5),
                 );
@@ -770,8 +773,9 @@ impl Shell {
             ui.horizontal(|ui| {
                 if ui
                     .selectable_label(
-                        (recipe.expansion_mm - self.stencil_expansion_mm).abs() < 1e-4
-                            && (recipe.thickness_mm - self.stencil_thickness_mm).abs() < 1e-4,
+                        (recipe.expansion_mm - self.editors.stencil_expansion_mm).abs() < 1e-4
+                            && (recipe.thickness_mm - self.editors.stencil_thickness_mm).abs()
+                                < 1e-4,
                         format!(
                             "{}  {:+.3} / {:.2}",
                             recipe.name, recipe.expansion_mm, recipe.thickness_mm
@@ -779,8 +783,8 @@ impl Shell {
                     )
                     .clicked()
                 {
-                    self.stencil_expansion_mm = recipe.expansion_mm;
-                    self.stencil_thickness_mm = recipe.thickness_mm;
+                    self.editors.stencil_expansion_mm = recipe.expansion_mm;
+                    self.editors.stencil_thickness_mm = recipe.thickness_mm;
                     self.ui.stencil_overrides.clear();
                     for entry in &recipe.overrides {
                         if let Some(index) = self
@@ -804,7 +808,7 @@ impl Shell {
             self.recipes.remove(&name);
         }
 
-        if let Some(summary) = &self.stencil {
+        if let Some(summary) = &self.editors.stencil {
             ui.separator();
             ui.label(format!(
                 "{} pads · min area {:.2}",

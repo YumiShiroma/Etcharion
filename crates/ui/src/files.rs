@@ -556,9 +556,9 @@ impl Shell {
         } = opened;
         self.ui.documents.film = film;
         let rebuilt = panel_spec.and_then(|spec| crate::documents::restored_panel(&board, spec));
-        self.lit_pixels = gpu.verify(&self.render_state.device, &self.render_state.queue);
-        self.bounds = gpu.bounds();
-        self.drawn_instances = gpu.drawn_instances();
+        self.frame.lit_pixels = gpu.verify(&self.render_state.device, &self.render_state.queue);
+        self.frame.bounds = gpu.bounds();
+        self.frame.drawn_instances = gpu.drawn_instances();
         // The scene is the shell's now: a colour change repaints it instead of
         // rebuilding the board, and a scene left over from the previous project
         // would repaint that project's geometry.
@@ -571,38 +571,38 @@ impl Shell {
 
         self.board = shared::SharedBoard::new(board);
         self.index = PickIndex::build(&self.board);
-        self.objects = self.board.object_count();
-        self.object_count = self.objects;
+        self.frame.objects = self.board.object_count();
+        self.frame.object_count = self.frame.objects;
         self.sources = sources;
         self.title = format!("Etcharion — {name}");
         self.history = History::new(100);
         self.ui.documents = crate::documents::Documents::default();
         // Another board's layer names must not hide tools in this one.
         self.ui.drill.hidden.clear();
-        self.panel_build = crate::panels::PanelBuild::default();
+        self.editors.panel_build = crate::panels::PanelBuild::default();
         self.ui.stencil_target =
             crate::documents::resolve_target(self.layout.stencil_target, false);
         self.ui.stencil_overrides.clear();
         self.selection = None;
         self.multi_selection.clear();
         self.pick_cycle = canvas::PickCycle::default();
-        self.selected_pin = None;
-        self.component_selection = None;
-        self.library_selection = None;
+        self.editors.selected_pin = None;
+        self.editors.component_selection = None;
+        self.editors.library_selection = None;
         self.nets = None;
         self.set_dfm(None);
         if let Some(panel) = rebuilt {
             self.ui.documents.panel = Some(shared::SharedBoard::new(panel.board));
             // The settings follow the archive, so Build starts from the recipe
             // that made the panel on screen rather than from the local layout.
-            self.panel_spec = panel.spec.clone();
+            self.editors.panel_spec = panel.spec.clone();
             self.ui.documents.built_spec = Some(panel.spec);
             self.ui.documents.panel_camera =
                 crate::documents::saved_camera(self.layout.panel_camera);
             // The numbers are frozen with the build, exactly as after pressing
             // Build: measuring the panel itself would array the array.
-            self.panel_build.summary = Some(panel.summary);
-            self.panel_build.metrics = panel.metrics;
+            self.editors.panel_build.summary = Some(panel.summary);
+            self.editors.panel_build.metrics = panel.metrics;
             self.ui.stencil_target =
                 crate::documents::resolve_target(self.layout.stencil_target, true);
         }
@@ -612,7 +612,7 @@ impl Shell {
         // sight, which reads as an empty window with the layers listed.
         self.ui.documents.source_camera = None;
         self.ui.documents.source_view = None;
-        self.needs_fit = true;
+        self.frame.needs_fit = true;
     }
 
     /// Loads one path.

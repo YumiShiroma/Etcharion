@@ -12,7 +12,7 @@ use crate::*;
 
 impl Shell {
     pub(crate) fn film_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.show_film;
+        let mut open = self.menus.show_film;
         egui::Window::new(self.localizer.tr("panel-film"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
@@ -33,12 +33,12 @@ impl Shell {
                 }
                 self.film_report(ui);
             });
-        self.show_film = open;
+        self.menus.show_film = open;
     }
 
     /// The numbers the pass uses, in the order it reads them.
     fn film_fields(&mut self, ui: &mut egui::Ui) {
-        let spec = &mut self.film_spec;
+        let spec = &mut self.editors.film_spec;
         egui::Grid::new("film-grid")
             .num_columns(2)
             .spacing([10.0, 4.0])
@@ -159,7 +159,7 @@ impl Shell {
             )
             .on_hover_text(self.localizer.tr("film-already-hint"));
         }
-        let Some(summary) = self.film.clone() else {
+        let Some(summary) = self.editors.film.clone() else {
             return;
         };
         ui.add_space(6.0);

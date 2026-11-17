@@ -3,6 +3,8 @@
 //! `lib.rs` keeps the types; this module is the one trait implementation that
 //! turns a frame into calls on the shell.
 
+use std::time::{Duration, Instant};
+
 use super::*;
 
 impl eframe::App for Shell {
@@ -25,15 +27,15 @@ impl eframe::App for Shell {
         let pixels_per_point = ctx.pixels_per_point();
         let layout = self.layout.clone();
         let visible = layout.visible_rect_with(screen, self.mode != Mode::Panelize);
-        self.fit_target = visible;
-        self.ppp = pixels_per_point;
-        if self.last_screen != Some(screen) {
-            self.last_screen = Some(screen);
-            self.needs_fit = true;
+        self.frame.fit_target = visible;
+        self.editors.ppp = pixels_per_point;
+        if self.frame.last_screen != Some(screen) {
+            self.frame.last_screen = Some(screen);
+            self.frame.needs_fit = true;
         }
-        if self.needs_fit && visible.width() > 1.0 {
+        if self.frame.needs_fit && visible.width() > 1.0 {
             self.fit();
-            self.needs_fit = false;
+            self.frame.needs_fit = false;
         }
 
         // The canvas and its grid live on the background layer, under every
@@ -57,7 +59,7 @@ impl eframe::App for Shell {
             self.layout.panel_camera = Some(crate::documents::camera_value(*self.camera));
         }
         self.layout.save();
-        let mut times: Vec<Duration> = self.frame_times.iter().copied().collect();
+        let mut times: Vec<Duration> = self.frame.frame_times.iter().copied().collect();
         times.sort_unstable();
         let median = times
             .get(times.len() / 2)
@@ -70,15 +72,15 @@ impl eframe::App for Shell {
         };
         println!(
             "adapter: {}\nobjects: {}\ndrawn instances: {}\nframes: {}\nmedian frame: {:.3} ms ({:.1} fps)\nlit pixels: {}/{}\nD-code labels: {}",
-            self.adapter,
-            self.object_count,
-            self.drawn_instances,
-            self.frames,
+            self.frame.adapter,
+            self.frame.object_count,
+            self.frame.drawn_instances,
+            self.frame.frames,
             median.as_secs_f64() * 1_000.0,
             fps,
-            self.lit_pixels.0,
-            self.lit_pixels.1,
-            self.labels_drawn,
+            self.frame.lit_pixels.0,
+            self.frame.lit_pixels.1,
+            self.frame.labels_drawn,
         );
     }
 }
@@ -90,25 +92,27 @@ impl Shell {
     /// Timing, theme, jobs, dropped files and shortcuts.
     fn frame_start(&mut self, ui: &mut egui::Ui) {
         let now = Instant::now();
-        self.frames += 1;
-        if let Some(previous) = self.last_frame {
-            self.frame_times.push_back(now.duration_since(previous));
+        self.frame.frames += 1;
+        if let Some(previous) = self.frame.last_frame {
+            self.frame
+                .frame_times
+                .push_back(now.duration_since(previous));
             // The median is read once, on exit; a viewer left open overnight
             // must not grow a sample per frame for ever.
-            if self.frame_times.len() > FRAME_SAMPLES {
-                self.frame_times.pop_front();
+            if self.frame.frame_times.len() > FRAME_SAMPLES {
+                self.frame.frame_times.pop_front();
             }
             let delta = now.duration_since(previous).as_secs_f32();
             if delta > 0.0 {
                 let instant = 1.0 / delta;
-                self.fps = if self.fps == 0.0 {
+                self.frame.fps = if self.frame.fps == 0.0 {
                     instant
                 } else {
-                    self.fps * 0.9 + instant * 0.1
+                    self.frame.fps * 0.9 + instant * 0.1
                 };
             }
         }
-        self.last_frame = Some(now);
+        self.frame.last_frame = Some(now);
 
         let scale = self.layout.ui_scale.clamp(0.8, 1.4);
         if (ui.ctx().zoom_factor() - scale).abs() > 0.001 {
@@ -492,15 +496,15 @@ impl Shell {
         self.file_window(ctx);
         self.preferences_window(ctx);
 
-        if self.show_help {
+        if self.menus.show_help {
             self.help_window(ctx);
         }
 
-        if self.show_shortcuts {
+        if self.menus.show_shortcuts {
             self.shortcuts_window(ctx);
         }
 
-        if self.show_workspaces {
+        if self.menus.show_workspaces {
             self.workspaces_window(ctx);
         }
 
@@ -509,15 +513,15 @@ impl Shell {
 
     /// The editors and panels that open over the board, in draw order.
     fn draw_tool_windows(&mut self, ctx: &egui::Context) {
-        if self.aperture_state.editor_open {
+        if self.editors.aperture_state.editor_open {
             self.aperture_editor(ctx);
         }
 
-        if self.aperture_state.manager_open {
+        if self.editors.aperture_state.manager_open {
             self.aperture_library_window(ctx);
         }
 
-        if self.aperture_state.import_open {
+        if self.editors.aperture_state.import_open {
             self.aperture_import_window(ctx);
         }
 
@@ -525,7 +529,7 @@ impl Shell {
             self.stencil_aperture_window(ctx);
         }
 
-        if self.show_footprint_editor {
+        if self.editors.show_footprint_editor {
             self.footprint_editor(ctx);
         }
 
@@ -533,11 +537,11 @@ impl Shell {
             self.parts_window(ctx);
         }
 
-        if self.show_stackup {
+        if self.menus.show_stackup {
             self.stackup_window(ctx);
         }
 
-        if self.show_film {
+        if self.menus.show_film {
             self.film_window(ctx);
         }
 
@@ -597,11 +601,11 @@ impl Shell {
             self.cut_window(ctx);
         }
 
-        if self.show_dfm {
+        if self.menus.show_dfm {
             self.dfm_window(ctx);
         }
 
-        if self.show_tables {
+        if self.menus.show_tables {
             self.tables_window(ctx);
         }
 
@@ -757,14 +761,14 @@ impl Shell {
         self.settle_warp(ui.ctx());
         self.layout.theme = self.theme.name().to_owned();
         self.layout.mode = self.mode;
-        self.layout.panel_spec = self.panel_spec.clone();
+        self.layout.panel_spec = self.editors.panel_spec.clone();
         if self.layout != self.persisted {
             self.layout.save();
             self.persisted = self.layout.clone();
         }
 
-        if let Some(limit) = self.exit_after
-            && self.frames >= u64::from(limit)
+        if let Some(limit) = self.frame.exit_after
+            && self.frame.frames >= u64::from(limit)
         {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }

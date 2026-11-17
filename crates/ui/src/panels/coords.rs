@@ -169,8 +169,8 @@ impl Shell {
     fn coords_zoom(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let label = self.localizer.tr("panel-zoom");
-        let percent = if self.fit_scale > 0.0 {
-            self.camera.scale / self.fit_scale * 100.0
+        let percent = if self.frame.fit_scale > 0.0 {
+            self.camera.scale / self.frame.fit_scale * 100.0
         } else {
             100.0
         };

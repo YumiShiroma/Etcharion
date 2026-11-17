@@ -5,7 +5,7 @@ use crate::*;
 impl Shell {
     /// Saves, applies and deletes named workspaces.
     pub(crate) fn workspaces_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.show_workspaces;
+        let mut open = self.menus.show_workspaces;
         egui::Window::new(self.localizer.tr("action-workspaces"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
@@ -29,7 +29,7 @@ impl Shell {
                         } else {
                             self.workspace_name.trim().to_owned()
                         };
-                        self.layout.panel_spec = self.panel_spec.clone();
+                        self.layout.panel_spec = self.editors.panel_spec.clone();
                         self.workspaces
                             .put(&name, self.layout.clone(), self.mode, self.theme);
                         self.workspace_name = name.clone();
@@ -84,7 +84,7 @@ impl Shell {
                 }
                 if let Some(workspace) = apply {
                     self.layout = workspace.layout;
-                    self.panel_spec = self.layout.panel_spec.clone();
+                    self.editors.panel_spec = self.layout.panel_spec.clone();
                     self.set_mode(workspace.mode);
                     self.theme = workspace.theme;
                     self.saved = Some(format!(
@@ -94,6 +94,6 @@ impl Shell {
                     ));
                 }
             });
-        self.show_workspaces = open;
+        self.menus.show_workspaces = open;
     }
 }

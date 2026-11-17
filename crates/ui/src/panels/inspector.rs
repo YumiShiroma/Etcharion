@@ -18,11 +18,11 @@ impl Shell {
         // tool: a distance is read next to the object, not in a status strip.
         self.measure_readout(ui);
 
-        if self.component_selection.is_some() {
+        if self.editors.component_selection.is_some() {
             self.component_inspector(ui);
             return;
         }
-        if self.library_selection.is_some() {
+        if self.editors.library_selection.is_some() {
             self.library_inspector(ui);
             return;
         }
@@ -46,7 +46,7 @@ impl Shell {
 
     /// Component details and pins.
     fn component_inspector(&mut self, ui: &mut egui::Ui) {
-        if let Some(index) = self.component_selection
+        if let Some(index) = self.editors.component_selection
             && let Some(component) = self.board.components.get(index)
         {
             self.inspector_hero(
@@ -102,7 +102,7 @@ impl Shell {
                 .max_height(240.0)
                 .show(ui, |ui| {
                     for (pin_index, pin) in component.pins.iter().enumerate() {
-                        let selected = self.selected_pin == Some(pin_index);
+                        let selected = self.editors.selected_pin == Some(pin_index);
                         let text =
                             format!("{}    {}", pin.number, pin.net.as_deref().unwrap_or("—"));
                         if ui.selectable_label(selected, text).clicked() {
@@ -111,10 +111,10 @@ impl Shell {
                     }
                 });
             if let Some(pin_index) = clicked_pin {
-                self.selected_pin = Some(pin_index);
+                self.editors.selected_pin = Some(pin_index);
             }
 
-            if let Some(pin_index) = self.selected_pin
+            if let Some(pin_index) = self.editors.selected_pin
                 && let Some(component) = self.board.components.get_mut(index)
                 && let Some(pin) = component.pins.get_mut(pin_index)
             {
@@ -125,7 +125,7 @@ impl Shell {
 
     /// A library item carried by the project.
     fn library_inspector(&mut self, ui: &mut egui::Ui) {
-        if let Some(id) = self.library_selection.clone()
+        if let Some(id) = self.editors.library_selection.clone()
             && let Some(item) = self.board.library.get(&id)
         {
             self.inspector_hero(
@@ -172,7 +172,7 @@ impl Shell {
     /// Stencil generation summary, above the object the pointer picked.
     fn stencil_inspector(&mut self, ui: &mut egui::Ui) {
         if self.mode == Mode::Stencil
-            && let Some(summary) = &self.stencil
+            && let Some(summary) = &self.editors.stencil
         {
             let ratio = summary.min_area_ratio;
             let colour = if ratio < etcharion_ops::MIN_AREA_RATIO {
@@ -224,6 +224,7 @@ impl Shell {
             ui.separator();
         }
         let issues = self
+            .editors
             .stencil
             .as_ref()
             .map(|summary| summary.issues.clone())
@@ -258,15 +259,15 @@ impl Shell {
     /// Panelization summary.
     fn panel_inspector(&mut self, ui: &mut egui::Ui) {
         if matches!(self.mode, Mode::Panelize)
-            && let Some(summary) = self.panel_build.summary
+            && let Some(summary) = self.editors.panel_build.summary
         {
             self.inspector_hero(
                 ui,
                 &self.localizer.tr("stage-panel"),
                 &format!(
                     "{} × {} · {:.1} × {:.1} mm",
-                    self.panel_spec.columns,
-                    self.panel_spec.rows,
+                    self.editors.panel_spec.columns,
+                    self.editors.panel_spec.rows,
                     Nm::new(summary.width_nm).to_mm(),
                     Nm::new(summary.height_nm).to_mm()
                 ),
@@ -289,7 +290,7 @@ impl Shell {
                     ui.label(self.localizer.tr("panel-fiducial"));
                     ui.label(format!("{}", summary.fiducials));
                     ui.end_row();
-                    match self.panel_spec.attachment {
+                    match self.editors.panel_spec.attachment {
                         etcharion_ops::FrameAttachment::VCut => {
                             ui.label(self.localizer.tr("panel-vcut"));
                             ui.label(format!("{}", summary.seams));
@@ -420,7 +421,7 @@ impl Shell {
             ),
             (
                 self.localizer.tr("panel-objects"),
-                format!("{}", self.objects),
+                format!("{}", self.frame.objects),
             ),
             (
                 self.localizer.tr("tab-findings"),

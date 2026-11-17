@@ -482,7 +482,7 @@ impl Shell {
                 self.preferences.capture = None;
             }
             if ui.button(self.localizer.tr("help-shortcuts")).clicked() {
-                self.show_shortcuts = true;
+                self.menus.show_shortcuts = true;
             }
         });
         self.prefs_hint(ui, "prefs-shortcuts-hint");

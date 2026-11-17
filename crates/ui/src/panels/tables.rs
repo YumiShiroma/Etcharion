@@ -67,10 +67,10 @@ impl Shell {
                 (4, "tab-nets"),
                 (5, "tab-findings"),
             ] {
-                let on = self.table_tab == index;
+                let on = self.menus.table_tab == index;
                 if crate::widgets::toggle_chip(ui, self.theme, on, self.localizer.tr(key)).clicked()
                 {
-                    self.table_tab = index;
+                    self.menus.table_tab = index;
                 }
             }
         });
@@ -86,7 +86,7 @@ impl Shell {
                 // it and the numbers are unreadable at the edge.
                 ui.set_max_width((ui.available_width() - 14.0).max(140.0));
                 if needle.is_empty() {
-                    match self.table_tab {
+                    match self.menus.table_tab {
                         1 => self.table_apertures(ui, &needle),
                         2 => self.table_drill(ui, &needle),
                         3 => self.table_parts(ui, &needle),
@@ -540,7 +540,7 @@ impl Shell {
                 0.0,
                 &self.board.components,
             ));
-            self.component_selection = Some(index);
+            self.editors.component_selection = Some(index);
             self.focus_part(index);
             self.refresh_overlay();
         }
@@ -780,7 +780,7 @@ impl Shell {
     /// Counts under the table.
     fn table_footer(&mut self, ui: &mut egui::Ui) {
         ui.separator();
-        let note = match self.table_tab {
+        let note = match self.menus.table_tab {
             2 => {
                 let rows = drill_rows(&self.board);
                 let hits: usize = rows.iter().map(|row| row.hits).sum();

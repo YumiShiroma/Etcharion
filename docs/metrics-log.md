@@ -8969,6 +8969,20 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.601 — The shell's fields are grouped by the surface that reads them
+
+`Shell::new` was 134 lines and the last entry in the style baseline, because
+the struct literal alone was 114 lines of single fields. The frame's timing,
+counters and fitted viewport, the open menus, tabs and palette, and the drafts
+of the manufacturing editors now live in `FrameState`, `MenuState` and
+`EditorState` in `shell_state.rs`, each with its own `Default`, so the
+constructor passes the GPU's report once and then names three groups. The
+accesses across the interface moved to `self.frame`, `self.menus` and
+`self.editors`; the constructor is 92 lines, the window comes up with the same
+theme, the same tooltip text and the same geometry, and the baseline is empty.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.600 — The functions at the size limit lose their obvious blocks
 
 `cargo xtask check-style --report` still listed seven of the nine files from the

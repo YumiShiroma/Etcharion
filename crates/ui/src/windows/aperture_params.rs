@@ -20,12 +20,12 @@ fn was_mm(was: Option<f32>) -> String {
 impl Shell {
     /// The parameters the chosen shape takes, section by section.
     pub(crate) fn aperture_parameters(&mut self, ui: &mut egui::Ui) {
-        if self.aperture_shape == ShapeChoice::Outline {
+        if self.editors.aperture_shape == ShapeChoice::Outline {
             self.outline_section(ui);
             return;
         }
         self.size_section(ui);
-        if self.aperture_shape == ShapeChoice::Rectangle {
+        if self.editors.aperture_shape == ShapeChoice::Rectangle {
             self.edge_section(ui);
         }
         self.more_section(ui);
@@ -154,41 +154,41 @@ impl Shell {
         .filter(|moved| *moved)
         .count();
         self.section_head(ui, &self.localizer.tr("aperture-size"), changed);
-        let loaded = self.aperture_state.loaded;
-        match self.aperture_shape {
+        let loaded = self.editors.aperture_state.loaded;
+        match self.editors.aperture_shape {
             ShapeChoice::Circle => {
                 let label = self.localizer.tr("panel-diameter");
-                let mut width = self.aperture_width_mm;
+                let mut width = self.editors.aperture_width_mm;
                 self.length_row(ui, &label, &mut width, loaded.width, 0.01);
-                self.aperture_width_mm = width;
+                self.editors.aperture_width_mm = width;
             }
             ShapeChoice::Polygon => {
                 let label = self.localizer.tr("panel-diameter");
-                let mut width = self.aperture_width_mm;
+                let mut width = self.editors.aperture_width_mm;
                 self.length_row(ui, &label, &mut width, loaded.width, 0.01);
-                self.aperture_width_mm = width;
+                self.editors.aperture_width_mm = width;
                 let vertices = self.localizer.tr("aperture-vertices");
-                let mut count = self.aperture_state.vertices;
+                let mut count = self.editors.aperture_state.vertices;
                 self.count_row(ui, &vertices, &mut count, loaded.vertices, 64);
-                self.aperture_state.vertices = count;
+                self.editors.aperture_state.vertices = count;
                 self.rotation_row(ui);
             }
             ShapeChoice::Thermal => {
                 let label = self.localizer.tr("panel-diameter");
-                let mut width = self.aperture_width_mm;
+                let mut width = self.editors.aperture_width_mm;
                 self.length_row(ui, &label, &mut width, loaded.width, 0.01);
-                self.aperture_width_mm = width;
+                self.editors.aperture_width_mm = width;
                 self.rotation_row(ui);
             }
             _ => {
                 let label = self.localizer.tr("panel-width");
-                let mut width = self.aperture_width_mm;
+                let mut width = self.editors.aperture_width_mm;
                 self.length_row(ui, &label, &mut width, loaded.width, 0.01);
-                self.aperture_width_mm = width;
+                self.editors.aperture_width_mm = width;
                 let label = self.localizer.tr("panel-height");
-                let mut height = self.aperture_height_mm;
+                let mut height = self.editors.aperture_height_mm;
                 self.length_row(ui, &label, &mut height, loaded.height, 0.01);
-                self.aperture_height_mm = height;
+                self.editors.aperture_height_mm = height;
                 self.rotation_row(ui);
             }
         }
@@ -197,10 +197,14 @@ impl Shell {
     /// The counter-clockwise angle, shown wherever the model carries one.
     fn rotation_row(&mut self, ui: &mut egui::Ui) {
         let marks = self.field_marks();
-        let current = self.aperture_state.rotation;
-        let changed = marks.rotation || moved(current, self.aperture_state.loaded.rotation);
-        let note =
-            changed.then(|| format!("{:.1}°", self.aperture_state.loaded.rotation.unwrap_or(0.0)));
+        let current = self.editors.aperture_state.rotation;
+        let changed = marks.rotation || moved(current, self.editors.aperture_state.loaded.rotation);
+        let note = changed.then(|| {
+            format!(
+                "{:.1}°",
+                self.editors.aperture_state.loaded.rotation.unwrap_or(0.0)
+            )
+        });
         let label = self.localizer.tr("aperture-rotation");
         let mut edited = current;
         self.param_row(ui, &label, note, changed, |ui| {
@@ -212,7 +216,7 @@ impl Shell {
             );
         });
         if edited != current {
-            self.aperture_state.rotation = edited;
+            self.editors.aperture_state.rotation = edited;
         }
     }
 
@@ -225,7 +229,7 @@ impl Shell {
             .count();
         self.section_head(ui, &self.localizer.tr("aperture-edges"), changed);
         let quiet = self.theme.text_tertiary();
-        let mut corner = self.aperture_state.corner;
+        let mut corner = self.editors.aperture_state.corner;
         ui.horizontal(|ui| {
             ui.add_sized(
                 [96.0, 20.0],
@@ -245,18 +249,18 @@ impl Shell {
                 ui.selectable_value(&mut corner, choice, egui::RichText::new(label).size(10.5));
             }
         });
-        self.aperture_state.corner = corner;
+        self.editors.aperture_state.corner = corner;
         if corner != etcharion_model::CornerStyle::Square {
             let label = self.localizer.tr("aperture-corner-size");
-            let mut radius = self.aperture_radius_mm;
+            let mut radius = self.editors.aperture_radius_mm;
             self.length_row(
                 ui,
                 &label,
                 &mut radius,
-                self.aperture_state.loaded.radius,
+                self.editors.aperture_state.loaded.radius,
                 0.0,
             );
-            self.aperture_radius_mm = radius;
+            self.editors.aperture_radius_mm = radius;
             ui.label(
                 egui::RichText::new(self.localizer.tr("aperture-corner-size-hint"))
                     .size(9.0)
@@ -274,13 +278,13 @@ impl Shell {
             );
             egui::ComboBox::from_id_salt("rect-mirror")
                 .width(90.0)
-                .selected_text(self.mirror_label(self.aperture_state.mirror))
+                .selected_text(self.mirror_label(self.editors.aperture_state.mirror))
                 .show_ui(ui, |ui| {
                     use etcharion_model::Mirror as M;
                     let all = [M::None, M::X, M::Y];
                     let labels = all.map(|mirror| self.mirror_label(mirror));
                     for (mirror, label) in all.into_iter().zip(labels) {
-                        ui.selectable_value(&mut self.aperture_state.mirror, mirror, label);
+                        ui.selectable_value(&mut self.editors.aperture_state.mirror, mirror, label);
                     }
                 });
         });
@@ -288,8 +292,8 @@ impl Shell {
 
     /// The parameters only the multi-part families take.
     fn more_section(&mut self, ui: &mut egui::Ui) {
-        let loaded = self.aperture_state.loaded;
-        let title = match self.aperture_shape {
+        let loaded = self.editors.aperture_state.loaded;
+        let title = match self.editors.aperture_shape {
             ShapeChoice::Donut => self.localizer.tr("aperture-donut"),
             ShapeChoice::Thermal => self.localizer.tr("aperture-thermal"),
             ShapeChoice::DPack => self.localizer.tr("aperture-dpack"),
@@ -297,20 +301,20 @@ impl Shell {
             _ => return,
         };
         self.section_head(ui, &title, 0);
-        match self.aperture_shape {
+        match self.editors.aperture_shape {
             ShapeChoice::Donut => {
                 let label = self.localizer.tr("aperture-thickness");
-                let mut thickness = self.aperture_state.thickness_mm;
+                let mut thickness = self.editors.aperture_state.thickness_mm;
                 self.length_row(ui, &label, &mut thickness, loaded.thickness, 0.01);
-                self.aperture_state.thickness_mm = thickness;
+                self.editors.aperture_state.thickness_mm = thickness;
             }
             ShapeChoice::Thermal => {
                 let label = self.localizer.tr("aperture-inner");
-                let mut inner = self.aperture_state.inner_mm;
+                let mut inner = self.editors.aperture_state.inner_mm;
                 self.length_row(ui, &label, &mut inner, loaded.inner, 0.01);
-                self.aperture_state.inner_mm = inner;
+                self.editors.aperture_state.inner_mm = inner;
                 let label = self.localizer.tr("aperture-spoke-angle");
-                let current = self.aperture_state.spoke_angle;
+                let current = self.editors.aperture_state.spoke_angle;
                 let changed = moved(current, loaded.spoke_angle);
                 let note = changed.then(|| format!("{:.1}°", loaded.spoke_angle.unwrap_or(0.0)));
                 let mut edited = current;
@@ -323,40 +327,40 @@ impl Shell {
                     );
                 });
                 if edited != current {
-                    self.aperture_state.spoke_angle = edited;
+                    self.editors.aperture_state.spoke_angle = edited;
                 }
                 let label = self.localizer.tr("aperture-gap");
-                let mut gap = self.aperture_state.gap_mm;
+                let mut gap = self.editors.aperture_state.gap_mm;
                 self.length_row(ui, &label, &mut gap, loaded.gap, 0.01);
-                self.aperture_state.gap_mm = gap;
+                self.editors.aperture_state.gap_mm = gap;
                 let label = self.localizer.tr("aperture-spokes");
-                let mut spokes = self.aperture_state.spokes;
+                let mut spokes = self.editors.aperture_state.spokes;
                 self.count_row(ui, &label, &mut spokes, loaded.spokes, 24);
-                self.aperture_state.spokes = spokes;
+                self.editors.aperture_state.spokes = spokes;
             }
             ShapeChoice::DPack => {
                 let label = self.localizer.tr("aperture-gap-x");
-                let mut gap = self.aperture_state.gap_x_mm;
+                let mut gap = self.editors.aperture_state.gap_x_mm;
                 self.length_row(ui, &label, &mut gap, loaded.gap_x, 0.0);
-                self.aperture_state.gap_x_mm = gap;
+                self.editors.aperture_state.gap_x_mm = gap;
                 let label = self.localizer.tr("aperture-gap-y");
-                let mut gap = self.aperture_state.gap_y_mm;
+                let mut gap = self.editors.aperture_state.gap_y_mm;
                 self.length_row(ui, &label, &mut gap, loaded.gap_y, 0.0);
-                self.aperture_state.gap_y_mm = gap;
+                self.editors.aperture_state.gap_y_mm = gap;
                 let label = self.localizer.tr("aperture-columns");
-                let mut columns = self.aperture_state.columns;
+                let mut columns = self.editors.aperture_state.columns;
                 self.count_row(ui, &label, &mut columns, loaded.columns, 64);
-                self.aperture_state.columns = columns;
+                self.editors.aperture_state.columns = columns;
                 let label = self.localizer.tr("aperture-rows");
-                let mut rows = self.aperture_state.rows;
+                let mut rows = self.editors.aperture_state.rows;
                 self.count_row(ui, &label, &mut rows, loaded.rows, 64);
-                self.aperture_state.rows = rows;
+                self.editors.aperture_state.rows = rows;
             }
             ShapeChoice::HomePlate => {
                 let label = self.localizer.tr("aperture-cut");
-                let mut cut = self.aperture_state.cut_mm;
+                let mut cut = self.editors.aperture_state.cut_mm;
                 self.length_row(ui, &label, &mut cut, loaded.cut, 0.0);
-                self.aperture_state.cut_mm = cut;
+                self.editors.aperture_state.cut_mm = cut;
                 self.plate_choice(ui);
             }
             _ => {}
@@ -407,13 +411,13 @@ impl Shell {
             );
             egui::ComboBox::from_id_salt("plate-variant")
                 .width(120.0)
-                .selected_text(self.plate_label(self.aperture_state.plate))
+                .selected_text(self.plate_label(self.editors.aperture_state.plate))
                 .show_ui(ui, |ui| {
                     use etcharion_model::HomePlateVariant as V;
                     let all = [V::Plain, V::Inverted, V::Flat, V::Radius, V::RadiusInverted];
                     let labels = all.map(|variant| self.plate_label(variant));
                     for (variant, label) in all.into_iter().zip(labels) {
-                        ui.selectable_value(&mut self.aperture_state.plate, variant, label);
+                        ui.selectable_value(&mut self.editors.aperture_state.plate, variant, label);
                     }
                 });
         });
@@ -432,7 +436,7 @@ impl Shell {
                         .color(quiet),
                 ),
             );
-            let mut scale = self.aperture_state.outline_scale.max(1.0);
+            let mut scale = self.editors.aperture_state.outline_scale.max(1.0);
             if ui
                 .add(
                     egui::DragValue::new(&mut scale)
@@ -442,9 +446,9 @@ impl Shell {
                 )
                 .changed()
             {
-                let factor = scale / self.aperture_state.outline_scale.max(1.0);
-                self.aperture_state.outline_scale = scale;
-                for vertex in &mut self.aperture_state.outline {
+                let factor = scale / self.editors.aperture_state.outline_scale.max(1.0);
+                self.editors.aperture_state.outline_scale = scale;
+                for vertex in &mut self.editors.aperture_state.outline {
                     vertex[0] *= factor;
                     vertex[1] *= factor;
                 }
@@ -470,7 +474,9 @@ impl Shell {
                     .spacing([6.0, 2.0])
                     .striped(true)
                     .show(ui, |ui| {
-                        for (index, vertex) in self.aperture_state.outline.iter_mut().enumerate() {
+                        for (index, vertex) in
+                            self.editors.aperture_state.outline.iter_mut().enumerate()
+                        {
                             ui.add(
                                 egui::DragValue::new(&mut vertex[0])
                                     .speed(0.01)
@@ -489,21 +495,22 @@ impl Shell {
                     });
             });
         if let Some(index) = remove
-            && self.aperture_state.outline.len() > 3
+            && self.editors.aperture_state.outline.len() > 3
         {
-            self.aperture_state.outline.remove(index);
+            self.editors.aperture_state.outline.remove(index);
         }
         if ui
             .button(self.localizer.tr("aperture-add-vertex"))
             .clicked()
         {
             let last = self
+                .editors
                 .aperture_state
                 .outline
                 .last()
                 .copied()
                 .unwrap_or([0.0, 0.0]);
-            self.aperture_state.outline.push([last[0], last[1]]);
+            self.editors.aperture_state.outline.push([last[0], last[1]]);
         }
     }
 
@@ -512,6 +519,7 @@ impl Shell {
     fn fit_outline(&mut self) {
         let Some(rings) = etcharion_model::ApertureShape::Outline {
             points: self
+                .editors
                 .aperture_state
                 .outline
                 .iter()
@@ -536,12 +544,12 @@ impl Shell {
         let width = extent.0 as f32 / 1e6 * 2.0;
         let height = extent.1 as f32 / 1e6 * 2.0;
         if (width - height).abs() <= width.max(height) * 0.05 {
-            self.aperture_shape = ShapeChoice::Circle;
-            self.aperture_width_mm = width;
+            self.editors.aperture_shape = ShapeChoice::Circle;
+            self.editors.aperture_width_mm = width;
         } else {
-            self.aperture_shape = ShapeChoice::Rectangle;
-            self.aperture_width_mm = width;
-            self.aperture_height_mm = height;
+            self.editors.aperture_shape = ShapeChoice::Rectangle;
+            self.editors.aperture_width_mm = width;
+            self.editors.aperture_height_mm = height;
         }
     }
 }

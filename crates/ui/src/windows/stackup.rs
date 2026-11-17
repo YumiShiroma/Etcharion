@@ -9,7 +9,7 @@ impl Shell {
     /// once and each row is a parallelogram at its own height. Editing sits
     /// above it, so a thickness change is visible in the same window.
     pub(crate) fn stackup_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.show_stackup;
+        let mut open = self.menus.show_stackup;
         let window = floating_window(
             self.layout.windows.get("stackup").copied(),
             "stackup",
@@ -30,7 +30,7 @@ impl Shell {
         {
             self.layout.windows.insert("stackup".to_owned(), rect);
         }
-        self.show_stackup = open;
+        self.menus.show_stackup = open;
     }
 
     /// Total thickness, copper count and the rebuild button.
@@ -220,7 +220,7 @@ impl Shell {
         );
         ui.separator();
 
-        let bounds = self.bounds;
+        let bounds = self.frame.bounds;
         let width = (bounds[2] - bounds[0]).max(0.1) as f64;
         let height = (bounds[3] - bounds[1]).max(0.1) as f64;
         let total = Nm::new(self.board.stackup.total_thickness().get().max(1)).to_mm();

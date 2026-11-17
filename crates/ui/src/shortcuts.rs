@@ -670,21 +670,21 @@ impl Shell {
     /// Escape: close whatever is floating, then the armed command, then the
     /// selection.
     fn close_floating(&mut self) {
-        let floating = self.palette_open
-            || self.show_help
-            || self.show_shortcuts
-            || self.show_workspaces
-            || self.aperture_state.editor_open
-            || self.aperture_state.manager_open
-            || self.aperture_state.import_open
+        let floating = self.menus.palette_open
+            || self.menus.show_help
+            || self.menus.show_shortcuts
+            || self.menus.show_workspaces
+            || self.editors.aperture_state.editor_open
+            || self.editors.aperture_state.manager_open
+            || self.editors.aperture_state.import_open
             || self.ui.parts_open
-            || self.show_footprint_editor
-            || self.show_about
+            || self.editors.show_footprint_editor
+            || self.menus.show_about
             || self.preferences.open
-            || self.show_stackup
-            || self.show_tables
-            || self.show_dfm
-            || self.show_film
+            || self.menus.show_stackup
+            || self.menus.show_tables
+            || self.menus.show_dfm
+            || self.menus.show_film
             || self.ui.oversize.open
             || self.ui.align.open
             || self.ui.quick.open
@@ -694,21 +694,21 @@ impl Shell {
             || self.ui.cut.open
             || self.files.dialog != FileDialog::None
             || self.origins_ui.show;
-        self.palette_open = false;
-        self.show_help = false;
-        self.show_shortcuts = false;
-        self.show_workspaces = false;
-        self.aperture_state.editor_open = false;
-        self.aperture_state.manager_open = false;
-        self.aperture_state.import_open = false;
+        self.menus.palette_open = false;
+        self.menus.show_help = false;
+        self.menus.show_shortcuts = false;
+        self.menus.show_workspaces = false;
+        self.editors.aperture_state.editor_open = false;
+        self.editors.aperture_state.manager_open = false;
+        self.editors.aperture_state.import_open = false;
         self.ui.parts_open = false;
-        self.show_footprint_editor = false;
-        self.show_about = false;
+        self.editors.show_footprint_editor = false;
+        self.menus.show_about = false;
         self.preferences.open = false;
-        self.show_stackup = false;
-        self.show_tables = false;
-        self.show_dfm = false;
-        self.show_film = false;
+        self.menus.show_stackup = false;
+        self.menus.show_tables = false;
+        self.menus.show_dfm = false;
+        self.menus.show_film = false;
         self.ui.oversize.open = false;
         self.ui.recognition.open = false;
         self.ui.align.open = false;
@@ -757,16 +757,16 @@ impl Shell {
     /// Applies the bindings resolved for this frame.
     pub(crate) fn apply_shortcuts(&mut self, keys: Shortcuts, modifiers: egui::Modifiers) {
         if keys.has(Shortcut::Palette) {
-            self.palette_open = true;
-            self.palette_focus = true;
-            self.palette_query.clear();
-            self.palette_selection = 0;
+            self.menus.palette_open = true;
+            self.menus.palette_focus = true;
+            self.menus.palette_query.clear();
+            self.menus.palette_selection = 0;
         }
         if keys.has(Shortcut::Help) {
-            self.show_help = true;
+            self.menus.show_help = true;
         }
         if keys.has(Shortcut::Shortcuts) {
-            self.show_shortcuts = true;
+            self.menus.show_shortcuts = true;
         }
         if keys.has(Shortcut::Preferences) {
             self.preferences.open = true;

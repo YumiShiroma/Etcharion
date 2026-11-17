@@ -24,7 +24,7 @@ impl Shell {
         rect: egui::Rect,
         pixels_per_point: f32,
     ) {
-        let Some(summary) = &self.stencil else {
+        let Some(summary) = &self.editors.stencil else {
             return;
         };
         let view = View::new(*self.camera, rect, pixels_per_point);

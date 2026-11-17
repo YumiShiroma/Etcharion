@@ -31,8 +31,8 @@ impl Shell {
         self.ui
             .profiles
             .book
-            .get(&self.profile)
-            .or_else(|| etcharion_dfm::Profile::built_in(&self.profile).ok())
+            .get(&self.editors.profile)
+            .or_else(|| etcharion_dfm::Profile::built_in(&self.editors.profile).ok())
     }
 
     /// Opens a copy of the selected profile under the next custom identifier.
@@ -51,7 +51,7 @@ impl Shell {
 
     /// Opens the selected custom profile for editing.
     pub(crate) fn edit_profile(&mut self) {
-        let Some(draft) = self.ui.profiles.book.get(&self.profile) else {
+        let Some(draft) = self.ui.profiles.book.get(&self.editors.profile) else {
             return;
         };
         self.ui.profiles.draft = Some(draft);
@@ -60,11 +60,11 @@ impl Shell {
 
     /// Deletes the selected custom profile and falls back to the first built-in.
     pub(crate) fn delete_profile(&mut self) {
-        if self.ui.profiles.book.get(&self.profile).is_none() {
+        if self.ui.profiles.book.get(&self.editors.profile).is_none() {
             return;
         }
-        self.ui.profiles.book.remove(&self.profile);
-        self.profile = etcharion_dfm::Profile::available()
+        self.ui.profiles.book.remove(&self.editors.profile);
+        self.editors.profile = etcharion_dfm::Profile::available()
             .first()
             .map_or_else(|| "jlcpcb".to_owned(), |id| (*id).to_owned());
     }
@@ -130,7 +130,7 @@ impl Shell {
         self.ui.profiles.draft = Some(draft);
         if save {
             if let Some(draft) = self.ui.profiles.draft.take() {
-                self.profile = draft.id.clone();
+                self.editors.profile = draft.id.clone();
                 self.ui.profiles.book.put(draft);
             }
             self.ui.profiles.open = false;

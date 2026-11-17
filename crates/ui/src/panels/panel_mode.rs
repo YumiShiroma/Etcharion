@@ -43,9 +43,9 @@ impl Shell {
     pub(crate) fn panelize_panel(&mut self, ui: &mut egui::Ui) {
         // After a build the board is the panel, so measuring it would array the
         // array; the numbers stay those of the build until Reset.
-        let metrics = match self.panel_build.summary {
-            Some(_) => self.panel_build.metrics,
-            None => etcharion_ops::measure_panel(&self.board, &self.panel_spec).ok(),
+        let metrics = match self.editors.panel_build.summary {
+            Some(_) => self.editors.panel_build.metrics,
+            None => etcharion_ops::measure_panel(&self.board, &self.editors.panel_spec).ok(),
         };
         let quiet = self.theme.text_tertiary();
         ui.horizontal(|ui| {
@@ -60,8 +60,8 @@ impl Shell {
                     ui.label(
                         egui::RichText::new(format!(
                             "{} × {} · {:.2} × {:.2} mm",
-                            self.panel_spec.columns,
-                            self.panel_spec.rows,
+                            self.editors.panel_spec.columns,
+                            self.editors.panel_spec.rows,
                             Nm::new(metrics.panel_w_nm).to_mm(),
                             Nm::new(metrics.panel_h_nm).to_mm()
                         ))
@@ -175,7 +175,7 @@ impl Shell {
 
     /// Step one: the array and the angle it is placed at.
     fn panel_array_step(&mut self, ui: &mut egui::Ui, metrics: Option<PanelMetrics>) {
-        let sides = match self.panel_spec.rails {
+        let sides = match self.editors.panel_spec.rails {
             RailSides::All => String::new(),
             RailSides::LeftRight => format!(" · {}", self.localizer.tr("panel-rails-sides")),
             RailSides::TopBottom => format!(" · {}", self.localizer.tr("panel-rails-ends")),
@@ -183,10 +183,10 @@ impl Shell {
         };
         let summary = format!(
             "{}×{} · gap {} · rail {}{}",
-            self.panel_spec.columns,
-            self.panel_spec.rows,
-            self.panel_spec.gap_mm,
-            self.panel_spec.rail_mm,
+            self.editors.panel_spec.columns,
+            self.editors.panel_spec.rows,
+            self.editors.panel_spec.gap_mm,
+            self.editors.panel_spec.rail_mm,
             sides
         );
         self.panel_step(
@@ -194,14 +194,14 @@ impl Shell {
             0,
             &self.localizer.tr("panel-step-array"),
             summary,
-            self.panel_build.summary.is_some(),
+            self.editors.panel_build.summary.is_some(),
             |shell, ui| {
                 count_row(
                     ui,
                     &shell.localizer,
                     shell.theme,
                     "panel-columns",
-                    &mut shell.panel_spec.columns,
+                    &mut shell.editors.panel_spec.columns,
                     1,
                     64,
                 );
@@ -210,7 +210,7 @@ impl Shell {
                     &shell.localizer,
                     shell.theme,
                     "panel-rows",
-                    &mut shell.panel_spec.rows,
+                    &mut shell.editors.panel_spec.rows,
                     1,
                     64,
                 );
@@ -219,7 +219,7 @@ impl Shell {
                     &shell.localizer,
                     shell.theme,
                     "panel-gap",
-                    &mut shell.panel_spec.gap_mm,
+                    &mut shell.editors.panel_spec.gap_mm,
                     0.0,
                     20.0,
                 );
@@ -228,7 +228,7 @@ impl Shell {
                     &shell.localizer,
                     shell.theme,
                     "panel-rail",
-                    &mut shell.panel_spec.rail_mm,
+                    &mut shell.editors.panel_spec.rail_mm,
                     0.0,
                     30.0,
                 );
@@ -236,7 +236,7 @@ impl Shell {
                     ui,
                     &shell.localizer,
                     shell.theme,
-                    &mut shell.panel_spec.rails,
+                    &mut shell.editors.panel_spec.rails,
                 );
                 // The tolerance the result step warns with; kept here where the
                 // shape it describes is chosen, and above the fold of the
@@ -261,7 +261,7 @@ impl Shell {
                     ui,
                     &shell.localizer,
                     shell.theme,
-                    &mut shell.panel_spec.rotation_deg,
+                    &mut shell.editors.panel_spec.rotation_deg,
                 );
                 if let Some(metrics) = metrics {
                     ui.label(
@@ -281,7 +281,7 @@ impl Shell {
 
     /// Step two: how the array is held, and what is added around it.
     fn panel_feature_step(&mut self, ui: &mut egui::Ui) {
-        let summary = self.localizer.tr(match self.panel_spec.attachment {
+        let summary = self.localizer.tr(match self.editors.panel_spec.attachment {
             FrameAttachment::VCut => "panel-attach-vcut",
             FrameAttachment::Tabs => "panel-attach-tabs",
             FrameAttachment::Mixed => "panel-attach-mixed",
@@ -299,7 +299,7 @@ impl Shell {
                     &shell.localizer,
                     shell.theme,
                     "panel-fiducial",
-                    &mut shell.panel_spec.fiducial_mm,
+                    &mut shell.editors.panel_spec.fiducial_mm,
                     0.0,
                     5.0,
                 );
@@ -308,7 +308,7 @@ impl Shell {
                     &shell.localizer,
                     shell.theme,
                     "panel-fiducial-mask",
-                    &mut shell.panel_spec.fiducial_mask_mm,
+                    &mut shell.editors.panel_spec.fiducial_mask_mm,
                     0.0,
                     10.0,
                 );
@@ -317,31 +317,31 @@ impl Shell {
                     &shell.localizer,
                     shell.theme,
                     "panel-fiducial-margin",
-                    &mut shell.panel_spec.fiducial_margin_mm,
+                    &mut shell.editors.panel_spec.fiducial_margin_mm,
                     0.0,
                     50.0,
                 );
-                if shell.panel_spec.attachment == FrameAttachment::Tabs {
+                if shell.editors.panel_spec.attachment == FrameAttachment::Tabs {
                     pair_row(
                         ui,
                         &shell.localizer,
                         shell.theme,
                         "panel-tab",
-                        &mut shell.panel_spec.tab_mm,
-                        &mut shell.panel_spec.tabs_per_edge,
+                        &mut shell.editors.panel_spec.tab_mm,
+                        &mut shell.editors.panel_spec.tabs_per_edge,
                     );
                     holes_row(
                         ui,
                         &shell.localizer,
                         shell.theme,
-                        &mut shell.panel_spec.tab_holes,
+                        &mut shell.editors.panel_spec.tab_holes,
                     );
                     length_row(
                         ui,
                         &shell.localizer,
                         shell.theme,
                         "panel-mouse-bite",
-                        &mut shell.panel_spec.mouse_bite_mm,
+                        &mut shell.editors.panel_spec.mouse_bite_mm,
                         0.0,
                         2.0,
                     );
@@ -351,8 +351,8 @@ impl Shell {
                     &shell.localizer,
                     shell.theme,
                     "panel-vent",
-                    &mut shell.panel_spec.vent_mm,
-                    &mut shell.panel_spec.vents_per_rail,
+                    &mut shell.editors.panel_spec.vent_mm,
+                    &mut shell.editors.panel_spec.vents_per_rail,
                 );
             },
         );
@@ -360,7 +360,7 @@ impl Shell {
 
     /// The attachment choice: cut all round, or routed with tabs.
     fn panel_attachment(&mut self, ui: &mut egui::Ui) {
-        let mut chosen = self.panel_spec.attachment;
+        let mut chosen = self.editors.panel_spec.attachment;
         ui.horizontal(|ui| {
             ui.add_sized(
                 [96.0, 20.0],
@@ -389,39 +389,39 @@ impl Shell {
                     }
                 });
         });
-        if chosen == self.panel_spec.attachment {
+        if chosen == self.editors.panel_spec.attachment {
             return;
         }
-        self.panel_spec.attachment = chosen;
+        self.editors.panel_spec.attachment = chosen;
         if matches!(chosen, FrameAttachment::Tabs | FrameAttachment::Mixed) {
             // A routed border with no bridges would drop the boards out; a
             // first choice comes with a usable tab and its break line, and a
             // gap for the bridges between the boards.
-            if self.panel_spec.gap_mm <= 0.0 {
-                self.panel_spec.gap_mm = 3.0;
+            if self.editors.panel_spec.gap_mm <= 0.0 {
+                self.editors.panel_spec.gap_mm = 3.0;
             }
-            if self.panel_spec.tab_mm <= 0.0 {
-                self.panel_spec.tab_mm = 4.0;
+            if self.editors.panel_spec.tab_mm <= 0.0 {
+                self.editors.panel_spec.tab_mm = 4.0;
             }
-            if self.panel_spec.tab_holes == 0 {
-                self.panel_spec.tab_holes = 5;
+            if self.editors.panel_spec.tab_holes == 0 {
+                self.editors.panel_spec.tab_holes = 5;
             }
-            if self.panel_spec.tabs_per_edge == 0 {
-                self.panel_spec.tabs_per_edge = 2;
+            if self.editors.panel_spec.tabs_per_edge == 0 {
+                self.editors.panel_spec.tabs_per_edge = 2;
             }
-            if self.panel_spec.mouse_bite_mm <= 0.0 {
-                self.panel_spec.mouse_bite_mm = 0.5;
+            if self.editors.panel_spec.mouse_bite_mm <= 0.0 {
+                self.editors.panel_spec.mouse_bite_mm = 0.5;
             }
         }
     }
 
     /// Step three: the angle, the map and the numbers.
     fn panel_result_step(&mut self, ui: &mut egui::Ui, metrics: Option<PanelMetrics>) {
-        let summary = format!("{}°", self.panel_spec.rotation_deg as i64);
+        let summary = format!("{}°", self.editors.panel_spec.rotation_deg as i64);
         let title = self.localizer.tr("panel-step-result");
         self.panel_step(ui, 2, &title, summary, false, |shell, ui| {
             if let Some(metrics) = metrics {
-                let attachment_row = match shell.panel_spec.attachment {
+                let attachment_row = match shell.editors.panel_spec.attachment {
                     FrameAttachment::VCut => ("panel-vcut", format!("{}", metrics.seams)),
                     FrameAttachment::Tabs => ("panel-tabs", format!("{}", metrics.tabs)),
                     FrameAttachment::Mixed => (
@@ -523,7 +523,7 @@ impl Shell {
     /// The process-note warnings, with the ratio tolerance they use.
     fn panel_warning_rows(&mut self, ui: &mut egui::Ui, metrics: PanelMetrics) {
         for warning in etcharion_ops::panel_warnings(
-            &self.panel_spec,
+            &self.editors.panel_spec,
             &metrics,
             self.layout.panel_ratio_tolerance,
         ) {
@@ -565,24 +565,24 @@ impl Shell {
             egui::Stroke::new(1.0, self.theme.panel_stroke()),
             egui::StrokeKind::Inside,
         );
-        let width = (self.panel_spec.rail_mm * 1e6) as f32;
-        let rail_x = if self.panel_spec.rails.left_right() {
+        let width = (self.editors.panel_spec.rail_mm * 1e6) as f32;
+        let rail_x = if self.editors.panel_spec.rails.left_right() {
             width
         } else {
             0.0
         };
-        let rail_y = if self.panel_spec.rails.top_bottom() {
+        let rail_y = if self.editors.panel_spec.rails.top_bottom() {
             width
         } else {
             0.0
         };
-        let gap = (self.panel_spec.gap_mm * 1e6) as f32;
+        let gap = (self.editors.panel_spec.gap_mm * 1e6) as f32;
         let cell_w = metrics.cell_w_nm as f32;
         let cell_h = metrics.cell_h_nm as f32;
         let fill = egui::Color32::from_rgba_unmultiplied(0xfb, 0xbf, 0x24, 34);
         let line = egui::Stroke::new(1.0, self.theme.accent_line());
-        for column in 0..self.panel_spec.columns {
-            for row in 0..self.panel_spec.rows {
+        for column in 0..self.editors.panel_spec.columns {
+            for row in 0..self.editors.panel_spec.rows {
                 let x = rail_x + column as f32 * (cell_w + gap);
                 let y = rail_y + row as f32 * (cell_h + gap);
                 let cell = egui::Rect::from_min_max(map(x, y), map(x + cell_w, y + cell_h));
@@ -591,13 +591,13 @@ impl Shell {
             }
         }
         let scored = matches!(
-            self.panel_spec.attachment,
+            self.editors.panel_spec.attachment,
             FrameAttachment::VCut | FrameAttachment::Mixed
         );
         if scored {
             let seam = egui::Stroke::new(1.0, self.theme.warn());
             for ((x0, y0), (x1, y1)) in etcharion_ops::vcut_lines(
-                &self.panel_spec,
+                &self.editors.panel_spec,
                 metrics.panel_w_nm,
                 metrics.panel_h_nm,
                 metrics.cell_w_nm,
@@ -606,21 +606,22 @@ impl Shell {
                 painter.line_segment([map(x0 as f32, y0 as f32), map(x1 as f32, y1 as f32)], seam);
             }
         }
-        match self.panel_spec.attachment {
+        match self.editors.panel_spec.attachment {
             FrameAttachment::Tabs | FrameAttachment::Mixed
-                if self.panel_spec.tab_mm > 0.0 && self.panel_spec.tabs_per_edge > 0 =>
+                if self.editors.panel_spec.tab_mm > 0.0
+                    && self.editors.panel_spec.tabs_per_edge > 0 =>
             {
                 let route = egui::Stroke::new(1.0, self.theme.accent_strong());
                 self.panel_map_route(painter, &map, route, rail_x, rail_y, panel_w, panel_h);
                 let mark = egui::Stroke::new(3.0, self.theme.accent_strong());
-                let half = (self.panel_spec.tab_mm * 1e6) as f32 * 0.5;
-                for column in 0..self.panel_spec.columns {
-                    for row in 0..self.panel_spec.rows {
+                let half = (self.editors.panel_spec.tab_mm * 1e6) as f32 * 0.5;
+                for column in 0..self.editors.panel_spec.columns {
+                    for row in 0..self.editors.panel_spec.rows {
                         let x = rail_x + column as f32 * (cell_w + gap);
                         let y = rail_y + row as f32 * (cell_h + gap);
-                        for index in 1..=self.panel_spec.tabs_per_edge {
+                        for index in 1..=self.editors.panel_spec.tabs_per_edge {
                             let along = x + cell_w * index as f32
-                                / (self.panel_spec.tabs_per_edge as f32 + 1.0);
+                                / (self.editors.panel_spec.tabs_per_edge as f32 + 1.0);
                             for edge in [y, y + cell_h] {
                                 painter.line_segment(
                                     [map(along - half, edge), map(along + half, edge)],
@@ -630,13 +631,13 @@ impl Shell {
                         }
                     }
                 }
-                for column in 0..self.panel_spec.columns {
-                    for row in 0..self.panel_spec.rows {
+                for column in 0..self.editors.panel_spec.columns {
+                    for row in 0..self.editors.panel_spec.rows {
                         let x = rail_x + column as f32 * (cell_w + gap);
                         let y = rail_y + row as f32 * (cell_h + gap);
-                        for index in 1..=self.panel_spec.tabs_per_edge {
+                        for index in 1..=self.editors.panel_spec.tabs_per_edge {
                             let along = y + cell_h * index as f32
-                                / (self.panel_spec.tabs_per_edge as f32 + 1.0);
+                                / (self.editors.panel_spec.tabs_per_edge as f32 + 1.0);
                             for edge in [x, x + cell_w] {
                                 painter.line_segment(
                                     [map(edge, along - half), map(edge, along + half)],
@@ -660,9 +661,11 @@ impl Shell {
         metrics: PanelMetrics,
     ) {
         let mark = egui::Stroke::new(1.0, self.theme.text());
-        for point in
-            etcharion_ops::fiducial_points(&self.panel_spec, metrics.panel_w_nm, metrics.panel_h_nm)
-        {
+        for point in etcharion_ops::fiducial_points(
+            &self.editors.panel_spec,
+            metrics.panel_w_nm,
+            metrics.panel_h_nm,
+        ) {
             let at = map(point.x.get() as f32, point.y.get() as f32);
             painter.line_segment(
                 [at + egui::vec2(-3.0, 0.0), at + egui::vec2(3.0, 0.0)],

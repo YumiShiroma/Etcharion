@@ -3,6 +3,8 @@
 //! `lib.rs` keeps the types and `new`; everything that mutates or measures the
 //! shell after construction lives here.
 
+use std::time::{Duration, Instant};
+
 use super::*;
 
 impl Shell {
@@ -52,14 +54,14 @@ impl Shell {
             self.render_state.target_format,
             &self.scene,
         );
-        self.bounds = gpu.bounds();
-        self.objects = self.board.object_count();
+        self.frame.bounds = gpu.bounds();
+        self.frame.objects = self.board.object_count();
         self.index = PickIndex::build(&self.board);
         self.rebuild_layers();
         if let Ok(mut pending) = self.pending_gpu.lock() {
             *pending = Some(gpu);
         }
-        self.rebuild_ms = started.elapsed().as_secs_f64() * 1_000.0;
+        self.frame.rebuild_ms = started.elapsed().as_secs_f64() * 1_000.0;
         // A report describes the geometry it was run on; an edit makes it a
         // description of the past. Switching to the panel is not an edit of the
         // source, so the report survives that switch.
@@ -348,7 +350,7 @@ impl Shell {
     /// Centres the camera on a point without changing the zoom.
     pub(crate) fn focus_point(&mut self, point: etcharion_model::Point) {
         self.camera.centre = [point.x.get() as f32 / 1e6, point.y.get() as f32 / 1e6];
-        self.needs_fit = false;
+        self.frame.needs_fit = false;
         self.refresh_overlay();
     }
 
@@ -409,7 +411,7 @@ impl Shell {
         self.camera.centre = world;
         self.refresh_overlay();
         let rect = ctx.content_rect();
-        let view = crate::view::View::new(*self.camera, rect, self.ppp);
+        let view = crate::view::View::new(*self.camera, rect, self.editors.ppp);
         let point = view.screen(world);
         self.cursor.world = Some(world);
         self.cursor.snap = None;
@@ -445,7 +447,7 @@ impl Shell {
             // The data dock lists findings in every mode; only DFM isolates the
             // layer and marks the rule, the rest just look at the spot.
             self.camera.centre = position;
-            self.camera.scale = (self.fit_scale * 10.0).max(1.0);
+            self.camera.scale = (self.frame.fit_scale * 10.0).max(1.0);
             self.selected_finding = Some(index);
             return;
         }
@@ -465,7 +467,7 @@ impl Shell {
             }
         }
         self.camera.centre = position;
-        self.camera.scale = (self.fit_scale * 10.0).max(1.0);
+        self.camera.scale = (self.frame.fit_scale * 10.0).max(1.0);
         self.selection = None;
         self.multi_selection.clear();
         self.selected_finding = Some(index);
@@ -628,7 +630,7 @@ impl Shell {
         }
         // DFM mode has the issue list in its own panel; the floating window is
         // for CAM and the other modes.
-        self.show_dfm = self.mode != Mode::Dfm;
+        self.menus.show_dfm = self.mode != Mode::Dfm;
         self.start_job(JobKind::Dfm);
     }
 
@@ -643,7 +645,7 @@ impl Shell {
     /// not having the columnar snapshot the architecture intends; it is still
     /// far cheaper than blocking the render thread for the whole extraction.
     pub(crate) fn start_job(&mut self, kind: JobKind) {
-        if self.job_rx.is_some() {
+        if self.frame.job_rx.is_some() {
             // Clicking Extract and then Run used to drop the run silently and
             // leave the old report on screen; the second request waits instead.
             self.ui.dfm.queued_job = Some(kind);
@@ -698,9 +700,9 @@ impl Shell {
             });
         match spawned {
             Ok(_) => {
-                self.job = Some(kind);
-                self.job_started = Some(Instant::now());
-                self.job_rx = Some(rx);
+                self.frame.job = Some(kind);
+                self.frame.job_started = Some(Instant::now());
+                self.frame.job_rx = Some(rx);
             }
             Err(error) => self.saved = Some(format!("job: {error}")),
         }
@@ -708,7 +710,7 @@ impl Shell {
 
     /// Delivers a finished job and schedules the next poll while one is busy.
     pub(crate) fn poll_jobs(&mut self, ctx: &egui::Context) {
-        let result = self.job_rx.as_ref().map(|rx| rx.try_recv());
+        let result = self.frame.job_rx.as_ref().map(|rx| rx.try_recv());
         match result {
             Some(Ok(JobResult::Dfm(mut report))) => {
                 report.apply_waivers(&self.ui.dfm.waivers);
@@ -740,9 +742,9 @@ impl Shell {
     }
 
     pub(crate) fn finish_job(&mut self) {
-        self.job_rx = None;
-        self.job = None;
-        self.job_started = None;
+        self.frame.job_rx = None;
+        self.frame.job = None;
+        self.frame.job_started = None;
         if let Some(next) = self.ui.dfm.queued_job.take() {
             self.start_job(next);
         }

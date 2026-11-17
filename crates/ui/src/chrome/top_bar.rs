@@ -19,7 +19,7 @@ impl Shell {
                         .menu_item(ui, Some(Icon::Help), self.localizer.tr("action-help"), None)
                         .clicked()
                     {
-                        self.show_help = true;
+                        self.menus.show_help = true;
                     }
                     if self
                         .menu_item(
@@ -30,7 +30,7 @@ impl Shell {
                         )
                         .clicked()
                     {
-                        self.show_about = true;
+                        self.menus.show_about = true;
                     }
                 });
             });
@@ -150,7 +150,7 @@ impl Shell {
             self.set_mode(Mode::Dfm);
             if self.dfm.is_none() {
                 self.run_dfm();
-                self.show_dfm = false;
+                self.menus.show_dfm = false;
             }
         }
     }
@@ -355,12 +355,12 @@ impl Shell {
                     .menu_item(ui, Some(stage_icon(index)), label, None)
                     .clicked()
                 {
-                    self.cam_stage = index;
+                    self.menus.cam_stage = index;
                     self.set_mode(*mode);
                     // Etch has no tools of its own: the step is the film
                     // compensation, so opening it is what the row is for.
                     if index == 2 {
-                        self.show_film = true;
+                        self.menus.show_film = true;
                     }
                     ui.close();
                 }
@@ -396,7 +396,7 @@ impl Shell {
             )
             .clicked()
         {
-            self.aperture_state.manager_open = true;
+            self.editors.aperture_state.manager_open = true;
         }
         if self
             .menu_item(
@@ -486,7 +486,7 @@ impl Shell {
                 )
                 .clicked()
             {
-                self.show_tables = true;
+                self.menus.show_tables = true;
             }
             self.tools_menu_create(ui);
             ui.separator();
@@ -534,7 +534,7 @@ impl Shell {
                 .menu_item(ui, Some(Icon::Film), self.localizer.tr("panel-film"), None)
                 .clicked()
             {
-                self.show_film = true;
+                self.menus.show_film = true;
             }
         }
     }

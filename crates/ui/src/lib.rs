@@ -9,9 +9,7 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
-use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 use eframe::egui;
 use eframe::egui_wgpu::{self, wgpu};
@@ -60,6 +58,7 @@ mod recipe;
 mod scene3d;
 mod shared;
 mod shell;
+mod shell_state;
 mod shell_update;
 mod shortcuts;
 mod text_outline;
@@ -79,6 +78,7 @@ use etcharion_render::{
 use files::Files;
 pub use layout::{Density, InputProfile, Layout, Mode, ToolbarWidth};
 use recipe::{RecipeBook, StencilRecipe};
+use shell_state::{EditorState, FrameState, MenuState};
 use shortcuts::shortcuts_with;
 use workspace::WorkspaceBook;
 
@@ -599,17 +599,9 @@ struct Shell {
     files: Files,
     layers: Vec<LayerRow>,
     camera: CameraController,
-    fps: f32,
-    last_frame: Option<Instant>,
-    adapter: String,
-    objects: usize,
-    drawn_instances: usize,
-    lit_pixels: (u32, u32),
-    bounds: [f32; 4],
     /// The scene the GPU was built from, kept so a colour change can repaint it
     /// without rebuilding the geometry.
     scene: Scene,
-    viewport: [f32; 2],
     board: shared::SharedBoard,
     index: PickIndex,
     render_state: egui_wgpu::RenderState,
@@ -627,67 +619,29 @@ struct Shell {
     measure: Vec<[f32; 2]>,
     tool_mode: ToolMode,
     show_labels: bool,
-    labels_drawn: u64,
     theme: Theme,
     /// The icon pack in force: bundled drawings with the user's copies on top.
     icons: icons::IconPack,
     layout: Layout,
     mode: Mode,
     view3d: bool,
-    fit_target: egui::Rect,
-    table_tab: usize,
     selected_finding: Option<usize>,
     /// Severity filter of the DFM issue list; `None` shows everything.
     dfm_filter: Option<etcharion_dfm::Severity>,
-    profile: String,
     nets: Option<usize>,
-    panel_spec: etcharion_ops::PanelSpec,
-    /// The last panel build, frozen while its board is in use.
-    panel_build: panels::PanelBuild,
-    library_selection: Option<String>,
-    component_selection: Option<usize>,
-    selected_pin: Option<usize>,
-    stencil_expansion_mm: f32,
-    stencil_thickness_mm: f32,
-    stencil: Option<etcharion_ops::StencilSummary>,
-    /// Etch and film compensation: what a plot is compensated with.
-    film_spec: etcharion_ops::FilmSpec,
-    film: Option<etcharion_ops::FilmSummary>,
-    ppp: f32,
-    show_tables: bool,
     dfm: Option<etcharion_dfm::Report>,
-    show_dfm: bool,
-    show_stackup: bool,
-    show_film: bool,
-    /// The windows and tools that carry their own state.
-    ui: ShellUi,
-    /// The writers the interface calls: export and print.
-    hooks: Hooks,
-
-    tables_tab: usize,
     saved: Option<String>,
     title: String,
     sources: Vec<etcharion_project::SourceFile>,
-    show_about: bool,
-    show_help: bool,
-    show_shortcuts: bool,
     /// Layer whose name is being edited in the layer table.
     renaming: Option<usize>,
     /// What a click or a rubber band may pick.
     filter: SelectionFilter,
     /// Object-to-net answers, rebuilt when the board changes.
     net_cache: NetCache,
-
     preferences: preferences::PreferencesUi,
-    palette_open: bool,
-    palette_focus: bool,
-    palette_query: String,
-    palette_selection: usize,
-    show_workspaces: bool,
-    cam_stage: usize,
     cursor: canvas::Cursor,
     overlay: paint::Overlay,
-    fit_scale: f32,
     units_mil: bool,
     snap_grid: bool,
     snap_object: bool,
@@ -696,34 +650,25 @@ struct Shell {
     orbit_yaw: f32,
     orbit_pitch: f32,
     orbit_zoom: f32,
-    needs_fit: bool,
-    last_screen: Option<egui::Rect>,
     /// Armed origin and datum dialog.
     origins_ui: origins_ui::OriginsUi,
     applied_theme: Option<Theme>,
     persisted: Layout,
-    job: Option<JobKind>,
-    job_started: Option<Instant>,
-    job_rx: Option<crossbeam_channel::Receiver<JobResult>>,
     workspace_name: String,
     workspaces: WorkspaceBook,
     recipes: RecipeBook,
     recipe_name: String,
-    aperture_state: windows::ApertureState,
-    aperture_name: String,
-    aperture_shape: ShapeChoice,
-    aperture_width_mm: f32,
-    aperture_height_mm: f32,
-    aperture_radius_mm: f32,
-    show_footprint_editor: bool,
-    footprint_name: String,
-    footprint_pads: Vec<[f32; 3]>,
-    frames: u64,
-    frame_times: VecDeque<Duration>,
-    exit_after: Option<u32>,
-    object_count: usize,
     history: History,
-    rebuild_ms: f64,
+    /// The windows and tools that carry their own state.
+    ui: ShellUi,
+    /// The writers the interface calls: export and print.
+    hooks: Hooks,
+    /// What the frame measured: timing, counters and the fitted viewport.
+    frame: FrameState,
+    /// Which menus, tabs and palettes are open.
+    menus: MenuState,
+    /// The draft state of the manufacturing editors.
+    editors: EditorState,
 }
 
 impl Shell {
@@ -790,6 +735,7 @@ impl Shell {
         let (gpu, scene, lit_pixels, drawn_instances, adapter) =
             Self::build_gpu(render_state, &board);
         let visible = default_visibility(gpu.layers());
+        let bounds = scene.bounds;
         let camera = Self::initial_camera(gpu.bounds(), options.zoom);
         let (layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
         let (layout, localizer) = language::start(&mut board, options, localizer);
@@ -797,20 +743,11 @@ impl Shell {
         Ok(Self {
             localizer,
             open,
-            hooks: Hooks { export, print },
             active_layer: None,
             files: Files::new(options.path.as_deref()),
             layers,
             camera: CameraController::new(camera),
-            fps: 0.0,
-            last_frame: None,
-            adapter,
-            objects,
-            drawn_instances,
-            lit_pixels,
-            bounds: scene.bounds,
             scene,
-            viewport: [1600.0, 900.0],
             index: PickIndex::build(&board),
             board: shared::SharedBoard::new(board),
             render_state,
@@ -823,57 +760,24 @@ impl Shell {
             measure: Vec::new(),
             tool_mode: ToolMode::Select,
             show_labels: options.labels,
-            labels_drawn: 0,
             theme: Theme::from_name(&layout.theme),
             icons: icons::IconPack::load(&cc.egui_ctx),
-            mode: layout.mode,
             layout: layout.clone(),
+            mode: layout.mode,
             view3d: false,
-            fit_target: egui::Rect::NOTHING,
-            table_tab: 0,
             selected_finding: None,
             dfm_filter: None,
-            profile: "jlcpcb".to_owned(),
             nets: None,
-            panel_spec: layout.panel_spec.clone(),
-            panel_build: panels::PanelBuild::default(),
-            library_selection: None,
-            component_selection: None,
-            selected_pin: None,
-            stencil_expansion_mm: 0.0,
-            stencil_thickness_mm: 0.12,
-            stencil: None,
-            film_spec: etcharion_ops::FilmSpec::default(),
-            film: None,
-            ppp: 1.0,
-            show_tables: false,
             dfm: None,
-            show_dfm: false,
-            show_stackup: false,
-            show_film: false,
-            ui: ShellUi::default(),
-            tables_tab: 0,
             saved: None,
             title: options.title.clone(),
             sources: options.sources.clone(),
-            history: History::new(100),
-            rebuild_ms: 0.0,
-            show_about: false,
-            show_help: false,
-            preferences: preferences::PreferencesUi::default(),
-            show_shortcuts: false,
             renaming: None,
             filter: SelectionFilter::default(),
             net_cache: NetCache::default(),
-            palette_open: false,
-            palette_focus: false,
-            palette_query: String::new(),
-            palette_selection: 0,
-            show_workspaces: false,
-            cam_stage: 0,
+            preferences: preferences::PreferencesUi::default(),
             cursor: canvas::Cursor::default(),
             overlay: paint::Overlay::default(),
-            fit_scale: camera.scale,
             units_mil: layout.units_mil,
             snap_grid: true,
             snap_object: true,
@@ -882,31 +786,30 @@ impl Shell {
             orbit_yaw: -0.7,
             orbit_pitch: 0.9,
             orbit_zoom: 1.0,
-            needs_fit: true,
-            last_screen: None,
             origins_ui: origins_ui::OriginsUi::default(),
             applied_theme: None,
             persisted: layout.clone(),
-            job: None,
-            job_started: None,
-            job_rx: None,
             workspace_name: String::new(),
             workspaces: WorkspaceBook::load(),
             recipes: RecipeBook::load(),
             recipe_name: String::new(),
-            aperture_state: windows::ApertureState::default(),
-            aperture_name: "Custom pad".to_owned(),
-            aperture_shape: ShapeChoice::Rectangle,
-            aperture_width_mm: 1.6,
-            aperture_height_mm: 0.9,
-            aperture_radius_mm: 0.15,
-            show_footprint_editor: false,
-            footprint_name: "0603".to_owned(),
-            footprint_pads: vec![[-0.5, 0.0, 0.6], [0.5, 0.0, 0.6]],
-            frames: 0,
-            frame_times: VecDeque::new(),
-            exit_after: options.exit_after,
-            object_count: objects,
+            history: History::new(100),
+            ui: ShellUi::default(),
+            hooks: Hooks { export, print },
+            frame: FrameState::measured(
+                adapter,
+                objects,
+                drawn_instances,
+                lit_pixels,
+                bounds,
+                camera.scale,
+                options.exit_after,
+            ),
+            menus: MenuState::default(),
+            editors: EditorState {
+                panel_spec: layout.panel_spec.clone(),
+                ..EditorState::default()
+            },
         })
     }
 }

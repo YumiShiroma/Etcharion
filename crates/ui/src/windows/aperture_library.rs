@@ -31,7 +31,7 @@ impl Default for ApertureLibraryUi {
 impl Shell {
     /// Draws the manager while it is open.
     pub(crate) fn aperture_library_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.aperture_state.manager_open;
+        let mut open = self.editors.aperture_state.manager_open;
         let height = (ctx.content_rect().height() - 140.0).clamp(380.0, 620.0);
         egui::Window::new(self.localizer.tr("aperture-library"))
             .open(&mut open)
@@ -62,12 +62,12 @@ impl Shell {
             });
         // A button may already have closed the window this frame; the close
         // button can only close it, never reopen it.
-        self.aperture_state.manager_open &= open;
+        self.editors.aperture_state.manager_open &= open;
     }
 
     /// The aperture items of the library, filtered by the search field.
     fn library_items(&self) -> Vec<(String, String, Option<ApertureShape>)> {
-        let needle = self.aperture_state.manager.filter.to_lowercase();
+        let needle = self.editors.aperture_state.manager.filter.to_lowercase();
         self.board
             .library
             .by_kind(LibraryKind::Aperture)
@@ -97,7 +97,7 @@ impl Shell {
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(
-                    egui::TextEdit::singleline(&mut self.aperture_state.manager.filter)
+                    egui::TextEdit::singleline(&mut self.editors.aperture_state.manager.filter)
                         .hint_text(self.localizer.tr("panel-search"))
                         .desired_width(220.0),
                 );
@@ -128,8 +128,8 @@ impl Shell {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 for (id, name, shape) in items {
-                    let selected =
-                        self.aperture_state.manager.selection.as_deref() == Some(id.as_str());
+                    let selected = self.editors.aperture_state.manager.selection.as_deref()
+                        == Some(id.as_str());
                     let (rect, response) = ui.allocate_exact_size(
                         egui::vec2(ui.available_width(), 44.0),
                         egui::Sense::click(),
@@ -141,7 +141,7 @@ impl Shell {
                 }
             });
         if let Some(id) = chosen {
-            self.aperture_state.manager.selection = Some(id);
+            self.editors.aperture_state.manager.selection = Some(id);
         }
     }
 
@@ -211,7 +211,7 @@ impl Shell {
     /// Import, export, delete and the path they work on.
     fn library_actions(&mut self, ui: &mut egui::Ui) {
         let read_only = self.ui.documents.active == crate::documents::DocumentId::Panel;
-        if let Some(note) = &self.aperture_state.manager.note {
+        if let Some(note) = &self.editors.aperture_state.manager.note {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(note)
@@ -223,7 +223,7 @@ impl Shell {
         }
         ui.horizontal(|ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut self.aperture_state.manager.path)
+                egui::TextEdit::singleline(&mut self.editors.aperture_state.manager.path)
                     .hint_text(self.localizer.tr("aperture-library-file"))
                     .desired_width(250.0),
             );
@@ -234,14 +234,14 @@ impl Shell {
                 )
                 .clicked()
             {
-                let path = self.aperture_state.manager.path.clone();
+                let path = self.editors.aperture_state.manager.path.clone();
                 match etcharion_ops::import_apertures_from(
                     &mut self.board,
                     &mut self.history,
                     &path,
                 ) {
                     Ok(report) => {
-                        self.aperture_state.manager.note = Some(format!(
+                        self.editors.aperture_state.manager.note = Some(format!(
                             "{} {} · {} {}",
                             report.added,
                             self.localizer.tr("aperture-added"),
@@ -250,25 +250,25 @@ impl Shell {
                         ));
                     }
                     Err(error) => {
-                        self.aperture_state.manager.note = Some(format!("{path}: {error}"))
+                        self.editors.aperture_state.manager.note = Some(format!("{path}: {error}"))
                     }
                 }
             }
             if ui.button(self.localizer.tr("aperture-export")).clicked() {
-                let path = self.aperture_state.manager.path.clone();
+                let path = self.editors.aperture_state.manager.path.clone();
                 match etcharion_ops::export_apertures_to(&self.board, &path) {
                     Ok(count) => {
-                        self.aperture_state.manager.note = Some(format!(
+                        self.editors.aperture_state.manager.note = Some(format!(
                             "{count} {}",
                             self.localizer.tr("aperture-exported")
                         ));
                     }
                     Err(error) => {
-                        self.aperture_state.manager.note = Some(format!("{path}: {error}"))
+                        self.editors.aperture_state.manager.note = Some(format!("{path}: {error}"))
                     }
                 }
             }
-            let selected = self.aperture_state.manager.selection.clone();
+            let selected = self.editors.aperture_state.manager.selection.clone();
             if ui
                 .add_enabled(
                     selected.is_some() && !read_only,
@@ -289,8 +289,8 @@ impl Shell {
                 && let Some(id) = selected
                 && etcharion_ops::delete_library_item(&mut self.board, &mut self.history, &id)
             {
-                self.aperture_state.manager.selection = None;
-                self.aperture_state.manager.note =
+                self.editors.aperture_state.manager.selection = None;
+                self.editors.aperture_state.manager.note =
                     Some(self.localizer.tr("aperture-deleted").to_owned());
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -302,7 +302,7 @@ impl Shell {
                     .clicked()
                 {
                     let added = etcharion_ops::collect_apertures(&mut self.board);
-                    self.aperture_state.manager.note =
+                    self.editors.aperture_state.manager.note =
                         Some(format!("{added} {}", self.localizer.tr("aperture-added")));
                 }
             });

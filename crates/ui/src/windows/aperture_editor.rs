@@ -17,27 +17,27 @@ const RAIL: f32 = 348.0;
 impl Shell {
     /// Opens the editor, seeded from the selected flash when there is one.
     pub(crate) fn open_aperture_editor(&mut self) {
-        self.aperture_state.seeded = false;
-        self.aperture_state.outline_scale = 100.0;
-        if self.aperture_state.library_path.is_empty() {
-            self.aperture_state.library_path = "apertures.json".to_owned();
+        self.editors.aperture_state.seeded = false;
+        self.editors.aperture_state.outline_scale = 100.0;
+        if self.editors.aperture_state.library_path.is_empty() {
+            self.editors.aperture_state.library_path = "apertures.json".to_owned();
         }
-        if self.aperture_state.spokes == 0 {
-            self.aperture_state.spokes = 4;
-            self.aperture_state.spoke_angle = 45.0;
-            self.aperture_state.columns = 3;
-            self.aperture_state.rows = 3;
-            self.aperture_state.gap_mm = 0.25;
-            self.aperture_state.inner_mm = 0.6;
-            self.aperture_state.thickness_mm = 0.2;
-            self.aperture_state.cut_mm = 0.3;
+        if self.editors.aperture_state.spokes == 0 {
+            self.editors.aperture_state.spokes = 4;
+            self.editors.aperture_state.spoke_angle = 45.0;
+            self.editors.aperture_state.columns = 3;
+            self.editors.aperture_state.rows = 3;
+            self.editors.aperture_state.gap_mm = 0.25;
+            self.editors.aperture_state.inner_mm = 0.6;
+            self.editors.aperture_state.thickness_mm = 0.2;
+            self.editors.aperture_state.cut_mm = 0.3;
         }
-        self.aperture_state.editor_open = true;
+        self.editors.aperture_state.editor_open = true;
     }
 
     /// Draws the window while `show_aperture_editor` is set.
     pub(crate) fn aperture_editor(&mut self, ctx: &egui::Context) {
-        let mut open = self.aperture_state.editor_open;
+        let mut open = self.editors.aperture_state.editor_open;
         let mut close = false;
         // A fixed window with one scrolling column: the footer cannot be pushed
         // off the screen by a shape with many parameters, and the size does not
@@ -83,14 +83,14 @@ impl Shell {
                 ui.add_space(6.0);
                 self.aperture_actions(ui, &mut close);
             });
-        self.aperture_state.editor_open = open && !close;
+        self.editors.aperture_state.editor_open = open && !close;
     }
 
     /// The line above the rail: which layer and how much of it this code owns.
     fn aperture_header(&mut self, ui: &mut egui::Ui) {
         let quiet = self.theme.text_tertiary();
         let layer = self.aperture_layer();
-        let code = self.aperture_state.code;
+        let code = self.editors.aperture_state.code;
         let usage = layer.map_or(0, |index| self.aperture_usage(index, code));
         let name = layer
             .map(|index| self.board.layers[index].name.clone())
@@ -191,7 +191,7 @@ impl Shell {
             .unwrap_or_default();
         let quiet = self.theme.text_tertiary();
         let usage = self.aperture_layer().map_or(0, |layer| {
-            self.aperture_usage(layer, self.aperture_state.code)
+            self.aperture_usage(layer, self.editors.aperture_state.code)
         });
         ui.label(
             egui::RichText::new(self.localizer.tr("panel-dcode").to_uppercase())
@@ -212,7 +212,7 @@ impl Shell {
         quiet: egui::Color32,
     ) {
         ui.horizontal(|ui| {
-            let mut chosen = self.aperture_state.code;
+            let mut chosen = self.editors.aperture_state.code;
             egui::ComboBox::from_id_salt("aperture-code")
                 .width(76.0)
                 .selected_text(if chosen == 0 {
@@ -233,10 +233,10 @@ impl Shell {
             // Only the combo's own choice is applied here. Applying "the local
             // code" after the arrows had already moved the state put it back,
             // which is why the arrows looked dead.
-            if chosen != self.aperture_state.code {
+            if chosen != self.editors.aperture_state.code {
                 self.choose_code(chosen);
             }
-            let current = self.aperture_state.code;
+            let current = self.editors.aperture_state.code;
             let step = |delta: isize| {
                 let position = codes.iter().position(|candidate| *candidate == current)?;
                 let next = position as isize + delta;
@@ -279,7 +279,7 @@ impl Shell {
     fn aperture_code_actions(&mut self, ui: &mut egui::Ui) {
         // With no code selected this is the only way forward, so it carries the
         // accent; with one it is a plain secondary action.
-        let empty = self.aperture_state.code == 0;
+        let empty = self.editors.aperture_state.code == 0;
         let button = egui::Button::new(
             egui::RichText::new(self.localizer.tr("aperture-create-code"))
                 .size(10.5)
@@ -328,13 +328,13 @@ impl Shell {
         )
         .clicked()
         {
-            self.aperture_state.import_open = true;
+            self.editors.aperture_state.import_open = true;
         }
     }
 
     /// Loads a code into the fields for editing.
     fn choose_code(&mut self, code: u32) {
-        self.aperture_state.code = code;
+        self.editors.aperture_state.code = code;
         if let Some(layer) = self.aperture_layer()
             && let Some(aperture) = self.board.layers[layer].apertures.get(&code).cloned()
         {
@@ -378,7 +378,7 @@ impl Shell {
                 .color(self.theme.text_tertiary()),
         );
         ui.add_space(4.0);
-        let outline = self.aperture_state.outline.clone();
+        let outline = self.editors.aperture_state.outline.clone();
         let mut chosen = None;
         // Three columns: nine families make a square block, and a wider tile
         // leaves room for a two-word label like "Home plate".
@@ -396,16 +396,16 @@ impl Shell {
                 }
             });
         if let Some(choice) = chosen {
-            let previous = self.aperture_shape;
-            self.aperture_shape = choice;
+            let previous = self.editors.aperture_shape;
+            self.editors.aperture_shape = choice;
             // Switching to a custom outline starts from the shape that was
             // there: an empty table would give the user nothing to edit.
             if choice == ShapeChoice::Outline
                 && previous != ShapeChoice::Outline
-                && self.aperture_state.outline.len() < 3
+                && self.editors.aperture_state.outline.len() < 3
             {
                 self.outline_from_parameters();
-                self.aperture_state.outline_scale = 100.0;
+                self.editors.aperture_state.outline_scale = 100.0;
             }
         }
     }
@@ -419,7 +419,7 @@ impl Shell {
     ) -> egui::Response {
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(100.0, 50.0), egui::Sense::click());
-        let selected = self.aperture_shape == choice;
+        let selected = self.editors.aperture_shape == choice;
         let painter = ui.painter();
         painter.rect_filled(
             rect,
@@ -492,7 +492,7 @@ impl Shell {
         ui.add_space(10.0);
         ui.separator();
         ui.add_space(6.0);
-        let open = self.aperture_state.library_open;
+        let open = self.editors.aperture_state.library_open;
         let response = ui
             .horizontal(|ui| {
                 caret(ui, open, self.theme.text_tertiary());
@@ -503,7 +503,7 @@ impl Shell {
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
-                        egui::RichText::new(self.aperture_state.library_path.clone())
+                        egui::RichText::new(self.editors.aperture_state.library_path.clone())
                             .size(9.0)
                             .monospace()
                             .color(self.theme.text_tertiary()),
@@ -512,32 +512,32 @@ impl Shell {
             })
             .response;
         if response.interact(egui::Sense::click()).clicked() {
-            self.aperture_state.library_open = !open;
+            self.editors.aperture_state.library_open = !open;
         }
         if !open {
             return;
         }
         ui.add_space(6.0);
         ui.add(
-            egui::TextEdit::singleline(&mut self.aperture_name)
+            egui::TextEdit::singleline(&mut self.editors.aperture_name)
                 .hint_text(self.localizer.tr("aperture-name"))
                 .desired_width(f32::INFINITY),
         );
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut self.aperture_state.library_path)
+                egui::TextEdit::singleline(&mut self.editors.aperture_state.library_path)
                     .desired_width(RAIL - 180.0),
             );
             if ui.button(self.localizer.tr("aperture-export")).clicked() {
-                let path = self.aperture_state.library_path.clone();
+                let path = self.editors.aperture_state.library_path.clone();
                 match etcharion_ops::export_apertures_to(&self.board, &path) {
                     Ok(count) => self.saved = Some(format!("{count} apertures → {path}")),
                     Err(error) => self.saved = Some(format!("{path}: {error}")),
                 }
             }
             if ui.button(self.localizer.tr("aperture-import")).clicked() {
-                let path = self.aperture_state.library_path.clone();
+                let path = self.editors.aperture_state.library_path.clone();
                 match etcharion_ops::import_apertures_from(
                     &mut self.board,
                     &mut self.history,
@@ -585,7 +585,7 @@ impl Shell {
         let read_only = self.ui.documents.active == crate::documents::DocumentId::Panel;
         let shape = self.aperture_shape();
         let marks = self.field_marks();
-        let code = self.aperture_state.code;
+        let code = self.editors.aperture_state.code;
         let usage = self
             .aperture_layer()
             .map_or(0, |layer| self.aperture_usage(layer, code));
@@ -600,10 +600,10 @@ impl Shell {
                 .min_size(egui::vec2(0.0, 28.0)),
             );
             if revert.clicked()
-                && let Some(original) = self.aperture_state.original.clone()
+                && let Some(original) = self.editors.aperture_state.original.clone()
             {
                 self.load_aperture(&Aperture {
-                    code: self.aperture_state.code,
+                    code: self.editors.aperture_state.code,
                     shape: original,
                 });
             }
@@ -658,13 +658,13 @@ impl Shell {
                     )
                     .clicked()
                 {
-                    let name = if self.aperture_name.trim().is_empty() {
+                    let name = if self.editors.aperture_name.trim().is_empty() {
                         "Custom pad".to_owned()
                     } else {
-                        self.aperture_name.trim().to_owned()
+                        self.editors.aperture_name.trim().to_owned()
                     };
                     let id = self.add_aperture_item(&name, &shape);
-                    self.library_selection = Some(id);
+                    self.editors.library_selection = Some(id);
                 }
                 ui.label(
                     egui::RichText::new(self.localizer.tr("aperture-apply-hint"))

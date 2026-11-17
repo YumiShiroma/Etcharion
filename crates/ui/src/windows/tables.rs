@@ -4,7 +4,7 @@ use crate::*;
 
 impl Shell {
     pub(crate) fn tables_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.show_tables;
+        let mut open = self.menus.show_tables;
         let window = floating_window(
             self.layout.windows.get("tables").copied(),
             "tables",
@@ -19,19 +19,27 @@ impl Shell {
         {
             self.layout.windows.insert("tables".to_owned(), rect);
         }
-        self.show_tables = open;
+        self.menus.show_tables = open;
     }
 
     /// Tabs and the table under them.
     fn tables_body(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.tables_tab, 0, self.localizer.tr("tab-layers"));
-            ui.selectable_value(&mut self.tables_tab, 1, self.localizer.tr("tab-apertures"));
+            ui.selectable_value(
+                &mut self.menus.tables_tab,
+                0,
+                self.localizer.tr("tab-layers"),
+            );
+            ui.selectable_value(
+                &mut self.menus.tables_tab,
+                1,
+                self.localizer.tr("tab-apertures"),
+            );
         });
         ui.separator();
 
         egui::ScrollArea::vertical().show(ui, |ui| {
-            if self.tables_tab == 0 {
+            if self.menus.tables_tab == 0 {
                 egui::Grid::new("layers").striped(true).show(ui, |ui| {
                     for layer in &self.layers {
                         ui.label(&layer.name);

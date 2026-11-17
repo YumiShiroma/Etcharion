@@ -138,8 +138,8 @@ impl Shell {
             PaletteAction::FitWindow => self.fit_window(),
             PaletteAction::Pour => self.pour(),
             PaletteAction::Dfm => self.run_dfm(),
-            PaletteAction::Stackup => self.show_stackup = true,
-            PaletteAction::Tables => self.show_tables = true,
+            PaletteAction::Stackup => self.menus.show_stackup = true,
+            PaletteAction::Tables => self.menus.show_tables = true,
             PaletteAction::OpenFile => self.start_dialog(FileDialog::Open),
             PaletteAction::Save => self.save_project(),
             PaletteAction::Labels => self.show_labels = !self.show_labels,
@@ -150,10 +150,10 @@ impl Shell {
                     ToolMode::Measure
                 };
             }
-            PaletteAction::Help => self.show_help = true,
+            PaletteAction::Help => self.menus.show_help = true,
             PaletteAction::Left => self.layout.left.collapsed = !self.layout.left.collapsed,
             PaletteAction::Right => self.layout.right.collapsed = !self.layout.right.collapsed,
-            PaletteAction::Workspaces => self.show_workspaces = true,
+            PaletteAction::Workspaces => self.menus.show_workspaces = true,
         }
     }
 }

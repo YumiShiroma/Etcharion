@@ -610,6 +610,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.598 | **done** — the inspect and render commands are split by output |
 | 0.0.599 | **done** — the export cards and the file tests are their own files |
 | 0.0.600 | **done** — the functions at the size limit are split into helpers |
+| 0.0.601 | **done** — the shell's fields are grouped by the surface that reads them |
 ## Stages
 
 | Version | Scope | Accepted when |

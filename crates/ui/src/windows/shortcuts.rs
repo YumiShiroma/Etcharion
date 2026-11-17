@@ -8,7 +8,7 @@ use crate::*;
 impl Shell {
     /// `Shift+F1`: every binding, grouped and generated from the table.
     pub(crate) fn shortcuts_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.show_shortcuts;
+        let mut open = self.menus.show_shortcuts;
         let window = floating_window(
             self.layout.windows.get("shortcuts").copied(),
             "shortcuts",
@@ -49,6 +49,6 @@ impl Shell {
         {
             self.layout.windows.insert("shortcuts".to_owned(), rect);
         }
-        self.show_shortcuts = open;
+        self.menus.show_shortcuts = open;
     }
 }

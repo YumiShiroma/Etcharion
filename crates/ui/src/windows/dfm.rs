@@ -40,7 +40,7 @@ pub(crate) struct DfmUi {
 
 impl Shell {
     pub(crate) fn dfm_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.show_dfm;
+        let mut open = self.menus.show_dfm;
         let window = floating_window(
             self.layout.windows.get("dfm").copied(),
             "dfm",
@@ -48,7 +48,7 @@ impl Shell {
             [620.0, 420.0],
         );
         let shown = window.open(&mut open).show(ctx, |ui| {
-            if self.job == Some(JobKind::Dfm) {
+            if self.frame.job == Some(JobKind::Dfm) {
                 ui.horizontal(|ui| {
                     ui.spinner();
                     ui.label(self.localizer.tr("job-running-dfm"));
@@ -93,6 +93,6 @@ impl Shell {
         {
             self.layout.windows.insert("dfm".to_owned(), rect);
         }
-        self.show_dfm = open;
+        self.menus.show_dfm = open;
     }
 }

@@ -349,7 +349,7 @@ impl Shell {
     /// Opens Help on a topic, from a panel link or a menu.
     pub(crate) fn open_help(&mut self, topic: HelpTopic) {
         self.ui.help.topic = topic;
-        self.show_help = true;
+        self.menus.show_help = true;
         self.ui.help.query.clear();
     }
 
@@ -366,7 +366,7 @@ impl Shell {
 
     /// The help window: topics on the left, the walkthrough on the right.
     pub(crate) fn help_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.show_help;
+        let mut open = self.menus.show_help;
         let window = floating_window(
             self.layout.windows.get("help").copied(),
             "help",
@@ -390,8 +390,8 @@ impl Shell {
                         .button(format!("{}  Shift+F1", self.localizer.tr("help-shortcuts")))
                         .clicked()
                     {
-                        self.show_help = false;
-                        self.show_shortcuts = true;
+                        self.menus.show_help = false;
+                        self.menus.show_shortcuts = true;
                     }
                 });
             });
@@ -430,7 +430,7 @@ impl Shell {
         {
             self.layout.windows.insert("help".to_owned(), rect);
         }
-        self.show_help = open;
+        self.menus.show_help = open;
     }
 
     /// The topics the search leaves in the list.

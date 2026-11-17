@@ -370,7 +370,7 @@ impl Shell {
                 &ui.painter_at(rect),
                 rect,
                 self.theme,
-                self.ppp,
+                self.editors.ppp,
                 &caption_text,
                 &groups,
                 width,

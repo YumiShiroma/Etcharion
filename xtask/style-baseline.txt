@@ -1,3 +1,2 @@
 # Code-shape baseline. May only move down; see `cargo xtask check-style`.
 # path	kind	name	value
-crates/ui/src/lib.rs	fn	new	134

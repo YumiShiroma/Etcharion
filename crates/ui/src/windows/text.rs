@@ -89,7 +89,7 @@ impl Shell {
                     (point.x - rect.min.x) * pixels_per_point,
                     (point.y - rect.min.y) * pixels_per_point,
                 ],
-                self.viewport,
+                self.frame.viewport,
             )
         };
         let a = corner(from);

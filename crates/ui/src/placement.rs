@@ -52,7 +52,7 @@ impl Shell {
         };
         // The D-code list is the fourth panel's Apertures tab: show it, and the
         // right stack if the user had collapsed it.
-        self.table_tab = 1;
+        self.menus.table_tab = 1;
         self.layout.right.collapsed = false;
         self.tool_mode = ToolMode::Select;
         self.saved = Some(self.flash_status().unwrap_or_default());

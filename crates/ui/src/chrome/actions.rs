@@ -40,8 +40,8 @@ impl Shell {
             Tool::FitWindow => self.fit_window(),
             Tool::Pour => self.pour(),
             Tool::Dfm => self.run_dfm(),
-            Tool::Stackup => self.show_stackup = true,
-            Tool::Tables => self.show_tables = true,
+            Tool::Stackup => self.menus.show_stackup = true,
+            Tool::Tables => self.menus.show_tables = true,
             Tool::Labels => self.show_labels = !self.show_labels,
             Tool::Undo => {
                 if self.history.undo(&mut self.board).is_some() {
@@ -64,8 +64,8 @@ impl Shell {
                     self.open_aperture_editor();
                 }
             }
-            Tool::ApertureLibrary => self.aperture_state.manager_open = true,
-            Tool::NewFootprint => self.show_footprint_editor = true,
+            Tool::ApertureLibrary => self.editors.aperture_state.manager_open = true,
+            Tool::NewFootprint => self.editors.show_footprint_editor = true,
             Tool::AddSample => self.add_sample_footprint(),
             Tool::Apply => self.apply_library_item(),
             Tool::GeneratePaste => self.build_paste(),
@@ -106,7 +106,7 @@ impl Shell {
         match index {
             0 => format!("{}", self.layers.len()),
             1 => match &self.dfm {
-                _ if self.job == Some(JobKind::Dfm) => "…".to_owned(),
+                _ if self.frame.job == Some(JobKind::Dfm) => "…".to_owned(),
                 Some(report) => {
                     let warnings = report.count(etcharion_dfm::Severity::Warning);
                     if warnings > 0 {
@@ -119,7 +119,7 @@ impl Shell {
             },
             // Etch has no tools: its state is the growth the window would
             // apply, so the chip answers "what is in the plot" at a glance.
-            2 => etcharion_ops::film_growth(&self.board, &self.film_spec)
+            2 => etcharion_ops::film_growth(&self.board, &self.editors.film_spec)
                 .into_iter()
                 .map(|(_, growth)| growth)
                 .max()
@@ -127,7 +127,7 @@ impl Shell {
                     || "0µm".to_owned(),
                     |growth| format!("{:.0}µm", growth as f64 / 1_000.0),
                 ),
-            3 => self.panel_build.summary.map_or_else(
+            3 => self.editors.panel_build.summary.map_or_else(
                 || "—".to_owned(),
                 |summary| format!("{}-up", summary.instances),
             ),
@@ -139,7 +139,7 @@ impl Shell {
         if self.panel_read_only() {
             return;
         }
-        let Some(id) = self.library_selection.clone() else {
+        let Some(id) = self.editors.library_selection.clone() else {
             return;
         };
         let Some(layer) = self.target_layer() else {
@@ -192,8 +192,8 @@ impl Shell {
             },
         ];
         let id = self.add_footprint_item("0603", &pads);
-        self.library_selection = Some(id);
-        self.component_selection = None;
+        self.editors.library_selection = Some(id);
+        self.editors.component_selection = None;
     }
 
     /// Stores an aperture in the library and returns its id.
@@ -228,7 +228,7 @@ impl Shell {
         if self.panel_read_only() {
             return;
         }
-        let spec = self.film_spec.clone();
+        let spec = self.editors.film_spec.clone();
         let touches: Vec<(usize, Option<Layer>)> = self
             .board
             .layers
@@ -247,7 +247,7 @@ impl Shell {
                     .film
                     .get_or_insert_with(Default::default)
                     .record(&spec, &summary);
-                self.film = Some(summary);
+                self.editors.film = Some(summary);
                 self.rebuild();
             }
             Err(error) => self.saved = Some(format!("film: {error}")),
@@ -299,7 +299,7 @@ impl Shell {
     }
 
     pub(crate) fn build_panel(&mut self) {
-        let spec = self.panel_spec.clone();
+        let spec = self.editors.panel_spec.clone();
         // The source is the active board in CAM, and the parked one in Panel.
         let (revision, built, metrics) = {
             let source = if self.ui.documents.active == DocumentId::Panel {
@@ -332,13 +332,13 @@ impl Shell {
                     self.ui.documents.panel = None;
                     self.ui.documents.panel_view = None;
                 }
-                self.panel_build.summary = Some(summary);
+                self.editors.panel_build.summary = Some(summary);
                 // The preference is only real while a panel exists.
                 self.ui.stencil_target =
                     crate::documents::resolve_target(self.layout.stencil_target, true);
                 // Freeze the numbers with the build: the source they came from
                 // is no longer the active board.
-                self.panel_build.metrics = metrics;
+                self.editors.panel_build.metrics = metrics;
                 self.ui.documents.panel_revision = revision;
                 self.ui.documents.built_spec = Some(spec);
                 self.ui.documents.panel_camera = None;
@@ -347,19 +347,19 @@ impl Shell {
                 self.ui.panel_steps.0 = [true, false, false];
                 self.selection = None;
                 self.multi_selection.clear();
-                self.component_selection = None;
+                self.editors.component_selection = None;
                 self.nets = None;
-                self.show_dfm = false;
+                self.menus.show_dfm = false;
                 self.rebuild();
-                self.needs_fit = true;
+                self.frame.needs_fit = true;
             }
             Err(error) => self.saved = Some(format!("panel: {error}")),
         }
     }
 
     pub(crate) fn build_paste(&mut self) {
-        let expansion = (f64::from(self.stencil_expansion_mm) * 1e6) as i64;
-        let thickness = (f64::from(self.stencil_thickness_mm) * 1e6) as i64;
+        let expansion = (f64::from(self.editors.stencil_expansion_mm) * 1e6) as i64;
+        let thickness = (f64::from(self.editors.stencil_thickness_mm) * 1e6) as i64;
         let paste_before = self
             .board
             .layers
@@ -402,7 +402,7 @@ impl Shell {
                         self.record_layers("paste", edits);
                     }
                 }
-                self.stencil = Some(summary);
+                self.editors.stencil = Some(summary);
                 self.rebuild();
             }
             Err(error) => self.saved = Some(format!("stencil: {error}")),
@@ -432,8 +432,8 @@ impl Shell {
             .collect();
         self.recipes.put(StencilRecipe {
             name: name.clone(),
-            expansion_mm: self.stencil_expansion_mm,
-            thickness_mm: self.stencil_thickness_mm,
+            expansion_mm: self.editors.stencil_expansion_mm,
+            thickness_mm: self.editors.stencil_thickness_mm,
             overrides,
         });
         self.recipe_name = name;

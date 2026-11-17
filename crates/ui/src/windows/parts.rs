@@ -63,14 +63,14 @@ impl Shell {
                         },
                     ];
                     let id = self.add_footprint_item("0603", &pads);
-                    self.library_selection = Some(id);
-                    self.component_selection = None;
+                    self.editors.library_selection = Some(id);
+                    self.editors.component_selection = None;
                 }
                 if ui
                     .button(self.localizer.tr("action-new-footprint"))
                     .clicked()
                 {
-                    self.show_footprint_editor = true;
+                    self.editors.show_footprint_editor = true;
                 }
             });
         });
@@ -87,12 +87,12 @@ impl Shell {
                     ui.weak(self.localizer.tr("panel-no-components"));
                 } else {
                     for (index, component) in self.board.components.iter().enumerate() {
-                        let selected = self.component_selection == Some(index);
+                        let selected = self.editors.component_selection == Some(index);
                         let label = format!("{}  {}", component.reference, component.value);
                         if ui.selectable_label(selected, label).clicked() {
-                            self.component_selection = Some(index);
-                            self.selected_pin = None;
-                            self.library_selection = None;
+                            self.editors.component_selection = Some(index);
+                            self.editors.selected_pin = None;
+                            self.editors.library_selection = None;
                         }
                     }
                 }
@@ -112,10 +112,10 @@ impl Shell {
                     return;
                 }
                 if let Some(id) =
-                    widgets::library_list(ui, &items, self.library_selection.as_deref())
+                    widgets::library_list(ui, &items, self.editors.library_selection.as_deref())
                 {
-                    self.library_selection = Some(id);
-                    self.component_selection = None;
+                    self.editors.library_selection = Some(id);
+                    self.editors.component_selection = None;
                 }
             });
     }
@@ -123,6 +123,7 @@ impl Shell {
     fn parts_actions(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let item = self
+                .editors
                 .library_selection
                 .as_ref()
                 .and_then(|id| self.board.library.get(id))

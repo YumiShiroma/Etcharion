@@ -118,7 +118,7 @@ impl Shell {
         rect: egui::Rect,
         pixels_per_point: f32,
     ) {
-        let Some(index) = self.component_selection else {
+        let Some(index) = self.editors.component_selection else {
             return;
         };
         let Some(component) = self.board.components.get(index) else {
@@ -157,7 +157,7 @@ impl Shell {
 
     /// The selected part, drawn where it sits.
     pub(crate) fn selected_part_preview(&self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
-        let Some(index) = self.component_selection else {
+        let Some(index) = self.editors.component_selection else {
             return;
         };
         let Some(component) = self.board.components.get(index) else {

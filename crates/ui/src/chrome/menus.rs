@@ -565,7 +565,7 @@ impl Shell {
             )
             .clicked()
         {
-            self.show_stackup = true;
+            self.menus.show_stackup = true;
         }
         self.view_menu_pointer(ui);
         ui.separator();
@@ -611,7 +611,7 @@ impl Shell {
             )
             .clicked()
         {
-            self.show_workspaces = true;
+            self.menus.show_workspaces = true;
         }
     }
 

@@ -104,10 +104,10 @@ impl ViewSnapshot {
             scene: std::mem::take(&mut shell.scene),
             index: std::mem::replace(&mut shell.index, PickIndex::build(&Board::new())),
             layers: std::mem::take(&mut shell.layers),
-            bounds: shell.bounds,
+            bounds: shell.frame.bounds,
             active_layer: shell.active_layer,
             nets: shell.nets.take(),
-            needs_fit: shell.needs_fit,
+            needs_fit: shell.frame.needs_fit,
         }
     }
 
@@ -115,10 +115,10 @@ impl ViewSnapshot {
         shell.scene = self.scene;
         shell.index = self.index;
         shell.layers = self.layers;
-        shell.bounds = self.bounds;
+        shell.frame.bounds = self.bounds;
         shell.active_layer = self.active_layer;
         shell.nets = self.nets;
-        shell.needs_fit = self.needs_fit;
+        shell.frame.needs_fit = self.needs_fit;
         shell.filter.layers.resize(shell.layers.len(), true);
     }
 }
@@ -174,11 +174,11 @@ impl Shell {
             self.render_state.target_format,
             &self.scene,
         );
-        self.bounds = gpu.bounds();
-        self.objects = self.board.object_count();
-        self.object_count = self.objects;
-        self.drawn_instances = gpu.drawn_instances();
-        self.lit_pixels = gpu.verify(&self.render_state.device, &self.render_state.queue);
+        self.frame.bounds = gpu.bounds();
+        self.frame.objects = self.board.object_count();
+        self.frame.object_count = self.frame.objects;
+        self.frame.drawn_instances = gpu.drawn_instances();
+        self.frame.lit_pixels = gpu.verify(&self.render_state.device, &self.render_state.queue);
         if let Ok(mut pending) = self.pending_gpu.lock() {
             *pending = Some(gpu);
         }
@@ -230,8 +230,8 @@ impl Shell {
         self.ui.net.open = false;
         self.ui.via.open = false;
         self.ui.connect.open = false;
-        self.aperture_state.editor_open = false;
-        self.show_footprint_editor = false;
+        self.editors.aperture_state.editor_open = false;
+        self.editors.show_footprint_editor = false;
         self.refresh_overlay();
     }
 
@@ -248,7 +248,7 @@ impl Shell {
             self.layout.panel_camera = Some(camera_value(*camera));
         }
         let keep = self.ui.documents.active == DocumentId::Source
-            || self.objects <= self.layout.panel_scene_limit;
+            || self.frame.objects <= self.layout.panel_scene_limit;
         let view = ViewSnapshot::take(self);
         match self.ui.documents.active {
             DocumentId::Source => self.ui.documents.source_view = keep.then_some(view),
@@ -289,9 +289,9 @@ impl Shell {
         };
         if let Some(camera) = camera {
             self.camera = camera;
-            self.needs_fit = false;
+            self.frame.needs_fit = false;
         } else {
-            self.needs_fit = true;
+            self.frame.needs_fit = true;
         }
         self.clear_selection();
         // Overrides name layers of the document they were set on.
@@ -352,8 +352,8 @@ impl Shell {
         if self.ui.stencil_target == StencilTarget::Panel {
             self.ui.stencil_target = StencilTarget::Source;
         }
-        self.panel_spec = etcharion_ops::PanelSpec::default();
-        self.panel_build = panels::PanelBuild::default();
+        self.editors.panel_spec = etcharion_ops::PanelSpec::default();
+        self.editors.panel_build = panels::PanelBuild::default();
         self.ui.panel_steps = panels::PanelSteps::default();
     }
 
@@ -367,7 +367,7 @@ impl Shell {
             .documents
             .built_spec
             .as_ref()
-            .is_some_and(|built| built != &self.panel_spec)
+            .is_some_and(|built| built != &self.editors.panel_spec)
         {
             return true;
         }

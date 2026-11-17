@@ -5,7 +5,7 @@ use crate::*;
 impl Shell {
     /// Builds a footprint from pad rows and stores it in the project library.
     pub(crate) fn footprint_editor(&mut self, ctx: &egui::Context) {
-        let mut open = self.show_footprint_editor;
+        let mut open = self.editors.show_footprint_editor;
         let mut close = false;
         egui::Window::new(self.localizer.tr("action-new-footprint"))
             .open(&mut open)
@@ -15,7 +15,8 @@ impl Shell {
                 ui.horizontal(|ui| {
                     ui.label(self.localizer.tr("stackup-name"));
                     ui.add(
-                        egui::TextEdit::singleline(&mut self.footprint_name).desired_width(180.0),
+                        egui::TextEdit::singleline(&mut self.editors.footprint_name)
+                            .desired_width(180.0),
                     );
                 });
                 ui.separator();
@@ -30,7 +31,7 @@ impl Shell {
                         ui.label("");
                         ui.end_row();
                         let mut remove = None;
-                        for (index, pad) in self.footprint_pads.iter_mut().enumerate() {
+                        for (index, pad) in self.editors.footprint_pads.iter_mut().enumerate() {
                             ui.add(
                                 egui::DragValue::new(&mut pad[0])
                                     .speed(0.01)
@@ -55,17 +56,18 @@ impl Shell {
                             ui.end_row();
                         }
                         if let Some(index) = remove {
-                            self.footprint_pads.remove(index);
+                            self.editors.footprint_pads.remove(index);
                         }
                     });
 
                 if ui.button(self.localizer.tr("action-add-pad")).clicked() {
-                    self.footprint_pads.push([0.0, 0.0, 0.6]);
+                    self.editors.footprint_pads.push([0.0, 0.0, 0.6]);
                 }
 
                 ui.separator();
                 if ui.button(self.localizer.tr("action-add-library")).clicked() {
                     let pads = self
+                        .editors
                         .footprint_pads
                         .iter()
                         .map(|pad| etcharion_ops::FootprintPad {
@@ -74,17 +76,17 @@ impl Shell {
                             diameter_nm: Nm::from_mm(f64::from(pad[2])).get(),
                         })
                         .collect::<Vec<_>>();
-                    let name = if self.footprint_name.trim().is_empty() {
+                    let name = if self.editors.footprint_name.trim().is_empty() {
                         "Footprint".to_owned()
                     } else {
-                        self.footprint_name.trim().to_owned()
+                        self.editors.footprint_name.trim().to_owned()
                     };
                     let id = self.add_footprint_item(&name, &pads);
-                    self.library_selection = Some(id);
+                    self.editors.library_selection = Some(id);
                     self.ui.parts_open = true;
                     close = true;
                 }
             });
-        self.show_footprint_editor = open && !close;
+        self.editors.show_footprint_editor = open && !close;
     }
 }

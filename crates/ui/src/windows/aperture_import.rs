@@ -52,7 +52,7 @@ pub(crate) struct ApertureImportUi {
 impl Shell {
     /// Draws the window while it is open.
     pub(crate) fn aperture_import_window(&mut self, ctx: &egui::Context) {
-        let mut open = self.aperture_state.import_open;
+        let mut open = self.editors.aperture_state.import_open;
         let height = (ctx.content_rect().height() - 160.0).clamp(360.0, 600.0);
         egui::Window::new(self.localizer.tr("aperture-import-title"))
             .open(&mut open)
@@ -69,7 +69,7 @@ impl Shell {
                 ui.set_min_size(egui::vec2(700.0, content));
                 self.import_head(ui);
                 ui.add_space(4.0);
-                if self.aperture_state.import.browsing {
+                if self.editors.aperture_state.import.browsing {
                     self.import_browse(ui);
                 } else {
                     ui.scope(|ui| {
@@ -82,13 +82,13 @@ impl Shell {
             });
         // A button may already have closed the window this frame; the close
         // button can only close it, never reopen it.
-        self.aperture_state.import_open &= open;
+        self.editors.aperture_state.import_open &= open;
     }
 
     fn import_head(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut self.aperture_state.import.path)
+                egui::TextEdit::singleline(&mut self.editors.aperture_state.import.path)
                     .hint_text(self.localizer.tr("aperture-import-path"))
                     .desired_width(ui.available_width() - 160.0),
             );
@@ -99,13 +99,14 @@ impl Shell {
                 self.read_gerber_apertures();
             }
             if ui.button(self.localizer.tr("export-browse")).clicked() {
-                let browsing = !self.aperture_state.import.browsing;
-                self.aperture_state.import.browsing = browsing;
+                let browsing = !self.editors.aperture_state.import.browsing;
+                self.editors.aperture_state.import.browsing = browsing;
                 if browsing {
-                    self.aperture_state
+                    self.editors
+                        .aperture_state
                         .import
                         .browser
-                        .point_at(&self.aperture_state.import.path);
+                        .point_at(&self.editors.aperture_state.import.path);
                 }
             }
         });
@@ -123,7 +124,7 @@ impl Shell {
             .show(ui, |ui| {
                 ui.set_height(260.0);
                 ui.set_min_width(650.0);
-                chosen = self.aperture_state.import.browser.show(
+                chosen = self.editors.aperture_state.import.browser.show(
                     ui,
                     theme,
                     &self.localizer,
@@ -133,16 +134,17 @@ impl Shell {
                 );
             });
         if let Some(path) = chosen {
-            self.aperture_state.import.path = path.to_string_lossy().to_string();
-            self.aperture_state.import.browsing = false;
+            self.editors.aperture_state.import.path = path.to_string_lossy().to_string();
+            self.editors.aperture_state.import.browsing = false;
             self.read_gerber_apertures();
         }
     }
 
     /// Reads the file on its own thread and keeps its apertures.
     fn read_gerber_apertures(&mut self) {
-        let path = self.aperture_state.import.path.clone();
-        self.aperture_state.import.note = Some(self.localizer.tr("aperture-import-reading"));
+        let path = self.editors.aperture_state.import.path.clone();
+        self.editors.aperture_state.import.note =
+            Some(self.localizer.tr("aperture-import-reading"));
         let probe = std::path::PathBuf::from(&path);
         match self.files.io.start(move || {
             let result = etcharion_project::read_gerber_apertures(&probe);
@@ -153,10 +155,11 @@ impl Shell {
         }) {
             IoStart::Started => {}
             IoStart::Busy => {
-                self.aperture_state.import.note = Some(self.localizer.tr("status-busy").to_owned());
+                self.editors.aperture_state.import.note =
+                    Some(self.localizer.tr("status-busy").to_owned());
             }
             IoStart::Failed(error) => {
-                self.aperture_state.import.note = Some(format!("read: {error}"));
+                self.editors.aperture_state.import.note = Some(format!("read: {error}"));
             }
         }
     }
@@ -169,7 +172,7 @@ impl Shell {
     ) {
         // The field may name another file by now; that answer is for a read
         // nobody is looking at.
-        if std::path::Path::new(&self.aperture_state.import.path) != path {
+        if std::path::Path::new(&self.editors.aperture_state.import.path) != path {
             return;
         }
         match result {
@@ -178,21 +181,21 @@ impl Shell {
                     .into_iter()
                     .map(ImportedAperture::from)
                     .collect::<Vec<_>>();
-                self.aperture_state.import.note = Some(if entries.is_empty() {
+                self.editors.aperture_state.import.note = Some(if entries.is_empty() {
                     self.localizer.tr("aperture-import-empty")
                 } else {
                     format!("{} {}", entries.len(), self.localizer.tr("aperture-found"))
                 });
-                self.aperture_state.import.entries = entries;
-                self.aperture_state.import.selection = None;
+                self.editors.aperture_state.import.entries = entries;
+                self.editors.aperture_state.import.selection = None;
             }
-            Err(error) => self.aperture_state.import.note = Some(error),
+            Err(error) => self.editors.aperture_state.import.note = Some(error),
         }
     }
 
     /// The D-codes of the file, in a scrolling column.
     fn import_rows(&mut self, ui: &mut egui::Ui, height: f32) {
-        if self.aperture_state.import.entries.is_empty() {
+        if self.editors.aperture_state.import.entries.is_empty() {
             ui.add_space(12.0);
             ui.label(
                 egui::RichText::new(self.localizer.tr("aperture-import-hint"))
@@ -207,8 +210,15 @@ impl Shell {
             .max_height(height)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                for (index, entry) in self.aperture_state.import.entries.iter().enumerate() {
-                    let selected = self.aperture_state.import.selection == Some(index);
+                for (index, entry) in self
+                    .editors
+                    .aperture_state
+                    .import
+                    .entries
+                    .iter()
+                    .enumerate()
+                {
+                    let selected = self.editors.aperture_state.import.selection == Some(index);
                     let (rect, response) = ui.allocate_exact_size(
                         egui::vec2(ui.available_width(), 40.0),
                         egui::Sense::click(),
@@ -220,7 +230,7 @@ impl Shell {
                 }
             });
         if let Some(index) = chosen {
-            self.aperture_state.import.selection = Some(index);
+            self.editors.aperture_state.import.selection = Some(index);
         }
     }
 
@@ -278,7 +288,7 @@ impl Shell {
     }
 
     fn import_actions(&mut self, ui: &mut egui::Ui) {
-        if let Some(note) = &self.aperture_state.import.note {
+        if let Some(note) = &self.editors.aperture_state.import.note {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(note)
@@ -290,10 +300,11 @@ impl Shell {
         }
         ui.horizontal(|ui| {
             let entry = self
+                .editors
                 .aperture_state
                 .import
                 .selection
-                .and_then(|index| self.aperture_state.import.entries.get(index));
+                .and_then(|index| self.editors.aperture_state.import.entries.get(index));
             let editable = entry.and_then(ImportedAperture::single_ring);
             let shape = entry.map(|entry| entry.shape.clone());
             if ui
@@ -338,7 +349,7 @@ impl Shell {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(self.localizer.tr("aperture-close")).clicked() {
-                    self.aperture_state.import_open = false;
+                    self.editors.aperture_state.import_open = false;
                 }
             });
         });
@@ -360,12 +371,12 @@ impl Shell {
         ) {
             Ok(code) => {
                 self.rebuild();
-                self.aperture_state.import.note = Some(format!(
+                self.editors.aperture_state.import.note = Some(format!(
                     "{} D{code}",
                     self.localizer.tr("aperture-import-added")
                 ));
             }
-            Err(error) => self.aperture_state.import.note = Some(error.to_string()),
+            Err(error) => self.editors.aperture_state.import.note = Some(error.to_string()),
         }
     }
 
@@ -389,11 +400,11 @@ impl Shell {
                 self.load_aperture(&Aperture { code, shape });
                 // The fields were just loaded on purpose; a fresh seed would
                 // replace them with the selection's aperture.
-                self.aperture_state.seeded = true;
-                self.aperture_state.import_open = false;
-                self.aperture_state.editor_open = true;
+                self.editors.aperture_state.seeded = true;
+                self.editors.aperture_state.import_open = false;
+                self.editors.aperture_state.editor_open = true;
             }
-            Err(error) => self.aperture_state.import.note = Some(error.to_string()),
+            Err(error) => self.editors.aperture_state.import.note = Some(error.to_string()),
         }
     }
 }

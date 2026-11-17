@@ -196,22 +196,27 @@ impl Shell {
     }
 
     pub(crate) fn fit(&mut self) {
-        let target = self.fit_target;
+        let target = self.frame.fit_target;
         if target.width() <= 1.0 || target.height() <= 1.0 {
-            self.camera.set(Camera::fit(self.bounds, self.viewport));
+            self.camera
+                .set(Camera::fit(self.frame.bounds, self.frame.viewport));
         } else {
             // Scale to the stage between the panels, but centre on the canvas:
             // a shifted camera centre was the one place where the grid, the
             // markers and the board could disagree.
-            let viewport = [target.width() * self.ppp, target.height() * self.ppp];
-            self.camera.set(Camera::fit(self.bounds, viewport));
+            let viewport = [
+                target.width() * self.editors.ppp,
+                target.height() * self.editors.ppp,
+            ];
+            self.camera.set(Camera::fit(self.frame.bounds, viewport));
         }
-        self.fit_scale = self.camera.scale;
+        self.frame.fit_scale = self.camera.scale;
     }
 
     /// Fits the board into the whole window, under the chrome.
     pub(crate) fn fit_window(&mut self) {
-        self.camera.set(Camera::fit(self.bounds, self.viewport));
+        self.camera
+            .set(Camera::fit(self.frame.bounds, self.frame.viewport));
     }
 
     /// Draws D-code labels for flashes in the viewport.
@@ -232,13 +237,13 @@ impl Shell {
             return Vec::new();
         }
         let scale = self.camera.scale;
-        if scale / self.ppp.max(0.01) < 25.0 {
+        if scale / self.editors.ppp.max(0.01) < 25.0 {
             return Vec::new();
         }
 
         let half = [
-            self.viewport[0] * 0.5 / scale,
-            self.viewport[1] * 0.5 / scale,
+            self.frame.viewport[0] * 0.5 / scale,
+            self.frame.viewport[1] * 0.5 / scale,
         ];
         let min = Point::new(
             Nm::new(((self.camera.centre[0] - half[0]) * 1_000_000.0) as i64),
@@ -270,7 +275,7 @@ impl Shell {
                 layer.objects[hit.object].aperture,
             )
         });
-        self.labels_drawn += hits.len() as u64;
+        self.frame.labels_drawn += hits.len() as u64;
 
         // Two labels closer than a glyph box read as one smear, so a spot takes
         // one label and the neighbours give way. The threshold is in world
@@ -478,13 +483,13 @@ impl Shell {
     pub(crate) fn clear_selection(&mut self) {
         if self.selection.is_none()
             && self.multi_selection.is_empty()
-            && self.component_selection.is_none()
+            && self.editors.component_selection.is_none()
         {
             return;
         }
         self.selection = None;
         self.multi_selection.clear();
-        self.component_selection = None;
+        self.editors.component_selection = None;
         self.drag_select = None;
         self.pick_cycle = PickCycle::default();
         self.refresh_overlay();
@@ -550,7 +555,7 @@ impl Shell {
             }
         };
         self.camera
-            .zoom_to_scale_about(world, self.viewport, new_scale);
+            .zoom_to_scale_about(world, self.frame.viewport, new_scale);
     }
 
     /// Screen position a zoom keeps fixed.
@@ -636,13 +641,13 @@ viewport {:.0} x {:.0}",
             self.camera.centre[0],
             self.camera.centre[1],
             self.camera.scale,
-            self.ppp,
+            self.editors.ppp,
             space.x.get() as f32 / 1e6,
             space.y.get() as f32 / 1e6,
             grid.x.get() as f32 / 1e6,
             grid.y.get() as f32 / 1e6,
-            self.viewport[0],
-            self.viewport[1],
+            self.frame.viewport[0],
+            self.frame.viewport[1],
         );
         painter.text(
             hud.left_top() + egui::vec2(8.0, 6.0),
@@ -680,7 +685,7 @@ viewport {:.0} x {:.0}",
                 f32::from(b) / 255.0,
                 f32::from(a) / 255.0,
             ],
-            pixels_per_point: self.ppp,
+            pixels_per_point: self.editors.ppp,
         });
         ui.painter().add(egui_wgpu::Callback::new_paint_callback(
             rect,
@@ -704,10 +709,10 @@ viewport {:.0} x {:.0}",
         ));
         // The selected part's fill is painted over the board with the UI
         // painter: the board pass carries lines, not translucent areas.
-        self.paint_part_fill(&ui.painter_at(rect), rect, self.ppp);
-        self.paint_finding_marks(&ui.painter_at(rect), rect, self.ppp);
-        self.paint_trace_preview(&ui.painter_at(rect), rect, self.ppp);
-        self.paint_view_labels(&ui.painter_at(rect), rect, self.ppp);
+        self.paint_part_fill(&ui.painter_at(rect), rect, self.editors.ppp);
+        self.paint_finding_marks(&ui.painter_at(rect), rect, self.editors.ppp);
+        self.paint_trace_preview(&ui.painter_at(rect), rect, self.editors.ppp);
+        self.paint_view_labels(&ui.painter_at(rect), rect, self.editors.ppp);
     }
 
     pub(crate) fn visible_flags(&self) -> Vec<bool> {
@@ -823,7 +828,7 @@ viewport {:.0} x {:.0}",
                     rect.width() * pixels_per_point,
                     rect.height() * pixels_per_point,
                 ];
-                self.viewport = viewport;
+                self.frame.viewport = viewport;
                 if self.view3d {
                     self.paint_3d(ui, rect, &response);
                     return;

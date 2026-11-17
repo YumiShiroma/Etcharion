@@ -82,7 +82,7 @@ impl Shell {
         confirm: bool,
         released: bool,
     ) {
-        let viewport = self.viewport;
+        let viewport = self.frame.viewport;
         // Confirmation on the press, before any pointer position is needed:
         // the gesture that confirms a command is a button, not a click. A
         // touchpad tap moves the cursor a few points, which turns the release
@@ -255,7 +255,7 @@ impl Shell {
             self.multi_selection.clear();
             // A click on bare board clears the part highlight with the rest.
             if picked.is_none() {
-                self.component_selection = None;
+                self.editors.component_selection = None;
             }
         }
         self.refresh_overlay();
