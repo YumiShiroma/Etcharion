@@ -675,6 +675,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.659 | **done** — the space-origin cross keeps its size in points at every zoom, with a dark halo so the yellow reads over copper |
 | 0.0.661 | **done** — every position on screen is read from the space origin: the Info row, the component position, the Parts table and the readout, while exports and saved projects keep file coordinates |
 | 0.0.665 | **done** — a V-cut panel scribes the gap centres and the field boundary on a `V-Cut` layer of kind `Other`; a 2×2 gives 6 lines, and Gerber, ODB++ and `.etchio` keep the name |
+| 0.0.666 | **done** — the film growth maths is `film/growth.rs`, and `film.rs` keeps the scale and the job assembly |
 ## Stages
 
 | Version | Scope | Accepted when |

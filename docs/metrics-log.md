@@ -9913,6 +9913,22 @@ follows the shift.
 
 Default tests 844; locale keys 2436.
 
+## 0.0.666 — the film's growth maths leaves the job assembly
+
+`crates/ops/src/film.rs` was 901 lines: the spec, the note and the summary sat
+beside the pass that scales the whole film and the pass that grows copper. The
+copper growth and the clear-feature shrink are now `film/growth.rs` —
+`grow_copper`, the aperture table, the dark objects, the regions, the clear
+features and the two helpers that read thickness and plating — while `film.rs`
+keeps `compensate`, the per-axis scale about the datum, `film_growth` and the
+types. The bodies moved unchanged and gained only `pub(super)` where
+`compensate` and `film_growth` call them.
+
+`film.rs` is 626 lines and `film/growth.rs` 290, both under the file gate with
+room for the next pass. The twelve compensation tests were not touched.
+
+Default tests 846; locale keys 2436.
+
 ## 0.0.665 — the panelizer scribes a V-cut
 
 A V-cut panel scored the board border but carried no layer a fabricator could
