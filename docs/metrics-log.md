@@ -8628,6 +8628,18 @@ moved to `src/tests.rs`, the layout the model crate already uses.
 
 Default tests 774; locale keys 2432.
 
+## 0.0.572 — A contour looks its arcs up once
+
+`contour_with` wrote a region edge by edge, and for every edge it searched the
+whole arc list for the hint that started there: a contour of N points did N scans
+of the hint table, although each edge can have at most one.
+
+The hints are now collected into a map keyed by edge index before the walk, so
+each point costs a lookup. The output is unchanged, and
+`a_region_contour_keeps_its_arc` still shows the arc going back out as an arc.
+
+Default tests 774; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

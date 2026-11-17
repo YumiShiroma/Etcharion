@@ -374,13 +374,19 @@ fn contour_with(points: &[Point], arcs: &[etcharion_model::ArcEdge]) -> String {
     if points.len() < 3 {
         return String::new();
     }
+    // One lookup table for the contour: the scan below visits every point, and
+    // searching the whole arc list per point made a long region quadratic.
+    let by_edge = arcs
+        .iter()
+        .map(|arc| (arc.edge as usize, arc))
+        .collect::<BTreeMap<_, _>>();
     let mut text = String::from("G36*\n");
     write_xy(&mut text, points[0]);
     text.push_str("D02*\n");
     let mut index = 0;
     while index + 1 < points.len() {
         let next = index + 1;
-        if let Some(arc) = arcs.iter().find(|arc| arc.edge as usize == index)
+        if let Some(arc) = by_edge.get(&index).copied()
             && let Some(fits) = arc_fits(points, arc)
         {
             text.push_str(if arc.spec.clockwise {
