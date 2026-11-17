@@ -6,6 +6,7 @@
 //! is a pure function now, so both profiles are testable without a window.
 
 use super::layout::InputProfile;
+use eframe::egui;
 
 /// Below this a scroll or pinch is treated as noise.
 const SCROLL_EPSILON: f32 = 0.01;
@@ -70,6 +71,32 @@ pub(crate) fn still_held(dragging: bool, any_button_down: bool) -> bool {
     dragging && any_button_down
 }
 
+/// Stops egui from classifying the wheel as a zoom.
+///
+/// egui decides from `WheelState::modifiers` — the modifiers at the *start* of
+/// a scroll — whether a wheel gesture is a zoom, and clears that snapshot only
+/// for `Smoothing`, never for `InTouch`. A gesture that opens with a `Start`
+/// phase, which is what a touchpad and a smooth-scrolling mouse report, keeps
+/// the Control bit for good: later events are `|=`-ed into it, every notch
+/// after a Ctrl+wheel is a zoom, `smooth_scroll_delta` stays zero and no
+/// `ScrollArea` ever receives it. The canvas reads Control+wheel from the
+/// scroll delta itself, so egui does not need the distinction.
+pub(crate) fn disable_scroll_zoom(ctx: &egui::Context) {
+    ctx.options_mut(|options| options.input_options.zoom_modifier = egui::Modifiers::NONE);
+}
+
+/// The zoom a Control+wheel asks for, if any.
+///
+/// Both profiles share it: it is the one gesture a wheel and a two-finger
+/// scroll both make, and since egui no longer splits it out it arrives as
+/// ordinary scroll with Control held.
+fn control_zoom(scroll: [f32; 2]) -> Reaction {
+    Reaction {
+        pan: [0.0, 0.0],
+        zoom: WHEEL_STEP.powf(scroll[1]),
+    }
+}
+
 /// Decides between pan and zoom for one frame.
 ///
 /// A pinch wins over everything: a touchpad reports a small drag beside the
@@ -90,10 +117,7 @@ pub(crate) fn resolve(profile: InputProfile, pointer: Pointer) -> Reaction {
             // Scrolling down moves the view down, so the content goes up.
             if pointer.scroll[1].abs() > SCROLL_EPSILON {
                 if pointer.ctrl {
-                    return Reaction {
-                        pan: [0.0, 0.0],
-                        zoom: WHEEL_STEP.powf(pointer.scroll[1]),
-                    };
+                    return control_zoom(pointer.scroll);
                 }
                 return Reaction {
                     pan: if pointer.shift {
@@ -112,6 +136,11 @@ pub(crate) fn resolve(profile: InputProfile, pointer: Pointer) -> Reaction {
             }
         }
         InputProfile::Touchpad => {
+            // Control is held: the two fingers drive the same zoom a wheel
+            // does, so Ctrl+wheel keeps its meaning on both devices.
+            if pointer.ctrl && pointer.scroll[1].abs() > SCROLL_EPSILON {
+                return control_zoom(pointer.scroll);
+            }
             // FreeCAD's touchpad style: two fingers pan, pinch zooms. The
             // content follows the fingers, the same direction as a drag.
             if pointer.scroll[0].abs() > SCROLL_EPSILON || pointer.scroll[1].abs() > SCROLL_EPSILON
@@ -288,9 +317,9 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_wheel_zooms_in_both_profiles() {
-        // egui turns Control+wheel into a zoom factor before either profile
-        // sees it, so the pinch rule carries it in both.
+    fn a_pinch_zooms_in_both_profiles() {
+        // A trackpad pinch arrives as a zoom factor before either profile sees
+        // it, so the pinch rule carries it in both.
         for profile in [InputProfile::Mouse, InputProfile::Touchpad] {
             let reaction = resolve(
                 profile,
@@ -302,6 +331,92 @@ mod tests {
             assert!(reaction.zoom > 1.0, "{profile:?}");
             assert_eq!(reaction.pan, [0.0, 0.0], "{profile:?}");
         }
+    }
+
+    #[test]
+    fn control_zooms_a_touchpad_scroll_too() {
+        // egui no longer splits Control+wheel out, so both profiles read the
+        // Control bit from the ordinary scroll: it still means zoom.
+        let reaction = resolve(
+            InputProfile::Touchpad,
+            Pointer {
+                scroll: [0.0, 120.0],
+                ctrl: true,
+                ..Pointer::default()
+            },
+        );
+        assert!(reaction.zoom > 1.0);
+        assert_eq!(reaction.pan, [0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_wheel_after_a_control_zoom_still_reaches_the_panels() {
+        // One Control+wheel whose gesture opens with `Start` — a touchpad, or
+        // a smooth-scrolling mouse — used to leave egui's wheel modifiers with
+        // the Control bit set for good, and every later notch came back as a
+        // zoom: `smooth_scroll_delta` zero, no panel scrolled, no canvas either.
+        let ctx = egui::Context::default();
+        disable_scroll_zoom(&ctx);
+        let mut time = 0.0;
+        let start = wheel_frame(
+            &ctx,
+            2.0,
+            egui::TouchPhase::Start,
+            egui::Modifiers::CTRL,
+            &mut time,
+        );
+        assert_eq!(start.0, 0.0, "a start phase carries no delta");
+        let (scroll, zoom) = wheel_frame(
+            &ctx,
+            2.0,
+            egui::TouchPhase::Move,
+            egui::Modifiers::CTRL,
+            &mut time,
+        );
+        assert!(scroll > 0.0, "Control+wheel reaches the scroll, not a zoom");
+        assert_eq!(zoom, 1.0, "the canvas reads Control itself");
+        let (scroll, _) = wheel_frame(
+            &ctx,
+            2.0,
+            egui::TouchPhase::Move,
+            egui::Modifiers::NONE,
+            &mut time,
+        );
+        assert!(scroll > 0.0, "the next plain notch still scrolls");
+    }
+
+    /// One frame of wheel input, with the clock advancing as a real frame does.
+    fn wheel_frame(
+        ctx: &egui::Context,
+        delta: f32,
+        phase: egui::TouchPhase,
+        modifiers: egui::Modifiers,
+        time: &mut f64,
+    ) -> (f32, f32) {
+        *time += 1.0 / 60.0;
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1200.0, 800.0),
+            )),
+            events: vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, delta),
+                phase,
+                modifiers,
+            }],
+            time: Some(*time),
+            predicted_dt: 1.0 / 60.0,
+            ..Default::default()
+        };
+        let mut seen = (0.0, 1.0);
+        let mut output = ctx.run_ui(input, |ui| {
+            seen = ui
+                .ctx()
+                .input(|input| (input.smooth_scroll_delta.y, input.zoom_delta()));
+        });
+        output.textures_delta.clear();
+        seen
     }
 
     #[test]

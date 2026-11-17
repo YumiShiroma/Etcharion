@@ -9759,6 +9759,28 @@ delta in both profiles, and Control+wheel still zooms.
 
 Default tests 826; locale keys 2434.
 
+## 0.0.654 — a Ctrl+wheel keeps its Control to itself
+
+The owner zoomed the board once with Control and the wheel, and from then on a
+wheel over a panel did nothing: the list stayed put and the canvas behind it did
+not move either. egui decides whether a wheel gesture is a zoom from
+`WheelState::modifiers`, the modifiers captured at the start of the scroll, and
+clears that snapshot only for `Smoothing`, never for `InTouch` - the state a
+gesture that opens with a `Start` phase sits in, which is what a touchpad and a
+smooth-scrolling mouse report. One Control bit was `|=`-ed into it and stayed
+there, so every later notch was a zoom: `smooth_scroll_delta` was zero and no
+`ScrollArea` ever received a delta.
+
+The app now turns egui's scroll-zoom classification off once at startup
+(`InputOptions::zoom_modifier` = `NONE`), and the canvas reads Control+wheel from
+the ordinary scroll in both profiles, the same rule the mouse zoom used. The UI
+scale is untouched: `set_zoom_factor` is written only when the preference
+differs from the context, so it was never the fight. A gesture that opens with
+`Start` now delivers its later notches to the panels instead of swallowing them
+as a zoom.
+
+Default tests 828; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

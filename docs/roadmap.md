@@ -667,6 +667,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.651 | **done** — a long layer name truncates in its column and the colour swatches keep the row's right edge |
 | 0.0.652 | **done** — a pad that misses its pin's flash by a nanometre still frames the part |
 | 0.0.653 | **done** — the wheel over a panel scrolls that panel, and a drag ends when its button does |
+| 0.0.654 | **done** — one Ctrl+wheel no longer leaves every later notch classified as a zoom: the panels scroll again and the canvas still zooms with Control |
 ## Stages
 
 | Version | Scope | Accepted when |

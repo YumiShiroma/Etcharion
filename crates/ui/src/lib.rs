@@ -755,6 +755,9 @@ impl Shell {
         let Some(render_state) = cc.wgpu_render_state.as_ref() else {
             return Err("the wgpu render state is unavailable".to_owned());
         };
+        // The wheel is ours: egui's zoom classification is what kept a Control
+        // bit alive after one Ctrl+wheel and stopped every panel scrolling.
+        input::disable_scroll_zoom(&cc.egui_ctx);
         let (gpu, scene, lit_pixels, drawn_instances, adapter) =
             Self::build_gpu(render_state, &board);
         let visible = default_visibility(gpu.layers());
