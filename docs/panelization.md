@@ -53,7 +53,9 @@ board:
   across each tab on its centre line — the middle of the gap or the rail — at
   the `mouse_bite_mm` diameter; a tab too narrow for the count gets fewer, and
   a solid tab has none. The same holes are flashed on `Mouse-bite_Drill` of
-  kind `Drill`, so the Excellon writer exports them as hits. A bridge between
+  kind `Drill`, so the Excellon writer exports them as hits. Both `Other`
+  layers draw with `LayerColors::PANEL`, the outline palette set, and open
+  visible: a built panel shows its break lines without a click. A bridge between
   two boards is material across the gap and is placed once, not once from each
   side.
 

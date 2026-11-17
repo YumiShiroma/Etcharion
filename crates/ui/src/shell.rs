@@ -21,10 +21,10 @@ impl Shell {
             .layers
             .iter()
             .map(|layer| {
-                let visible = previous.get(&layer.name).copied().unwrap_or(!matches!(
-                    layer.kind(),
-                    LayerKind::Mechanical | LayerKind::Other
-                ));
+                let visible = previous
+                    .get(&layer.name)
+                    .copied()
+                    .unwrap_or_else(|| layer_row::default_visibility(layer.kind()));
                 LayerRow::for_layer(layer, visible)
             })
             .collect();

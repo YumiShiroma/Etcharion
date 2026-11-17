@@ -137,6 +137,14 @@ impl LayerColors {
     pub const fn default_for(ty: LayerType) -> Self {
         ColourSlot::of(ty).colours()
     }
+
+    /// The colours a panel's construction drawings use.
+    ///
+    /// A V-cut scribe and a mouse-bite bridge are marks laid over the artwork,
+    /// not copper, so they take the outline set and read in the same yellow the
+    /// panel map paints them in. An `Other` layer that is not one of these keeps
+    /// the grey [`ColourSlot::Other`] set an imported document uses.
+    pub const PANEL: Self = ColourSlot::Outline.colours();
 }
 
 impl Default for LayerColors {

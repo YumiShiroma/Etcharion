@@ -127,6 +127,16 @@ impl LayerRow {
     }
 }
 
+/// Whether a layer the shell has not seen before starts visible.
+///
+/// An imported mechanical layer is a drawing or a route, and a job opens on its
+/// artwork; every other kind starts on. That includes the panelizer's `Other`
+/// drawings, so a built panel shows its break lines without a click. A toggle
+/// the user made is remembered by name in `rebuild_layers` and wins over this.
+pub(crate) fn default_visibility(kind: LayerKind) -> bool {
+    kind != LayerKind::Mechanical
+}
+
 /// What a double click on a layer does to the stack.
 ///
 /// Three states, because the row has three jobs: a hidden layer joins the
@@ -212,6 +222,21 @@ mod tests {
         // An index past the end is ignored rather than panicking.
         let (next, _) = double_click_visibility(&all, 7, None);
         assert_eq!(next, all);
+    }
+
+    #[test]
+    fn a_panel_drawing_is_an_other_row_that_starts_visible() {
+        let layer = etcharion_model::Layer::new(
+            "Mouse-bite",
+            LayerKind::Other,
+            etcharion_model::LayerSide::None,
+        );
+        let row = LayerRow::for_layer(&layer, default_visibility(layer.kind()));
+        assert_eq!(row.kind(), LayerKind::Other);
+        assert!(row.visible, "the panel's break line opened hidden");
+        // A mechanical document still starts off, as it did before.
+        assert!(!default_visibility(LayerKind::Mechanical));
+        assert!(default_visibility(LayerKind::Copper));
     }
 
     #[test]

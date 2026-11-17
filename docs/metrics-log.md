@@ -10020,7 +10020,25 @@ truth left. The new test writes a four-point polygon and reads back one region
 whose outline matches the ring within a micrometre, and writes a hinted arc and
 reads back one `Arc`.
 
-Default tests 851; locale keys 2436.
+Default tests 851; locale keys 2432.
+
+## 0.0.672 — the panel's break lines draw like any other layer
+
+The panelizer put the V-cut scribe and the mouse-bite bridges on `Other` layers
+above copper, but the layer shell opened every `Other` layer hidden and the
+rows drew in the same grey as an imported document: the assembly was there and
+did not read. Both layers now take `LayerColors::PANEL`, the outline palette set
+the panel map already paints its marks in, and `rebuild_layers` keeps every
+non-mechanical layer visible on first sight. Mechanical documents still open
+off, and a toggle by name still wins.
+
+The layer table needed no new code: it lists every board layer, so a `Mouse-bite`
+row with kind `Other` was already there, and the DFM rules already filter to
+`LayerKind::Copper`. A new test puts an `Other` trace between the two traces of
+the copper pair and asserts the measured spacing is still 50 µm, so the panel
+drawings cannot join clearance.
+
+Default tests 853; locale keys 2432.
 
 ## Test and build health
 

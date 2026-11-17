@@ -5,6 +5,8 @@
 
 use super::*;
 
+use etcharion_model::LayerColors;
+
 /// The V-cut lines: a full grid along every board edge, across the gaps.
 ///
 /// A line stops at a cell corner only if the next cell shares the edge. With a
@@ -117,6 +119,7 @@ fn add_scribe_layer(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry, st
         geometry.cell_h,
     );
     let mut layer = Layer::new("V-Cut", LayerKind::Other, LayerSide::None);
+    layer.colors = LayerColors::PANEL;
     for ((x0, y0), (x1, y1)) in &lines {
         layer.add_object(
             ObjectKind::Trace,
@@ -235,6 +238,7 @@ pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry)
     let columns = i64::from(spec.columns);
     let rows = i64::from(spec.rows);
     let mut layer = Layer::new("Mouse-bite", LayerKind::Other, LayerSide::None);
+    layer.colors = LayerColors::PANEL;
     let mut tabs = Vec::new();
     for column in 0..columns {
         for row in 0..rows {

@@ -116,6 +116,33 @@ fn different_nets_still_report_clearance() {
 }
 
 #[test]
+fn an_other_layer_never_takes_part_in_clearance() {
+    // A mouse-bite drawing lies between two copper traces; if a rule read it as
+    // copper the spacing would collapse, but the rule set is copper-only.
+    let mut board = close_pair();
+    let mut drawing = Layer::new("Mouse-bite", LayerKind::Other, LayerSide::None);
+    drawing.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(0.0, 0.125), point(5.0, 0.125)],
+        &[],
+    );
+    board.push(drawing);
+
+    let report = run(&board, &profile());
+    let spacing = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.spacing")
+        .expect("the copper pair still reports its spacing");
+    assert_eq!(
+        spacing.measured_nm, 50_000,
+        "the Other layer joined copper clearance"
+    );
+}
+
+#[test]
 fn a_trace_close_to_a_pour_is_reported() {
     let (board, nets) = pour_and_trace(10.1, false);
     let report = run_with_nets(&board, &profile(), Some(&nets));

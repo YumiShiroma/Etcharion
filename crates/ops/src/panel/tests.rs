@@ -145,6 +145,7 @@ fn a_two_by_two_v_cut_scribes_the_gap_centres_and_the_frame() {
     assert_eq!(summary.seams, 6);
     let scribe = layer(&panel, "V-Cut").expect("V-cut scribe layer");
     assert_eq!(scribe.kind(), LayerKind::Other);
+    assert_eq!(scribe.colors, etcharion_model::LayerColors::PANEL);
     assert_eq!(scribe.objects.len(), 6);
     let mut vertical = Vec::new();
     let mut horizontal = Vec::new();
@@ -347,6 +348,7 @@ fn a_two_by_two_mouse_bite_layer_perforates_every_tab_centred_on_its_seam() {
 
     let drawing = layer(&panel, "Mouse-bite").expect("mouse-bite drawing");
     assert_eq!(drawing.kind(), LayerKind::Other);
+    assert_eq!(drawing.colors, etcharion_model::LayerColors::PANEL);
     let copper = panel
         .layers
         .iter()
