@@ -104,8 +104,8 @@ pub(crate) fn view(args: &[String]) -> i32 {
     // A window that waits two minutes for a board is the block the interface
     // rule forbids. The board is loaded after the window is up, unless this run
     // exits after a fixed number of frames, where the loaded board is the point.
-    let deferred = parsed.exit_after.is_none();
-    let startup = match startup(&parsed.path, deferred) {
+    let deferred = parsed.path.is_some() && parsed.exit_after.is_none();
+    let startup = match startup(parsed.path.as_deref(), deferred) {
         Ok(startup) => startup,
         Err(message) => {
             eprintln!("{message}");
@@ -130,7 +130,7 @@ pub(crate) fn view(args: &[String]) -> i32 {
     );
     let (board, name, sources) = match startup {
         Startup::Now(loaded) => (loaded.board, loaded.board_name, loaded.sources),
-        Startup::Later => (
+        Startup::Later | Startup::Empty => (
             etcharion_model::Board::new(),
             "board".to_owned(),
             Vec::new(),
@@ -145,14 +145,15 @@ pub(crate) fn view(args: &[String]) -> i32 {
         zoom: parsed.zoom,
         labels: parsed.labels,
         sources,
-        path: Some(parsed.path.clone()),
-        open: if deferred {
-            vec![parsed.path]
-        } else {
-            Vec::new()
+        path: parsed.path.clone(),
+        open: match (&parsed.path, deferred) {
+            (Some(path), true) => vec![path.clone()],
+            _ => Vec::new(),
         },
     };
-    if deferred {
+    // The window is the whole identity when no board names it: a bare launch
+    // and a deferred load both title it plainly.
+    if options.path.is_none() || deferred {
         options.title = "Etcharion".to_owned();
     }
     match etcharion_ui::run(board, options, open, export_hook(), print_hook()) {

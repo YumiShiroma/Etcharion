@@ -10040,6 +10040,26 @@ drawings cannot join clearance.
 
 Default tests 853; locale keys 2432.
 
+## 0.0.673 — a bare launch opens the interface, not a banner and an exit
+
+`./etcharion-app` printed the title, the subtitle and the language line, then
+exited: the window could only be reached by naming a board on the command line,
+and nothing said so. The first word is now resolved by `command_of`, a pure
+function whose empty case is `Ui(None)`; that case prints the same banner and
+then runs the viewer `view` runs. `parse_view_args` treats the path as optional
+and `startup` answers `Startup::Empty` without one, so the window opens on the
+scene a failed load already leaves: no layers, no pick index, no fit, the origin
+marker and the open dialog. `--help`, `version`, every subcommand and
+`view <path>` keep their arguments and exit codes.
+
+An empty board had no bounds to fit, and the camera was fitted to the
+placeholder anyway, which opened at millions of pixels per millimetre behind a
+useless zoom slider; `camera::initial` holds the origin at a fixed scale until a
+board gives it an extent, which also covers a load that fails before anything is
+read. One test pins the decision and two pin the camera.
+
+Default tests 856; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

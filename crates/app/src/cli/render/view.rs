@@ -4,7 +4,8 @@ use super::*;
 
 /// What the view command was asked for.
 pub(super) struct ViewArgs {
-    pub(super) path: PathBuf,
+    /// The board to open, or nothing for the bare launch that opens empty.
+    pub(super) path: Option<PathBuf>,
     pub(super) preference: GpuPreference,
     pub(super) language: String,
     pub(super) vsync: bool,
@@ -16,7 +17,7 @@ pub(super) struct ViewArgs {
 /// Reads the view command's options.
 pub(super) fn parse_view_args(args: &[String]) -> Result<ViewArgs, i32> {
     let mut parsed = ViewArgs {
-        path: PathBuf::new(),
+        path: None,
         preference: GpuPreference::default(),
         language: std::env::var("ETCHARION_LANG").unwrap_or_else(|_| "en".to_owned()),
         vsync: true,
@@ -84,10 +85,11 @@ pub(super) fn parse_view_args(args: &[String]) -> Result<ViewArgs, i32> {
         }
     }
     let Some(path) = path else {
-        eprintln!("view needs a file or directory");
-        return Err(2);
+        // A bare launch has no board to read: the window opens on the empty
+        // scene, with the open dialog one click away.
+        return Ok(parsed);
     };
-    parsed.path = path;
+    parsed.path = Some(path);
     Ok(parsed)
 }
 
@@ -182,16 +184,22 @@ pub(super) fn print_hook() -> etcharion_ui::PrintHook {
     )
 }
 
-/// What the window opens on: a loaded board, or the promise of one.
+/// What the window opens on: a loaded board, the promise of one, or none.
 pub(super) enum Startup {
     /// Read before the window, which is what a frame-limited run needs.
     Now(Box<crate::cli::load::Loaded>),
     /// Read after the window is up, so the interface never waits.
     Later,
+    /// Nothing to read: a bare launch starts on the empty scene, exactly as a
+    /// load that failed leaves it.
+    Empty,
 }
 
 /// Reads the board now, or says the window should do it after opening.
-pub(super) fn startup(path: &std::path::Path, deferred: bool) -> Result<Startup, String> {
+pub(super) fn startup(path: Option<&std::path::Path>, deferred: bool) -> Result<Startup, String> {
+    let Some(path) = path else {
+        return Ok(Startup::Empty);
+    };
     if deferred {
         return Ok(Startup::Later);
     }

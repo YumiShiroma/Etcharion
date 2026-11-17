@@ -4,7 +4,8 @@
 //! inspection, conversion, automation, connectivity and rendering. This file
 //! only resolves the command name and reports the exit code.
 //!
-//! The GUI is the `view` command; the rest is headless.
+//! The GUI opens on a bare launch and on the `view` command; the rest is
+//! headless.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -17,6 +18,34 @@ mod print;
 
 use etcharion_i18n::Localizer;
 
+/// What the first word of the command line asks the application to do.
+#[derive(Debug, PartialEq, Eq)]
+enum Command<'a> {
+    /// Open the interface. The arguments are the view options, or `None` for a
+    /// bare launch, which opens on an empty scene with no board.
+    Ui(Option<&'a [String]>),
+    /// Print the build version and stop.
+    Version,
+    /// Print the usage and stop.
+    Help,
+    /// Run the headless command with this name.
+    Run(&'a str),
+}
+
+/// Resolves the command line to what it asks for, touching nothing.
+///
+/// The decision is a function so that "a bare launch opens the window" is a
+/// test, not something only a compiled binary can show.
+fn command_of(args: &[String]) -> Command<'_> {
+    match args.first().map(String::as_str) {
+        None => Command::Ui(None),
+        Some("view") => Command::Ui(Some(&args[1..])),
+        Some("version") => Command::Version,
+        Some("--help" | "-h") => Command::Help,
+        Some(name) => Command::Run(name),
+    }
+}
+
 fn main() {
     let requested = std::env::var("ETCHARION_LANG").unwrap_or_else(|_| "en".to_owned());
     let localizer = match Localizer::new(&requested) {
@@ -28,72 +57,82 @@ fn main() {
     };
 
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let code = match args.first().map(String::as_str) {
-        Some("gpu-probe") => cli::gpu_probe(&args[1..]),
-        Some("view") => cli::view(&args[1..]),
-        Some("bench") => cli::bench(&args[1..]),
-        Some("shot") => cli::shot(&args[1..]),
-        Some("pick") => cli::pick(&args[1..]),
-        Some("project") => cli::project(&args[1..]),
-        Some("edit") => cli::edit(&args[1..]),
-        Some("export") => cli::export(&args[1..]),
-        Some("boolean") => cli::boolean(&args[1..]),
-        Some("pour") => cli::pour(&args[1..]),
-        Some("dfm") => cli::dfm(&args[1..]),
-        Some("panel") => cli::panel(&args[1..]),
-        Some("release") => cli::release(&args[1..]),
-        Some("stackup") => cli::stackup(&args[1..]),
-        Some("film") => cli::film(&args[1..]),
-        Some("netlist") => cli::netlist(&args[1..]),
-        Some("library") => cli::library(&args[1..]),
-        Some("build") => cli::build(&args[1..]),
-        Some("netlist-compare") => cli::netlist_compare(&args[1..]),
-        Some("diff") => cli::diff(&args[1..]),
-        Some("parts") => cli::parts(&args[1..]),
-        Some("info") => cli::info(&args[1..]),
-        Some("debris") => cli::debris(&args[1..]),
-        Some("accept") => cli::accept(&args[1..]),
-        Some("assembly") => cli::assembly(&args[1..]),
-        Some("compare-artwork") => cli::compare_artwork(&args[1..]),
-        Some("batch") => cli::batch(&args[1..]),
-        Some("testpoints") => cli::testpoints(&args[1..]),
-        Some("export-3d") => cli::export_3d(&args[1..]),
-        Some("export-fab") => cli::export_with(&args[1..], "gerber"),
-        Some("export-odb") => cli::export_with(&args[1..], "odb"),
-        Some("export-ipc2581") => cli::export_with(&args[1..], "ipc2581"),
-        Some("parse") => cli::parse_files(&args[1..]),
-        Some("glyphs") => cli::glyphs(&args[1..]),
-        Some("native") => cli::native(&args[1..]),
-        Some("schema") => cli::schema(&args[1..]),
-        Some("stencil") => cli::stencil_cli(&args[1..]),
-        Some("check-nets") => cli::check_nets(&args[1..]),
-        Some("subtract") => cli::boolean_between(&args[1..], etcharion_geom::BooleanOp::Subtract),
-        Some("intersect") => cli::boolean_between(&args[1..], etcharion_geom::BooleanOp::Intersect),
-        Some("union") => cli::boolean(&args[1..]),
-        Some("extract-netlist") => cli::netlist(&args[1..]),
-        Some("compare-netlist") => cli::netlist_compare(&args[1..]),
-        Some("bom") => cli::bom(&args[1..]),
-        Some("positions") => cli::positions(&args[1..]),
-        Some("version") => {
+    let code = match command_of(&args) {
+        Command::Ui(Some(options)) => cli::view(options),
+        // The banner names the build and the language, and the window follows
+        // it: a launch with no path used to print three lines and exit, which
+        // left no way to reach the interface without knowing a board.
+        Command::Ui(None) => {
+            banner(&localizer);
+            cli::view(&[])
+        }
+        Command::Version => {
             println!("etcharion {}", env!("CARGO_PKG_VERSION"));
             0
         }
-        Some("--help" | "-h") => {
+        Command::Help => {
             usage();
             0
         }
-        Some(other) => {
+        Command::Run(name) => run(name, &args[1..]),
+    };
+
+    std::process::exit(code);
+}
+
+/// Runs a headless command by name, with the arguments that follow it.
+fn run(name: &str, args: &[String]) -> i32 {
+    match name {
+        "gpu-probe" => cli::gpu_probe(args),
+        "bench" => cli::bench(args),
+        "shot" => cli::shot(args),
+        "pick" => cli::pick(args),
+        "project" => cli::project(args),
+        "edit" => cli::edit(args),
+        "export" => cli::export(args),
+        "boolean" => cli::boolean(args),
+        "pour" => cli::pour(args),
+        "dfm" => cli::dfm(args),
+        "panel" => cli::panel(args),
+        "release" => cli::release(args),
+        "stackup" => cli::stackup(args),
+        "film" => cli::film(args),
+        "netlist" => cli::netlist(args),
+        "library" => cli::library(args),
+        "build" => cli::build(args),
+        "netlist-compare" => cli::netlist_compare(args),
+        "diff" => cli::diff(args),
+        "parts" => cli::parts(args),
+        "info" => cli::info(args),
+        "debris" => cli::debris(args),
+        "accept" => cli::accept(args),
+        "assembly" => cli::assembly(args),
+        "compare-artwork" => cli::compare_artwork(args),
+        "batch" => cli::batch(args),
+        "testpoints" => cli::testpoints(args),
+        "export-3d" => cli::export_3d(args),
+        "export-fab" => cli::export_with(args, "gerber"),
+        "export-odb" => cli::export_with(args, "odb"),
+        "export-ipc2581" => cli::export_with(args, "ipc2581"),
+        "parse" => cli::parse_files(args),
+        "glyphs" => cli::glyphs(args),
+        "native" => cli::native(args),
+        "schema" => cli::schema(args),
+        "stencil" => cli::stencil_cli(args),
+        "check-nets" => cli::check_nets(args),
+        "subtract" => cli::boolean_between(args, etcharion_geom::BooleanOp::Subtract),
+        "intersect" => cli::boolean_between(args, etcharion_geom::BooleanOp::Intersect),
+        "union" => cli::boolean(args),
+        "extract-netlist" => cli::netlist(args),
+        "compare-netlist" => cli::netlist_compare(args),
+        "bom" => cli::bom(args),
+        "positions" => cli::positions(args),
+        other => {
             eprintln!("etcharion: unknown command `{other}`");
             usage();
             2
         }
-        None => {
-            banner(&localizer);
-            0
-        }
-    };
-
-    std::process::exit(code);
+    }
 }
 
 fn banner(localizer: &Localizer) {
@@ -109,9 +148,9 @@ fn banner(localizer: &Localizer) {
 fn usage() {
     println!("etcharion [command]");
     println!();
-    println!("  (none)                print the build banner");
+    println!("  (none)                open the interface with no board");
     println!("  gpu-probe [options]   enumerate adapters and present frames");
-    println!("  view <path> [options] open a Gerber file or directory");
+    println!("  view [path] [options] open a Gerber file or directory, or start empty");
     println!("  bench <path> [options] render offscreen and report throughput");
     println!("  pick <path> [options]  build the pick index and hit one point");
     println!("  edit <path> [options]            hit an object, edit it, save a project");

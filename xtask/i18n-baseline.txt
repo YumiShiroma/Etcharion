@@ -1,5 +1,4 @@
 # Locale keys no source reads. May only shrink; see `cargo xtask i18n-check`.
-status-no-board
 print-file
 status-planned
 action-theme

@@ -85,6 +85,26 @@ pub(crate) fn snap_to_grid(world: [f32; 2], origin: [f32; 2], step: f32) -> [f32
     ]
 }
 
+/// The camera a board opens with: fitted, then the requested zoom.
+///
+/// A board with no bounds — an empty launch, or one whose load failed before
+/// anything arrived — has nothing to fit. Fitting the placeholder bounds would
+/// open at millions of pixels per millimetre, so the view opens at a fixed
+/// scale on the origin and waits for a board instead.
+pub(crate) fn initial(bounds: [f32; 4], zoom: f32) -> Camera {
+    if bounds[2] <= bounds[0] || bounds[3] <= bounds[1] {
+        return Camera {
+            centre: [0.0, 0.0],
+            scale: 10.0,
+        };
+    }
+    let mut camera = Camera::fit(bounds, [1600.0, 900.0]);
+    if zoom > 0.0 {
+        camera.scale *= zoom;
+    }
+    camera
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,6 +114,21 @@ mod tests {
             centre: [10.0, 20.0],
             scale: 8.0,
         }
+    }
+
+    #[test]
+    fn an_empty_board_opens_on_the_origin_instead_of_fitting_nothing() {
+        let empty = initial([0.0, 0.0, 0.0, 0.0], 1.0);
+        assert_eq!(empty.centre, [0.0, 0.0]);
+        assert_eq!(empty.scale, 10.0);
+    }
+
+    #[test]
+    fn a_board_with_extent_still_fits_and_takes_the_zoom() {
+        let fitted = initial([0.0, 0.0, 100.0, 50.0], 2.0);
+        let plain = initial([0.0, 0.0, 100.0, 50.0], 1.0);
+        assert_eq!(fitted.centre, [50.0, 25.0]);
+        assert!((fitted.scale - plain.scale * 2.0).abs() < 0.001);
     }
 
     #[test]

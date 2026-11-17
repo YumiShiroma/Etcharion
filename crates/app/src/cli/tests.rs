@@ -339,3 +339,22 @@ fn adding_an_import_keeps_the_open_board() {
         .collect::<Vec<_>>();
     assert_eq!(names, ["Top Silk", "Top Silk (2)", "Bot Silk"]);
 }
+
+#[test]
+fn a_bare_launch_resolves_to_the_interface_not_to_a_banner() {
+    use crate::{Command, command_of};
+
+    // An empty command line is the window, with no board: it used to print the
+    // banner and exit, so the interface was unreachable without a path.
+    assert_eq!(command_of(&[]), Command::Ui(None));
+    // `view` with no path is the same launch, not an argument error.
+    let no_options: &[String] = &[];
+    assert_eq!(
+        command_of(&["view".to_owned()]),
+        Command::Ui(Some(no_options))
+    );
+    // Everything else keeps its own route.
+    assert_eq!(command_of(&["info".to_owned()]), Command::Run("info"));
+    assert_eq!(command_of(&["--help".to_owned()]), Command::Help);
+    assert_eq!(command_of(&["version".to_owned()]), Command::Version);
+}

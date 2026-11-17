@@ -33,7 +33,8 @@ explicit decision from the maintainer.
 
 ```bash
 cargo xtask check            # every gate: graph, code shape, i18n, fmt, clippy, tests
-cargo run --package etcharion-app
+cargo run --package etcharion-app                        # empty scene, open a file from the dialog
+cargo run --package etcharion-app -- view <path>         # a board straight away
 ```
 
 `cargo xtask check` is the one command to run before a commit; CI runs the same

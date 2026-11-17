@@ -734,16 +734,6 @@ impl Shell {
         (*render_state).clone()
     }
 
-    /// The camera the shell opens with: the board fitted, then the requested
-    /// zoom factor.
-    fn initial_camera(bounds: [f32; 4], zoom: f32) -> Camera {
-        let mut camera = Camera::fit(bounds, [1600.0, 900.0]);
-        if zoom > 0.0 {
-            camera.scale *= zoom;
-        }
-        camera
-    }
-
     fn new(
         cc: &eframe::CreationContext<'_>,
         mut board: Board,
@@ -763,9 +753,15 @@ impl Shell {
             Self::build_gpu(render_state, &board);
         let visible = default_visibility(gpu.layers());
         let bounds = scene.bounds;
-        let camera = Self::initial_camera(gpu.bounds(), options.zoom);
+        let camera = camera::initial(gpu.bounds(), options.zoom);
         let (layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
         let (layout, localizer) = language::start(&mut board, options, localizer);
+        // A bare launch opens on the empty scene with no board and no report to
+        // explain it: the status line says what is missing.
+        let saved = options
+            .path
+            .is_none()
+            .then(|| localizer.tr("status-no-board").to_owned());
         let render_state = Self::install_gpu(render_state, gpu);
         Ok(Self {
             localizer,
@@ -798,7 +794,7 @@ impl Shell {
             dfm: None,
             finding_groups: FindingGroups::default(),
             aperture_rows: ApertureRows::default(),
-            saved: None,
+            saved,
             title: options.title.clone(),
             sources: options.sources.clone(),
             renaming: None,
