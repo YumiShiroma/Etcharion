@@ -9088,6 +9088,18 @@ theme, the same tooltip text and the same geometry, and the baseline is empty.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.614 — The shortcut table is a file of its own
+
+`crates/ui/src/shortcuts.rs` was 921 lines and began with 390 lines of data: the
+`Shortcut` enum, the `Binding` row and `BINDINGS`. Those now live in
+`crates/ui/src/shortcuts/bindings.rs` and are re-exported under the same names, so
+`preferences.rs`, the reference window and the tests still see
+`shortcuts::BINDINGS`. `shortcuts.rs` keeps the pressed-key bitfield, the key
+specs, the override text, the conflict scan and `Shell`'s handling. The bodies are
+unchanged, and `bit` and `works_while_typing` gained only `pub(super)`.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.613 — The Excellon header and coordinates are a sibling of the reader
 
 `crates/excellon/src/lib.rs` was 931 lines and held the format header, the
