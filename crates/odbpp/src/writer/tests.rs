@@ -526,6 +526,63 @@ fn a_scribe_layer_keeps_its_name_and_kind() {
 }
 
 #[test]
+fn a_polygon_reads_back_as_a_region_with_its_ring() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    let at = |x: i64, y: i64| Point::new(Nm::new(x), Nm::new(y));
+    let ring = [
+        at(0, 0),
+        at(4_000_000, 0),
+        at(4_000_000, 3_000_000),
+        at(0, 3_000_000),
+    ];
+    layer.add_object(ObjectKind::Polygon, 0, Nm::new(200_000), &ring, &[]);
+
+    let trip = round_trip_layer(layer);
+    assert_eq!(header_count(&trip.text), 1, "{}", trip.text);
+    assert_eq!(body_count(&trip.text), 1, "{}", trip.text);
+    assert!(trip.text.contains("S P 1"), "{}", trip.text);
+    assert_eq!(trip.layer.objects.len(), 1, "{}", trip.text);
+    let object = &trip.layer.objects[0];
+    assert_eq!(object.kind, ObjectKind::Region, "{}", trip.text);
+    // The ring comes back in the order it was written, within a micrometre.
+    let outline = trip.layer.object_points(object);
+    assert_eq!(outline.len(), ring.len(), "{}", trip.text);
+    for (want, got) in ring.iter().zip(outline) {
+        assert!(
+            (want.x.get() - got.x.get()).abs() <= 1_000
+                && (want.y.get() - got.y.get()).abs() <= 1_000,
+            "the ring moved: {want:?} became {got:?}\n{}",
+            trip.text
+        );
+    }
+}
+
+#[test]
+fn an_arc_with_a_hint_reads_back_as_an_arc() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    let centre = Point::new(Nm::new(5_000_000), Nm::new(5_000_000));
+    let from = Point::new(Nm::new(6_000_000), Nm::new(5_000_000));
+    let to = Point::new(Nm::new(5_000_000), Nm::new(6_000_000));
+    let points = etcharion_model::arc_geometry::sample(centre, from, to, false);
+    layer.add_object(ObjectKind::Arc, 0, Nm::new(200_000), &points, &[]);
+    let index = layer.objects.len() - 1;
+    layer.set_arc(
+        index,
+        Some(etcharion_model::ArcSpec {
+            centre,
+            clockwise: false,
+        }),
+    );
+
+    let trip = round_trip_layer(layer);
+    assert!(trip.text.contains("\nA "), "{}", trip.text);
+    assert_eq!(trip.layer.objects.len(), 1, "{}", trip.text);
+    let object = &trip.layer.objects[0];
+    assert_eq!(object.kind, ObjectKind::Arc, "{}", trip.text);
+    assert!(trip.layer.object_points(object).len() > 4, "{}", trip.text);
+}
+
+#[test]
 fn every_object_kind_survives_the_round_trip() {
     let layer = layer_with_every_kind();
     let plain_arc_segments = etcharion_model::arc_geometry::sample(
@@ -536,7 +593,6 @@ fn every_object_kind_survives_the_round_trip() {
     )
     .len()
         - 1;
-    let ring_edges = 5;
 
     let input = tally(&layer, false);
     let input_clear = tally(&layer, true);
@@ -566,15 +622,10 @@ fn every_object_kind_survives_the_round_trip() {
     let reopened_clear = tally(&trip.layer, true);
     let expected = counts(&[
         ("flash", 1),
-        ("trace", 2 + plain_arc_segments + ring_edges),
-        ("region", 1),
+        ("trace", 2 + plain_arc_segments),
+        ("region", 2),
     ]);
-    let expected_clear = counts(&[
-        ("flash", 1),
-        ("trace", 1 + ring_edges),
-        ("arc", 1),
-        ("region", 1),
-    ]);
+    let expected_clear = counts(&[("flash", 1), ("trace", 1), ("arc", 1), ("region", 2)]);
     assert_eq!(reopened, expected, "{}", trip.text);
     assert_eq!(reopened_clear, expected_clear, "{}", trip.text);
     assert_eq!(

@@ -95,10 +95,12 @@ aperture. Every segment of a polyline is written, not only the first.
 
 An arc whose hint still fits its samples becomes one `A` record and reads back
 as an arc; a clockwise arc swaps its ends because the reader samples
-counter-clockwise. An arc without a usable hint, and every closed polygon, is
-written as its stroked edges and reopens as one trace per edge. The copper is
-the same, but the kind is not: ODB++ has no stroked-polygon primitive, and this
-reader maps `L` to a trace.
+counter-clockwise. An arc without a usable hint is written as its stroked edges
+and reopens as one trace per edge: there is no circle left to name. A closed
+polygon is written as one closed surface, `S P 1` with its ring and `SE`, so it
+reopens as a region with the same outline rather than a chain of traces. ODB++
+has no stroked-polygon primitive, so the surface carries the ring and not the
+stroke width.
 
 `P`, `L`, `A` and `S` records carry the object's polarity, `P` or `N`, which the
 reader turns back into `clear`. Pads, lines, arcs and surfaces therefore keep

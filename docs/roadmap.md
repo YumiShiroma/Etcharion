@@ -679,6 +679,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.667 | **done** — the aperture library file is `library/store.rs`, with the queries and the import report in `library.rs` |
 | 0.0.668 | **done** — the layer and its arena are `board/layer.rs`, and `board/mod.rs` keeps the vocabulary and the board stack |
 | 0.0.670 | **done** — a tabs panel draws perforated bridges on a `Mouse-bite` layer of kind `Other` above copper; a 2×2 gives 24 tabs and 120 bites, the drill export carries every hit, and `.etchio` keeps both layer names |
+| 0.0.671 | **done** — an ODB++ polygon writes as a closed surface and reopens as a region with its ring, while a hinted arc keeps its `A` record and its `Arc` kind; an unhinted arc stays a sampled polyline |
 ## Stages
 
 | Version | Scope | Accepted when |

@@ -10003,6 +10003,25 @@ keeps both layer names.
 
 Default tests 849; locale keys 2436.
 
+## 0.0.671 — a polygon reopens as a region, not a fan of traces
+
+An ODB++ export of a `Polygon` wrote one line feature per edge, so the job came
+back with the same copper and the wrong kind: a closed contour had become a
+chain of traces, and no consumer could tell it had been one shape. The writer
+now emits the polygon's ring as one closed surface — `S P 1`, `OB`/`OS`, `OE`,
+`SE` — which is the primitive the reader already turns into a `Region`. A clear
+polygon says `S N` like a clear region, and the `F` count counts it once.
+
+A polygon no longer names a line symbol, so its stroke width is not part of the
+round trip; the surface is the ring. An arc with a usable `ArcSpec` already
+wrote an `A` record and still reopens as an `Arc`; an arc without one keeps the
+sampled polyline, because the reader samples `A` and the samples are the only
+truth left. The new test writes a four-point polygon and reads back one region
+whose outline matches the ring within a micrometre, and writes a hinted arc and
+reads back one `Arc`.
+
+Default tests 851; locale keys 2436.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

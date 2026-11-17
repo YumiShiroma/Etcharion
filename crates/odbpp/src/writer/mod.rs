@@ -66,10 +66,10 @@ fn write_layer(directory: &Path, layer: &etcharion_model::Layer) -> Result<(), O
 ///
 /// Every flash with geometry is written: a shape the format names as a symbol
 /// becomes one pad, and every other shape becomes one closed contour per ring.
-/// Traces, arcs and polygons are written as their stroked edges, and regions as
-/// surfaces with their holes. The header counts the features the body actually
-/// holds. Only an object with no writable geometry is left out, and the file
-/// says how many when it happens.
+/// Traces and arcs without a hint are written as their stroked edges, polygons
+/// and regions as surfaces with their holes. The header counts the features the
+/// body actually holds. Only an object with no writable geometry is left out,
+/// and the file says how many when it happens.
 fn features_text(layer: &etcharion_model::Layer) -> String {
     let mut codes = BTreeMap::new();
     let mut symbols = String::new();
@@ -88,9 +88,7 @@ fn features_text(layer: &etcharion_model::Layer) -> String {
             ObjectKind::Flash => write_flash_feature(&mut body, layer, object, &codes),
             ObjectKind::Trace => write_trace_feature(&mut body, layer, object, &mut line_symbols),
             ObjectKind::Arc => write_arc_feature(&mut body, layer, object, &mut line_symbols),
-            ObjectKind::Polygon => {
-                write_polygon_feature(&mut body, layer, object, &mut line_symbols)
-            }
+            ObjectKind::Polygon => write_polygon_feature(&mut body, layer, object),
             ObjectKind::Region => write_region_feature(&mut body, layer, object),
         };
         if written == 0 {
@@ -295,22 +293,23 @@ fn push_line_feature(text: &mut String, from: Point, to: Point, index: usize, cl
     let _ = writeln!(text, " {index} {} 0", polarity(clear));
 }
 
-/// Writes a closed stroked polygon as one line feature per edge.
+/// Writes a closed polygon as one surface, which the reader reopens as a region.
+///
+/// Stroking its edges kept the copper but lost the type: a reopened polygon was
+/// a chain of traces, and no consumer could tell it had been one shape. ODB++
+/// has no stroked-polygon primitive, so the ring becomes a closed surface - the
+/// primitive the reader already turns back into a `Region`.
 fn write_polygon_feature(
     text: &mut String,
     layer: &etcharion_model::Layer,
     object: &etcharion_model::GraphicObject,
-    symbols: &mut LineSymbols<'_>,
 ) -> usize {
     let points = layer.object_points(object);
     if points.len() < 3 {
         return 0;
     }
-    let index = symbols.index(object.aperture, object.width);
-    let written = write_polyline(text, points, index, object.clear);
-    let last = points[points.len() - 1];
-    push_line_feature(text, last, points[0], index, object.clear);
-    written + 1
+    push_surface(text, object.clear, points, &[]);
+    1
 }
 
 /// How far a sampled point may sit from the circle and still be that circle.
