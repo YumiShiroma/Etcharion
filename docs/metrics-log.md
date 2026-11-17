@@ -8969,6 +8969,19 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.605 — The legacy corpus runner is a file per job
+
+`xtask/src/legacy.rs` was 991 lines and did both sides of the corpus: it read
+the committed reports, compared the exported bytes and, under `--regen`, wrote
+the corpus back from the oracle. `legacy()` and the per-fixture loop stay in
+`legacy.rs`; `legacy/files.rs` holds the byte and shape comparison with its
+`Verdict`, `legacy/reports.rs` the `info`, `dfm`, `panel` and `diff` comparisons
+with their projections and `legacy/regen.rs` the rewrite of `export/` and
+`report/`. Bodies moved unchanged; the four functions `conformance.rs` reaches
+through `crate::legacy` keep their names and paths through a re-export.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.604 — The DFM rule tests are a file per rule family
 
 `crates/dfm/src/tests.rs` was 997 lines and every rule family's tests were in
