@@ -260,16 +260,9 @@ pub fn add_aperture_definition(
         .layers
         .get(layer_index)
         .ok_or(EditError::NoLayer(layer_index))?;
-    let code = layer
-        .apertures
-        .keys()
-        .copied()
-        .filter(|code| *code >= 10)
-        .max()
-        .map_or(10, |code| code + 1);
     let before = layer.clone();
     let mut after = before.clone();
-    after.apertures.insert(code, Aperture { code, shape });
+    let code = etcharion_model::alloc_aperture(&mut after.apertures, shape);
     board.layers[layer_index] = after.clone();
     history.push(Commit::layers(
         "aperture",

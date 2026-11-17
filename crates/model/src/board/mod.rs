@@ -841,8 +841,16 @@ impl Layer {
 ///
 /// Split from [`Layer::alloc_aperture`] for an edit that builds its table on the
 /// side and only commits it when the whole command succeeds.
+///
+/// The first code is 10, the first one above the Gerber operation codes: a table
+/// that only holds low codes still starts at 10 rather than reusing a code the
+/// format reserves.
 pub fn alloc_aperture(apertures: &mut BTreeMap<u32, Aperture>, shape: ApertureShape) -> u32 {
-    let code = apertures.keys().next_back().copied().unwrap_or(9) + 1;
+    let code = apertures
+        .keys()
+        .next_back()
+        .copied()
+        .map_or(10, |highest| highest.max(9) + 1);
     apertures.insert(code, Aperture { code, shape });
     code
 }

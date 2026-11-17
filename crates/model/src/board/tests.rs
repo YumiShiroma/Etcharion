@@ -174,6 +174,51 @@ fn empty_boards_have_no_bounds() {
 }
 
 #[test]
+fn a_new_aperture_starts_at_ten_whatever_the_low_codes() {
+    let shape = || ApertureShape::Circle {
+        diameter: Nm::new(1_000_000),
+    };
+    let mut empty = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+    assert_eq!(
+        empty.alloc_aperture(shape()),
+        10,
+        "an empty table starts at 10"
+    );
+
+    let mut low = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+    for code in [1, 2] {
+        low.apertures.insert(
+            code,
+            Aperture {
+                code,
+                shape: shape(),
+            },
+        );
+    }
+    assert_eq!(
+        low.alloc_aperture(shape()),
+        10,
+        "low operation codes do not lower the floor"
+    );
+
+    let mut high = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+    for code in [10, 12] {
+        high.apertures.insert(
+            code,
+            Aperture {
+                code,
+                shape: shape(),
+            },
+        );
+    }
+    assert_eq!(
+        high.alloc_aperture(shape()),
+        13,
+        "the code after the highest"
+    );
+}
+
+#[test]
 fn a_new_aperture_takes_the_code_after_the_highest_one() {
     let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
     let shape = || ApertureShape::Circle {

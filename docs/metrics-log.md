@@ -9360,6 +9360,18 @@ the two pieces.
 
 Default tests 786; locale keys 2432.
 
+## 0.0.625 — The shared D-code allocator starts at 10
+
+The one allocator returned one above the table's highest code, so a table holding
+only the low codes Gerber reserves for operations handed out 3 to 10 instead of
+the first free drawing code. The layer's own "create a code" path still kept a
+separate `>= 10` floor, so the two allocators the deduplication meant to unify
+disagreed on the same table. The shared allocator now starts at 10 and the
+leftover floor at the call site is gone; the test covers an empty table, one
+with only 1 and 2, and one with 10 and 12.
+
+Default tests 787; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
