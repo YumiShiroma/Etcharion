@@ -1,5 +1,5 @@
 use super::*;
-use etcharion_model::{LayerKind, LayerSide, ObjectKind};
+use etcharion_model::{Layer, LayerKind, LayerSide, ObjectKind};
 
 fn mm(value: f64) -> i64 {
     (value * 1_000_000.0).round() as i64

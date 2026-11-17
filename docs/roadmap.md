@@ -587,6 +587,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.575 | **done** — the mask rule builds an opening once, not twice |
 | 0.0.576 | **done** — a layer is rendered when its member is written |
 | 0.0.577 | **done** — a manifest entry is read once |
+| 0.0.578 | **done** — a recognised aperture changes the layer in place |
 ## Stages
 
 | Version | Scope | Accepted when |

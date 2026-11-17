@@ -8717,6 +8717,23 @@ exactly as before.
 
 Default tests 774; locale keys 2432.
 
+## 0.0.578 — A recognised aperture changes the layer in place
+
+`apply` cloned every touched layer twice into a working pair — one copy kept as
+the undo snapshot and one edited — and then cloned the edited copy a third time
+to put it back into the board, because the history kept the original. A scan
+over twenty layers paid sixty full layer copies, points and objects included,
+for two states that a command can only keep.
+
+Each touched layer is now copied once for the undo record and changed through
+`board.layers` where it lives; the finished layer is cloned once for the
+history's "after" side, which is what redo replays. The before and after states
+are the same two copies the old code produced, and
+`a_scan_finds_the_same_code_on_every_layer_and_one_undo_reverts_both` still
+finds the same apertures and one undo step.
+
+Default tests 774; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -6,7 +6,7 @@
 //! module does. Recognition never touches the source file — it proposes a
 //! replacement, and the caller applies it as one undoable command.
 
-use etcharion_model::{Aperture, ApertureShape, Board, CornerStyle, Deg, Layer, Mirror, Nm, Point};
+use etcharion_model::{Aperture, ApertureShape, Board, CornerStyle, Deg, Mirror, Nm, Point};
 
 use crate::edit::{Commit as EditCommit, EditError, History, LayerEdit};
 
@@ -173,38 +173,34 @@ pub fn apply(
     if found.is_empty() {
         return Ok(0);
     }
-    // One snapshot per layer, taken before any aperture changes.
-    let mut touched: Vec<(usize, Layer, Layer)> = Vec::new();
+    // One snapshot per layer, taken before any aperture changes. The layer is
+    // then changed where it lives; the history keeps one copy of the result, so
+    // each touched layer is copied twice rather than three times.
+    let mut edits: Vec<LayerEdit> = Vec::new();
     for finding in found {
-        if !touched.iter().any(|(index, ..)| *index == finding.layer) {
+        if !edits.iter().any(|edit| edit.index == finding.layer) {
             let layer = board
                 .layers
                 .get(finding.layer)
                 .ok_or(EditError::NoLayer(finding.layer))?;
-            touched.push((finding.layer, layer.clone(), layer.clone()));
+            edits.push(LayerEdit {
+                index: finding.layer,
+                before: Some(layer.clone()),
+                after: None,
+            });
         }
-        let Some((_, _, after)) = touched
-            .iter_mut()
-            .find(|(index, ..)| *index == finding.layer)
-        else {
-            continue;
-        };
-        after.apertures.insert(
-            finding.code,
-            Aperture {
-                code: finding.code,
-                shape: finding.after.clone(),
-            },
-        );
+        if let Some(layer) = board.layers.get_mut(finding.layer) {
+            layer.apertures.insert(
+                finding.code,
+                Aperture {
+                    code: finding.code,
+                    shape: finding.after.clone(),
+                },
+            );
+        }
     }
-    let mut edits = Vec::with_capacity(touched.len());
-    for (index, before, after) in touched {
-        board.layers[index] = after.clone();
-        edits.push(LayerEdit {
-            index,
-            before: Some(before),
-            after: Some(after),
-        });
+    for edit in &mut edits {
+        edit.after = board.layers.get(edit.index).cloned();
     }
     history.push(EditCommit::layers("recognise apertures", edits));
     Ok(found.len())
