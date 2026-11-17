@@ -9296,6 +9296,19 @@ revision zero and checks that the second one replaces the answers of the first.
 
 Default tests 783; locale keys 2432.
 
+## 0.0.620 — A layer edit refreshes the row the search reads
+
+Renaming a layer, or changing its kind or side, updated the board but not the
+layer panel: the row kept the old name and the lowercased text the layer search
+matches, so typing the new spelling found nothing until some other edit rebuilt
+the rows. The apply path now rebuilds the scene and the rows exactly as the
+object property edits already do. The rebuild is inside a method on the shell,
+which needs a window and a GPU to exist, so the row builder is covered by the
+existing layer-row test and the call itself by the gate rather than by a new
+one.
+
+Default tests 783; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

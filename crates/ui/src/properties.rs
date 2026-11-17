@@ -110,18 +110,22 @@ impl Shell {
             }
         });
 
-        if apply
-            && !self.panel_read_only()
-            && let Err(error) = etcharion_ops::set_layer_properties(
+        if apply && !self.panel_read_only() {
+            match etcharion_ops::set_layer_properties(
                 &mut self.board,
                 &mut self.history,
                 index,
                 &name_state,
                 kind_state,
                 side_state,
-            )
-        {
-            self.saved = Some(format!("layer: {error}"));
+            ) {
+                // The row carries the name, the type and the lowercased text the
+                // layer search matches, so it is rebuilt from the board like the
+                // object edits above: without it the panel lists the old spelling
+                // and cannot find the new one.
+                Ok(()) => self.rebuild(),
+                Err(error) => self.saved = Some(format!("layer: {error}")),
+            }
         }
     }
 
