@@ -292,6 +292,21 @@ enum ShapeChoice {
 }
 
 impl ShapeChoice {
+    /// The Fluent key naming the family.
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Circle => "shape-circle",
+            Self::Rectangle => "shape-rectangle",
+            Self::Obround => "shape-obround",
+            Self::Polygon => "shape-polygon",
+            Self::Outline => "shape-outline",
+            Self::Donut => "aperture-donut",
+            Self::Thermal => "aperture-thermal",
+            Self::DPack => "aperture-dpack",
+            Self::HomePlate => "aperture-homeplate",
+        }
+    }
+
     /// Every family the editor offers, in the order the tiles are laid out.
     const ALL: [Self; 9] = [
         Self::Circle,

@@ -150,14 +150,11 @@ impl Shell {
                             ),
                         );
                         ui.horizontal(|ui| {
-                            for (side, key) in [
-                                (LayerSide::Top, "layer-side-top"),
-                                (LayerSide::Bottom, "layer-side-bottom"),
-                            ] {
+                            for side in [LayerSide::Top, LayerSide::Bottom] {
                                 if ui
                                     .selectable_label(
                                         self.ui.quick.side == side,
-                                        self.localizer.tr(key),
+                                        self.localizer.tr(crate::object_info::side_key(side)),
                                     )
                                     .clicked()
                                 {

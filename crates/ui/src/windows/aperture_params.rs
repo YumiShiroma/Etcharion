@@ -293,11 +293,12 @@ impl Shell {
     /// The parameters only the multi-part families take.
     fn more_section(&mut self, ui: &mut egui::Ui) {
         let loaded = self.editors.aperture_state.loaded;
-        let title = match self.editors.aperture_shape {
-            ShapeChoice::Donut => self.localizer.tr("aperture-donut"),
-            ShapeChoice::Thermal => self.localizer.tr("aperture-thermal"),
-            ShapeChoice::DPack => self.localizer.tr("aperture-dpack"),
-            ShapeChoice::HomePlate => self.localizer.tr("aperture-homeplate"),
+        let shape = self.editors.aperture_shape;
+        let title = match shape {
+            ShapeChoice::Donut
+            | ShapeChoice::Thermal
+            | ShapeChoice::DPack
+            | ShapeChoice::HomePlate => self.localizer.tr(shape.key()),
             _ => return,
         };
         self.section_head(ui, &title, 0);

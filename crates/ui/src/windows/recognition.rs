@@ -5,7 +5,6 @@
 //! step so a wrong guess costs one Ctrl+Z.
 
 use crate::*;
-use etcharion_model::ApertureShape;
 
 /// Which layers a scan looks at.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -179,8 +178,14 @@ impl Shell {
                             ui.label(
                                 egui::RichText::new(format!(
                                     "{} → {}",
-                                    self.localizer.tr(shape_key(&finding.before)),
-                                    self.localizer.tr(shape_key(&finding.after))
+                                    self.localizer.tr(crate::object_info::shape_key(
+                                        &finding.before,
+                                        crate::object_info::ShapeKeys::Named,
+                                    )),
+                                    self.localizer.tr(crate::object_info::shape_key(
+                                        &finding.after,
+                                        crate::object_info::ShapeKeys::Named,
+                                    ))
                                 ))
                                 .size(10.0)
                                 .color(self.theme.text()),
@@ -275,23 +280,5 @@ impl Shell {
             }
             Err(error) => self.saved = Some(format!("recognise: {error}")),
         }
-    }
-}
-
-/// The locale key naming a shape family.
-pub(crate) fn shape_key(shape: &ApertureShape) -> &'static str {
-    match shape {
-        ApertureShape::Circle { .. } => "shape-circle",
-        ApertureShape::Rectangle { .. } => "shape-rectangle",
-        ApertureShape::RoundedRectangle { .. } => "shape-rounded",
-        ApertureShape::Obround { .. } => "shape-obround",
-        ApertureShape::Polygon { .. } => "shape-polygon",
-        ApertureShape::Outline { .. } => "shape-outline",
-        ApertureShape::Macro { .. } => "shape-macro",
-        ApertureShape::Donut { .. } => "shape-donut",
-        ApertureShape::Thermal { .. } => "shape-thermal",
-        ApertureShape::DPack { .. } => "shape-dpack",
-        ApertureShape::HomePlate { .. } => "shape-home-plate",
-        ApertureShape::Unsupported => "shape-unsupported",
     }
 }

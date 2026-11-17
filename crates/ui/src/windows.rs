@@ -44,7 +44,7 @@ pub(crate) use net::NetUi;
 pub(crate) use print::PrintUi;
 pub(crate) use profile::ProfileUi;
 pub(crate) use quick::{QuickUi, reference_available};
-pub(crate) use recognition::{RecognitionUi, shape_key};
+pub(crate) use recognition::RecognitionUi;
 pub(crate) use reports::ReportsUi;
 pub(crate) use stencil_paste::StencilPasteUi;
 pub(crate) use text::TextUi;

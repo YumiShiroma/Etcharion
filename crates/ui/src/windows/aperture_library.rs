@@ -316,9 +316,13 @@ pub(crate) fn shape_summary(
     shape: &ApertureShape,
 ) -> String {
     let mm = |value: etcharion_model::Nm| value.to_mm();
+    let word = localizer.tr(crate::object_info::shape_key(
+        shape,
+        crate::object_info::ShapeKeys::Library,
+    ));
     match shape {
         ApertureShape::Circle { diameter } => {
-            format!("{} Ø {:.3} mm", localizer.tr("shape-circle"), mm(*diameter))
+            format!("{word} Ø {:.3} mm", mm(*diameter))
         }
         ApertureShape::Rectangle {
             width,
@@ -335,12 +339,7 @@ pub(crate) fn shape_summary(
                     format!(" · {}", localizer.tr("corner-chamfer"))
                 }
             };
-            format!(
-                "{} {:.3} × {:.3} mm{corner}",
-                localizer.tr("shape-rectangle"),
-                mm(*width),
-                mm(*height)
-            )
+            format!("{word} {:.3} × {:.3} mm{corner}", mm(*width), mm(*height))
         }
         ApertureShape::RoundedRectangle {
             width,
@@ -348,70 +347,48 @@ pub(crate) fn shape_summary(
             radius,
             ..
         } => format!(
-            "{} {:.3} × {:.3} mm · R {:.3}",
-            localizer.tr("shape-rounded"),
+            "{word} {:.3} × {:.3} mm · R {:.3}",
             mm(*width),
             mm(*height),
             mm(*radius)
         ),
-        ApertureShape::Obround { width, height, .. } => format!(
-            "{} {:.3} × {:.3} mm",
-            localizer.tr("shape-obround"),
-            mm(*width),
-            mm(*height)
-        ),
+        ApertureShape::Obround { width, height, .. } => {
+            format!("{word} {:.3} × {:.3} mm", mm(*width), mm(*height))
+        }
         ApertureShape::Polygon {
             diameter, vertices, ..
-        } => format!(
-            "{} Ø {:.3} mm · {vertices}",
-            localizer.tr("shape-polygon"),
-            mm(*diameter)
-        ),
+        } => format!("{word} Ø {:.3} mm · {vertices}", mm(*diameter)),
         ApertureShape::Outline { points } => format!(
-            "{} {} {}",
-            localizer.tr("shape-outline"),
+            "{word} {} {}",
             points.len(),
             localizer.tr("aperture-points")
         ),
-        ApertureShape::Macro { shapes } => format!(
-            "{} {} {}",
-            localizer.tr("shape-macro"),
-            shapes.len(),
-            localizer.tr("aperture-parts")
-        ),
+        ApertureShape::Macro { shapes } => {
+            format!("{word} {} {}", shapes.len(), localizer.tr("aperture-parts"))
+        }
         ApertureShape::Donut {
             width,
             height,
             thickness,
             ..
         } => format!(
-            "{} {:.3} × {:.3} mm · t {:.3}",
-            localizer.tr("aperture-donut"),
+            "{word} {:.3} × {:.3} mm · t {:.3}",
             mm(*width),
             mm(*height),
             mm(*thickness)
         ),
-        ApertureShape::Thermal { outer, spokes, .. } => format!(
-            "{} Ø {:.3} mm · {spokes}",
-            localizer.tr("aperture-thermal"),
-            mm(*outer)
-        ),
+        ApertureShape::Thermal { outer, spokes, .. } => {
+            format!("{word} Ø {:.3} mm · {spokes}", mm(*outer))
+        }
         ApertureShape::DPack {
             columns,
             rows,
             width,
             ..
-        } => format!(
-            "{} {columns}×{rows} · {:.3}",
-            localizer.tr("aperture-dpack"),
-            mm(*width)
-        ),
-        ApertureShape::HomePlate { width, height, .. } => format!(
-            "{} {:.3} × {:.3} mm",
-            localizer.tr("aperture-homeplate"),
-            mm(*width),
-            mm(*height)
-        ),
-        ApertureShape::Unsupported => localizer.tr("aperture-unsupported"),
+        } => format!("{word} {columns}×{rows} · {:.3}", mm(*width)),
+        ApertureShape::HomePlate { width, height, .. } => {
+            format!("{word} {:.3} × {:.3} mm", mm(*width), mm(*height))
+        }
+        ApertureShape::Unsupported => word,
     }
 }

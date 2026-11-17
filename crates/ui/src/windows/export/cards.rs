@@ -51,15 +51,15 @@ pub(super) const FORMATS: [FormatInfo; 5] = [
 ];
 
 /// Layers grouped the way the panel groups them.
-pub(super) const GROUPS: [(LayerKind, &str); 8] = [
-    (LayerKind::Copper, "layer-kind-copper"),
-    (LayerKind::SolderMask, "layer-kind-mask"),
-    (LayerKind::Silkscreen, "layer-kind-silk"),
-    (LayerKind::Paste, "layer-kind-paste"),
-    (LayerKind::Drill, "layer-kind-drill"),
-    (LayerKind::Outline, "layer-kind-outline"),
-    (LayerKind::Mechanical, "layer-kind-mechanical"),
-    (LayerKind::Other, "layer-kind-other"),
+pub(super) const GROUPS: [LayerKind; 8] = [
+    LayerKind::Copper,
+    LayerKind::SolderMask,
+    LayerKind::Silkscreen,
+    LayerKind::Paste,
+    LayerKind::Drill,
+    LayerKind::Outline,
+    LayerKind::Mechanical,
+    LayerKind::Other,
 ];
 
 /// The state of a group's selection.

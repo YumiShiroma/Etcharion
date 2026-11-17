@@ -9243,6 +9243,21 @@ differently.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.616 — The layer and shape names come from one vocabulary
+
+The layer kind, layer side and aperture shape were each translated by a local
+match: four copies of the kind keys, three of the side keys and six of the shape
+keys, spread over the Info panel, the filter chips, the property editors, the
+export cards, the quick-part dialog, the recognition report, the aperture
+library and the editor's family list. `object_info` now owns `kind_key`,
+`side_key` and `shape_key`, and the callers keep only the differences they show
+today: the Info panel calls the four compound families unsupported, the
+recognition report names them, and the library gives them its own nouns. The
+editor's `ShapeChoice` gained one `key` method for its own list. Every key string
+and every row is the one the window showed before.
+
+Default tests 782; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -567,17 +567,7 @@ impl Shell {
 
     /// The localised name of a shape choice.
     fn shape_label(&self, choice: ShapeChoice) -> String {
-        self.localizer.tr(match choice {
-            ShapeChoice::Circle => "shape-circle",
-            ShapeChoice::Rectangle => "shape-rectangle",
-            ShapeChoice::Obround => "shape-obround",
-            ShapeChoice::Polygon => "shape-polygon",
-            ShapeChoice::Outline => "shape-outline",
-            ShapeChoice::Donut => "aperture-donut",
-            ShapeChoice::Thermal => "aperture-thermal",
-            ShapeChoice::DPack => "aperture-dpack",
-            ShapeChoice::HomePlate => "aperture-homeplate",
-        })
+        self.localizer.tr(choice.key())
     }
 
     /// Revert, library and apply, pinned under the window.

@@ -300,16 +300,21 @@ fn mm(value: Nm) -> f64 {
     value.to_mm()
 }
 
-pub(crate) fn side_name(
-    localizer: &etcharion_i18n::Localizer,
-    side: etcharion_model::LayerSide,
-) -> String {
-    localizer.tr(match side {
+/// The Fluent key naming a layer side.
+pub(crate) fn side_key(side: etcharion_model::LayerSide) -> &'static str {
+    match side {
         etcharion_model::LayerSide::Top => "layer-side-top",
         etcharion_model::LayerSide::Bottom => "layer-side-bottom",
         etcharion_model::LayerSide::Inner => "layer-side-inner",
         etcharion_model::LayerSide::None => "layer-side-none",
-    })
+    }
+}
+
+pub(crate) fn side_name(
+    localizer: &etcharion_i18n::Localizer,
+    side: etcharion_model::LayerSide,
+) -> String {
+    localizer.tr(side_key(side))
 }
 
 pub(crate) fn object_kind_name(localizer: &etcharion_i18n::Localizer, kind: ObjectKind) -> String {
@@ -386,11 +391,9 @@ pub(crate) fn drill_kind_name(localizer: &etcharion_i18n::Localizer, kind: Drill
     })
 }
 
-pub(crate) fn layer_kind_name(
-    localizer: &etcharion_i18n::Localizer,
-    kind: etcharion_model::LayerKind,
-) -> String {
-    localizer.tr(match kind {
+/// The Fluent key naming a layer kind.
+pub(crate) fn kind_key(kind: etcharion_model::LayerKind) -> &'static str {
+    match kind {
         etcharion_model::LayerKind::Copper => "layer-kind-copper",
         etcharion_model::LayerKind::SolderMask => "layer-kind-mask",
         etcharion_model::LayerKind::Silkscreen => "layer-kind-silk",
@@ -399,7 +402,67 @@ pub(crate) fn layer_kind_name(
         etcharion_model::LayerKind::Outline => "layer-kind-outline",
         etcharion_model::LayerKind::Mechanical => "layer-kind-mechanical",
         etcharion_model::LayerKind::Other => "layer-kind-other",
-    })
+    }
+}
+
+pub(crate) fn layer_kind_name(
+    localizer: &etcharion_i18n::Localizer,
+    kind: etcharion_model::LayerKind,
+) -> String {
+    localizer.tr(kind_key(kind))
+}
+
+/// Which words a caller uses for the four compound aperture families.
+///
+/// The plain shapes read the same everywhere; these differ today by design, so
+/// the caller names the vocabulary instead of the helper averaging it away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShapeKeys {
+    /// The Info panel, which has no row for the compound families.
+    Info,
+    /// The recognition report, which names every family.
+    Named,
+    /// The aperture library, which calls them ordinary nouns.
+    Library,
+}
+
+/// The Fluent key naming an aperture shape.
+pub(crate) fn shape_key(shape: &etcharion_model::ApertureShape, words: ShapeKeys) -> &'static str {
+    use etcharion_model::ApertureShape;
+    let unsupported = || match words {
+        ShapeKeys::Library => "aperture-unsupported",
+        ShapeKeys::Info | ShapeKeys::Named => "shape-unsupported",
+    };
+    match shape {
+        ApertureShape::Circle { .. } => "shape-circle",
+        ApertureShape::Rectangle { .. } => "shape-rectangle",
+        ApertureShape::RoundedRectangle { .. } => "shape-rounded",
+        ApertureShape::Obround { .. } => "shape-obround",
+        ApertureShape::Polygon { .. } => "shape-polygon",
+        ApertureShape::Outline { .. } => "shape-outline",
+        ApertureShape::Macro { .. } => "shape-macro",
+        ApertureShape::Donut { .. } => match words {
+            ShapeKeys::Info => unsupported(),
+            ShapeKeys::Named => "shape-donut",
+            ShapeKeys::Library => "aperture-donut",
+        },
+        ApertureShape::Thermal { .. } => match words {
+            ShapeKeys::Info => unsupported(),
+            ShapeKeys::Named => "shape-thermal",
+            ShapeKeys::Library => "aperture-thermal",
+        },
+        ApertureShape::DPack { .. } => match words {
+            ShapeKeys::Info => unsupported(),
+            ShapeKeys::Named => "shape-dpack",
+            ShapeKeys::Library => "aperture-dpack",
+        },
+        ApertureShape::HomePlate { .. } => match words {
+            ShapeKeys::Info => unsupported(),
+            ShapeKeys::Named => "shape-home-plate",
+            ShapeKeys::Library => "aperture-homeplate",
+        },
+        ApertureShape::Unsupported => unsupported(),
+    }
 }
 
 /// One line that names an aperture shape and its dimensions.
@@ -408,18 +471,7 @@ pub(crate) fn shape_name(
     localizer: &etcharion_i18n::Localizer,
     shape: &etcharion_model::ApertureShape,
 ) -> String {
-    use etcharion_model::ApertureShape;
-    let key = match shape {
-        ApertureShape::Circle { .. } => "shape-circle",
-        ApertureShape::Rectangle { .. } => "shape-rectangle",
-        ApertureShape::RoundedRectangle { .. } => "shape-rounded",
-        ApertureShape::Obround { .. } => "shape-obround",
-        ApertureShape::Polygon { .. } => "shape-polygon",
-        ApertureShape::Outline { .. } => "shape-outline",
-        ApertureShape::Macro { .. } => "shape-macro",
-        _ => "shape-unsupported",
-    };
-    localizer.tr(key)
+    localizer.tr(shape_key(shape, ShapeKeys::Info))
 }
 
 pub(crate) fn aperture_name(
@@ -427,51 +479,41 @@ pub(crate) fn aperture_name(
     shape: &etcharion_model::ApertureShape,
 ) -> String {
     use etcharion_model::ApertureShape;
+    let word = localizer.tr(shape_key(shape, ShapeKeys::Info));
     match shape {
         ApertureShape::Circle { diameter } => {
-            format!("{} Ø{:.3} mm", localizer.tr("shape-circle"), mm(*diameter))
+            format!("{word} Ø{:.3} mm", mm(*diameter))
         }
-        ApertureShape::Rectangle { width, height, .. } => format!(
-            "{} {:.3} × {:.3} mm",
-            localizer.tr("shape-rectangle"),
-            mm(*width),
-            mm(*height)
-        ),
+        ApertureShape::Rectangle { width, height, .. } => {
+            format!("{word} {:.3} × {:.3} mm", mm(*width), mm(*height))
+        }
         ApertureShape::RoundedRectangle {
             width,
             height,
             radius,
             ..
         } => format!(
-            "{} {:.3} × {:.3} mm · r{:.3}",
-            localizer.tr("shape-rounded"),
+            "{word} {:.3} × {:.3} mm · r{:.3}",
             mm(*width),
             mm(*height),
             mm(*radius)
         ),
-        ApertureShape::Obround { width, height, .. } => format!(
-            "{} {:.3} × {:.3} mm",
-            localizer.tr("shape-obround"),
-            mm(*width),
-            mm(*height)
-        ),
+        ApertureShape::Obround { width, height, .. } => {
+            format!("{word} {:.3} × {:.3} mm", mm(*width), mm(*height))
+        }
         ApertureShape::Polygon {
             diameter, vertices, ..
-        } => format!(
-            "{} Ø{:.3} mm · {vertices}",
-            localizer.tr("shape-polygon"),
-            mm(*diameter)
-        ),
+        } => format!("{word} Ø{:.3} mm · {vertices}", mm(*diameter)),
         ApertureShape::Outline { points } => {
-            format!("{} · {} pt", localizer.tr("shape-outline"), points.len())
+            format!("{word} · {} pt", points.len())
         }
         ApertureShape::Macro { shapes } => {
-            format!("{} · {}", localizer.tr("shape-macro"), shapes.len())
+            format!("{word} · {}", shapes.len())
         }
         ApertureShape::Donut { .. }
         | ApertureShape::Thermal { .. }
         | ApertureShape::DPack { .. }
         | ApertureShape::HomePlate { .. }
-        | ApertureShape::Unsupported => localizer.tr("shape-unsupported"),
+        | ApertureShape::Unsupported => word,
     }
 }

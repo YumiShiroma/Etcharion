@@ -29,7 +29,10 @@ pub(crate) fn kind_chips(
         for (index, kind) in kinds.iter().enumerate() {
             let allowed = on.get(index).copied().unwrap_or(true);
             let count = counts.get(index).copied().unwrap_or(0);
-            let label = format!("{} {count}", localizer.tr(kind_key(*kind)));
+            let label = format!(
+                "{} {count}",
+                localizer.tr(crate::object_info::kind_key(*kind))
+            );
             let text = egui::RichText::new(label).size(10.0).color(if allowed {
                 theme.text()
             } else {
@@ -67,21 +70,6 @@ pub(crate) fn kind_chips(
         }
     });
     picked
-}
-
-/// The Fluent key that names a layer kind.
-#[must_use]
-pub(crate) fn kind_key(kind: LayerKind) -> &'static str {
-    match kind {
-        LayerKind::Copper => "layer-kind-copper",
-        LayerKind::SolderMask => "layer-kind-mask",
-        LayerKind::Silkscreen => "layer-kind-silk",
-        LayerKind::Paste => "layer-kind-paste",
-        LayerKind::Drill => "layer-kind-drill",
-        LayerKind::Outline => "layer-kind-outline",
-        LayerKind::Mechanical => "layer-kind-mechanical",
-        LayerKind::Other => "layer-kind-other",
-    }
 }
 
 #[cfg(test)]

@@ -258,7 +258,7 @@ impl Shell {
             .max_height(200.0)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                for (group_index, (kind, key)) in GROUPS.iter().enumerate() {
+                for (group_index, kind) in GROUPS.iter().enumerate() {
                     let all = self
                         .board
                         .layers
@@ -289,7 +289,13 @@ impl Shell {
                         }
                         let arrow = if expanded { "▾" } else { "▸" };
                         if ui
-                            .selectable_label(false, format!("{arrow} {}", self.localizer.tr(key)))
+                            .selectable_label(
+                                false,
+                                format!(
+                                    "{arrow} {}",
+                                    self.localizer.tr(crate::object_info::kind_key(*kind))
+                                ),
+                            )
                             .clicked()
                             && query.is_empty()
                         {

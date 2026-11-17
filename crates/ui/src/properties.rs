@@ -83,24 +83,24 @@ impl Shell {
             ui.data_mut(|data| data.insert_temp(id, buffer.clone()));
 
             egui::ComboBox::from_id_salt("layer-kind")
-                .selected_text(self.localizer.tr(kind_key(kind_state)))
+                .selected_text(self.localizer.tr(crate::object_info::kind_key(kind_state)))
                 .show_ui(ui, |ui| {
                     for kind in KIND_CHOICES {
                         ui.selectable_value(
                             &mut kind_state,
                             kind,
-                            self.localizer.tr(kind_key(kind)),
+                            self.localizer.tr(crate::object_info::kind_key(kind)),
                         );
                     }
                 });
             egui::ComboBox::from_id_salt("layer-side")
-                .selected_text(self.localizer.tr(side_key(side_state)))
+                .selected_text(self.localizer.tr(crate::object_info::side_key(side_state)))
                 .show_ui(ui, |ui| {
                     for side in SIDE_CHOICES {
                         ui.selectable_value(
                             &mut side_state,
                             side,
-                            self.localizer.tr(side_key(side)),
+                            self.localizer.tr(crate::object_info::side_key(side)),
                         );
                     }
                 });
@@ -255,25 +255,3 @@ const SIDE_CHOICES: [LayerSide; 4] = [
     LayerSide::Inner,
     LayerSide::None,
 ];
-
-fn kind_key(kind: LayerKind) -> &'static str {
-    match kind {
-        LayerKind::Copper => "layer-kind-copper",
-        LayerKind::SolderMask => "layer-kind-mask",
-        LayerKind::Silkscreen => "layer-kind-silk",
-        LayerKind::Paste => "layer-kind-paste",
-        LayerKind::Drill => "layer-kind-drill",
-        LayerKind::Outline => "layer-kind-outline",
-        LayerKind::Mechanical => "layer-kind-mechanical",
-        LayerKind::Other => "layer-kind-other",
-    }
-}
-
-fn side_key(side: LayerSide) -> &'static str {
-    match side {
-        LayerSide::Top => "layer-side-top",
-        LayerSide::Bottom => "layer-side-bottom",
-        LayerSide::Inner => "layer-side-inner",
-        LayerSide::None => "layer-side-none",
-    }
-}

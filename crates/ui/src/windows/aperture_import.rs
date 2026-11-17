@@ -329,7 +329,10 @@ impl Shell {
                     .add(egui::Button::new(format!(
                         "{} {}",
                         self.localizer.tr("aperture-import-as"),
-                        self.localizer.tr(windows::shape_key(standard))
+                        self.localizer.tr(crate::object_info::shape_key(
+                            standard,
+                            crate::object_info::ShapeKeys::Named,
+                        ))
                     )))
                     .on_hover_text(self.localizer.tr("aperture-import-as-hint"))
                     .clicked()
