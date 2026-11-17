@@ -9644,6 +9644,14 @@ The row range is a pure function of the band, the pitch and the count, tested at
 
 Default tests 812; locale keys 2432.
 
+## 0.0.650 — The layer and net tables keep their columns
+
+The Parts table was not the only one that could push the dock out: a layer whose file name ran long, or a net whose reference list did, widened its row by the same route. Both tables draw their name and cell widths from fixed boxes now, the dock's own horizontal scroll takes whatever does not fit, and a hover shows the whole layer name, net or reference list that the column truncates.
+
+The cell box itself is the one the earlier widget test pins, and the width a column keeps is a constant next to the table that uses it.
+
+Default tests 812; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

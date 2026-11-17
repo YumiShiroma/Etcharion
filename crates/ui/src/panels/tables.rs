@@ -15,6 +15,12 @@ const PART_COLUMNS: [(&str, f32); 6] = [
     ("panel-name", 100.0),
 ];
 
+/// How wide a layer's file name may draw in the dock's layer table.
+const LAYER_NAME_WIDTH: f32 = 150.0;
+
+/// The nets report's three columns: net, pins, references.
+const NET_COLUMNS: [f32; 3] = [160.0, 48.0, 300.0];
+
 /// What the aperture toolbar asked for this frame.
 #[derive(Default)]
 struct ApertureFilterActions {
@@ -373,6 +379,7 @@ impl Shell {
             ],
         );
         let stencil = self.mode == Mode::Stencil;
+        let height = row_height(ui);
         for (index, row) in self.layers.iter().enumerate() {
             if stencil && !row.on_stencil() {
                 continue;
@@ -403,11 +410,16 @@ impl Shell {
                     )
                     .gamma_multiply(if on { 1.0 } else { 0.4 }),
                 );
-                ui.label(egui::RichText::new(&row.name).size(10.5).color(if on {
+                // A file name is as long as the job says; the column keeps the
+                // list's width and the hover shows the whole name.
+                let mut name = cell(ui, LAYER_NAME_WIDTH, height);
+                let text = egui::RichText::new(&row.name).size(10.5).color(if on {
                     self.theme.text_secondary()
                 } else {
                     self.theme.text_tertiary()
-                }));
+                });
+                name.add(egui::Label::new(text).truncate())
+                    .on_hover_text(&row.name);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
                         egui::RichText::new(format!("{}", row.objects))
@@ -746,27 +758,40 @@ impl Shell {
             ui.weak(self.localizer.tr("panel-no-nets"));
             return;
         }
+        let header = header_height(ui);
+        let body = row_height(ui);
         egui::Grid::new("nets-grid")
             .num_columns(3)
             .spacing([10.0, 2.0])
             .striped(true)
             .show(ui, |ui| {
-                for header in &report.headers {
-                    ui.label(
-                        egui::RichText::new(header.to_uppercase())
-                            .size(9.0)
-                            .color(self.theme.text_tertiary()),
+                for (header_text, width) in report.headers.iter().zip(NET_COLUMNS) {
+                    let mut cell = cell(ui, width, header);
+                    cell.add(
+                        egui::Label::new(
+                            egui::RichText::new(header_text.to_uppercase())
+                                .size(9.0)
+                                .color(self.theme.text_tertiary()),
+                        )
+                        .truncate(),
                     );
                 }
                 ui.end_row();
                 for row in &report.rows {
                     if !needle.is_empty()
-                        && !row.iter().any(|cell| cell.to_lowercase().contains(needle))
+                        && !row.iter().any(|text| text.to_lowercase().contains(needle))
                     {
                         continue;
                     }
-                    for cell in row {
-                        ui.label(egui::RichText::new(cell).size(10.0).monospace());
+                    // The reference list of a power net runs long; the column
+                    // keeps its width and the hover names the whole thing.
+                    for (text, width) in row.iter().zip(NET_COLUMNS) {
+                        let mut cell = cell(ui, width, body);
+                        cell.add(
+                            egui::Label::new(egui::RichText::new(text).size(10.0).monospace())
+                                .truncate(),
+                        )
+                        .on_hover_text(text);
                     }
                     ui.end_row();
                 }
