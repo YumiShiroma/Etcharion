@@ -9088,6 +9088,19 @@ theme, the same tooltip text and the same geometry, and the baseline is empty.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.615 — The layer type names and guesses are a sibling of the ranks
+
+`crates/model/src/layer_type.rs` was 919 lines and held the string side of the
+vocabulary beside the per-type tables. `from_file_function`, `from_name`,
+`from_gerber_extension`, the border and inner-copper name helpers, `Display` and
+`FromStr` now live in `crates/model/src/layer_type/classify.rs`. `layer_type.rs`
+keeps the enum, `ALL`, `kind`, `side`, `default_for` and `render_rank`, which the
+renderer and the stackup read. The method and trait bodies are unchanged, and
+the module doc's two links now name the traits by path because their imports left
+with the impls.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.614 — The shortcut table is a file of its own
 
 `crates/ui/src/shortcuts.rs` was 921 lines and began with 390 lines of data: the

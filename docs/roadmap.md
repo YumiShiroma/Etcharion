@@ -624,6 +624,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.612 | **done** — the edit tests are a file per operation |
 | 0.0.613 | **done** — the Excellon header and coordinates are a sibling of the reader |
 | 0.0.614 | **done** — the shortcut table is a file of its own |
+| 0.0.615 | **done** — the layer type names and guesses are a sibling of the ranks |
 ## Stages
 
 | Version | Scope | Accepted when |
