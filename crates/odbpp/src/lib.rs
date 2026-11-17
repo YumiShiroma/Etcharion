@@ -259,13 +259,12 @@ fn parse_components(
             if fields.len() < 7 {
                 continue;
             }
-            let side = if fields[4] == "M" {
-                LayerSide::Bottom
-            } else if fields[4] == "N" {
-                LayerSide::Top
-            } else {
-                fallback_side
-            };
+            // The file decides the side: `comp_+_bot` holds the bottom ones.
+            // The field in the record is the mirror flag, and a bottom part is
+            // not mirrored in it — the exporter writes rotation 180 and `N` -
+            // so reading the side from there made every part on the bottom a
+            // part on top, and the window had no "Bottom parts" row at all.
+            let side = fallback_side;
             current = Some(Component::new(
                 fields[5],
                 "",
@@ -397,6 +396,20 @@ mod tests {
     use super::*;
 
     const MATRIX: &str = "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SOLDER_MASK\n    NAME=B.MASK\n    POLARITY=NEGATIVE\n}\n";
+
+    #[test]
+    fn a_bottom_component_file_puts_its_parts_on_the_bottom() {
+        // The record's fifth field is the mirror flag, not the side; the CAD
+        // export writes `180 N` for a bottom part, and reading the side from it
+        // put all 147 bottom parts of a real job on the top.
+        let text = "UNITS=MM\n\
+CMP 25 150.37500024 180.49999968 180 N DD5 empty_part_name\n";
+        let nets = std::collections::BTreeMap::new();
+        let components = parse_components(text, LayerSide::Bottom, &nets);
+        assert_eq!(components.len(), 1);
+        assert_eq!(components[0].side, LayerSide::Bottom);
+        assert_eq!(components[0].reference, "DD5");
+    }
 
     #[test]
     fn the_matrix_names_and_types_layers() {

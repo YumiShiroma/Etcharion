@@ -654,6 +654,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.642 | **done** — every aperture shape is exported: symbols where the format agrees, one contour per outline ring otherwise, and only `Unsupported` is counted |
 | 0.0.643 | **done** — the criterion set after the perf queue |
 | 0.0.644 | **done** — a board opens fitted, not as a thumbnail |
+| 0.0.645 | **done** — a bottom part is a bottom part |
 | 0.0.644 | **done** — ODB++ writes regions, every polyline segment, arcs with hints, clear flags and zero-width lines; sample round-trips 3407 of 3407 objects |
 ## Stages
 

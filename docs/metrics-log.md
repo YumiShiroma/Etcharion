@@ -9589,6 +9589,21 @@ after a load, so that fit is cleared too.
 
 Default tests 800; locale keys 2432.
 
+## 0.0.645 — A bottom part is a bottom part
+
+The ODB++ component record is `CMP <package> <x> <y> <rotation> <mirror>
+<reference> <part>`, and the parser read the fifth field as the side. It is the
+mirror flag. A CAD export writes a bottom part as rotation 180 with `N`, so every
+part of a real job came through on the top: 165 top and 147 bottom were shown as
+312 "Top parts", and the layer list drew no "Bottom parts" row at all because it
+only appears when a component is on that side.
+
+The file the record lives in decides the side - `comp_+_bot` holds the bottom
+ones - and the mirror flag is geometry. A test parses a bottom record and expects
+the bottom, and it fails on the old field.
+
+Default tests 801; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
