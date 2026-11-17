@@ -77,6 +77,31 @@ impl Default for Component {
 }
 
 impl Component {
+    /// The centre of the part's pads, in absolute nanometres.
+    ///
+    /// `position` is the placement origin: a CAD export writes pin 1 or the
+    /// package anchor there, which is where the machine drops the part, not
+    /// where its body sits. A centroid overlay and a pick-and-place table want
+    /// the middle of the land pattern, so it is taken from the box of the pins;
+    /// a part with no pins has only its position to offer.
+    #[must_use]
+    pub fn centroid(&self) -> Point {
+        let mut iter = self.pins.iter().map(|pin| pin.position);
+        let Some(first) = iter.next() else {
+            return self.position;
+        };
+        let mut low = first;
+        let mut high = first;
+        for pin in iter {
+            low = Point::new(low.x.min(pin.x), low.y.min(pin.y));
+            high = Point::new(high.x.max(pin.x), high.y.max(pin.y));
+        }
+        Point::new(
+            crate::Nm::new((low.x.get() + high.x.get()) / 2),
+            crate::Nm::new((low.y.get() + high.y.get()) / 2),
+        )
+    }
+
     /// Creates a component with no pins.
     #[must_use]
     pub fn new(
@@ -108,6 +133,48 @@ impl Component {
 
 #[cfg(test)]
 mod tests {
+    fn pin(x: i64, y: i64) -> ComponentPin {
+        ComponentPin::new("1", Point::new(crate::Nm::new(x), crate::Nm::new(y)))
+    }
+
+    #[test]
+    fn the_centroid_is_the_middle_of_the_pins_not_the_placement_point() {
+        // An ODB++ `CMP` point is pin 1 on many real parts: a quad flat pack
+        // written at a corner put the crosshair on the corner pad.
+        let mut component = Component::new(
+            "U1",
+            "",
+            "QFN",
+            LayerSide::Top,
+            Point::new(crate::Nm::new(0), crate::Nm::new(0)),
+            Deg::ZERO,
+        );
+        for (x, y) in [
+            (0, 0),
+            (10_000_000, 0),
+            (0, 4_000_000),
+            (10_000_000, 4_000_000),
+        ] {
+            component.pins.push(pin(x, y));
+        }
+        let centre = component.centroid();
+        assert_eq!(centre.x.get(), 5_000_000);
+        assert_eq!(centre.y.get(), 2_000_000);
+    }
+
+    #[test]
+    fn a_part_without_pins_has_its_position_as_the_centroid() {
+        let component = Component::new(
+            "TP1",
+            "",
+            "",
+            LayerSide::Top,
+            Point::new(crate::Nm::new(1_000_000), crate::Nm::new(2_000_000)),
+            Deg::ZERO,
+        );
+        assert_eq!(component.centroid(), component.position);
+    }
+
     use super::*;
     use crate::units::Nm;
 

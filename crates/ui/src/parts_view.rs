@@ -1,9 +1,10 @@
 //! Part rectangles and their centre crosshairs, drawn in the board overlay.
 //!
 //! A component records a position and its pins, not an outline, so the rectangle
-//! is the bounds of the pins with a margin; the crosshair sits on the component
-//! position. The same drawing serves the selected part and, when the view
-//! toggles are on, every part of a side.
+//! is the bounds of the pins with a margin; the crosshair sits on the middle of
+//! those pins, which is the part's centroid — the position a file states is the
+//! placement origin, often pin 1. The same drawing serves the selected part and,
+//! when the view toggles are on, every part of a side.
 
 use etcharion_model::{Component, LayerSide};
 
@@ -67,10 +68,8 @@ pub(crate) fn push_part(lines: &mut Vec<([f32; 2], [f32; 2])>, component: &Compo
     for index in 0..4 {
         lines.push((corners[index], corners[(index + 1) % 4]));
     }
-    let centre = [
-        component.position.x.get() as f32 / 1e6,
-        component.position.y.get() as f32 / 1e6,
-    ];
+    let centroid = component.centroid();
+    let centre = [centroid.x.get() as f32 / 1e6, centroid.y.get() as f32 / 1e6];
     lines.push((
         [centre[0] - CROSS as f32, centre[1]],
         [centre[0] + CROSS as f32, centre[1]],
@@ -104,10 +103,8 @@ impl Shell {
         let Some(component) = self.board.components.get(index) else {
             return;
         };
-        self.camera.centre = [
-            component.position.x.get() as f32 / 1e6,
-            component.position.y.get() as f32 / 1e6,
-        ];
+        let centroid = component.centroid();
+        self.camera.centre = [centroid.x.get() as f32 / 1e6, centroid.y.get() as f32 / 1e6];
     }
 
     /// The selected part's rectangle filled with the accent colour, drawn over

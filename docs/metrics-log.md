@@ -9614,6 +9614,20 @@ rather than merely counted under a second heading.
 
 Default tests 801; locale keys 2432.
 
+## 0.0.647 — A centroid is the middle of the pads
+
+A component's `position` is the placement origin, and an ODB++ `CMP` record puts
+pin 1 or the package anchor there - the place the machine drops the part, not the
+place its body sits. The centroid overlay drew its crosshair on that point, and
+the pick-and-place table (`positions`) wrote those coordinates as a centroid, so
+a machine would have placed every part by its corner pad.
+
+`Component::centroid` is the centre of the box of the pins, or the position for a
+part without pins. The overlay, the focus action and the centroid report use it.
+Tests cover a four-pin part written at a corner and the report row that follows.
+
+Default tests 804; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

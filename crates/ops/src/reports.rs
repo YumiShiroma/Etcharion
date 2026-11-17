@@ -150,10 +150,13 @@ pub fn centroid_report(board: &Board) -> Report {
     let mut components = board.components.iter().collect::<Vec<_>>();
     components.sort_by(|left, right| left.reference.cmp(&right.reference));
     for component in components {
+        // A pick-and-place machine wants the middle of the land pattern, not
+        // the placement origin: a CAD export writes pin 1 there.
+        let centroid = component.centroid();
         report.rows.push(vec![
             component.reference.clone(),
-            mm(component.position.x),
-            mm(component.position.y),
+            mm(centroid.x),
+            mm(centroid.y),
             format!("{:.1}", component.rotation.get()),
             format!("{:?}", component.side),
             component.value.clone(),
@@ -342,6 +345,38 @@ mod tests {
         let mut board = Board::new();
         board.push(layer);
         board
+    }
+
+    #[test]
+    fn the_centroid_report_uses_the_middle_of_the_pads() {
+        // The placement origin is pin 1 in an ODB++ export; a pick-and-place
+        // row that repeats it drops the part at its corner.
+        let mut board = board();
+        let mut part = Component::new(
+            "U1",
+            "",
+            "QFN",
+            LayerSide::Top,
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Deg::ZERO,
+        );
+        for (x, y) in [
+            (0, 0),
+            (10_000_000, 0),
+            (0, 4_000_000),
+            (10_000_000, 4_000_000),
+        ] {
+            part.pins.push(ComponentPin {
+                number: "1".to_owned(),
+                net: None,
+                position: Point::new(Nm::new(x), Nm::new(y)),
+                rotation: Deg::ZERO,
+            });
+        }
+        board.components.push(part);
+        let report = centroid_report(&board);
+        assert_eq!(report.rows[0][1], "5.000");
+        assert_eq!(report.rows[0][2], "2.000");
     }
 
     #[test]
