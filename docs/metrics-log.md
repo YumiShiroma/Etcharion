@@ -9636,6 +9636,14 @@ The cells are now allocated at an exact width and the widget is placed inside th
 
 Default tests 805; locale keys 2432.
 
+## 0.0.649 — The parts table builds the rows on screen
+
+The Parts table built all 312 rows on every frame, so every keystroke in a name cell relayed out the whole list and the dock felt sticky. The table now asks which rows the clip band shows and builds those plus two on each side, with two spacers keeping the content as tall as the whole list so the scroll bar and offset still describe 312 rows.
+
+The row range is a pure function of the band, the pitch and the count, tested at its edges: an empty list builds nothing, a list shorter than the viewport is built whole, the end of a long list is reached, a band above the list builds nothing, and a filtered list shorter than the offset shows its rows instead of an empty stretch. A search also puts the table back at the top when the query changes. Every cell is a fixed box of the same height, so a row built on its own lines up with the header and a taller cell cannot move the column after it; a widget test pins that and the name cell's width.
+
+Default tests 812; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -3,7 +3,7 @@
 use crate::*;
 
 use super::drill::drill_rows;
-use super::table_rows::{cell, header_height, row_height};
+use super::table_rows::{band, cell, header_height, row, row_height, tighten};
 
 /// The Parts table's columns: caption key and the width the column keeps.
 const PART_COLUMNS: [(&str, f32); 6] = [
@@ -92,7 +92,7 @@ impl Shell {
         // does not fit scrolls here instead of widening the dock. The scroll is
         // the table region's, so the header and the rows move together and the
         // bar sits under the list rather than at the end of three hundred rows.
-        egui::ScrollArea::both()
+        let mut scroll = egui::ScrollArea::both()
             .id_salt("data-scroll")
             .max_height(ui.available_height())
             .auto_shrink([false, false])
@@ -128,6 +128,16 @@ impl Shell {
                     self.table_nets(ui, &needle);
                 }
             });
+        // A search that leaves fewer rows than the offset would otherwise open
+        // on an empty stretch; a new search starts at the top of its answers.
+        if ui.data(|data| data.get_temp::<String>(needle_id()).as_deref() != Some(needle.as_str()))
+        {
+            ui.data_mut(|data| data.insert_temp(needle_id(), needle.clone()));
+            if scroll.state.offset.y > 0.0 {
+                scroll.state.offset.y = 0.0;
+                scroll.state.store(ui.ctx(), scroll.id);
+            }
+        }
 
         self.table_footer(ui);
     }
@@ -426,33 +436,38 @@ impl Shell {
             ui.weak(self.localizer.tr("panel-no-components"));
             return;
         }
+        let rows = (0..self.board.components.len())
+            .filter(|index| self.part_matches(*index, needle))
+            .collect::<Vec<_>>();
+        tighten(ui);
+        self.parts_header(ui);
+        let (range, leading, trailing) = band(ui, rows.len());
+        ui.add_space(leading);
+        for &index in &rows[range] {
+            // One id per record: the rows above may be skipped, and a cell that
+            // is being typed in must keep its editor when the band moves.
+            ui.push_id(("part", index), |ui| self.part_row(ui, index));
+        }
+        ui.add_space(trailing);
+    }
+
+    /// The Parts table's caption row.
+    fn parts_header(&mut self, ui: &mut egui::Ui) {
         let tertiary = self.theme.text_tertiary();
         let header = header_height(ui);
-        egui::Grid::new("parts-grid")
-            .num_columns(6)
-            .spacing([8.0, 3.0])
-            .show(ui, |ui| {
-                for (key, width) in PART_COLUMNS {
-                    let mut cell = cell(ui, width, header);
-                    cell.add(
-                        egui::Label::new(
-                            egui::RichText::new(self.localizer.tr(key).to_uppercase())
-                                .size(9.0)
-                                .color(tertiary),
-                        )
-                        .truncate(),
-                    );
-                }
-                ui.end_row();
-
-                for index in 0..self.board.components.len() {
-                    if !self.part_matches(index, needle) {
-                        continue;
-                    }
-                    self.part_row(ui, index);
-                    ui.end_row();
-                }
-            });
+        row(ui, header, |ui| {
+            for (key, width) in PART_COLUMNS {
+                let mut cell = cell(ui, width, header);
+                cell.add(
+                    egui::Label::new(
+                        egui::RichText::new(self.localizer.tr(key).to_uppercase())
+                            .size(9.0)
+                            .color(tertiary),
+                    )
+                    .truncate(),
+                );
+            }
+        });
     }
 
     /// Whether a component is under the table's search.
@@ -482,24 +497,26 @@ impl Shell {
         // by designator, and the ODB++ reader used to lose it.
         let side = crate::object_info::side_name(&self.localizer, component.side);
         let hint = self.localizer.tr("panel-name");
-        let row = row_height(ui);
+        let height = row_height(ui);
 
-        self.part_cell_reference(ui, index, &reference);
-        for value in [x, y] {
-            let mut cell = cell(ui, 62.0, row);
-            cell.add(
-                egui::Label::new(
-                    egui::RichText::new(format!("{value:.3}"))
-                        .size(10.0)
-                        .monospace(),
-                )
-                .truncate(),
-            );
-        }
-        self.part_cell_angle(ui, index, angle);
-        let mut cell = cell(ui, 44.0, row);
-        cell.add(egui::Label::new(egui::RichText::new(side).size(10.0)).truncate());
-        self.part_cell_name(ui, index, &value, &hint);
+        row(ui, height, |ui| {
+            self.part_cell_reference(ui, index, &reference);
+            for value in [x, y] {
+                let mut cell = cell(ui, 62.0, height);
+                cell.add(
+                    egui::Label::new(
+                        egui::RichText::new(format!("{value:.3}"))
+                            .size(10.0)
+                            .monospace(),
+                    )
+                    .truncate(),
+                );
+            }
+            self.part_cell_angle(ui, index, angle);
+            let mut cell = cell(ui, 44.0, height);
+            cell.add(egui::Label::new(egui::RichText::new(side).size(10.0)).truncate());
+            self.part_cell_name(ui, index, &value, &hint);
+        });
     }
 
     /// The editable designator; focusing it selects the part.
@@ -827,6 +844,11 @@ impl Shell {
 
 /// The id the parts table keeps its edit buffer under.
 const PART_EDIT: &str = "part-edit";
+
+/// The id the dock keeps its last search under.
+fn needle_id() -> egui::Id {
+    egui::Id::new("table-needle")
+}
 
 /// Which cell of the parts table is being edited.
 #[derive(Clone, Copy, PartialEq, Eq)]
