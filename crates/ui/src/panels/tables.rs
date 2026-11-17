@@ -3,6 +3,17 @@
 use crate::*;
 
 use super::drill::drill_rows;
+use super::table_rows::{cell, header_height, row_height};
+
+/// The Parts table's columns: caption key and the width the column keeps.
+const PART_COLUMNS: [(&str, f32); 6] = [
+    ("panel-reference", 64.0),
+    ("panel-coord-x", 62.0),
+    ("panel-coord-y", 62.0),
+    ("panel-angle", 44.0),
+    ("panel-side", 44.0),
+    ("panel-name", 100.0),
+];
 
 /// What the aperture toolbar asked for this frame.
 #[derive(Default)]
@@ -77,7 +88,11 @@ impl Shell {
         ui.separator();
 
         let needle = self.filters.table.trim().to_lowercase();
-        egui::ScrollArea::vertical()
+        // Both directions: a table's columns keep their widths, and whatever
+        // does not fit scrolls here instead of widening the dock. The scroll is
+        // the table region's, so the header and the rows move together and the
+        // bar sits under the list rather than at the end of three hundred rows.
+        egui::ScrollArea::both()
             .id_salt("data-scroll")
             .max_height(ui.available_height())
             .auto_shrink([false, false])
@@ -412,25 +427,20 @@ impl Shell {
             return;
         }
         let tertiary = self.theme.text_tertiary();
+        let header = header_height(ui);
         egui::Grid::new("parts-grid")
             .num_columns(6)
             .spacing([8.0, 3.0])
             .show(ui, |ui| {
-                for (key, width) in [
-                    ("panel-reference", 64.0),
-                    ("panel-coord-x", 62.0),
-                    ("panel-coord-y", 62.0),
-                    ("panel-angle", 44.0),
-                    ("panel-side", 44.0),
-                    ("panel-name", 100.0),
-                ] {
-                    ui.add_sized(
-                        [width, 12.0],
+                for (key, width) in PART_COLUMNS {
+                    let mut cell = cell(ui, width, header);
+                    cell.add(
                         egui::Label::new(
                             egui::RichText::new(self.localizer.tr(key).to_uppercase())
                                 .size(9.0)
                                 .color(tertiary),
-                        ),
+                        )
+                        .truncate(),
                     );
                 }
                 ui.end_row();
@@ -472,29 +482,30 @@ impl Shell {
         // by designator, and the ODB++ reader used to lose it.
         let side = crate::object_info::side_name(&self.localizer, component.side);
         let hint = self.localizer.tr("panel-name");
+        let row = row_height(ui);
 
         self.part_cell_reference(ui, index, &reference);
         for value in [x, y] {
-            ui.add_sized(
-                [62.0, 18.0],
+            let mut cell = cell(ui, 62.0, row);
+            cell.add(
                 egui::Label::new(
                     egui::RichText::new(format!("{value:.3}"))
                         .size(10.0)
                         .monospace(),
-                ),
+                )
+                .truncate(),
             );
         }
         self.part_cell_angle(ui, index, angle);
-        ui.add_sized(
-            [44.0, 18.0],
-            egui::Label::new(egui::RichText::new(side).size(10.0)),
-        );
+        let mut cell = cell(ui, 44.0, row);
+        cell.add(egui::Label::new(egui::RichText::new(side).size(10.0)).truncate());
         self.part_cell_name(ui, index, &value, &hint);
     }
 
     /// The editable designator; focusing it selects the part.
     fn part_cell_reference(&mut self, ui: &mut egui::Ui, index: usize, current: &str) {
-        let mut edit = Self::part_edit(ui);
+        let mut cell = cell(ui, 64.0, row_height(ui));
+        let mut edit = Self::part_edit(&cell);
         let active = edit
             .as_ref()
             .is_some_and(|edit| edit.index == index && edit.field == PartField::Reference);
@@ -504,9 +515,10 @@ impl Shell {
         } else {
             current.to_owned()
         };
-        let response = ui.add_sized(
-            [64.0, 18.0],
-            egui::TextEdit::singleline(&mut text).font(egui::TextStyle::Monospace),
+        let response = cell.add(
+            egui::TextEdit::singleline(&mut text)
+                .desired_width(64.0)
+                .font(egui::TextStyle::Monospace),
         );
         if response.gained_focus() && !active {
             edit = Some(PartEdit::new(
@@ -530,12 +542,13 @@ impl Shell {
                 self.commit_part_reference(edit);
             }
         }
-        Self::store_part_edit(ui, &edit);
+        Self::store_part_edit(&mut cell, &edit);
     }
 
     /// The editable angle in degrees.
     fn part_cell_angle(&mut self, ui: &mut egui::Ui, index: usize, current: f64) {
-        let mut edit = Self::part_edit(ui);
+        let mut cell = cell(ui, 44.0, row_height(ui));
+        let mut edit = Self::part_edit(&cell);
         let active = edit
             .as_ref()
             .is_some_and(|edit| edit.index == index && edit.field == PartField::Angle);
@@ -544,8 +557,7 @@ impl Shell {
         } else {
             current
         };
-        let response = ui.add_sized(
-            [44.0, 18.0],
+        let response = cell.add(
             egui::DragValue::new(&mut degrees)
                 .speed(1.0)
                 .range(-360.0..=360.0)
@@ -571,12 +583,13 @@ impl Shell {
                 self.commit_part_angle(edit);
             }
         }
-        Self::store_part_edit(ui, &edit);
+        Self::store_part_edit(&mut cell, &edit);
     }
 
     /// The editable name; empty after a quick part.
     fn part_cell_name(&mut self, ui: &mut egui::Ui, index: usize, current: &str, hint: &str) {
-        let mut edit = Self::part_edit(ui);
+        let mut cell = cell(ui, 100.0, row_height(ui));
+        let mut edit = Self::part_edit(&cell);
         let active = edit
             .as_ref()
             .is_some_and(|edit| edit.index == index && edit.field == PartField::Name);
@@ -586,9 +599,10 @@ impl Shell {
         } else {
             current.to_owned()
         };
-        let response = ui.add_sized(
-            [100.0, 18.0],
-            egui::TextEdit::singleline(&mut text).hint_text(hint),
+        let response = cell.add(
+            egui::TextEdit::singleline(&mut text)
+                .desired_width(100.0)
+                .hint_text(hint),
         );
         if response.gained_focus() && !active {
             edit = Some(PartEdit::new(
@@ -609,7 +623,7 @@ impl Shell {
                 self.commit_part_name(edit);
             }
         }
-        Self::store_part_edit(ui, &edit);
+        Self::store_part_edit(&mut cell, &edit);
     }
 
     /// Writes a designator, refusing an empty or taken one.

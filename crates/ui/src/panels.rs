@@ -12,6 +12,7 @@ mod modes;
 mod panel_mode;
 mod status;
 mod table_cache;
+mod table_rows;
 mod tables;
 
 pub(crate) use drill::DrillUi;

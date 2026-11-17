@@ -9628,6 +9628,14 @@ Tests cover a four-pin part written at a corner and the report row that follows.
 
 Default tests 804; locale keys 2432.
 
+## 0.0.648 — The parts table keeps its width
+
+Typing a component name in the Parts table widened the dock with every letter and made the typing stutter. Each cell was laid out with `Ui::add_sized`, which justifies the widget to the available width rather than the requested one, so a `TextEdit` took its default 280 points inside a 100-point column; the column, the grid and the content-sized dock followed, and the whole 312-row list relayed out on each keystroke.
+
+The cells are now allocated at an exact width and the widget is placed inside that box, so a long value stays in its column, and the table region scrolls in both directions under its stable `data-scroll` id instead of growing. The header and the rows are still one grid, so they move sideways together. A widget test pins the 100-point name cell against a long value.
+
+Default tests 805; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
