@@ -582,6 +582,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.570 | **done** — the stencil state leaves the stencil dialog |
 | 0.0.571 | **done** — every coordinate goes straight into its buffer |
 | 0.0.572 | **done** — a contour looks its arcs up once |
+| 0.0.573 | **done** — a block flash borrows its image |
 ## Stages
 
 | Version | Scope | Accepted when |

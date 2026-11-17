@@ -103,7 +103,9 @@ impl<'a> Parser<'a> {
 
     /// Draws a block aperture at the point that flashed it.
     pub(crate) fn replay_block(&mut self, code: u32, point: Point) {
-        let Some(objects) = self.blocks.get(&code).cloned() else {
+        // Borrowed, not cloned: a flash of a busy block used to copy every
+        // object's points and holes only to move them once.
+        let Some(objects) = self.blocks.get(&code) else {
             return;
         };
         for object in objects {

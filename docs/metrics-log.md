@@ -8640,6 +8640,21 @@ each point costs a lookup. The output is unchanged, and
 
 Default tests 774; locale keys 2432.
 
+## 0.0.573 — A block flash borrows its image
+
+A flash of a block aperture copied the whole block - every object with its points
+and holes - before walking it and moving each vertex to the flash point. The copy
+existed only to keep the borrow checker quiet, since the objects were read once
+and dropped, and a block with hundreds of strokes paid for them at every flash.
+
+`replay_block` now borrows the block from the map and moves each object's points
+straight into the layer; nothing is written differently, because the moved
+geometry was already built from the borrowed source.
+`a_block_aperture_replays_its_image_at_the_flash` still compares the replayed
+object with the image it came from.
+
+Default tests 774; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
