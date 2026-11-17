@@ -296,6 +296,9 @@ impl Shell {
         self.clear_selection();
         // Overrides name layers of the document they were set on.
         self.ui.stencil_overrides.clear();
+        // The other document has its own nets, and it starts at revision zero
+        // just like the one that left the screen.
+        self.refresh_nets();
     }
 
     /// Whether a panel exists, parked or in front.

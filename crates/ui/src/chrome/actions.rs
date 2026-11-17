@@ -351,6 +351,7 @@ impl Shell {
                 self.nets = None;
                 self.menus.show_dfm = false;
                 self.rebuild();
+                self.refresh_nets();
                 self.frame.needs_fit = true;
             }
             Err(error) => self.saved = Some(format!("panel: {error}")),

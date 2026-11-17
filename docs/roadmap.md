@@ -628,6 +628,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.616 | **done** — the layer and shape names come from one vocabulary |
 | 0.0.617 | **done** — the dialog footers and table headers are drawn in one place |
 | 0.0.618 | **done** — the length fields share one millimetre drag value |
+| 0.0.619 | **done** — the net cache knows which board it answered for |
 ## Stages
 
 | Version | Scope | Accepted when |

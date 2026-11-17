@@ -3,20 +3,21 @@
 //! The selection filter can switch a net off, and picking asks the question once
 //! per object under the cursor — thousands of times per drag. Extracting the
 //! connectivity on each question would make the pointer lag, so the answer is
-//! computed once per board revision and thrown away on the next edit.
+//! computed once per board and thrown away on the next edit.
 //!
 //! The cache holds what the question needs and nothing else: the identifier per
 //! object, and how many objects each identifier has.
 
 use std::collections::BTreeMap;
 
-use etcharion_model::Board;
+use crate::shared::SharedBoard;
 
-/// Object-to-net answers for one revision of a board.
+/// Object-to-net answers for one version of a board.
 #[derive(Debug, Default)]
 pub(crate) struct NetCache {
-    /// The revision the answers belong to; `None` until the first build.
-    revision: Option<u64>,
+    /// The board the answers belong to, by identity and revision; `None` until
+    /// the first build.
+    key: Option<(usize, u64)>,
     /// Net identifier per `(layer, object)`.
     map: BTreeMap<(usize, usize), u32>,
     /// Objects in each net, indexed by the identifier.
@@ -39,9 +40,11 @@ impl NetCache {
     /// Rebuilds the answers when the board has changed since they were made.
     ///
     /// Called from the frame, which is the only place that knows the board may
-    /// have moved; picking only reads.
-    pub(crate) fn refresh(&mut self, board: &Board, revision: u64) {
-        if self.revision == Some(revision) {
+    /// have moved; picking only reads. A document switch and a fresh load keep
+    /// the revision at zero, so the board's identity is half of the key.
+    pub(crate) fn refresh(&mut self, board: &SharedBoard) {
+        let key = (board.identity(), board.revision());
+        if self.key == Some(key) {
             return;
         }
         let netlist = etcharion_netlist::extract(board);
@@ -55,7 +58,7 @@ impl NetCache {
             sizes[index] = net.objects.len();
         }
         self.sizes = sizes;
-        self.revision = Some(revision);
+        self.key = Some(key);
     }
 }
 
@@ -63,7 +66,7 @@ impl NetCache {
 mod tests {
     use super::*;
     use etcharion_model::{
-        Aperture, ApertureShape, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
+        Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
     };
 
     /// Two pads joined by a trace: one net, three objects on it.
@@ -108,21 +111,35 @@ mod tests {
     }
 
     #[test]
-    fn the_same_revision_keeps_the_answers_and_a_new_one_rebuilds_them() {
-        let board = board();
+    fn a_new_board_at_the_same_revision_gets_its_own_answers() {
+        let first = SharedBoard::new(board());
         let mut cache = NetCache::default();
-        cache.refresh(&board, 1);
-        assert_eq!(cache.sizes().iter().sum::<usize>(), 3);
+        cache.refresh(&first);
+        assert!(cache.net_of(0, 0).is_some(), "the pad is in the only net");
+        // A board that was loaded or built starts at revision zero too, so the
+        // revision alone would keep the previous board's nets and sizes.
+        let second = SharedBoard::new(Board::new());
+        cache.refresh(&second);
+        assert_eq!(cache.net_of(0, 0), None, "the answers are the new board's");
+        assert!(
+            cache.sizes().is_empty(),
+            "no net survives from the other board"
+        );
+    }
+
+    #[test]
+    fn an_edit_of_the_board_in_front_rebuilds_the_answers() {
+        let mut front = SharedBoard::new(board());
+        let mut cache = NetCache::default();
+        cache.refresh(&front);
         let first = cache.net_of(0, 0);
         assert!(first.is_some(), "the pad is in the only net");
-        // The same revision is not recomputed: the answer stays, even though the
-        // board has since been modified in place.
-        let mut changed = board.clone();
-        changed.layers.clear();
-        cache.refresh(&changed, 1);
+        // The same board is not recomputed for the same revision.
+        cache.refresh(&front);
         assert_eq!(cache.net_of(0, 0), first);
-        // A new revision is a new answer.
-        cache.refresh(&changed, 2);
-        assert_eq!(cache.net_of(0, 0), None);
+        // An edit bumps the revision, which is the other half of the key.
+        front.layers.clear();
+        cache.refresh(&front);
+        assert_eq!(cache.net_of(0, 0), None, "the edit changed the answer");
     }
 }

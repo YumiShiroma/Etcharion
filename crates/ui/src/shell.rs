@@ -44,6 +44,16 @@ impl Shell {
         self.filter.layers.resize(self.layers.len(), true);
     }
 
+    /// Recomputes which net each object is on for the board in front.
+    ///
+    /// The frame calls this once, but a load, a document switch and a panel
+    /// build call it as well: the panels drawn later in that same frame must not
+    /// show the previous board's nets. The cache keys on the board itself, so a
+    /// second call for the same board costs nothing.
+    pub(crate) fn refresh_nets(&mut self) {
+        self.net_cache.refresh(&self.board);
+    }
+
     /// Rebuilds the scene, the pick index and the GPU buffers after an edit.
     pub(crate) fn rebuild(&mut self) {
         let started = Instant::now();

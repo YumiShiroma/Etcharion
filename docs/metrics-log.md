@@ -9283,6 +9283,19 @@ board are unchanged at all six sites.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.619 — The net cache knows which board it answered for
+
+The cache of object-to-net answers was keyed by the board's revision alone, and
+every board starts counting at zero. A freshly loaded board and the panel built
+from a source therefore looked like "revision 0, already answered": the Nets tab
+and the net picking gate kept the previous board's nets and sizes until the next
+edit. The key now carries the shared board's address as well, which tells two
+boards apart while they exist, and a load, a document switch and a panel build
+ask for fresh answers in the frame that installs them. A test loads two boards at
+revision zero and checks that the second one replaces the answers of the first.
+
+Default tests 783; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

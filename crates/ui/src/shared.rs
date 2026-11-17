@@ -35,6 +35,16 @@ impl SharedBoard {
         self.2
     }
 
+    /// A tag that tells this board from any other, stable while it lives.
+    ///
+    /// The revision alone is not one: every board starts at zero, so a freshly
+    /// loaded one and the panel built from a source would both read as
+    /// "revision 0". Two boards that exist at the same time cannot share this
+    /// address, which is all a cache needs to keep their answers apart.
+    pub(crate) fn identity(&self) -> usize {
+        Arc::as_ptr(&self.0) as usize
+    }
+
     /// Outer copper for the 3D preview, built once per board.
     ///
     /// The cache hangs off the board rather than the shell so `DerefMut` can
