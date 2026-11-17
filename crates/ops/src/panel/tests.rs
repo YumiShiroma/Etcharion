@@ -291,7 +291,9 @@ fn tabs_and_mouse_bites_are_counted() {
     );
     let route = layer(&panel, "Panel_Route").expect("routed array border");
     assert!(!route.objects.is_empty());
-    let bites = layer(&panel, "MouseBites").expect("mouse bites");
+    let drawing = layer(&panel, "Mouse-bite").expect("mouse-bite drawing");
+    assert_eq!(drawing.kind(), LayerKind::Other);
+    let bites = layer(&panel, "Mouse-bite_Drill").expect("mouse bites");
     assert!(
         bites
             .objects
@@ -301,7 +303,7 @@ fn tabs_and_mouse_bites_are_counted() {
 }
 
 #[test]
-fn a_tab_is_perforated_on_both_board_edges() {
+fn a_tab_is_perforated_on_its_centre_line() {
     let spec = PanelSpec {
         attachment: FrameAttachment::Tabs,
         tab_mm: 5.0,
@@ -311,10 +313,10 @@ fn a_tab_is_perforated_on_both_board_edges() {
         ..PanelSpec::default()
     };
     let (panel, summary) = panelize(&board(), &spec).unwrap();
-    // Eight bridges to the frame with one row, four between boards with two.
+    // Eight bridges to the frame and four between boards, one row each.
     assert_eq!(summary.tabs, 12);
-    assert_eq!(summary.mouse_bites, 8 * 3 + 4 * 6);
-    let holes = layer(&panel, "MouseBites").expect("perforation");
+    assert_eq!(summary.mouse_bites, 12 * 3);
+    let holes = layer(&panel, "Mouse-bite_Drill").expect("perforation");
     for object in &holes.objects {
         let point = holes.object_points(object)[0];
         assert!(
@@ -325,6 +327,126 @@ fn a_tab_is_perforated_on_both_board_edges() {
             "no hole is drilled on the panel border"
         );
     }
+}
+
+#[test]
+fn a_two_by_two_mouse_bite_layer_perforates_every_tab_centred_on_its_seam() {
+    let spec = PanelSpec {
+        columns: 2,
+        rows: 2,
+        attachment: FrameAttachment::Tabs,
+        tab_mm: 3.0,
+        tabs_per_edge: 2,
+        tab_holes: 5,
+        mouse_bite_mm: 0.5,
+        ..PanelSpec::default()
+    };
+    let (panel, summary) = panelize(&board(), &spec).unwrap();
+    assert_eq!(summary.tabs, 24, "two per instance edge that has material");
+    assert_eq!(summary.mouse_bites, 120, "five holes on every tab");
+
+    let drawing = layer(&panel, "Mouse-bite").expect("mouse-bite drawing");
+    assert_eq!(drawing.kind(), LayerKind::Other);
+    let copper = panel
+        .layers
+        .iter()
+        .position(|layer| layer.kind() == LayerKind::Copper)
+        .expect("copper");
+    let at = panel
+        .layers
+        .iter()
+        .position(|layer| layer.name == "Mouse-bite")
+        .expect("the drawing");
+    assert!(at < copper, "the tab layer renders above copper");
+
+    let mut regions = Vec::new();
+    for object in drawing
+        .objects
+        .iter()
+        .filter(|object| object.kind == ObjectKind::Region)
+    {
+        let points = drawing.object_points(object);
+        let (mut x0, mut x1) = (points[0].x.get(), points[0].x.get());
+        let (mut y0, mut y1) = (points[0].y.get(), points[0].y.get());
+        for point in &points[1..] {
+            x0 = x0.min(point.x.get());
+            x1 = x1.max(point.x.get());
+            y0 = y0.min(point.y.get());
+            y1 = y1.max(point.y.get());
+        }
+        regions.push((x0, x1, y0, y1));
+    }
+    assert_eq!(regions.len(), 24);
+
+    // The seams of a 20 x 10 cell with a 3 gap and a 5 rail.
+    let seam_x = mm(5.0).get() + mm(20.0).get() + mm(3.0).get() / 2;
+    let seam_y = mm(5.0).get() + mm(10.0).get() + mm(3.0).get() / 2;
+    let mut vertical = 0;
+    let mut horizontal = 0;
+    for &(x0, x1, y0, y1) in &regions {
+        if x0 < seam_x && x1 > seam_x {
+            vertical += 1;
+            assert_eq!(y1 - y0, 3_000_000, "a tab is tab_mm wide");
+            assert_eq!(x0 + x1, 2 * seam_x, "a tab is centred on the seam");
+        }
+        if y0 < seam_y && y1 > seam_y {
+            horizontal += 1;
+            assert_eq!(x1 - x0, 3_000_000, "a tab is tab_mm wide");
+            assert_eq!(y0 + y1, 2 * seam_y, "a tab is centred on the seam");
+        }
+    }
+    assert_eq!(vertical, 4, "two rows with two tabs on the vertical seam");
+    assert_eq!(
+        horizontal, 4,
+        "two columns with two tabs on the horizontal seam"
+    );
+
+    let hole = drawing
+        .apertures
+        .values()
+        .find(|aperture| {
+            matches!(
+                aperture.shape,
+                ApertureShape::Circle { diameter } if diameter == mm(0.5)
+            )
+        })
+        .expect("a 0.5 mm hole aperture");
+    assert_eq!(hole.shape, ApertureShape::Circle { diameter: mm(0.5) });
+    let flashes = drawing
+        .objects
+        .iter()
+        .filter(|object| object.kind == ObjectKind::Flash)
+        .map(|object| drawing.object_points(object)[0])
+        .collect::<Vec<_>>();
+    assert_eq!(flashes.len(), summary.mouse_bites);
+
+    for &(_, _, y0, y1) in regions
+        .iter()
+        .filter(|&&(x0, x1, _, _)| x0 < seam_x && x1 > seam_x)
+    {
+        let mut line = flashes
+            .iter()
+            .filter(|point| point.x.get() == seam_x && point.y.get() > y0 && point.y.get() < y1)
+            .map(|point| point.y.get())
+            .collect::<Vec<_>>();
+        assert_eq!(line.len(), 5, "five holes on a tab");
+        line.sort_unstable();
+        for pair in line.windows(2) {
+            assert_eq!(pair[1] - pair[0], 500_000, "the row is evenly spaced");
+        }
+        assert_eq!(line.iter().sum::<i64>() / 5, (y0 + y1) / 2);
+    }
+
+    let drill = layer(&panel, "Mouse-bite_Drill").expect("drill layer");
+    assert_eq!(drill.kind(), LayerKind::Drill);
+    assert_eq!(
+        drill
+            .objects
+            .iter()
+            .filter(|object| object.kind == ObjectKind::Flash)
+            .count(),
+        summary.mouse_bites
+    );
 }
 
 #[test]

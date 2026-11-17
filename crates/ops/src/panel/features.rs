@@ -234,7 +234,7 @@ pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry)
     }
     let columns = i64::from(spec.columns);
     let rows = i64::from(spec.rows);
-    let mut layer = Layer::new("Tabs", LayerKind::Mechanical, LayerSide::None);
+    let mut layer = Layer::new("Mouse-bite", LayerKind::Other, LayerSide::None);
     let mut tabs = Vec::new();
     for column in 0..columns {
         for row in 0..rows {
@@ -312,7 +312,14 @@ pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry)
         }
     }
     if !tabs.is_empty() {
-        panel.push(layer);
+        // The tab layer is a drawing of the break line, like the scribe, so it
+        // reads over the artwork rather than under it.
+        let above_copper = panel
+            .layers
+            .iter()
+            .position(|layer| layer.kind() == LayerKind::Copper)
+            .unwrap_or(0);
+        panel.layers.insert(above_copper, layer);
     }
     tabs
 }
@@ -500,97 +507,85 @@ pub(super) fn cut_segment(layer: &mut Layer, fixed: i64, start: i64, end: i64, h
     layer.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &[a, b], &[]);
 }
 
-/// Drills the break line of every tab.
-/// Drills the perforation rows of every bridge.
+/// Perforates every tab across its centre line.
 ///
-/// The standard tab has two rows of holes, one just inside each board edge, at
-/// 0.5 mm and a 0.75 mm pitch, 0.25 mm from the edge. A bridge to the frame has
-/// only one board edge, so it gets one row; the row at the panel border is
-/// skipped because there is nothing to break there. A tab too narrow for the
-/// requested count gets fewer holes rather than holes outside it.
-pub(super) fn add_tab_holes(
-    panel: &mut Board,
-    spec: &PanelSpec,
-    geometry: &Geometry,
-    tabs: &[Tab],
-) -> usize {
+/// One row per tab, lying on the line through the tab's centre parallel to the
+/// board edge it crosses: for a tab over a gap that is the gap centre, for a
+/// tab to the rail the middle of the rail. The row is spread evenly over the
+/// tab's width, so the holes stay inside the bridge. The same flashes go on
+/// the `Mouse-bite` drawing and on a drill layer, so the viewer shows them and
+/// the Excellon writer exports them as hits. A tab too narrow for the requested
+/// count gets fewer holes rather than holes outside it.
+pub(super) fn add_tab_holes(panel: &mut Board, spec: &PanelSpec, tabs: &[Tab]) -> usize {
     let diameter = mm(spec.mouse_bite_mm);
+    let Some(drawing) = panel
+        .layers
+        .iter()
+        .position(|layer| layer.name == "Mouse-bite" && layer.kind() == LayerKind::Other)
+    else {
+        return 0;
+    };
     if spec.tab_holes == 0 || diameter.get() <= 0 || tabs.is_empty() {
         return 0;
     }
-    let mut layer = Layer::new("MouseBites", LayerKind::Drill, LayerSide::None);
-    layer.apertures.insert(
-        1,
-        Aperture {
-            code: 1,
-            shape: ApertureShape::Circle { diameter },
-        },
-    );
+    let mut drill = Layer::new("Mouse-bite_Drill", LayerKind::Drill, LayerSide::None);
+    for layer in [&mut panel.layers[drawing], &mut drill] {
+        layer.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle { diameter },
+            },
+        );
+    }
     let mut holes = 0;
     for tab in tabs {
-        let (along, span, low, high) = if tab.horizontal {
+        let (start, span, fixed) = if tab.horizontal {
             (
                 tab.x0.min(tab.x1),
                 (tab.x1 - tab.x0).abs(),
-                tab.y0.min(tab.y1),
-                tab.y0.max(tab.y1),
+                (tab.y0 + tab.y1) / 2,
             )
         } else {
             (
                 tab.y0.min(tab.y1),
                 (tab.y1 - tab.y0).abs(),
-                tab.x0.min(tab.x1),
-                tab.x0.max(tab.x1),
+                (tab.x0 + tab.x1) / 2,
             )
         };
-        let count = hole_count(span, spec.tab_holes);
-        let start = along + span / 2 - (count as i64 - 1) * TAB_PITCH / 2;
-        let border = if tab.horizontal {
-            geometry.panel_h
-        } else {
-            geometry.panel_w
-        };
-        let mut rows = Vec::new();
-        if low > 0 {
-            rows.push(low + TAB_EDGE);
+        let count = hole_count(span, diameter.get(), spec.tab_holes);
+        if count == 0 {
+            continue;
         }
-        if high < border {
-            rows.push(high - TAB_EDGE);
-        }
-        for row in rows {
-            for index in 0..count {
-                let at = start + index as i64 * TAB_PITCH;
-                let (x, y) = if tab.horizontal { (at, row) } else { (row, at) };
-                layer.add_object(
-                    ObjectKind::Flash,
-                    1,
-                    Nm::ZERO,
-                    &[Point::new(Nm::new(x), Nm::new(y))],
-                    &[],
-                );
-                holes += 1;
-            }
+        let pitch = span / (count as i64 + 1);
+        for index in 1..=count as i64 {
+            let along = start + pitch * index;
+            let point = if tab.horizontal {
+                Point::new(Nm::new(along), Nm::new(fixed))
+            } else {
+                Point::new(Nm::new(fixed), Nm::new(along))
+            };
+            panel.layers[drawing].add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point], &[]);
+            drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point], &[]);
+            holes += 1;
         }
     }
     if holes > 0 {
-        panel.push(layer);
+        panel.push(drill);
     }
     holes
 }
 
-/// Hole pitch and the web between a hole row and the board edge.
-const TAB_PITCH: i64 = 750_000;
-const TAB_EDGE: i64 = 250_000;
-/// Space kept at each end of the bridge, so a hole does not touch the route.
-const TAB_MARGIN: i64 = 500_000;
-
 /// How many of the requested holes fit across the bridge.
-fn hole_count(span: i64, requested: u32) -> usize {
-    let usable = span - 2 * TAB_MARGIN;
-    if usable <= 0 {
-        return 1;
+///
+/// One diameter is kept at each end of the row, so a 3 mm tab takes five
+/// 0.5 mm bites and a narrower one takes fewer.
+fn hole_count(span: i64, diameter: i64, requested: u32) -> usize {
+    if diameter <= 0 || span < diameter {
+        return 0;
     }
-    (usable / TAB_PITCH + 1).clamp(1, i64::from(requested)) as usize
+    let fits = (span / diameter - 1).max(1);
+    requested.min(fits as u32) as usize
 }
 
 pub(super) fn add_vents(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {

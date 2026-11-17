@@ -70,6 +70,31 @@ fn panelising_does_not_invent_annular_findings() {
     );
 }
 
+#[test]
+fn a_panel_exports_its_mouse_bites_as_drill_hits() {
+    let spec = etcharion_ops::PanelSpec {
+        columns: 2,
+        rows: 2,
+        attachment: etcharion_ops::FrameAttachment::Tabs,
+        tab_mm: 3.0,
+        tabs_per_edge: 2,
+        tab_holes: 5,
+        mouse_bite_mm: 0.5,
+        ..etcharion_ops::PanelSpec::default()
+    };
+    let (panel, summary) = etcharion_ops::panelize(&pad_with_hole(), &spec).unwrap();
+    assert_eq!(summary.mouse_bites, 120);
+    let drill = panel
+        .layers
+        .iter()
+        .find(|layer| layer.name == "Mouse-bite_Drill")
+        .expect("the mouse-bite drill layer");
+    let text = etcharion_excellon::excellon_text(drill);
+    let hits = text.lines().filter(|line| line.starts_with('X')).count();
+    assert_eq!(hits, summary.mouse_bites);
+    assert!(text.contains("C0.500"), "one 0.5 mm tool: {text}");
+}
+
 /// Measures the snapshot cost the worker used to pay on the UI thread.
 ///
 /// Run with `ETCHARION_FIXTURES=<dir with openair-max>` and `--ignored`.

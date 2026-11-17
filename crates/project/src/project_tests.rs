@@ -123,6 +123,45 @@ fn a_panels_scribe_layer_survives_the_archive() {
 }
 
 #[test]
+fn a_panels_mouse_bite_layer_survives_the_archive() {
+    let dir = std::env::temp_dir().join("etcharion-project-bites");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("bites.etchio");
+    let sources = sample();
+    let board = parse_sources(&sources);
+    let spec = etcharion_ops::PanelSpec {
+        columns: 2,
+        rows: 2,
+        attachment: etcharion_ops::FrameAttachment::Tabs,
+        tab_mm: 3.0,
+        tabs_per_edge: 2,
+        tab_holes: 5,
+        mouse_bite_mm: 0.5,
+        ..etcharion_ops::PanelSpec::default()
+    };
+    let (panel, summary) = etcharion_ops::panelize(&board, &spec).unwrap();
+    assert_eq!(summary.mouse_bites, 120);
+
+    write_board(&path, "bites", &sources, &panel).unwrap();
+    let project = read(&path).unwrap();
+    let drawing = project
+        .board
+        .layers
+        .iter()
+        .find(|layer| layer.name == "Mouse-bite")
+        .expect("the mouse-bite layer");
+    assert_eq!(drawing.kind(), LayerKind::Other);
+    let drill = project
+        .board
+        .layers
+        .iter()
+        .find(|layer| layer.name == "Mouse-bite_Drill")
+        .expect("the drill layer");
+    assert_eq!(drill.kind(), LayerKind::Drill);
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
 fn a_film_note_survives_a_project_archive() {
     let dir = std::env::temp_dir().join("etcharion-project-film");
     std::fs::create_dir_all(&dir).unwrap();

@@ -678,6 +678,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.666 | **done** — the film growth maths is `film/growth.rs`, and `film.rs` keeps the scale and the job assembly |
 | 0.0.667 | **done** — the aperture library file is `library/store.rs`, with the queries and the import report in `library.rs` |
 | 0.0.668 | **done** — the layer and its arena are `board/layer.rs`, and `board/mod.rs` keeps the vocabulary and the board stack |
+| 0.0.670 | **done** — a tabs panel draws perforated bridges on a `Mouse-bite` layer of kind `Other` above copper; a 2×2 gives 24 tabs and 120 bites, the drill export carries every hit, and `.etchio` keeps both layer names |
 ## Stages
 
 | Version | Scope | Accepted when |

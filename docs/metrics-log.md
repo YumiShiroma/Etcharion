@@ -9983,6 +9983,26 @@ and `board/layer.rs` 514.
 
 Default tests 846; locale keys 2436.
 
+## 0.0.670 — the panelizer perforates its tabs
+
+A tabs or mixed panel routed its border and left bridges, but the bridges
+carried two rows of bites just inside the board edges and there was no layer a
+fabricator could read as the tab drawing. `panelize` now puts the bridges on a
+`Mouse-bite` layer of kind `Other` above copper, with one row of `tab_holes`
+holes per bridge on the tab's centre line — the middle of the gap or the rail —
+at the `mouse_bite_mm` diameter, spread evenly across the tab width. The same
+flashes go on `Mouse-bite_Drill` of kind `Drill`, so the Excellon writer exports
+them as hits exactly as it does a via.
+
+On the 20 x 10 mm fixture, a 2 x 2 panel with `tabs_per_edge = 2`,
+`tab_mm = 3.0`, `tab_holes = 5` and `mouse_bite_mm = 0.5` has 4 tabs on each
+seam and 24 in all, every one 3.0 mm wide and centred on the seam; the 120
+holes are 0.5 mm and lie on the tab centre lines, and the drill export has 120
+hits. V-cut panels keep their scribe untouched, and a `.etchio` round trip
+keeps both layer names.
+
+Default tests 849; locale keys 2436.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

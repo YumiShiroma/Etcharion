@@ -457,7 +457,7 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
     let (fiducials, seams) = add_fixtures(&mut panel, spec, &geometry, scribe_stroke(source));
     let tabs = add_tabs(&mut panel, spec, &geometry);
     add_route(&mut panel, spec, &geometry);
-    let mouse_bites = add_tab_holes(&mut panel, spec, &geometry, &tabs);
+    let mouse_bites = add_tab_holes(&mut panel, spec, &tabs);
     let vents = add_vents(&mut panel, spec, &geometry);
     let marked = add_bad_markers(&mut panel, spec, &geometry);
 

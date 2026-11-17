@@ -47,11 +47,13 @@ board:
   panel edge to edge. The stroke is the source profile's line width, or 0.1 mm
   when there is no profile. A non-rectangular board is boxed
   first, so the board edge exists. Tabs draw
-  bridge regions on a `Tabs` layer, route the array border on `Panel_Route` and
-  leave a gap in the route at every bridge; the break line is perforated with
-  two rows of holes, one just inside each board edge, or one row where the
-  bridge meets the frame. The standard rows are 3 or 5 holes of 0.5 mm at a
-  0.75 mm pitch, 0.25 mm from the edge; a solid tab has none. A bridge between
+  bridge regions on a `Mouse-bite` layer of kind `Other`, placed above copper,
+  route the array border on `Panel_Route` and leave a gap in the route at every
+  bridge. One row of `tab_holes` holes (3 or 5 by default) is spread evenly
+  across each tab on its centre line — the middle of the gap or the rail — at
+  the `mouse_bite_mm` diameter; a tab too narrow for the count gets fewer, and
+  a solid tab has none. The same holes are flashed on `Mouse-bite_Drill` of
+  kind `Drill`, so the Excellon writer exports them as hits. A bridge between
   two boards is material across the gap and is placed once, not once from each
   side.
 
