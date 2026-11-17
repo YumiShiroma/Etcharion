@@ -635,6 +635,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.623 | **done** — undoing a layer move or deletion restores the stack |
 | 0.0.624 | **done** — an undone cut restores the region's bounds |
 | 0.0.625 | **done** — the shared D-code allocator starts at 10 |
+| 0.0.626 | **done** — a rewritten object's holes come from the stack |
 ## Stages
 
 | Version | Scope | Accepted when |

@@ -9372,6 +9372,18 @@ with only 1 and 2, and one with 10 and 12.
 
 Default tests 787; locale keys 2432.
 
+## 0.0.626 — A rewritten object's holes come from the stack
+
+`ObjectScratch` kept the points and the holes but handed the model call a fresh
+`Vec<&[Point]>` on every object, so the panel walk and both film walks still
+allocated once per primitive — the one thing the scratch was added to avoid. The
+view now fills a fixed array of hole slices and only an object with more than
+eight holes falls back to a vector, so an ordinary object is written with no
+heap traffic at all. The points, the hole order and the specs passed to the
+model are untouched, which the existing panel and film tests compare.
+
+Default tests 787; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

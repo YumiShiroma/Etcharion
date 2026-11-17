@@ -8,6 +8,12 @@
 
 use etcharion_model::{GraphicObject, Layer, ObjectKind, ObjectSpec, Point, Ring};
 
+/// How many holes the borrowed view points at from the stack.
+///
+/// A region usually has none, and a pour's openings are few, so the array covers
+/// the objects a pass meets; anything larger falls back to a vector.
+const INLINE_HOLES: usize = 8;
+
 /// Reused buffers for writing one object's geometry back to a layer.
 ///
 /// A rewrite needs the points, the holes and the slice-of-slices the model call
@@ -50,8 +56,42 @@ impl ObjectScratch {
     }
 
     /// The holes as the borrowed slices the model call takes.
-    fn slices(&self) -> Vec<&[Point]> {
-        self.holes.iter().map(Vec::as_slice).collect()
+    ///
+    /// The slices point into a stack array, so a pass over a layer writes an
+    /// object without touching the heap: the old vector was built once per
+    /// primitive, and this scratch exists to avoid exactly that. An object with
+    /// more holes than the array holds still gets a vector.
+    fn slices(&self) -> HoleSlices<'_> {
+        if self.holes.len() <= INLINE_HOLES {
+            let mut views: [&[Point]; INLINE_HOLES] = [&[]; INLINE_HOLES];
+            for (view, hole) in views.iter_mut().zip(&self.holes) {
+                *view = hole;
+            }
+            HoleSlices::Inline {
+                views,
+                len: self.holes.len(),
+            }
+        } else {
+            HoleSlices::Heap(self.holes.iter().map(Vec::as_slice).collect())
+        }
+    }
+}
+
+/// One object's holes as slices, borrowed from the scratch's own buffers.
+enum HoleSlices<'a> {
+    Inline {
+        views: [&'a [Point]; INLINE_HOLES],
+        len: usize,
+    },
+    Heap(Vec<&'a [Point]>),
+}
+
+impl HoleSlices<'_> {
+    fn as_ref(&self) -> &[&[Point]] {
+        match self {
+            Self::Inline { views, len } => &views[..*len],
+            Self::Heap(views) => views,
+        }
     }
 }
 
@@ -71,7 +111,7 @@ pub(crate) fn rewrite_object(
     };
     scratch.load(layer, &object, transform);
     let holes = scratch.slices();
-    layer.replace_object(index, spec, &scratch.points, &holes);
+    layer.replace_object(index, spec, &scratch.points, holes.as_ref());
 }
 
 /// Appends a transformed copy of one object from `source` to another layer.
@@ -92,7 +132,7 @@ pub(crate) fn append_object(
         object.aperture,
         object.width,
         &scratch.points,
-        &holes,
+        holes.as_ref(),
         object.clear,
     );
     let index = target.objects.len() - 1;
