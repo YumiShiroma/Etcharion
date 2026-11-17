@@ -638,6 +638,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.626 | **done** — a rewritten object's holes come from the stack |
 | 0.0.627 | **done** — the clear shrink reuses the pass's own buffers |
 | 0.0.628 | **done** — element names are borrowed instead of built |
+| 0.0.629 | **done** — the pad debug flag is read once per parse |
 ## Stages
 
 | Version | Scope | Accepted when |

@@ -11,6 +11,12 @@ enum PolyTarget {
     Cutout,
 }
 
+/// Whether to report the pads the parser drops.
+///
+/// The variable is read once per parse: a million-pad file would otherwise pay a
+/// million environment lookups for a diagnostic nobody asked for.
+const DEBUG_PADS: &str = "ETCHARION_DEBUG_IPC";
+
 struct State {
     scale: i64,
     /// Units each open dictionary declared, so they are restored on its end.
@@ -53,6 +59,8 @@ struct State {
     arc: Option<(Point, Point, Point, bool)>,
     component: Option<Component>,
     pin: Option<ComponentPin>,
+    /// Set from [`DEBUG_PADS`] when the parse starts.
+    debug_pads: bool,
 }
 
 impl State {
@@ -89,6 +97,7 @@ impl State {
             arc: None,
             component: Default::default(),
             pin: Default::default(),
+            debug_pads: false,
         }
     }
 
@@ -471,7 +480,7 @@ impl State {
     }
 
     fn end_pad(&mut self) {
-        let debug = std::env::var_os("ETCHARION_DEBUG_IPC").is_some();
+        let debug = self.debug_pads;
         let primitive = self.pad_primitive.take();
         let location = self.pad_location.take();
         let (Some(id), Some(point)) = (primitive.clone(), location) else {
@@ -689,6 +698,7 @@ pub fn parse(text: &str) -> Result<Parsed, IpcError> {
     let mut reader = Reader::from_str(text);
     reader.config_mut().trim_text(true);
     let mut state = State::new();
+    state.debug_pads = std::env::var_os(DEBUG_PADS).is_some();
     let mut buffer = Vec::new();
     loop {
         let event = reader

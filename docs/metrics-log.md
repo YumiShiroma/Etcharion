@@ -9408,6 +9408,17 @@ name identical for every valid element.
 
 Default tests 787; locale keys 2432.
 
+## 0.0.629 — The pad debug flag is read once per parse
+
+`end_pad` asked the environment for `ETCHARION_DEBUG_IPC` on every pad it closed,
+so a million-pad package paid a million lookups into the process environment for
+a flag that cannot change mid-file. The parse now reads the variable once when it
+starts and keeps the answer on the parser state. The messages themselves stay,
+word for word, behind the same variable, and a parse with the variable unset
+still writes nothing.
+
+Default tests 787; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
