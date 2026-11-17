@@ -13,8 +13,12 @@ use crate::GerberError;
 use crate::aperture_macro::{self, MacroDef};
 use crate::block::{BlockObject, BlockOpen};
 use crate::commands as command;
+use crate::scan::{
+    contains, length, parse_f64, read_format_digits, read_number_slice, read_uint, round_mm,
+    split_params,
+};
 
-const NM_PER_MM: i64 = 1_000_000;
+pub(crate) const NM_PER_MM: i64 = 1_000_000;
 const NM_PER_INCH: i64 = 25_400_000;
 
 /// What a file contained beyond the geometry that was kept.
@@ -120,6 +124,11 @@ pub(crate) struct Parser<'a> {
     macros: HashMap<String, MacroDef>,
     contour: Vec<Point>,
     object_attributes: BTreeMap<String, String>,
+    /// The id `object_attributes` was interned as, while it stays unchanged.
+    ///
+    /// A run of primitives under one `%TO` set shares a single attribute set,
+    /// so the map is interned once per run instead of per object.
+    attribute_code: Option<u32>,
     pub(crate) layer: Layer,
     pub(crate) stats: ParseStats,
     /// `G91` in force: coordinates are steps from the current point.
@@ -159,6 +168,7 @@ impl<'a> Parser<'a> {
             macros: HashMap::new(),
             contour: Vec::new(),
             object_attributes: BTreeMap::new(),
+            attribute_code: None,
             incremental: false,
             transform: crate::transform::Transform::default(),
             repeat: None,
@@ -224,21 +234,8 @@ impl<'a> Parser<'a> {
             self.parse_aperture(content);
         } else if content.starts_with(b"AM") {
             self.parse_macro(content);
-        } else if let Some(body) = content.strip_prefix(b"TO.") {
-            // `%TO.<key>,<value>*%` attaches to every following object until
-            // `%TD*%`. The writer has to reproduce them, so they are kept.
-            if let Some(comma) = body.iter().position(|&byte| byte == b',') {
-                let key = format!(".{}", String::from_utf8_lossy(&body[..comma]).trim());
-                let value = String::from_utf8_lossy(&body[comma + 1..])
-                    .trim()
-                    .to_owned();
-                // An empty value is meaningful: `%TO.N,*%` means "no net".
-                if !key.is_empty() {
-                    self.object_attributes.insert(key, value);
-                }
-            }
-        } else if content == b"TD" || content.starts_with(b"TD*") {
-            self.object_attributes.clear();
+        } else if content.starts_with(b"TO.") || content == b"TD" || content.starts_with(b"TD*") {
+            self.object_attribute_command(content);
         } else if let Some(body) = content.strip_prefix(b"TF.") {
             // `%TF.<key>,<value>*%` is a file attribute; the writer has to put
             // it back byte for byte, so it is kept verbatim.
@@ -759,14 +756,47 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `%TO.<key>,<value>*%` attaches to every following object until `%TD*%`.
+    ///
+    /// The writer has to reproduce them, so they are kept. A change to the set
+    /// drops the interned id, since the next primitive needs a new one.
+    fn object_attribute_command(&mut self, content: &[u8]) {
+        if content == b"TD" || content.starts_with(b"TD*") {
+            self.object_attributes.clear();
+            self.attribute_code = None;
+            return;
+        }
+        let Some(body) = content.strip_prefix(b"TO.") else {
+            return;
+        };
+        let Some(comma) = body.iter().position(|&byte| byte == b',') else {
+            return;
+        };
+        let key = format!(".{}", String::from_utf8_lossy(&body[..comma]).trim());
+        let value = String::from_utf8_lossy(&body[comma + 1..])
+            .trim()
+            .to_owned();
+        // An empty value is meaningful: `%TO.N,*%` means "no net".
+        if !key.is_empty() {
+            self.object_attributes.insert(key, value);
+            self.attribute_code = None;
+        }
+    }
+
     /// Interns the pending object attributes and attaches them to the object
     /// that was just added.
     fn bind_attributes(&mut self) {
         if self.object_attributes.is_empty() {
             return;
         }
-        let attributes = self.object_attributes.clone();
-        let id = self.layer.intern_attributes(&attributes);
+        let id = match self.attribute_code {
+            Some(id) => id,
+            None => {
+                let id = self.layer.intern_attributes(&self.object_attributes);
+                self.attribute_code = Some(id);
+                id
+            }
+        };
         let index = self.layer.objects.len();
         self.layer.assign_attributes(index.saturating_sub(1), id);
     }
@@ -906,91 +936,4 @@ fn arc_polyline(
     }
     points.push(end);
     points
-}
-
-fn round_mm(x_mm: f64) -> i64 {
-    let scaled = x_mm * NM_PER_MM as f64;
-    if scaled >= 0.0 {
-        (scaled + 0.5) as i64
-    } else {
-        (scaled - 0.5) as i64
-    }
-}
-
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack
-        .windows(needle.len())
-        .any(|window| window == needle)
-}
-
-fn read_uint(bytes: &[u8], index: &mut usize) -> Option<u32> {
-    let start = *index;
-    while *index < bytes.len() && bytes[*index].is_ascii_digit() {
-        *index += 1;
-    }
-    if *index == start {
-        return None;
-    }
-    std::str::from_utf8(&bytes[start..*index])
-        .ok()?
-        .parse()
-        .ok()
-}
-
-fn read_number_slice<'a>(bytes: &'a [u8], index: &mut usize) -> &'a [u8] {
-    let start = *index;
-    if *index < bytes.len() && bytes[*index] == b'-' {
-        *index += 1;
-    }
-    while *index < bytes.len() && bytes[*index].is_ascii_digit() {
-        *index += 1;
-    }
-    &bytes[start..*index]
-}
-
-fn read_format_digits(bytes: &[u8], mut index: usize) -> (u32, u32, usize) {
-    // A format field is exactly two digits: integer places and decimal places,
-    // each 0..=9. Reading the whole run as a decimal count turned `Y46500000`
-    // into ten-to-the-six-million and panicked on overflow. Extra digits are
-    // ignored; the end of the field is the first two digits.
-    let start = index;
-    let mut digits = 0;
-    while index < bytes.len() && bytes[index].is_ascii_digit() && digits < 2 {
-        index += 1;
-        digits += 1;
-    }
-    if digits == 0 {
-        return (4, 6, index);
-    }
-    let integer = u32::from(bytes[start] - b'0');
-    let decimal = if digits > 1 {
-        u32::from(bytes[start + 1] - b'0')
-    } else {
-        0
-    };
-    (integer, decimal, index)
-}
-
-fn split_params(bytes: &[u8]) -> Vec<&[u8]> {
-    bytes
-        .split(|&byte| byte == b'X' || byte == b',')
-        .filter(|part| !part.is_empty())
-        .collect()
-}
-
-fn parse_f64(raw: &[u8]) -> Option<f64> {
-    std::str::from_utf8(raw).ok()?.trim().parse().ok()
-}
-
-fn length(fields: &[&[u8]], index: usize, scale: i64) -> Nm {
-    let value = fields
-        .get(index)
-        .and_then(|field| parse_f64(field))
-        .unwrap_or(0.0);
-    let scaled = value * scale as f64;
-    Nm::new(if scaled >= 0.0 {
-        (scaled + 0.5) as i64
-    } else {
-        (scaled - 0.5) as i64
-    })
 }

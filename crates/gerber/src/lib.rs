@@ -13,6 +13,7 @@ mod commands;
 mod macro_outline;
 mod parser;
 mod polarity;
+mod scan;
 mod transform;
 pub mod writer;
 
@@ -459,6 +460,29 @@ X0Y0D02*\nX1000000Y0D01*\n\
         assert_eq!(parsed.stats.clear_over_artwork, 1);
         // The trace itself survives, which is the documented limit.
         assert_eq!(parsed.layer.objects.len(), 1);
+    }
+
+    #[test]
+    fn a_run_of_primitives_shares_one_attribute_set() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\n\
+%TO.N,VCC*%\n%TO.P,R1,1*%\nD10*\n\
+X0Y0D03*\nX1000000Y0D03*\nX2000000Y0D03*\n\
+%TD*%\nX5000000Y0D03*\nM02*\n";
+        let parsed = parse("attributes.gbr", text).expect("parsed");
+        let layer = &parsed.layer;
+        assert_eq!(layer.attribute_sets.len(), 1, "one set for the run");
+        let attributed = layer
+            .objects
+            .iter()
+            .filter(|object| layer.object_attributes(object).is_some())
+            .collect::<Vec<_>>();
+        assert_eq!(attributed.len(), 3, "all three pads carry the set");
+        let attributes = layer.object_attributes(attributed[0]).expect("attributes");
+        assert_eq!(attributes.get(".N").map(String::as_str), Some("VCC"));
+        assert_eq!(attributes.get(".P").map(String::as_str), Some("R1,1"));
+        for object in &attributed {
+            assert_eq!(object.attributes, attributed[0].attributes);
+        }
     }
 
     #[test]

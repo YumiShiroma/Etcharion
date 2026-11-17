@@ -8734,6 +8734,26 @@ finds the same apertures and one undo step.
 
 Default tests 774; locale keys 2432.
 
+## 0.0.579 — One attribute set per run of primitives
+
+`bind_attributes` cloned the pending `%TO` map for every primitive, because the
+layer's interner takes the map by reference and the parser only held it by value.
+A layer with pad attributes over a region paid one map clone per object, and the
+interner then walked its whole set list to find the set it had just stored.
+
+The parser now keeps the id `intern_attributes` returned for the current run and
+reuses it until `%TO` or `%TD` changes the map; the map itself is never cloned.
+The layer's set list therefore holds one entry per distinct attribute set, and
+every object in a run carries the same code, which
+`a_run_of_primitives_shares_one_attribute_set` asserts along with the `.N` and
+`.P` values.
+
+The same edit split `crates/gerber/src/parser.rs`, which the change pushed past
+1000 lines: byte scanning and unit rounding moved to `parser/scan.rs`, and the
+`%TO`/`%TD` branch became its own method.
+
+Default tests 775; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
