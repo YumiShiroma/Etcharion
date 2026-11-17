@@ -373,6 +373,26 @@ pub(crate) fn dialog_footer(
     (primary_clicked, cancel_clicked)
 }
 
+/// One millimetre drag value with the dock's three decimals and unit suffix.
+///
+/// The speed and the range are the only things that differ between the length
+/// fields, so they stay arguments; the suffix and the decimals are the same
+/// everywhere.
+pub(crate) fn mm_drag<T: egui::emath::Numeric>(
+    ui: &mut egui::Ui,
+    value: &mut T,
+    range: std::ops::RangeInclusive<T>,
+    speed: f64,
+) -> egui::Response {
+    ui.add(
+        egui::DragValue::new(value)
+            .speed(speed)
+            .range(range)
+            .max_decimals(3)
+            .suffix(" mm"),
+    )
+}
+
 /// One caption in a table header, with extra space placed before it.
 pub(crate) struct HeaderCaption {
     key: &'static str,

@@ -215,26 +215,17 @@ impl Shell {
             .show(ui, |ui| {
                 if !self.ui.cut.region {
                     ui.label(position_label);
-                    moved |= ui
-                        .add(
-                            egui::DragValue::new(&mut self.ui.cut.position_mm)
-                                .speed(0.05)
-                                .range(0.0..=length)
-                                .max_decimals(3)
-                                .suffix(" mm"),
-                        )
-                        .changed();
+                    moved |= crate::widgets::mm_drag(
+                        ui,
+                        &mut self.ui.cut.position_mm,
+                        0.0..=length,
+                        0.05,
+                    )
+                    .changed();
                     ui.end_row();
                 }
                 ui.label(gap_label);
-                moved |= ui
-                    .add(
-                        egui::DragValue::new(&mut self.ui.cut.gap_mm)
-                            .speed(0.01)
-                            .range(0.01..=2.0)
-                            .max_decimals(3)
-                            .suffix(" mm"),
-                    )
+                moved |= crate::widgets::mm_drag(ui, &mut self.ui.cut.gap_mm, 0.01..=2.0, 0.01)
                     .changed();
                 ui.end_row();
             });

@@ -9272,6 +9272,17 @@ before.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.618 — The length fields share one millimetre drag value
+
+The connect width, the cut position and gap, the profile length and the via pad
+and drill each built a millimetre `DragValue` with three decimals and a ` mm`
+suffix; only their accepted range and the cut position's drag speed differed.
+`widgets::mm_drag` now builds the value and takes those two differences as
+arguments. The digits, the suffix, the range and the value written back to the
+board are unchanged at all six sites.
+
+Default tests 782; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

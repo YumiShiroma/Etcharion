@@ -120,14 +120,7 @@ impl Shell {
                 });
                 ui.horizontal(|ui| {
                     ui.label(width_label);
-                    if ui
-                        .add(
-                            egui::DragValue::new(&mut self.ui.connect.width_mm)
-                                .speed(0.01)
-                                .range(0.05..=5.0)
-                                .max_decimals(3)
-                                .suffix(" mm"),
-                        )
+                    if crate::widgets::mm_drag(ui, &mut self.ui.connect.width_mm, 0.05..=5.0, 0.01)
                         .changed()
                     {
                         recount = true;

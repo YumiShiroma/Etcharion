@@ -627,6 +627,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.615 | **done** — the layer type names and guesses are a sibling of the ranks |
 | 0.0.616 | **done** — the layer and shape names come from one vocabulary |
 | 0.0.617 | **done** — the dialog footers and table headers are drawn in one place |
+| 0.0.618 | **done** — the length fields share one millimetre drag value |
 ## Stages
 
 | Version | Scope | Accepted when |

@@ -121,22 +121,10 @@ impl Shell {
                     .spacing([10.0, 4.0])
                     .show(ui, |ui| {
                         ui.label(pad);
-                        ui.add(
-                            egui::DragValue::new(&mut self.ui.via.pad_mm)
-                                .speed(0.01)
-                                .range(0.05..=5.0)
-                                .max_decimals(3)
-                                .suffix(" mm"),
-                        );
+                        crate::widgets::mm_drag(ui, &mut self.ui.via.pad_mm, 0.05..=5.0, 0.01);
                         ui.end_row();
                         ui.label(drill);
-                        ui.add(
-                            egui::DragValue::new(&mut self.ui.via.drill_mm)
-                                .speed(0.01)
-                                .range(0.05..=3.0)
-                                .max_decimals(3)
-                                .suffix(" mm"),
-                        );
+                        crate::widgets::mm_drag(ui, &mut self.ui.via.drill_mm, 0.05..=3.0, 0.01);
                         ui.end_row();
                     });
                 ui.separator();

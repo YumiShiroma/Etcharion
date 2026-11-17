@@ -212,16 +212,7 @@ fn profile_limits(ui: &mut egui::Ui, localizer: &etcharion_i18n::Localizer, draf
 fn mm_row(ui: &mut egui::Ui, label: &str, value: &mut i64, range: std::ops::RangeInclusive<f64>) {
     ui.label(label);
     let mut millimetres = Nm::new(*value).to_mm();
-    if ui
-        .add(
-            egui::DragValue::new(&mut millimetres)
-                .speed(0.01)
-                .range(range)
-                .max_decimals(3)
-                .suffix(" mm"),
-        )
-        .changed()
-    {
+    if crate::widgets::mm_drag(ui, &mut millimetres, range, 0.01).changed() {
         *value = Nm::from_mm(millimetres).get();
     }
     ui.end_row();
