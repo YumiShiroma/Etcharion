@@ -9346,6 +9346,20 @@ the full stack.
 
 Default tests 786; locale keys 2432.
 
+## 0.0.624 — An undone cut restores the region's bounds
+
+Undo restored the cut object by appending a fresh extent for it, but the replay
+then truncated the extent arena to the number of surviving objects, so the
+restored record pointed past the end. The layer reported no bounds for it and
+the object could not be picked or painted even though its points were intact.
+The extent arena now truncates only past the highest index a surviving object
+still references, which keeps old extents from growing without bound while
+protecting the record a restoration appended. The cut test checks the layer's
+pre-cut box, the bounds of every object after undo, and that redo still gives
+the two pieces.
+
+Default tests 786; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -398,6 +398,8 @@ mod tests {
         );
         let mut board = Board::new();
         board.push(layer);
+        let before_bounds = board.layers[0].bounds();
+        assert!(before_bounds.is_some());
         let mut history = History::new(4);
         cut_trace(
             &mut board,
@@ -418,8 +420,26 @@ mod tests {
         assert_eq!(board.layers[0].objects.len(), 1);
         let points = board.layers[0].object_points(&board.layers[0].objects[0]);
         assert_eq!(points.len(), 2);
+        assert_eq!(
+            board.layers[0].bounds(),
+            before_bounds,
+            "the undone piece keeps the bounds it had before the cut"
+        );
+        assert!(
+            board.layers[0]
+                .objects
+                .iter()
+                .all(|object| board.layers[0].object_bounds(object).is_some()),
+            "every restored object can be picked and painted"
+        );
         history.redo(&mut board).expect("redo");
         assert_eq!(board.layers[0].objects.len(), 2);
+        assert!(
+            board.layers[0]
+                .objects
+                .iter()
+                .all(|object| board.layers[0].object_bounds(object).is_some())
+        );
     }
 
     #[test]

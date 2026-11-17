@@ -608,11 +608,20 @@ impl Layer {
     /// Truncates the object list to `len`, dropping anything appended after it.
     ///
     /// Points stay in the arena, so an undone append can be redone without
-    /// copying geometry back.
+    /// copying geometry back. The extent arena follows the same rule but only
+    /// past the highest index a surviving object still references: an undo that
+    /// restores an object appends its extent, so truncating to `len` would leave
+    /// the restored record pointing at an extent that no longer exists.
     pub fn truncate_objects(&mut self, len: usize) {
         if len < self.objects.len() {
             self.objects.truncate(len);
-            self.object_extents.truncate(len);
+            let keep = self
+                .objects
+                .iter()
+                .map(|object| object.bounds_index as usize + 1)
+                .max()
+                .unwrap_or(0);
+            self.object_extents.truncate(keep);
         }
     }
 
