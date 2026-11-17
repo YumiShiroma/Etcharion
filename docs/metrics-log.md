@@ -9720,6 +9720,26 @@ cell.
 
 Default tests 820; locale keys 2434.
 
+## 0.0.652 — a pad a nanometre from its pin still frames the part
+
+The frames of the inductors on the owner's sample job were a narrow strip
+between the pads while resistors and quad flat packs came out right. Those pads
+are flashes, but a feature coordinate is truncated as it is read and a pin's is
+rounded: a pad written at `184.2499998` and its pin at `184.250000` land in
+neighbouring micrometre buckets, so `4L1` and `8L1` found no pad at all.
+
+A pin that finds no flash now takes the smallest small copper object whose box
+contains it - a flash, a surface or a closed ring, and nothing wider than 10 mm
+a side, so a pour or a plane can never become a pad. Strokes are left out: the
+box of a lead line through a pin is a sliver, the very frame this replaces. The
+candidate list is built in the same pass over the copper layers and only walked
+for the pins that missed, and the flash lookup is unchanged.
+
+On the job `4L1` and `8L1` now carry 5.0 mm pads and `3R5` 3.5 mm, `8R1` is
+byte-identical, and 71 parts gained an outline while none lost or shrank one.
+
+Default tests 822; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -25,7 +25,9 @@ pub use archive::{is_job, read};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use etcharion_model::{Component, ComponentPin, Deg, Layer, LayerKind, LayerSide, Nm, Point};
+use etcharion_model::{
+    Component, ComponentPin, Deg, GraphicObject, Layer, LayerKind, LayerSide, Nm, Point,
+};
 use thiserror::Error;
 
 mod features;
@@ -241,6 +243,77 @@ fn point(x: &str, y: &str) -> Point {
     Point::new(Nm::new(mm_to_nm(x)), Nm::new(mm_to_nm(y)))
 }
 
+/// A box in nanometres, `min_x, min_y, max_x, max_y`.
+type PadBox = (i64, i64, i64, i64);
+
+/// The largest side an object may have and still be taken for a pad.
+///
+/// A pour or a plane spans the board, tens of millimetres across; a surface pad
+/// is a few. Without the cap a plane around the part becomes its outline.
+const MAX_PAD_SIDE: i64 = 10 * NM_PER_MM;
+
+/// Grows `target` to cover `pad`.
+fn cover(target: &mut Option<PadBox>, pad: PadBox) {
+    *target = Some(match *target {
+        Some(known) => (
+            known.0.min(pad.0),
+            known.1.min(pad.1),
+            known.2.max(pad.2),
+            known.3.max(pad.3),
+        ),
+        None => pad,
+    });
+}
+
+/// A filled copper object as a pad candidate, when it is small enough to be one.
+///
+/// A stroke's box is the path of a line, not a pad: a lead line that ends on a
+/// pin gave a 3.7 mm sliver, the very frame this function exists to replace.
+/// Only filled copper - a surface or a closed ring - can be a pad, and a box
+/// wider than [`MAX_PAD_SIDE`] is a pour or a plane.
+fn pad_candidate(layer: &Layer, object: &GraphicObject) -> Option<PadBox> {
+    if object.clear
+        || matches!(
+            object.kind,
+            etcharion_model::ObjectKind::Trace | etcharion_model::ObjectKind::Arc
+        )
+    {
+        return None;
+    }
+    let bounds = layer.object_bounds(object)?;
+    if bounds.width().get() > MAX_PAD_SIDE || bounds.height().get() > MAX_PAD_SIDE {
+        return None;
+    }
+    Some((
+        bounds.min().x.get(),
+        bounds.min().y.get(),
+        bounds.max().x.get(),
+        bounds.max().y.get(),
+    ))
+}
+
+/// Returns the smallest candidate whose box contains the pin.
+///
+/// The smallest one wins because a pad inside a pour is two boxes around the
+/// same point, and the pad is the useful answer.
+fn smallest_pad(candidates: &[PadBox], position: Point) -> Option<PadBox> {
+    let mut best: Option<(i128, PadBox)> = None;
+    for pad in candidates {
+        if position.x.get() < pad.0
+            || position.x.get() > pad.2
+            || position.y.get() < pad.1
+            || position.y.get() > pad.3
+        {
+            continue;
+        }
+        let area = i128::from(pad.2 - pad.0) * i128::from(pad.3 - pad.1);
+        if best.is_none_or(|(known, _)| area < known) {
+            best = Some((area, *pad));
+        }
+    }
+    best.map(|(_, pad)| pad)
+}
+
 /// Stores each component's pad box as its `outline` property.
 ///
 /// ODB++ states a pin by its position, and a pin sits exactly at the centre of
@@ -250,18 +323,30 @@ fn point(x: &str, y: &str) -> Point {
 /// two-pad resistor, a rectangle around the pin field of a quad flat pack, and
 /// a different shape on every footprint.
 ///
-/// The property is the one a part created in the editor already carries:
-/// `min_x,min_y,max_x,max_y` in nanometres.
+/// A pad is not always a flash. A surface pad is read as a region, and a
+/// feature coordinate is truncated while a pin's is rounded, so a flash can sit
+/// a nanometre from its pin - one micrometre bucket away. Those pins fall back
+/// to the smallest small copper object whose box contains them, so the frame is
+/// a box around the pads instead of a strip between them. The property is the
+/// one a part created in the editor already carries: `min_x,min_y,max_x,max_y`
+/// in nanometres.
 fn attach_pad_boxes(board: &mut etcharion_model::Board) {
     // A pin and a pad can differ by a rounding step in the exporter, so the key
     // is a micrometre: pads are hundreds of micrometres apart at the closest.
-    let mut pads: BTreeMap<(i64, i64), (i64, i64, i64, i64)> = BTreeMap::new();
+    let mut pads: BTreeMap<(i64, i64), PadBox> = BTreeMap::new();
+    // Every small copper object, for the pins that find no flash. Built in the
+    // same pass, and only walked by those pins: a board with a million objects
+    // and a handful of unmatched pins must not cost a scan per pin.
+    let mut candidates: Vec<PadBox> = Vec::new();
     for layer in &board.layers {
         if layer.kind() != LayerKind::Copper {
             continue;
         }
         for object in &layer.objects {
             if object.kind != etcharion_model::ObjectKind::Flash {
+                if let Some(pad) = pad_candidate(layer, object) {
+                    candidates.push(pad);
+                }
                 continue;
             }
             let (Some(centre), Some(bounds)) = (
@@ -276,6 +361,11 @@ fn attach_pad_boxes(board: &mut etcharion_model::Board) {
                 bounds.max().x.get(),
                 bounds.max().y.get(),
             );
+            // A flash is a pad by definition, so it is a candidate for a pin the
+            // flash key missed: a feature coordinate is truncated as it is read
+            // and a pin's is rounded, so `184.2499998` in the file and its pin
+            // at `184.250000` sit in neighbouring micrometre buckets.
+            candidates.push(box_);
             pads.entry((centre.x.get() / 1_000, centre.y.get() / 1_000))
                 .and_modify(|known| {
                     known.0 = known.0.min(box_.0);
@@ -286,25 +376,19 @@ fn attach_pad_boxes(board: &mut etcharion_model::Board) {
                 .or_insert(box_);
         }
     }
-    if pads.is_empty() {
+    if pads.is_empty() && candidates.is_empty() {
         return;
     }
     for component in &mut board.components {
-        let mut box_: Option<(i64, i64, i64, i64)> = None;
+        let mut box_: Option<PadBox> = None;
         for pin in &component.pins {
-            let Some(pad) = pads.get(&(pin.position.x.get() / 1_000, pin.position.y.get() / 1_000))
-            else {
-                continue;
-            };
-            box_ = Some(match box_ {
-                Some(known) => (
-                    known.0.min(pad.0),
-                    known.1.min(pad.1),
-                    known.2.max(pad.2),
-                    known.3.max(pad.3),
-                ),
-                None => *pad,
-            });
+            if let Some(pad) =
+                pads.get(&(pin.position.x.get() / 1_000, pin.position.y.get() / 1_000))
+            {
+                cover(&mut box_, *pad);
+            } else if let Some(pad) = smallest_pad(&candidates, pin.position) {
+                cover(&mut box_, pad);
+            }
         }
         if let Some((min_x, min_y, max_x, max_y)) = box_ {
             component.properties.insert(
@@ -472,6 +556,30 @@ mod tests {
 
     const MATRIX: &str = "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SOLDER_MASK\n    NAME=B.MASK\n    POLARITY=NEGATIVE\n}\n";
 
+    /// A board whose only copper is one region centred on a part's only pin.
+    fn board_around_region(width: i64, height: i64) -> etcharion_model::Board {
+        use etcharion_model::{Board, ObjectKind};
+
+        let centre = Point::new(Nm::new(10_000_000), Nm::new(500_000));
+        let left = centre.x.get() - width / 2;
+        let top = centre.y.get() - height / 2;
+        let ring = [
+            Point::new(Nm::new(left), Nm::new(top)),
+            Point::new(Nm::new(left + width), Nm::new(top)),
+            Point::new(Nm::new(left + width), Nm::new(top + height)),
+            Point::new(Nm::new(left), Nm::new(top + height)),
+        ];
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &ring, &[]);
+
+        let mut board = Board::new();
+        board.push(layer);
+        let mut part = Component::new("L1", "", "", LayerSide::Top, centre, Deg::ZERO);
+        part.pins.push(ComponentPin::new("1", centre));
+        board.components.push(part);
+        board
+    }
+
     #[test]
     fn a_part_outline_is_the_box_of_its_pads() {
         // A pin is a point at the centre of its pad; the frame drawn from the
@@ -525,6 +633,27 @@ mod tests {
             board.components[0].properties["outline"],
             "9000000,500000,11000000,3500000"
         );
+    }
+
+    #[test]
+    fn a_surface_pad_becomes_the_outline_of_a_part_with_no_flash() {
+        // An inductor's pads are surfaces, so the reader makes regions and no
+        // flash sits at the pin; the frame was then the pin box plus a margin.
+        let mut board = board_around_region(2_000_000, 1_000_000);
+        attach_pad_boxes(&mut board);
+        assert_eq!(
+            board.components[0].properties["outline"],
+            "9000000,0,11000000,1000000"
+        );
+    }
+
+    #[test]
+    fn a_pour_is_too_large_to_be_a_pad() {
+        // Thirty millimetres across is a plane, not a pad; taking it would give
+        // the part the outline of the copper it sits in.
+        let mut board = board_around_region(30_000_000, 30_000_000);
+        attach_pad_boxes(&mut board);
+        assert!(!board.components[0].properties.contains_key("outline"));
     }
 
     #[test]

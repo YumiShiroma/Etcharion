@@ -665,6 +665,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.649 | **done** — the parts table builds the rows its viewport shows, not all 312 |
 | 0.0.650 | **done** — a long layer name or net reference scrolls in its column instead of widening the dock |
 | 0.0.651 | **done** — a long layer name truncates in its column and the colour swatches keep the row's right edge |
+| 0.0.652 | **done** — a pad that misses its pin's flash by a nanometre still frames the part |
 ## Stages
 
 | Version | Scope | Accepted when |
