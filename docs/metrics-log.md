@@ -8969,6 +8969,20 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.607 — The canvas keeps its pointer arithmetic and its painting apart
+
+`crates/ui/src/canvas.rs` was 975 lines and mixed snapping, picking, selection
+gestures and the drawing they feed. The pointer half is `canvas/pick.rs`: the
+`Cursor` and `PickCycle` state, `snap_point`, `pick_hits`, the selection and
+move gestures, the wheel input and the zoom anchor, with the pick tests beside
+them. The painting half is `canvas/paint.rs`: the 3D pass, the label anchors,
+the overlay rebuild, the HUD and the board callback. `canvas()` stays in
+`canvas.rs` as the frame entry point, and the names other modules reach through
+`crate::canvas` are re-exported there. Bodies moved unchanged; the five methods
+called across the new seam gained only `pub(super)`.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.606 — The ODB++ writer is a sibling of the reader
 
 `crates/odbpp/src/lib.rs` was 989 lines and held both directions of the format.

@@ -616,6 +616,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.604 | **done** — the DFM rule tests are a file per rule family |
 | 0.0.605 | **done** — the legacy corpus runner is a file per job |
 | 0.0.606 | **done** — the ODB++ writer is a sibling of the reader |
+| 0.0.607 | **done** — the canvas keeps picking and painting apart |
 ## Stages
 
 | Version | Scope | Accepted when |
