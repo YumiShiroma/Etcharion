@@ -672,6 +672,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.656 | **done** — a folder import reads numbered CAM350 exports by content, so `drl1`, `GRB_6` and the `.brd` frame become layers |
 | 0.0.657 | **done** — the ribbon Origins list stays open while the pointer crosses into it, so a row can be chosen |
 | 0.0.658 | **done** — an armed origin names itself in the status line, says a click on the board sets it and that Esc cancels |
+| 0.0.659 | **done** — the space-origin cross keeps its size in points at every zoom, with a dark halo so the yellow reads over copper |
 ## Stages
 
 | Version | Scope | Accepted when |

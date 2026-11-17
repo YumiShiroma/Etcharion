@@ -18,6 +18,8 @@ pub struct GridSpec {
     pub step: f32,
     /// Whether to draw grid lines.
     pub show: bool,
+    /// Display scale, so the origin marker keeps its size in points.
+    pub pixels_per_point: f32,
 }
 
 /// How the pointer is attached to the drawing.
@@ -124,16 +126,48 @@ pub(crate) fn push_grid(
     }
 }
 
-/// The space-origin cross and ring.
+/// The space-origin cross and ring, at a fixed size in points.
+///
+/// The marker lives in the board pass, so it cannot lag the copper, but its
+/// size must not follow the zoom: a fixed world size is a ring wider than the
+/// whole fitted board and a speck once a pad fills the screen. Points are
+/// converted to world millimetres through the camera, the way the cursor glyph
+/// does it, so the marker reads the same at every zoom and display scale.
 pub(crate) fn push_origin(out: &mut Vec<SegmentInstance>, camera: Camera, spec: GridSpec) {
     let scale = camera.scale.max(0.000_1);
+    let ppp = spec.pixels_per_point.max(0.1);
     let [x, y] = spec.space;
-    let arm = 10.0 / scale;
-    let width = 0.6 / scale;
-    let colour = [0.98, 0.75, 0.14, 1.0];
+    let points = |value: f32| value * ppp / scale;
+    // An eight-point arm and an eight-point radius: a sixteen-pixel ring with
+    // the cross reaching its edge.
+    let arm = points(8.0);
+    let radius = points(8.0);
+    // The yellow core is thin over bare copper, so a dark halo of the same
+    // shape is drawn first, two steps wider.
+    push_origin_marks(
+        out,
+        x,
+        y,
+        arm,
+        radius,
+        points(2.5),
+        [0.02, 0.03, 0.05, 0.72],
+    );
+    push_origin_marks(out, x, y, arm, radius, points(1.0), [0.98, 0.75, 0.14, 1.0]);
+}
+
+/// One copy of the origin cross and ring, in world millimetres.
+fn push_origin_marks(
+    out: &mut Vec<SegmentInstance>,
+    x: f32,
+    y: f32,
+    arm: f32,
+    radius: f32,
+    width: f32,
+    colour: [f32; 4],
+) {
     out.push(segment([x - arm, y], [x + arm, y], width, colour));
     out.push(segment([x, y - arm], [x, y + arm], width, colour));
-    let radius = 7.0 / scale;
     let rings = 40;
     for index in 0..rings {
         let a = std::f32::consts::TAU * index as f32 / rings as f32;
@@ -295,9 +329,74 @@ mod tests {
                 space: [0.0, 0.0],
                 step: 1e-6,
                 show: true,
+                pixels_per_point: 1.0,
             },
         );
         assert!(out.len() < 4_000, "{} segments", out.len());
+    }
+
+    fn origin_spec(pixels_per_point: f32) -> GridSpec {
+        GridSpec {
+            origin: [0.0, 0.0],
+            space: [0.0, 0.0],
+            step: 1.0,
+            show: false,
+            pixels_per_point,
+        }
+    }
+
+    #[test]
+    fn the_origin_marker_keeps_its_size_in_points_at_every_zoom() {
+        // The cross is the widest part: two eight-point arms across.
+        let expected = 16.0;
+        for scale in [0.5, 10.0, 500.0] {
+            let camera = Camera {
+                centre: [0.0, 0.0],
+                scale,
+            };
+            let mut out = Vec::new();
+            push_origin(&mut out, camera, origin_spec(1.0));
+            let across = out
+                .iter()
+                .map(|s| (s.a[0] - s.b[0]).abs())
+                .fold(0.0f32, f32::max);
+            assert!(
+                (across * scale - expected).abs() < 0.01,
+                "{across} mm at {scale} px/mm is {} points",
+                across * scale
+            );
+        }
+    }
+
+    #[test]
+    fn the_origin_marker_grows_with_the_display_scale_not_the_zoom() {
+        let camera = Camera {
+            centre: [0.0, 0.0],
+            scale: 10.0,
+        };
+        let mut out = Vec::new();
+        push_origin(&mut out, camera, origin_spec(2.0));
+        let across = out
+            .iter()
+            .map(|s| (s.a[0] - s.b[0]).abs())
+            .fold(0.0f32, f32::max);
+        assert!((across * 10.0 - 32.0).abs() < 0.01, "{across} mm");
+    }
+
+    #[test]
+    fn the_origin_cross_has_a_wider_halo_under_its_core() {
+        let camera = Camera {
+            centre: [0.0, 0.0],
+            scale: 10.0,
+        };
+        let mut out = Vec::new();
+        push_origin(&mut out, camera, origin_spec(1.0));
+        let widest = out.iter().map(|s| s.half_width).fold(0.0f32, f32::max);
+        let core = 1.0 / 10.0;
+        assert!(widest > core * 2.0, "the halo is {widest} against {core}");
+        // The halo comes first, so the yellow core is drawn over it.
+        assert_eq!(out[0].colour[3], 0.72);
+        assert_eq!(out.last().map(|s| s.colour), Some([0.98, 0.75, 0.14, 1.0]));
     }
 
     #[test]

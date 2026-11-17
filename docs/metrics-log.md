@@ -9871,6 +9871,27 @@ key, so the four rows and the line cannot drift apart.
 
 Default tests 838; locale keys 2436.
 
+## 0.0.659 — the space origin holds its size at every zoom
+
+The owner followed the yellow cross at the space origin through a zoom and found
+it wrong at both ends: on the fitted board it covered more than a pad, and with
+a pad filling the screen it thinned into the copper and nearly vanished.
+
+The marker's geometry was measured against the board camera rather than the
+display, so its weight belonged to the board: nothing about it was expressed in
+points, and its 0.6-pixel stroke had no halo to separate it from bare copper.
+It is now built from points through `pixels_per_point`, an eight-point arm and
+an eight-point radius — a sixteen-pixel ring with the cross reaching its edge —
+and a wider dark halo is drawn under the two-point yellow core. The position,
+the colour and the grid buffer it shares with the board pass are unchanged, and
+the other markers keep their sizes.
+
+Three tests pin the marker: the cross spans the same number of points at 0.5,
+10 and 500 px/mm, it grows with the display scale and not with the zoom, and the
+halo is drawn wider than the core and before it.
+
+Default tests 841; locale keys 2436.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
