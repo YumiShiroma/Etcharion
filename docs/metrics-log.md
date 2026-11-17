@@ -9333,6 +9333,19 @@ second number left that could drift.
 
 Default tests 785; locale keys 2432.
 
+## 0.0.623 — Undoing a layer move or deletion restores the stack
+
+Replay treated every recorded layer as a replacement whenever its index was still
+in range. Deleting a middle layer or moving one therefore lost a layer on undo:
+the restored layer overwrote whatever now occupied that slot, and a move also
+recorded its destination as an empty record so redo dropped the moved layer. A
+layer record now says whether it is an insertion, a removal or a replacement,
+and the move records both ends of the swap. The new tests delete the middle of
+three layers and swap the first for the last, then check undo and redo against
+the full stack.
+
+Default tests 786; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

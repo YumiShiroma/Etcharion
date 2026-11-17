@@ -217,13 +217,13 @@ pub fn move_layer(
         vec![
             LayerEdit {
                 index: from,
-                before: Some(layer),
+                before: Some(layer.clone()),
                 after: None,
             },
             LayerEdit {
                 index: to,
                 before: None,
-                after: None,
+                after: Some(layer),
             },
         ],
     ));

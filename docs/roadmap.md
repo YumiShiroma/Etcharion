@@ -632,6 +632,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.620 | **done** — a layer edit refreshes the row the search reads |
 | 0.0.621 | **done** — the four dialogs apply with the general key |
 | 0.0.622 | **done** — the exit summary counts the board the last rebuild saw |
+| 0.0.623 | **done** — undoing a layer move or deletion restores the stack |
 ## Stages
 
 | Version | Scope | Accepted when |

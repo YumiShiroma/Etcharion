@@ -3,7 +3,9 @@
 
 use super::super::*;
 use super::support::board;
-use etcharion_model::{Layer, LayerColors, LayerKind, LayerSide, LayerType, Nm, ObjectKind, Point};
+use etcharion_model::{
+    Board, Layer, LayerColors, LayerKind, LayerSide, LayerType, Nm, ObjectKind, Point,
+};
 
 #[test]
 fn adding_a_layer_is_one_undo_step_and_the_name_never_collides() {
@@ -32,14 +34,46 @@ fn deleting_a_layer_can_be_undone() {
     assert_eq!(board.layers[0].name, "t");
 }
 
+fn names(board: &Board) -> Vec<&str> {
+    board
+        .layers
+        .iter()
+        .map(|layer| layer.name.as_str())
+        .collect()
+}
+
+#[test]
+fn deleting_a_middle_layer_restores_the_whole_stack() {
+    let mut board = board();
+    board.push(Layer::new("m", LayerKind::Copper, LayerSide::Top));
+    board.push(Layer::new("b", LayerKind::Copper, LayerSide::Top));
+    let mut history = History::new(10);
+    assert_eq!(names(&board), ["t", "m", "b"]);
+
+    delete_layer(&mut board, &mut history, 1).unwrap();
+    assert_eq!(names(&board), ["t", "b"]);
+    history.undo(&mut board).unwrap();
+    assert_eq!(
+        names(&board),
+        ["t", "m", "b"],
+        "undo inserts, not overwrites"
+    );
+    history.redo(&mut board).unwrap();
+    assert_eq!(names(&board), ["t", "b"], "redo removes it again");
+}
+
 #[test]
 fn a_layer_can_be_moved_in_the_stack() {
     let mut board = board();
     let mut history = History::new(10);
-    let _ = add_layer(&mut board, &mut history, LayerType::Bottom);
-    let top = board.layers[0].name.clone();
-    move_layer(&mut board, &mut history, 0, 1).unwrap();
-    assert_eq!(board.layers[1].name, top);
+    board.push(Layer::new("m", LayerKind::Copper, LayerSide::Top));
+    board.push(Layer::new("b", LayerKind::Copper, LayerSide::Top));
+    move_layer(&mut board, &mut history, 0, 2).unwrap();
+    assert_eq!(names(&board), ["m", "b", "t"]);
+    history.undo(&mut board).unwrap();
+    assert_eq!(names(&board), ["t", "m", "b"], "undo swaps it back");
+    history.redo(&mut board).unwrap();
+    assert_eq!(names(&board), ["m", "b", "t"], "redo moves it again");
 }
 
 #[test]

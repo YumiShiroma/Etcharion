@@ -64,7 +64,13 @@ pub(super) fn replay(board: &mut Board, commit: &Commit, direction: Direction) {
     }
     for edit in direction.order(&commit.layers) {
         let state = direction.state(&edit.before, &edit.after).as_ref();
-        apply_layer(board, edit.index, state);
+        // A side that is absent means the layer was inserted or removed, not
+        // replaced: the other side being `None` is what tells the two apart.
+        let insert = match direction {
+            Direction::Back => edit.after.is_none(),
+            Direction::Forward => edit.before.is_none(),
+        };
+        apply_layer(board, edit.index, state, insert);
     }
     for meta in direction.order(&commit.meta) {
         let state = direction.state(&meta.before, &meta.after);
@@ -106,15 +112,18 @@ pub(super) fn replay(board: &mut Board, commit: &Commit, direction: Direction) {
 }
 
 /// Replaces, inserts or removes one layer.
-fn apply_layer(board: &mut Board, index: usize, layer: Option<&Layer>) {
+///
+/// `insert` says an absent opposite side makes this a stack change rather than
+/// a replacement, so the layers below move down instead of being overwritten.
+fn apply_layer(board: &mut Board, index: usize, layer: Option<&Layer>, insert: bool) {
     match layer {
         Some(layer) => {
-            if index < board.layers.len() {
-                board.layers[index] = layer.clone();
-            } else {
+            if insert || index >= board.layers.len() {
                 board
                     .layers
                     .insert(index.min(board.layers.len()), layer.clone());
+            } else {
+                board.layers[index] = layer.clone();
             }
         }
         None => {
