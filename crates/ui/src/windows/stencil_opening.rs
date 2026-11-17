@@ -5,7 +5,7 @@
 //! that base, and an asymmetric compensation also moves the opening off the pad
 //! centre. Keeping the arithmetic here makes it testable without a `Shell`.
 
-use super::stencil_aperture::{PasteCreation, StencilPasteUi};
+use super::stencil_paste::{PasteCreation, StencilPasteUi};
 use super::stencil_widgets::field;
 use crate::*;
 
@@ -103,7 +103,7 @@ pub(super) fn heel_toe_along_x(base_w: f32, base_h: f32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{heel_toe_along_x, opening_shift_mm, opening_size_mm};
-    use crate::windows::stencil_aperture::{PasteCreation, StencilPasteUi};
+    use crate::windows::stencil_paste::{PasteCreation, StencilPasteUi};
 
     fn close(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-4
@@ -111,17 +111,19 @@ mod tests {
 
     #[test]
     fn offset_uses_the_pad_as_its_base_and_moves_by_half_the_difference() {
-        let mut paste = StencilPasteUi::default();
-        paste.creation = PasteCreation::Offset;
-        paste.base_w = 0.25;
-        paste.base_h = 1.0;
-        paste.width_mm = 0.73;
-        paste.height_mm = 1.0;
-        paste.symmetrical = false;
-        paste.left_mm = 0.07;
-        paste.right_mm = 0.37;
-        paste.up_mm = 0.12;
-        paste.down_mm = -0.35;
+        let paste = StencilPasteUi {
+            creation: PasteCreation::Offset,
+            base_w: 0.25,
+            base_h: 1.0,
+            width_mm: 0.73,
+            height_mm: 1.0,
+            symmetrical: false,
+            left_mm: 0.07,
+            right_mm: 0.37,
+            up_mm: 0.12,
+            down_mm: -0.35,
+            ..StencilPasteUi::default()
+        };
 
         let (width, height, _) = opening_size_mm(&paste);
         assert!(close(width, 0.69), "width was {width}");
@@ -137,12 +139,14 @@ mod tests {
         assert!(!heel_toe_along_x(0.4, 1.2));
         assert!(heel_toe_along_x(0.8, 0.8));
 
-        let mut paste = StencilPasteUi::default();
-        paste.creation = PasteCreation::HeelToe;
-        paste.base_w = 0.25;
-        paste.base_h = 1.0;
-        paste.heel_mm = 0.1;
-        paste.toe_mm = 0.3;
+        let paste = StencilPasteUi {
+            creation: PasteCreation::HeelToe,
+            base_w: 0.25,
+            base_h: 1.0,
+            heel_mm: 0.1,
+            toe_mm: 0.3,
+            ..StencilPasteUi::default()
+        };
 
         let (width, height, _) = opening_size_mm(&paste);
         assert!(close(width, 0.25), "width was {width}");
@@ -154,12 +158,14 @@ mod tests {
 
     #[test]
     fn heel_and_toe_add_to_width_on_a_landscape_pad() {
-        let mut paste = StencilPasteUi::default();
-        paste.creation = PasteCreation::HeelToe;
-        paste.base_w = 1.0;
-        paste.base_h = 0.4;
-        paste.heel_mm = 0.1;
-        paste.toe_mm = 0.3;
+        let paste = StencilPasteUi {
+            creation: PasteCreation::HeelToe,
+            base_w: 1.0,
+            base_h: 0.4,
+            heel_mm: 0.1,
+            toe_mm: 0.3,
+            ..StencilPasteUi::default()
+        };
 
         let (width, height, _) = opening_size_mm(&paste);
         assert!(close(width, 1.4), "width was {width}");
@@ -170,12 +176,14 @@ mod tests {
 
     #[test]
     fn symmetrical_compensation_stays_centred() {
-        let mut paste = StencilPasteUi::default();
-        paste.creation = PasteCreation::ChangeShape;
-        paste.width_mm = 0.5;
-        paste.height_mm = 0.5;
-        paste.symmetrical = true;
-        paste.compensation_mm = 0.05;
+        let paste = StencilPasteUi {
+            creation: PasteCreation::ChangeShape,
+            width_mm: 0.5,
+            height_mm: 0.5,
+            symmetrical: true,
+            compensation_mm: 0.05,
+            ..StencilPasteUi::default()
+        };
 
         let (width, height, _) = opening_size_mm(&paste);
         assert!(close(width, 0.6), "width was {width}");

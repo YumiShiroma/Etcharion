@@ -1,6 +1,6 @@
 //! The source column of the stencil paste editor.
 
-use super::stencil_aperture::{PasteScope, PasteSelect, ShowPads};
+use super::stencil_paste::{PasteScope, PasteSelect, ShowPads};
 use super::stencil_shape::{shape_summary, stencil_choices};
 use super::stencil_widgets::{BODY_SIZE, caption, chips, field, line_button, plain_card, section};
 use crate::*;

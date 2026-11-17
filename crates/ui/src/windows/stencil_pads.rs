@@ -5,7 +5,8 @@
 //! than the show mode needs, so a manual two-pad selection is never widened
 //! back to the whole part.
 
-use super::stencil_aperture::{PasteScope, PasteSelect, ShowPads, similar_aperture_codes};
+use super::stencil_aperture::similar_aperture_codes;
+use super::stencil_paste::{PasteScope, PasteSelect, ShowPads};
 use crate::*;
 use etcharion_model::{Nm, ObjectKind, Point};
 
@@ -218,7 +219,7 @@ pub(super) fn choose_show_pads(
 #[cfg(test)]
 mod tests {
     use super::choose_show_pads;
-    use crate::windows::stencil_aperture::ShowPads;
+    use crate::windows::stencil_paste::ShowPads;
     use etcharion_model::{Nm, Point};
 
     fn point(x: i64, y: i64) -> Point {

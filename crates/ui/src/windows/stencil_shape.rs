@@ -4,7 +4,7 @@ use super::aperture_preview::{
     Extent, bounds_of, dashed, dimension_height, dimension_width, preview_grid,
 };
 use super::aperture_state::GHOST;
-use super::stencil_aperture::PasteShape;
+use super::stencil_paste::PasteShape;
 use super::stencil_widgets::preview_fill;
 use crate::*;
 use etcharion_model::Point;

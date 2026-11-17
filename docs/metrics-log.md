@@ -8596,6 +8596,19 @@ back and drops at the front in constant time.
 
 Default tests 774; locale keys 2433.
 
+## 0.0.570 — The stencil state leaves the stencil dialog
+
+`windows/stencil_aperture.rs` sat at exactly a thousand lines - the gate's limit,
+not a shape anyone chose - so the next edit would have failed `check-style`. The
+state went to `windows/stencil_paste.rs`: the five enums, the `PasteShape` label
+keys and the thirty-field `StencilPasteUi` with its defaults. The dialog keeps the
+`impl Shell` and the aperture-code helper.
+
+The four opening tests build their state with struct-update syntax instead of
+assigning fields after `default()`, which is what clippy wants.
+
+Default tests 774; locale keys 2433.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
