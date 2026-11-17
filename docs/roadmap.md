@@ -599,6 +599,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.587 | **done** — undo and redo replay a commit one way |
 | 0.0.588 | **done** — delete and mirror are their plural forms |
 | 0.0.589 | **done** — one growth function for stencil and film |
+| 0.0.590 | **done** — the drill rules walk one hole iterator |
 ## Stages
 
 | Version | Scope | Accepted when |

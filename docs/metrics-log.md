@@ -8904,6 +8904,20 @@ drift again without failing.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.590 — The drill rules walk one hole iterator
+
+Each of the four drill rules opened the same preamble: skip non-drill layers,
+look up the object's aperture, keep only a circular one, then take its first
+point. The lookup order differed — two rules asked for the point first — but the
+set of judged holes did not, and a change to what counts as a hole had to be
+made four times. `drill_holes` now yields a layer index, the layer name, the
+centre and the diameter of every hole, and the four rules consume it.
+`check_hole_spacing` still compares holes within one layer, so it groups the
+stream back by layer index before it builds a tree. Findings are unchanged,
+which the DFM tests check by comparing whole reports.
+
+Default tests 782; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

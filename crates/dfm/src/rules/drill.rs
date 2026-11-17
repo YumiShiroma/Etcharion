@@ -2,83 +2,108 @@
 
 use crate::*;
 
+/// One hole the drill rules judge.
+struct DrillHole<'a> {
+    /// Index of the layer it sits on.
+    layer: usize,
+    /// The layer's name, which a finding reports.
+    name: &'a str,
+    /// Its centre.
+    point: Point,
+    /// Its diameter.
+    diameter: Nm,
+}
+
+/// Every hole on the board's drill layers, in file order.
+///
+/// A hole is a drill-layer object with a position and a circular aperture;
+/// anything else on the layer is not a drill this build can measure. All four
+/// drill rules walk the same set, so the skip lives here once.
+fn drill_holes(board: &Board) -> impl Iterator<Item = DrillHole<'_>> {
+    board
+        .layers
+        .iter()
+        .enumerate()
+        .filter(|(_, layer)| layer.kind() == LayerKind::Drill)
+        .flat_map(|(index, layer)| {
+            layer.objects.iter().filter_map(move |object| {
+                let point = *layer.object_points(object).first()?;
+                let etcharion_model::ApertureShape::Circle { diameter } =
+                    layer.apertures.get(&object.aperture)?.shape
+                else {
+                    return None;
+                };
+                Some(DrillHole {
+                    layer: index,
+                    name: layer.name.as_str(),
+                    point,
+                    diameter,
+                })
+            })
+        })
+}
+
 pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
     // Asked once: the answer is a property of the board, and asking inside
     // the object loop recounted every layer for every hole.
     let multilayer = copper_layers(board) >= 4;
-    for layer in &board.layers {
-        if layer.kind() != LayerKind::Drill {
-            continue;
-        }
-        for object in &layer.objects {
-            let Some(aperture) = layer.apertures.get(&object.aperture) else {
-                continue;
-            };
-            let diameter = match aperture.shape {
-                etcharion_model::ApertureShape::Circle { diameter } => diameter.get(),
-                _ => continue,
-            };
-            let minimum = if multilayer {
-                profile
-                    .drill_min_nm_multilayer
-                    .unwrap_or(profile.drill_min_nm)
-            } else {
-                profile.drill_min_nm
-            };
-            // A hole that small can only be laser-drilled; the reference has a
-            // separate microvia rule validated by surface finish, which this
-            // build does not model. Reporting it as information keeps a real
-            // microvia from looking like a broken mechanical drill.
-            if multilayer
-                && let (Some(low), Some(high)) = (profile.microvia_min_nm, profile.microvia_max_nm)
-                && (low..=high).contains(&diameter)
-            {
-                if let Some(point) = layer.object_points(object).first() {
-                    findings.push(Finding {
-                        rule: "via.microvia_drill".to_owned(),
-                        severity: Severity::Info,
-                        count: 1,
-                        layer: layer.name.clone(),
-                        measured_nm: diameter,
-                        limit_nm: low,
-                        position_nm: [point.x.get(), point.y.get()],
-                        message: "microvia-sized drill; laser drilling required".to_owned(),
-                        sites: Vec::new(),
-                    });
-                }
-                continue;
-            }
-
-            let (limit, severity, message) = if diameter < minimum {
-                (
-                    minimum,
-                    Severity::Error,
-                    "drill is smaller than the profile minimum",
-                )
-            } else if diameter > profile.drill_max_nm {
-                (
-                    profile.drill_max_nm,
-                    Severity::Error,
-                    "drill is larger than the profile maximum",
-                )
-            } else {
-                continue;
-            };
-            let Some(point) = layer.object_points(object).first() else {
-                continue;
-            };
+    for hole in drill_holes(board) {
+        let diameter = hole.diameter.get();
+        let minimum = if multilayer {
+            profile
+                .drill_min_nm_multilayer
+                .unwrap_or(profile.drill_min_nm)
+        } else {
+            profile.drill_min_nm
+        };
+        // A hole that small can only be laser-drilled; the reference has a
+        // separate microvia rule validated by surface finish, which this
+        // build does not model. Reporting it as information keeps a real
+        // microvia from looking like a broken mechanical drill.
+        if multilayer
+            && let (Some(low), Some(high)) = (profile.microvia_min_nm, profile.microvia_max_nm)
+            && (low..=high).contains(&diameter)
+        {
             findings.push(Finding {
-                rule: "drill.diameter".to_owned(),
-                severity,
+                rule: "via.microvia_drill".to_owned(),
+                severity: Severity::Info,
                 count: 1,
-                layer: layer.name.clone(),
+                layer: hole.name.to_owned(),
                 measured_nm: diameter,
-                limit_nm: limit,
-                position_nm: [point.x.get(), point.y.get()],
-                message: message.to_owned(),
+                limit_nm: low,
+                position_nm: [hole.point.x.get(), hole.point.y.get()],
+                message: "microvia-sized drill; laser drilling required".to_owned(),
                 sites: Vec::new(),
             });
+            continue;
         }
+
+        let (limit, severity, message) = if diameter < minimum {
+            (
+                minimum,
+                Severity::Error,
+                "drill is smaller than the profile minimum",
+            )
+        } else if diameter > profile.drill_max_nm {
+            (
+                profile.drill_max_nm,
+                Severity::Error,
+                "drill is larger than the profile maximum",
+            )
+        } else {
+            continue;
+        };
+        findings.push(Finding {
+            rule: "drill.diameter".to_owned(),
+            severity,
+            count: 1,
+            layer: hole.name.to_owned(),
+            measured_nm: diameter,
+            limit_nm: limit,
+            position_nm: [hole.point.x.get(), hole.point.y.get()],
+            message: message.to_owned(),
+            sites: Vec::new(),
+        });
     }
 }
 
@@ -97,36 +122,22 @@ pub(crate) fn check_aspect(board: &Board, profile: &Profile, findings: &mut Vec<
     };
     let minimum = (thickness as f64 / f64::from(profile.aspect_max)).round() as i64;
 
-    for layer in &board.layers {
-        if layer.kind() != LayerKind::Drill {
+    for hole in drill_holes(board) {
+        let diameter = hole.diameter.get();
+        if diameter >= minimum {
             continue;
         }
-        for object in &layer.objects {
-            let Some(aperture) = layer.apertures.get(&object.aperture) else {
-                continue;
-            };
-            let diameter = match aperture.shape {
-                etcharion_model::ApertureShape::Circle { diameter } => diameter.get(),
-                _ => continue,
-            };
-            if diameter >= minimum {
-                continue;
-            }
-            let Some(point) = layer.object_points(object).first() else {
-                continue;
-            };
-            findings.push(Finding {
-                rule: "via.aspect_ratio".to_owned(),
-                severity: Severity::Error,
-                count: 1,
-                layer: layer.name.clone(),
-                measured_nm: diameter,
-                limit_nm: minimum,
-                position_nm: [point.x.get(), point.y.get()],
-                message: "drill is too deep for its diameter".to_owned(),
-                sites: Vec::new(),
-            });
-        }
+        findings.push(Finding {
+            rule: "via.aspect_ratio".to_owned(),
+            severity: Severity::Error,
+            count: 1,
+            layer: hole.name.to_owned(),
+            measured_nm: diameter,
+            limit_nm: minimum,
+            position_nm: [hole.point.x.get(), hole.point.y.get()],
+            message: "drill is too deep for its diameter".to_owned(),
+            sites: Vec::new(),
+        });
     }
 }
 
@@ -158,63 +169,49 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
         }
     }
 
-    for layer in &board.layers {
-        if layer.kind() != LayerKind::Drill {
+    for hole in drill_holes(board) {
+        let drill_radius = hole.diameter.get() / 2;
+        let Some(candidates) = pads.get(&(hole.point.x.get(), hole.point.y.get())) else {
+            continue;
+        };
+        // One hole, one finding: the ring is a property of the hole, and
+        // the pad under it is matched on whichever layer carries copper.
+        // Taking the narrowest ring across the layers reports the hole at
+        // its worst, which is what a fabricator has to drill.
+        let mut worst: Option<(i64, &str)> = None;
+        for (layer_index, object_index) in candidates {
+            let copper = &board.layers[*layer_index];
+            let Some(pad) = copper.objects.get(*object_index) else {
+                continue;
+            };
+            let Some(aperture) = copper.apertures.get(&pad.aperture) else {
+                continue;
+            };
+            let Some(pad_radius) = pad_radius(&aperture.shape) else {
+                continue;
+            };
+            let annular = (pad_radius - drill_radius).max(0);
+            if worst.is_none_or(|(current, _)| annular < current) {
+                worst = Some((annular, copper.name.as_str()));
+            }
+        }
+        let Some((annular, copper_name)) = worst else {
+            continue;
+        };
+        if annular >= profile.annular_nm {
             continue;
         }
-        for object in &layer.objects {
-            let Some(point) = layer.object_points(object).first() else {
-                continue;
-            };
-            let Some(drill) = layer.apertures.get(&object.aperture) else {
-                continue;
-            };
-            let drill_radius = match drill.shape {
-                etcharion_model::ApertureShape::Circle { diameter } => diameter.get() / 2,
-                _ => continue,
-            };
-            let Some(candidates) = pads.get(&(point.x.get(), point.y.get())) else {
-                continue;
-            };
-            // One hole, one finding: the ring is a property of the hole, and
-            // the pad under it is matched on whichever layer carries copper.
-            // Taking the narrowest ring across the layers reports the hole at
-            // its worst, which is what a fabricator has to drill.
-            let mut worst: Option<(i64, &str)> = None;
-            for (layer_index, object_index) in candidates {
-                let copper = &board.layers[*layer_index];
-                let Some(pad) = copper.objects.get(*object_index) else {
-                    continue;
-                };
-                let Some(aperture) = copper.apertures.get(&pad.aperture) else {
-                    continue;
-                };
-                let Some(pad_radius) = pad_radius(&aperture.shape) else {
-                    continue;
-                };
-                let annular = (pad_radius - drill_radius).max(0);
-                if worst.is_none_or(|(current, _)| annular < current) {
-                    worst = Some((annular, copper.name.as_str()));
-                }
-            }
-            let Some((annular, copper_name)) = worst else {
-                continue;
-            };
-            if annular >= profile.annular_nm {
-                continue;
-            }
-            findings.push(Finding {
-                rule: "drill.annular_ring".to_owned(),
-                severity: Severity::Error,
-                count: 1,
-                layer: copper_name.to_owned(),
-                measured_nm: annular,
-                limit_nm: profile.annular_nm,
-                position_nm: [point.x.get(), point.y.get()],
-                message: "annular ring is narrower than the profile allows".to_owned(),
-                sites: Vec::new(),
-            });
-        }
+        findings.push(Finding {
+            rule: "drill.annular_ring".to_owned(),
+            severity: Severity::Error,
+            count: 1,
+            layer: copper_name.to_owned(),
+            measured_nm: annular,
+            limit_nm: profile.annular_nm,
+            position_nm: [hole.point.x.get(), hole.point.y.get()],
+            message: "annular ring is narrower than the profile allows".to_owned(),
+            sites: Vec::new(),
+        });
     }
 }
 
@@ -245,76 +242,76 @@ pub(crate) fn check_hole_spacing(board: &Board, profile: &Profile, findings: &mu
     if limit_nm <= 0 {
         return;
     }
+
+    // The rules compare holes within one drill layer, so the stream is grouped
+    // back by layer; `drill_holes` yields a layer's holes together anyway.
+    let mut holes = Vec::new();
+    let mut layer: Option<(usize, &str)> = None;
+    for hole in drill_holes(board) {
+        if layer.is_some_and(|(index, _)| index != hole.layer)
+            && let Some((_, name)) = layer.take()
+        {
+            check_spacing(std::mem::take(&mut holes), name, limit_nm, findings);
+        }
+        layer.get_or_insert((hole.layer, hole.name));
+        holes.push(Hole {
+            envelope: rstar::AABB::from_point([
+                hole.point.x.get() as f64 / 1e6,
+                hole.point.y.get() as f64 / 1e6,
+            ]),
+            x: hole.point.x.get(),
+            y: hole.point.y.get(),
+            radius: hole.diameter.get() / 2,
+            index: holes.len(),
+        });
+    }
+    if let Some((_, name)) = layer {
+        check_spacing(holes, name, limit_nm, findings);
+    }
+}
+
+/// Compares the holes of one drill layer with each other.
+fn check_spacing(holes: Vec<Hole>, layer: &str, limit_nm: i64, findings: &mut Vec<Finding>) {
+    if holes.len() < 2 {
+        return;
+    }
     let limit = limit_nm as f64 / 1e6;
+    let widest = holes.iter().map(|hole| hole.radius).max().unwrap_or(0);
+    let tree = rstar::RTree::bulk_load(holes);
 
-    for layer in &board.layers {
-        if layer.kind() != LayerKind::Drill {
-            continue;
-        }
-        let mut holes = Vec::new();
-        let mut widest = 0i64;
-        for object in &layer.objects {
-            let Some(point) = layer.object_points(object).first() else {
+    for hole in tree.iter() {
+        // Every hole whose box can come within the limit, whatever its
+        // own size: the widest radius covers the rest.
+        let reach = (hole.radius + widest) as f64 / 1e6 + limit;
+        let centre = [hole.x as f64 / 1e6, hole.y as f64 / 1e6];
+        let query = rstar::AABB::from_corners(
+            [centre[0] - reach, centre[1] - reach],
+            [centre[0] + reach, centre[1] + reach],
+        );
+        for other in tree.locate_in_envelope_intersecting(query) {
+            // Each pair once: the hole that comes first in the file reports
+            // it, whatever order the tree hands the neighbour back in.
+            if other.index <= hole.index {
                 continue;
-            };
-            let Some(aperture) = layer.apertures.get(&object.aperture) else {
-                continue;
-            };
-            let radius = match aperture.shape {
-                etcharion_model::ApertureShape::Circle { diameter } => diameter.get() / 2,
-                _ => continue,
-            };
-            widest = widest.max(radius);
-            holes.push(Hole {
-                envelope: rstar::AABB::from_point([
-                    point.x.get() as f64 / 1e6,
-                    point.y.get() as f64 / 1e6,
-                ]),
-                x: point.x.get(),
-                y: point.y.get(),
-                radius,
-                index: holes.len(),
-            });
-        }
-        if holes.len() < 2 {
-            continue;
-        }
-        let tree = rstar::RTree::bulk_load(holes);
-
-        for hole in tree.iter() {
-            // Every hole whose box can come within the limit, whatever its
-            // own size: the widest radius covers the rest.
-            let reach = (hole.radius + widest) as f64 / 1e6 + limit;
-            let centre = [hole.x as f64 / 1e6, hole.y as f64 / 1e6];
-            let query = rstar::AABB::from_corners(
-                [centre[0] - reach, centre[1] - reach],
-                [centre[0] + reach, centre[1] + reach],
-            );
-            for other in tree.locate_in_envelope_intersecting(query) {
-                // Each pair once: the hole that comes first in the file reports
-                // it, whatever order the tree hands the neighbour back in.
-                if other.index <= hole.index {
-                    continue;
-                }
-                let dx = i128::from(hole.x) - i128::from(other.x);
-                let dy = i128::from(hole.y) - i128::from(other.y);
-                let distance = ((dx * dx + dy * dy) as f64).sqrt() as i64;
-                let gap = distance - hole.radius - other.radius;
-                if gap >= limit_nm {
-                    continue;
-                }
-                findings.push(Finding {
-                    rule: "drill.hole_to_hole".to_owned(),
-                    severity: Severity::Error,
-                    count: 1,
-                    layer: layer.name.clone(),
-                    measured_nm: gap.max(0),
-                    limit_nm,
-                    position_nm: [hole.x, hole.y],
-                    message: "holes are closer than the profile allows".to_owned(),
-                    sites: Vec::new(),
-                });
             }
+            let dx = i128::from(hole.x) - i128::from(other.x);
+            let dy = i128::from(hole.y) - i128::from(other.y);
+            let distance = ((dx * dx + dy * dy) as f64).sqrt() as i64;
+            let gap = distance - hole.radius - other.radius;
+            if gap >= limit_nm {
+                continue;
+            }
+            findings.push(Finding {
+                rule: "drill.hole_to_hole".to_owned(),
+                severity: Severity::Error,
+                count: 1,
+                layer: layer.to_owned(),
+                measured_nm: gap.max(0),
+                limit_nm,
+                position_nm: [hole.x, hole.y],
+                message: "holes are closer than the profile allows".to_owned(),
+                sites: Vec::new(),
+            });
         }
     }
 }
