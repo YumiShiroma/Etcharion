@@ -64,3 +64,39 @@ mod shortcuts;
 mod stackup;
 mod tables;
 mod workspaces;
+
+#[cfg(test)]
+mod tests {
+    /// The dialogs whose Apply is not a DFM waiver.
+    ///
+    /// They used the waiver's key because the general one was easy to miss.
+    #[test]
+    fn the_four_dialogs_apply_with_the_general_key() {
+        for (name, source) in [
+            ("connect", include_str!("windows/connect.rs")),
+            ("cut", include_str!("windows/cut.rs")),
+            ("net", include_str!("windows/net.rs")),
+            ("via", include_str!("windows/via.rs")),
+        ] {
+            assert!(
+                source.contains("\"action-apply\""),
+                "{name} applies with the general key"
+            );
+            assert!(
+                !source.contains("dfm-waive-apply"),
+                "{name} is not the DFM waiver"
+            );
+        }
+    }
+
+    /// The two keys have to say the same thing, or the swap changes a word.
+    #[test]
+    fn the_general_apply_key_says_what_the_waiver_key_says() {
+        for locale in etcharion_i18n::AVAILABLE {
+            let localizer = etcharion_i18n::Localizer::new(locale).expect("the locale loads");
+            let general = localizer.tr("action-apply");
+            assert!(!general.contains('⟦'), "{locale} has the general key");
+            assert_eq!(general, localizer.tr("dfm-waive-apply"), "in {locale}");
+        }
+    }
+}

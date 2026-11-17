@@ -74,7 +74,7 @@ impl Shell {
         let drill = self.localizer.tr("via-drill");
         let at = self.localizer.tr("via-at");
         let cancel_label = self.localizer.tr("cancel");
-        let apply_label = self.localizer.tr("dfm-waive-apply");
+        let apply_label = self.localizer.tr("action-apply");
         let position = self.ui.via.at;
         egui::Window::new(title)
             .open(&mut open)

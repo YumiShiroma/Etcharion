@@ -9309,6 +9309,18 @@ one.
 
 Default tests 783; locale keys 2432.
 
+## 0.0.621 — The four dialogs apply with the general key
+
+The Connect, Cut, Net and Via dialogs borrowed `dfm-waive-apply`, the Apply of
+the DFM waiver, because the general key was easy to miss. Nothing looked wrong,
+since both keys read "Apply" in English and "Применить" in Russian, but the
+waiver's key belongs to a waiver and a change to it would silently rewrite four
+dialogs that are not waivers. They now use `action-apply`. A test reads the four
+sources and both locales and fails if a dialog takes the waiver's key back or if
+the two keys stop saying the same thing.
+
+Default tests 785; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

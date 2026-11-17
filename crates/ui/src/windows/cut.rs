@@ -360,7 +360,7 @@ impl Shell {
             .map_or_else(String::new, |layer| layer.name.clone());
         let connect_label = self.localizer.tr("connect-layer");
         let cancel_label = self.localizer.tr("cancel");
-        let apply_label = self.localizer.tr("dfm-waive-apply");
+        let apply_label = self.localizer.tr("action-apply");
         let length = self.ui.cut.length_mm;
         // Placed away from the middle: the gap preview is on the board, and a
         // centred dialog would sit on top of the point it is asking about.

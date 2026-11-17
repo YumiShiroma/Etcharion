@@ -53,7 +53,7 @@ impl Shell {
         let label = self.localizer.tr("net-name");
         let hint = self.localizer.tr("net-hint");
         let cancel_label = self.localizer.tr("cancel");
-        let apply_label = self.localizer.tr("dfm-waive-apply");
+        let apply_label = self.localizer.tr("action-apply");
         egui::Window::new(title)
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
