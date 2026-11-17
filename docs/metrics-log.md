@@ -9497,7 +9497,13 @@ Default tests 791; locale keys 2432.
 
 The apertures tab built a code map from every layer on each frame, formatted `D{code}`, formatted the same code again lowercased for the search, and asked the localiser for every aperture name, only to throw the map away at the end of the frame. The shell now keeps one row per D-code — the two code strings, the name and its lowercase, the shape, the use count and the layer count — and the panel filters and draws those rows. The cache is keyed by the board's identity and revision together with the interface language: a loaded board and a panel both start at revision zero, and a language switch renames the shapes without touching the board. The rows, their order and their numbers are what the map produced before.
 
-Default tests 791; locale keys 2432.
+Default tests 792; locale keys 2432.
+
+## 0.0.638 — The waiver check reads the board's key, not two rebuilt strings
+
+`sync_waivers` runs once per frame, and to decide that nothing had changed it took the part of the window title after the dash, built a string from it, hashed every layer name into a hexadecimal signature and compared both with the ones from last frame. The condition it guards can only move with the board, so the test is now the board's identity and revision, the same key the net caches use, and the title and the signature are computed only when that key moves. A rename reaches the key because the rename writes through the mutable board access, which bumps the revision; a test now pins that, since a rename that did not bump it would silently keep the old waivers. The waivers resolved for a board, and the report they are applied to, are the same as before.
+
+Default tests 792; locale keys 2432.
 
 ## Test and build health
 

@@ -165,6 +165,32 @@ mod tests {
     }
 
     #[test]
+    fn a_rename_bumps_the_revision_the_waiver_key_uses() {
+        // The shell asks whether the waiver signature can have changed by
+        // comparing the board's identity and revision. A rename must therefore
+        // bump the revision, or the new layer name would keep the old waivers.
+        let mut shared = crate::shared::SharedBoard::new(board(&["F.Cu"]));
+        let before = shared.revision();
+        let signature = board_signature(&shared);
+        let mut history = etcharion_ops::History::new(10);
+        etcharion_ops::set_layer_properties(
+            &mut shared,
+            &mut history,
+            0,
+            "F_Cu.gtl",
+            LayerKind::Copper,
+            LayerSide::Top,
+        )
+        .expect("the rename is valid");
+        assert!(shared.revision() > before, "the key sees the rename");
+        assert_ne!(
+            board_signature(&shared),
+            signature,
+            "and the signature moved with it"
+        );
+    }
+
+    #[test]
     fn an_old_name_keyed_book_is_adopted() {
         let mut book = WaiverBook::default();
         book.boards

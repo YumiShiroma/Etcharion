@@ -19,6 +19,12 @@ pub(crate) struct DfmUi {
     pub(crate) open_rule: Option<String>,
     /// Board the loaded waivers belong to; empty until a board is open.
     pub(crate) board: String,
+    /// The board the waivers were resolved for, by identity and revision. The
+    /// name and the signature below are only read by the book, so they are
+    /// computed when this moves rather than on every frame: a load or a document
+    /// switch changes the identity, and a rename bumps the revision through the
+    /// mutable board access it takes.
+    pub(crate) waiver_key: Option<(usize, u64)>,
     /// The board's content signature, which survives a rename.
     pub(crate) signature: String,
     /// Whether the waiver file has been read this session.

@@ -647,6 +647,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.635 | **done** — the nets table keeps the pin report it prints |
 | 0.0.636 | **done** — the checklist folds its findings once per report |
 | 0.0.637 | **done** — the aperture list formats its rows once per board |
+| 0.0.638 | **done** — the waiver check reads the board's key, not two rebuilt strings |
 ## Stages
 
 | Version | Scope | Accepted when |

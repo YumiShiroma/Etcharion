@@ -556,14 +556,21 @@ impl Shell {
         if !std::mem::take(&mut self.ui.dfm.book_loaded) {
             self.ui.waiver_book = waiver_book::WaiverBook::load();
         }
-        let key = self.board_key();
-        let signature = crate::waiver_book::board_signature(&self.board);
-        if self.ui.dfm.board == key && self.ui.dfm.signature == signature {
+        // The title and the layer-name hash are read by the book alone, and both
+        // can only move when the board does: a load or a document switch gives a
+        // new identity, a rename bumps the revision. The cheap test is therefore
+        // the board itself, not two strings rebuilt to compare against the last
+        // ones.
+        let key = (self.board.identity(), self.board.revision());
+        if self.ui.dfm.waiver_key == Some(key) {
             return;
         }
-        self.ui.dfm.board = key.clone();
+        let name = self.board_key();
+        let signature = crate::waiver_book::board_signature(&self.board);
+        self.ui.dfm.waiver_key = Some(key);
+        self.ui.dfm.board = name.clone();
         self.ui.dfm.signature = signature.clone();
-        self.ui.dfm.waivers = self.ui.waiver_book.resolve(&signature, &key);
+        self.ui.dfm.waivers = self.ui.waiver_book.resolve(&signature, &name);
         if let Some(report) = &mut self.dfm {
             report.waived.clear();
             report.apply_waivers(&self.ui.dfm.waivers);
