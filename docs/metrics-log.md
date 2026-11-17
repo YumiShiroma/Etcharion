@@ -8969,6 +8969,19 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.606 — The ODB++ writer is a sibling of the reader
+
+`crates/odbpp/src/lib.rs` was 989 lines and held both directions of the format.
+The `write_*` functions, `features_text`, `odb_type`, `symbol_text` and
+`push_mm_text` now live in `writer.rs`, and `lib.rs` re-exports `write` from
+there so the public path is unchanged. The parser entry points, `Parsed`,
+`OdbStats`, `OdbError` and the reader helpers stay where they were, and the
+writer-only feature-count test moved with them. The two round-trip tests follow
+the writer and gain just the reader import they used to get from the crate
+root; their bodies are unchanged.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.605 — The legacy corpus runner is a file per job
 
 `xtask/src/legacy.rs` was 991 lines and did both sides of the corpus: it read
