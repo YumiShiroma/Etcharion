@@ -44,4 +44,4 @@ pub use library::{Library, LibraryItem, LibraryKind};
 pub use object::{ArcEdge, ArcSpec, Extent, GraphicObject};
 pub use origins::{OriginKind, Origins};
 pub use stackup::{Stackup, StackupIssue, StackupKind, StackupLayer, layer_elevation};
-pub use units::{Deg, Mm, NM_PER_INCH, NM_PER_MM, NM_PER_UM, Nm};
+pub use units::{Deg, NM_PER_INCH, NM_PER_MM, NM_PER_UM, Nm};

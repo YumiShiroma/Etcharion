@@ -155,49 +155,6 @@ impl fmt::Display for Deg {
     }
 }
 
-/// A length in millimetres.
-///
-/// Exists only for the UI and renderer boundary. It must never appear in the
-/// canonical model, in a parser or in an exporter.
-#[derive(Copy, Clone, Debug, Default, PartialEq, PartialOrd, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct Mm(f64);
-
-impl Mm {
-    /// Zero millimetres.
-    pub const ZERO: Self = Self(0.0);
-
-    /// Wraps a millimetre value.
-    #[must_use]
-    pub const fn new(mm: f64) -> Self {
-        Self(mm)
-    }
-
-    /// Returns the value in millimetres.
-    #[must_use]
-    pub const fn get(self) -> f64 {
-        self.0
-    }
-
-    /// Converts from nanometres.
-    #[must_use]
-    pub fn from_nm(nm: Nm) -> Self {
-        Self(nm.to_mm())
-    }
-
-    /// Converts to nanometres, rounding to the nearest nanometre.
-    #[must_use]
-    pub fn to_nm(self) -> Nm {
-        Nm::from_mm(self.0)
-    }
-}
-
-impl fmt::Display for Mm {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:.4}mm", self.0)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -8931,6 +8931,18 @@ instead of seven times. The summary format strings are unchanged, so `info` and
 
 Default tests 782; locale keys 2432.
 
+## 0.0.592 — The dead millimetre type is gone
+
+`Mm` was exported from the model crate as the UI and renderer boundary, but no
+crate used it: every boundary already carried plain `f64` millimetres taken from
+`Nm::to_mm` or straight from a camera. The wrapper therefore added a conversion
+pair nobody called and a second way to name millimetres in a codebase whose
+canonical length is the nanometre. It is deleted from `units.rs` and from the
+model's re-exports, and `docs/geometry.md` no longer lists it; `Nm::from_mm` and
+`Nm::to_mm` remain the only pair.
+
+Default tests 782; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

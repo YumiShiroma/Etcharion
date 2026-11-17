@@ -601,6 +601,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.589 | **done** — one growth function for stencil and film |
 | 0.0.590 | **done** — the drill rules walk one hole iterator |
 | 0.0.591 | **done** — the CLI builds a loaded board one way |
+| 0.0.592 | **done** — the dead millimetre type is gone |
 ## Stages
 
 | Version | Scope | Accepted when |

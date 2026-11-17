@@ -6,7 +6,6 @@
 |---|---|---|
 | `Nm(i64)` | integer nanometres | everywhere |
 | `Deg(f64)` | degrees, counter-clockwise | aperture rotation, tool angles |
-| `Mm(f64)` | millimetres | UI text and renderer uniforms only |
 
 `Nm` is the canonical length. Every coordinate, width, diameter and clearance in
 the model is an `Nm`. A bare `i64` in a public signature is a defect: it erases
@@ -17,8 +16,9 @@ Floating point appears at exactly two boundaries:
 - **Input.** A parser reads a decimal string and calls `Nm::from_mm` (or
   `from_um`) once. The result is rounded to the nearest nanometre. Nothing
   downstream sees the decimal.
-- **Output.** The UI formats an `Nm` for display. The renderer converts to `Mm`
-  for a uniform or a vertex. Neither result is fed back into the model.
+- **Output.** The UI formats an `Nm` for display through `Nm::to_mm`, and the
+  renderer takes the same millimetres for a uniform or a vertex. Neither result
+  is fed back into the model.
 
 ## Invariants
 
