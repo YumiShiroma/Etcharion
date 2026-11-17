@@ -9088,6 +9088,18 @@ theme, the same tooltip text and the same geometry, and the baseline is empty.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.612 — The edit tests are a file per operation
+
+`crates/ops/src/edit/tests.rs` was 930 lines with one fixture and thirty-three
+tests over the whole command set. The tests now live in `tests/transform.rs`,
+`tests/layers.rs`, `tests/shapes.rs`, `tests/flash.rs` and `tests/oversize.rs`,
+grouped by the operation they change, and the board they all start from is
+`tests/support.rs`. `tests.rs` is the six module declarations. The test bodies,
+their names and their assertions are unchanged; only the imports moved to the
+file that uses them.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.611 — The history replay is a sibling of the edit commands
 
 `crates/ops/src/edit.rs` was 936 lines and kept writing a commit's state back
