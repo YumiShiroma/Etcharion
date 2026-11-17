@@ -327,9 +327,9 @@ pub(crate) fn check_mask_trace_clearance(
                 }) {
                     continue;
                 }
-                let opening_ring = object_ring(layer, object);
+                // The ring does not depend on the neighbour: built once above.
                 let Some((gap, from, to)) =
-                    crate::shape::rings_pair_to_item(&opening_ring, object, neighbour, limit_nm)
+                    crate::shape::rings_pair_to_item(&opening, object, neighbour, limit_nm)
                 else {
                     continue;
                 };

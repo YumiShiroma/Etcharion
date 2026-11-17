@@ -8671,6 +8671,21 @@ copies. The triangles are the same: `a_drilled_pad_becomes_a_ring` and
 
 Default tests 774; locale keys 2432.
 
+## 0.0.575 — The mask rule builds an opening once, not twice
+
+`check_mask_trace_clearance` built each mask opening's ring to find its box, then
+built the same ring again inside the neighbour loop for every candidate the tree
+returned. The ring is a function of the opening object alone, so a busy opening
+did the same allocation and outline walk once per neighbour.
+
+The ring computed before the query is now the one handed to
+`rings_pair_to_item`. The findings are unchanged, and
+`copper_short_of_an_opening_is_a_trace_clearance` plus
+`a_pad_inside_its_opening_is_not_a_trace_clearance` still pin both sides of the
+rule.
+
+Default tests 774; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -584,6 +584,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.572 | **done** — a contour looks its arcs up once |
 | 0.0.573 | **done** — a block flash borrows its image |
 | 0.0.574 | **done** — a hole ring is built once and the query reuses its vectors |
+| 0.0.575 | **done** — the mask rule builds an opening once, not twice |
 ## Stages
 
 | Version | Scope | Accepted when |
