@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use etcharion_model::{ApertureShape, Deg, Nm, ObjectKind, Point};
+use etcharion_model::{ApertureShape, Deg, Nm, ObjectKind, Point, Ring};
 
 use crate::OdbError;
 
@@ -64,9 +64,11 @@ fn write_layer(directory: &Path, layer: &etcharion_model::Layer) -> Result<(), O
 
 /// The `features` file of one layer, count included.
 ///
-/// The header counts what the body writes, not what the layer holds: a shape
-/// without an ODB++ symbol - a polygon, a macro, a donut - is left out, and a
-/// count that included it made a reader expect features that are not there.
+/// Every flash with geometry is written: a shape the format names as a symbol
+/// becomes one pad, and every other shape becomes one closed contour per ring.
+/// The header counts the features the body actually holds, contours included.
+/// `Unsupported` carries no geometry, so its flash is the only thing left out;
+/// the file says how many when it happens.
 fn features_text(layer: &etcharion_model::Layer) -> String {
     let mut codes = BTreeMap::new();
     let mut symbols = String::new();
@@ -78,38 +80,33 @@ fn features_text(layer: &etcharion_model::Layer) -> String {
     }
     let mut body = String::new();
     let mut features = 0usize;
+    let mut unsupported = 0usize;
     for object in &layer.objects {
-        let before = body.len();
-        match object.kind {
+        let written = match object.kind {
             ObjectKind::Flash => {
-                let points = layer.object_points(object);
-                let Some(centre) = points.first() else {
-                    continue;
-                };
-                let Some(index) = codes.get(&object.aperture) else {
-                    continue;
-                };
-                body.push_str("P ");
-                push_mm_text(&mut body, centre.x.get());
-                body.push(' ');
-                push_mm_text(&mut body, centre.y.get());
-                let _ = writeln!(body, " {index} P 0 8 0.0");
+                let count = write_flash_feature(&mut body, layer, object, &codes);
+                if count == 0 {
+                    unsupported += 1;
+                }
+                count
             }
             ObjectKind::Trace | ObjectKind::Arc => {
-                write_trace_feature(&mut body, layer, object, &codes);
+                write_trace_feature(&mut body, layer, object, &codes)
             }
-            ObjectKind::Polygon => {
-                write_polygon_feature(&mut body, layer, object, &codes);
-            }
-            ObjectKind::Region => {}
-        }
-        if body.len() > before {
-            features += 1;
-        }
+            ObjectKind::Polygon => write_polygon_feature(&mut body, layer, object, &codes),
+            ObjectKind::Region => 0,
+        };
+        features += written;
     }
     let mut text = String::from("UNITS=MM\n");
     text.push_str(&symbols);
     let _ = writeln!(text, "F {features}\n");
+    if unsupported > 0 {
+        let _ = writeln!(
+            text,
+            "# {unsupported} flash(es) skipped: the aperture has no geometry"
+        );
+    }
     text.push_str(&body);
     text
 }
@@ -224,21 +221,22 @@ fn io(path: &Path, source: std::io::Error) -> OdbError {
     }
 }
 
-/// Writes a trace as one line feature.
+/// Writes a trace as one line feature; returns the features written.
 fn write_trace_feature(
     text: &mut String,
     layer: &etcharion_model::Layer,
     object: &etcharion_model::GraphicObject,
     codes: &BTreeMap<u32, usize>,
-) {
+) -> usize {
     let points = layer.object_points(object);
     if points.len() < 2 {
-        return;
+        return 0;
     }
     let Some(index) = codes.get(&object.aperture) else {
-        return;
+        return 0;
     };
     push_line_feature(text, points[0], points[1], *index);
+    1
 }
 
 /// Writes one line feature between two points.
@@ -260,19 +258,76 @@ fn write_polygon_feature(
     layer: &etcharion_model::Layer,
     object: &etcharion_model::GraphicObject,
     codes: &BTreeMap<u32, usize>,
-) {
+) -> usize {
     let points = layer.object_points(object);
     if points.len() < 3 {
-        return;
+        return 0;
     }
     let Some(index) = codes.get(&object.aperture) else {
-        return;
+        return 0;
     };
     for pair in points.windows(2) {
         push_line_feature(text, pair[0], pair[1], *index);
     }
     let last = points[points.len() - 1];
     push_line_feature(text, last, points[0], *index);
+    points.len()
+}
+
+/// Writes one flash: a pad when the shape has a symbol, otherwise contours.
+///
+/// Returns the number of features written, which is zero only when the shape
+/// carries no geometry at all - `Unsupported`, or a missing aperture.
+fn write_flash_feature(
+    text: &mut String,
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+    codes: &BTreeMap<u32, usize>,
+) -> usize {
+    let Some(centre) = layer.object_points(object).first().copied() else {
+        return 0;
+    };
+    if let Some(index) = codes.get(&object.aperture) {
+        text.push_str("P ");
+        push_mm_text(text, centre.x.get());
+        text.push(' ');
+        push_mm_text(text, centre.y.get());
+        let _ = writeln!(text, " {index} P 0 8 0.0");
+        return 1;
+    }
+    let Some(aperture) = layer.apertures.get(&object.aperture) else {
+        return 0;
+    };
+    let Some(rings) = aperture.shape.outline() else {
+        return 0;
+    };
+    write_contours(text, centre, &rings)
+}
+
+/// Writes one closed surface per ring, all at the flash position.
+///
+/// A shape whose outline is several rings - a donut's band, a thermal's spokes,
+/// a D-pack's pads, a macro's primitives - becomes several surfaces. ODB++ has
+/// no single primitive for that copper, and the reader turns each surface into
+/// one region, which is the same area.
+fn write_contours(text: &mut String, centre: Point, rings: &[Ring]) -> usize {
+    let mut written = 0;
+    for ring in rings {
+        if ring.len() < 3 {
+            continue;
+        }
+        text.push_str("S P 1\n");
+        for (index, point) in ring.iter().enumerate() {
+            text.push_str(if index == 0 { "OB " } else { "OS " });
+            push_mm_text(text, centre.x.get() + point.x.get());
+            text.push(' ');
+            push_mm_text(text, centre.y.get() + point.y.get());
+            text.push('\n');
+        }
+        text.push_str("OE\nSE\n");
+        written += 1;
+    }
+    written
 }
 
 fn odb_type(kind: etcharion_model::LayerKind) -> &'static str {
@@ -291,9 +346,11 @@ fn odb_type(kind: etcharion_model::LayerKind) -> &'static str {
 
 /// The symbol for a shape the format and the reader name identically.
 ///
-/// A symbol is written only when it restores the same geometry. The reader's
-/// symbols are unrotated, so a rotated shape that cannot keep its angle returns
-/// `None`. A corner style or a radius is never dropped to make a symbol fit.
+/// A symbol is written only when it restores the same geometry: the reader's
+/// symbols are unrotated, so a rotated shape becomes a contour rather than a
+/// silently straightened pad. A corner style or a radius is never dropped to
+/// make a symbol fit. Everything else returns `None` and is written as a
+/// contour by [`write_flash_feature`].
 fn symbol_text(shape: &ApertureShape) -> Option<String> {
     let um = |value: i64| format!("{:.1}", value as f64 / 1_000.0);
     let unrotated = |rotation: &Deg| rotation.get() == 0.0;
@@ -379,7 +436,10 @@ fn push_mm_text(out: &mut String, value: i64) {
 mod tests {
     use super::*;
     use crate::read;
-    use etcharion_model::{Aperture, Board, CornerStyle, Deg, Layer, LayerKind, LayerSide, Mirror};
+    use etcharion_model::{
+        Aperture, Board, CornerStyle, Deg, HomePlateVariant, Layer, LayerKind, LayerSide,
+        MacroShape, Mirror,
+    };
 
     /// The flash every shape test uses; away from the origin so a missing
     /// offset cannot hide behind zero.
@@ -473,9 +533,14 @@ mod tests {
         any.then_some(bounds)
     }
 
-    /// Writes, reads back and checks every promise the symbol makes.
-    fn assert_symbol_survives(name: &str, shape: &ApertureShape) {
+    /// Writes, reads back and checks every promise the export makes.
+    fn assert_survives(name: &str, shape: &ApertureShape, symbol: bool) {
         let trip = round_trip(shape);
+        let expected = if symbol {
+            1
+        } else {
+            shape.outline().unwrap().len()
+        };
         assert_eq!(
             header_count(&trip.text),
             body_count(&trip.text),
@@ -484,20 +549,25 @@ mod tests {
         );
         assert_eq!(
             header_count(&trip.text),
-            1,
+            expected,
             "{name}: unexpected feature count\n{}",
             trip.text
         );
         assert_eq!(
             trip.layer.objects.len(),
-            1,
+            expected,
             "{name}: lost geometry\n{}",
             trip.text
         );
         assert!(
+            !trip.layer.objects.is_empty(),
+            "{name}: nothing was written"
+        );
+        assert_eq!(
             trip.layer.apertures.contains_key(&10),
-            "{name}: no aperture came back\n{}",
-            trip.text
+            symbol,
+            "{name}: the shape {} a symbol",
+            if symbol { "lost" } else { "gained" }
         );
 
         let expected = outline_box(shape, flash());
@@ -584,7 +654,79 @@ mod tests {
             ),
         ];
         for (name, shape) in cases {
-            assert_symbol_survives(name, &shape);
+            assert_survives(name, &shape, true);
+        }
+    }
+
+    #[test]
+    fn every_contour_shape_reads_back_with_its_bounds() {
+        let cases = [
+            (
+                "rotated rectangle",
+                ApertureShape::Rectangle {
+                    width: Nm::new(1_700_000),
+                    height: Nm::new(900_000),
+                    rotation: Deg::new(30.0),
+                    corner: CornerStyle::Square,
+                    mirror: Mirror::None,
+                    corner_size: Nm::ZERO,
+                },
+            ),
+            ("triangle", polygon(1_500_000, 3)),
+            ("hexagon", polygon(1_500_000, 6)),
+            (
+                "D-pack",
+                ApertureShape::DPack {
+                    width: Nm::new(500_000),
+                    height: Nm::new(400_000),
+                    gap_x: Nm::new(200_000),
+                    gap_y: Nm::new(200_000),
+                    columns: 3,
+                    rows: 2,
+                    rotation: Deg::ZERO,
+                },
+            ),
+            (
+                "home plate",
+                ApertureShape::HomePlate {
+                    width: Nm::new(2_000_000),
+                    height: Nm::new(1_000_000),
+                    cut: Nm::new(300_000),
+                    rotation: Deg::ZERO,
+                    variant: HomePlateVariant::Plain,
+                },
+            ),
+            (
+                "outline",
+                ApertureShape::Outline {
+                    points: vec![
+                        Point::new(Nm::new(0), Nm::new(0)),
+                        Point::new(Nm::new(1_000_000), Nm::new(0)),
+                        Point::new(Nm::new(1_000_000), Nm::new(500_000)),
+                        Point::new(Nm::new(0), Nm::new(500_000)),
+                    ],
+                },
+            ),
+            (
+                "macro",
+                ApertureShape::Macro {
+                    shapes: vec![
+                        MacroShape::Circle {
+                            centre: Point::new(Nm::new(2_000_000), Nm::ZERO),
+                            diameter: Nm::new(1_000_000),
+                        },
+                        MacroShape::Rectangle {
+                            centre: Point::new(Nm::ZERO, Nm::new(1_000_000)),
+                            width: Nm::new(1_000_000),
+                            height: Nm::new(500_000),
+                            rotation: Deg::new(20.0),
+                        },
+                    ],
+                },
+            ),
+        ];
+        for (name, shape) in cases {
+            assert_survives(name, &shape, false);
         }
     }
 
@@ -603,6 +745,23 @@ mod tests {
             }
             other => panic!("the radius became {other:?}\n{}", trip.text),
         }
+    }
+
+    #[test]
+    fn an_unsupported_flash_is_reported_and_not_written() {
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Unsupported,
+            },
+        );
+        layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[flash()], &[]);
+        let text = features_text(&layer);
+        assert_eq!(header_count(&text), 0, "{text}");
+        assert!(text.contains("1 flash(es) skipped"), "{text}");
+        assert_eq!(body_count(&text), 0, "{text}");
     }
 
     #[test]
