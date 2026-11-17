@@ -42,8 +42,11 @@ impl Shell {
     pub(crate) fn cursor_status(&mut self, ui: &mut egui::Ui) {
         let scale = crate::unit_scale(self.units_mil) as f32;
         let space = self.board.origins.space();
-        let space = [space.x.get() as f32 / 1e6, space.y.get() as f32 / 1e6];
-        let cursor_relative = self.cursor.world.map(|[x, y]| [x - space[0], y - space[1]]);
+        let space = [space.x.to_mm() as f32, space.y.to_mm() as f32];
+        let cursor_relative = self
+            .cursor
+            .world
+            .map(|world| crate::oriented::relative(world, space));
 
         let shown = cursor_relative.map(|[x, y]| [x * scale, y * scale]);
         // A field nobody is typing in follows the pointer; the entry is a way to

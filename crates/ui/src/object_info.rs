@@ -45,10 +45,13 @@ impl Shell {
         // Everything else follows below the block the eye reads first.
         let mut rows = vec![(self.localizer.tr("panel-kind"), kind)];
         if let Some(centre) = centre {
-            rows.push((
-                self.localizer.tr("panel-at"),
-                format!("{:.4} · {:.4} mm", centre.x.to_mm(), centre.y.to_mm()),
-            ));
+            let origin = self.board.origins.space();
+            let origin = [origin.x.to_mm() as f32, origin.y.to_mm() as f32];
+            let [x, y] = crate::oriented::relative(
+                [centre.x.to_mm() as f32, centre.y.to_mm() as f32],
+                origin,
+            );
+            rows.push((self.localizer.tr("panel-at"), format!("{x:.4} · {y:.4} mm")));
         }
         if object.kind == ObjectKind::Flash && layer.kind() != LayerKind::Drill {
             let pad = if centre.is_some_and(|centre| self.hole_under(centre)) {

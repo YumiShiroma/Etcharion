@@ -502,8 +502,17 @@ impl Shell {
         let reference = component.reference.clone();
         let value = component.value.clone();
         let scale = crate::unit_scale(self.units_mil);
-        let x = component.position.x.to_mm() * scale;
-        let y = component.position.y.to_mm() * scale;
+        let origin = self.board.origins.space();
+        let origin = [origin.x.to_mm() as f32, origin.y.to_mm() as f32];
+        let [x, y] = crate::oriented::relative(
+            [
+                component.position.x.to_mm() as f32,
+                component.position.y.to_mm() as f32,
+            ],
+            origin,
+        );
+        let x = f64::from(x) * scale;
+        let y = f64::from(y) * scale;
         let angle = component.rotation.get();
         // The side is what tells a bottom part from a top one in a table sorted
         // by designator, and the ODB++ reader used to lose it.

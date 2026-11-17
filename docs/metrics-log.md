@@ -9892,6 +9892,27 @@ halo is drawn wider than the core and before it.
 
 Default tests 841; locale keys 2436.
 
+## 0.0.661 — every position on screen is read from the space origin
+
+The owner moved the space origin with the Datum tool and found the Coords
+readout following it while the Info panel's `At` row and the Parts table's
+COORD X/Y still printed the absolute file coordinates. Two zeroes were on screen
+at once, and the figures agreed with neither the board nor each other.
+
+Every displayed position now goes through one helper,
+`ui::oriented::relative`, which subtracts `board.origins.space()` before the
+mm/mil scale is applied: the pointer readout, the Info panel's `At` row and
+component position, and the Parts table rows. A point left of or below the
+origin prints negative, with its sign, rather than being clamped. Exports,
+saved projects and the via and datum dialogs keep the file's absolute numbers,
+because those are the coordinates a file is written and typed in.
+
+Three tests pin the helper: `(13.5, 25)` against an origin at `(10, 20)` reads
+`(3.5, 5)`, a point left of the origin stays negative, and the mil scale
+follows the shift.
+
+Default tests 844; locale keys 2436.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

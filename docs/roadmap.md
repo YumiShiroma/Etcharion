@@ -673,6 +673,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.657 | **done** — the ribbon Origins list stays open while the pointer crosses into it, so a row can be chosen |
 | 0.0.658 | **done** — an armed origin names itself in the status line, says a click on the board sets it and that Esc cancels |
 | 0.0.659 | **done** — the space-origin cross keeps its size in points at every zoom, with a dark halo so the yellow reads over copper |
+| 0.0.661 | **done** — every position on screen is read from the space origin: the Info row, the component position, the Parts table and the readout, while exports and saved projects keep file coordinates |
 ## Stages
 
 | Version | Scope | Accepted when |

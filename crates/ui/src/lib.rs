@@ -42,6 +42,7 @@ mod language;
 mod layer_row;
 mod layout;
 mod object_info;
+mod oriented;
 mod origins_ui;
 mod paint;
 mod palette;

@@ -55,6 +55,8 @@ impl Shell {
                 &format!("{} · {}", component.value, component.footprint),
                 &[(format!("{:?}", component.side), self.theme.text_secondary())],
             );
+            let origin = self.board.origins.space();
+            let origin = [origin.x.to_mm() as f32, origin.y.to_mm() as f32];
             egui::Grid::new("component-props")
                 .num_columns(2)
                 .spacing([8.0, 3.0])
@@ -69,14 +71,14 @@ impl Shell {
                     ui.label(format!("{:?}", component.side));
                     ui.end_row();
                     ui.label(self.localizer.tr("panel-position"));
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{:.3} · {:.3} mm",
-                            component.position.x.to_mm(),
-                            component.position.y.to_mm()
-                        ))
-                        .monospace(),
+                    let [x, y] = crate::oriented::relative(
+                        [
+                            component.position.x.to_mm() as f32,
+                            component.position.y.to_mm() as f32,
+                        ],
+                        origin,
                     );
+                    ui.label(egui::RichText::new(format!("{x:.3} · {y:.3} mm")).monospace());
                     ui.end_row();
                     ui.label(self.localizer.tr("panel-rotation"));
                     ui.label(format!("{:.1}°", component.rotation.get()));
