@@ -779,7 +779,6 @@ impl Shell {
         // The layer list never asks for the space the status block owns.
         wanted.clamp(140.0, (stage_height - gap - status_height).max(140.0))
     }
-    /// Estimated height of the table for the active tab.
     /// The opaque console frame every panel uses.
     pub(crate) fn panel_frame(&self) -> egui::Frame {
         egui::Frame::NONE
@@ -799,7 +798,6 @@ impl Shell {
         self.panel_frame()
             .inner_margin(egui::Margin::symmetric(16, 0))
     }
-    /// An uppercase panel title with a right-aligned count.
     /// The keys a row prints for an action, empty when the action has none.
     pub(crate) fn shortcut_hint(&self, shortcut: crate::shortcuts::Shortcut) -> Option<String> {
         let text = crate::shortcuts::label(shortcut, &self.layout.shortcut_overrides);
@@ -816,6 +814,7 @@ impl Shell {
             .unwrap_or_default()
     }
 
+    /// An uppercase panel title with a right-aligned count.
     pub(crate) fn panel_header(&self, ui: &mut egui::Ui, key: &str, meta: &str) {
         ui.horizontal(|ui| {
             ui.label(

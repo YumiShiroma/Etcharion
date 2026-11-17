@@ -9511,6 +9511,12 @@ Default tests 792; locale keys 2432.
 
 Default tests 792; locale keys 2432.
 
+## 0.0.640 — The panel title's comment sits on the panel title
+
+Two doc comments in `shell.rs` had lost their owners when the functions under them were extracted. The one describing the table height sat on `panel_frame`, which is a frame, not a table, and the function it describes is no longer in this file, so the comment is gone. The one describing an uppercase panel title with a right-aligned count sat on `shortcut_hint` and belongs on `panel_header`, which still does exactly that. Both comments keep their original wording, moved or deleted, and no code changed.
+
+Default tests 792; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
