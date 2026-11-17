@@ -61,21 +61,7 @@ pub(crate) fn layer_rows(board: &Board, visible: &[bool]) -> Vec<LayerRow> {
         .layers
         .iter()
         .zip(visible.iter())
-        .map(|(layer, visible)| {
-            let mut counts: std::collections::BTreeMap<u32, usize> =
-                std::collections::BTreeMap::new();
-            for object in &layer.objects {
-                *counts.entry(object.aperture).or_default() += 1;
-            }
-            LayerRow::new(
-                layer.name.clone(),
-                layer.ty,
-                layer.side,
-                *visible,
-                layer.len(),
-                counts.into_iter().collect(),
-            )
-        })
+        .map(|(layer, visible)| LayerRow::for_layer(layer, *visible))
         .collect()
 }
 

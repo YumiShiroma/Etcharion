@@ -9468,6 +9468,19 @@ same label, same recorded changes, same empty tail.
 
 Default tests 787; locale keys 2432.
 
+## 0.0.634 — The layer search reuses the row's lowercased name
+
+`left_height` lowercased the name of every layer on every frame, although
+`LayerRow` has carried `name_lower` and `ty_lower` for exactly the search the
+table runs. The estimate now lowercases the needle once and compares it with the
+stored field, so a nine-layer stack costs one lowercase per frame instead of
+nine. The aperture-count loop and the row constructor were also written twice —
+in the left column and in `widgets::layer_rows` — and both now call
+`LayerRow::for_layer`, so the count and the search fields of a new field are
+filled in one place. The rows, the counts and the height are the same as before.
+
+Default tests 787; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

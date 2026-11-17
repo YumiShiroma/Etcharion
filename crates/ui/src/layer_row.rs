@@ -19,25 +19,25 @@ pub(crate) struct LayerRow {
 }
 
 impl LayerRow {
-    /// Builds a row, keeping the lowercased name and type in step with what the
-    /// table displays.
-    pub(crate) fn new(
-        name: String,
-        ty: etcharion_model::LayerType,
-        side: etcharion_model::LayerSide,
-        visible: bool,
-        objects: usize,
-        apertures: Vec<(u32, usize)>,
-    ) -> Self {
+    /// Builds a row from a board layer, counting its objects per aperture.
+    ///
+    /// The only way a row is built: the layer table and the load path both come
+    /// through here, so the lowercased search fields and the aperture counts
+    /// cannot drift apart.
+    pub(crate) fn for_layer(layer: &etcharion_model::Layer, visible: bool) -> Self {
+        let mut counts: std::collections::BTreeMap<u32, usize> = std::collections::BTreeMap::new();
+        for object in &layer.objects {
+            *counts.entry(object.aperture).or_default() += 1;
+        }
         Self {
-            name_lower: name.to_lowercase(),
-            ty_lower: ty.to_string().to_lowercase(),
-            name,
-            ty,
-            side,
+            name_lower: layer.name.to_lowercase(),
+            ty_lower: layer.ty.to_string().to_lowercase(),
+            name: layer.name.clone(),
+            ty: layer.ty,
+            side: layer.side,
             visible,
-            objects,
-            apertures,
+            objects: layer.len(),
+            apertures: counts.into_iter().collect(),
         }
     }
 }

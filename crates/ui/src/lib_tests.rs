@@ -155,14 +155,12 @@ mod layer_row_tests {
 
     #[test]
     fn a_row_carries_the_lowercase_name_and_type_the_search_uses() {
-        let row = LayerRow::new(
-            "F.Cu".to_owned(),
-            etcharion_model::LayerType::Top,
+        let layer = etcharion_model::Layer::new(
+            "F.Cu",
+            etcharion_model::LayerKind::Copper,
             etcharion_model::LayerSide::Top,
-            true,
-            3,
-            Vec::new(),
         );
+        let row = LayerRow::for_layer(&layer, true);
         assert_eq!(row.name_lower, "f.cu");
         assert_eq!(row.ty_lower, row.ty.to_string().to_lowercase());
         // The table lowercases the needle, so a mixed-case query still matches.

@@ -21,22 +21,11 @@ impl Shell {
             .layers
             .iter()
             .map(|layer| {
-                let mut counts: std::collections::BTreeMap<u32, usize> =
-                    std::collections::BTreeMap::new();
-                for object in &layer.objects {
-                    *counts.entry(object.aperture).or_default() += 1;
-                }
-                LayerRow::new(
-                    layer.name.clone(),
-                    layer.ty,
-                    layer.side,
-                    previous.get(&layer.name).copied().unwrap_or(!matches!(
-                        layer.kind(),
-                        LayerKind::Mechanical | LayerKind::Other
-                    )),
-                    layer.len(),
-                    counts.into_iter().collect(),
-                )
+                let visible = previous.get(&layer.name).copied().unwrap_or(!matches!(
+                    layer.kind(),
+                    LayerKind::Mechanical | LayerKind::Other
+                ));
+                LayerRow::for_layer(layer, visible)
             })
             .collect();
         // The filter follows the stack: a new layer is pickable until the user
@@ -761,13 +750,10 @@ impl Shell {
     }
     /// Estimated height of the left stack for the current mode and content.
     pub(crate) fn left_height(&self, stage_height: f32, gap: f32, status_height: f32) -> f32 {
-        let filtered = |layer: &LayerRow| {
-            self.filters.layer.trim().is_empty()
-                || layer
-                    .name
-                    .to_lowercase()
-                    .contains(&self.filters.layer.trim().to_lowercase())
-        };
+        // One lowercased needle per frame; each row keeps its own lowercased
+        // name, so the search never touches the layer text itself.
+        let needle = self.filters.layer.trim().to_lowercase();
+        let filtered = |layer: &LayerRow| needle.is_empty() || layer.name_lower.contains(&needle);
         let wanted = match self.mode {
             Mode::Cam => {
                 // The table is flat now: one line per layer, no group headings,
