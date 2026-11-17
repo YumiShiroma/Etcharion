@@ -86,10 +86,29 @@ hole as another contour, all in one `S` block. A clear region says `S N`, the
 polarity the reader turns back into a clear region, and the `F` count counts
 the surface once however many contours it holds.
 
+### Lines, arcs and polygons
+
+A line takes its width from the symbol it names, so a trace whose aperture has
+no symbol, or whose width is zero, gets a synthetic `r<d>` symbol of its own.
+Without it the first was dropped and the second came back as wide as its
+aperture. Every segment of a polyline is written, not only the first.
+
+An arc whose hint still fits its samples becomes one `A` record and reads back
+as an arc; a clockwise arc swaps its ends because the reader samples
+counter-clockwise. An arc without a usable hint, and every closed polygon, is
+written as its stroked edges and reopens as one trace per edge. The copper is
+the same, but the kind is not: ODB++ has no stroked-polygon primitive, and this
+reader maps `L` to a trace.
+
+`P`, `L`, `A` and `S` records carry the object's polarity, `P` or `N`, which the
+reader turns back into `clear`. Pads, lines, arcs and surfaces therefore keep
+their clear flag.
+
 `ApertureShape::Unsupported` is the only shape that carries no geometry at all,
-so it is the only flash left out. The features file records how many were
-skipped in a `#` comment, and the `F` count is the number of features the body
-actually holds, contours included.
+so its flash is the only object left out for its shape. Any object with no
+writable geometry is counted in a `#` comment in the features file, and the `F`
+count is the number of features the body actually holds, contours and holes
+included in their surfaces.
 
 Round trip on the Arduino Mega board: 19 layers written, read back, poured —
 **86 compounds, 198.394 mm², 79.424 x 49.960 mm**, identical to the Gerber import

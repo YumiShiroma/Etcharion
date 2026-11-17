@@ -172,6 +172,7 @@ fn pad<'a>(
         stats.skipped += 1;
         return;
     };
+    let clear = fields.next() == Some("N");
     let Some(Some(shape)) = symbols.get(&aperture) else {
         stats.unknown += 1;
         return;
@@ -185,7 +186,7 @@ fn pad<'a>(
         Nm::new((x * scale as f64) as i64),
         Nm::new((y * scale as f64) as i64),
     );
-    layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], false);
+    layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], clear);
     stats.pads += 1;
 }
 
@@ -206,6 +207,7 @@ fn line_feature<'a>(
         stats.skipped += 1;
         return;
     };
+    let clear = fields.next() == Some("N");
     let Some(Some(shape)) = symbols.get(&aperture) else {
         stats.unknown += 1;
         return;
@@ -230,7 +232,7 @@ fn line_feature<'a>(
             Nm::new((ye * scale as f64) as i64),
         ),
     ];
-    layer.add_object_with_polarity(ObjectKind::Trace, code, width, &points, &[], false);
+    layer.add_object_with_polarity(ObjectKind::Trace, code, width, &points, &[], clear);
     stats.lines += 1;
 }
 
@@ -258,6 +260,7 @@ fn arc_feature<'a>(
         stats.skipped += 1;
         return;
     };
+    let clear = fields.next() == Some("N");
     let Some(Some(shape)) = symbols.get(&aperture) else {
         stats.unknown += 1;
         return;
@@ -279,7 +282,7 @@ fn arc_feature<'a>(
         )
     };
     let points = etcharion_model::arc_geometry::sample(at(xc, yc), at(xs, ys), at(xe, ye), false);
-    layer.add_object_with_polarity(ObjectKind::Arc, code, width, &points, &[], false);
+    layer.add_object_with_polarity(ObjectKind::Arc, code, width, &points, &[], clear);
     stats.arcs += 1;
 }
 
