@@ -9321,6 +9321,18 @@ the two keys stop saying the same thing.
 
 Default tests 785; locale keys 2432.
 
+## 0.0.622 — The exit summary counts the board the last rebuild saw
+
+The frame kept two object counts that were always the same number. Opening a
+file and changing documents wrote both, but a rebuild after an edit wrote only
+one, so the summary printed on exit went back to the count of the board as it was
+loaded and ignored everything added or deleted since. The duplicate field is
+gone: the status line, the fit limit and the exit summary now read the single
+count that `rebuild`, the load path and the document switch write. There is no
+second number left that could drift.
+
+Default tests 785; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

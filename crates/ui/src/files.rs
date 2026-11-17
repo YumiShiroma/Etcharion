@@ -572,7 +572,6 @@ impl Shell {
         self.board = shared::SharedBoard::new(board);
         self.index = PickIndex::build(&self.board);
         self.frame.objects = self.board.object_count();
-        self.frame.object_count = self.frame.objects;
         self.sources = sources;
         self.title = format!("Etcharion — {name}");
         self.history = History::new(100);

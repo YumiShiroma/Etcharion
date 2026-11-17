@@ -72,7 +72,7 @@ impl eframe::App for Shell {
         println!(
             "adapter: {}\nobjects: {}\ndrawn instances: {}\nframes: {}\nmedian frame: {:.3} ms ({:.1} fps)\nlit pixels: {}/{}\nD-code labels: {}",
             self.frame.adapter,
-            self.frame.object_count,
+            self.frame.objects,
             self.frame.drawn_instances,
             self.frame.frames,
             median.as_secs_f64() * 1_000.0,

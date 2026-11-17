@@ -47,8 +47,6 @@ pub(crate) struct FrameState {
     pub(crate) rebuild_ms: f64,
     /// D-code labels drawn in the current frame.
     pub(crate) labels_drawn: u64,
-    /// Objects in the board, as the statistics panel counts them.
-    pub(crate) object_count: usize,
     /// The background job in flight and where its results arrive.
     pub(crate) job: Option<JobKind>,
     pub(crate) job_started: Option<Instant>,
@@ -76,7 +74,6 @@ impl FrameState {
             bounds,
             fit_scale,
             exit_after,
-            object_count: objects,
             ..Self::default()
         }
     }
@@ -101,7 +98,6 @@ impl Default for FrameState {
             frame_times: VecDeque::new(),
             rebuild_ms: 0.0,
             labels_drawn: 0,
-            object_count: 0,
             job: None,
             job_started: None,
             job_rx: None,
