@@ -8771,6 +8771,26 @@ pins down.
 
 Default tests 776; locale keys 2432.
 
+## 0.0.581 — A diff key borrows the geometry it compares
+
+The object key that turns a layer into a multiset owned its geometry: every
+point of every object was copied into a `Vec<(i64, i64)>`, and every hole ring
+into a second, nested `Vec` — twice per board, once for each revision. Aperture
+comparison formatted each shape with `{:?}` and compared the text, because the
+key map was built from strings.
+
+The key now holds `&[Point]` and a `Vec` of borrowed rings, so a comparison
+reads the layer's own points, and the aperture map holds `&ApertureShape` and
+compares shapes directly. Ordering is written out by hand, field by field and
+point by point, in the order the derived implementation had it, so identical
+objects still collapse and different ones still count as a removal plus an
+addition. The report prints only counts and codes, so its text is unchanged;
+`a_changed_aperture_shape_is_reported_changed` and
+`a_hole_is_part_of_an_objects_identity` pin the two comparisons that no longer
+go through a string.
+
+Default tests 778; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

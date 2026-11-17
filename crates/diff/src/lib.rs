@@ -17,7 +17,7 @@ pub mod debris;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use etcharion_model::{Board, Component, Layer, ObjectKind};
+use etcharion_model::{Board, Component, GraphicObject, Layer, ObjectKind, Point};
 use serde::{Deserialize, Serialize};
 
 /// Totals across every layer.
@@ -171,18 +171,21 @@ pub struct BoardDiff {
 }
 
 /// Full geometry of one object, used as its identity in a multiset.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct ObjectKey {
+///
+/// Borrowed from the layer, so counting a layer compares its geometry in place
+/// instead of copying every point into a key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ObjectKey<'a> {
     kind: u8,
     aperture: u32,
     width: i64,
     clear: bool,
-    points: Vec<(i64, i64)>,
-    holes: Vec<Vec<(i64, i64)>>,
+    points: &'a [Point],
+    holes: Vec<&'a [Point]>,
 }
 
-impl ObjectKey {
-    pub(crate) fn of(layer: &Layer, object: &etcharion_model::GraphicObject) -> Self {
+impl<'a> ObjectKey<'a> {
+    pub(crate) fn of(layer: &'a Layer, object: &'a GraphicObject) -> Self {
         Self {
             kind: match object.kind {
                 ObjectKind::Trace => 0,
@@ -194,24 +197,48 @@ impl ObjectKey {
             aperture: object.aperture,
             width: object.width.get(),
             clear: object.clear,
-            points: layer
-                .object_points(object)
-                .iter()
-                .map(|point| (point.x.get(), point.y.get()))
-                .collect(),
-            holes: layer
-                .object_holes(object)
-                .map(|ring| {
-                    ring.iter()
-                        .map(|point| (point.x.get(), point.y.get()))
-                        .collect()
-                })
-                .collect(),
+            points: layer.object_points(object),
+            holes: layer.object_holes(object).collect(),
         }
     }
 }
 
-fn counts(layer: &Layer) -> BTreeMap<ObjectKey, usize> {
+/// Point order, field by field, as the old owned key had it.
+fn points_cmp(left: &[Point], right: &[Point]) -> std::cmp::Ordering {
+    left.iter()
+        .map(|point| (point.x.get(), point.y.get()))
+        .cmp(right.iter().map(|point| (point.x.get(), point.y.get())))
+}
+
+fn holes_cmp(left: &[&[Point]], right: &[&[Point]]) -> std::cmp::Ordering {
+    for (one, other) in left.iter().zip(right) {
+        let order = points_cmp(one, other);
+        if order != std::cmp::Ordering::Equal {
+            return order;
+        }
+    }
+    left.len().cmp(&right.len())
+}
+
+impl PartialOrd for ObjectKey<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for ObjectKey<'_> {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.kind
+            .cmp(&other.kind)
+            .then(self.aperture.cmp(&other.aperture))
+            .then(self.width.cmp(&other.width))
+            .then(self.clear.cmp(&other.clear))
+            .then_with(|| points_cmp(self.points, other.points))
+            .then_with(|| holes_cmp(&self.holes, &other.holes))
+    }
+}
+
+fn counts(layer: &Layer) -> BTreeMap<ObjectKey<'_>, usize> {
     let mut map = BTreeMap::new();
     for object in &layer.objects {
         *map.entry(ObjectKey::of(layer, object)).or_insert(0) += 1;
@@ -219,11 +246,11 @@ fn counts(layer: &Layer) -> BTreeMap<ObjectKey, usize> {
     map
 }
 
-fn apertures(layer: &Layer) -> BTreeMap<u32, String> {
+fn apertures(layer: &Layer) -> BTreeMap<u32, &etcharion_model::ApertureShape> {
     layer
         .apertures
         .iter()
-        .map(|(code, aperture)| (*code, format!("{:?}", aperture.shape)))
+        .map(|(code, aperture)| (*code, &aperture.shape))
         .collect()
 }
 
@@ -259,10 +286,10 @@ fn compare_layer(before: &Layer, after: &Layer) -> LayerDiff {
     let mut apertures_removed = Vec::new();
     let mut apertures_changed = Vec::new();
 
-    for code in right_apertures.keys() {
+    for (code, shape) in &right_apertures {
         match left_apertures.get(code) {
             None => apertures_added.push(*code),
-            Some(shape) if shape != &right_apertures[code] => apertures_changed.push(*code),
+            Some(old) if old != shape => apertures_changed.push(*code),
             Some(_) => {}
         }
     }
@@ -595,6 +622,61 @@ mod tests {
         let diff = compare(&board(2), &board(2));
         assert!(diff.layers.is_empty());
         assert_eq!(diff.summary, DiffSummary::default());
+    }
+
+    #[test]
+    fn a_changed_aperture_shape_is_reported_changed() {
+        // The shape is compared, not its debug text: the same code with a
+        // different diameter is a change, the same diameter is not.
+        let aperture = |diameter: i64| {
+            let mut board = board(1);
+            board.layers[0].apertures.insert(
+                10,
+                Aperture {
+                    code: 10,
+                    shape: ApertureShape::Circle {
+                        diameter: Nm::new(diameter),
+                    },
+                },
+            );
+            board
+        };
+        let diff = compare(&aperture(500_000), &aperture(600_000));
+        assert_eq!(diff.layers[0].apertures_changed, vec![10]);
+        assert_eq!(diff.summary.apertures_changed, 1);
+        assert!(
+            compare(&aperture(500_000), &aperture(500_000))
+                .layers
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_hole_is_part_of_an_objects_identity() {
+        let square = [
+            Point::new(Nm::new(0), Nm::new(0)),
+            Point::new(Nm::new(2_000_000), Nm::new(0)),
+            Point::new(Nm::new(2_000_000), Nm::new(2_000_000)),
+            Point::new(Nm::new(0), Nm::new(2_000_000)),
+        ];
+        let hole = [
+            Point::new(Nm::new(500_000), Nm::new(500_000)),
+            Point::new(Nm::new(1_500_000), Nm::new(500_000)),
+            Point::new(Nm::new(1_500_000), Nm::new(1_500_000)),
+        ];
+        let pour = |holes: &[&[Point]]| {
+            let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+            layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &square, holes);
+            let mut board = Board::new();
+            board.push(layer);
+            board
+        };
+        let solid = pour(&[]);
+        let hollow = pour(&[&hole]);
+        let diff = compare(&solid, &hollow);
+        assert_eq!(diff.layers[0].removed, 1);
+        assert_eq!(diff.layers[0].added, 1);
+        assert!(compare(&hollow, &hollow).layers.is_empty());
     }
 
     fn component(reference: &str, value: &str, x: i64) -> Component {

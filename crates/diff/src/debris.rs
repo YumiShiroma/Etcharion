@@ -75,7 +75,7 @@ pub fn scan(board: &Board) -> DebrisReport {
     let mut report = DebrisReport::default();
 
     for layer in &board.layers {
-        let mut counts: BTreeMap<crate::ObjectKey, (usize, usize)> = BTreeMap::new();
+        let mut counts: BTreeMap<crate::ObjectKey<'_>, (usize, usize)> = BTreeMap::new();
 
         for (index, object) in layer.objects.iter().enumerate() {
             if matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
