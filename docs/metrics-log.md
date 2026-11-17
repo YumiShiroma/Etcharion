@@ -9913,6 +9913,26 @@ follows the shift.
 
 Default tests 844; locale keys 2436.
 
+## 0.0.665 — the panelizer scribes a V-cut
+
+A V-cut panel scored the board border but carried no layer a fabricator could
+read as a scribe: the reference sample-HFv3 panel has a `ScribeRez` with lines
+down the gap centres and along the frame. `ops::panelize` now adds a `V-Cut`
+layer of kind `Other`, placed above copper, for `FrameAttachment::VCut`: one
+line down the centre of every inter-instance gap in both directions plus the
+four field-boundary lines, all running from panel edge to edge. The stroke is
+the source profile's line width, or 0.1 mm when the source has no profile.
+
+On the 20 x 10 mm fixture with a 3 mm gap and 5 mm rails the panel is
+53 x 33 mm and the layer has exactly 6 lines: vertical at 5.0, 26.5 and
+48.0 mm; horizontal at 5.0, 16.5 and 28.0 mm; every coordinate on the instance
+grid. A `.etchio` round trip keeps the name and the `Other` kind, the ODB++
+matrix row names the layer `V-Cut` and its `OTHER` type reads back as `Other`,
+and the Gerber file is named after the layer. Mixed and tab attachments keep
+their existing seams; the mouse-bite layer is the next item.
+
+Default tests 846; locale keys 2436.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

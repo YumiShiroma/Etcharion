@@ -60,10 +60,118 @@ pub fn vcut_lines(
     lines
 }
 
+/// The V-cut scribe: gap centres and the field boundary, edge to edge.
+///
+/// A scribe is what the fabricator scores, so it runs down the middle of every
+/// scrap strip and around the field, not along the board edge. The frame lines
+/// sit on the field boundary: they cross the rails only when there are none and
+/// the field reaches the panel edge.
+pub fn scribe_lines(
+    spec: &PanelSpec,
+    panel_w: i64,
+    panel_h: i64,
+    cell_w: i64,
+    cell_h: i64,
+) -> Vec<((i64, i64), (i64, i64))> {
+    let width = mm(spec.rail_mm).get();
+    let rail_x = if spec.rails.left_right() { width } else { 0 };
+    let rail_y = if spec.rails.top_bottom() { width } else { 0 };
+    let gap = mm(spec.gap_mm).get();
+    let columns = i64::from(spec.columns);
+    let rows = i64::from(spec.rows);
+    let mut lines = Vec::new();
+    for column in 1..columns {
+        let x = rail_x + column * (cell_w + gap) - gap / 2;
+        lines.push(((x, 0), (x, panel_h)));
+    }
+    for row in 1..rows {
+        let y = rail_y + row * (cell_h + gap) - gap / 2;
+        lines.push(((0, y), (panel_w, y)));
+    }
+    lines.push(((rail_x, 0), (rail_x, panel_h)));
+    lines.push(((panel_w - rail_x, 0), (panel_w - rail_x, panel_h)));
+    lines.push(((0, rail_y), (panel_w, rail_y)));
+    lines.push(((0, panel_h - rail_y), (panel_w, panel_h - rail_y)));
+    lines
+}
+
+/// The scribe's stroke: the source profile's line width, else a thin constant.
+pub(super) fn scribe_stroke(source: &Board) -> Nm {
+    source
+        .layers
+        .iter()
+        .filter(|layer| layer.kind() == LayerKind::Outline)
+        .flat_map(|layer| &layer.objects)
+        .map(|object| object.width)
+        .find(|width| width.get() > 0)
+        .unwrap_or(Nm::new(SCRIBE_STROKE_NM))
+}
+
+/// Adds the scribe layer above copper, so the score reads over the artwork.
+fn add_scribe_layer(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry, stroke: Nm) -> usize {
+    let lines = scribe_lines(
+        spec,
+        geometry.panel_w,
+        geometry.panel_h,
+        geometry.cell_w,
+        geometry.cell_h,
+    );
+    let mut layer = Layer::new("V-Cut", LayerKind::Other, LayerSide::None);
+    for ((x0, y0), (x1, y1)) in &lines {
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            stroke,
+            &[
+                Point::new(Nm::new(*x0), Nm::new(*y0)),
+                Point::new(Nm::new(*x1), Nm::new(*y1)),
+            ],
+            &[],
+        );
+    }
+    let above_copper = panel
+        .layers
+        .iter()
+        .position(|layer| layer.kind() == LayerKind::Copper)
+        .unwrap_or(0);
+    panel.layers.insert(above_copper, layer);
+    lines.len()
+}
+
+/// The mixed attachment still scores the board border and routes the frame.
+fn add_seam_layer(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {
+    let lines = vcut_lines(
+        spec,
+        geometry.panel_w,
+        geometry.panel_h,
+        geometry.cell_w,
+        geometry.cell_h,
+    );
+    let mut layer = Layer::new("V-Cut", LayerKind::Mechanical, LayerSide::None);
+    for ((x0, y0), (x1, y1)) in &lines {
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[
+                Point::new(Nm::new(*x0), Nm::new(*y0)),
+                Point::new(Nm::new(*x1), Nm::new(*y1)),
+            ],
+            &[],
+        );
+    }
+    if lines.is_empty() {
+        return 0;
+    }
+    panel.push(layer);
+    lines.len()
+}
+
 pub(super) fn add_fixtures(
     panel: &mut Board,
     spec: &PanelSpec,
     geometry: &Geometry,
+    stroke: Nm,
 ) -> (usize, usize) {
     let mut fiducials = 0;
     // The marks belong to the rail: on the panel's field they would be cut
@@ -101,36 +209,11 @@ pub(super) fn add_fixtures(
         panel.push(layer);
     }
 
-    let mut seams = 0;
-    if matches!(
-        spec.attachment,
-        FrameAttachment::VCut | FrameAttachment::Mixed
-    ) {
-        let mut layer = Layer::new("V-Cut", LayerKind::Mechanical, LayerSide::None);
-        let lines = vcut_lines(
-            spec,
-            geometry.panel_w,
-            geometry.panel_h,
-            geometry.cell_w,
-            geometry.cell_h,
-        );
-        for ((x0, y0), (x1, y1)) in &lines {
-            layer.add_object(
-                ObjectKind::Trace,
-                0,
-                Nm::new(100_000),
-                &[
-                    Point::new(Nm::new(*x0), Nm::new(*y0)),
-                    Point::new(Nm::new(*x1), Nm::new(*y1)),
-                ],
-                &[],
-            );
-        }
-        seams = lines.len();
-        if seams > 0 {
-            panel.push(layer);
-        }
-    }
+    let seams = match spec.attachment {
+        FrameAttachment::VCut => add_scribe_layer(panel, spec, geometry, stroke),
+        FrameAttachment::Mixed => add_seam_layer(panel, spec, geometry),
+        FrameAttachment::Tabs => 0,
+    };
 
     (fiducials, seams)
 }

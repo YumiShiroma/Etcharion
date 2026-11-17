@@ -506,7 +506,10 @@ fn odb_type(kind: etcharion_model::LayerKind) -> &'static str {
         LayerKind::Drill => "DRILL",
         LayerKind::Outline => "ROUT",
         LayerKind::Mechanical => "DOCUMENT",
-        LayerKind::Other => "DOCUMENT",
+        // The format has no `OTHER` type. Writing a distinct word here keeps
+        // the kind across our own round trip; a foreign reader sees a
+        // documentation layer, which is the same bucket `DOCUMENT` means.
+        LayerKind::Other => "OTHER",
     }
 }
 

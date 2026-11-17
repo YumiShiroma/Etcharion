@@ -16,8 +16,11 @@ use crate::shapes::{ObjectScratch, append_object};
 
 mod features;
 
-pub use features::vcut_lines;
 use features::*;
+pub use features::{scribe_lines, vcut_lines};
+
+/// Fallback scribe stroke when the source has no profile width, in nanometres.
+pub const SCRIBE_STROKE_NM: i64 = 100_000;
 
 /// How the array is held to the frame.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -307,17 +310,24 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
         spec.attachment,
         FrameAttachment::VCut | FrameAttachment::Mixed
     );
-    let seams = if vcut {
-        vcut_lines(
+    let seams = match spec.attachment {
+        FrameAttachment::VCut => scribe_lines(
             spec,
             geometry.panel_w,
             geometry.panel_h,
             geometry.cell_w,
             geometry.cell_h,
         )
-        .len()
-    } else {
-        0
+        .len(),
+        FrameAttachment::Mixed => vcut_lines(
+            spec,
+            geometry.panel_w,
+            geometry.panel_h,
+            geometry.cell_w,
+            geometry.cell_h,
+        )
+        .len(),
+        FrameAttachment::Tabs => 0,
     };
     let tabs = if matches!(
         spec.attachment,
@@ -444,7 +454,7 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
     // A V-cut wants material along the whole cell edge; a board with a
     // curved or notched outline has none, so it is boxed first.
     let boxed = add_inner_borders(&mut panel, source, spec, &geometry);
-    let (fiducials, seams) = add_fixtures(&mut panel, spec, &geometry);
+    let (fiducials, seams) = add_fixtures(&mut panel, spec, &geometry, scribe_stroke(source));
     let tabs = add_tabs(&mut panel, spec, &geometry);
     add_route(&mut panel, spec, &geometry);
     let mouse_bites = add_tab_holes(&mut panel, spec, &geometry, &tabs);

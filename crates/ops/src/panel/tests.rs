@@ -138,31 +138,44 @@ fn a_two_by_two_array_quadruples_the_geometry() {
 }
 
 #[test]
-fn fiducials_and_seams_are_added() {
+fn a_two_by_two_v_cut_scribes_the_gap_centres_and_the_frame() {
     let (panel, summary) = panelize(&board(), &PanelSpec::default()).unwrap();
     assert_eq!(summary.fiducials, 3);
-    // Four vertical and four horizontal lines, crossing the gaps.
-    assert_eq!(summary.seams, 8);
-    let seams = layer(&panel, "V-Cut").expect("V-cut lines");
-    assert_eq!(seams.objects.len(), 8);
-    for object in &seams.objects {
-        let points = seams.object_points(object);
+    // 20 x 10 cells, a 3 gap, a 5 rail: one line per gap and four frame lines.
+    assert_eq!(summary.seams, 6);
+    let scribe = layer(&panel, "V-Cut").expect("V-cut scribe layer");
+    assert_eq!(scribe.kind(), LayerKind::Other);
+    assert_eq!(scribe.objects.len(), 6);
+    let mut vertical = Vec::new();
+    let mut horizontal = Vec::new();
+    for object in &scribe.objects {
+        let points = scribe.object_points(object);
         let (a, b) = (points[0], points[1]);
-        assert!(a.x == b.x || a.y == b.y, "a score line follows an axis");
-        let columns = [5_000_000, 25_000_000, 28_000_000, 48_000_000];
-        let rows = [5_000_000, 15_000_000, 18_000_000, 28_000_000];
         if a.x == b.x {
-            assert!(
-                columns.contains(&a.x.get()),
-                "a vertical score sits on a board edge, not in the gap"
-            );
+            assert_eq!((a.y.get(), b.y.get()), (0, summary.height_nm));
+            vertical.push(a.x.get());
         } else {
-            assert!(
-                rows.contains(&a.y.get()),
-                "a horizontal score sits on a board edge, not in the gap"
-            );
+            assert_eq!(a.y, b.y);
+            assert_eq!((a.x.get(), b.x.get()), (0, summary.width_nm));
+            horizontal.push(a.y.get());
         }
     }
+    vertical.sort_unstable();
+    horizontal.sort_unstable();
+    // The gap centre and the two field edges, all on the instance grid.
+    assert_eq!(vertical, [5_000_000, 26_500_000, 48_000_000]);
+    assert_eq!(horizontal, [5_000_000, 16_500_000, 28_000_000]);
+    let copper = panel
+        .layers
+        .iter()
+        .position(|layer| layer.kind() == LayerKind::Copper)
+        .expect("copper");
+    let at = panel
+        .layers
+        .iter()
+        .position(|layer| layer.name == "V-Cut")
+        .expect("the scribe");
+    assert!(at < copper, "the scribe renders above copper");
 }
 
 #[test]
@@ -394,7 +407,7 @@ fn vents_land_in_every_rail_that_exists() {
 }
 
 #[test]
-fn vcut_goes_through_the_rails_to_the_panel_edge() {
+fn the_frame_line_goes_through_the_rails_to_the_panel_edge() {
     let (panel, summary) = panelize(&rectangular_board(), &PanelSpec::default()).unwrap();
     let lines = layer(&panel, "V-Cut").expect("V-cut lines");
     let rail = 5_000_000;
@@ -420,8 +433,8 @@ fn rails_can_be_on_two_sides_or_none() {
     // 20 x 10 cells, a 3 gap, a 5 rail on each side only.
     assert_eq!(summary.width_nm, 53_000_000);
     assert_eq!(summary.height_nm, 23_000_000);
-    // Every board is still scored around its own border.
-    assert_eq!(summary.seams, 8);
+    // Every board is still scribed to the field edge.
+    assert_eq!(summary.seams, 6);
     assert_eq!(summary.fiducials, 3);
     let marks = layer(&panel, "Fiducials").expect("marks on the side rails");
     for mark in &marks.objects {
@@ -439,7 +452,7 @@ fn rails_can_be_on_two_sides_or_none() {
     let (panel, summary) = panelize(&board(), &none).unwrap();
     assert_eq!(summary.width_nm, 43_000_000);
     assert_eq!(summary.height_nm, 23_000_000);
-    assert_eq!(summary.seams, 8, "the grid does not depend on a rail");
+    assert_eq!(summary.seams, 6, "the scribe does not depend on a rail");
     assert_eq!(summary.fiducials, 0);
     assert!(layer(&panel, "Fiducials").is_none());
 }

@@ -507,6 +507,25 @@ fn layer_with_every_kind() -> Layer {
 }
 
 #[test]
+fn a_scribe_layer_keeps_its_name_and_kind() {
+    let mut layer = Layer::new("V-Cut", LayerKind::Other, LayerSide::None);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[
+            Point::new(Nm::new(0), Nm::new(0)),
+            Point::new(Nm::new(0), Nm::new(10_000_000)),
+        ],
+        &[],
+    );
+    let trip = round_trip_layer(layer);
+    assert_eq!(trip.layer.name, "V-Cut");
+    assert_eq!(trip.layer.kind(), LayerKind::Other);
+    assert_eq!(trip.layer.objects.len(), 1);
+}
+
+#[test]
 fn every_object_kind_survives_the_round_trip() {
     let layer = layer_with_every_kind();
     let plain_arc_segments = etcharion_model::arc_geometry::sample(

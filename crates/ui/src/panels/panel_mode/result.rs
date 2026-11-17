@@ -184,13 +184,23 @@ impl Shell {
         );
         if scored {
             let seam = egui::Stroke::new(1.0, self.theme.warn());
-            for ((x0, y0), (x1, y1)) in etcharion_ops::vcut_lines(
-                &self.editors.panel_spec,
-                metrics.panel_w_nm,
-                metrics.panel_h_nm,
-                metrics.cell_w_nm,
-                metrics.cell_h_nm,
-            ) {
+            let lines = match self.editors.panel_spec.attachment {
+                FrameAttachment::VCut => etcharion_ops::scribe_lines(
+                    &self.editors.panel_spec,
+                    metrics.panel_w_nm,
+                    metrics.panel_h_nm,
+                    metrics.cell_w_nm,
+                    metrics.cell_h_nm,
+                ),
+                _ => etcharion_ops::vcut_lines(
+                    &self.editors.panel_spec,
+                    metrics.panel_w_nm,
+                    metrics.panel_h_nm,
+                    metrics.cell_w_nm,
+                    metrics.cell_h_nm,
+                ),
+            };
+            for ((x0, y0), (x1, y1)) in lines {
                 painter.line_segment([map(x0 as f32, y0 as f32), map(x1 as f32, y1 as f32)], seam);
             }
         }

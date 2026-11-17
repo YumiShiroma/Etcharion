@@ -580,6 +580,8 @@ fn classify(type_name: &str, name: &str) -> (LayerKind, LayerSide) {
         "DRILL" => LayerKind::Drill,
         "ROUT" => LayerKind::Outline,
         "COMPONENT" | "DOCUMENT" => LayerKind::Mechanical,
+        // `OTHER` is the writer's word for a layer that is not fabrication
+        // data; any type this reader does not know lands in the same bucket.
         _ => LayerKind::Other,
     };
     let lower = name.to_ascii_lowercase();

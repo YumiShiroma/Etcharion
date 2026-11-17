@@ -99,6 +99,30 @@ fn a_panel_spec_survives_a_project_archive() {
 }
 
 #[test]
+fn a_panels_scribe_layer_survives_the_archive() {
+    let dir = std::env::temp_dir().join("etcharion-project-scribe");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("scribe.etchio");
+    let sources = sample();
+    let board = parse_sources(&sources);
+    let (panel, summary) =
+        etcharion_ops::panelize(&board, &etcharion_ops::PanelSpec::default()).unwrap();
+    assert_eq!(summary.seams, 6);
+
+    write_board(&path, "scribe", &sources, &panel).unwrap();
+    let project = read(&path).unwrap();
+    let scribe = project
+        .board
+        .layers
+        .iter()
+        .find(|layer| layer.name == "V-Cut")
+        .expect("the scribe layer");
+    assert_eq!(scribe.kind(), LayerKind::Other);
+    assert_eq!(scribe.objects.len(), 6, "six lines came back");
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
 fn a_film_note_survives_a_project_archive() {
     let dir = std::env::temp_dir().join("etcharion-project-film");
     std::fs::create_dir_all(&dir).unwrap();

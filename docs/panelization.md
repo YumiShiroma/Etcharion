@@ -41,12 +41,12 @@ board:
   survive depanelization;
 - the attachment is V-cut, tabs or mixed. Mixed scores the internal seams and
   routes the array border, so the frame leaves with the tabs while the boards
-  split along straight lines. V-cut follows **the board
-  border**: one line along every board edge, and the lines continue across the
-  gaps and through the process fields to the panel edge, so the scrap strip
-  between two boards is cut at both ends and the rails break on the same line.
-  Shared edges are drawn once. A non-rectangular board is boxed
-  first, and the box is the line. Tabs draw
+  split along straight lines. V-cut puts a scribe on a `V-Cut` layer of kind
+  `Other`, drawn above copper: one line down the centre of every inter-instance
+  gap in each direction, plus the four field-boundary lines, all running from
+  panel edge to edge. The stroke is the source profile's line width, or 0.1 mm
+  when there is no profile. A non-rectangular board is boxed
+  first, so the board edge exists. Tabs draw
   bridge regions on a `Tabs` layer, route the array border on `Panel_Route` and
   leave a gap in the route at every bridge; the break line is perforated with
   two rows of holes, one just inside each board edge, or one row where the
@@ -61,7 +61,7 @@ same choice, and `--tab-holes 0|3|5` chooses the perforation. Vents sit in the r
 and to the neighbours across the gap.
 
 Measured on the Arduino Mega, 2x2 with defaults: 4 instances, 3 fiducials,
-8 V-cut lines, 228.90 x 127.52 mm, built in 6 ms.
+6 V-cut scribe lines, 228.90 x 127.52 mm, built in 6 ms.
 
 The rules follow the Rezonit process note: separation by scoring or by routing
 with perforated tabs, at least three or four tabs around a board, fiducials of
