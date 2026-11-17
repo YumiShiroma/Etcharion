@@ -10,6 +10,8 @@
 //! bounded, and a session that edits a million-object board heavily will hold
 //! the touched objects twice. That is the trade for a three-line undo.
 
+use std::collections::VecDeque;
+
 use etcharion_model::{
     Board, Component, ComponentPin, Extent, GraphicObject, Layer, LayerKind, LayerSide, Library,
     Nm, ObjectKind, Point,
@@ -194,8 +196,8 @@ pub struct Commit {
 /// The undo and redo stacks.
 #[derive(Debug, Default)]
 pub struct History {
-    undo: Vec<Commit>,
-    redo: Vec<Commit>,
+    undo: VecDeque<Commit>,
+    redo: VecDeque<Commit>,
     limit: usize,
 }
 
@@ -288,8 +290,8 @@ impl History {
     #[must_use]
     pub fn new(limit: usize) -> Self {
         Self {
-            undo: Vec::new(),
-            redo: Vec::new(),
+            undo: VecDeque::new(),
+            redo: VecDeque::new(),
             limit: limit.max(1),
         }
     }
@@ -308,114 +310,132 @@ impl History {
 
     /// Records an already-applied commit.
     pub fn push(&mut self, commit: Commit) {
-        self.undo.push(commit);
+        self.undo.push_back(commit);
         self.redo.clear();
         if self.undo.len() > self.limit {
-            self.undo.remove(0);
+            self.undo.pop_front();
         }
     }
 
     /// Undoes the last step. Returns its label.
     pub fn undo(&mut self, board: &mut Board) -> Option<String> {
-        let commit = self.undo.pop()?;
-        if let Some(panel) = &commit.panel {
-            *board = panel.before.clone();
-            let label = commit.label.clone();
-            self.redo.push(commit);
-            return Some(label);
-        }
-        for edit in commit.layers.iter().rev() {
-            apply_layer(board, edit.index, edit.before.as_ref());
-        }
-        for meta in commit.meta.iter().rev() {
-            apply_meta(board, meta.index, &meta.before);
-        }
-        if let Some(library) = &commit.library {
-            board.library = library.before.clone();
-        }
-        if let Some(components) = &commit.components {
-            board.components = components.before.clone();
-        }
-        for change in commit.changes.iter().rev() {
-            if let Some(layer) = board.layers.get_mut(change.layer) {
-                change.before.restore(layer, change.object);
-            }
-        }
-        // A structural commit rebuilds the layer from its recorded base.
-        for (layer_index, len) in commit.base_len.iter().rev() {
-            if let Some(layer) = board.layers.get_mut(*layer_index) {
-                layer.truncate_objects(*len);
-            }
-        }
-        for removed in &commit.removed {
-            if let Some(layer) = board.layers.get_mut(removed.layer) {
-                let holes = removed.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
-                layer.add_object_with_polarity(
-                    removed.object.kind,
-                    removed.object.aperture,
-                    removed.object.width,
-                    &removed.points,
-                    &holes,
-                    removed.object.clear,
-                );
-            }
-        }
-
-        let label = commit.label.clone();
-        self.redo.push(commit);
-        Some(label)
+        self.travel(board, Direction::Back)
     }
 
     /// Redoes the last undone step. Returns its label.
     pub fn redo(&mut self, board: &mut Board) -> Option<String> {
-        let commit = self.redo.pop()?;
-        if let Some(panel) = &commit.panel {
-            if let Ok((rebuilt, _)) = crate::panel::panelize(&panel.before, &panel.spec) {
-                *board = rebuilt;
-            }
-            let label = commit.label.clone();
-            self.undo.push(commit);
-            return Some(label);
-        }
-        for edit in &commit.layers {
-            apply_layer(board, edit.index, edit.after.as_ref());
-        }
-        for meta in &commit.meta {
-            apply_meta(board, meta.index, &meta.after);
-        }
-        if let Some(library) = &commit.library {
-            board.library = library.after.clone();
-        }
-        if let Some(components) = &commit.components {
-            board.components = components.after.clone();
-        }
-        for change in &commit.changes {
-            if let Some(layer) = board.layers.get_mut(change.layer) {
-                change.after.restore(layer, change.object);
-            }
-        }
-        for (layer_index, len) in &commit.base_len {
-            if let Some(layer) = board.layers.get_mut(*layer_index) {
-                layer.truncate_objects(*len);
-            }
-        }
-        for added in &commit.added {
-            if let Some(layer) = board.layers.get_mut(added.layer) {
-                let holes = added.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
-                layer.add_object_with_polarity(
-                    added.object.kind,
-                    added.object.aperture,
-                    added.object.width,
-                    &added.points,
-                    &holes,
-                    added.object.clear,
-                );
-            }
-        }
+        self.travel(board, Direction::Forward)
+    }
 
+    /// Moves one commit from the stack it is popped from to the other one,
+    /// writing the state `direction` names into the board.
+    fn travel(&mut self, board: &mut Board, direction: Direction) -> Option<String> {
+        let (from, to) = match direction {
+            Direction::Back => (&mut self.undo, &mut self.redo),
+            Direction::Forward => (&mut self.redo, &mut self.undo),
+        };
+        let commit = from.pop_back()?;
+        replay(board, &commit, direction);
         let label = commit.label.clone();
-        self.undo.push(commit);
+        to.push_back(commit);
         Some(label)
+    }
+}
+
+/// Which state of a commit a replay writes.
+#[derive(Clone, Copy)]
+enum Direction {
+    /// The state before the command.
+    Back,
+    /// The state after the command.
+    Forward,
+}
+
+impl Direction {
+    /// Walks records in the order the direction needs them: undo replays a
+    /// step backwards, redo forwards.
+    fn order<'a, T>(self, items: &'a [T]) -> impl Iterator<Item = &'a T> + 'a {
+        let len = items.len();
+        let backwards = matches!(self, Self::Back);
+        (0..len).map(move |step| {
+            if backwards {
+                &items[len - 1 - step]
+            } else {
+                &items[step]
+            }
+        })
+    }
+
+    /// Picks the state this direction restores.
+    fn state<'a, T>(self, before: &'a T, after: &'a T) -> &'a T {
+        match self {
+            Self::Back => before,
+            Self::Forward => after,
+        }
+    }
+
+    /// Picks the objects this direction puts back on their layers.
+    fn objects<'a>(self, removed: &'a [Added], added: &'a [Added]) -> &'a [Added] {
+        match self {
+            Self::Back => removed,
+            Self::Forward => added,
+        }
+    }
+}
+
+/// Writes one commit's `direction` state into the board.
+fn replay(board: &mut Board, commit: &Commit, direction: Direction) {
+    if let Some(panel) = &commit.panel {
+        match direction {
+            Direction::Back => *board = panel.before.clone(),
+            Direction::Forward => {
+                if let Ok((rebuilt, _)) = crate::panel::panelize(&panel.before, &panel.spec) {
+                    *board = rebuilt;
+                }
+            }
+        }
+        return;
+    }
+    for edit in direction.order(&commit.layers) {
+        let state = direction.state(&edit.before, &edit.after).as_ref();
+        apply_layer(board, edit.index, state);
+    }
+    for meta in direction.order(&commit.meta) {
+        let state = direction.state(&meta.before, &meta.after);
+        apply_meta(board, meta.index, state);
+    }
+    if let Some(library) = &commit.library {
+        board.library = direction.state(&library.before, &library.after).clone();
+    }
+    if let Some(components) = &commit.components {
+        board.components = direction
+            .state(&components.before, &components.after)
+            .clone();
+    }
+    for change in direction.order(&commit.changes) {
+        let state = direction.state(&change.before, &change.after);
+        if let Some(layer) = board.layers.get_mut(change.layer) {
+            state.restore(layer, change.object);
+        }
+    }
+    // A structural commit rebuilds the layer from its recorded base.
+    for (layer_index, len) in direction.order(&commit.base_len) {
+        if let Some(layer) = board.layers.get_mut(*layer_index) {
+            layer.truncate_objects(*len);
+        }
+    }
+    for object in direction.objects(&commit.removed, &commit.added) {
+        if let Some(layer) = board.layers.get_mut(object.layer) {
+            let holes = object.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+            layer.add_object_with_polarity(
+                object.object.kind,
+                object.object.aperture,
+                object.object.width,
+                &object.points,
+                &holes,
+                object.object.clear,
+            );
+        }
     }
 }
 

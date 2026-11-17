@@ -8862,6 +8862,21 @@ codes start at one.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.587 — Undo and redo replay a commit one way
+
+`undo` and `redo` were the same forty-five lines twice: each walked the commit's
+layers, properties, library, components, object changes, structural bases and
+object records, and each knew that undo restores `before` and puts back
+`removed` while redo restores `after` and appends `added`. The shape of a commit
+was therefore written in two places, and a new field had to be added to both.
+`History::travel` pops one commit and calls one `replay` with a direction, which
+walks the records backwards or forwards and picks the state; the panel case
+keeps its early return, so a panel still rebuilds from its source instead of
+holding a second copy. The undo stack is a `VecDeque` now, so dropping the
+oldest step is a `pop_front` instead of shifting every remaining commit.
+
+Default tests 782; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
