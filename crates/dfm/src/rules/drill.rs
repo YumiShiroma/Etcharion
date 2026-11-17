@@ -255,10 +255,7 @@ pub(crate) fn check_hole_spacing(board: &Board, profile: &Profile, findings: &mu
         }
         layer.get_or_insert((hole.layer, hole.name));
         holes.push(Hole {
-            envelope: rstar::AABB::from_point([
-                hole.point.x.get() as f64 / 1e6,
-                hole.point.y.get() as f64 / 1e6,
-            ]),
+            envelope: rstar::AABB::from_point([hole.point.x.to_mm(), hole.point.y.to_mm()]),
             x: hole.point.x.get(),
             y: hole.point.y.get(),
             radius: hole.diameter.get() / 2,
@@ -275,15 +272,15 @@ fn check_spacing(holes: Vec<Hole>, layer: &str, limit_nm: i64, findings: &mut Ve
     if holes.len() < 2 {
         return;
     }
-    let limit = limit_nm as f64 / 1e6;
+    let limit = Nm::new(limit_nm).to_mm();
     let widest = holes.iter().map(|hole| hole.radius).max().unwrap_or(0);
     let tree = rstar::RTree::bulk_load(holes);
 
     for hole in tree.iter() {
         // Every hole whose box can come within the limit, whatever its
         // own size: the widest radius covers the rest.
-        let reach = (hole.radius + widest) as f64 / 1e6 + limit;
-        let centre = [hole.x as f64 / 1e6, hole.y as f64 / 1e6];
+        let reach = Nm::new(hole.radius + widest).to_mm() + limit;
+        let centre = [Nm::new(hole.x).to_mm(), Nm::new(hole.y).to_mm()];
         let query = rstar::AABB::from_corners(
             [centre[0] - reach, centre[1] - reach],
             [centre[0] + reach, centre[1] + reach],

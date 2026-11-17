@@ -6,7 +6,9 @@
 //! the cheaper instanced path. A hole as large as the opening removes it
 //! outright, which is what an NPTH mask opening needs.
 
-use etcharion_model::{ApertureShape, Board, GraphicObject, Layer, LayerKind, ObjectKind, Point};
+use etcharion_model::{
+    ApertureShape, Board, GraphicObject, Layer, LayerKind, Nm, ObjectKind, Point,
+};
 
 use crate::scene::{RegionVertex, push_polygon_triangles, push_region};
 
@@ -73,7 +75,7 @@ fn circle_ring(centre: Point, diameter: i64) -> Vec<Point> {
     // 0.3 mm hole is not worth a 32-gon whose sides are a few micrometres. Even
     // eight sides stay within a hundredth of a millimetre of the circle, well
     // under a pixel at any working zoom.
-    let sides = (8.0 + diameter as f64 / 1_000_000.0 * 4.0)
+    let sides = (8.0 + Nm::new(diameter).to_mm() * 4.0)
         .round()
         .clamp(8.0, 32.0) as usize;
     (0..sides)

@@ -79,10 +79,10 @@ impl PickIndex {
                 let Some(bounds) = layer.object_bounds_geometry(object) else {
                     continue;
                 };
-                let min_x = bounds.min().x.get() as f64 / 1_000_000.0;
-                let min_y = bounds.min().y.get() as f64 / 1_000_000.0;
-                let max_x = bounds.max().x.get() as f64 / 1_000_000.0;
-                let max_y = bounds.max().y.get() as f64 / 1_000_000.0;
+                let min_x = bounds.min().x.to_mm();
+                let min_y = bounds.min().y.to_mm();
+                let max_x = bounds.max().x.to_mm();
+                let max_y = bounds.max().y.to_mm();
                 entries.push(Entry {
                     envelope: AABB::from_corners([min_x, min_y], [max_x, max_y]),
                     layer: layer_index as u32,
@@ -132,14 +132,8 @@ impl PickIndex {
         limit: usize,
     ) -> Vec<Hit> {
         let envelope = AABB::from_corners(
-            [
-                min.x.get() as f64 / 1_000_000.0,
-                min.y.get() as f64 / 1_000_000.0,
-            ],
-            [
-                max.x.get() as f64 / 1_000_000.0,
-                max.y.get() as f64 / 1_000_000.0,
-            ],
+            [min.x.to_mm(), min.y.to_mm()],
+            [max.x.to_mm(), max.y.to_mm()],
         );
 
         let mut hits = Vec::new();
@@ -183,9 +177,9 @@ impl PickIndex {
         tolerance: i64,
         visible: &[bool],
     ) -> Option<Hit> {
-        let x = point.x.get() as f64 / 1_000_000.0;
-        let y = point.y.get() as f64 / 1_000_000.0;
-        let pad = tolerance as f64 / 1_000_000.0;
+        let x = point.x.to_mm();
+        let y = point.y.to_mm();
+        let pad = Nm::new(tolerance).to_mm();
 
         let envelope = AABB::from_corners([x - pad, y - pad], [x + pad, y + pad]);
 
@@ -255,9 +249,9 @@ impl PickIndex {
         tolerance: i64,
         visible: &[bool],
     ) -> Vec<Hit> {
-        let x = point.x.get() as f64 / 1_000_000.0;
-        let y = point.y.get() as f64 / 1_000_000.0;
-        let pad = tolerance as f64 / 1_000_000.0;
+        let x = point.x.to_mm();
+        let y = point.y.to_mm();
+        let pad = Nm::new(tolerance).to_mm();
         let envelope = AABB::from_corners([x - pad, y - pad], [x + pad, y + pad]);
 
         let mut hits: Vec<(u16, u8, f64, Hit)> = Vec::new();
@@ -308,9 +302,9 @@ impl PickIndex {
         tolerance: i64,
         visible: &[bool],
     ) -> Option<Snap> {
-        let x = point.x.get() as f64 / 1_000_000.0;
-        let y = point.y.get() as f64 / 1_000_000.0;
-        let pad = tolerance as f64 / 1_000_000.0;
+        let x = point.x.to_mm();
+        let y = point.y.to_mm();
+        let pad = Nm::new(tolerance).to_mm();
         let envelope = AABB::from_corners([x - pad, y - pad], [x + pad, y + pad]);
         let limit = i128::from(tolerance) * i128::from(tolerance);
 

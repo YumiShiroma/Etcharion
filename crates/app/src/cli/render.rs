@@ -1,6 +1,7 @@
 //! GPU probe, viewer and headless bench.
 
 use super::*;
+use etcharion_model::Nm;
 use etcharion_render::{GpuPreference, ProbeOptions, list_adapters, run_probe};
 use std::path::PathBuf;
 
@@ -635,8 +636,8 @@ fn print_pick_hit(board: &etcharion_model::Board, hit: Option<etcharion_render::
         hit.object,
         object.kind,
         object.aperture,
-        bounds.map_or(0.0, |b| b.width().get() as f64 / 1_000_000.0),
-        bounds.map_or(0.0, |b| b.height().get() as f64 / 1_000_000.0),
+        bounds.map_or(0.0, |b| b.width().to_mm()),
+        bounds.map_or(0.0, |b| b.height().to_mm()),
     );
     0
 }
@@ -672,8 +673,8 @@ pub(crate) fn pick(args: &[String]) -> i32 {
     );
     println!(
         "point: {:.3}, {:.3} mm (tolerance {:.3} mm)",
-        px as f64 / 1_000_000.0,
-        py as f64 / 1_000_000.0,
+        Nm::new(px).to_mm(),
+        Nm::new(py).to_mm(),
         args.tolerance_mm
     );
 
@@ -820,15 +821,15 @@ fn edit_target(
     if let Some(hit) = hit {
         println!(
             "no object at {:.3}, {:.3} mm; using the first flash",
-            point.x.get() as f64 / 1e6,
-            point.y.get() as f64 / 1e6
+            point.x.to_mm(),
+            point.y.to_mm()
         );
         return Some(hit);
     }
     eprintln!(
         "edit: nothing at {:.3}, {:.3} mm",
-        point.x.get() as f64 / 1e6,
-        point.y.get() as f64 / 1e6
+        point.x.to_mm(),
+        point.y.to_mm()
     );
     None
 }
@@ -941,8 +942,8 @@ pub(crate) fn edit(args: &[String]) -> i32 {
         layer.name,
         hit.object,
         object.kind,
-        pivot.x.get() as f64 / 1e6,
-        pivot.y.get() as f64 / 1e6
+        pivot.x.to_mm(),
+        pivot.y.to_mm()
     );
 
     let mut history = etcharion_ops::History::new(100);

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::cli::export::write_layers;
+use etcharion_model::Nm;
 use std::path::PathBuf;
 
 pub(crate) fn export(args: &[String]) -> i32 {
@@ -264,8 +265,8 @@ pub(crate) fn boolean(args: &[String]) -> i32 {
     if let Some(bounds) = etcharion_geom::boolean::bounds(&compounds) {
         println!(
             "bounds: {:.3} x {:.3} mm",
-            bounds.width().get() as f64 / 1e6,
-            bounds.height().get() as f64 / 1e6
+            bounds.width().to_mm(),
+            bounds.height().to_mm()
         );
     }
     0
@@ -479,10 +480,10 @@ pub(crate) fn boolean_between(args: &[String], op: etcharion_geom::BooleanOp) ->
     let area = compound_area(&compounds);
     let bounds = etcharion_geom::boolean::bounds(&compounds).map(|bounds| {
         [
-            bounds.min().x.get() as f64 / 1e6,
-            bounds.min().y.get() as f64 / 1e6,
-            bounds.max().x.get() as f64 / 1e6,
-            bounds.max().y.get() as f64 / 1e6,
+            bounds.min().x.to_mm(),
+            bounds.min().y.to_mm(),
+            bounds.max().x.to_mm(),
+            bounds.max().y.to_mm(),
         ]
     });
     print_boolean_report(
@@ -852,14 +853,14 @@ pub(crate) fn stackup(args: &[String]) -> i32 {
         "stackup: {} rows, {} copper, {:.3} mm total",
         stackup.layers.len(),
         stackup.copper_count(),
-        stackup.total_thickness().get() as f64 / 1e6
+        stackup.total_thickness().to_mm()
     );
     for row in &stackup.layers {
         println!(
             "  {:<24} {:?}  {:>8.4} mm  {}",
             row.name,
             row.kind,
-            row.thickness_nm as f64 / 1e6,
+            Nm::new(row.thickness_nm).to_mm(),
             row.material
         );
     }

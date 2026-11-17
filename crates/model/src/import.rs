@@ -85,10 +85,7 @@ impl Placement {
     #[must_use]
     pub fn local(&self, local: [f64; 2]) -> [f64; 2] {
         let point = self.point(local);
-        [
-            point.x.get() as f64 / 1_000_000.0,
-            point.y.get() as f64 / 1_000_000.0,
-        ]
+        [point.x.to_mm(), point.y.to_mm()]
     }
 
     /// A local angle in the board's frame.

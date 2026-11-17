@@ -4,6 +4,7 @@
 //! command stays useful without a fabricator's process sheet: copper thickness
 //! divided by the etch factor is the published starting value.
 
+use etcharion_model::Nm;
 use std::path::Path;
 use std::time::Instant;
 
@@ -171,10 +172,10 @@ fn report(summary: &FilmSummary, spec: &FilmSpec, elapsed: std::time::Duration) 
     if let (Some(before), Some(after)) = (summary.bounds_before, summary.bounds_after) {
         println!(
             "bounds {:.3} x {:.3} mm -> {:.3} x {:.3} mm",
-            (before[2] - before[0]) as f64 / 1e6,
-            (before[3] - before[1]) as f64 / 1e6,
-            (after[2] - after[0]) as f64 / 1e6,
-            (after[3] - after[1]) as f64 / 1e6
+            Nm::new(before[2] - before[0]).to_mm(),
+            Nm::new(before[3] - before[1]).to_mm(),
+            Nm::new(after[2] - after[0]).to_mm(),
+            Nm::new(after[3] - after[1]).to_mm()
         );
     }
 }

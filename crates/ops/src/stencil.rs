@@ -243,9 +243,9 @@ pub fn area_ratio(width_nm: i64, height_nm: i64, thickness_nm: i64) -> f64 {
     if width_nm <= 0 || height_nm <= 0 || thickness_nm <= 0 {
         return 0.0;
     }
-    let width = width_nm as f64 / 1e6;
-    let height = height_nm as f64 / 1e6;
-    let thickness = thickness_nm as f64 / 1e6;
+    let width = Nm::new(width_nm).to_mm();
+    let height = Nm::new(height_nm).to_mm();
+    let thickness = Nm::new(thickness_nm).to_mm();
     (width * height) / (2.0 * thickness * (width + height))
 }
 
@@ -255,7 +255,7 @@ pub fn aspect_ratio(width_nm: i64, thickness_nm: i64) -> f64 {
     if width_nm <= 0 || thickness_nm <= 0 {
         return 0.0;
     }
-    (width_nm as f64 / 1e6) / (2.0 * thickness_nm as f64 / 1e6)
+    (Nm::new(width_nm).to_mm()) / (Nm::new(2 * thickness_nm).to_mm())
 }
 
 #[cfg(test)]

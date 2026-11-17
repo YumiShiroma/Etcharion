@@ -184,7 +184,7 @@ pub(crate) fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Ve
     if limit_nm <= 0 {
         return;
     }
-    let limit = limit_nm as f64 / 1e6;
+    let limit = Nm::new(limit_nm).to_mm();
 
     for layer in &board.layers {
         if layer.kind() != LayerKind::SolderMask {
@@ -200,14 +200,8 @@ pub(crate) fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Ve
             };
             candidates.push(Candidate {
                 envelope: rstar::AABB::from_corners(
-                    [
-                        bounds.min().x.get() as f64 / 1e6,
-                        bounds.min().y.get() as f64 / 1e6,
-                    ],
-                    [
-                        bounds.max().x.get() as f64 / 1e6,
-                        bounds.max().y.get() as f64 / 1e6,
-                    ],
+                    [bounds.min().x.to_mm(), bounds.min().y.to_mm()],
+                    [bounds.max().x.to_mm(), bounds.max().y.to_mm()],
                 ),
                 object: index as u32,
             });
@@ -225,12 +219,12 @@ pub(crate) fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Ve
             };
             let query = rstar::AABB::from_corners(
                 [
-                    bounds.min().x.get() as f64 / 1e6 - limit,
-                    bounds.min().y.get() as f64 / 1e6 - limit,
+                    bounds.min().x.to_mm() - limit,
+                    bounds.min().y.to_mm() - limit,
                 ],
                 [
-                    bounds.max().x.get() as f64 / 1e6 + limit,
-                    bounds.max().y.get() as f64 / 1e6 + limit,
+                    bounds.max().x.to_mm() + limit,
+                    bounds.max().y.to_mm() + limit,
                 ],
             );
             for other in tree.locate_in_envelope_intersecting(query) {
@@ -287,7 +281,7 @@ pub(crate) fn check_mask_trace_clearance(
     if limit_nm <= 0 {
         return;
     }
-    let margin = limit_nm as f64 / 1e6;
+    let margin = Nm::new(limit_nm).to_mm();
 
     for layer in &board.layers {
         if layer.kind() != LayerKind::SolderMask {

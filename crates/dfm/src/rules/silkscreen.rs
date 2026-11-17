@@ -59,7 +59,7 @@ pub(crate) fn check_silkscreen_over_pad(
     if clearance <= 0 {
         return;
     }
-    let margin = clearance as f64 / 1e6;
+    let margin = Nm::new(clearance).to_mm();
 
     for layer in &board.layers {
         if layer.kind() != LayerKind::Silkscreen {

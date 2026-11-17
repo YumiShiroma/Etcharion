@@ -49,7 +49,7 @@ pub(crate) fn check_spacing(
     if limit_nm <= 0 {
         return;
     }
-    let limit = limit_nm as f64 / 1_000_000.0;
+    let limit = Nm::new(limit_nm).to_mm();
 
     for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::Copper {
@@ -69,14 +69,8 @@ pub(crate) fn check_spacing(
             };
             candidates.push(Candidate {
                 envelope: rstar::AABB::from_corners(
-                    [
-                        bounds.min().x.get() as f64 / 1e6,
-                        bounds.min().y.get() as f64 / 1e6,
-                    ],
-                    [
-                        bounds.max().x.get() as f64 / 1e6,
-                        bounds.max().y.get() as f64 / 1e6,
-                    ],
+                    [bounds.min().x.to_mm(), bounds.min().y.to_mm()],
+                    [bounds.max().x.to_mm(), bounds.max().y.to_mm()],
                 ),
                 object: index as u32,
             });
@@ -98,12 +92,12 @@ pub(crate) fn check_spacing(
             };
             let query = rstar::AABB::from_corners(
                 [
-                    bounds.min().x.get() as f64 / 1e6 - limit,
-                    bounds.min().y.get() as f64 / 1e6 - limit,
+                    bounds.min().x.to_mm() - limit,
+                    bounds.min().y.to_mm() - limit,
                 ],
                 [
-                    bounds.max().x.get() as f64 / 1e6 + limit,
-                    bounds.max().y.get() as f64 / 1e6 + limit,
+                    bounds.max().x.to_mm() + limit,
+                    bounds.max().y.to_mm() + limit,
                 ],
             );
 
@@ -183,12 +177,12 @@ fn pour_segments(layer: &etcharion_model::Layer) -> Vec<PourSegment> {
                 segments.push(PourSegment {
                     envelope: rstar::AABB::from_corners(
                         [
-                            a.x.get().min(b.x.get()) as f64 / 1e6,
-                            a.y.get().min(b.y.get()) as f64 / 1e6,
+                            Nm::new(a.x.get().min(b.x.get())).to_mm(),
+                            Nm::new(a.y.get().min(b.y.get())).to_mm(),
                         ],
                         [
-                            a.x.get().max(b.x.get()) as f64 / 1e6,
-                            a.y.get().max(b.y.get()) as f64 / 1e6,
+                            Nm::new(a.x.get().max(b.x.get())).to_mm(),
+                            Nm::new(a.y.get().max(b.y.get())).to_mm(),
                         ],
                     ),
                     a,
@@ -229,7 +223,7 @@ pub(crate) fn check_region_spacing(
             layer_index,
             nets,
             limit_nm,
-            limit: limit_nm as f64 / 1e6,
+            limit: Nm::new(limit_nm).to_mm(),
         };
         check.against_copper(&tree, findings);
         check.between_pours(&tree, findings);
@@ -293,12 +287,12 @@ impl PourSpacing<'_> {
             };
             let query = rstar::AABB::from_corners(
                 [
-                    bounds.min().x.get() as f64 / 1e6 - self.limit,
-                    bounds.min().y.get() as f64 / 1e6 - self.limit,
+                    bounds.min().x.to_mm() - self.limit,
+                    bounds.min().y.to_mm() - self.limit,
                 ],
                 [
-                    bounds.max().x.get() as f64 / 1e6 + self.limit,
-                    bounds.max().y.get() as f64 / 1e6 + self.limit,
+                    bounds.max().x.to_mm() + self.limit,
+                    bounds.max().y.to_mm() + self.limit,
                 ],
             );
             let reach = object.width.get() / 2;
@@ -341,12 +335,12 @@ impl PourSpacing<'_> {
         for segment in tree.iter() {
             let query = rstar::AABB::from_corners(
                 [
-                    segment.a.x.get().min(segment.b.x.get()) as f64 / 1e6 - self.limit,
-                    segment.a.y.get().min(segment.b.y.get()) as f64 / 1e6 - self.limit,
+                    Nm::new(segment.a.x.get().min(segment.b.x.get())).to_mm() - self.limit,
+                    Nm::new(segment.a.y.get().min(segment.b.y.get())).to_mm() - self.limit,
                 ],
                 [
-                    segment.a.x.get().max(segment.b.x.get()) as f64 / 1e6 + self.limit,
-                    segment.a.y.get().max(segment.b.y.get()) as f64 / 1e6 + self.limit,
+                    Nm::new(segment.a.x.get().max(segment.b.x.get())).to_mm() + self.limit,
+                    Nm::new(segment.a.y.get().max(segment.b.y.get())).to_mm() + self.limit,
                 ],
             );
             for other in tree.locate_in_envelope_intersecting(query) {

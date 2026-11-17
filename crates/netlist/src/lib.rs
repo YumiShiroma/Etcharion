@@ -156,14 +156,8 @@ fn candidates_on(layer: &etcharion_model::Layer) -> Vec<Candidate> {
         };
         candidates.push(Candidate {
             envelope: AABB::from_corners(
-                [
-                    bounds.min().x.get() as f64 / 1e6,
-                    bounds.min().y.get() as f64 / 1e6,
-                ],
-                [
-                    bounds.max().x.get() as f64 / 1e6,
-                    bounds.max().y.get() as f64 / 1e6,
-                ],
+                [bounds.min().x.to_mm(), bounds.min().y.to_mm()],
+                [bounds.max().x.to_mm(), bounds.max().y.to_mm()],
             ),
             object: object_index as u32,
         });
@@ -191,12 +185,12 @@ fn join_touching(
                 segments.push(Segment {
                     envelope: AABB::from_corners(
                         [
-                            pair[0].x.get().min(pair[1].x.get()) as f64 / 1e6,
-                            pair[0].y.get().min(pair[1].y.get()) as f64 / 1e6,
+                            Nm::new(pair[0].x.get().min(pair[1].x.get())).to_mm(),
+                            Nm::new(pair[0].y.get().min(pair[1].y.get())).to_mm(),
                         ],
                         [
-                            pair[0].x.get().max(pair[1].x.get()) as f64 / 1e6,
-                            pair[0].y.get().max(pair[1].y.get()) as f64 / 1e6,
+                            Nm::new(pair[0].x.get().max(pair[1].x.get())).to_mm(),
+                            Nm::new(pair[0].y.get().max(pair[1].y.get())).to_mm(),
                         ],
                     ),
                     slot,
@@ -320,14 +314,8 @@ fn join_drills(board: &Board, entries: &[(usize, usize)], parent: &mut [usize]) 
         };
         copper_index.push((
             AABB::from_corners(
-                [
-                    bounds.min().x.get() as f64 / 1e6,
-                    bounds.min().y.get() as f64 / 1e6,
-                ],
-                [
-                    bounds.max().x.get() as f64 / 1e6,
-                    bounds.max().y.get() as f64 / 1e6,
-                ],
+                [bounds.min().x.to_mm(), bounds.min().y.to_mm()],
+                [bounds.max().x.to_mm(), bounds.max().y.to_mm()],
             ),
             index,
         ));
@@ -357,7 +345,7 @@ fn join_drills(board: &Board, entries: &[(usize, usize)], parent: &mut [usize]) 
             let Some(hit) = layer.object_points(object).first().copied() else {
                 continue;
             };
-            let point = [hit.x.get() as f64 / 1e6, hit.y.get() as f64 / 1e6];
+            let point = [hit.x.to_mm(), hit.y.to_mm()];
             let mut joined: Option<usize> = None;
             for candidate in copper_tree.locate_in_envelope_intersecting(AABB::from_point(point)) {
                 let entry = entries[candidate.index];

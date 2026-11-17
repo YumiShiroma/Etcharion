@@ -78,7 +78,7 @@ pub(super) fn read_strokes(layer: &Layer) -> Vec<Stroke> {
         out.push(Stroke {
             points: points
                 .iter()
-                .map(|point| [point.x.get() as f64 / 1e6, point.y.get() as f64 / 1e6])
+                .map(|point| [point.x.to_mm(), point.y.to_mm()])
                 .collect(),
         });
     }

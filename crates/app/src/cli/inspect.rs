@@ -2,7 +2,7 @@
 
 use super::*;
 use etcharion_excellon::parse as parse_drill;
-use etcharion_model::{Board, Layer};
+use etcharion_model::{Board, Layer, Nm};
 use std::path::PathBuf;
 
 /// Drill bookkeeping a conformance case can assert: how many tools are used and
@@ -78,10 +78,10 @@ pub(crate) fn info(args: &[String]) -> i32 {
     let bbox = geometry_bounds(&loaded.board);
     let bbox_mm = bbox.map(|bbox| {
         [
-            bbox.min().x.get() as f64 / 1e6,
-            bbox.min().y.get() as f64 / 1e6,
-            bbox.max().x.get() as f64 / 1e6,
-            bbox.max().y.get() as f64 / 1e6,
+            bbox.min().x.to_mm(),
+            bbox.min().y.to_mm(),
+            bbox.max().x.to_mm(),
+            bbox.max().y.to_mm(),
         ]
     });
     let (drill_tools, slots) = drill_metrics(&loaded.board);
@@ -129,7 +129,7 @@ pub(crate) fn info(args: &[String]) -> i32 {
     }
     println!(
         "  stackup: {:.3} mm",
-        loaded.board.stackup.total_thickness().get() as f64 / 1e6
+        loaded.board.stackup.total_thickness().to_mm()
     );
     for layer in &loaded.board.layers {
         println!(
@@ -191,8 +191,8 @@ pub(crate) fn debris(args: &[String]) -> i32 {
             "  zero-length  {:<24} {}  {:.3}, {:.3} mm",
             item.layer,
             item.kind,
-            item.position[0] as f64 / 1e6,
-            item.position[1] as f64 / 1e6
+            Nm::new(item.position[0]).to_mm(),
+            Nm::new(item.position[1]).to_mm()
         );
     }
     for group in report.duplicates.iter().take(20) {
@@ -201,8 +201,8 @@ pub(crate) fn debris(args: &[String]) -> i32 {
             group.layer,
             group.kind,
             group.count,
-            group.position[0] as f64 / 1e6,
-            group.position[1] as f64 / 1e6
+            Nm::new(group.position[0]).to_mm(),
+            Nm::new(group.position[1]).to_mm()
         );
     }
     for item in report.missing_aperture.iter().take(20) {
@@ -210,8 +210,8 @@ pub(crate) fn debris(args: &[String]) -> i32 {
             "  no aperture  {:<24} {}  {:.3}, {:.3} mm",
             item.layer,
             item.kind,
-            item.position[0] as f64 / 1e6,
-            item.position[1] as f64 / 1e6
+            Nm::new(item.position[0]).to_mm(),
+            Nm::new(item.position[1]).to_mm()
         );
     }
     if report.total() > 60 {
@@ -272,8 +272,8 @@ pub(crate) fn parts(args: &[String]) -> i32 {
             component.value,
             component.footprint,
             component.side,
-            component.position.x.get() as f64 / 1e6,
-            component.position.y.get() as f64 / 1e6,
+            component.position.x.to_mm(),
+            component.position.y.to_mm(),
             component.connected_pins(),
             component.pins.len()
         );
@@ -341,8 +341,8 @@ pub(crate) fn positions(args: &[String]) -> i32 {
             component.reference,
             component.value,
             format!("{:?}", component.side),
-            component.position.x.get() as f64 / 1e6,
-            component.position.y.get() as f64 / 1e6,
+            component.position.x.to_mm(),
+            component.position.y.to_mm(),
             component.rotation.get()
         );
     }
@@ -361,10 +361,10 @@ fn info_json(
 ) -> serde_json::Value {
     let bbox_mm = geometry_bounds(board).map(|bbox| {
         [
-            bbox.min().x.get() as f64 / 1e6,
-            bbox.min().y.get() as f64 / 1e6,
-            bbox.max().x.get() as f64 / 1e6,
-            bbox.max().y.get() as f64 / 1e6,
+            bbox.min().x.to_mm(),
+            bbox.min().y.to_mm(),
+            bbox.max().x.to_mm(),
+            bbox.max().y.to_mm(),
         ]
     });
     let mut object_attributes: std::collections::BTreeMap<String, usize> =
@@ -384,10 +384,10 @@ fn info_json(
         .map(|layer| {
             let bounds = layer_geometry_bounds(layer).map(|bbox| {
                 [
-                    bbox.min().x.get() as f64 / 1e6,
-                    bbox.min().y.get() as f64 / 1e6,
-                    bbox.max().x.get() as f64 / 1e6,
-                    bbox.max().y.get() as f64 / 1e6,
+                    bbox.min().x.to_mm(),
+                    bbox.min().y.to_mm(),
+                    bbox.max().x.to_mm(),
+                    bbox.max().y.to_mm(),
                 ]
             });
             serde_json::json!({
@@ -408,7 +408,7 @@ fn info_json(
         "component_count": board.component_count(),
         "net_count": net_count,
         "bbox_mm": bbox_mm,
-        "stackup_thickness_mm": board.stackup.total_thickness().get() as f64 / 1e6,
+        "stackup_thickness_mm": board.stackup.total_thickness().to_mm(),
         "object_attributes": object_attributes,
         "layers": layers,
     })
@@ -477,8 +477,8 @@ pub(crate) fn positions_csv(board: &Board) -> Option<String> {
             csv_field(&component.value),
             csv_field(&component.footprint),
             component.side,
-            component.position.x.get() as f64 / 1e6,
-            component.position.y.get() as f64 / 1e6,
+            component.position.x.to_mm(),
+            component.position.y.to_mm(),
             component.rotation.get(),
             component.pins.len(),
             component.connected_pins()
@@ -610,8 +610,8 @@ pub(crate) fn check_nets(args: &[String]) -> i32 {
                     "layer": layer.name,
                     "object": object_index,
                     "position_mm": point.map(|point| [
-                        point.x.get() as f64 / 1e6,
-                        point.y.get() as f64 / 1e6
+                        point.x.to_mm(),
+                        point.y.to_mm()
                     ])
                 }));
             }
@@ -808,9 +808,9 @@ fn write_testpoint_csv(
     for point in points {
         text.push_str(&format!(
             "{:.4},{:.4},{:.4},{},{}\n",
-            point.position[0] as f64 / 1e6,
-            point.position[1] as f64 / 1e6,
-            point.diameter_nm as f64 / 1e6,
+            Nm::new(point.position[0]).to_mm(),
+            Nm::new(point.position[1]).to_mm(),
+            Nm::new(point.diameter_nm).to_mm(),
             point.layer,
             point.net.map_or_else(String::new, |net| net.to_string())
         ));
@@ -828,9 +828,9 @@ fn print_testpoint_json(points: &[etcharion_netlist::testpoints::TestPoint]) -> 
         .iter()
         .map(|point| {
             serde_json::json!({
-                "x_mm": point.position[0] as f64 / 1e6,
-                "y_mm": point.position[1] as f64 / 1e6,
-                "diameter_mm": point.diameter_nm as f64 / 1e6,
+                "x_mm": Nm::new(point.position[0]).to_mm(),
+                "y_mm": Nm::new(point.position[1]).to_mm(),
+                "diameter_mm": Nm::new(point.diameter_nm).to_mm(),
                 "layer": point.layer,
                 "net": point.net,
             })
@@ -857,9 +857,9 @@ fn print_testpoint_table(points: &[etcharion_netlist::testpoints::TestPoint], mi
     for point in points.iter().take(20) {
         println!(
             "  {:.3}, {:.3} mm  {:.3} mm  {:<16} net {}",
-            point.position[0] as f64 / 1e6,
-            point.position[1] as f64 / 1e6,
-            point.diameter_nm as f64 / 1e6,
+            Nm::new(point.position[0]).to_mm(),
+            Nm::new(point.position[1]).to_mm(),
+            Nm::new(point.diameter_nm).to_mm(),
             point.layer,
             point
                 .net
@@ -919,8 +919,8 @@ pub(crate) fn parse_files(args: &[String]) -> i32 {
                         |bounds| {
                             format!(
                                 "{:.3} × {:.3} mm",
-                                bounds.width().get() as f64 / 1e6,
-                                bounds.height().get() as f64 / 1e6
+                                bounds.width().to_mm(),
+                                bounds.height().to_mm()
                             )
                         },
                     );

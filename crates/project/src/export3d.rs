@@ -5,7 +5,7 @@
 //! copper artwork, no colours — because the target is a mechanical check, not a
 //! picture. Outline holes are not cut yet.
 
-use etcharion_model::{Board, LayerKind, Point};
+use etcharion_model::{Board, LayerKind, Nm, Point};
 use std::path::Path;
 use thiserror::Error;
 
@@ -38,7 +38,7 @@ pub enum Export3dError {
 }
 
 fn mm(value: i64) -> f64 {
-    value as f64 / 1e6
+    Nm::new(value).to_mm()
 }
 
 /// Builds the board solid from the outline layer, or the bounding box.

@@ -84,12 +84,12 @@ impl rstar::RTreeObject for ShapeItem<'_> {
 pub(crate) fn envelope_of(bounds: etcharion_model::BBox, margin_mm: f64) -> rstar::AABB<[f64; 2]> {
     rstar::AABB::from_corners(
         [
-            bounds.min().x.get() as f64 / 1e6 - margin_mm,
-            bounds.min().y.get() as f64 / 1e6 - margin_mm,
+            bounds.min().x.to_mm() - margin_mm,
+            bounds.min().y.to_mm() - margin_mm,
         ],
         [
-            bounds.max().x.get() as f64 / 1e6 + margin_mm,
-            bounds.max().y.get() as f64 / 1e6 + margin_mm,
+            bounds.max().x.to_mm() + margin_mm,
+            bounds.max().y.to_mm() + margin_mm,
         ],
     )
 }

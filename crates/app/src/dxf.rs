@@ -150,7 +150,7 @@ fn write_polyline(out: &mut String, layer: &str, points: &[Point], closed: bool)
 }
 
 fn mm(value: etcharion_model::Nm) -> String {
-    format!("{:.4}", value.get() as f64 / 1e6)
+    format!("{:.4}", value.to_mm())
 }
 
 /// Reads a DXF file into a board.

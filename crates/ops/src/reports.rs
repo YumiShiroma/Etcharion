@@ -303,7 +303,7 @@ fn shape_rotation(shape: &ApertureShape) -> f64 {
 }
 
 fn mm(value: Nm) -> String {
-    format!("{:.3}", value.get() as f64 / 1e6)
+    format!("{:.3}", value.to_mm())
 }
 
 #[cfg(test)]

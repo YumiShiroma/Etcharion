@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::cli::export::write_layers;
+use etcharion_model::Nm;
 use etcharion_ops::{FrameAttachment, PanelSpec, PanelSummary, RailSides};
 use std::path::PathBuf;
 
@@ -347,8 +348,8 @@ fn report(summary: PanelSummary, elapsed: std::time::Duration) {
         summary.mouse_bites,
         summary.vents,
         summary.marked,
-        summary.width_nm as f64 / 1e6,
-        summary.height_nm as f64 / 1e6,
+        Nm::new(summary.width_nm).to_mm(),
+        Nm::new(summary.height_nm).to_mm(),
         elapsed.as_secs_f64() * 1_000.0
     );
 }

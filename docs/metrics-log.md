@@ -8969,6 +8969,20 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.595 — The core crates take their millimetres from one pair
+
+The model, ops, DFM, netlist, diff, project and render crates and the CLI still
+divided an integer nanometre length by a million in 160 places to format a
+finding, a table row or a JSON field. Each site now calls `Nm::to_mm`, so a
+report and its console output are formatted from one conversion. Four kinds of
+site keep their own arithmetic because they are not that conversion: `f32`
+coordinates in the print and drawing paths, distances that are a square root or
+a partial length in nanometres, the film's parts-per-million scale, and the mask
+area, which multiplies by the two factors in a different order and would round
+differently.
+
+Default tests 782; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

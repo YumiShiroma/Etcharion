@@ -180,8 +180,8 @@ impl Report {
                     continue;
                 }
                 if let Some([x, y]) = waiver.position_mm {
-                    let dx = (finding.position_nm[0] as f64 / 1e6 - x).abs();
-                    let dy = (finding.position_nm[1] as f64 / 1e6 - y).abs();
+                    let dx = (Nm::new(finding.position_nm[0]).to_mm() - x).abs();
+                    let dy = (Nm::new(finding.position_nm[1]).to_mm() - y).abs();
                     if dx > 0.01 || dy > 0.01 {
                         continue;
                     }
@@ -237,8 +237,8 @@ impl Report {
                 finding.count,
                 mm(finding.measured_nm),
                 mm(finding.limit_nm),
-                finding.position_nm[0] as f64 / 1e6,
-                finding.position_nm[1] as f64 / 1e6
+                Nm::new(finding.position_nm[0]).to_mm(),
+                Nm::new(finding.position_nm[1]).to_mm()
             ));
         }
         text
@@ -467,7 +467,7 @@ fn point_in_ring(point: Point, ring: &[Point]) -> bool {
 }
 
 fn mm(nm: i64) -> String {
-    format!("{:.4}", nm as f64 / 1_000_000.0)
+    format!("{:.4}", Nm::new(nm).to_mm())
 }
 
 /// Convenience wrapper used by tests and the CLI.

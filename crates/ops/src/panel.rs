@@ -405,7 +405,7 @@ pub fn panel_warnings(
         let field_x = (rail_x - x).max(x - (w - rail_x)).max(0);
         let field_y = (rail_y - y).max(y - (h - rail_y)).max(0);
         let to_field = ((field_x * field_x + field_y * field_y) as f64).sqrt() / 1e6;
-        let to_edge = x.min(y).min(w - x).min(h - y) as f64 / 1e6;
+        let to_edge = Nm::new(x.min(y).min(w - x).min(h - y)).to_mm();
         let clearance = to_field.min(to_edge);
         if clearance + 1e-9 < FIDUCIAL_CLEAR_MM {
             warnings.push(PanelWarning::FiducialClearance {

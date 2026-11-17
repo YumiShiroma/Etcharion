@@ -257,10 +257,10 @@ fn apertures(layer: &Layer) -> BTreeMap<u32, &etcharion_model::ApertureShape> {
 fn bounds(layer: &Layer) -> Option<[f64; 4]> {
     layer.bounds().map(|bbox| {
         [
-            bbox.min().x.get() as f64 / 1e6,
-            bbox.min().y.get() as f64 / 1e6,
-            bbox.max().x.get() as f64 / 1e6,
-            bbox.max().y.get() as f64 / 1e6,
+            bbox.min().x.to_mm(),
+            bbox.min().y.to_mm(),
+            bbox.max().x.to_mm(),
+            bbox.max().y.to_mm(),
         ]
     })
 }
