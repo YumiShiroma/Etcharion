@@ -9808,6 +9808,25 @@ pin. All 312 parts keep an outline.
 
 Default tests 830; locale keys 2434.
 
+## 0.0.656 — numbered exports are read by their content
+
+The owner's sample-HFv3 panel export arrived with eleven files and only six
+layers: CAM350 numbers its output `G1`, `GRB_6` and `drl1`, and the extension
+table knew none of them. A folder import now probes the first 512 bytes of every
+file and keeps what opens as Gerber (`G04`, `%FS`, or a leading Gerber command)
+or Excellon (`M48`, `METRIC`/`INCH`, `%`, `T…C…`); a NUL byte or invalid UTF-8
+means binary and the file is skipped. A real Gerber keeps its content even when
+it is named `.nc` or `.drl1`, so sniffing never turns artwork into a drill, and
+the layer kind still comes from `%TF.FileFunction` first and the name after it,
+which makes `.brd` the outline.
+
+On the folder, `info` now reports ten artwork layers and a drill: `top`, `bot`,
+`int1` and `int2` copper, `Mtop` and `Mbot` mask, `border` the outline,
+`Layer_9`, `Layer_10` and `ScribeRez` the other three, and the `.drl1` drill with
+5 tools and 5668 hits. The six layers that were already imported are unchanged.
+
+Default tests 836; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

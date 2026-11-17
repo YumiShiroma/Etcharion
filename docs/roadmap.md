@@ -669,6 +669,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.653 | **done** — the wheel over a panel scrolls that panel, and a drag ends when its button does |
 | 0.0.654 | **done** — one Ctrl+wheel no longer leaves every later notch classified as a zoom: the panels scroll again and the canvas still zooms with Control |
 | 0.0.655 | **done** — a pad centred on the pin frames the part, not the 0.45 mm neighbour that happened to contain it |
+| 0.0.656 | **done** — a folder import reads numbered CAM350 exports by content, so `drl1`, `GRB_6` and the `.brd` frame become layers |
 ## Stages
 
 | Version | Scope | Accepted when |

@@ -1,5 +1,6 @@
 //! Inspection commands: info, debris, parts, positions, BOM, nets, points.
 
+use super::source::{self, Artwork};
 use super::*;
 use etcharion_excellon::parse as parse_drill;
 use etcharion_model::{Board, Layer, Nm};
@@ -581,10 +582,9 @@ pub(crate) fn parse_files(args: &[String]) -> i32 {
                 continue;
             }
         };
-        let text_drill = name.to_ascii_lowercase().ends_with(".txt")
-            && etcharion_excellon::looks_like_excellon(&bytes);
-        if etcharion_excellon::is_excellon(name) || text_drill {
-            match parse_drill(name, &bytes) {
+        let head = &bytes[..bytes.len().min(source::PROBE)];
+        match source::classify(name, head) {
+            Some(Artwork::Drill) => match parse_drill(name, &bytes) {
                 Ok(parsed) => println!(
                     "{name}: drill, {} objects, {} tools, {} hits, {} slots",
                     parsed.layer.len(),
@@ -593,12 +593,8 @@ pub(crate) fn parse_files(args: &[String]) -> i32 {
                     parsed.stats.slots
                 ),
                 Err(error) => println!("{name}: {error}"),
-            }
-        } else if name.to_ascii_lowercase().ends_with(".txt") {
-            // A report beside the artwork, not a layer.
-            println!("{name}: not artwork");
-        } else {
-            match etcharion_gerber::parse(name, &bytes) {
+            },
+            Some(Artwork::Gerber) => match etcharion_gerber::parse(name, &bytes) {
                 Ok(parsed) => {
                     let bounds = parsed.layer.bounds().map_or_else(
                         || "—".to_owned(),
@@ -625,7 +621,8 @@ pub(crate) fn parse_files(args: &[String]) -> i32 {
                     );
                 }
                 Err(error) => println!("{name}: {error}"),
-            }
+            },
+            None => println!("{name}: not artwork"),
         }
     }
     0

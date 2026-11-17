@@ -15,6 +15,7 @@ mod panel;
 mod release;
 mod render;
 mod schema;
+mod source;
 
 pub(crate) use automation::*;
 pub(crate) use compare::compare_artwork;

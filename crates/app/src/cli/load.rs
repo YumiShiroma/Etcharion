@@ -1,10 +1,12 @@
 //! Loading, shared argument helpers and the `Loaded` result.
 
-use etcharion_excellon::{is_excellon, parse as parse_drill};
-use etcharion_gerber::{is_gerber, parse};
+use etcharion_excellon::parse as parse_drill;
+use etcharion_gerber::parse;
 use etcharion_model::Board;
 use etcharion_project::SourceFile;
 use std::path::{Path, PathBuf};
+
+use super::source::{self, Artwork};
 
 pub(crate) struct Loaded {
     pub(crate) board: Board,
@@ -252,6 +254,20 @@ fn apply_file_function(layer: &mut etcharion_model::Layer) {
     }
 }
 
+/// Lets an exporter's own extension settle a layer the content left `Other`.
+///
+/// CAM350 writes the board frame as `.brd`; the file attribute has already had
+/// its say, so this only fills the silence left after it.
+fn apply_name_hint(layer: &mut etcharion_model::Layer, name: &str) {
+    let extension = name.rsplit_once('.').map(|(_, extension)| extension);
+    if layer.kind() == etcharion_model::LayerKind::Other
+        && extension.is_some_and(|extension| extension.eq_ignore_ascii_case("brd"))
+    {
+        layer.ty = etcharion_model::LayerType::Border;
+        layer.side = etcharion_model::LayerSide::None;
+    }
+}
+
 /// Collects the Gerber and Excellon files of a source path.
 fn inputs(path: &Path) -> Result<Vec<PathBuf>, String> {
     if !path.is_dir() {
@@ -273,10 +289,7 @@ fn inputs(path: &Path) -> Result<Vec<PathBuf>, String> {
     for entry in entries {
         let entry = entry.map_err(|error| format!("cannot read directory: {error}"))?;
         let file = entry.path();
-        if file.is_file()
-            && let Some(name) = file.file_name().and_then(|name| name.to_str())
-            && (is_gerber(name) || is_excellon(name) || is_text_name(name))
-        {
+        if file.is_file() && source::probe(&file).is_some() {
             files.push(file);
         }
     }
@@ -360,17 +373,21 @@ fn parse_one(file: &std::path::Path, as_file: bool) -> Result<ParsedFile, String
         .and_then(|name| name.to_str())
         .unwrap_or("layer");
 
-    // Altium writes its drill file as `.TXT`; only the header says so.
-    let text_drill = is_text_name(name) && etcharion_excellon::looks_like_excellon(&bytes);
-    if as_file && !is_gerber(name) && !is_excellon(name) && !text_drill && !is_text_name(name) {
-        // A single report or rule file is not a board; say so instead of
-        // drawing an empty layer.
-        return Err(no_layers_message(file));
-    }
-    if is_text_name(name) && !text_drill && !is_gerber(name) {
-        return Ok(empty(String::new()));
-    }
-    if is_excellon(name) || text_drill {
+    // The content decides, whatever the extension says: CAM350 numbers its
+    // drill and Gerber output (`drl1`, `GRB_6`) past any table of names.
+    let head = &bytes[..bytes.len().min(source::PROBE)];
+    let Some(artwork) = source::classify(name, head) else {
+        if as_file {
+            // A single report, rule or image file is not a board; say so
+            // instead of drawing an empty layer.
+            return Err(no_layers_message(file));
+        }
+        return Ok(empty(format!(
+            "  {}: not Gerber or Excellon",
+            file.display()
+        )));
+    };
+    if artwork == Artwork::Drill {
         return Ok(match parse_drill(name, &bytes) {
             Ok(parsed) => ParsedFile {
                 note: format!(
@@ -398,6 +415,7 @@ fn parse_one(file: &std::path::Path, as_file: bool) -> Result<ParsedFile, String
     Ok(match parse(name, &bytes) {
         Ok(mut parsed) => {
             apply_file_function(&mut parsed.layer);
+            apply_name_hint(&mut parsed.layer, name);
             ParsedFile {
                 note: format!(
                     "  {:<48} {:>9} objects  {:>4} apertures{}",
@@ -600,11 +618,6 @@ fn document_name(path: &Path) -> String {
         .to_owned()
 }
 
-/// Whether a file name is a text file, which may hold an Altium drill file.
-fn is_text_name(name: &str) -> bool {
-    name.to_ascii_lowercase().ends_with(".txt")
-}
-
 /// Why a path produced no layers, with a hint for known Altium reports.
 fn no_layers_message(path: &std::path::Path) -> String {
     let extension = path
@@ -653,17 +666,7 @@ pub(crate) fn source_files(path: &std::path::Path) -> Result<Vec<PathBuf>, Strin
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?
         .filter_map(Result::ok)
         .map(|entry| entry.path())
-        .filter(|file| {
-            file.is_file()
-                && file
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .is_some_and(|name| {
-                        etcharion_gerber::is_gerber(name)
-                            || etcharion_excellon::is_excellon(name)
-                            || is_text_name(name)
-                    })
-        })
+        .filter(|file| file.is_file() && source::probe(file).is_some())
         .collect::<Vec<_>>();
     files.sort();
     if files.is_empty() {
