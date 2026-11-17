@@ -16,38 +16,18 @@ fn mm(value: i64) -> f32 {
     value as f32 / NM_PER_MM
 }
 
-/// One drill hit or routed slot.
-#[derive(Clone, Copy, Debug)]
-enum HoleShape {
-    /// A round hit.
-    Circle {
-        /// Centre.
-        centre: Point,
-        /// Diameter.
-        diameter: etcharion_model::Nm,
-    },
-    /// A routed slot between two points.
-    Slot {
-        /// First end.
-        a: Point,
-        /// Second end.
-        b: Point,
-        /// Tool diameter.
-        diameter: etcharion_model::Nm,
-    },
-}
-
-/// A hole with the millimetre box used to find it.
-#[derive(Clone, Copy, Debug)]
+/// A hole with the millimetre box used to find it and the ring it cuts.
+#[derive(Clone, Debug)]
 pub(crate) struct DrillHole {
     /// Board layer that carries the drill.
     pub(crate) layer: usize,
-    /// Geometry.
-    shape: HoleShape,
     /// Lower corner of the box, in millimetres.
     min: [f32; 2],
     /// Upper corner of the box, in millimetres.
     max: [f32; 2],
+    /// The boundary to subtract from a pad, built once when the hole is
+    /// indexed: it does not depend on the pad that covers it.
+    ring: Vec<Point>,
 }
 
 impl DrillHole {
@@ -58,9 +38,9 @@ impl DrillHole {
         let y = mm(centre.y.get());
         Self {
             layer,
-            shape: HoleShape::Circle { centre, diameter },
             min: [x - radius, y - radius],
             max: [x + radius, y + radius],
+            ring: circle_ring(centre, diameter.get()),
         }
     }
 
@@ -73,18 +53,15 @@ impl DrillHole {
         let by = mm(b.y.get());
         Self {
             layer,
-            shape: HoleShape::Slot { a, b, diameter },
             min: [ax.min(bx) - radius, ay.min(by) - radius],
             max: [ax.max(bx) + radius, ay.max(by) + radius],
+            ring: slot_ring(a, b, diameter.get()),
         }
     }
 
     /// The boundary to subtract from a pad.
-    fn ring(&self) -> Vec<Point> {
-        match self.shape {
-            HoleShape::Circle { centre, diameter } => circle_ring(centre, diameter.get()),
-            HoleShape::Slot { a, b, diameter } => slot_ring(a, b, diameter.get()),
-        }
+    fn ring(&self) -> &[Point] {
+        &self.ring
     }
 }
 
@@ -207,12 +184,12 @@ impl HoleIndex {
     /// Adds one hole to every cell its box touches.
     fn insert(&mut self, hole: DrillHole) {
         let index = self.holes.len();
-        self.holes.push(hole);
         let cell = self.cell;
         let min_x = (hole.min[0] / cell).floor() as i32;
         let max_x = (hole.max[0] / cell).floor() as i32;
         let min_y = (hole.min[1] / cell).floor() as i32;
         let max_y = (hole.max[1] / cell).floor() as i32;
+        self.holes.push(hole);
         for x in min_x..=max_x {
             for y in min_y..=max_y {
                 self.cells.entry((x, y)).or_default().push(index);
@@ -221,42 +198,57 @@ impl HoleIndex {
     }
 
     /// Holes whose box can meet `min..max`, in millimetres.
-    fn query(&self, min: [f32; 2], max: [f32; 2]) -> Vec<&DrillHole> {
+    fn query<'a>(&'a self, min: [f32; 2], max: [f32; 2], scratch: &mut HoleQuery<'a>) {
         let cell = self.cell;
         let min_x = ((min[0] - cell) / cell).floor() as i32;
         let max_x = ((max[0] + cell) / cell).floor() as i32;
         let min_y = ((min[1] - cell) / cell).floor() as i32;
         let max_y = ((max[1] + cell) / cell).floor() as i32;
-        let mut indices = Vec::new();
+        scratch.indices.clear();
+        scratch.hits.clear();
         for x in min_x..=max_x {
             for y in min_y..=max_y {
                 if let Some(bucket) = self.cells.get(&(x, y)) {
-                    indices.extend_from_slice(bucket);
+                    scratch.indices.extend_from_slice(bucket);
                 }
             }
         }
-        indices.sort_unstable();
-        indices.dedup();
-        indices
-            .into_iter()
-            .filter_map(|index| self.holes.get(index))
-            .collect()
+        scratch.indices.sort_unstable();
+        scratch.indices.dedup();
+        scratch.hits.extend(
+            scratch
+                .indices
+                .iter()
+                .filter_map(|index| self.holes.get(*index)),
+        );
     }
 
-    /// The holes that can meet a flash's aperture box.
+    /// The holes that can meet a flash's aperture box, in `scratch.hits`.
     pub(crate) fn query_object<'a>(
         &'a self,
         layer: &Layer,
         object: &GraphicObject,
-    ) -> Vec<&'a DrillHole> {
+        scratch: &mut HoleQuery<'a>,
+    ) {
+        scratch.hits.clear();
         let Some(bounds) = layer.object_bounds_geometry(object) else {
-            return Vec::new();
+            return;
         };
         self.query(
             [mm(bounds.min().x.get()), mm(bounds.min().y.get())],
             [mm(bounds.max().x.get()), mm(bounds.max().y.get())],
-        )
+            scratch,
+        );
     }
+}
+
+/// Scratch buffers for the holes one flash covers, reused across a scene build.
+#[derive(Debug, Default)]
+pub(crate) struct HoleQuery<'a> {
+    /// Hole indices that met the box.
+    indices: Vec<usize>,
+    /// Those holes, in order.
+    pub(crate) hits: Vec<&'a DrillHole>,
 }
 
 /// Triangulates a pad with the drill holes inside it.
@@ -275,6 +267,12 @@ pub(crate) fn push_cut_flash(
     let Some(rings) = shape.outline() else {
         return false;
     };
+    // Every hole's ring is the same for each ring of the aperture, so it is
+    // taken once here instead of once per ring.
+    let boundaries = holes
+        .iter()
+        .map(|hole| (*hole, hole.ring()))
+        .collect::<Vec<(&DrillHole, &[Point])>>();
     let mut prepared = Vec::with_capacity(rings.len());
     for ring in rings {
         let absolute = ring
@@ -286,21 +284,18 @@ pub(crate) fn push_cut_flash(
                 )
             })
             .collect::<Vec<_>>();
-        let covered = holes
+        let covered = boundaries
             .iter()
-            .copied()
-            .any(|hole| hole_covers(hole, &absolute));
-        let inside = holes
+            .any(|(hole, _)| hole_covers(hole, &absolute));
+        let inside = boundaries
             .iter()
-            .copied()
-            .filter_map(|hole| {
-                let hole_ring = hole.ring();
+            .filter_map(|(_, hole_ring)| {
                 hole_ring
                     .iter()
                     .all(|point| point_in_ring(&absolute, *point))
-                    .then_some(hole_ring)
+                    .then_some(*hole_ring)
             })
-            .collect::<Vec<Vec<Point>>>();
+            .collect::<Vec<&[Point]>>();
         prepared.push((absolute, inside, covered));
     }
     if prepared
@@ -319,8 +314,7 @@ pub(crate) fn push_cut_flash(
             push_polygon_triangles(triangles, &absolute, colour, bounds);
             continue;
         }
-        let refs = inside.iter().map(Vec::as_slice).collect::<Vec<_>>();
-        if !push_region(triangles, &absolute, &refs, colour, bounds) {
+        if !push_region(triangles, &absolute, &inside, colour, bounds) {
             push_polygon_triangles(triangles, &absolute, colour, bounds);
         }
     }

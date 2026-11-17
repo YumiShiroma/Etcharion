@@ -583,6 +583,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.571 | **done** — every coordinate goes straight into its buffer |
 | 0.0.572 | **done** — a contour looks its arcs up once |
 | 0.0.573 | **done** — a block flash borrows its image |
+| 0.0.574 | **done** — a hole ring is built once and the query reuses its vectors |
 ## Stages
 
 | Version | Scope | Accepted when |

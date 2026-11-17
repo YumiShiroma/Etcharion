@@ -8655,6 +8655,22 @@ object with the image it came from.
 
 Default tests 774; locale keys 2432.
 
+## 0.0.574 — A hole's ring is built once, and the query reuses its vectors
+
+A flash on a top layer asked which drills it covered, and the answer cost three
+allocations and a ring rebuild: the query collected hole indices, copied them
+into a second vector, and `push_cut_flash` rebuilt every candidate's outline once
+more for each ring of the aperture. The outline of a drill does not depend on the
+pad above it, so none of that work had to repeat.
+
+Each `DrillHole` now carries its ring from the moment it is indexed, the query
+fills one `HoleQuery` scratch buffer that the scene build keeps for its whole
+walk, and the cut path hands the borrowed rings to the triangulator instead of
+copies. The triangles are the same: `a_drilled_pad_becomes_a_ring` and
+`a_slotted_pad_gets_a_capsule_hole` still find the hole cut out of the pad.
+
+Default tests 774; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

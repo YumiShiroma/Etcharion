@@ -15,7 +15,7 @@ use std::ops::Range;
 
 use etcharion_model::{ApertureShape, Board, Layer, LayerKind, LayerSide, ObjectKind, Point};
 
-use crate::holes::{HoleIndex, push_cut_flash};
+use crate::holes::{HoleIndex, HoleQuery, push_cut_flash};
 
 /// Nanometres in one millimetre, as a float for geometry maths.
 const NM_PER_MM: f32 = 1_000_000.0;
@@ -300,6 +300,9 @@ impl Scene {
         // of a disc painted over it. The drill pass draws above the inner
         // copper and below the top copper, so the cut ring shows it.
         let holes = HoleIndex::build(board);
+        // The two vectors one flash's hole query fills are kept for the whole
+        // walk instead of being allocated per flash.
+        let mut hole_query = HoleQuery::default();
         // Pours are triangulated after the sequential walk: they are independent
         // of each other, and on a big board four pours of eighty thousand points
         // cost nine seconds apiece while the rest of the scene costs one.
@@ -363,6 +366,7 @@ impl Scene {
                             object,
                             points[0],
                             &holes,
+                            &mut hole_query,
                             flash,
                             &mut bounds,
                         );
@@ -423,13 +427,14 @@ fn is_cut_layer(layer: &Layer) -> bool {
 
 /// Adds one flash, cutting the drills out of it when it covers a hole.
 #[allow(clippy::too_many_arguments)]
-fn push_flash_object(
+fn push_flash_object<'h>(
     scene: &mut Scene,
     range: &mut LayerRange,
     layer: &Layer,
     object: &etcharion_model::GraphicObject,
     point: Point,
-    holes: &HoleIndex,
+    holes: &'h HoleIndex,
+    query: &mut HoleQuery<'h>,
     colour: [f32; 4],
     bounds: &mut Option<[f32; 4]>,
 ) {
@@ -445,8 +450,8 @@ fn push_flash_object(
     // are covered by its disc; cutting them would multiply the geometry of a
     // million-object board for no visible gain.
     if is_cut_layer(layer) {
-        let candidates = holes.query_object(layer, object);
-        if !candidates.is_empty() {
+        holes.query_object(layer, object, query);
+        if !query.hits.is_empty() {
             let cut_start = scene.gated_triangles.len() as u32;
             if push_cut_flash(
                 &mut scene.gated_triangles,
@@ -454,14 +459,14 @@ fn push_flash_object(
                 shape,
                 colour,
                 bounds,
-                &candidates,
+                &query.hits,
             ) {
                 let cut_end = scene.gated_triangles.len() as u32;
                 let fallback_start = scene.gated_triangles.len() as u32;
                 push_outline_flash(&mut scene.gated_triangles, point, shape, colour, bounds);
                 let fallback_end = scene.gated_triangles.len() as u32;
                 range.gated.push(GatedRange {
-                    gate: candidates[0].layer,
+                    gate: query.hits[0].layer,
                     cut: cut_start..cut_end,
                     fallback: fallback_start..fallback_end,
                 });
