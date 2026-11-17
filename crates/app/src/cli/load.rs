@@ -214,13 +214,13 @@ fn load_dxf(path: &Path) -> Result<Loaded, String> {
     Ok(Loaded::new(board, board_name, summary))
 }
 
-/// Reads an `.etchio` archive through the project loader.
 /// Gives a freshly parsed board its stackup and render order.
 fn prepare_board(board: &mut Board) {
     board.stackup = etcharion_model::Stackup::auto_build(board);
     etcharion_model::order_for_render(board);
 }
 
+/// Reads an `.etchio` archive through the project loader.
 fn load_project(path: &Path) -> Result<Loaded, String> {
     let project = etcharion_project::read(path).map_err(|error| format!("project: {error}"))?;
 
@@ -284,12 +284,6 @@ fn inputs(path: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(files)
 }
 
-/// Loads one path, or merges several files into one board.
-///
-/// A directory already means "all sources in it". Several paths are the
-/// multi-select case: layers are appended in the order given, duplicate names
-/// get a numeric suffix, components and library items are concatenated, and the
-/// first non-empty stackup wins.
 /// Runs `run` over every path, spreading the work over the machine's threads.
 ///
 /// Paths are dealt round robin rather than in blocks: one fabrication folder has
@@ -478,6 +472,12 @@ pub(crate) fn merge_into(open: Board, name: String, extra: Loaded) -> Loaded {
         .with_counts(extra.unknown_macros, extra.unsupported)
 }
 
+/// Loads one path, or merges several files into one board.
+///
+/// A directory already means "all sources in it". Several paths are the
+/// multi-select case: layers are appended in the order given, duplicate names
+/// get a numeric suffix, components and library items are concatenated, and the
+/// first non-empty stackup wins.
 pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
     if paths.len() == 1 {
         return load(&paths[0]);

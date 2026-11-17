@@ -605,6 +605,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.593 | **done** — the interface asks the units pair for millimetres |
 | 0.0.594 | **done** — the parsers read and write lengths through one pair |
 | 0.0.595 | **done** — the core crates take their millimetres from one pair |
+| 0.0.596 | **done** — doc comments in the loader sit on the item they describe |
 ## Stages
 
 | Version | Scope | Accepted when |

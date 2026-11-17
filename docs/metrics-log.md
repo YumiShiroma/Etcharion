@@ -8969,6 +8969,19 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.596 — Three doc comments point at what they describe
+
+`crates/app/src/cli/load.rs` had a `///` block for the `.etchio` reader sitting
+on `prepare_board` and one that mixed the `load_many` contract into
+`side_by_side`. Each block now precedes the item it names: the archive comment is
+on `load_project`, the "one path or several files" paragraph is on `load_many`,
+and `side_by_side` keeps only the paragraph about how it spreads the work. The
+third offender from the review was the P-CAD banner comment above the aperture
+tints; it left the file together with the format, so nothing was left to move.
+The wording is unchanged.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.595 — The core crates take their millimetres from one pair
 
 The model, ops, DFM, netlist, diff, project and render crates and the CLI still
