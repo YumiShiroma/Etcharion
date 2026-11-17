@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use etcharion_model::{Board, LayerKind, LayerSide, Nm, ObjectKind, Point};
+use etcharion_model::{BBox, Board, LayerKind, LayerSide, Nm, ObjectKind, Point};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -411,19 +411,6 @@ fn pad_radius(shape: &etcharion_model::ApertureShape) -> Option<i64> {
         | ApertureShape::HomePlate { .. }
         | ApertureShape::Unsupported => None,
     }
-}
-
-fn bounds_of(points: &[Point]) -> Option<etcharion_model::BBox> {
-    let first = points.first().copied()?;
-    let (mut min_x, mut min_y) = (first.x, first.y);
-    let (mut max_x, mut max_y) = (first.x, first.y);
-    for point in points {
-        min_x = Nm::new(min_x.get().min(point.x.get()));
-        min_y = Nm::new(min_y.get().min(point.y.get()));
-        max_x = Nm::new(max_x.get().max(point.x.get()));
-        max_y = Nm::new(max_y.get().max(point.y.get()));
-    }
-    etcharion_model::BBox::new(Point::new(min_x, min_y), Point::new(max_x, max_y)).ok()
 }
 
 /// One object in a box tree, by index inside its layer.

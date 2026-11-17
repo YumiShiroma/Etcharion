@@ -11,8 +11,8 @@
 //! the touched objects twice. That is the trade for a three-line undo.
 
 use etcharion_model::{
-    Board, Component, ComponentPin, GraphicObject, Layer, LayerKind, LayerSide, Library, Nm,
-    ObjectKind, Point,
+    Board, Component, ComponentPin, Extent, GraphicObject, Layer, LayerKind, LayerSide, Library,
+    Nm, ObjectKind, Point,
 };
 
 use crate::panel::PanelSpec;

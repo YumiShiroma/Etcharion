@@ -309,7 +309,7 @@ pub(crate) fn check_mask_trace_clearance(
             if opening.len() < 3 {
                 continue;
             }
-            let Some(bounds) = bounds_of(&opening) else {
+            let Some(bounds) = BBox::of_points(&opening) else {
                 continue;
             };
             let exposed = best_match(&tree, layer, object);

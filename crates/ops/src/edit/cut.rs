@@ -232,15 +232,9 @@ fn cut_clip(
     // The slit must leave the region on both sides whichever way it runs, so
     // the extension is the region's own diagonal plus the gap: a click inside
     // the region then still produces a cut that crosses it.
-    let mut min = [i64::MAX; 2];
-    let mut max = [i64::MIN; 2];
-    for point in points {
-        min[0] = min[0].min(point.x.get());
-        min[1] = min[1].min(point.y.get());
-        max[0] = max[0].max(point.x.get());
-        max[1] = max[1].max(point.y.get());
-    }
-    let diagonal = ((max[0] - min[0]) as f64).hypot((max[1] - min[1]) as f64);
+    let extent = Extent::of(points);
+    let diagonal =
+        ((extent.max_x - extent.min_x) as f64).hypot((extent.max_y - extent.min_y) as f64);
     let reach = gap.get() as f64 + diagonal;
     let (ux, uy) = (dx / length, dy / length);
     let start = Point::new(

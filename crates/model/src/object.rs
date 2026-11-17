@@ -90,7 +90,10 @@ impl Extent {
     /// The stroke is applied at query time, not here: the layer's own bounds
     /// are the geometry it was drawn at, while a pick or a cull needs the
     /// rectangle the ink covers.
-    pub(crate) fn of(points: &[Point]) -> Self {
+    ///
+    /// An empty run folds to [`Self::default`].
+    #[must_use]
+    pub fn of(points: &[Point]) -> Self {
         let mut iter = points.iter();
         let Some(first) = iter.next() else {
             return Self::default();
@@ -110,7 +113,9 @@ impl Extent {
         extent
     }
 
-    pub(crate) fn to_bbox(self) -> Option<BBox> {
+    /// The extent as a box, or `None` when it holds no points.
+    #[must_use]
+    pub fn to_bbox(self) -> Option<BBox> {
         if self.min_x > self.max_x {
             return None;
         }

@@ -49,17 +49,10 @@ pub fn draw_to_flash(
         if before.points.is_empty() || (is_region && before.points.len() < 3) {
             continue;
         }
-        let (mut min_x, mut min_y) = (i64::MAX, i64::MAX);
-        let (mut max_x, mut max_y) = (i64::MIN, i64::MIN);
-        for point in &before.points {
-            min_x = min_x.min(point.x.get());
-            min_y = min_y.min(point.y.get());
-            max_x = max_x.max(point.x.get());
-            max_y = max_y.max(point.y.get());
-        }
+        let extent = Extent::of(&before.points);
         let centre = Point::new(
-            Nm::new(min_x + (max_x - min_x) / 2),
-            Nm::new(min_y + (max_y - min_y) / 2),
+            Nm::new(extent.min_x + (extent.max_x - extent.min_x) / 2),
+            Nm::new(extent.min_y + (extent.max_y - extent.min_y) / 2),
         );
         let code = if is_region {
             let outline = before

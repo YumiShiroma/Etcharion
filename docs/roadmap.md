@@ -593,6 +593,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.581 | **done** — a diff key borrows the geometry it compares |
 | 0.0.582 | **done** — the checklist search reads text built with its report |
 | 0.0.583 | **done** — a layer row carries its own search text |
+| 0.0.584 | **done** — a point run folds to a box one way |
 ## Stages
 
 | Version | Scope | Accepted when |

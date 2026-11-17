@@ -8823,6 +8823,18 @@ once, so a mixed-case query finds the same rows,
 
 Default tests 781; locale keys 2432.
 
+## 0.0.584 — A point run folds to a box one way
+
+`Extent::of` in the model crate held the only integer min/max fold, but DFM and
+two edit commands copied it: `bounds_of` in `dfm/lib.rs`, `ring_bounds` in
+`dfm/shape.rs`, the region centre in `draw_to_flash` and the cut's diagonal.
+The model crate now exposes `Extent::of` and a `BBox::of_points` that returns
+`None` for an empty run; every site calls one of them, and DFM keeps its
+empty-input behaviour through that check. Layer bounds still read the cached
+extents, which already removed the sixth copy.
+
+Default tests 781; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

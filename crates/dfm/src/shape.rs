@@ -260,8 +260,10 @@ fn contains(
     left_kind: ObjectKind,
     right_kind: ObjectKind,
 ) -> bool {
-    let (Some(left_bounds), Some(right_bounds)) = (ring_bounds(left_ring), ring_bounds(right_ring))
-    else {
+    let (Some(left_bounds), Some(right_bounds)) = (
+        etcharion_model::BBox::of_points(left_ring),
+        etcharion_model::BBox::of_points(right_ring),
+    ) else {
         return false;
     };
     let inside = |inner: etcharion_model::BBox, outer: etcharion_model::BBox| {
@@ -286,7 +288,7 @@ fn ring_pair(
     if left.is_empty() || right.is_empty() {
         return None;
     }
-    let right_bounds = ring_bounds(right)?;
+    let right_bounds = etcharion_model::BBox::of_points(right)?;
     gap_with(left, right_bounds, &Segments::build(right), limit_nm)
 }
 
@@ -351,23 +353,6 @@ fn segment_box(a: etcharion_model::Point, b: etcharion_model::Point) -> rstar::A
             a.y.get().max(b.y.get()) as f64,
         ],
     )
-}
-
-fn ring_bounds(ring: &[etcharion_model::Point]) -> Option<etcharion_model::BBox> {
-    let first = ring.first().copied()?;
-    let (mut min_x, mut min_y) = (first.x.get(), first.y.get());
-    let (mut max_x, mut max_y) = (min_x, min_y);
-    for point in ring {
-        min_x = min_x.min(point.x.get());
-        min_y = min_y.min(point.y.get());
-        max_x = max_x.max(point.x.get());
-        max_y = max_y.max(point.y.get());
-    }
-    etcharion_model::BBox::new(
-        etcharion_model::Point::new(Nm::new(min_x), Nm::new(min_y)),
-        etcharion_model::Point::new(Nm::new(max_x), Nm::new(max_y)),
-    )
-    .ok()
 }
 
 fn segment_box_distance(

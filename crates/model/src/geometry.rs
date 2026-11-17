@@ -83,6 +83,15 @@ impl BBox {
         }
     }
 
+    /// Builds the box covering a point run, or `None` when it is empty.
+    #[must_use]
+    pub fn of_points(points: &[Point]) -> Option<Self> {
+        if points.is_empty() {
+            return None;
+        }
+        crate::object::Extent::of(points).to_bbox()
+    }
+
     /// Returns the lower corner.
     #[must_use]
     pub const fn min(&self) -> Point {
