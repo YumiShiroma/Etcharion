@@ -1,0 +1,126 @@
+//! Writing one commit's state back into the board.
+//!
+//! A commit records both sides of every change it made. Replay walks them in the
+//! order the direction needs — undo backwards, redo forwards — and writes the
+//! side it names into the board; nothing here decides what an edit is.
+
+use etcharion_model::{Board, Layer};
+
+use super::{Added, Commit, apply_meta};
+
+/// Which state of a commit a replay writes.
+#[derive(Clone, Copy)]
+pub(super) enum Direction {
+    /// The state before the command.
+    Back,
+    /// The state after the command.
+    Forward,
+}
+
+impl Direction {
+    /// Walks records in the order the direction needs them: undo replays a
+    /// step backwards, redo forwards.
+    fn order<'a, T>(self, items: &'a [T]) -> impl Iterator<Item = &'a T> + 'a {
+        let len = items.len();
+        let backwards = matches!(self, Self::Back);
+        (0..len).map(move |step| {
+            if backwards {
+                &items[len - 1 - step]
+            } else {
+                &items[step]
+            }
+        })
+    }
+
+    /// Picks the state this direction restores.
+    fn state<'a, T>(self, before: &'a T, after: &'a T) -> &'a T {
+        match self {
+            Self::Back => before,
+            Self::Forward => after,
+        }
+    }
+
+    /// Picks the objects this direction puts back on their layers.
+    fn objects<'a>(self, removed: &'a [Added], added: &'a [Added]) -> &'a [Added] {
+        match self {
+            Self::Back => removed,
+            Self::Forward => added,
+        }
+    }
+}
+
+/// Writes one commit's `direction` state into the board.
+pub(super) fn replay(board: &mut Board, commit: &Commit, direction: Direction) {
+    if let Some(panel) = &commit.panel {
+        match direction {
+            Direction::Back => *board = panel.before.clone(),
+            Direction::Forward => {
+                if let Ok((rebuilt, _)) = crate::panel::panelize(&panel.before, &panel.spec) {
+                    *board = rebuilt;
+                }
+            }
+        }
+        return;
+    }
+    for edit in direction.order(&commit.layers) {
+        let state = direction.state(&edit.before, &edit.after).as_ref();
+        apply_layer(board, edit.index, state);
+    }
+    for meta in direction.order(&commit.meta) {
+        let state = direction.state(&meta.before, &meta.after);
+        apply_meta(board, meta.index, state);
+    }
+    if let Some(library) = &commit.library {
+        board.library = direction.state(&library.before, &library.after).clone();
+    }
+    if let Some(components) = &commit.components {
+        board.components = direction
+            .state(&components.before, &components.after)
+            .clone();
+    }
+    for change in direction.order(&commit.changes) {
+        let state = direction.state(&change.before, &change.after);
+        if let Some(layer) = board.layers.get_mut(change.layer) {
+            state.restore(layer, change.object);
+        }
+    }
+    // A structural commit rebuilds the layer from its recorded base.
+    for (layer_index, len) in direction.order(&commit.base_len) {
+        if let Some(layer) = board.layers.get_mut(*layer_index) {
+            layer.truncate_objects(*len);
+        }
+    }
+    for object in direction.objects(&commit.removed, &commit.added) {
+        if let Some(layer) = board.layers.get_mut(object.layer) {
+            let holes = object.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+            layer.add_object_with_polarity(
+                object.object.kind,
+                object.object.aperture,
+                object.object.width,
+                &object.points,
+                &holes,
+                object.object.clear,
+            );
+        }
+    }
+}
+
+/// Replaces, inserts or removes one layer.
+fn apply_layer(board: &mut Board, index: usize, layer: Option<&Layer>) {
+    match layer {
+        Some(layer) => {
+            if index < board.layers.len() {
+                board.layers[index] = layer.clone();
+            } else {
+                board
+                    .layers
+                    .insert(index.min(board.layers.len()), layer.clone());
+            }
+        }
+        None => {
+            if index < board.layers.len() {
+                board.layers.remove(index);
+            }
+        }
+    }
+}

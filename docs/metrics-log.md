@@ -9088,6 +9088,18 @@ theme, the same tooltip text and the same geometry, and the baseline is empty.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.611 — The history replay is a sibling of the edit commands
+
+`crates/ops/src/edit.rs` was 936 lines and kept writing a commit's state back
+into the board next to the commands that record it. The `Direction` enum with
+its three orderings, `replay` and `apply_layer` now live in `edit/replay.rs`.
+`edit.rs` keeps the snapshot and commit types, the bounded history, the undo and
+redo travel and the public commands, and three `pub(super)` names are all that
+changed. `apply_meta` stays beside the history because `edit/layer.rs` calls it
+too, and the bodies are unchanged.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.610 — The board pass keeps its buffers and its per-frame uploads apart
 
 `crates/render/src/board_gpu.rs` was 936 lines and mixed four jobs inside one

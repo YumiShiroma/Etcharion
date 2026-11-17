@@ -117,6 +117,7 @@ mod layer;
 mod net;
 mod oversize;
 mod part;
+mod replay;
 mod shapes;
 mod via;
 
@@ -129,6 +130,8 @@ pub use oversize::{oversize, oversize_to_new_layer};
 pub use part::quick_part;
 pub use shapes::{add_polygon, add_regions, add_trace};
 pub use via::place_via;
+
+use replay::{Direction, replay};
 
 pub use layer::{
     LayerMetaState, add_aperture_definition, add_layer, delete_layer, move_layer,
@@ -342,129 +345,12 @@ impl History {
     }
 }
 
-/// Which state of a commit a replay writes.
-#[derive(Clone, Copy)]
-enum Direction {
-    /// The state before the command.
-    Back,
-    /// The state after the command.
-    Forward,
-}
-
-impl Direction {
-    /// Walks records in the order the direction needs them: undo replays a
-    /// step backwards, redo forwards.
-    fn order<'a, T>(self, items: &'a [T]) -> impl Iterator<Item = &'a T> + 'a {
-        let len = items.len();
-        let backwards = matches!(self, Self::Back);
-        (0..len).map(move |step| {
-            if backwards {
-                &items[len - 1 - step]
-            } else {
-                &items[step]
-            }
-        })
-    }
-
-    /// Picks the state this direction restores.
-    fn state<'a, T>(self, before: &'a T, after: &'a T) -> &'a T {
-        match self {
-            Self::Back => before,
-            Self::Forward => after,
-        }
-    }
-
-    /// Picks the objects this direction puts back on their layers.
-    fn objects<'a>(self, removed: &'a [Added], added: &'a [Added]) -> &'a [Added] {
-        match self {
-            Self::Back => removed,
-            Self::Forward => added,
-        }
-    }
-}
-
-/// Writes one commit's `direction` state into the board.
-fn replay(board: &mut Board, commit: &Commit, direction: Direction) {
-    if let Some(panel) = &commit.panel {
-        match direction {
-            Direction::Back => *board = panel.before.clone(),
-            Direction::Forward => {
-                if let Ok((rebuilt, _)) = crate::panel::panelize(&panel.before, &panel.spec) {
-                    *board = rebuilt;
-                }
-            }
-        }
-        return;
-    }
-    for edit in direction.order(&commit.layers) {
-        let state = direction.state(&edit.before, &edit.after).as_ref();
-        apply_layer(board, edit.index, state);
-    }
-    for meta in direction.order(&commit.meta) {
-        let state = direction.state(&meta.before, &meta.after);
-        apply_meta(board, meta.index, state);
-    }
-    if let Some(library) = &commit.library {
-        board.library = direction.state(&library.before, &library.after).clone();
-    }
-    if let Some(components) = &commit.components {
-        board.components = direction
-            .state(&components.before, &components.after)
-            .clone();
-    }
-    for change in direction.order(&commit.changes) {
-        let state = direction.state(&change.before, &change.after);
-        if let Some(layer) = board.layers.get_mut(change.layer) {
-            state.restore(layer, change.object);
-        }
-    }
-    // A structural commit rebuilds the layer from its recorded base.
-    for (layer_index, len) in direction.order(&commit.base_len) {
-        if let Some(layer) = board.layers.get_mut(*layer_index) {
-            layer.truncate_objects(*len);
-        }
-    }
-    for object in direction.objects(&commit.removed, &commit.added) {
-        if let Some(layer) = board.layers.get_mut(object.layer) {
-            let holes = object.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
-            layer.add_object_with_polarity(
-                object.object.kind,
-                object.object.aperture,
-                object.object.width,
-                &object.points,
-                &holes,
-                object.object.clear,
-            );
-        }
-    }
-}
-
 /// Writes layer properties back.
 fn apply_meta(board: &mut Board, index: usize, state: &LayerMetaState) {
     if let Some(layer) = board.layers.get_mut(index) {
         layer.name.clone_from(&state.name);
         layer.ty = state.ty;
         layer.side = state.side;
-    }
-}
-
-/// Replaces, inserts or removes one layer.
-fn apply_layer(board: &mut Board, index: usize, layer: Option<&Layer>) {
-    match layer {
-        Some(layer) => {
-            if index < board.layers.len() {
-                board.layers[index] = layer.clone();
-            } else {
-                board
-                    .layers
-                    .insert(index.min(board.layers.len()), layer.clone());
-            }
-        }
-        None => {
-            if index < board.layers.len() {
-                board.layers.remove(index);
-            }
-        }
     }
 }
 
