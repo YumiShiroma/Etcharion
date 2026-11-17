@@ -9604,6 +9604,16 @@ the bottom, and it fails on the old field.
 
 Default tests 801; locale keys 2432.
 
+## 0.0.646 — The parts table names the side
+
+A table sorted by designator mixes the two sides: `0C1` and `0C2` can be on
+opposite faces, and nothing in the row said which. The Parts table has a Side
+column between Angle and Name now, with the same words the layer list uses, so
+the bottom parts the ODB++ reader had been losing are visible as bottom parts
+rather than merely counted under a second heading.
+
+Default tests 801; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

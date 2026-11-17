@@ -413,7 +413,7 @@ impl Shell {
         }
         let tertiary = self.theme.text_tertiary();
         egui::Grid::new("parts-grid")
-            .num_columns(5)
+            .num_columns(6)
             .spacing([8.0, 3.0])
             .show(ui, |ui| {
                 for (key, width) in [
@@ -421,6 +421,7 @@ impl Shell {
                     ("panel-coord-x", 62.0),
                     ("panel-coord-y", 62.0),
                     ("panel-angle", 44.0),
+                    ("panel-side", 44.0),
                     ("panel-name", 100.0),
                 ] {
                     ui.add_sized(
@@ -458,7 +459,7 @@ impl Shell {
         .contains(needle)
     }
 
-    /// One row: the designator, the position, the angle and the name.
+    /// One row: the designator, the position, the angle, the side and the name.
     fn part_row(&mut self, ui: &mut egui::Ui, index: usize) {
         let component = &self.board.components[index];
         let reference = component.reference.clone();
@@ -467,6 +468,9 @@ impl Shell {
         let x = component.position.x.to_mm() * scale;
         let y = component.position.y.to_mm() * scale;
         let angle = component.rotation.get();
+        // The side is what tells a bottom part from a top one in a table sorted
+        // by designator, and the ODB++ reader used to lose it.
+        let side = crate::object_info::side_name(&self.localizer, component.side);
         let hint = self.localizer.tr("panel-name");
 
         self.part_cell_reference(ui, index, &reference);
@@ -481,6 +485,10 @@ impl Shell {
             );
         }
         self.part_cell_angle(ui, index, angle);
+        ui.add_sized(
+            [44.0, 18.0],
+            egui::Label::new(egui::RichText::new(side).size(10.0)),
+        );
         self.part_cell_name(ui, index, &value, &hint);
     }
 
