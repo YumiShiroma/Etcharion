@@ -9384,6 +9384,18 @@ model are untouched, which the existing panel and film tests compare.
 
 Default tests 787; locale keys 2432.
 
+## 0.0.627 — The clear shrink reuses the pass's own buffers
+
+`shrink_clear` built a fresh `ObjectScratch` inside its per-object helper, so a
+film's clear features each paid for a set of vectors that the previous object had
+already sized — the growth and scale walks had hoisted exactly that scratch out
+of their loops. The scratch is now created once in the shrink walk and passed
+down, which is the same set of buffers the other two walks keep. The shrunk
+geometry, the aperture codes and the summary counters are unchanged, and the
+film tests compare the resulting layers.
+
+Default tests 787; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

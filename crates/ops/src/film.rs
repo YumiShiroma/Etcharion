@@ -402,12 +402,13 @@ fn grow_region(
 /// Shrinks a clear feature by the growth: what it cuts grows after the etch.
 fn shrink_clear(layer: &mut Layer, growth: i64, summary: &mut FilmSummary) -> Vec<u32> {
     let mut created = Vec::new();
+    let mut scratch = ObjectScratch::default();
     for index in 0..layer.objects.len() {
         let object = layer.objects[index];
         if object.len == 0 || !object.clear {
             continue;
         }
-        if let Some(code) = shrink_one_clear(layer, index, &object, growth, summary) {
+        if let Some(code) = shrink_one_clear(layer, index, &object, growth, summary, &mut scratch) {
             created.push(code);
         }
     }
@@ -421,6 +422,7 @@ fn shrink_one_clear(
     object: &etcharion_model::GraphicObject,
     growth: i64,
     summary: &mut FilmSummary,
+    scratch: &mut ObjectScratch,
 ) -> Option<u32> {
     let spec = ObjectSpec {
         kind: object.kind,
@@ -428,7 +430,6 @@ fn shrink_one_clear(
         width: object.width,
         clear: object.clear,
     };
-    let mut scratch = ObjectScratch::default();
     match object.kind {
         ObjectKind::Trace | ObjectKind::Arc => {
             let width = object.width.get() - growth * 2;
@@ -446,7 +447,7 @@ fn shrink_one_clear(
                     ..spec
                 },
                 std::convert::identity,
-                &mut scratch,
+                scratch,
             );
             summary.clear_shrunk += 1;
             None
