@@ -8609,6 +8609,25 @@ assigning fields after `default()`, which is what clippy wants.
 
 Default tests 774; locale keys 2433.
 
+## 0.0.571 — Every coordinate goes straight into its buffer
+
+The Gerber, IPC-2581 and ODB++ writers formatted each vertex into a fresh
+`String` — `unit`, `coordinate` and `xy` in the Gerber writer, `mm` at
+`ipc2581/lib.rs` and `mm_text` at `odbpp/lib.rs` — and then copied it into the
+document. A pour with a hundred thousand corners paid two allocations and a copy
+per corner for text that was thrown away immediately.
+
+The helpers now take the destination and `write!` into it: Gerber writes the
+millimetre value as `{:.6}` straight from the `f64`, and the two XML/text
+writers append `{:.6}` and then pop the trailing zeroes they used to trim with
+`trim_end_matches`. The bytes are unchanged, which the round-trip and fixed-point
+tests assert without being touched.
+
+`ipc2581/lib.rs` crossed a thousand lines with the change, so its unit tests
+moved to `src/tests.rs`, the layout the model crate already uses.
+
+Default tests 774; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -580,6 +580,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.568 | **done** — a count is one pass, waivers or not |
 | 0.0.569 | **done** — frame times are kept in a queue |
 | 0.0.570 | **done** — the stencil state leaves the stencil dialog |
+| 0.0.571 | **done** — every coordinate goes straight into its buffer |
 ## Stages
 
 | Version | Scope | Accepted when |

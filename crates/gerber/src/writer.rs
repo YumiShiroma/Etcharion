@@ -10,6 +10,7 @@
 //! tessellated points rather than a centre and a direction.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use etcharion_model::{
     Aperture, ApertureShape, GraphicObject, Layer, Nm, ObjectKind, Point, Polarity,
@@ -22,19 +23,15 @@ const NM_PER_MM: i64 = 1_000_000;
 const INTEGER_DIGITS: u32 = 4;
 const DECIMAL_DIGITS: u32 = 6;
 
-/// Formats a length in millimetres with six decimals.
-fn unit(value: Nm) -> String {
-    format!("{:.6}", value.get() as f64 / NM_PER_MM as f64)
+/// A length in millimetres, ready for `{:.6}`.
+fn mm(value: Nm) -> f64 {
+    value.get() as f64 / NM_PER_MM as f64
 }
 
-/// Formats one coordinate. Leading zero suppression means the raw nanometre
+/// Writes an `X`/`Y` pair. Leading zero suppression means the raw nanometre
 /// count, because six decimals and one unit per nanometre cancel out.
-fn coordinate(value: Nm) -> String {
-    value.get().to_string()
-}
-
-fn xy(value: Point) -> String {
-    format!("X{}Y{}", coordinate(value.x), coordinate(value.y))
+fn write_xy(out: &mut String, value: Point) {
+    let _ = write!(out, "X{}Y{}", value.x.get(), value.y.get());
 }
 
 /// True when the shape has a native `ADD` command.
@@ -68,7 +65,6 @@ fn is_native(shape: &ApertureShape) -> bool {
 /// One primitive per ring, so a disjoint macro keeps all of its parts. The
 /// layout matches the reference writer, including the repeated closing point.
 fn outline_macro(code: u32, rings: &[etcharion_model::Ring]) -> Option<String> {
-    let name = format!("ETCHARION_OUTLINE_{code}");
     let mut primitives = String::new();
     let mut used = 0usize;
 
@@ -77,18 +73,18 @@ fn outline_macro(code: u32, rings: &[etcharion_model::Ring]) -> Option<String> {
             continue;
         }
         used += 1;
-        primitives.push_str(&format!("4,1,{},", ring.len()));
+        let _ = write!(primitives, "4,1,{},", ring.len());
         for point in ring {
-            primitives.push_str(&format!("{},", unit(point.x)));
-            primitives.push_str(&format!("{},", unit(point.y)));
+            let _ = write!(primitives, "{:.6},{:.6},", mm(point.x), mm(point.y));
         }
-        primitives.push_str(&format!("{},{},0*", unit(ring[0].x), unit(ring[0].y)));
+        let _ = write!(primitives, "{:.6},{:.6},0*", mm(ring[0].x), mm(ring[0].y));
     }
 
     if used == 0 {
         return None;
     }
 
+    let name = format!("ETCHARION_OUTLINE_{code}");
     Some(format!("%AM{name}*{primitives}%\n%ADD{code}{name}*%"))
 }
 
@@ -190,42 +186,33 @@ fn aperture_definition(aperture: &Aperture) -> Option<String> {
     if !is_native(&aperture.shape) {
         return outline_macro(aperture.code, &aperture.shape.outline()?);
     }
+    let code = aperture.code;
+    let mut text = String::new();
     match &aperture.shape {
         ApertureShape::Circle { diameter } => {
-            Some(format!("%ADD{}C,{}*%", aperture.code, unit(*diameter)))
+            let _ = write!(text, "%ADD{code}C,{:.6}*%", mm(*diameter));
         }
-        ApertureShape::Rectangle { width, height, .. } => Some(format!(
-            "%ADD{}R,{}X{}*%",
-            aperture.code,
-            unit(*width),
-            unit(*height)
-        )),
-        ApertureShape::Obround { width, height, .. } => Some(format!(
-            "%ADD{}O,{}X{}*%",
-            aperture.code,
-            unit(*width),
-            unit(*height)
-        )),
+        ApertureShape::Rectangle { width, height, .. } => {
+            let _ = write!(text, "%ADD{code}R,{:.6}X{:.6}*%", mm(*width), mm(*height));
+        }
+        ApertureShape::Obround { width, height, .. } => {
+            let _ = write!(text, "%ADD{code}O,{:.6}X{:.6}*%", mm(*width), mm(*height));
+        }
         ApertureShape::Polygon {
             diameter,
             vertices,
             rotation,
-        } => Some(format!(
-            "%ADD{}P,{}X{}X{}*%",
-            aperture.code,
-            unit(*diameter),
-            vertices,
-            degrees(rotation.get())
-        )),
-        ApertureShape::RoundedRectangle { .. }
-        | ApertureShape::Outline { .. }
-        | ApertureShape::Macro { .. }
-        | ApertureShape::Donut { .. }
-        | ApertureShape::Thermal { .. }
-        | ApertureShape::DPack { .. }
-        | ApertureShape::HomePlate { .. }
-        | ApertureShape::Unsupported => None,
+        } => {
+            let _ = write!(
+                text,
+                "%ADD{code}P,{:.6}X{vertices}X{}*%",
+                mm(*diameter),
+                degrees(rotation.get())
+            );
+        }
+        _ => return None,
     }
+    Some(text)
 }
 
 /// Formats an angle the way `str.format` does with `{:g}`.
@@ -245,7 +232,7 @@ fn object_attributes(object: &GraphicObject, layer: &Layer) -> String {
     };
     let mut text = String::new();
     for (key, value) in attributes {
-        text.push_str(&format!("%TO{key},{value}*%\n"));
+        let _ = writeln!(text, "%TO{key},{value}*%");
     }
     text
 }
@@ -263,13 +250,12 @@ fn write_flash(object: &GraphicObject, code: u32, layer: &Layer) -> String {
     let Some(first) = layer.object_points(object).first() else {
         return String::new();
     };
-    format!(
-        "{}{}D{code}*\n{}D03*\n{}",
-        object_attributes(object, layer),
-        "",
-        xy(*first),
-        reset_attributes(object, layer)
-    )
+    let mut text = object_attributes(object, layer);
+    let _ = writeln!(text, "D{code}*");
+    write_xy(&mut text, *first);
+    text.push_str("D03*\n");
+    text.push_str(reset_attributes(object, layer));
+    text
 }
 
 fn write_trace(object: &GraphicObject, code: u32, layer: &Layer) -> String {
@@ -278,9 +264,12 @@ fn write_trace(object: &GraphicObject, code: u32, layer: &Layer) -> String {
         return String::new();
     }
     let mut text = object_attributes(object, layer);
-    text.push_str(&format!("D{code}*\n{}D02*\n", xy(points[0])));
+    let _ = writeln!(text, "D{code}*");
+    write_xy(&mut text, points[0]);
+    text.push_str("D02*\n");
     for point in &points[1..] {
-        text.push_str(&format!("{}D01*\n", xy(*point)));
+        write_xy(&mut text, *point);
+        text.push_str("D01*\n");
     }
     text.push_str(reset_attributes(object, layer));
     text
@@ -335,11 +324,17 @@ fn write_arc(
         return String::new();
     };
     let mut text = object_attributes(object, layer);
-    text.push_str(&format!("D{code}*\n{}D02*\n", xy(*first)));
+    let _ = writeln!(text, "D{code}*");
+    write_xy(&mut text, *first);
+    text.push_str("D02*\n");
     text.push_str(if spec.clockwise { "G02*\n" } else { "G03*\n" });
-    let i = coordinate(spec.centre.x - first.x);
-    let j = coordinate(spec.centre.y - first.y);
-    text.push_str(&format!("{}I{i}J{j}D01*\n", xy(*last)));
+    write_xy(&mut text, *last);
+    let _ = writeln!(
+        text,
+        "I{}J{}D01*",
+        spec.centre.x.get() - first.x.get(),
+        spec.centre.y.get() - first.y.get()
+    );
     text.push_str("G01*\n");
     text.push_str(reset_attributes(object, layer));
     text
@@ -352,11 +347,15 @@ fn write_polygon(object: &GraphicObject, code: u32, layer: &Layer) -> String {
         return String::new();
     }
     let mut text = object_attributes(object, layer);
-    text.push_str(&format!("D{code}*\n{}D02*\n", xy(points[0])));
+    let _ = writeln!(text, "D{code}*");
+    write_xy(&mut text, points[0]);
+    text.push_str("D02*\n");
     for point in &points[1..] {
-        text.push_str(&format!("{}D01*\n", xy(*point)));
+        write_xy(&mut text, *point);
+        text.push_str("D01*\n");
     }
-    text.push_str(&format!("{}D01*\n", xy(points[0])));
+    write_xy(&mut text, points[0]);
+    text.push_str("D01*\n");
     text.push_str(reset_attributes(object, layer));
     text
 }
@@ -375,27 +374,34 @@ fn contour_with(points: &[Point], arcs: &[etcharion_model::ArcEdge]) -> String {
     if points.len() < 3 {
         return String::new();
     }
-    let mut text = format!("G36*\n{}D02*\n", xy(points[0]));
+    let mut text = String::from("G36*\n");
+    write_xy(&mut text, points[0]);
+    text.push_str("D02*\n");
     let mut index = 0;
     while index + 1 < points.len() {
         let next = index + 1;
         if let Some(arc) = arcs.iter().find(|arc| arc.edge as usize == index)
             && let Some(fits) = arc_fits(points, arc)
         {
-            let i = coordinate(arc.spec.centre.x - points[index].x);
-            let j = coordinate(arc.spec.centre.y - points[index].y);
             text.push_str(if arc.spec.clockwise {
                 "G02*\n"
             } else {
                 "G03*\n"
             });
-            text.push_str(&format!("{}I{i}J{j}D01*\n", xy(points[fits])));
+            write_xy(&mut text, points[fits]);
+            let _ = writeln!(
+                text,
+                "I{}J{}D01*",
+                arc.spec.centre.x.get() - points[index].x.get(),
+                arc.spec.centre.y.get() - points[index].y.get()
+            );
             // The arc is modal: the edge after it is a line again.
             text.push_str("G01*\n");
             index = fits;
             continue;
         }
-        text.push_str(&format!("{}D01*\n", xy(points[next])));
+        write_xy(&mut text, points[next]);
+        text.push_str("D01*\n");
         index = next;
     }
     text.push_str("G37*\n");
@@ -433,11 +439,11 @@ fn write_region(object: &GraphicObject, index: usize, positive: bool, layer: &La
     if !holes.is_empty() {
         let hole_polarity = if positive { "LPC" } else { "LPD" };
         let restore = if positive { "LPD" } else { "LPC" };
-        text.push_str(&format!("%{hole_polarity}*%\n"));
+        let _ = writeln!(text, "%{hole_polarity}*%");
         for hole in holes {
             text.push_str(&contour(hole));
         }
-        text.push_str(&format!("%{restore}*%\n"));
+        let _ = writeln!(text, "%{restore}*%");
     }
     text.push_str(reset_attributes(object, layer));
     text
@@ -465,11 +471,12 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
 
     let mut body = String::new();
     for (key, value) in &attributes {
-        body.push_str(&format!("%TF{key},{value}*%\n"));
+        let _ = writeln!(body, "%TF{key},{value}*%");
     }
-    body.push_str(&format!(
+    let _ = write!(
+        body,
         "%FSLAX{INTEGER_DIGITS}{DECIMAL_DIGITS}Y{INTEGER_DIGITS}{DECIMAL_DIGITS}*%\n%MOMM*%\n"
-    ));
+    );
     body.push_str(if positive { "%LPD*%\n" } else { "%LPC*%\n" });
     body.push_str("G01*\n");
 
@@ -518,7 +525,7 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
             }
             ObjectKind::Region => {
                 if let Some(code) = region_code {
-                    operations.push_str(&format!("D{code}*\n"));
+                    let _ = writeln!(operations, "D{code}*");
                     operations.push_str(&write_region(object, index, positive, layer));
                 }
             }

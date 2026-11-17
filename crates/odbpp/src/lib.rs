@@ -23,6 +23,7 @@ use archive::find_matrix;
 pub use archive::{is_job, read};
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::Path;
 
 use etcharion_model::{
@@ -423,8 +424,6 @@ pub fn write(board: &etcharion_model::Board, root: &Path) -> Result<(), OdbError
 
 /// The `matrix/matrix` file: one LAYER block per board layer.
 fn write_matrix(root: &Path, board: &etcharion_model::Board) -> Result<(), OdbError> {
-    use std::fmt::Write as _;
-
     let mut matrix = String::from("STEP {\n    COL=1\n    NAME=PCB\n}\n\n");
     for (row, layer) in board.layers.iter().enumerate() {
         let _ = write!(
@@ -454,8 +453,6 @@ fn write_layer(directory: &Path, layer: &etcharion_model::Layer) -> Result<(), O
 /// without an ODB++ symbol - a polygon, a macro, a donut - is left out, and a
 /// count that included it made a reader expect features that are not there.
 fn features_text(layer: &etcharion_model::Layer) -> String {
-    use std::fmt::Write as _;
-
     let mut codes = BTreeMap::new();
     let mut symbols = String::new();
     for (index, (code, aperture)) in layer.apertures.iter().enumerate() {
@@ -477,12 +474,11 @@ fn features_text(layer: &etcharion_model::Layer) -> String {
                 let Some(index) = codes.get(&object.aperture) else {
                     continue;
                 };
-                let _ = writeln!(
-                    body,
-                    "P {} {} {index} P 0 8 0.0",
-                    mm_text(centre.x.get()),
-                    mm_text(centre.y.get())
-                );
+                body.push_str("P ");
+                push_mm_text(&mut body, centre.x.get());
+                body.push(' ');
+                push_mm_text(&mut body, centre.y.get());
+                let _ = writeln!(body, " {index} P 0 8 0.0");
             }
             ObjectKind::Trace | ObjectKind::Arc => {
                 write_trace_feature(&mut body, layer, object, &codes);
@@ -505,8 +501,6 @@ fn features_text(layer: &etcharion_model::Layer) -> String {
 
 /// The net names and the component files, when the board has components.
 fn write_components(steps: &Path, board: &etcharion_model::Board) -> Result<(), OdbError> {
-    use std::fmt::Write as _;
-
     let mut nets = BTreeMap::new();
     for component in &board.components {
         for pin in &component.pins {
@@ -564,18 +558,18 @@ fn write_component(
     id: usize,
     nets: &BTreeMap<String, usize>,
 ) {
-    use std::fmt::Write as _;
-
     let side = if component.side == etcharion_model::LayerSide::Bottom {
         "M"
     } else {
         "N"
     };
+    let _ = write!(text, "CMP {id} ");
+    push_mm_text(text, component.position.x.get());
+    text.push(' ');
+    push_mm_text(text, component.position.y.get());
     let _ = writeln!(
         text,
-        "CMP {id} {} {} {} {side} {} {} ;0=1",
-        mm_text(component.position.x.get()),
-        mm_text(component.position.y.get()),
+        " {} {side} {} {} ;0=1",
         component.rotation.get(),
         component.reference,
         component.footprint.replace(' ', "_")
@@ -594,11 +588,13 @@ fn write_component(
             .and_then(|name| nets.get(name))
             .copied()
             .unwrap_or(0);
+        let _ = write!(text, "TOP {pin_index} ");
+        push_mm_text(text, pin.position.x.get());
+        text.push(' ');
+        push_mm_text(text, pin.position.y.get());
         let _ = writeln!(
             text,
-            "TOP {pin_index} {} {} {} {side} {net} 0 {}",
-            mm_text(pin.position.x.get()),
-            mm_text(pin.position.y.get()),
+            " {} {side} {net} 0 {}",
             pin.rotation.get(),
             pin.number.replace(' ', "_")
         );
@@ -620,7 +616,6 @@ fn write_trace_feature(
     object: &etcharion_model::GraphicObject,
     codes: &BTreeMap<u32, usize>,
 ) {
-    use std::fmt::Write as _;
     let points = layer.object_points(object);
     if points.len() < 2 {
         return;
@@ -628,14 +623,20 @@ fn write_trace_feature(
     let Some(index) = codes.get(&object.aperture) else {
         return;
     };
-    let _ = writeln!(
-        text,
-        "L {} {} {} {} {index} P 0",
-        mm_text(points[0].x.get()),
-        mm_text(points[0].y.get()),
-        mm_text(points[1].x.get()),
-        mm_text(points[1].y.get())
-    );
+    push_line_feature(text, points[0], points[1], *index);
+}
+
+/// Writes one line feature between two points.
+fn push_line_feature(text: &mut String, from: Point, to: Point, index: usize) {
+    text.push_str("L ");
+    push_mm_text(text, from.x.get());
+    text.push(' ');
+    push_mm_text(text, from.y.get());
+    text.push(' ');
+    push_mm_text(text, to.x.get());
+    text.push(' ');
+    push_mm_text(text, to.y.get());
+    let _ = writeln!(text, " {index} P 0");
 }
 
 /// Writes a closed stroked polygon as one line feature per edge.
@@ -645,7 +646,6 @@ fn write_polygon_feature(
     object: &etcharion_model::GraphicObject,
     codes: &BTreeMap<u32, usize>,
 ) {
-    use std::fmt::Write as _;
     let points = layer.object_points(object);
     if points.len() < 3 {
         return;
@@ -654,24 +654,10 @@ fn write_polygon_feature(
         return;
     };
     for pair in points.windows(2) {
-        let _ = writeln!(
-            text,
-            "L {} {} {} {} {index} P 0",
-            mm_text(pair[0].x.get()),
-            mm_text(pair[0].y.get()),
-            mm_text(pair[1].x.get()),
-            mm_text(pair[1].y.get())
-        );
+        push_line_feature(text, pair[0], pair[1], *index);
     }
     let last = points[points.len() - 1];
-    let _ = writeln!(
-        text,
-        "L {} {} {} {} {index} P 0",
-        mm_text(last.x.get()),
-        mm_text(last.y.get()),
-        mm_text(points[0].x.get()),
-        mm_text(points[0].y.get())
-    );
+    push_line_feature(text, last, points[0], *index);
 }
 
 fn odb_type(kind: etcharion_model::LayerKind) -> &'static str {
@@ -712,9 +698,16 @@ fn symbol_text(shape: &ApertureShape) -> Option<String> {
     }
 }
 
-fn mm_text(value: i64) -> String {
-    let text = format!("{:.6}", value as f64 / 1_000_000.0);
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+/// Writes a length in millimetres, with trailing zeroes trimmed.
+fn push_mm_text(out: &mut String, value: i64) {
+    let start = out.len();
+    let _ = write!(out, "{:.6}", value as f64 / 1_000_000.0);
+    while out.len() > start && out.ends_with('0') {
+        out.pop();
+    }
+    if out.len() > start && out.ends_with('.') {
+        out.pop();
+    }
 }
 
 #[cfg(test)]
