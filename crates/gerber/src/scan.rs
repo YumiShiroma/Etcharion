@@ -7,8 +7,6 @@
 
 use etcharion_model::Nm;
 
-use crate::parser::NM_PER_MM;
-
 /// Rounds to the nearest integer, halves away from zero.
 fn round_half_away(value: f64) -> i64 {
     if value >= 0.0 {
@@ -20,7 +18,7 @@ fn round_half_away(value: f64) -> i64 {
 
 /// Rounds a millimetre measurement to nanometres.
 pub(crate) fn round_mm(x_mm: f64) -> i64 {
-    round_half_away(x_mm * NM_PER_MM as f64)
+    Nm::from_mm(x_mm).get()
 }
 
 /// Whether `haystack` contains `needle`.

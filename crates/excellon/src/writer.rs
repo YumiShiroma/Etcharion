@@ -8,13 +8,14 @@
 
 use std::collections::BTreeMap;
 
+use etcharion_model::Nm;
+
 use etcharion_model::{ApertureShape, DrillTool, HoleKind, Layer, ObjectKind, Plating};
 
-const NM_PER_MM: i64 = 1_000_000;
 const DIGITS: usize = 3;
 
 fn length(nm: i64) -> String {
-    format!("{:.*}", DIGITS, nm as f64 / NM_PER_MM as f64)
+    format!("{:.*}", DIGITS, Nm::new(nm).to_mm())
 }
 
 /// Writes a coordinate pair straight into the document.
@@ -28,9 +29,9 @@ fn push_pair(text: &mut String, point: etcharion_model::Point) {
         text,
         "X{:.*}Y{:.*}",
         DIGITS,
-        point.x.get() as f64 / NM_PER_MM as f64,
+        point.x.to_mm(),
         DIGITS,
-        point.y.get() as f64 / NM_PER_MM as f64
+        point.y.to_mm()
     );
 }
 

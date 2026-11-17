@@ -894,12 +894,12 @@ fn arc_polyline(
 
     // Trigonometry happens in millimetres and is rounded once at the end, so
     // the sampled points match the reference implementation.
-    let x1_mm = x1 as f64 / NM_PER_MM as f64;
-    let y1_mm = y1 as f64 / NM_PER_MM as f64;
-    let x2_mm = x2 as f64 / NM_PER_MM as f64;
-    let y2_mm = y2 as f64 / NM_PER_MM as f64;
-    let centre_x = x1_mm + i_offset.unwrap_or(0) as f64 / NM_PER_MM as f64;
-    let centre_y = y1_mm + j_offset.unwrap_or(0) as f64 / NM_PER_MM as f64;
+    let x1_mm = Nm::new(x1).to_mm();
+    let y1_mm = Nm::new(y1).to_mm();
+    let x2_mm = Nm::new(x2).to_mm();
+    let y2_mm = Nm::new(y2).to_mm();
+    let centre_x = x1_mm + Nm::new(i_offset.unwrap_or(0)).to_mm();
+    let centre_y = y1_mm + Nm::new(j_offset.unwrap_or(0)).to_mm();
     let radius = ((x1_mm - centre_x).powi(2) + (y1_mm - centre_y).powi(2)).sqrt();
     if radius < 1e-6 {
         return vec![start, end];

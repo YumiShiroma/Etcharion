@@ -233,7 +233,7 @@ fn parse_netlist(path: &Path) -> BTreeMap<usize, String> {
 }
 
 fn mm_to_nm(value: &str) -> i64 {
-    (value.parse::<f64>().unwrap_or(0.0) * NM_PER_MM as f64).round() as i64
+    Nm::from_mm(value.parse::<f64>().unwrap_or(0.0)).get()
 }
 
 fn point(x: &str, y: &str) -> Point {
@@ -701,7 +701,7 @@ fn symbol_text(shape: &ApertureShape) -> Option<String> {
 /// Writes a length in millimetres, with trailing zeroes trimmed.
 fn push_mm_text(out: &mut String, value: i64) {
     let start = out.len();
-    let _ = write!(out, "{:.6}", value as f64 / 1_000_000.0);
+    let _ = write!(out, "{:.6}", Nm::new(value).to_mm());
     while out.len() > start && out.ends_with('0') {
         out.pop();
     }

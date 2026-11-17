@@ -667,12 +667,7 @@ fn coordinate(raw: &str, header: &Header) -> Option<Nm> {
 }
 
 fn mm_to_nm(mm: f64) -> Nm {
-    let scaled = mm * NM_PER_MM as f64;
-    Nm::new(if scaled >= 0.0 {
-        (scaled + 0.5) as i64
-    } else {
-        (scaled - 0.5) as i64
-    })
+    Nm::from_mm(mm)
 }
 
 #[cfg(test)]

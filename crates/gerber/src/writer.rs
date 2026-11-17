@@ -19,13 +19,12 @@ use etcharion_model::{
 /// Fallback stroke diameter for regions and unknown apertures, in nanometres.
 pub const DEFAULT_APERTURE_NM: i64 = 100_000;
 
-const NM_PER_MM: i64 = 1_000_000;
 const INTEGER_DIGITS: u32 = 4;
 const DECIMAL_DIGITS: u32 = 6;
 
 /// A length in millimetres, ready for `{:.6}`.
 fn mm(value: Nm) -> f64 {
-    value.get() as f64 / NM_PER_MM as f64
+    value.to_mm()
 }
 
 /// Writes an `X`/`Y` pair. Leading zero suppression means the raw nanometre

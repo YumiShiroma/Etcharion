@@ -360,7 +360,7 @@ pub fn write(board: &Board, path: &Path) -> Result<(), IpcError> {
 /// Writes a length in millimetres, with trailing zeroes trimmed.
 fn push_mm(out: &mut String, value: i64) {
     let start = out.len();
-    let _ = write!(out, "{:.6}", value as f64 / 1_000_000.0);
+    let _ = write!(out, "{:.6}", Nm::new(value).to_mm());
     while out.len() > start && out.ends_with('0') {
         out.pop();
     }

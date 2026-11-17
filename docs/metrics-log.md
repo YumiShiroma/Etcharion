@@ -8957,6 +8957,18 @@ rounding as before.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.594 — The parsers read and write lengths through one pair
+
+Eight helpers converted millimetres by hand: the Gerber writer's `mm` and the
+arc sampler, `round_mm` in the scanner, the Excellon reader's `mm_to_nm` and the
+writer's `length` and coordinate pair, ODB++'s `mm_to_nm` and `push_mm_text`,
+and IPC-2581's `push_mm`. Each helper keeps its name and its signature, and its
+body now calls `Nm::to_mm` or `Nm::from_mm`. The two rounding helpers already
+rounded halves away from zero, which is what `from_mm` does, so the parsers
+accept and emit the same nanometres and the same bytes.
+
+Default tests 782; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
