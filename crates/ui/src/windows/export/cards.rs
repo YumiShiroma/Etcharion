@@ -232,7 +232,7 @@ pub(super) fn format_card(
     response
 }
 
-/// The sixth card: the writers that do not exist yet, without a dead button.
+/// The sixth card: the writer that does not exist yet, without a dead button.
 pub(super) fn later_card(
     ui: &mut egui::Ui,
     theme: Theme,
@@ -249,11 +249,7 @@ pub(super) fn later_card(
         egui::StrokeKind::Inside,
     );
     let pad = 9.0;
-    let title = format!(
-        "{} · {}",
-        localizer.tr("export-pads"),
-        localizer.tr("export-ncmill")
-    );
+    let title = localizer.tr("export-ncmill").to_owned();
     painter.text(
         egui::pos2(rect.left() + pad, rect.top() + pad),
         egui::Align2::LEFT_TOP,

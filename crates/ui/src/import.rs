@@ -19,8 +19,6 @@ pub(crate) enum Format {
     Odb,
     /// IPC-2581.
     Ipc,
-    /// PADS ASCII.
-    Pads,
     /// Excellon drill.
     NcDrill,
     /// Excellon mill.
@@ -31,12 +29,11 @@ pub(crate) enum Format {
 
 impl Format {
     /// Every choice, in the dialog's order.
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 7] = [
         Self::Automatic,
         Self::Gerber,
         Self::Odb,
         Self::Ipc,
-        Self::Pads,
         Self::NcDrill,
         Self::NcMill,
         Self::Dxf,
@@ -49,7 +46,6 @@ impl Format {
             Self::Gerber => "import-gerber",
             Self::Odb => "import-odb",
             Self::Ipc => "import-ipc",
-            Self::Pads => "import-pads",
             Self::NcDrill => "import-ncdrill",
             Self::NcMill => "import-ncmill",
             Self::Dxf => "import-dxf",
