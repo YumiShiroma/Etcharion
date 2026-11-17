@@ -172,3 +172,24 @@ fn board_bounds_cover_every_layer() {
 fn empty_boards_have_no_bounds() {
     assert!(Board::new().bounds().is_none());
 }
+
+#[test]
+fn a_new_aperture_takes_the_code_after_the_highest_one() {
+    let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+    let shape = || ApertureShape::Circle {
+        diameter: Nm::new(1_000_000),
+    };
+    assert_eq!(layer.alloc_aperture(shape()), 10);
+    assert_eq!(layer.alloc_aperture(shape()), 11);
+    assert!(layer.apertures.contains_key(&11));
+
+    let mut sparse = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+    sparse.apertures.insert(
+        14,
+        Aperture {
+            code: 14,
+            shape: shape(),
+        },
+    );
+    assert_eq!(sparse.alloc_aperture(shape()), 15, "a gap is not reused");
+}

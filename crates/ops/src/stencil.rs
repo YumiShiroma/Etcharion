@@ -5,9 +5,7 @@
 //! the stencil aperture. This module does the derivation and the two release
 //! metrics that decide whether a pad can be printed at all.
 
-use etcharion_model::{
-    Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
-};
+use etcharion_model::{ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point};
 use std::collections::BTreeMap;
 use thiserror::Error;
 
@@ -176,9 +174,7 @@ pub fn generate_paste_with(
             let code = if let Some(code) = existing {
                 code
             } else {
-                let code = 10 + layer.apertures.len() as u32;
-                layer.apertures.insert(code, Aperture { code, shape });
-                code
+                layer.alloc_aperture(shape)
             };
             layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], false);
             summary.pads += 1;
@@ -375,7 +371,7 @@ pub fn aspect_ratio(width_nm: i64, thickness_nm: i64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use etcharion_model::Point;
+    use etcharion_model::{Aperture, Point};
 
     fn board() -> Board {
         let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);

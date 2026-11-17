@@ -123,11 +123,7 @@ fn measure(
                     .map(|aperture| aperture.code)
                 {
                     Some(code) => code,
-                    None => {
-                        let code = apertures.keys().next_back().copied().unwrap_or(9) + 1;
-                        apertures.insert(code, Aperture { code, shape });
-                        code
-                    }
+                    None => etcharion_model::alloc_aperture(&mut apertures, shape),
                 };
                 GraphicObject {
                     aperture: code,

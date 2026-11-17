@@ -72,17 +72,7 @@ pub fn draw_to_flash(
                 .map(|aperture| aperture.code)
             {
                 Some(code) => code,
-                None => {
-                    let code = apertures.keys().next_back().copied().unwrap_or(9) + 1;
-                    apertures.insert(
-                        code,
-                        etcharion_model::Aperture {
-                            code,
-                            shape: shape.clone(),
-                        },
-                    );
-                    code
-                }
+                None => etcharion_model::alloc_aperture(&mut apertures, shape),
             }
         } else {
             before.object.aperture

@@ -595,6 +595,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.583 | **done** — a layer row carries its own search text |
 | 0.0.584 | **done** — a point run folds to a box one way |
 | 0.0.585 | **done** — one way to lay an object's rings on the board |
+| 0.0.586 | **done** — one allocator for the next free D-code |
 ## Stages
 
 | Version | Scope | Accepted when |

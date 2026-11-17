@@ -492,16 +492,7 @@ fn shrink_one_clear(
         _ => match layer.apertures.get(&object.aperture) {
             Some(aperture) => match aperture::shrink(&aperture.shape, growth) {
                 aperture::Shrunk::Shape(shape) => {
-                    let code = layer
-                        .apertures
-                        .keys()
-                        .max()
-                        .copied()
-                        .unwrap_or(0)
-                        .saturating_add(1);
-                    layer
-                        .apertures
-                        .insert(code, etcharion_model::Aperture { code, shape });
+                    let code = layer.alloc_aperture(shape);
                     let points = layer.object_points(object).to_vec();
                     layer.replace_object(
                         index,

@@ -5,7 +5,7 @@
 //! carries the items without interpreting them.
 
 use etcharion_model::{
-    Aperture, ApertureShape, Board, Layer, Library, LibraryItem, LibraryKind, Nm, ObjectKind, Point,
+    ApertureShape, Board, Layer, Library, LibraryItem, LibraryKind, Nm, ObjectKind, Point,
 };
 
 use crate::aperture_json::{aperture_payload, shape_from_payload};
@@ -151,9 +151,7 @@ pub fn apply_aperture(
         .layers
         .get_mut(layer_index)
         .ok_or(LibraryError::NoLayer(layer_index))?;
-    let code = layer.apertures.keys().next_back().copied().unwrap_or(9) + 1;
-    layer.apertures.insert(code, Aperture { code, shape });
-    Ok(code)
+    Ok(layer.alloc_aperture(shape))
 }
 
 /// One pad of a footprint, relative to its origin.
@@ -232,17 +230,9 @@ pub fn place_footprint(
             .find(|aperture| matches!(aperture.shape, ApertureShape::Circle { diameter: d } if d.get() == diameter))
             .map(|aperture| aperture.code)
             .unwrap_or_else(|| {
-                let code = layer.apertures.keys().next_back().copied().unwrap_or(9) + 1;
-                layer.apertures.insert(
-                    code,
-                    Aperture {
-                        code,
-                        shape: ApertureShape::Circle {
-                            diameter: Nm::new(diameter),
-                        },
-                    },
-                );
-                code
+                layer.alloc_aperture(ApertureShape::Circle {
+                    diameter: Nm::new(diameter),
+                })
             });
         let position = Point::new(Nm::new(at.x.get() + x), Nm::new(at.y.get() + y));
         layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[position], &[], false);
@@ -543,7 +533,7 @@ pub fn import_apertures_file(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use etcharion_model::{LayerKind, LayerSide};
+    use etcharion_model::{Aperture, LayerKind, LayerSide};
 
     fn board() -> Board {
         let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);

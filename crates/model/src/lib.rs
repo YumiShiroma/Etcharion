@@ -33,7 +33,7 @@ pub mod units;
 pub use board::{
     Aperture, ApertureShape, Board, CIRCLE_SEGMENTS, CornerStyle, HomePlateVariant, Layer,
     LayerKind, LayerSide, MacroShape, Mirror, ObjectKind, ObjectSpec, Polarity, Ring,
-    order_for_render,
+    alloc_aperture, order_for_render,
 };
 pub use component::{Component, ComponentPin};
 pub use drill::{DrillKind, DrillTool, HoleKind, Plating};

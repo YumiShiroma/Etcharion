@@ -8848,6 +8848,20 @@ the first ring.
 
 Default tests 781; locale keys 2432.
 
+## 0.0.586 — One allocator for the next free D-code
+
+Six operations each carried their own "next free D-code" arithmetic: apply
+aperture, footprint placement, draw to flash, oversize, the film clear pass and
+the stencil builder, with two different empty-table defaults and one table
+built from the aperture count. `Layer::alloc_aperture` in the model crate now
+inserts the shape one code above the highest in use and returns that code; the
+map-only form serves the oversize pass, which keeps its table on the side until
+the command succeeds. The sites that reuse an identical aperture still search
+first, and the via path keeps its own numbering because a drill layer's tool
+codes start at one.
+
+Default tests 782; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

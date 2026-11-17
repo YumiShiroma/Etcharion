@@ -816,6 +816,26 @@ impl Layer {
     pub fn is_empty(&self) -> bool {
         self.objects.is_empty()
     }
+
+    /// Inserts `shape` under the next free D-code and returns that code.
+    ///
+    /// The code is one above the highest in use, so an existing table keeps its
+    /// numbering. An empty table starts at 10, the first code above the Gerber
+    /// operation codes. A caller that reuses an identical aperture must look
+    /// for it first: this method always adds a new code.
+    pub fn alloc_aperture(&mut self, shape: ApertureShape) -> u32 {
+        alloc_aperture(&mut self.apertures, shape)
+    }
+}
+
+/// Inserts `shape` into an aperture table under the next free D-code.
+///
+/// Split from [`Layer::alloc_aperture`] for an edit that builds its table on the
+/// side and only commits it when the whole command succeeds.
+pub fn alloc_aperture(apertures: &mut BTreeMap<u32, Aperture>, shape: ApertureShape) -> u32 {
+    let code = apertures.keys().next_back().copied().unwrap_or(9) + 1;
+    apertures.insert(code, Aperture { code, shape });
+    code
 }
 
 /// A parsed patch: a set of layers.
