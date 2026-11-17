@@ -6,6 +6,47 @@ fn point(x: i64, y: i64) -> Point {
     Point::new(Nm::new(x), Nm::new(y))
 }
 
+/// Every position a recolour must leave alone, plus the bounds and the count.
+type Geometry = (
+    Vec<([f32; 2], [f32; 2], f32)>,
+    Vec<([f32; 2], [f32; 2], f32, f32)>,
+    Vec<[f32; 2]>,
+    Vec<[f32; 2]>,
+    Vec<[f32; 2]>,
+    ([f32; 4], usize),
+);
+
+fn geometry(scene: &Scene) -> Geometry {
+    (
+        scene
+            .segments
+            .iter()
+            .map(|segment| (segment.a, segment.b, segment.half_width))
+            .collect(),
+        scene
+            .shapes
+            .iter()
+            .map(|shape| (shape.centre, shape.half, shape.radius, shape.rotation))
+            .collect(),
+        scene
+            .triangles
+            .iter()
+            .map(|triangle| triangle.position)
+            .collect(),
+        scene
+            .flash_triangles
+            .iter()
+            .map(|triangle| triangle.position)
+            .collect(),
+        scene
+            .gated_triangles
+            .iter()
+            .map(|triangle| triangle.position)
+            .collect(),
+        (scene.bounds, scene.primitive_count()),
+    )
+}
+
 #[test]
 fn recolouring_changes_colours_and_nothing_else() {
     let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
@@ -74,6 +115,7 @@ fn recolouring_changes_colours_and_nothing_else() {
         scene.flash_triangles.len(),
         scene.gated_triangles.len(),
     );
+    let unmoved = geometry(&scene);
     assert!(!scene.triangles.is_empty(), "region triangles");
     assert!(!scene.flash_triangles.is_empty(), "outline flash triangles");
 
@@ -94,6 +136,11 @@ fn recolouring_changes_colours_and_nothing_else() {
             .iter()
             .all(|triangle| triangle.colour == [0.0, 0.0, 1.0, 1.0]),
         "outline flashes follow the flash colour"
+    );
+    assert_eq!(
+        geometry(&scene),
+        unmoved,
+        "recolouring moves no vertex, no bound and no primitive"
     );
     assert_eq!(
         (

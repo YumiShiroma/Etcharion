@@ -76,6 +76,12 @@ pub(super) fn replay(board: &mut Board, commit: &Commit, direction: Direction) {
         let state = direction.state(&meta.before, &meta.after);
         apply_meta(board, meta.index, state);
     }
+    for edit in direction.order(&commit.colours) {
+        let colours = direction.state(&edit.before, &edit.after);
+        if let Some(layer) = board.layers.get_mut(edit.index) {
+            layer.colors = *colours;
+        }
+    }
     if let Some(library) = &commit.library {
         board.library = direction.state(&library.before, &library.after).clone();
     }

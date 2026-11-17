@@ -14,7 +14,8 @@ use std::sync::Arc;
 
 use crate::scene3d::Artwork;
 
-use etcharion_model::Board;
+use etcharion_model::{Board, LayerColors};
+use etcharion_render::linear;
 
 /// A board behind an `Arc`, copy-on-write on mutation.
 ///
@@ -63,6 +64,30 @@ impl SharedBoard {
     pub(crate) fn snapshot(&self) -> Arc<Board> {
         Arc::clone(&self.0)
     }
+
+    /// Recolours layers without counting as a geometry edit.
+    ///
+    /// The revision is the key of every per-board cache — the nets, the pin
+    /// report, the aperture rows, the checklist text, the waivers — and a
+    /// colour is not geometry, so a recolour must not move it. The 3D artwork
+    /// is repainted in place when it exists, because its triangles carry the
+    /// colours but not a shape that moved. Returns whether anything changed.
+    pub(crate) fn recolour_layers(
+        &mut self,
+        history: &mut etcharion_ops::History,
+        edits: &[(usize, LayerColors)],
+        coalesce: bool,
+    ) -> bool {
+        let board = Arc::make_mut(&mut self.0);
+        let changed = etcharion_ops::set_layer_colors(board, history, edits, coalesce);
+        if changed && let Some(artwork) = &mut self.1 {
+            let artwork = Arc::make_mut(artwork);
+            for &(layer, colours) in edits {
+                artwork.recolour(layer, linear(colours.flash), linear(colours.draw));
+            }
+        }
+        changed
+    }
 }
 
 impl Deref for SharedBoard {
@@ -84,7 +109,7 @@ impl DerefMut for SharedBoard {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use etcharion_model::{Layer, LayerKind, LayerSide};
+    use etcharion_model::{Layer, LayerColors, LayerKind, LayerSide};
 
     fn board() -> Board {
         let mut board = Board::new();
@@ -115,5 +140,26 @@ mod tests {
         let first = shared.snapshot();
         let second = shared.snapshot();
         assert!(Arc::ptr_eq(&first, &second));
+    }
+
+    #[test]
+    fn a_colour_change_is_one_step_and_does_not_move_the_revision() {
+        let mut shared = SharedBoard::new(board());
+        let mut history = etcharion_ops::History::new(4);
+        let before = shared.revision();
+        let colours = LayerColors {
+            flash: [1, 2, 3, 255],
+            draw: [4, 5, 6, 255],
+        };
+
+        assert!(shared.recolour_layers(&mut history, &[(0, colours)], false));
+
+        assert_eq!(shared.layers[0].colors, colours);
+        assert_eq!(history.depth(), 1, "one recolour is one undo step");
+        assert_eq!(
+            shared.revision(),
+            before,
+            "a colour is not geometry: every cache keyed by the revision survives"
+        );
     }
 }

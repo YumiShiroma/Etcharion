@@ -382,30 +382,34 @@ impl Shell {
             }
         }
         if let Some((slot, before, after)) = edited {
-            self.recolour_slot(slot, before, after);
+            let coalesce = self.colour_coalesce(ui);
+            self.recolour_slot(slot, before, after, coalesce);
         }
     }
 
     /// Repaints the layers that still draw with the old colour.
     ///
     /// A layer the user coloured by hand keeps that colour; only the ones that
-    /// still match the previous default follow the new one.
+    /// still match the previous default follow the new one. Every layer that
+    /// follows is one step of the history and one repaint of the cached scene.
     fn recolour_slot(
         &mut self,
         slot: etcharion_model::ColourSlot,
         before: etcharion_model::LayerColors,
         after: etcharion_model::LayerColors,
+        coalesce: bool,
     ) {
-        let mut changed = false;
-        for layer in &mut self.board.layers {
-            if etcharion_model::ColourSlot::of(layer.ty) == slot && layer.colors == before {
-                layer.colors = after;
-                changed = true;
-            }
-        }
-        if changed {
-            self.rebuild();
-        }
+        let edits = self
+            .board
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(_, layer)| {
+                etcharion_model::ColourSlot::of(layer.ty) == slot && layer.colors == before
+            })
+            .map(|(index, _)| (index, after))
+            .collect::<Vec<_>>();
+        self.apply_layer_colours(&edits, coalesce);
     }
 
     /// Forgets every stored set and paints the board back with the built-ins.
@@ -414,37 +418,31 @@ impl Shell {
     /// the layers still showing the abandoned set follow it back.
     fn reset_layer_defaults(&mut self) {
         let stored = std::mem::take(&mut self.layout.layer_defaults);
-        let mut changed = false;
-        for layer in &mut self.board.layers {
+        let mut edits = Vec::new();
+        for (index, layer) in self.board.layers.iter().enumerate() {
             let slot = etcharion_model::ColourSlot::of(layer.ty);
             let Some(custom) = stored.get(slot.name()) else {
                 continue;
             };
             if layer.colors == *custom {
-                layer.colors = slot.colours();
-                changed = true;
+                edits.push((index, slot.colours()));
             }
         }
-        if changed {
-            self.rebuild();
-        }
+        self.apply_layer_colours(&edits, false);
     }
 
     /// Forces every stored set onto the layers of that set.
     fn apply_layer_defaults(&mut self) {
-        let mut changed = false;
-        for layer in &mut self.board.layers {
+        let mut edits = Vec::new();
+        for (index, layer) in self.board.layers.iter().enumerate() {
             let slot = etcharion_model::ColourSlot::of(layer.ty);
             if let Some(colours) = self.layout.layer_defaults.get(slot.name()).copied()
                 && layer.colors != colours
             {
-                layer.colors = colours;
-                changed = true;
+                edits.push((index, colours));
             }
         }
-        if changed {
-            self.rebuild();
-        }
+        self.apply_layer_colours(&edits, false);
     }
 
     fn preferences_shortcuts(&mut self, ui: &mut egui::Ui) {

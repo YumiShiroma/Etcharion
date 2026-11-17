@@ -12,6 +12,7 @@ use crate::scene::RegionVertex;
 const REGION_CHUNK: usize = 4_000_000;
 
 /// One uploaded slice of the region vertex buffer.
+#[derive(Clone)]
 pub(crate) struct RegionChunk {
     /// GPU buffer.
     pub(crate) buffer: Buffer,

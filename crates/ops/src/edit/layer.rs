@@ -230,14 +230,41 @@ pub fn move_layer(
     Ok(())
 }
 
-/// Replaces a layer's two colours.
+/// Replaces the colours of one or more layers in one undo step.
 ///
-/// Appearance is not an edit of the board geometry, so it is not undoable and
-/// does not enter the history; it is saved with the project.
-pub fn set_layer_colors(board: &mut Board, index: usize, colors: LayerColors) {
-    if let Some(layer) = board.layers.get_mut(index) {
+/// Appearance is not an edit of the board geometry: nothing moves, no aperture
+/// changes and no object is touched, so the commit holds the two colours of
+/// each layer it painted and nothing else. A picker drag reports a change on
+/// every frame, so `coalesce` folds the rest of the drag into the first step.
+///
+/// Returns whether any layer actually changed.
+pub fn set_layer_colors(
+    board: &mut Board,
+    history: &mut History,
+    edits: &[(usize, LayerColors)],
+    coalesce: bool,
+) -> bool {
+    let mut recorded = Vec::new();
+    for &(index, colors) in edits {
+        let Some(layer) = board.layers.get_mut(index) else {
+            continue;
+        };
+        if layer.colors == colors {
+            continue;
+        }
+        let before = layer.colors;
         layer.colors = colors;
+        recorded.push(LayerColourEdit {
+            index,
+            before,
+            after: colors,
+        });
     }
+    if recorded.is_empty() {
+        return false;
+    }
+    history.push_colours(recorded, coalesce);
+    true
 }
 
 /// Defines a new D-code on a layer and returns it.

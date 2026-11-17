@@ -53,6 +53,7 @@ impl Shell {
             self.render_state.target_format,
             &self.scene,
         );
+        self.buffers = Some(gpu.buffers());
         self.frame.bounds = gpu.bounds();
         self.frame.objects = self.board.object_count();
         self.index = PickIndex::build(&self.board);
@@ -69,24 +70,59 @@ impl Shell {
         self.refresh_overlay();
     }
 
+    /// Whether a colour change belongs to the step the current press opened.
+    ///
+    /// A picker reports a change on every frame of a drag, so the frames of one
+    /// press fold into one undo step; the step closes as soon as the pointer is
+    /// up, which keeps two separate recolours two steps.
+    pub(crate) fn colour_coalesce(&mut self, ui: &egui::Ui) -> bool {
+        let down = ui.input(|input| input.pointer.any_down());
+        if !down {
+            self.ui.colour_step_open = false;
+        }
+        down && self.ui.colour_step_open
+    }
+
+    /// Applies new colours to layers as one history step and one repaint each.
+    ///
+    /// A colour is not geometry: the scene keeps its vertices and only their
+    /// colour words move, the pick index does not describe colour at all, and
+    /// the board revision — the key of every per-board cache — does not move,
+    /// so nothing is extracted, rebuilt or re-run for a hue. `coalesce` folds
+    /// the frames of a picker drag into the step it began.
+    pub(crate) fn apply_layer_colours(
+        &mut self,
+        edits: &[(usize, etcharion_model::LayerColors)],
+        coalesce: bool,
+    ) {
+        if edits.is_empty() {
+            return;
+        }
+        if !self
+            .board
+            .recolour_layers(&mut self.history, edits, coalesce)
+        {
+            return;
+        }
+        self.ui.colour_step_open = true;
+        for &(layer, _) in edits {
+            self.recolour(layer);
+        }
+    }
+
     /// Repaints one layer after a colour change.
     ///
-    /// The cached scene is patched and the buffers re-uploaded; the geometry is
-    /// not rebuilt, because a colour is a property of the eye, not of the copper.
+    /// The cached scene is patched and that layer's vertices are rewritten where
+    /// they already are on the GPU; no pipeline, scene or pick index is built,
+    /// because a colour is a property of the eye, not of the copper.
     pub(crate) fn recolour(&mut self, layer: usize) {
         let Some(model) = self.board.layers.get(layer) else {
             return;
         };
         let (flash, draw) = (model.colors.flash, model.colors.draw);
         self.scene.recolour(layer, linear(flash), linear(draw));
-        let gpu = BoardGpu::new(
-            &self.render_state.device,
-            &self.render_state.queue,
-            self.render_state.target_format,
-            &self.scene,
-        );
-        if let Ok(mut pending) = self.pending_gpu.lock() {
-            *pending = Some(gpu);
+        if let Some(buffers) = &self.buffers {
+            buffers.recolour(&self.render_state.queue, &self.scene, layer);
         }
     }
 

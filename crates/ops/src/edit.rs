@@ -13,8 +13,8 @@
 use std::collections::VecDeque;
 
 use etcharion_model::{
-    Board, Component, ComponentPin, Extent, GraphicObject, Layer, LayerKind, LayerSide, Library,
-    Nm, ObjectKind, Point,
+    Board, Component, ComponentPin, Extent, GraphicObject, Layer, LayerColors, LayerKind,
+    LayerSide, Library, Nm, ObjectKind, Point,
 };
 
 use crate::panel::PanelSpec;
@@ -138,6 +138,17 @@ pub use layer::{
     set_aperture_shape, set_layer_colors, set_layer_properties, set_layer_type,
 };
 
+/// One layer's two colours before and after a recolour.
+#[derive(Clone, Debug)]
+pub struct LayerColourEdit {
+    /// Layer index.
+    pub index: usize,
+    /// The colours the layer drew with.
+    pub before: LayerColors,
+    /// The colours it draws with now.
+    pub after: LayerColors,
+}
+
 /// A layer whose name, kind or side changed.
 #[derive(Clone, Debug)]
 pub struct LayerMeta {
@@ -184,6 +195,8 @@ pub struct Commit {
     pub panel: Option<PanelEdit>,
     /// Layer properties changed by a command.
     pub meta: Vec<LayerMeta>,
+    /// Layer colours changed by a command.
+    pub colours: Vec<LayerColourEdit>,
     /// Per-object changes.
     pub changes: Vec<Change>,
     /// Object count per layer before a structural change.
@@ -232,6 +245,40 @@ impl Commit {
             label: label.into(),
             meta,
             ..Self::default()
+        }
+    }
+
+    /// A commit that changed nothing but layer colours.
+    #[must_use]
+    pub fn colours(label: impl Into<String>, colours: Vec<LayerColourEdit>) -> Self {
+        Self {
+            label: label.into(),
+            colours,
+            ..Self::default()
+        }
+    }
+
+    /// Whether the step changed nothing but layer colours.
+    fn only_colours(&self) -> bool {
+        !self.colours.is_empty()
+            && self.layers.is_empty()
+            && self.library.is_none()
+            && self.panel.is_none()
+            && self.meta.is_empty()
+            && self.changes.is_empty()
+            && self.base_len.is_empty()
+            && self.removed.is_empty()
+            && self.added.is_empty()
+            && self.components.is_none()
+    }
+
+    /// Replaces the `after` colours of a colour step with a later change to the
+    /// same layers.
+    fn absorb_colours(&mut self, newer: &[LayerColourEdit]) {
+        for edit in &mut self.colours {
+            if let Some(new) = newer.iter().find(|new| new.index == edit.index) {
+                edit.after = new.after;
+            }
         }
     }
 
@@ -292,6 +339,24 @@ impl History {
         }
     }
 
+    /// Records a colour change, folding a picker drag into the step it began.
+    ///
+    /// A colour picker reports a change on every frame it is dragged, and one
+    /// undo step per frame would bury every earlier edit. While `coalesce` is
+    /// true and the step on top changed the same layers and nothing else, the
+    /// newer colours replace its result instead of pushing another step.
+    pub fn push_colours(&mut self, colours: Vec<LayerColourEdit>, coalesce: bool) {
+        if coalesce
+            && let Some(top) = self.undo.back_mut()
+            && top.only_colours()
+            && same_layers(&top.colours, &colours)
+        {
+            top.absorb_colours(&colours);
+            return;
+        }
+        self.push(Commit::colours("colour", colours));
+    }
+
     /// Undoes the last step. Returns its label.
     pub fn undo(&mut self, board: &mut Board) -> Option<String> {
         self.travel(board, Direction::Back)
@@ -315,6 +380,14 @@ impl History {
         to.push_back(commit);
         Some(label)
     }
+}
+
+/// Whether two colour records name the same layers.
+fn same_layers(first: &[LayerColourEdit], second: &[LayerColourEdit]) -> bool {
+    first.len() == second.len()
+        && first
+            .iter()
+            .all(|edit| second.iter().any(|other| other.index == edit.index))
 }
 
 /// Writes layer properties back.

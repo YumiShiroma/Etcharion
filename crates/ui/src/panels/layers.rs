@@ -499,27 +499,34 @@ impl Shell {
     /// The two colour buttons on the right of a row.
     ///
     /// They are added to the row's right-to-left layout, draw first so it sits
-    /// at the outer edge. A colour lands on the layer and on the canvas at
-    /// once: `recolour` repaints the layer's range of the cached scene, so
-    /// dragging in the picker costs a colour write, not a pass over the board.
+    /// at the outer edge. A colour lands on the layer, on the canvas and in the
+    /// history at once: the scene is patched in place, only the layer's
+    /// vertices are rewritten on the GPU, and the picker's frames fold into one
+    /// undo step. Nothing here scans, rebuilds or re-runs the board.
     fn layer_colour_buttons(&mut self, ui: &mut egui::Ui, index: usize) {
-        let mut draw = colour32(self.board.layers[index].colors.draw);
-        if ui
+        let Some(layer) = self.board.layers.get(index) else {
+            return;
+        };
+        let stored = layer.colors;
+        // A picker reports every frame of a drag; the frames belong to the step
+        // the drag began, so they are coalesced while the pointer is down.
+        let coalesce = self.colour_coalesce(ui);
+        let mut draw = colour32(stored.draw);
+        let mut changed = ui
             .color_edit_button_srgba(&mut draw)
             .on_hover_text(self.localizer.tr("layer-draw-colour"))
-            .changed()
-        {
-            self.board.layers[index].colors.draw = rgba(draw);
-            self.recolour(index);
-        }
-        let mut flash = colour32(self.board.layers[index].colors.flash);
-        if ui
+            .changed();
+        let mut flash = colour32(stored.flash);
+        changed |= ui
             .color_edit_button_srgba(&mut flash)
             .on_hover_text(self.localizer.tr("layer-flash-colour"))
-            .changed()
-        {
-            self.board.layers[index].colors.flash = rgba(flash);
-            self.recolour(index);
+            .changed();
+        if changed {
+            let colours = etcharion_model::LayerColors {
+                flash: rgba(flash),
+                draw: rgba(draw),
+            };
+            self.apply_layer_colours(&[(index, colours)], coalesce);
         }
     }
 }

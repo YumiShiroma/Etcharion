@@ -568,6 +568,7 @@ impl Shell {
         self.scene = scene;
         // The paint callback installs the buffers: taking the renderer lock from
         // the interface thread is what deadlocked the open path before.
+        self.buffers = Some(gpu.buffers());
         if let Ok(mut pending) = self.pending_gpu.lock() {
             *pending = Some(gpu);
         }

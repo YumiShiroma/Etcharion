@@ -178,6 +178,7 @@ impl Shell {
         self.frame.objects = self.board.object_count();
         self.frame.drawn_instances = gpu.drawn_instances();
         self.frame.lit_pixels = gpu.verify(&self.render_state.device, &self.render_state.queue);
+        self.buffers = Some(gpu.buffers());
         if let Ok(mut pending) = self.pending_gpu.lock() {
             *pending = Some(gpu);
         }

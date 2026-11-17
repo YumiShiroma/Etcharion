@@ -51,7 +51,7 @@ struct CopperShape {
 }
 
 /// The copper of one outer layer, in millimetres.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Face {
     triangles: Vec<CopperTriangle>,
     segments: Vec<CopperSegment>,
@@ -59,9 +59,28 @@ struct Face {
 }
 
 /// Top and bottom copper, extracted once from a built scene.
+#[derive(Clone)]
 pub(crate) struct Artwork {
     top: Face,
     bottom: Face,
+    /// Where each board layer's copper landed, so a colour change can repaint
+    /// it without rebuilding the artwork.
+    layers: Vec<Option<ArtworkRange>>,
+}
+
+/// The slices one copper layer holds in the face it was copied into.
+#[derive(Clone, Default)]
+struct ArtworkRange {
+    /// Whether the layer went to the top face.
+    above: bool,
+    /// Region triangles, in the draw colour.
+    regions: std::ops::Range<usize>,
+    /// Outline and macro flash triangles, in the flash colour.
+    flashes: std::ops::Range<usize>,
+    /// Traces and arcs, in the draw colour.
+    segments: std::ops::Range<usize>,
+    /// Flash instances, in the flash colour.
+    shapes: std::ops::Range<usize>,
 }
 
 impl Artwork {
@@ -71,6 +90,7 @@ impl Artwork {
         let mut artwork = Self {
             top: Face::default(),
             bottom: Face::default(),
+            layers: Vec::new(),
         };
         for (index, range) in scene.layers.iter().enumerate() {
             let Some(layer) = board.layers.get(index) else {
@@ -79,15 +99,16 @@ impl Artwork {
             if layer.kind() != LayerKind::Copper {
                 continue;
             }
-            let face = match layer.side {
-                LayerSide::Top => &mut artwork.top,
-                LayerSide::Bottom => &mut artwork.bottom,
+            let (above, face) = match layer.side {
+                LayerSide::Top => (true, &mut artwork.top),
+                LayerSide::Bottom => (false, &mut artwork.bottom),
                 LayerSide::Inner | LayerSide::None => continue,
             };
             let regions =
                 &scene.triangles[range.triangles.start as usize..range.triangles.end as usize];
             let flashes = &scene.flash_triangles
                 [range.flash_triangles.start as usize..range.flash_triangles.end as usize];
+            let regions_at = face.triangles.len()..face.triangles.len() + regions.len() / 3;
             for [a, b, c] in regions.as_chunks::<3>().0 {
                 face.triangles.push(CopperTriangle {
                     a: a.position,
@@ -96,6 +117,7 @@ impl Artwork {
                     colour: a.colour,
                 });
             }
+            let flashes_at = face.triangles.len()..face.triangles.len() + flashes.len() / 3;
             for [a, b, c] in flashes.as_chunks::<3>().0 {
                 face.triangles.push(CopperTriangle {
                     a: a.position,
@@ -106,6 +128,7 @@ impl Artwork {
             }
             let segments =
                 &scene.segments[range.segments.start as usize..range.segments.end as usize];
+            let segments_at = face.segments.len()..face.segments.len() + segments.len();
             for segment in segments {
                 face.segments.push(CopperSegment {
                     a: segment.a,
@@ -115,6 +138,7 @@ impl Artwork {
                 });
             }
             let shapes = &scene.shapes[range.shapes.start as usize..range.shapes.end as usize];
+            let shapes_at = face.shapes.len()..face.shapes.len() + shapes.len();
             for shape in shapes {
                 face.shapes.push(CopperShape {
                     centre: shape.centre,
@@ -124,8 +148,44 @@ impl Artwork {
                     colour: shape.colour,
                 });
             }
+            artwork.layers.resize(index + 1, None);
+            artwork.layers[index] = Some(ArtworkRange {
+                above,
+                regions: regions_at,
+                flashes: flashes_at,
+                segments: segments_at,
+                shapes: shapes_at,
+            });
         }
         artwork
+    }
+
+    /// Repaints one layer's copper in place.
+    ///
+    /// A colour is not geometry: the artwork keeps its triangles and only the
+    /// colours of the layer's slice move, so a recolour does not rebuild the
+    /// preview from the scene.
+    pub(crate) fn recolour(&mut self, layer: usize, flash: [f32; 4], draw: [f32; 4]) {
+        let Some(Some(range)) = self.layers.get(layer).cloned() else {
+            return;
+        };
+        let face = if range.above {
+            &mut self.top
+        } else {
+            &mut self.bottom
+        };
+        for triangle in &mut face.triangles[range.regions] {
+            triangle.colour = draw;
+        }
+        for triangle in &mut face.triangles[range.flashes] {
+            triangle.colour = flash;
+        }
+        for segment in &mut face.segments[range.segments] {
+            segment.colour = draw;
+        }
+        for shape in &mut face.shapes[range.shapes] {
+            shape.colour = flash;
+        }
     }
 
     fn face_for(&self, from_above: bool) -> &Face {
@@ -524,6 +584,61 @@ mod tests {
         );
         board.push(inner);
         board
+    }
+
+    #[test]
+    fn a_recolour_repaints_the_artwork_without_rebuilding_it() {
+        let board = board();
+        let scene = Scene::build(&board);
+        let mut artwork = Artwork::from_scene(&scene, &board);
+        let copper = |artwork: &Artwork| {
+            (
+                artwork
+                    .top
+                    .triangles
+                    .iter()
+                    .map(|triangle| (triangle.a, triangle.b, triangle.c))
+                    .collect::<Vec<_>>(),
+                artwork
+                    .top
+                    .segments
+                    .iter()
+                    .map(|segment| (segment.a, segment.b, segment.half_width))
+                    .collect::<Vec<_>>(),
+                artwork
+                    .top
+                    .shapes
+                    .iter()
+                    .map(|shape| (shape.centre, shape.half, shape.radius, shape.rotation))
+                    .collect::<Vec<_>>(),
+                artwork.bottom.triangles.len(),
+            )
+        };
+        let unmoved = copper(&artwork);
+
+        artwork.recolour(1, [0.0, 0.0, 1.0, 1.0], [1.0, 1.0, 0.0, 1.0]);
+
+        assert!(
+            artwork
+                .top
+                .shapes
+                .iter()
+                .all(|shape| shape.colour == [0.0, 0.0, 1.0, 1.0]),
+            "the pad takes the flash colour"
+        );
+        assert!(
+            artwork
+                .top
+                .segments
+                .iter()
+                .all(|segment| segment.colour == [1.0, 1.0, 0.0, 1.0]),
+            "the trace takes the draw colour"
+        );
+        assert_eq!(
+            copper(&artwork),
+            unmoved,
+            "recolouring moves no copper of the preview"
+        );
     }
 
     #[test]

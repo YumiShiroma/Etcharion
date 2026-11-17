@@ -10060,6 +10060,36 @@ read. One test pins the decision and two pin the camera.
 
 Default tests 856; locale keys 2432.
 
+## 0.0.675 — recolouring a layer writes a colour, not a board
+
+Dragging the flash or draw swatch in the layer panel had become heavy on a real
+board: every frame of the drag wrote the colour through `SharedBoard::DerefMut`,
+which bumped the revision, so the next frame rebuilt the nets, the pin report,
+the aperture rows, the waiver signature, the table rows and the checklist text,
+and dropped the 3D artwork. The canvas path then called `BoardGpu::new` for the
+whole board: three pipelines and their shader modules, plus a full upload of
+every segment, shape and region, for one hue that `Scene::recolour` had already
+patched.
+
+A colour is now an appearance edit in the ops history: `set_layer_colors` takes
+the layers it painted and records one `Commit::colours`, and `History` folds the
+frames of one picker press into the step it opened, so a drag is one undo step
+and one undo restores both hues. `SharedBoard::recolour_layers` writes through
+`Arc::make_mut` without moving the revision, repaints the 3D artwork in place,
+and leaves every cache keyed by the revision valid. The shell keeps
+`BoardBuffers`, the vertex-buffer handles of the pass, and rewrites only the
+recoloured layer's slices with `queue.write_buffer`: no scene build, no pipeline,
+no pick index, no DFM run.
+
+Default tests 860; locale keys 2432.
+
+No window timing is claimed for this entry: the round trip runs through the egui
+paint callback, so the milliseconds are not measurable without a window and were
+not measured. The CPU side alone — `Scene::recolour` over one layer's ranges — is
+measurable headless, but it is the part that was already cheap; the removed work
+is the triangulation, the pipeline build and the cache passes, which the tests
+pin as not happening rather than as a number.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

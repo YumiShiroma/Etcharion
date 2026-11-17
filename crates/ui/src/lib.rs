@@ -73,8 +73,8 @@ mod workspace;
 use camera::CameraController;
 use etcharion_ops::History;
 use etcharion_render::{
-    BoardGpu, Camera, GpuPreference, Hit, PickIndex, Scene, default_visibility, layer_colour,
-    linear,
+    BoardBuffers, BoardGpu, Camera, GpuPreference, Hit, PickIndex, Scene, default_visibility,
+    layer_colour, linear,
 };
 use files::Files;
 pub use layout::{Density, InputProfile, Layout, Mode, ToolbarWidth};
@@ -607,6 +607,11 @@ struct ShellUi {
     pub(crate) stencil_overrides: std::collections::BTreeMap<(usize, u32), f32>,
     /// The paste aperture editor.
     pub(crate) stencil_paste: windows::StencilPasteUi,
+    /// Whether the colour picker's current press has opened an undo step.
+    ///
+    /// A picker reports a change on every frame it is dragged; the frames of
+    /// one press belong to one step, and releasing the pointer closes it.
+    pub(crate) colour_step_open: bool,
 }
 
 struct Shell {
@@ -619,6 +624,9 @@ struct Shell {
     /// The scene the GPU was built from, kept so a colour change can repaint it
     /// without rebuilding the geometry.
     scene: Scene,
+    /// The vertex buffers the pass uploaded, so a colour change rewrites the
+    /// layer where it already is instead of building a pipeline and a scene.
+    buffers: Option<BoardBuffers>,
     board: shared::SharedBoard,
     index: PickIndex,
     render_state: egui_wgpu::RenderState,
@@ -762,6 +770,7 @@ impl Shell {
             .path
             .is_none()
             .then(|| localizer.tr("status-no-board").to_owned());
+        let buffers = Some(gpu.buffers());
         let render_state = Self::install_gpu(render_state, gpu);
         Ok(Self {
             localizer,
@@ -771,6 +780,7 @@ impl Shell {
             layers,
             camera: CameraController::new(camera),
             scene,
+            buffers,
             index: PickIndex::build(&board),
             board: shared::SharedBoard::new(board),
             render_state,

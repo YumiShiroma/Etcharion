@@ -7,14 +7,16 @@
 
 use wgpu::RenderPipeline;
 
-use crate::regions::{RegionChunk, upload_regions};
-use crate::scene::{RegionVertex, Scene, SegmentInstance, ShapeInstance};
+use crate::board_gpu::BoardGpu;
+use crate::regions::{RegionChunk, chunk_range, upload_regions};
+use crate::scene::{LayerRange, RegionVertex, Scene, SegmentInstance, ShapeInstance};
 
 const SEGMENT_SHADER: &str = include_str!("../../shaders/segment.wgsl");
 const SHAPE_SHADER: &str = include_str!("../../shaders/shape.wgsl");
 const REGION_SHADER: &str = include_str!("../../shaders/region.wgsl");
 
 /// The three vertex streams, each split into per-buffer chunks.
+#[derive(Clone, Default)]
 pub(super) struct TriangleChunks {
     /// Draw-coloured region vertices.
     pub(super) regions: Vec<RegionChunk>,
@@ -167,6 +169,131 @@ pub(super) fn upload_scene(
     let shape_buffer = upload(device, queue, "shapes", bytemuck::cast_slice(&scene.shapes));
     let triangle_chunks = upload_triangle_chunks(device, queue, scene);
     (segment_buffer, shape_buffer, triangle_chunks)
+}
+
+/// The vertex buffers a built board pass uploaded, kept apart from the pass.
+///
+/// A colour change rewrites one layer's vertices in place. The buffers are
+/// handles to the same GPU memory the pass draws from, so a caller outside the
+/// paint callback — where the board pass lives — can repaint a hue without
+/// building a pipeline, a scene or a second upload of the board.
+#[derive(Clone, Default)]
+pub struct BoardBuffers {
+    segments: Option<wgpu::Buffer>,
+    shapes: Option<wgpu::Buffer>,
+    triangles: TriangleChunks,
+    layers: Vec<LayerRange>,
+}
+
+impl BoardBuffers {
+    /// Copies the handles out of a board pass.
+    pub(super) fn capture(gpu: &BoardGpu) -> Self {
+        Self {
+            segments: gpu.segment_buffer.clone(),
+            shapes: gpu.shape_buffer.clone(),
+            triangles: gpu.triangle_chunks.clone(),
+            layers: gpu.layers.clone(),
+        }
+    }
+
+    /// Repaints one layer's vertices already on the GPU.
+    ///
+    /// The scene holds the new colours and the positions it held before, so the
+    /// rewritten slices are the same bytes with a new hue: no pipeline is
+    /// built, no region is triangulated and no other layer is uploaded.
+    pub fn recolour(&self, queue: &wgpu::Queue, scene: &Scene, layer: usize) {
+        let Some(range) = self.layers.get(layer) else {
+            return;
+        };
+        write_instances(
+            queue,
+            &self.segments,
+            &range.segments,
+            &scene.segments,
+            SegmentInstance::SIZE,
+        );
+        write_instances(
+            queue,
+            &self.shapes,
+            &range.shapes,
+            &scene.shapes,
+            ShapeInstance::SIZE,
+        );
+        write_regions(
+            queue,
+            &self.triangles.regions,
+            &range.triangles,
+            &scene.triangles,
+        );
+        write_regions(
+            queue,
+            &self.triangles.flashes,
+            &range.flash_triangles,
+            &scene.flash_triangles,
+        );
+        for gated in &range.gated {
+            write_regions(
+                queue,
+                &self.triangles.gated,
+                &gated.cut,
+                &scene.gated_triangles,
+            );
+            write_regions(
+                queue,
+                &self.triangles.gated,
+                &gated.fallback,
+                &scene.gated_triangles,
+            );
+        }
+    }
+}
+
+/// Rewrites one instance range of a single-buffer stream.
+fn write_instances<T: bytemuck::Pod>(
+    queue: &wgpu::Queue,
+    buffer: &Option<wgpu::Buffer>,
+    range: &std::ops::Range<u32>,
+    data: &[T],
+    stride: u64,
+) {
+    let Some(buffer) = buffer else {
+        return;
+    };
+    let Some(slice) = data.get(range.start as usize..range.end as usize) else {
+        return;
+    };
+    if slice.is_empty() {
+        return;
+    }
+    queue.write_buffer(
+        buffer,
+        u64::from(range.start) * stride,
+        bytemuck::cast_slice(slice),
+    );
+}
+
+/// Rewrites one vertex range of a chunked stream, chunk by chunk.
+fn write_regions(
+    queue: &wgpu::Queue,
+    chunks: &[RegionChunk],
+    range: &std::ops::Range<u32>,
+    vertices: &[RegionVertex],
+) {
+    for chunk in chunks {
+        let Some(local) = chunk_range(range, chunk.start, chunk.end) else {
+            continue;
+        };
+        let first = (chunk.start + local.start) as usize;
+        let last = (chunk.start + local.end) as usize;
+        let Some(slice) = vertices.get(first..last) else {
+            continue;
+        };
+        queue.write_buffer(
+            &chunk.buffer,
+            u64::from(local.start) * RegionVertex::SIZE,
+            bytemuck::cast_slice(slice),
+        );
+    }
 }
 
 fn build_pipeline(

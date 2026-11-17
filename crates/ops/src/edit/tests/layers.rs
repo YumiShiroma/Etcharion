@@ -4,7 +4,8 @@
 use super::super::*;
 use super::support::board;
 use etcharion_model::{
-    Board, Layer, LayerColors, LayerKind, LayerSide, LayerType, Nm, ObjectKind, Point,
+    Aperture, ApertureShape, Board, Layer, LayerColors, LayerKind, LayerSide, LayerType, Nm,
+    ObjectKind, Point,
 };
 
 #[test]
@@ -252,6 +253,109 @@ fn a_new_code_follows_the_highest_one_and_is_one_undo() {
     );
     history.undo(&mut board).unwrap();
     assert!(!board.layers[0].apertures.contains_key(&11));
+}
+
+/// A layer holding one trace and one flash, the two things a colour tells apart.
+fn board_with_a_flash_and_a_trace() -> Board {
+    let mut board = board();
+    board.layers[0].apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(500_000),
+            },
+        },
+    );
+    board.layers[0].add_object(
+        ObjectKind::Flash,
+        10,
+        Nm::ZERO,
+        &[Point::new(Nm::new(2_000_000), Nm::new(0))],
+        &[],
+    );
+    board
+}
+
+#[test]
+fn recolouring_a_flash_and_a_trace_is_one_step_and_undo_restores_both_colours() {
+    let mut board = board_with_a_flash_and_a_trace();
+    let kinds = board.layers[0]
+        .objects
+        .iter()
+        .map(|object| object.kind)
+        .collect::<Vec<_>>();
+    assert_eq!(kinds, [ObjectKind::Trace, ObjectKind::Flash]);
+    let before = board.layers[0].colors;
+    let after = LayerColors {
+        flash: [1, 2, 3, 255],
+        draw: [4, 5, 6, 255],
+    };
+    let mut history = History::new(10);
+
+    assert!(set_layer_colors(
+        &mut board,
+        &mut history,
+        &[(0, after)],
+        false
+    ));
+
+    assert_eq!(history.depth(), 1, "one recolour is one undo step");
+    assert_eq!(board.layers[0].colors, after);
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(
+        board.layers[0].colors.flash, before.flash,
+        "undo restores the flash colour"
+    );
+    assert_eq!(
+        board.layers[0].colors.draw, before.draw,
+        "and the trace colour"
+    );
+    assert_eq!(
+        board.layers[0].objects.len(),
+        2,
+        "the objects themselves never moved"
+    );
+
+    history.redo(&mut board).unwrap();
+    assert_eq!(board.layers[0].colors, after, "redo paints it again");
+}
+
+#[test]
+fn a_picker_drag_folds_into_the_step_it_began() {
+    let mut board = board_with_a_flash_and_a_trace();
+    let before = board.layers[0].colors;
+    let first = LayerColors {
+        flash: [1, 2, 3, 255],
+        draw: [4, 5, 6, 255],
+    };
+    let last = LayerColors {
+        flash: [9, 8, 7, 255],
+        draw: [6, 5, 4, 255],
+    };
+    let mut history = History::new(10);
+
+    assert!(set_layer_colors(
+        &mut board,
+        &mut history,
+        &[(0, first)],
+        true
+    ));
+    assert!(set_layer_colors(
+        &mut board,
+        &mut history,
+        &[(0, last)],
+        true
+    ));
+
+    assert_eq!(history.depth(), 1, "the drag did not bury the stack");
+    assert_eq!(board.layers[0].colors, last, "the last colour wins");
+    history.undo(&mut board).unwrap();
+    assert_eq!(
+        board.layers[0].colors, before,
+        "one undo returns the colour the drag started from"
+    );
 }
 
 #[test]

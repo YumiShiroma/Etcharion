@@ -16,6 +16,7 @@ use crate::regions::RegionChunk;
 use crate::scene::{GatedRange, LayerRange, Scene};
 use buffers::{TriangleChunks, build_pipelines, upload_scene};
 
+pub use buffers::BoardBuffers;
 pub(crate) use buffers::upload;
 
 /// Everything the grid geometry depends on; unchanged means no upload.
@@ -226,6 +227,16 @@ impl BoardGpu {
     #[must_use]
     pub fn bounds(&self) -> [f32; 4] {
         self.bounds
+    }
+
+    /// A handle on the vertex buffers this pass uploaded.
+    ///
+    /// The shell keeps one so a colour change rewrites the layer's vertices
+    /// where they already are, instead of building a pipeline and uploading the
+    /// whole board for a hue.
+    #[must_use]
+    pub fn buffers(&self) -> BoardBuffers {
+        BoardBuffers::capture(self)
     }
 
     /// Instances and vertices in the whole scene.
