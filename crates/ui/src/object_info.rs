@@ -168,6 +168,10 @@ impl Shell {
         // columns to the longest cell, so the stripe stopped mid-panel and the
         // values did not line up with the panel edge.
         let height = 19.0;
+        // One hint for the whole grid: the tooltip is the same on every row, so
+        // formatting it inside the loop rebuilt the identical sentence per
+        // field per frame.
+        let hint = self.localizer.tr("panel-copy-hint");
         for (index, (label, value)) in rows.iter().enumerate() {
             let (rect, response) = ui.allocate_exact_size(
                 egui::vec2(ui.available_width(), height),
@@ -179,7 +183,7 @@ impl Shell {
             if response.clicked() {
                 ui.ctx().copy_text(value.clone());
             }
-            response.on_hover_text(self.localizer.tr("panel-copy-hint"));
+            response.on_hover_text(hint.as_str());
             let padding = 6.0;
             ui.painter().text(
                 egui::pos2(rect.left() + padding, rect.center().y),

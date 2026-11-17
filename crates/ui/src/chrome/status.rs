@@ -54,6 +54,9 @@ impl Shell {
         }
         let mut changed = false;
         let theme = self.theme;
+        // The card's tooltip does not depend on the two fields, so it is built
+        // once for the card instead of again inside the row that draws it.
+        let goto_hint = self.localizer.tr("panel-goto-hint");
         egui::Frame::NONE
             .fill(theme.field())
             .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
@@ -71,7 +74,7 @@ impl Shell {
                 });
             })
             .response
-            .on_hover_text(self.localizer.tr("panel-goto-hint"));
+            .on_hover_text(goto_hint);
         if changed {
             let world = [
                 self.cursor.goto_x / scale + space[0],

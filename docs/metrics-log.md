@@ -8969,6 +8969,19 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.602 — The row tooltips are formatted once instead of once per row
+
+The object field grid asked the localiser for its copy hint on every row, so a
+section with fifteen fields formatted the same sentence fifteen times per
+frame, twice per frame while the Info panel and the inspector were both open.
+The status card's goto hint and the read-only panel chip's source-edit hint
+were likewise formatted inside the widget that draws them. Each sentence is now
+built once — per section for the grid, per frame for the two chips — and the
+row or the response is handed the finished string. The key, the language and
+the tooltip text are unchanged in every state.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.601 — The shell's fields are grouped by the surface that reads them
 
 `Shell::new` was 134 lines and the last entry in the style baseline, because

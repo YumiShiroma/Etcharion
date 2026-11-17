@@ -611,6 +611,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.599 | **done** — the export cards and the file tests are their own files |
 | 0.0.600 | **done** — the functions at the size limit are split into helpers |
 | 0.0.601 | **done** — the shell's fields are grouped by the surface that reads them |
+| 0.0.602 | **done** — the row tooltips are formatted once instead of once per row |
 ## Stages
 
 | Version | Scope | Accepted when |

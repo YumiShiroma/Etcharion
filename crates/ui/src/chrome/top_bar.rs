@@ -72,6 +72,9 @@ impl Shell {
             return;
         }
         let label = self.localizer.tr("panel-read-only");
+        // The chip's tooltip says the same thing every frame; format it once
+        // and hand it to the response rather than rebuilding it in the row.
+        let hint = self.localizer.tr("panel-source-edit");
         let response = crate::widgets::bordered_button(
             ui,
             egui::Button::new(
@@ -88,10 +91,7 @@ impl Shell {
             ),
             4,
         );
-        if response
-            .on_hover_text(self.localizer.tr("panel-source-edit"))
-            .clicked()
-        {
+        if response.on_hover_text(hint).clicked() {
             self.switch_document(crate::documents::DocumentId::Source);
         }
     }
