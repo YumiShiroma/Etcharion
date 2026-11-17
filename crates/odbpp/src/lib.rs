@@ -292,6 +292,52 @@ fn pad_candidate(layer: &Layer, object: &GraphicObject) -> Option<PadBox> {
     ))
 }
 
+/// The distance at which a pin still counts as sitting at the centre of its pad.
+///
+/// A feature coordinate is truncated as it is read while a pin's is rounded, so
+/// the two can differ by a nanometre; pads are hundreds of micrometres apart at
+/// the closest, so a micrometre never reaches a neighbour.
+const PIN_TO_PAD_SLOP: i64 = 1_000;
+
+/// Flashes by the micrometre bucket of their centre.
+type PadIndex = BTreeMap<(i64, i64), Vec<(Point, PadBox)>>;
+
+/// The bucket a coordinate is filed under, rounded towards minus infinity.
+fn pad_key(x: i64, y: i64) -> (i64, i64) {
+    (x.div_euclid(1_000), y.div_euclid(1_000))
+}
+
+/// Grows `target` to cover every pad centred on `position`.
+///
+/// A pad belongs to the pin it is centred on whatever its size, and no
+/// neighbour can take it: in a real job a 0.45 mm pad a fraction of a
+/// millimetre away overlapped a pin and, being the smaller box around that
+/// point, won the frame - one pad and the gap instead of both pads.
+///
+/// The buckets of the nine cells around the pin are read because the centre and
+/// the pin can fall either side of a bucket edge.
+fn centred_pads(target: &mut Option<PadBox>, pads: &PadIndex, position: Point) -> bool {
+    let (key_x, key_y) = pad_key(position.x.get(), position.y.get());
+    let mut found = false;
+    for dx in -1..=1 {
+        for dy in -1..=1 {
+            let Some(entries) = pads.get(&(key_x + dx, key_y + dy)) else {
+                continue;
+            };
+            for (centre, pad) in entries {
+                if (centre.x.get() - position.x.get()).abs() > PIN_TO_PAD_SLOP
+                    || (centre.y.get() - position.y.get()).abs() > PIN_TO_PAD_SLOP
+                {
+                    continue;
+                }
+                cover(target, *pad);
+                found = true;
+            }
+        }
+    }
+    found
+}
+
 /// Returns the smallest candidate whose box contains the pin.
 ///
 /// The smallest one wins because a pad inside a pour is two boxes around the
@@ -331,12 +377,14 @@ fn smallest_pad(candidates: &[PadBox], position: Point) -> Option<PadBox> {
 /// one a part created in the editor already carries: `min_x,min_y,max_x,max_y`
 /// in nanometres.
 fn attach_pad_boxes(board: &mut etcharion_model::Board) {
-    // A pin and a pad can differ by a rounding step in the exporter, so the key
-    // is a micrometre: pads are hundreds of micrometres apart at the closest.
-    let mut pads: BTreeMap<(i64, i64), PadBox> = BTreeMap::new();
-    // Every small copper object, for the pins that find no flash. Built in the
-    // same pass, and only walked by those pins: a board with a million objects
-    // and a handful of unmatched pins must not cost a scan per pin.
+    // A pin and a pad can differ by a rounding step in the exporter, so a pad is
+    // filed under the micrometre bucket of its centre and the buckets around a
+    // pin are read.
+    let mut pads: PadIndex = BTreeMap::new();
+    // Every small copper object, for the pins that find no pad at their centre.
+    // Built in the same pass, and only walked by those pins: a board with a
+    // million objects and a handful of unmatched pins must not cost a scan per
+    // pin.
     let mut candidates: Vec<PadBox> = Vec::new();
     for layer in &board.layers {
         if layer.kind() != LayerKind::Copper {
@@ -362,18 +410,13 @@ fn attach_pad_boxes(board: &mut etcharion_model::Board) {
                 bounds.max().y.get(),
             );
             // A flash is a pad by definition, so it is a candidate for a pin the
-            // flash key missed: a feature coordinate is truncated as it is read
-            // and a pin's is rounded, so `184.2499998` in the file and its pin
-            // at `184.250000` sit in neighbouring micrometre buckets.
+            // flash missed: a feature coordinate is truncated as it is read and
+            // a pin's is rounded, so `184.2499998` in the file and its pin at
+            // `184.250000` sit in neighbouring micrometre buckets.
             candidates.push(box_);
-            pads.entry((centre.x.get() / 1_000, centre.y.get() / 1_000))
-                .and_modify(|known| {
-                    known.0 = known.0.min(box_.0);
-                    known.1 = known.1.min(box_.1);
-                    known.2 = known.2.max(box_.2);
-                    known.3 = known.3.max(box_.3);
-                })
-                .or_insert(box_);
+            pads.entry(pad_key(centre.x.get(), centre.y.get()))
+                .or_default()
+                .push((centre, box_));
         }
     }
     if pads.is_empty() && candidates.is_empty() {
@@ -382,11 +425,12 @@ fn attach_pad_boxes(board: &mut etcharion_model::Board) {
     for component in &mut board.components {
         let mut box_: Option<PadBox> = None;
         for pin in &component.pins {
-            if let Some(pad) =
-                pads.get(&(pin.position.x.get() / 1_000, pin.position.y.get() / 1_000))
-            {
-                cover(&mut box_, *pad);
-            } else if let Some(pad) = smallest_pad(&candidates, pin.position) {
+            // The pad centred on the pin owns it; only a pin with no pad at its
+            // centre falls back to a neighbour that happens to contain it.
+            if centred_pads(&mut box_, &pads, pin.position) {
+                continue;
+            }
+            if let Some(pad) = smallest_pad(&candidates, pin.position) {
                 cover(&mut box_, pad);
             }
         }
@@ -580,6 +624,49 @@ mod tests {
         board
     }
 
+    /// A board whose only copper is one rectangular flash per `(x, y, w, h)`.
+    fn board_with_flashes(pads: &[(i64, i64, i64, i64)]) -> etcharion_model::Board {
+        use etcharion_model::{Aperture, ApertureShape, Board, CornerStyle, Mirror, ObjectKind};
+
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        let mut code = 0u32;
+        for (x, y, width, height) in pads {
+            code += 1;
+            layer.apertures.insert(
+                code,
+                Aperture {
+                    code,
+                    shape: ApertureShape::Rectangle {
+                        width: Nm::new(*width),
+                        height: Nm::new(*height),
+                        rotation: Deg::ZERO,
+                        corner: CornerStyle::Square,
+                        mirror: Mirror::None,
+                        corner_size: Nm::ZERO,
+                    },
+                },
+            );
+            layer.add_object(
+                ObjectKind::Flash,
+                code,
+                Nm::ZERO,
+                &[Point::new(Nm::new(*x), Nm::new(*y))],
+                &[],
+            );
+        }
+        let mut board = Board::new();
+        board.push(layer);
+        board
+    }
+
+    /// A part with one pin at `(x, y)`.
+    fn part_with_pin(reference: &str, x: i64, y: i64) -> Component {
+        let position = Point::new(Nm::new(x), Nm::new(y));
+        let mut part = Component::new(reference, "", "", LayerSide::Top, position, Deg::ZERO);
+        part.pins.push(ComponentPin::new("1", position));
+        part
+    }
+
     #[test]
     fn a_part_outline_is_the_box_of_its_pads() {
         // A pin is a point at the centre of its pad; the frame drawn from the
@@ -632,6 +719,43 @@ mod tests {
         assert_eq!(
             board.components[0].properties["outline"],
             "9000000,500000,11000000,3500000"
+        );
+    }
+
+    #[test]
+    fn a_pad_half_a_millimetre_from_the_pin_never_joins_the_outline() {
+        // A 0.45 mm hole pad sits a fraction of a millimetre from a real pin;
+        // only the pad centred on the pin may frame the part.
+        let mut board = board_with_flashes(&[
+            (10_000_000, 10_000_000, 1_270_000, 1_800_000),
+            (10_500_000, 10_000_000, 450_000, 450_000),
+        ]);
+        board
+            .components
+            .push(part_with_pin("J1", 10_000_000, 10_000_000));
+        attach_pad_boxes(&mut board);
+        assert_eq!(
+            board.components[0].properties["outline"],
+            "9365000,9100000,10635000,10900000"
+        );
+    }
+
+    #[test]
+    fn the_pad_centred_on_the_pin_beats_a_smaller_pad_that_contains_it() {
+        // 6C2, 8C2 and 4H1 of a real job: the flash sat one nanometre from its
+        // pin, in the next micrometre bucket, so the lookup missed it and a
+        // 0.45 mm neighbour that contained the pin won - one pad and the gap.
+        let mut board = board_with_flashes(&[
+            (9_999_999, 9_999_999, 1_270_000, 1_800_000),
+            (10_200_000, 10_000_000, 450_000, 450_000),
+        ]);
+        board
+            .components
+            .push(part_with_pin("R6", 10_000_000, 10_000_000));
+        attach_pad_boxes(&mut board);
+        assert_eq!(
+            board.components[0].properties["outline"],
+            "9364999,9099999,10634999,10899999"
         );
     }
 

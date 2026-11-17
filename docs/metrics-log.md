@@ -9781,6 +9781,33 @@ as a zoom.
 
 Default tests 828; locale keys 2434.
 
+## 0.0.655 — a pad centred on the pin frames the part
+
+The owner found three parts on sample whose frame stopped after one pad: `6C2`
+and `8C2` covered the left pad and the gap, `4H1` the left pad only, on the top
+side while the bottom side came out right. Pads were looked up by the micrometre
+bucket of their centre, and these pads sit one nanometre from their pins across
+a bucket edge - `202.49799988` in the file, `202.498000` on the pin - so no pin
+found a flash at all. The fallback then took the smallest small copper box that
+contained the pin, and a 0.45 mm hole pad a fraction of a millimetre away, or a
+1.0×1.27 neighbour, is a smaller box than the 1.27×1.8 pad: the frame ended in
+the gap.
+
+A pad is now filed under the bucket of its centre and the nine buckets around a
+pin are read against a one-micrometre slop, so a centre either side of a bucket
+edge still matches. A pad centred on the pin owns it whatever its size, in both
+directions; only a pin with no pad at its centre falls back to the smallest
+small copper object whose box contains it, so a surface pad still frames a part.
+
+On the job `6C2` is now x 198.307…203.133, y 134.975…136.775, `8C2`
+x 224.432…229.258, y 134.975…136.775 and `4H1` x 264.775…267.330,
+y 186.113…187.113, all the box of their pads. Both directions are pinned by a
+test: a 0.45 mm pad half a millimetre off the pin never joins the frame, and a
+pad a nanometre off in the next bucket beats the neighbour that contains the
+pin. All 312 parts keep an outline.
+
+Default tests 830; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
