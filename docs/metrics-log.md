@@ -9827,6 +9827,31 @@ On the folder, `info` now reports ten artwork layers and a drill: `top`, `bot`,
 
 Default tests 836; locale keys 2434.
 
+## 0.0.657 — the Origins list stays open when the pointer enters it
+
+The owner's ribbon Origins button opened its list beside the button and lost it
+as soon as the pointer left the button, so a row could not be chosen at all. The
+list was an egui `SubMenuButton`, which only works inside a menu: it measures
+the pointer against the enclosing menu's rectangle, and outside a menu that
+rectangle is the whole window, so the pointer crossing the gap counted as
+hovering another entry and closed the list.
+
+The ribbon now opens the list through a `Popup` with its own open state
+(`widgets::side_menu`): it opens on hover or click, stays open while the pointer
+is over the button or over the list with four points of slack across the gap,
+lands clicks on the rows, and closes only when the pointer leaves both. A list
+opened from the keyboard waits for a click outside or Escape instead of following
+a parked mouse. The placement, rows, shortcuts and order are unchanged, and the
+menu bar's own Origins submenu keeps `SubMenuButton`: inside a menu its rectangle
+is the menu, and it was never broken.
+
+`the_side_menu_stays_open_while_the_pointer_crosses_into_it` drives an
+`egui_kittest` harness: it hovers the button, walks the pointer to the row in
+eight steps, asserts the row is still there at every step, and then clicks it.
+The gap and the diagonal move are both covered without a window or a GPU.
+
+Default tests 837; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

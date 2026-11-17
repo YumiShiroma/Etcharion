@@ -152,10 +152,7 @@ impl Shell {
             .frame(false)
             .corner_radius(egui::CornerRadius::same(5))
             .min_size(egui::vec2(30.0, 28.0));
-        let (response, _) =
-            egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
-                items(self, ui);
-            });
+        let response = widgets::side_menu(ui, button, |ui| items(self, ui));
         let tip = if hint.is_empty() {
             label
         } else {

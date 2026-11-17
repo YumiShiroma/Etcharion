@@ -46,6 +46,78 @@ pub(crate) fn window_rect<R>(shown: &Option<egui::InnerResponse<R>>) -> Option<[
     Some([rect.min.x, rect.min.y, rect.width(), rect.height()])
 }
 
+/// The gap between a button and the side list it opens, in points.
+const SIDE_MENU_GAP: f32 = 5.0;
+
+/// How far outside a rectangle the pointer still counts as inside it.
+///
+/// The pointer crosses the gap between the button and the list over a frame or
+/// two. Without the slack a slow or diagonal move spends a frame between the
+/// two rectangles, and the list closes under the hand that was reaching for it.
+const SIDE_MENU_SLACK: f32 = 4.0;
+
+/// A button whose list opens beside it, outside a menu bar.
+///
+/// `SubMenuButton` only holds together inside a menu: it measures the pointer
+/// against the enclosing menu's rectangle, and the ribbon is not a menu, so the
+/// list closed the moment the pointer left the button. This is a `Popup` with
+/// its own open state instead: it opens on hover or click and closes only once
+/// the pointer is outside both the button and the list, with a few points of
+/// slack for the gap. Clicks inside land on the rows, which close it themselves.
+///
+/// A list opened from the keyboard has no pointer to follow, so it waits for a
+/// click outside or Escape instead of closing under a parked mouse.
+pub(crate) fn side_menu(
+    ui: &mut egui::Ui,
+    button: egui::Button<'static>,
+    content: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
+    let response = ui.add(button);
+    let ctx = ui.ctx().clone();
+    let id = response.id.with("side-menu");
+    let was_open = egui::Popup::is_id_open(&ctx, id);
+    let pointer = ctx.pointer_hover_pos();
+    let list = ctx.read_response(id).map(|shown| shown.rect);
+    let over_button =
+        pointer.is_some_and(|pos| response.rect.expand(SIDE_MENU_SLACK).contains(pos));
+    let over_list = pointer
+        .is_some_and(|pos| list.is_some_and(|rect| rect.expand(SIDE_MENU_SLACK).contains(pos)));
+    let over_either = over_button || over_list;
+
+    // Follow the pointer only when it opened the list: a keyboard click leaves
+    // the mouse parked, and following it would close the list before the first
+    // Tab.
+    let pointer_key = id.with("pointer");
+    let follows_pointer = ctx.data_mut(|data| data.get_temp::<bool>(pointer_key).unwrap_or(false));
+    if response.clicked() && !response.hovered() {
+        ctx.data_mut(|data| data.insert_temp(pointer_key, false));
+    } else if over_either {
+        ctx.data_mut(|data| data.insert_temp(pointer_key, true));
+    }
+
+    let set_open = if !was_open {
+        (!ui.is_sizing_pass() && (response.hovered() || response.clicked())).then_some(true)
+    } else if follows_pointer && pointer.is_some() && !over_either {
+        Some(false)
+    } else {
+        None
+    };
+
+    egui::Popup::from_response(&response)
+        .id(id)
+        .kind(egui::PopupKind::Menu)
+        .align(egui::RectAlign::RIGHT_START)
+        .gap(SIDE_MENU_GAP)
+        .layout(egui::Layout::top_down_justified(egui::Align::Min))
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .style(egui::containers::menu::menu_style)
+        .frame(egui::Frame::menu(ui.style()))
+        .open_memory(set_open.map(egui::SetOpenCommand::Bool))
+        .show(content);
+
+    response
+}
+
 /// The five CAM preparation stages, in workflow order.
 pub(crate) const STAGES: [(&str, Mode); 5] = [
     ("stage-import", Mode::Cam),
@@ -746,6 +818,52 @@ mod tests {
         assert!(item_matches(&item, "round"));
         assert!(item_matches(&item, "sm"));
         assert!(!item_matches(&item, "bga"));
+    }
+
+    /// A toolbar button and the list it opens beside it.
+    fn side_menu_probe(ui: &mut egui::Ui, picked: &mut bool) {
+        let origin = "Space origin";
+        let reset = "Reset origins";
+        side_menu(ui, egui::Button::new("Origins"), |ui| {
+            if ui.button(origin).clicked() {
+                *picked = true;
+                ui.close();
+            }
+            let _ = ui.button(reset);
+        });
+    }
+
+    #[test]
+    fn the_side_menu_stays_open_while_the_pointer_crosses_into_it() {
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(500.0, 300.0))
+            .build_ui_state(side_menu_probe, false);
+        harness.run();
+
+        harness.get_by_label("Origins").hover();
+        harness.run();
+        assert!(
+            harness.query_by_label("Space origin").is_some(),
+            "hovering the button did not open the list"
+        );
+
+        // Walk the pointer into the list instead of jumping: a diagonal or slow
+        // hand spends frames between the two rectangles, which is where the old
+        // submenu closed.
+        let from = harness.get_by_label("Origins").rect().center();
+        let to = harness.get_by_label("Space origin").rect().center();
+        for step in 1..=8 {
+            harness.hover_at(from.lerp(to, step as f32 / 8.0));
+            harness.run();
+            assert!(
+                harness.query_by_label("Space origin").is_some(),
+                "the list closed at step {step}, before the pointer reached it"
+            );
+        }
+
+        harness.get_by_label("Space origin").click();
+        harness.run();
+        assert!(*harness.state(), "a click inside the list did not land");
     }
 }
 
