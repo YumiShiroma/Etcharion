@@ -9456,6 +9456,18 @@ because the helper returns `None` for empty bytes.
 
 Default tests 787; locale keys 2432.
 
+## 0.0.633 — A new history field defaults in one place
+
+`Commit::layers`, `library`, `layer_meta` and `panel` each wrote out the nine
+fields they do not set — six empty vectors and three absences — while
+`components` already took the rest from `Commit::default()`. All five now
+use the struct-update form, and the width commit drops the three empty vectors it
+repeated for no reason, so the next history field is added to the struct and to
+its `Default` and nowhere else. Every constructor still produces the same commit:
+same label, same recorded changes, same empty tail.
+
+Default tests 787; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

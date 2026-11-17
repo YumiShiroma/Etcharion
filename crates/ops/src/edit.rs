@@ -211,14 +211,7 @@ impl Commit {
         Self {
             label: label.into(),
             layers,
-            library: None,
-            panel: None,
-            meta: Vec::new(),
-            changes: Vec::new(),
-            base_len: Vec::new(),
-            removed: Vec::new(),
-            added: Vec::new(),
-            components: None,
+            ..Self::default()
         }
     }
 
@@ -227,15 +220,8 @@ impl Commit {
     pub fn library(label: impl Into<String>, before: Library, after: Library) -> Self {
         Self {
             label: label.into(),
-            layers: Vec::new(),
             library: Some(LibraryEdit { before, after }),
-            panel: None,
-            meta: Vec::new(),
-            changes: Vec::new(),
-            base_len: Vec::new(),
-            removed: Vec::new(),
-            added: Vec::new(),
-            components: None,
+            ..Self::default()
         }
     }
 
@@ -244,15 +230,8 @@ impl Commit {
     pub fn layer_meta(label: impl Into<String>, meta: Vec<LayerMeta>) -> Self {
         Self {
             label: label.into(),
-            layers: Vec::new(),
-            library: None,
-            panel: None,
             meta,
-            changes: Vec::new(),
-            base_len: Vec::new(),
-            removed: Vec::new(),
-            added: Vec::new(),
-            components: None,
+            ..Self::default()
         }
     }
 
@@ -261,15 +240,8 @@ impl Commit {
     pub fn panel(label: impl Into<String>, before: Board, spec: PanelSpec) -> Self {
         Self {
             label: label.into(),
-            layers: Vec::new(),
-            library: None,
             panel: Some(PanelEdit { before, spec }),
-            meta: Vec::new(),
-            changes: Vec::new(),
-            base_len: Vec::new(),
-            removed: Vec::new(),
-            added: Vec::new(),
-            components: None,
+            ..Self::default()
         }
     }
 
@@ -791,9 +763,6 @@ pub fn set_width(
     history.push(Commit {
         label: "width".to_owned(),
         changes,
-        base_len: Vec::new(),
-        removed: Vec::new(),
-        added: Vec::new(),
         ..Commit::default()
     });
     Ok(count)

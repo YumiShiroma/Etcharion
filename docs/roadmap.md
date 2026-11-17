@@ -642,6 +642,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.630 | **done** — the picking guard is asked once |
 | 0.0.631 | **done** — the undo snapshot is fetched in one place |
 | 0.0.632 | **done** — the segment uploads go through the one buffer helper |
+| 0.0.633 | **done** — a new history field defaults in one place |
 ## Stages
 
 | Version | Scope | Accepted when |
