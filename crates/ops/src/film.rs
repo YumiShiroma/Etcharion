@@ -24,6 +24,8 @@ use etcharion_model::{Board, Layer, LayerKind, Nm, ObjectKind, ObjectSpec, Point
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::shapes::{ObjectScratch, rewrite_object};
+
 /// Copper thickness assumed when the stackup does not name it.
 const DEFAULT_COPPER_NM: i64 = 35_000;
 
@@ -209,6 +211,7 @@ fn scale_layers(board: &mut Board, spec: &FilmSpec, summary: &mut FilmSummary) {
     }
     let pivot = pivot(board, spec.datum);
     let (scale_x, scale_y) = (factor(spec.scale_x_ppm), factor(spec.scale_y_ppm));
+    let mut scratch = ObjectScratch::default();
     for layer in &mut board.layers {
         let count = layer.objects.len();
         for index in 0..count {
@@ -216,21 +219,8 @@ fn scale_layers(board: &mut Board, spec: &FilmSpec, summary: &mut FilmSummary) {
             if object.len == 0 {
                 continue;
             }
-            let points = layer
-                .object_points(&object)
-                .iter()
-                .map(|point| scaled(*point, scale_x, scale_y, pivot))
-                .collect::<Vec<_>>();
-            let holes = layer
-                .object_holes(&object)
-                .map(|ring| {
-                    ring.iter()
-                        .map(|point| scaled(*point, scale_x, scale_y, pivot))
-                        .collect::<Vec<_>>()
-                })
-                .collect::<Vec<_>>();
-            let hole_slices = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
-            layer.replace_object(
+            rewrite_object(
+                layer,
                 index,
                 ObjectSpec {
                     kind: object.kind,
@@ -238,8 +228,8 @@ fn scale_layers(board: &mut Board, spec: &FilmSpec, summary: &mut FilmSummary) {
                     width: object.width,
                     clear: object.clear,
                 },
-                &points,
-                &hole_slices,
+                |point| scaled(point, scale_x, scale_y, pivot),
+                &mut scratch,
             );
             summary.objects += 1;
         }
@@ -313,6 +303,7 @@ fn grow_apertures(layer: &mut Layer, growth: i64, summary: &mut FilmSummary, ski
 
 /// Grows the copper the dark objects cover.
 fn grow_dark(layer: &mut Layer, growth: i64, summary: &mut FilmSummary) {
+    let mut scratch = ObjectScratch::default();
     for index in 0..layer.objects.len() {
         let object = layer.objects[index];
         if object.len == 0 || object.clear {
@@ -327,13 +318,8 @@ fn grow_dark(layer: &mut Layer, growth: i64, summary: &mut FilmSummary) {
         } else {
             object.width
         };
-        let points = layer.object_points(&object).to_vec();
-        let holes = layer
-            .object_holes(&object)
-            .map(<[Point]>::to_vec)
-            .collect::<Vec<_>>();
-        let hole_slices = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
-        layer.replace_object(
+        rewrite_object(
+            layer,
             index,
             ObjectSpec {
                 kind: object.kind,
@@ -341,8 +327,8 @@ fn grow_dark(layer: &mut Layer, growth: i64, summary: &mut FilmSummary) {
                 width,
                 clear: object.clear,
             },
-            &points,
-            &hole_slices,
+            std::convert::identity,
+            &mut scratch,
         );
         summary.objects += 1;
     }
@@ -442,6 +428,7 @@ fn shrink_one_clear(
         width: object.width,
         clear: object.clear,
     };
+    let mut scratch = ObjectScratch::default();
     match object.kind {
         ObjectKind::Trace | ObjectKind::Arc => {
             let width = object.width.get() - growth * 2;
@@ -451,20 +438,15 @@ fn shrink_one_clear(
                 summary.clear_removed += 1;
                 return None;
             }
-            let points = layer.object_points(object).to_vec();
-            let holes = layer
-                .object_holes(object)
-                .map(<[Point]>::to_vec)
-                .collect::<Vec<_>>();
-            let slices = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
-            layer.replace_object(
+            rewrite_object(
+                layer,
                 index,
                 ObjectSpec {
                     width: Nm::new(width),
                     ..spec
                 },
-                &points,
-                &slices,
+                std::convert::identity,
+                &mut scratch,
             );
             summary.clear_shrunk += 1;
             None

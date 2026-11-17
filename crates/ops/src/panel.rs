@@ -12,6 +12,8 @@ use etcharion_model::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::shapes::{ObjectScratch, append_object};
+
 mod features;
 
 pub use features::vcut_lines;
@@ -636,6 +638,7 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
         Point::new(Nm::new(min_x), Nm::new(min_y))
     });
 
+    let mut scratch = ObjectScratch::default();
     for column in 0..columns {
         for row in 0..rows {
             let origin = Point::new(
@@ -644,7 +647,7 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
             );
             let (dx, dy) = (origin.x - placed.x, origin.y - placed.y);
             for (target, layer) in merged.iter_mut().zip(&source.layers) {
-                copy_objects(layer, target, pivot, geometry.quarter, dx, dy);
+                copy_objects(layer, target, pivot, geometry.quarter, dx, dy, &mut scratch);
             }
         }
     }
@@ -675,32 +678,21 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
 ///
 /// Attributes are indices into the layer's pool, which the target inherited, so
 /// the same id still names the same set.
-fn copy_objects(source: &Layer, target: &mut Layer, pivot: Point, quarter: i32, dx: Nm, dy: Nm) {
+fn copy_objects(
+    source: &Layer,
+    target: &mut Layer,
+    pivot: Point,
+    quarter: i32,
+    dx: Nm,
+    dy: Nm,
+    scratch: &mut ObjectScratch,
+) {
     let place = |point: Point| {
         let rotated = rotate_point(point, pivot, quarter);
         Point::new(rotated.x + dx, rotated.y + dy)
     };
     for object in &source.objects {
-        let points = source
-            .object_points(object)
-            .iter()
-            .map(|point| place(*point))
-            .collect::<Vec<_>>();
-        let holes = source
-            .object_holes(object)
-            .map(|ring| ring.iter().map(|point| place(*point)).collect::<Vec<_>>())
-            .collect::<Vec<_>>();
-        let ring_slices = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
-        target.add_object_with_polarity(
-            object.kind,
-            object.aperture,
-            object.width,
-            &points,
-            &ring_slices,
-            object.clear,
-        );
-        let index = target.objects.len() - 1;
-        target.assign_attributes(index, object.attributes);
+        append_object(source, target, object, place, scratch);
     }
 }
 

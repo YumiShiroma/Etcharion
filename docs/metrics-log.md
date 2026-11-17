@@ -8969,6 +8969,20 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.603 — An object's geometry is copied and written back in one place
+
+The panel copied every source object into every instance, the film scale moved
+every point, and the film growth and clear passes copied the points while the
+width changed. Each of the four walks built an `ObjectSpec`, collected the
+points and the holes into three fresh vectors and called `add_object` or
+`replace_object` per object. `ObjectScratch`, `rewrite_object` and
+`append_object` in `ops/shapes.rs` now clear and refill one pair of buffers and
+do the write in one place, and the panel reuses the buffers across every
+instance. The specs, the points and the hole order are unchanged, which the
+panel and film tests confirm by comparing the resulting geometry.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.602 — The row tooltips are formatted once instead of once per row
 
 The object field grid asked the localiser for its copy hint on every row, so a

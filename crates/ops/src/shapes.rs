@@ -6,7 +6,98 @@
 //! stroked polyline into an outline needs an offset, which is a separate
 //! operation and is not implemented yet.
 
-use etcharion_model::{GraphicObject, Layer, ObjectKind, Ring};
+use etcharion_model::{GraphicObject, Layer, ObjectKind, ObjectSpec, Point, Ring};
+
+/// Reused buffers for writing one object's geometry back to a layer.
+///
+/// A rewrite needs the points, the holes and the slice-of-slices the model call
+/// takes. The vectors are cleared and refilled per object, so a pass over a
+/// layer allocates once instead of three times per primitive.
+#[derive(Default)]
+pub(crate) struct ObjectScratch {
+    points: Vec<Point>,
+    holes: Vec<Vec<Point>>,
+}
+
+impl ObjectScratch {
+    /// Copies one object's points and holes into the buffers, transforming
+    /// every point.
+    fn load(
+        &mut self,
+        layer: &Layer,
+        object: &GraphicObject,
+        mut transform: impl FnMut(Point) -> Point,
+    ) {
+        self.points.clear();
+        self.points.extend(
+            layer
+                .object_points(object)
+                .iter()
+                .map(|point| transform(*point)),
+        );
+
+        let mut used = 0;
+        for ring in layer.object_holes(object) {
+            if used == self.holes.len() {
+                self.holes.push(Vec::new());
+            }
+            let hole = &mut self.holes[used];
+            hole.clear();
+            hole.extend(ring.iter().map(|point| transform(*point)));
+            used += 1;
+        }
+        self.holes.truncate(used);
+    }
+
+    /// The holes as the borrowed slices the model call takes.
+    fn slices(&self) -> Vec<&[Point]> {
+        self.holes.iter().map(Vec::as_slice).collect()
+    }
+}
+
+/// Replaces one object with a transformed copy of its own geometry.
+///
+/// The replacement keeps the caller's spec, so a pass can change the width or
+/// the aperture while the points move.
+pub(crate) fn rewrite_object(
+    layer: &mut Layer,
+    index: usize,
+    spec: ObjectSpec,
+    transform: impl FnMut(Point) -> Point,
+    scratch: &mut ObjectScratch,
+) {
+    let Some(object) = layer.objects.get(index).copied() else {
+        return;
+    };
+    scratch.load(layer, &object, transform);
+    let holes = scratch.slices();
+    layer.replace_object(index, spec, &scratch.points, &holes);
+}
+
+/// Appends a transformed copy of one object from `source` to another layer.
+///
+/// The attribute set id is inherited, because the target copies the pool the
+/// source's ids point into.
+pub(crate) fn append_object(
+    source: &Layer,
+    target: &mut Layer,
+    object: &GraphicObject,
+    transform: impl FnMut(Point) -> Point,
+    scratch: &mut ObjectScratch,
+) {
+    scratch.load(source, object, transform);
+    let holes = scratch.slices();
+    target.add_object_with_polarity(
+        object.kind,
+        object.aperture,
+        object.width,
+        &scratch.points,
+        &holes,
+        object.clear,
+    );
+    let index = target.objects.len() - 1;
+    target.assign_attributes(index, object.attributes);
+}
 
 /// Returns the rings of one object, positioned in board coordinates.
 ///
