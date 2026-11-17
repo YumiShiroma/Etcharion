@@ -714,13 +714,11 @@ pub fn mirror(
     pivot: Point,
     horizontal: bool,
 ) -> Result<usize, EditError> {
-    transform(board, history, "mirror", layer, objects, |point| {
-        if horizontal {
-            Point::new(point.x, Nm::new(2 * pivot.y.get() - point.y.get()))
-        } else {
-            Point::new(Nm::new(2 * pivot.x.get() - point.x.get()), point.y)
-        }
-    })
+    let targets = objects
+        .iter()
+        .map(|&object| (layer, object))
+        .collect::<Vec<_>>();
+    mirror_many(board, history, &targets, pivot, horizontal)
 }
 
 /// Deletes objects by clearing their geometry.
@@ -737,42 +735,11 @@ pub fn delete(
     layer: usize,
     objects: &[usize],
 ) -> Result<usize, EditError> {
-    let layer_ref = board.layers.get(layer).ok_or(EditError::NoLayer(layer))?;
-
-    let mut changes = Vec::with_capacity(objects.len());
-    for &index in objects {
-        let before = Snapshot::capture(layer_ref, index).ok_or(EditError::NoObject {
-            layer,
-            object: index,
-        })?;
-        let after = Snapshot {
-            object: before.object,
-            points: Vec::new(),
-            holes: Vec::new(),
-        };
-        changes.push(Change {
-            layer,
-            object: index,
-            before,
-            after,
-        });
-    }
-
-    let layer_ref = &mut board.layers[layer];
-    for change in &changes {
-        change.after.restore(layer_ref, change.object);
-    }
-
-    let count = changes.len();
-    history.push(Commit {
-        label: "delete".to_owned(),
-        changes,
-        base_len: Vec::new(),
-        removed: Vec::new(),
-        added: Vec::new(),
-        ..Commit::default()
-    });
-    Ok(count)
+    let targets = objects
+        .iter()
+        .map(|&object| (layer, object))
+        .collect::<Vec<_>>();
+    delete_many(board, history, &targets)
 }
 
 /// Deletes objects from any layer, clearing their geometry as one undo step.

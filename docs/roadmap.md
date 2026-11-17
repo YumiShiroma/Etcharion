@@ -597,6 +597,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.585 | **done** — one way to lay an object's rings on the board |
 | 0.0.586 | **done** — one allocator for the next free D-code |
 | 0.0.587 | **done** — undo and redo replay a commit one way |
+| 0.0.588 | **done** — delete and mirror are their plural forms |
 ## Stages
 
 | Version | Scope | Accepted when |

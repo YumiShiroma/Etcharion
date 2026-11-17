@@ -8877,6 +8877,18 @@ oldest step is a `pop_front` instead of shifting every remaining commit.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.588 — Delete and mirror are the plural forms with one target
+
+`delete` and `delete_many` carried the same snapshot-and-clear loop, one with a
+single layer index and one with a target list, and `mirror` repeated the point
+reflection that `mirror_many` already applies to a list. Each singular command
+now maps its layer and object indices to targets and calls the plural one, so
+the clear geometry, the recorded snapshots and the undo label live once.
+Undo of either still restores the same snapshots, which the ops tests exercise
+through both entry points.
+
+Default tests 782; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
