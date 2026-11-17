@@ -72,8 +72,8 @@ impl Shell {
                     ui.label(
                         egui::RichText::new(format!(
                             "{:.3} · {:.3} mm",
-                            component.position.x.get() as f64 / 1e6,
-                            component.position.y.get() as f64 / 1e6
+                            component.position.x.to_mm(),
+                            component.position.y.to_mm()
                         ))
                         .monospace(),
                     );
@@ -245,8 +245,8 @@ impl Shell {
                         "{:.2} area · {:.2} aspect · {:.1}, {:.1}",
                         issue.area_ratio,
                         issue.aspect_ratio,
-                        issue.point.x.get() as f64 / 1e6,
-                        issue.point.y.get() as f64 / 1e6
+                        issue.point.x.to_mm(),
+                        issue.point.y.to_mm()
                     );
                     if ui.selectable_label(false, text).clicked() {
                         self.focus_point(issue.point);
@@ -267,8 +267,8 @@ impl Shell {
                     "{} × {} · {:.1} × {:.1} mm",
                     self.panel_spec.columns,
                     self.panel_spec.rows,
-                    summary.width_nm as f64 / 1e6,
-                    summary.height_nm as f64 / 1e6
+                    Nm::new(summary.width_nm).to_mm(),
+                    Nm::new(summary.height_nm).to_mm()
                 ),
                 &[(
                     format!(
@@ -307,8 +307,8 @@ impl Shell {
                     ui.label(self.localizer.tr("panel-size"));
                     ui.label(format!(
                         "{:.2} × {:.2} mm",
-                        summary.width_nm as f64 / 1e6,
-                        summary.height_nm as f64 / 1e6
+                        Nm::new(summary.width_nm).to_mm(),
+                        Nm::new(summary.height_nm).to_mm()
                     ));
                     ui.end_row();
                     if summary.boxed > 0 {
@@ -347,8 +347,8 @@ impl Shell {
                     } else {
                         &finding.layer
                     },
-                    finding.measured_nm as f64 / 1e6,
-                    finding.limit_nm as f64 / 1e6
+                    Nm::new(finding.measured_nm).to_mm(),
+                    Nm::new(finding.limit_nm).to_mm()
                 ),
                 &[(format!("{:?}", finding.severity), colour)],
             );
@@ -367,10 +367,10 @@ impl Shell {
                     });
                     ui.end_row();
                     ui.label(self.localizer.tr("panel-measured"));
-                    ui.label(format!("{:.4} mm", finding.measured_nm as f64 / 1e6));
+                    ui.label(format!("{:.4} mm", Nm::new(finding.measured_nm).to_mm()));
                     ui.end_row();
                     ui.label(self.localizer.tr("panel-limit"));
-                    ui.label(format!("{:.4} mm", finding.limit_nm as f64 / 1e6));
+                    ui.label(format!("{:.4} mm", Nm::new(finding.limit_nm).to_mm()));
                     ui.end_row();
                 });
             ui.separator();
@@ -382,8 +382,8 @@ impl Shell {
                 egui::ProgressBar::new((measured / limit).clamp(0.0, 2.0))
                     .text(format!(
                         "{:.3} / {:.3} mm",
-                        finding.measured_nm as f64 / 1e6,
-                        finding.limit_nm as f64 / 1e6
+                        Nm::new(finding.measured_nm).to_mm(),
+                        Nm::new(finding.limit_nm).to_mm()
                     ))
                     .fill(colour)
                     .desired_width(ui.available_width()),

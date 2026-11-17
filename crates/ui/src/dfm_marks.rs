@@ -186,7 +186,7 @@ fn paint_site(
             );
         }
         let middle = from + (to - from) * 0.5 + across * 24.0;
-        let text = format!("{:.3} mm", site.measured_nm as f64 / 1e6);
+        let text = format!("{:.3} mm", Nm::new(site.measured_nm).to_mm());
         let width = text.len() as f32 * 6.6 + 10.0;
         let box_rect = egui::Rect::from_center_size(middle, egui::vec2(width, 18.0));
         painter.rect_filled(box_rect, 4.0, egui::Color32::from_black_alpha(200));

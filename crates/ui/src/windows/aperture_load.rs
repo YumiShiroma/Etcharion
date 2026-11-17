@@ -220,7 +220,7 @@ impl Shell {
 
     /// The shape the fields describe.
     pub(crate) fn aperture_shape(&self) -> ApertureShape {
-        let nm = |value: f32| Nm::new((f64::from(value) * 1e6).round() as i64);
+        let nm = |value: f32| Nm::from_mm(f64::from(value));
         match self.aperture_shape {
             ShapeChoice::Circle => ApertureShape::Circle {
                 diameter: nm(self.aperture_width_mm),

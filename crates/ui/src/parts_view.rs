@@ -30,10 +30,10 @@ pub(crate) fn part_bounds(component: &Component) -> Option<([f32; 2], [f32; 2])>
     let mut min = (f64::MAX, f64::MAX);
     let mut max = (f64::MIN, f64::MIN);
     for pin in &component.pins {
-        min.0 = min.0.min(pin.position.x.get() as f64 / 1e6);
-        min.1 = min.1.min(pin.position.y.get() as f64 / 1e6);
-        max.0 = max.0.max(pin.position.x.get() as f64 / 1e6);
-        max.1 = max.1.max(pin.position.y.get() as f64 / 1e6);
+        min.0 = min.0.min(pin.position.x.to_mm());
+        min.1 = min.1.min(pin.position.y.to_mm());
+        max.0 = max.0.max(pin.position.x.to_mm());
+        max.1 = max.1.max(pin.position.y.to_mm());
     }
     if min.0 <= max.0 {
         return Some((
@@ -41,8 +41,8 @@ pub(crate) fn part_bounds(component: &Component) -> Option<([f32; 2], [f32; 2])>
             [(max.0 + MARGIN) as f32, (max.1 + MARGIN) as f32],
         ));
     }
-    let x = component.position.x.get() as f64 / 1e6;
-    let y = component.position.y.get() as f64 / 1e6;
+    let x = component.position.x.to_mm();
+    let y = component.position.y.to_mm();
     Some((
         [(x - 0.5) as f32, (y - 0.5) as f32],
         [(x + 0.5) as f32, (y + 0.5) as f32],

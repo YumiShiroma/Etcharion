@@ -175,7 +175,7 @@ impl Shell {
             );
         }
         if apply {
-            let width = Nm::new((self.ui.connect.width_mm as f64 * 1e6).round() as i64);
+            let width = Nm::from_mm(self.ui.connect.width_mm as f64);
             let points = [
                 Point::new(
                     Nm::new(self.ui.connect.from[0]),
@@ -346,7 +346,7 @@ mod tests {
         let (from, to) = nearest_between(&left, &right).expect("a pair");
         assert_eq!(from.y.get(), 0, "the join starts on the first trace");
         assert_eq!(to.y.get(), 2_000_000);
-        let x = from.x.get() as f64 / 1e6;
+        let x = from.x.to_mm();
         assert!(
             (4.0..=6.0).contains(&x),
             "the join is under the second trace"

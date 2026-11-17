@@ -142,7 +142,7 @@ impl Shell {
                 "add polygon",
             ),
             PolygonMode::Contour => {
-                let width = Nm::new((f64::from(self.ui.polygon.width_mm) * 1e6).round() as i64);
+                let width = Nm::from_mm(f64::from(self.ui.polygon.width_mm));
                 etcharion_ops::add_polygon(&mut self.board, &mut self.history, layer, &ring, width)
             }
         };
@@ -198,12 +198,7 @@ impl Shell {
 /// A ring in world millimetres as model points in nanometres.
 fn ring_nm(ring: &[[f32; 2]]) -> Vec<Point> {
     ring.iter()
-        .map(|[x, y]| {
-            Point::new(
-                Nm::new((f64::from(*x) * 1e6).round() as i64),
-                Nm::new((f64::from(*y) * 1e6).round() as i64),
-            )
-        })
+        .map(|[x, y]| Point::new(Nm::from_mm(f64::from(*x)), Nm::from_mm(f64::from(*y))))
         .collect()
 }
 

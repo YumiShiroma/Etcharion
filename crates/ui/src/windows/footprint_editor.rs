@@ -69,9 +69,9 @@ impl Shell {
                         .footprint_pads
                         .iter()
                         .map(|pad| etcharion_ops::FootprintPad {
-                            x_nm: (f64::from(pad[0]) * 1e6).round() as i64,
-                            y_nm: (f64::from(pad[1]) * 1e6).round() as i64,
-                            diameter_nm: (f64::from(pad[2]) * 1e6).round() as i64,
+                            x_nm: Nm::from_mm(f64::from(pad[0])).get(),
+                            y_nm: Nm::from_mm(f64::from(pad[1])).get(),
+                            diameter_nm: Nm::from_mm(f64::from(pad[2])).get(),
                         })
                         .collect::<Vec<_>>();
                     let name = if self.footprint_name.trim().is_empty() {

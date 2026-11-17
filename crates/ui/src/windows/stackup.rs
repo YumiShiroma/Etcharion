@@ -35,7 +35,7 @@ impl Shell {
 
     /// Total thickness, copper count and the rebuild button.
     fn stackup_header(&mut self, ui: &mut egui::Ui) {
-        let total = self.board.stackup.total_thickness().get() as f64 / 1e6;
+        let total = self.board.stackup.total_thickness().to_mm();
         ui.horizontal(|ui| {
             ui.strong(format!("{total:.3} mm"));
             ui.weak(format!(
@@ -110,7 +110,7 @@ impl Shell {
                                 );
                             }
 
-                            let mut mm = row.thickness_nm as f64 / 1e6;
+                            let mut mm = Nm::new(row.thickness_nm).to_mm();
                             if ui
                                 .add(
                                     egui::DragValue::new(&mut mm)
@@ -120,7 +120,7 @@ impl Shell {
                                 )
                                 .changed()
                             {
-                                row.thickness_nm = (mm * 1e6).round() as i64;
+                                row.thickness_nm = Nm::from_mm(mm).get();
                             }
 
                             ui.add(
@@ -223,7 +223,7 @@ impl Shell {
         let bounds = self.bounds;
         let width = (bounds[2] - bounds[0]).max(0.1) as f64;
         let height = (bounds[3] - bounds[1]).max(0.1) as f64;
-        let total = self.board.stackup.total_thickness().get().max(1) as f64 / 1e6;
+        let total = Nm::new(self.board.stackup.total_thickness().get().max(1)).to_mm();
         // The side wall is exaggerated, otherwise a 1.6 mm board on a
         // 200 mm panel is a line.
         let vertical = (height * 0.6).max(total * 12.0);
@@ -247,7 +247,7 @@ impl Shell {
 
         let mut elevation = 0.0;
         for row in &self.board.stackup.layers {
-            let thickness = row.thickness_nm.max(0) as f64 / 1e6;
+            let thickness = Nm::new(row.thickness_nm.max(0)).to_mm();
             let bottom = elevation;
             let top = elevation + thickness.max(total * 0.02) * 12.0;
             let colour = match row.kind {

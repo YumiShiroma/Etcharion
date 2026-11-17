@@ -315,7 +315,7 @@ pub(crate) fn shape_summary(
     localizer: &etcharion_i18n::Localizer,
     shape: &ApertureShape,
 ) -> String {
-    let mm = |value: etcharion_model::Nm| value.get() as f64 / 1e6;
+    let mm = |value: etcharion_model::Nm| value.to_mm();
     match shape {
         ApertureShape::Circle { diameter } => {
             format!("{} Ø {:.3} mm", localizer.tr("shape-circle"), mm(*diameter))

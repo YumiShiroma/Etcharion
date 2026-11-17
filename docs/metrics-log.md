@@ -8943,6 +8943,20 @@ model's re-exports, and `docs/geometry.md` no longer lists it; `Nm::from_mm` and
 
 Default tests 782; locale keys 2432.
 
+## 0.0.593 — The interface asks the units pair for millimetres
+
+Every panel and dialog that shows a length carried its own `/ 1e6`, and every
+field that writes one carried its own `* 1e6` and a round. The model crate
+already had `Nm::to_mm` and `Nm::from_mm`, so sixty-six divisions and
+twenty-three roundings now call them. The sites left alone keep a meaning the
+pair does not have: seventy-seven divide an `f32` coordinate or a fractional
+nanometre length, where the old arithmetic rounds in `f32` or works on a value
+that was never an integer. The UI tests pass unchanged, and the displayed
+strings come from the same `f64` division and the same half-away-from-zero
+rounding as before.
+
+Default tests 782; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

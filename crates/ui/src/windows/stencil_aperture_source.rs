@@ -324,7 +324,12 @@ pub(super) fn aperture_size_mm(layer: &etcharion_model::Layer, code: u32) -> Opt
         min = (min.0.min(point.x.get()), min.1.min(point.y.get()));
         max = (max.0.max(point.x.get()), max.1.max(point.y.get()));
     }
-    (min.0 <= max.0).then(|| ((max.0 - min.0) as f64 / 1e6, (max.1 - min.1) as f64 / 1e6))
+    (min.0 <= max.0).then(|| {
+        (
+            Nm::new(max.0 - min.0).to_mm(),
+            Nm::new(max.1 - min.1).to_mm(),
+        )
+    })
 }
 
 #[cfg(test)]

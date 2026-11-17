@@ -86,8 +86,8 @@ impl Shell {
                 if let Some([x, y]) = position {
                     ui.label(format!(
                         "{at}: {:.3} · {:.3} mm",
-                        x as f64 / 1e6,
-                        y as f64 / 1e6
+                        Nm::new(x).to_mm(),
+                        Nm::new(y).to_mm()
                     ));
                 }
                 ui.label(self.localizer.tr("via-layers"));
@@ -162,8 +162,8 @@ impl Shell {
                 &mut self.board,
                 &mut self.history,
                 at,
-                Nm::new((self.ui.via.pad_mm as f64 * 1e6).round() as i64),
-                Nm::new((self.ui.via.drill_mm as f64 * 1e6).round() as i64),
+                Nm::from_mm(self.ui.via.pad_mm as f64),
+                Nm::from_mm(self.ui.via.drill_mm as f64),
                 &self.ui.via.layers,
             ) {
                 Ok(_) => {

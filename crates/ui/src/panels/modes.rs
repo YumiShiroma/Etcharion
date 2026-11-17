@@ -189,7 +189,7 @@ impl Shell {
                 .size(9.0)
                 .color(self.theme.text_tertiary()),
         );
-        let mm = |value: i64| format!("{:.3} mm", value as f64 / 1e6);
+        let mm = |value: i64| format!("{:.3} mm", Nm::new(value).to_mm());
         for (key, value) in [
             ("dfm-trace-width", mm(limits.trace_width_nm)),
             ("dfm-spacing", mm(limits.spacing_nm)),
@@ -569,8 +569,8 @@ impl Shell {
                 rule: finding.rule.clone(),
                 layer: (!finding.layer.is_empty()).then(|| finding.layer.clone()),
                 position_mm: Some([
-                    finding.position_nm[0] as f64 / 1e6,
-                    finding.position_nm[1] as f64 / 1e6,
+                    Nm::new(finding.position_nm[0]).to_mm(),
+                    Nm::new(finding.position_nm[1]).to_mm(),
                 ]),
                 reason: Some(self.ui.dfm.waiver_reason.trim().to_owned()),
             };

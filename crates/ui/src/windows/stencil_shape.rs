@@ -65,7 +65,7 @@ pub(super) fn stencil_choices(shell: &Shell) -> Vec<(String, ApertureShape)> {
             choices.push((item.name.clone(), shape));
         }
     }
-    let nm = |value: f64| Nm::new((value * 1e6).round() as i64);
+    let nm = |value: f64| Nm::from_mm(value);
     for (name, shape) in [
         ("Circle 0.50", ApertureShape::Circle { diameter: nm(0.5) }),
         (

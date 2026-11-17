@@ -117,7 +117,7 @@ impl Shell {
                 )
             })
             .collect::<Vec<_>>();
-        let width = Nm::new((self.ui.trace.width_mm as f64 * 1e6).round() as i64);
+        let width = Nm::from_mm(self.ui.trace.width_mm as f64);
         match etcharion_ops::add_trace(&mut self.board, &mut self.history, layer, &points, width) {
             Ok(_) => {
                 self.rebuild();

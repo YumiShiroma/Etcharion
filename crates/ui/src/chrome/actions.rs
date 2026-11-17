@@ -373,9 +373,7 @@ impl Shell {
             .ui
             .stencil_overrides
             .iter()
-            .map(|(&(layer, code), value)| {
-                ((layer, code), (f64::from(*value) * 1e6).round() as i64)
-            })
+            .map(|(&(layer, code), value)| ((layer, code), Nm::from_mm(f64::from(*value)).get()))
             .collect::<std::collections::BTreeMap<_, _>>();
         match etcharion_ops::generate_paste_with(&mut self.board, expansion, thickness, &overrides)
         {

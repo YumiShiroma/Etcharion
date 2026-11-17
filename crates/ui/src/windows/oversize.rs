@@ -248,7 +248,7 @@ impl Shell {
         if self.panel_read_only() {
             return;
         }
-        let grow = Nm::new((f64::from(self.ui.oversize.grow_mm) * 1e6).round() as i64);
+        let grow = Nm::from_mm(f64::from(self.ui.oversize.grow_mm));
         let percent = f64::from(self.ui.oversize.percent);
         let name = match self.ui.oversize.layer_name.trim() {
             "" => self.localizer.tr("oversize-default-layer"),

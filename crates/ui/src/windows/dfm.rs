@@ -75,8 +75,8 @@ impl Shell {
                         ui.label(&finding.layer);
                         ui.label(format!(
                             "{:.4} / {:.4} mm",
-                            finding.measured_nm as f64 / 1e6,
-                            finding.limit_nm as f64 / 1e6
+                            Nm::new(finding.measured_nm).to_mm(),
+                            Nm::new(finding.limit_nm).to_mm()
                         ));
                         ui.label(&finding.message);
                         ui.end_row();

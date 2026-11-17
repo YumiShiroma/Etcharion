@@ -51,7 +51,7 @@ fn testpoint_report(board: &etcharion_model::Board, scope: Option<usize>) -> Rep
         etcharion_netlist::testpoints::default_minimum_nm(),
     );
     let nets = etcharion_netlist::extract(board).net_map();
-    let mm = |value: i64| format!("{:.3}", value as f64 / 1e6);
+    let mm = |value: i64| format!("{:.3}", Nm::new(value).to_mm());
     let mut report = Report {
         headers: ["X (mm)", "Y (mm)", "Pad (mm)", "Layer", "Net"]
             .iter()

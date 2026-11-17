@@ -56,7 +56,7 @@ impl Shell {
             let plating = crate::object_info::plating_name(&self.localizer, row.plating);
             let hole = crate::object_info::hole_kind_name(&self.localizer, row.hole);
             let kind = crate::object_info::drill_kind_name(&self.localizer, row.kind);
-            let size = format!("{:.3}", row.diameter_nm as f64 / 1e6);
+            let size = format!("{:.3}", Nm::new(row.diameter_nm).to_mm());
             let haystack = format!(
                 "t{} {} {} {} {size} {}",
                 row.code, row.layer_name, plating, hole, kind

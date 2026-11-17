@@ -150,7 +150,7 @@ impl Shell {
         if let Some(shape) = &self.ui.stencil_paste.library_shape {
             return shape.clone();
         }
-        let nm = |value: f32| Nm::new((f64::from(value) * 1e6).round() as i64);
+        let nm = |value: f32| Nm::from_mm(f64::from(value));
         let rotation = Deg::new(f64::from(self.ui.stencil_paste.angle_deg));
         match self.ui.stencil_paste.shape {
             PasteShape::Circle => ApertureShape::Circle {

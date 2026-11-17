@@ -496,8 +496,8 @@ impl Shell {
         let reference = component.reference.clone();
         let value = component.value.clone();
         let scale = crate::unit_scale(self.units_mil);
-        let x = component.position.x.get() as f64 / 1e6 * scale;
-        let y = component.position.y.get() as f64 / 1e6 * scale;
+        let x = component.position.x.to_mm() * scale;
+        let y = component.position.y.to_mm() * scale;
         let angle = component.rotation.get();
         let hint = self.localizer.tr("panel-name");
 

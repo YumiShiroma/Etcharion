@@ -55,7 +55,7 @@ impl Shell {
 
                 ui.label(self.localizer.tr("film-plating"))
                     .on_hover_text(self.localizer.tr("film-plating-hint"));
-                let mut plating_mm = spec.plating_nm as f64 / 1e6;
+                let mut plating_mm = Nm::new(spec.plating_nm).to_mm();
                 if ui
                     .add(
                         egui::DragValue::new(&mut plating_mm)
@@ -66,7 +66,7 @@ impl Shell {
                     )
                     .changed()
                 {
-                    spec.plating_nm = (plating_mm * 1e6).round() as i64;
+                    spec.plating_nm = Nm::from_mm(plating_mm).get();
                 }
                 ui.end_row();
 
@@ -82,7 +82,7 @@ impl Shell {
                             .color(self.theme.text_tertiary()),
                     );
                 } else {
-                    let mut growth_mm = spec.per_side_nm.unwrap_or_default() as f64 / 1e6;
+                    let mut growth_mm = Nm::new(spec.per_side_nm.unwrap_or_default()).to_mm();
                     if ui
                         .add(
                             egui::DragValue::new(&mut growth_mm)
@@ -93,7 +93,7 @@ impl Shell {
                         )
                         .changed()
                     {
-                        spec.per_side_nm = Some((growth_mm * 1e6).round() as i64);
+                        spec.per_side_nm = Some(Nm::from_mm(growth_mm).get());
                     }
                 }
                 ui.end_row();

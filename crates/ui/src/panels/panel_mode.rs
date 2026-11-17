@@ -62,8 +62,8 @@ impl Shell {
                             "{} × {} · {:.2} × {:.2} mm",
                             self.panel_spec.columns,
                             self.panel_spec.rows,
-                            metrics.panel_w_nm as f64 / 1e6,
-                            metrics.panel_h_nm as f64 / 1e6
+                            Nm::new(metrics.panel_w_nm).to_mm(),
+                            Nm::new(metrics.panel_h_nm).to_mm()
                         ))
                         .size(9.0)
                         .monospace()
@@ -268,8 +268,8 @@ impl Shell {
                         egui::RichText::new(format!(
                             "{} {:.2} × {:.2} mm",
                             shell.localizer.tr("panel-cell-size"),
-                            metrics.cell_w_nm as f64 / 1e6,
-                            metrics.cell_h_nm as f64 / 1e6
+                            Nm::new(metrics.cell_w_nm).to_mm(),
+                            Nm::new(metrics.cell_h_nm).to_mm()
                         ))
                         .size(9.0)
                         .color(shell.theme.text_tertiary()),
@@ -444,8 +444,8 @@ impl Shell {
                                         "panel-size",
                                         format!(
                                             "{:.2} × {:.2}",
-                                            metrics.panel_w_nm as f64 / 1e6,
-                                            metrics.panel_h_nm as f64 / 1e6
+                                            Nm::new(metrics.panel_w_nm).to_mm(),
+                                            Nm::new(metrics.panel_h_nm).to_mm()
                                         ),
                                     ),
                                     attachment_row,
@@ -483,8 +483,8 @@ impl Shell {
                     );
                 }
                 let (w, h) = (
-                    metrics.panel_w_nm as f64 / 1e6,
-                    metrics.panel_h_nm as f64 / 1e6,
+                    Nm::new(metrics.panel_w_nm).to_mm(),
+                    Nm::new(metrics.panel_h_nm).to_mm(),
                 );
                 if !(70.0..=460.0).contains(&w) || !(70.0..=390.0).contains(&h) {
                     ui.label(

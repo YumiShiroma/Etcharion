@@ -47,11 +47,7 @@ impl Shell {
         if let Some(centre) = centre {
             rows.push((
                 self.localizer.tr("panel-at"),
-                format!(
-                    "{:.4} · {:.4} mm",
-                    centre.x.get() as f64 / 1e6,
-                    centre.y.get() as f64 / 1e6
-                ),
+                format!("{:.4} · {:.4} mm", centre.x.to_mm(), centre.y.to_mm()),
             ));
         }
         if object.kind == ObjectKind::Flash && layer.kind() != LayerKind::Drill {
@@ -80,8 +76,8 @@ impl Shell {
                 self.localizer.tr("panel-size"),
                 format!(
                     "{:.3} × {:.3} mm",
-                    bounds.width().get() as f64 / 1e6,
-                    bounds.height().get() as f64 / 1e6
+                    bounds.width().to_mm(),
+                    bounds.height().to_mm()
                 ),
             ));
         }
@@ -297,7 +293,7 @@ impl Shell {
 }
 
 fn mm(value: Nm) -> f64 {
-    value.get() as f64 / 1e6
+    value.to_mm()
 }
 
 pub(crate) fn side_name(

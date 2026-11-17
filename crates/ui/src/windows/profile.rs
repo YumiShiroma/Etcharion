@@ -211,7 +211,7 @@ fn profile_limits(ui: &mut egui::Ui, localizer: &etcharion_i18n::Localizer, draf
 /// One millimetre field backed by nanometres.
 fn mm_row(ui: &mut egui::Ui, label: &str, value: &mut i64, range: std::ops::RangeInclusive<f64>) {
     ui.label(label);
-    let mut millimetres = *value as f64 / 1e6;
+    let mut millimetres = Nm::new(*value).to_mm();
     if ui
         .add(
             egui::DragValue::new(&mut millimetres)
@@ -222,7 +222,7 @@ fn mm_row(ui: &mut egui::Ui, label: &str, value: &mut i64, range: std::ops::Rang
         )
         .changed()
     {
-        *value = (millimetres * 1e6).round() as i64;
+        *value = Nm::from_mm(millimetres).get();
     }
     ui.end_row();
 }
@@ -237,7 +237,7 @@ fn mm_pair_row(
     ui.label(label);
     ui.horizontal(|ui| {
         for (index, value) in value.iter_mut().enumerate() {
-            let mut millimetres = *value as f64 / 1e6;
+            let mut millimetres = Nm::new(*value).to_mm();
             if ui
                 .add(
                     egui::DragValue::new(&mut millimetres)
@@ -248,7 +248,7 @@ fn mm_pair_row(
                 )
                 .changed()
             {
-                *value = (millimetres * 1e6).round() as i64;
+                *value = Nm::from_mm(millimetres).get();
             }
             if index == 0 {
                 ui.label("×");

@@ -81,7 +81,7 @@ impl Shell {
             && let Some(object) = layer.objects.get(hit.object)
             && matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc)
         {
-            let length = polyline_length(layer.object_points(object)) as f64 / 1e6;
+            let length = Nm::new(polyline_length(layer.object_points(object))).to_mm();
             if length > 0.0 {
                 self.ui.cut.layer = hit.layer;
                 self.ui.cut.object = hit.object;
@@ -175,7 +175,7 @@ impl Shell {
         let Some((_, position)) = nearest_position(points, point) else {
             return;
         };
-        let length = polyline_length(points) as f64 / 1e6;
+        let length = Nm::new(polyline_length(points)).to_mm();
         if length <= 0.0 {
             return;
         }
@@ -407,7 +407,7 @@ impl Shell {
             self.refresh_overlay();
         }
         if apply || enter {
-            let gap = Nm::new((self.ui.cut.gap_mm as f64 * 1e6).round() as i64);
+            let gap = Nm::from_mm(self.ui.cut.gap_mm as f64);
             if self.ui.cut.region {
                 self.apply_region_cut(gap);
                 return;
@@ -422,7 +422,7 @@ impl Shell {
             };
             let Some(at) = point_along(
                 layer.object_points(object),
-                (self.ui.cut.position_mm as f64 * 1e6).round() as i64,
+                Nm::from_mm(self.ui.cut.position_mm as f64).get(),
             ) else {
                 self.ui.cut.open = false;
                 return;

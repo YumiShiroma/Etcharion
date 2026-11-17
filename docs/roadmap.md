@@ -602,6 +602,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.590 | **done** — the drill rules walk one hole iterator |
 | 0.0.591 | **done** — the CLI builds a loaded board one way |
 | 0.0.592 | **done** — the dead millimetre type is gone |
+| 0.0.593 | **done** — the interface asks the units pair for millimetres |
 ## Stages
 
 | Version | Scope | Accepted when |

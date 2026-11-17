@@ -163,13 +163,13 @@ pub(crate) fn finding_group_row(
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
-                egui::RichText::new(format!("{:.3}", group.limit_nm as f64 / 1e6))
+                egui::RichText::new(format!("{:.3}", Nm::new(group.limit_nm).to_mm()))
                     .size(9.5)
                     .monospace()
                     .color(theme.text_tertiary()),
             );
             ui.label(
-                egui::RichText::new(format!("{:.3}", group.measured_nm as f64 / 1e6))
+                egui::RichText::new(format!("{:.3}", Nm::new(group.measured_nm).to_mm()))
                     .size(9.5)
                     .monospace()
                     .color(colour),
@@ -199,8 +199,8 @@ pub(crate) fn finding_instance_row(
         let label = if finding.layer.is_empty() {
             format!(
                 "{:.3}, {:.3}",
-                finding.position_nm[0] as f64 / 1e6,
-                finding.position_nm[1] as f64 / 1e6
+                Nm::new(finding.position_nm[0]).to_mm(),
+                Nm::new(finding.position_nm[1]).to_mm()
             )
         } else {
             finding.layer.clone()
@@ -213,13 +213,13 @@ pub(crate) fn finding_instance_row(
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
-                egui::RichText::new(format!("{:.3}", finding.limit_nm as f64 / 1e6))
+                egui::RichText::new(format!("{:.3}", Nm::new(finding.limit_nm).to_mm()))
                     .size(9.5)
                     .monospace()
                     .color(theme.text_tertiary()),
             );
             ui.label(
-                egui::RichText::new(format!("{:.3}", finding.measured_nm as f64 / 1e6))
+                egui::RichText::new(format!("{:.3}", Nm::new(finding.measured_nm).to_mm()))
                     .size(9.5)
                     .monospace()
                     .color(colour),

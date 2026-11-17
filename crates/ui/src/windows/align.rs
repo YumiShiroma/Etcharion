@@ -258,8 +258,8 @@ impl Shell {
                 self.rebuild();
                 self.saved = Some(format!(
                     "{source_name} → {reference_name} · Δ {:.3} × {:.3} mm",
-                    shift.dx.get() as f64 / 1e6,
-                    shift.dy.get() as f64 / 1e6
+                    shift.dx.to_mm(),
+                    shift.dy.to_mm()
                 ));
             }
             Ok(None) => {

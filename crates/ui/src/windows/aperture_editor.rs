@@ -681,7 +681,7 @@ impl Shell {
 /// The picker shows the geometry the board pass draws rather than a drawing of
 /// its own, so a tile cannot promise a shape the file will not contain.
 fn shape_icon(choice: ShapeChoice, outline: &[[f32; 2]]) -> Vec<Vec<[f32; 2]>> {
-    let nm = |value: f32| Nm::new((f64::from(value) * 1e6).round() as i64);
+    let nm = |value: f32| Nm::from_mm(f64::from(value));
     let rotation = Deg::ZERO;
     let shape = match choice {
         ShapeChoice::Circle => ApertureShape::Circle { diameter: nm(1.3) },
