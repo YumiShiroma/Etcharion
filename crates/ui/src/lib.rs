@@ -77,6 +77,7 @@ use etcharion_render::{
 };
 use files::Files;
 pub use layout::{Density, InputProfile, Layout, Mode, ToolbarWidth};
+use panels::FindingGroups;
 use recipe::{RecipeBook, StencilRecipe};
 use shell_state::{EditorState, FrameState, MenuState};
 use shortcuts::shortcuts_with;
@@ -645,6 +646,9 @@ struct Shell {
     dfm_filter: Option<etcharion_dfm::Severity>,
     nets: Option<usize>,
     dfm: Option<etcharion_dfm::Report>,
+    /// The folded findings of `dfm`, kept until the report, the filter or the
+    /// search changes.
+    finding_groups: FindingGroups,
     saved: Option<String>,
     title: String,
     sources: Vec<etcharion_project::SourceFile>,
@@ -786,6 +790,7 @@ impl Shell {
             dfm_filter: None,
             nets: None,
             dfm: None,
+            finding_groups: FindingGroups::default(),
             saved: None,
             title: options.title.clone(),
             sources: options.sources.clone(),

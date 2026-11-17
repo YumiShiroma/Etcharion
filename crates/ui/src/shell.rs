@@ -344,6 +344,7 @@ impl Shell {
     /// rebuilt while the report stays in force.
     pub(crate) fn set_dfm(&mut self, report: Option<etcharion_dfm::Report>) {
         self.ui.dfm.search_text = report.as_ref().map(finding_search_text).unwrap_or_default();
+        self.ui.dfm.report_epoch = self.ui.dfm.report_epoch.wrapping_add(1);
         self.dfm = report;
     }
 

@@ -11,7 +11,9 @@ pub(crate) mod layers;
 mod modes;
 mod panel_mode;
 mod status;
+mod table_cache;
 mod tables;
 
 pub(crate) use drill::DrillUi;
 pub(crate) use panel_mode::{PANEL_HEIGHT, PanelBuild, PanelSteps};
+pub(crate) use table_cache::FindingGroups;

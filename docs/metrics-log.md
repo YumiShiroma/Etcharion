@@ -9485,7 +9485,13 @@ Default tests 789; locale keys 2432.
 
 The nets table called `etcharion_ops::netlist_report` on every frame the tab was open, and that report builds a `reference.pin` string for every pin and joins the references of every net, only for the panel to print the same rows again. The shell now keeps the report beside the object-to-net answers, keyed by the board's identity and revision, and the panel prints the cached rows. The footer count reads the same rows instead of calling `netlist_count`, so the number under the table and the table itself cannot disagree. `refresh_nets` rebuilds it for a load, a document switch and a panel build, which are the calls that already refresh the answers the picker uses.
 
-Default tests 789; locale keys 2432.
+Default tests 790; locale keys 2432.
+
+## 0.0.636 — The checklist folds its findings once per report
+
+`widgets::group_findings` walked every included finding on each frame, cloning each rule name and rescanning the groups it had built so far, although the folded checklist can only change when a report is installed, the severity filter moves or the search is typed. The shell now keeps the groups in a cache keyed by the report's epoch, the severity filter and the search text as typed, so a new report, a changed filter or any new search rebuilds it and nothing else does. The rows, their order and their counts are exactly what the fresh fold produced, and a test pins the reuse and each of the three rebuilds.
+
+Default tests 790; locale keys 2432.
 
 ## Test and build health
 

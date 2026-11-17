@@ -36,6 +36,10 @@ pub(crate) struct DfmUi {
     /// The rule, layer and message of each finding, lowercased, built with the
     /// report so the search box does not rebuild it every frame.
     pub(crate) search_text: Vec<String>,
+    /// Order of the report installed last, bumped with every report so a cache
+    /// that folds findings knows when it is describing the past. A new report
+    /// gets a new number even when its findings are identical.
+    pub(crate) report_epoch: u64,
 }
 
 impl Shell {

@@ -645,6 +645,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.633 | **done** — a new history field defaults in one place |
 | 0.0.634 | **done** — the layer search reuses the row's lowercased name |
 | 0.0.635 | **done** — the nets table keeps the pin report it prints |
+| 0.0.636 | **done** — the checklist folds its findings once per report |
 ## Stages
 
 | Version | Scope | Accepted when |

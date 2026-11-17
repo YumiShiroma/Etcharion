@@ -310,9 +310,15 @@ impl Shell {
                 crate::widgets::HeaderCaption::new("panel-measured"),
             ],
         );
-        let groups = widgets::group_findings(report, &included);
+        let groups = self.finding_groups.groups(
+            self.ui.dfm.report_epoch,
+            self.dfm_filter,
+            &self.ui.dfm.search,
+            report,
+            &included,
+        );
         let mut clicked = None;
-        for group in &groups {
+        for group in groups.iter() {
             let open = self.ui.dfm.open_rule.as_deref() == Some(group.rule.as_str());
             if widgets::finding_group_row(ui, group, open, &self.theme) {
                 self.ui.dfm.open_rule = if open { None } else { Some(group.rule.clone()) };
