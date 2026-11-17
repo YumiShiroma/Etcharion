@@ -359,8 +359,6 @@ impl Shell {
             .get(self.ui.cut.layer)
             .map_or_else(String::new, |layer| layer.name.clone());
         let connect_label = self.localizer.tr("connect-layer");
-        let cancel_label = self.localizer.tr("cancel");
-        let apply_label = self.localizer.tr("action-apply");
         let length = self.ui.cut.length_mm;
         // Placed away from the middle: the gap preview is on the board, and a
         // centred dialog would sit on top of the point it is asking about.
@@ -380,17 +378,9 @@ impl Shell {
                     &gap_label,
                     &connect_label,
                 );
-                ui.separator();
-                ui.horizontal(|ui| {
-                    if ui.button(cancel_label).clicked() {
-                        cancel = true;
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(apply_label).clicked() {
-                            apply = true;
-                        }
-                    });
-                });
+                let (applied, cancelled) = crate::widgets::plain_dialog_footer(ui, &self.localizer);
+                apply |= applied;
+                cancel |= cancelled;
             });
         self.ui.cut.open = open && !cancel;
         if moved || !self.ui.cut.open {

@@ -9517,6 +9517,12 @@ Two doc comments in `shell.rs` had lost their owners when the functions under th
 
 Default tests 792; locale keys 2432.
 
+## 0.0.641 — The four plain dialog footers are one helper
+
+The cut, connect, net and via dialogs each wrote the same footer by hand: a separator, Cancel on the left and a right-to-left Apply, reading the same two keys and closing the same way. The bordered footer has had `dialog_footer` for a while, so the plain one joins it as `widgets::plain_dialog_footer`, which returns the two clicks and lets each caller keep what they mean. The order, the spacing, the button sizes and the keys are what the four copies drew, and the test that pins the general Apply key now checks the helper and that each dialog calls it. Nothing the four dialogs look like or do has changed.
+
+Default tests 792; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

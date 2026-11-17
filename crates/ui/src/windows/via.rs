@@ -73,8 +73,6 @@ impl Shell {
         let pad = self.localizer.tr("via-pad");
         let drill = self.localizer.tr("via-drill");
         let at = self.localizer.tr("via-at");
-        let cancel_label = self.localizer.tr("cancel");
-        let apply_label = self.localizer.tr("action-apply");
         let position = self.ui.via.at;
         egui::Window::new(title)
             .open(&mut open)
@@ -127,17 +125,9 @@ impl Shell {
                         crate::widgets::mm_drag(ui, &mut self.ui.via.drill_mm, 0.05..=3.0, 0.01);
                         ui.end_row();
                     });
-                ui.separator();
-                ui.horizontal(|ui| {
-                    if ui.button(cancel_label).clicked() {
-                        cancel = true;
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(apply_label).clicked() {
-                            apply = true;
-                        }
-                    });
-                });
+                let (applied, cancelled) = crate::widgets::plain_dialog_footer(ui, &self.localizer);
+                apply |= applied;
+                cancel |= cancelled;
             });
         self.ui.via.open = open && !cancel;
         if apply {

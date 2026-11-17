@@ -69,9 +69,18 @@ mod workspaces;
 mod tests {
     /// The dialogs whose Apply is not a DFM waiver.
     ///
-    /// They used the waiver's key because the general one was easy to miss.
+    /// They used the waiver's key because the general one was easy to miss, and
+    /// now all read it through the one plain footer.
     #[test]
     fn the_four_dialogs_apply_with_the_general_key() {
+        assert!(
+            include_str!("widgets.rs").contains("fn plain_dialog_footer"),
+            "the plain footer is the only source of the Apply key"
+        );
+        assert!(
+            include_str!("widgets.rs").contains("\"action-apply\""),
+            "the plain footer applies with the general key"
+        );
         for (name, source) in [
             ("connect", include_str!("windows/connect.rs")),
             ("cut", include_str!("windows/cut.rs")),
@@ -79,8 +88,8 @@ mod tests {
             ("via", include_str!("windows/via.rs")),
         ] {
             assert!(
-                source.contains("\"action-apply\""),
-                "{name} applies with the general key"
+                source.contains("plain_dialog_footer"),
+                "{name} uses the shared plain footer"
             );
             assert!(
                 !source.contains("dfm-waive-apply"),

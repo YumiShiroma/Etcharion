@@ -650,6 +650,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.638 | **done** — the waiver check reads the board's key, not two rebuilt strings |
 | 0.0.639 | **done** — three frame and menu fields nothing read are gone, with the smoothing that fed one |
 | 0.0.640 | **done** — the panel title's doc comment is back on the panel title, the table-height one deleted |
+| 0.0.641 | **done** — the plain dialog footer is one helper, shared by the cut, connect, net and via dialogs |
 ## Stages
 
 | Version | Scope | Accepted when |

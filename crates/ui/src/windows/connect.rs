@@ -105,8 +105,6 @@ impl Shell {
             .layers
             .get(self.ui.connect.layer)
             .map_or_else(String::new, |layer| layer.name.clone());
-        let cancel_label = self.localizer.tr("cancel");
-        let apply_label = self.localizer.tr("action-apply");
         egui::Window::new(title)
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
@@ -142,17 +140,9 @@ impl Shell {
                         .size(9.5)
                         .color(self.theme.text_tertiary()),
                 );
-                ui.separator();
-                ui.horizontal(|ui| {
-                    if ui.button(cancel_label).clicked() {
-                        cancel = true;
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(apply_label).clicked() {
-                            apply = true;
-                        }
-                    });
-                });
+                let (applied, cancelled) = crate::widgets::plain_dialog_footer(ui, &self.localizer);
+                apply |= applied;
+                cancel |= cancelled;
             });
         self.ui.connect.open = open && !cancel;
         if recount

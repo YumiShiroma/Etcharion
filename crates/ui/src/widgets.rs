@@ -359,6 +359,28 @@ pub(crate) fn dialog_footer(
     (primary_clicked, cancel_clicked)
 }
 
+/// A dialog's plain primary and cancel buttons over a separator.
+///
+/// The unframed twin of [`dialog_footer`], for the dialogs that ask rather than
+/// confirm: Cancel on the left, Apply right-aligned, the same order and the same
+/// two keys in every one of them. The caller keeps the meaning of each click.
+pub(crate) fn plain_dialog_footer(ui: &mut egui::Ui, localizer: &Localizer) -> (bool, bool) {
+    let mut apply = false;
+    let mut cancel = false;
+    ui.separator();
+    ui.horizontal(|ui| {
+        if ui.button(localizer.tr("cancel")).clicked() {
+            cancel = true;
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.button(localizer.tr("action-apply")).clicked() {
+                apply = true;
+            }
+        });
+    });
+    (apply, cancel)
+}
+
 /// One millimetre drag value with the dock's three decimals and unit suffix.
 ///
 /// The speed and the range are the only things that differ between the length
