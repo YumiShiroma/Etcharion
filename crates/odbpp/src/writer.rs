@@ -94,7 +94,7 @@ fn features_text(layer: &etcharion_model::Layer) -> String {
                 write_trace_feature(&mut body, layer, object, &codes)
             }
             ObjectKind::Polygon => write_polygon_feature(&mut body, layer, object, &codes),
-            ObjectKind::Region => 0,
+            ObjectKind::Region => write_region_feature(&mut body, layer, object),
         };
         features += written;
     }
@@ -301,33 +301,79 @@ fn write_flash_feature(
     let Some(rings) = aperture.shape.outline() else {
         return 0;
     };
-    write_contours(text, centre, &rings)
+    write_contours(text, centre, &rings, object.clear)
 }
 
 /// Writes one closed surface per ring, all at the flash position.
 ///
 /// A shape whose outline is several rings - a donut's band, a thermal's spokes,
-/// a D-pack's pads, a macro's primitives - becomes several surfaces. ODB++ has
-/// no single primitive for that copper, and the reader turns each surface into
-/// one region, which is the same area.
-fn write_contours(text: &mut String, centre: Point, rings: &[Ring]) -> usize {
+/// a D-pack's pads, a macro's primitives - becomes several surfaces. ODB++
+/// has no single primitive for that copper, and the reader turns each surface
+/// into one region, which is the same area.
+fn write_contours(text: &mut String, centre: Point, rings: &[Ring], clear: bool) -> usize {
     let mut written = 0;
     for ring in rings {
         if ring.len() < 3 {
             continue;
         }
-        text.push_str("S P 1\n");
-        for (index, point) in ring.iter().enumerate() {
-            text.push_str(if index == 0 { "OB " } else { "OS " });
-            push_mm_text(text, centre.x.get() + point.x.get());
-            text.push(' ');
-            push_mm_text(text, centre.y.get() + point.y.get());
-            text.push('\n');
-        }
-        text.push_str("OE\nSE\n");
+        let offset = ring
+            .iter()
+            .map(|point| Point::new(centre.x + point.x, centre.y + point.y))
+            .collect::<Vec<_>>();
+        push_surface(text, clear, &offset, &[]);
         written += 1;
     }
     written
+}
+
+/// Writes a region as one surface: the body first, each hole as its own island.
+///
+/// `Surface::consume` takes the first contour as the body and every later one
+/// as a hole, which is exactly how the model stores a region. A clear region
+/// says `N`, the polarity the reader turns back into `clear`.
+fn write_region_feature(
+    text: &mut String,
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+) -> usize {
+    let body = layer.object_points(object);
+    if body.len() < 3 {
+        return 0;
+    }
+    let holes = layer
+        .object_holes(object)
+        .filter(|hole| hole.len() >= 3)
+        .collect::<Vec<_>>();
+    push_surface(text, object.clear, body, &holes);
+    1
+}
+
+/// One `S` block: polarity, contour count, then every contour and `SE`.
+fn push_surface(text: &mut String, clear: bool, body: &[Point], holes: &[&[Point]]) {
+    text.push_str(if clear { "S N " } else { "S P " });
+    let _ = writeln!(text, "{}", 1 + holes.len());
+    push_contour(text, body);
+    for hole in holes {
+        push_contour(text, hole);
+    }
+    text.push_str("SE\n");
+}
+
+/// One closed contour; its first point carries the island marker the reader
+/// accepts and ignores.
+fn push_contour(text: &mut String, ring: &[Point]) {
+    for (index, point) in ring.iter().enumerate() {
+        text.push_str(if index == 0 { "OB " } else { "OS " });
+        push_mm_text(text, point.x.get());
+        text.push(' ');
+        push_mm_text(text, point.y.get());
+        if index == 0 {
+            text.push_str(" I\n");
+        } else {
+            text.push('\n');
+        }
+    }
+    text.push_str("OE\n");
 }
 
 fn odb_type(kind: etcharion_model::LayerKind) -> &'static str {
@@ -470,6 +516,10 @@ mod tests {
             },
         );
         layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[flash()], &[]);
+        round_trip_layer(layer)
+    }
+
+    fn round_trip_layer(layer: Layer) -> RoundTrip {
         let text = features_text(&layer);
         let mut board = Board::new();
         board.push(layer);
@@ -762,6 +812,52 @@ mod tests {
         assert_eq!(header_count(&text), 0, "{text}");
         assert!(text.contains("1 flash(es) skipped"), "{text}");
         assert_eq!(body_count(&text), 0, "{text}");
+    }
+
+    #[test]
+    fn a_region_keeps_its_hole_and_its_polarity() {
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        let body = [
+            Point::new(Nm::new(0), Nm::new(0)),
+            Point::new(Nm::new(4_000_000), Nm::new(0)),
+            Point::new(Nm::new(4_000_000), Nm::new(4_000_000)),
+            Point::new(Nm::new(0), Nm::new(4_000_000)),
+        ];
+        let hole = [
+            Point::new(Nm::new(1_000_000), Nm::new(1_000_000)),
+            Point::new(Nm::new(3_000_000), Nm::new(1_000_000)),
+            Point::new(Nm::new(3_000_000), Nm::new(3_000_000)),
+            Point::new(Nm::new(1_000_000), Nm::new(3_000_000)),
+        ];
+        layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &body, &[&hole]);
+        layer.add_object_with_polarity(ObjectKind::Region, 0, Nm::ZERO, &body, &[&hole], true);
+        let trip = round_trip_layer(layer);
+        assert_eq!(header_count(&trip.text), 2, "{}", trip.text);
+        assert_eq!(body_count(&trip.text), 2, "{}", trip.text);
+        assert_eq!(trip.layer.objects.len(), 2, "{}", trip.text);
+        assert!(
+            trip.layer
+                .objects
+                .iter()
+                .all(|object| object.kind == ObjectKind::Region)
+        );
+        assert_eq!(
+            trip.layer
+                .objects
+                .iter()
+                .filter(|object| object.clear)
+                .count(),
+            1,
+            "{}",
+            trip.text
+        );
+        for object in &trip.layer.objects {
+            assert_eq!(trip.layer.object_holes(object).count(), 1);
+            assert_eq!(
+                trip.layer.object_holes(object).next().unwrap().len(),
+                hole.len()
+            );
+        }
     }
 
     #[test]

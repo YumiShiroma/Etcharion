@@ -81,6 +81,11 @@ multi-ring outline, such as a D-pack's pads, a donut's band, a thermal's spokes
 or a macro's primitives, becomes one surface per ring; the reader turns each
 into one region, which is the same copper.
 
+A `Region` object is written as one surface: the body contour first and each
+hole as another contour, all in one `S` block. A clear region says `S N`, the
+polarity the reader turns back into a clear region, and the `F` count counts
+the surface once however many contours it holds.
+
 `ApertureShape::Unsupported` is the only shape that carries no geometry at all,
 so it is the only flash left out. The features file records how many were
 skipped in a `#` comment, and the `F` count is the number of features the body
