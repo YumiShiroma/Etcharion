@@ -68,6 +68,10 @@ impl Shell {
                     rect.height() * pixels_per_point,
                 ];
                 self.frame.viewport = viewport;
+                // A gesture only exists while its button does. A device
+                // unplugged mid-drag never sends the release, so the canvas
+                // drops its own half instead of holding the pointer for ever.
+                self.drop_orphan_drag(ui.ctx());
                 if self.view3d {
                     self.paint_3d(ui, rect, &response);
                     return;
@@ -77,7 +81,11 @@ impl Shell {
                 // `input::resolve` owns that rule, and the mouse/touchpad split.
                 // A panel or a window over the canvas owns the wheel there: a
                 // scroll in the layer list must not pan the board behind it.
-                let over_canvas = response.hovered();
+                // `hovered` would not answer that: egui keeps the widget a drag
+                // started on as the hovered one wherever the pointer goes, so
+                // the canvas would claim the wheel over every panel. The layer
+                // stack itself is the answer to "what is under the pointer".
+                let over_canvas = ui.rect_contains_pointer(rect);
                 let (confirm, released) = confirm_gesture(ui, over_canvas);
                 // `dragged_by` reads the context; asking it inside `input`
                 // would take the context lock again and deadlock on the first
@@ -147,6 +155,26 @@ impl Shell {
 
                 self.scene_click(&response, rect, pixels_per_point, confirm, released);
             });
+    }
+
+    /// Drops a canvas drag whose button is gone.
+    ///
+    /// egui reports the widget a drag started on as dragged until it sees the
+    /// release, and a device unplugged mid-gesture never sends one. The move
+    /// preview and the rubber band would stay on screen for ever, and the
+    /// canvas would go on answering the wheel wherever the pointer went.
+    fn drop_orphan_drag(&mut self, ctx: &egui::Context) {
+        if self.cursor.move_from.is_none() && self.drag_select.is_none() {
+            return;
+        }
+        if ctx.input(|input| input.pointer.primary_down()) {
+            return;
+        }
+        if self.cursor.move_from.take().is_some() {
+            self.cursor.move_delta = [0.0, 0.0];
+        }
+        self.drag_select = None;
+        self.refresh_overlay();
     }
 }
 

@@ -403,11 +403,20 @@ impl Shell {
             };
             let zoom = if over_canvas { input.zoom_delta() } else { 1.0 };
             // A left drag belongs to the rubber band in Select; only the Pan
-            // tool pans with it. Middle drag and Space always pan.
-            let panning = over_canvas
-                && (dragging_middle
-                    || (input.key_down(egui::Key::Space) && input.pointer.any_down())
-                    || (dragging_primary && self.tool_mode == ToolMode::Pan));
+            // tool pans with it. Middle drag and Space always pan. `dragged_by`
+            // names the widget the drag started on, so a drag the canvas owns
+            // keeps panning when the pointer crosses a panel; Space needs the
+            // pointer on the canvas, or holding it would pan while a panel is
+            // dragged. A drag flag with no button under it is a ghost from a
+            // device that went away, so the buttons have the last word.
+            let panning = input::still_held(
+                dragging_middle
+                    || (over_canvas
+                        && input.key_down(egui::Key::Space)
+                        && input.pointer.any_down())
+                    || (dragging_primary && self.tool_mode == ToolMode::Pan),
+                input.pointer.any_down(),
+            );
             input::Pointer {
                 dragging: panning,
                 delta: [input.pointer.delta().x, input.pointer.delta().y],

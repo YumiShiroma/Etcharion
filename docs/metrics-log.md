@@ -9740,6 +9740,25 @@ byte-identical, and 71 parts gained an outline while none lost or shrank one.
 
 Default tests 822; locale keys 2434.
 
+## 0.0.653 — The wheel belongs to the panel under the pointer
+
+The owner plugged a mouse in, scrolled a panel after zooming the canvas, and
+the list stopped moving while the board behind it did. The canvas asked
+`response.hovered()` whether the pointer was over it, and egui answers that with
+the widget it is currently dragging, not with the rectangle under the pointer:
+once the canvas owned a gesture, it owned the wheel over every panel until the
+button came up. A device unplugged mid-gesture never sends that release, so the
+gesture outlived the hardware.
+
+The canvas and the 3D orbit now ask `ui.rect_contains_pointer`, which reads the
+layer stack itself, so a panel or a window on top of the canvas takes the wheel
+and the canvas keeps it only where the board is visible. The drag flag is held
+against the buttons: no button down, no pan, and the move preview and the rubber
+band are dropped on the next frame. A wheel notch decides over a stale pointer
+delta in both profiles, and Control+wheel still zooms.
+
+Default tests 826; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -16,12 +16,14 @@ impl Shell {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, self.theme.background());
 
-        if response.dragged() {
+        if response.dragged() && ui.ctx().input(|input| input.pointer.any_down()) {
             let delta = ui.ctx().input(|input| input.pointer.delta());
             self.orbit_yaw += delta.x * 0.01;
             self.orbit_pitch = (self.orbit_pitch - delta.y * 0.01).clamp(-1.45, 1.45);
         }
-        if response.hovered() {
+        // The wheel belongs to whatever is under the pointer: a panel over the
+        // canvas scrolls its list instead of zooming the solid behind it.
+        if ui.rect_contains_pointer(rect) {
             let scroll = ui.ctx().input(|input| input.smooth_scroll_delta.y);
             if scroll != 0.0 {
                 self.orbit_zoom = (self.orbit_zoom * 1.001_5_f32.powf(scroll)).clamp(0.2, 8.0);

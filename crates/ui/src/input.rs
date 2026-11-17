@@ -60,6 +60,16 @@ impl Reaction {
     };
 }
 
+/// Whether a drag the canvas saw earlier still has a button under it.
+///
+/// egui keeps the widget a drag started on as the dragged one until it sees the
+/// release, and a device unplugged mid-gesture never sends one. The buttons are
+/// the truth, not the drag: without one the canvas must not pan and must not
+/// keep the wheel for itself.
+pub(crate) fn still_held(dragging: bool, any_button_down: bool) -> bool {
+    dragging && any_button_down
+}
+
 /// Decides between pan and zoom for one frame.
 ///
 /// A pinch wins over everything: a touchpad reports a small drag beside the
@@ -238,5 +248,66 @@ mod tests {
             resolve(InputProfile::Touchpad, Pointer::default()),
             Reaction::NONE
         );
+    }
+
+    #[test]
+    fn a_discrete_wheel_notch_pans_in_both_profiles() {
+        // A mouse notch and a two-finger flick arrive as the same scroll, and
+        // both move the view with the content, not against it.
+        for profile in [InputProfile::Mouse, InputProfile::Touchpad] {
+            let reaction = resolve(
+                profile,
+                Pointer {
+                    scroll: [0.0, -120.0],
+                    ..Pointer::default()
+                },
+            );
+            assert_eq!(reaction.pan, [0.0, -120.0], "{profile:?}");
+            assert_eq!(reaction.zoom, 1.0, "{profile:?}: a wheel never zooms alone");
+        }
+    }
+
+    #[test]
+    fn a_stale_drag_loses_to_the_wheel() {
+        // A device swapped mid-gesture leaves egui's drag flag set, and the
+        // next wheel notch arrives beside it. The wheel is a new gesture: it
+        // pans by its own amount and the stale pointer delta is ignored.
+        for profile in [InputProfile::Mouse, InputProfile::Touchpad] {
+            let reaction = resolve(
+                profile,
+                Pointer {
+                    dragging: true,
+                    delta: [300.0, 300.0],
+                    scroll: [0.0, 40.0],
+                    ..Pointer::default()
+                },
+            );
+            assert_eq!(reaction.pan, [0.0, 40.0], "{profile:?}: the wheel wins");
+            assert_eq!(reaction.zoom, 1.0, "{profile:?}");
+        }
+    }
+
+    #[test]
+    fn ctrl_wheel_zooms_in_both_profiles() {
+        // egui turns Control+wheel into a zoom factor before either profile
+        // sees it, so the pinch rule carries it in both.
+        for profile in [InputProfile::Mouse, InputProfile::Touchpad] {
+            let reaction = resolve(
+                profile,
+                Pointer {
+                    zoom: 1.2,
+                    ..Pointer::default()
+                },
+            );
+            assert!(reaction.zoom > 1.0, "{profile:?}");
+            assert_eq!(reaction.pan, [0.0, 0.0], "{profile:?}");
+        }
+    }
+
+    #[test]
+    fn a_drag_without_a_button_is_dropped() {
+        assert!(!still_held(true, false), "an unplugged mouse keeps no drag");
+        assert!(still_held(true, true));
+        assert!(!still_held(false, true));
     }
 }
