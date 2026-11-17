@@ -159,39 +159,24 @@ impl Shell {
     fn table_apertures(&mut self, ui: &mut egui::Ui, needle: &str) {
         let actions = self.aperture_filter_actions(ui);
         ui.add_space(4.0);
-        let mut codes: std::collections::BTreeMap<
-            u32,
-            (String, etcharion_model::ApertureShape, usize, usize),
-        > = std::collections::BTreeMap::new();
-        for (index, layer) in self.board.layers.iter().enumerate() {
-            for (code, aperture) in &layer.apertures {
-                let uses = self
-                    .layers
-                    .get(index)
-                    .and_then(|row| {
-                        row.apertures
-                            .iter()
-                            .find(|(used, _)| used == code)
-                            .map(|(_, count)| *count)
-                    })
-                    .unwrap_or(0);
-                let text = crate::object_info::aperture_name(&self.localizer, &aperture.shape);
-                let entry = codes
-                    .entry(*code)
-                    .or_insert_with(|| (text, aperture.shape.clone(), 0, 0));
-                entry.2 += uses;
-                entry.3 += 1;
-            }
-        }
-        let all_codes = codes.keys().copied().collect::<Vec<_>>();
+        // The rows outlive the loop, so the shell is free to change under them:
+        // the codes are formatted once per board instead of once per frame.
+        let rows = self.aperture_rows.rows(
+            &self.board,
+            &self.layers,
+            &self.layout.language,
+            &self.localizer,
+        );
+        let all_codes = rows.iter().map(|row| row.code).collect::<Vec<_>>();
         let mut toggle = None;
-        for (code, (shape, aperture_shape, uses, layers)) in codes {
+        for row in rows.iter() {
             if !needle.is_empty()
-                && !format!("d{code}").contains(needle)
-                && !shape.to_lowercase().contains(needle)
+                && !row.code_search.contains(needle)
+                && !row.name_search.contains(needle)
             {
                 continue;
             }
+            let code = row.code;
             let mut on = self.filter.allows_aperture(code);
             ui.horizontal(|ui| {
                 if ui.checkbox(&mut on, "").changed() {
@@ -203,26 +188,26 @@ impl Shell {
                     let selected = self.ui.flash.code == Some(code);
                     let response = ui.selectable_label(
                         selected,
-                        egui::RichText::new(format!("D{code}")).monospace(),
+                        egui::RichText::new(row.label.as_str()).monospace(),
                     );
                     if response.clicked() {
                         self.choose_flash_code(code);
                     }
                     response.on_hover_ui(|ui| {
-                        widgets::aperture_thumb(ui, self.theme, &aperture_shape);
+                        widgets::aperture_thumb(ui, self.theme, &row.shape);
                     });
                 } else {
-                    ui.monospace(format!("D{code}"));
+                    ui.monospace(row.label.as_str());
                 }
                 ui.label(
-                    egui::RichText::new(shape)
+                    egui::RichText::new(row.name.as_str())
                         .size(9.5)
                         .color(self.theme.text_secondary()),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.weak(egui::RichText::new(format!("{uses}")).size(9.5));
+                    ui.weak(egui::RichText::new(format!("{}", row.uses)).size(9.5));
                     ui.weak(
-                        egui::RichText::new(format!("{layers} L"))
+                        egui::RichText::new(format!("{} L", row.layers))
                             .size(9.0)
                             .color(self.theme.text_tertiary()),
                     );

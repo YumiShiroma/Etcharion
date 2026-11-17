@@ -16,4 +16,4 @@ mod tables;
 
 pub(crate) use drill::DrillUi;
 pub(crate) use panel_mode::{PANEL_HEIGHT, PanelBuild, PanelSteps};
-pub(crate) use table_cache::FindingGroups;
+pub(crate) use table_cache::{ApertureRows, FindingGroups};

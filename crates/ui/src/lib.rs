@@ -77,7 +77,7 @@ use etcharion_render::{
 };
 use files::Files;
 pub use layout::{Density, InputProfile, Layout, Mode, ToolbarWidth};
-use panels::FindingGroups;
+use panels::{ApertureRows, FindingGroups};
 use recipe::{RecipeBook, StencilRecipe};
 use shell_state::{EditorState, FrameState, MenuState};
 use shortcuts::shortcuts_with;
@@ -649,6 +649,8 @@ struct Shell {
     /// The folded findings of `dfm`, kept until the report, the filter or the
     /// search changes.
     finding_groups: FindingGroups,
+    /// The aperture rows of the data dock, kept until the board changes.
+    aperture_rows: ApertureRows,
     saved: Option<String>,
     title: String,
     sources: Vec<etcharion_project::SourceFile>,
@@ -791,6 +793,7 @@ impl Shell {
             nets: None,
             dfm: None,
             finding_groups: FindingGroups::default(),
+            aperture_rows: ApertureRows::default(),
             saved: None,
             title: options.title.clone(),
             sources: options.sources.clone(),

@@ -9491,7 +9491,13 @@ Default tests 790; locale keys 2432.
 
 `widgets::group_findings` walked every included finding on each frame, cloning each rule name and rescanning the groups it had built so far, although the folded checklist can only change when a report is installed, the severity filter moves or the search is typed. The shell now keeps the groups in a cache keyed by the report's epoch, the severity filter and the search text as typed, so a new report, a changed filter or any new search rebuilds it and nothing else does. The rows, their order and their counts are exactly what the fresh fold produced, and a test pins the reuse and each of the three rebuilds.
 
-Default tests 790; locale keys 2432.
+Default tests 791; locale keys 2432.
+
+## 0.0.637 — The aperture list formats its rows once per board
+
+The apertures tab built a code map from every layer on each frame, formatted `D{code}`, formatted the same code again lowercased for the search, and asked the localiser for every aperture name, only to throw the map away at the end of the frame. The shell now keeps one row per D-code — the two code strings, the name and its lowercase, the shape, the use count and the layer count — and the panel filters and draws those rows. The cache is keyed by the board's identity and revision together with the interface language: a loaded board and a panel both start at revision zero, and a language switch renames the shapes without touching the board. The rows, their order and their numbers are what the map produced before.
+
+Default tests 791; locale keys 2432.
 
 ## Test and build health
 
