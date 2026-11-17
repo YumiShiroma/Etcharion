@@ -8969,6 +8969,18 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.599 — The export dialog's cards and the file tests are their own files
+
+`crates/ui/src/windows/export.rs` was 985 lines and `crates/ui/src/files.rs`
+964, the second one mostly tests. The format cards, their painter, the layer
+groups, the tri-state checkbox and the selection and path helpers now live in
+`windows/export/cards.rs`, with `pub(super)` names and the same drawing order.
+The file helpers stay in `files.rs` and its tests moved to `files/tests.rs`, one
+module declaration replacing 135 lines. The card tests still run from
+`export_tests.rs`.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.598 — The inspection and render commands are a file per output
 
 `crates/app/src/cli/inspect.rs` and `render.rs` were 994 and 993 lines. The

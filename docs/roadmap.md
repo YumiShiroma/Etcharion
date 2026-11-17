@@ -608,6 +608,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.596 | **done** — doc comments in the loader sit on the item they describe |
 | 0.0.597 | **done** — the Gerber writer is split by concern |
 | 0.0.598 | **done** — the inspect and render commands are split by output |
+| 0.0.599 | **done** — the export cards and the file tests are their own files |
 ## Stages
 
 | Version | Scope | Accepted when |
