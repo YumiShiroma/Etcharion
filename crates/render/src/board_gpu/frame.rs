@@ -4,7 +4,7 @@
 //! a still frame records its draw calls without touching the device. The draw
 //! call itself stays in `board_gpu.rs`, the scene uploads in `buffers.rs`.
 
-use super::{BoardGpu, Camera, CursorKey, GridKey, overlay_half_width};
+use super::{BoardGpu, Camera, CursorKey, GridKey, overlay_half_width, upload};
 use crate::grid::{
     CursorMark, GridSpec, cursor_instances, push_grid, push_origin, upload_segments,
 };
@@ -53,16 +53,7 @@ impl BoardGpu {
             })
             .collect::<Vec<_>>();
 
-        let bytes = bytemuck::cast_slice(&instances);
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("overlay"),
-            size: bytes.len() as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        queue.write_buffer(&buffer, 0, bytes);
-
-        self.overlay_buffer = Some(buffer);
+        self.overlay_buffer = upload(device, queue, "overlay", bytemuck::cast_slice(&instances));
         self.overlay_count = instances.len() as u32;
     }
 

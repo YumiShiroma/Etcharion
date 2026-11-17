@@ -253,17 +253,7 @@ pub(crate) fn upload_segments(
     label: &str,
     instances: &[SegmentInstance],
 ) -> Option<(wgpu::Buffer, u32)> {
-    if instances.is_empty() {
-        return None;
-    }
-    let bytes = bytemuck::cast_slice(instances);
-    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size: bytes.len() as u64,
-        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    queue.write_buffer(&buffer, 0, bytes);
+    let buffer = crate::board_gpu::upload(device, queue, label, bytemuck::cast_slice(instances))?;
     Some((buffer, instances.len() as u32))
 }
 

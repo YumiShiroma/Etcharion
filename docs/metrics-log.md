@@ -9444,6 +9444,18 @@ variants are unchanged at every site.
 
 Default tests 787; locale keys 2432.
 
+## 0.0.632 — The segment uploads go through the one buffer helper
+
+The overlay setter in `board_gpu/frame.rs` and `upload_segments` in `grid.rs` each
+built their vertex buffer by hand — a descriptor with the vertex and copy
+usages, then a write into it — although `buffers::upload` does exactly that for
+the scene buffers and the region chunks. Both now call it with their own label,
+so the overlay and the label, grid and cursor buffers keep the same usage, the
+same size and the same labels as before. The empty case still yields no buffer,
+because the helper returns `None` for empty bytes.
+
+Default tests 787; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
