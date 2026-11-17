@@ -8686,6 +8686,21 @@ rule.
 
 Default tests 774; locale keys 2432.
 
+## 0.0.576 — A layer is rendered when its member is written
+
+`write_project` built every layer's Gerber or Excellon text before the archive
+file was even created, so a board of many layers held all of it, as `Vec<u8>`,
+until the last member was written. Each text was then copied into the ZIP once
+and never read again.
+
+The manifest is still built first, because the archive keeps `project.json` as
+its first member and lists every path there. The write loop now renders each
+layer's text when it reaches that member and drops it after `write_all`: member
+names, their order and their bytes are unchanged, which
+`an_edited_board_survives_the_archive` and the manifest-shape test still assert.
+
+Default tests 774; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

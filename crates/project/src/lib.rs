@@ -201,22 +201,21 @@ fn write_project(
                 serde_json::to_value(film).unwrap_or(Value::Null)
             }),
         });
-        let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
         let mut board_manifest = Vec::new();
         for (index, layer) in board.layers.iter().enumerate() {
-            let (extension, text) = if layer.kind() == LayerKind::Drill {
-                ("drl", etcharion_excellon::excellon_text(layer))
+            let extension = if layer.kind() == LayerKind::Drill {
+                "drl"
             } else {
-                ("gbr", etcharion_gerber::gerber_text(layer, &software))
+                "gbr"
             };
             let member = format!("board/{index:03}-{}.{}", sanitize(&layer.name), extension);
             board_manifest.push(json!({
-                "path": member,
+                "path": member.clone(),
                 "name": layer.name,
                 "kind": kind_name(layer.kind()),
                 "side": side_name(layer.side),
             }));
-            board_members.push((member, text.into_bytes()));
+            board_members.push(member);
         }
         manifest["board"]["layers"] = Value::Array(board_manifest);
         manifest["library"] = serde_json::to_value(&board.library.items)
@@ -240,14 +239,21 @@ fn write_project(
     zip.write_all(b"\n")
         .map_err(|error| ProjectError::Archive(error.to_string()))?;
 
-    for (member, bytes) in &board_members {
-        zip.start_file(member.as_str(), options)
-            .map_err(|error| ProjectError::Archive(error.to_string()))?;
-        zip.write_all(bytes)
-            .map_err(|error| ProjectError::Archive(error.to_string()))?;
-    }
-
+    // Each layer is rendered when its member is written, so the archive never
+    // holds more than one layer's file text at a time.
     if let Some(board) = board {
+        let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
+        for (layer, member) in board.layers.iter().zip(&board_members) {
+            let text = if layer.kind() == LayerKind::Drill {
+                etcharion_excellon::excellon_text(layer)
+            } else {
+                etcharion_gerber::gerber_text(layer, &software)
+            };
+            zip.start_file(member.as_str(), options)
+                .map_err(|error| ProjectError::Archive(error.to_string()))?;
+            zip.write_all(text.as_bytes())
+                .map_err(|error| ProjectError::Archive(error.to_string()))?;
+        }
         zip.start_file(LAYER_TYPES, options)
             .map_err(|error| ProjectError::Archive(error.to_string()))?;
         zip.write_all(layers::meta_value(board).to_string().as_bytes())
