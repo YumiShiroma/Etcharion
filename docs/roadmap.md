@@ -619,6 +619,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.607 | **done** — the canvas keeps picking and painting apart |
 | 0.0.608 | **done** — the Gerber parser is split by concern |
 | 0.0.609 | **done** — the panel settings and the panel result are separate files |
+| 0.0.610 | **done** — the board pass keeps its buffers and its uploads apart |
 ## Stages
 
 | Version | Scope | Accepted when |

@@ -9088,6 +9088,18 @@ theme, the same tooltip text and the same geometry, and the baseline is empty.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.610 — The board pass keeps its buffers and its per-frame uploads apart
+
+`crates/render/src/board_gpu.rs` was 936 lines and mixed four jobs inside one
+impl block. The vertex layouts, the three shader sources, the chunked triangle
+upload and the pipeline builders now live in `board_gpu/buffers.rs`, and the four
+setters that rebuild a buffer when their key changes in `board_gpu/frame.rs`.
+`board_gpu.rs` keeps `Camera`, the `BoardGpu` fields, the constructor, the
+accessors, the draw call and `CLEAR`. The bodies and doc comments are unchanged;
+the moved types and the one helper the parent calls gained only `pub(super)`.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.600 — The functions at the size limit lose their obvious blocks
 
 `cargo xtask check-style --report` still listed seven of the nine files from the

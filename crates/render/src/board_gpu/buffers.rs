@@ -1,0 +1,244 @@
+//! The scene side of the board pass: vertex buffers, their chunks and the three
+//! pipelines.
+//!
+//! The vertex layouts here are the bridge between a `scene` instance and the
+//! shaders in `shaders/`, so they sit next to the uploads that fill them rather
+//! than next to the draw call that binds them.
+
+use wgpu::RenderPipeline;
+
+use crate::regions::{RegionChunk, upload_regions};
+use crate::scene::{RegionVertex, Scene, SegmentInstance, ShapeInstance};
+
+const SEGMENT_SHADER: &str = include_str!("../../shaders/segment.wgsl");
+const SHAPE_SHADER: &str = include_str!("../../shaders/shape.wgsl");
+const REGION_SHADER: &str = include_str!("../../shaders/region.wgsl");
+
+/// The three vertex streams, each split into per-buffer chunks.
+pub(super) struct TriangleChunks {
+    /// Draw-coloured region vertices.
+    pub(super) regions: Vec<RegionChunk>,
+    /// Flash-coloured outline and macro vertices.
+    pub(super) flashes: Vec<RegionChunk>,
+    /// Cut pads and their solid fallbacks.
+    pub(super) gated: Vec<RegionChunk>,
+}
+
+/// Uploads the region, flash and gated vertex streams.
+fn upload_triangle_chunks(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    scene: &Scene,
+) -> TriangleChunks {
+    TriangleChunks {
+        regions: upload_regions(device, queue, &scene.triangles),
+        flashes: upload_regions(device, queue, &scene.flash_triangles),
+        gated: upload_regions(device, queue, &scene.gated_triangles),
+    }
+}
+
+/// The segment instance's four attributes, in buffer order.
+const SEGMENT_ATTRIBUTES: [wgpu::VertexAttribute; 4] = [
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x2,
+        offset: 0,
+        shader_location: 0,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x2,
+        offset: 8,
+        shader_location: 1,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32,
+        offset: 16,
+        shader_location: 2,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x4,
+        offset: 24,
+        shader_location: 3,
+    },
+];
+
+/// The shape instance's five attributes, in buffer order.
+const SHAPE_ATTRIBUTES: [wgpu::VertexAttribute; 5] = [
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x2,
+        offset: 0,
+        shader_location: 0,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x2,
+        offset: 8,
+        shader_location: 1,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32,
+        offset: 16,
+        shader_location: 2,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32,
+        offset: 20,
+        shader_location: 3,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x4,
+        offset: 24,
+        shader_location: 4,
+    },
+];
+
+/// The region vertex's position and colour.
+const REGION_ATTRIBUTES: [wgpu::VertexAttribute; 2] = [
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x2,
+        offset: 0,
+        shader_location: 0,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x4,
+        offset: 8,
+        shader_location: 1,
+    },
+];
+
+/// The segment, shape and region pipelines, sharing one layout.
+pub(super) fn build_pipelines(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    format: wgpu::TextureFormat,
+) -> (RenderPipeline, RenderPipeline, RenderPipeline) {
+    let segments = build_pipeline(
+        device,
+        layout,
+        SEGMENT_SHADER,
+        "segment",
+        &[Some(wgpu::VertexBufferLayout {
+            array_stride: SegmentInstance::SIZE,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &SEGMENT_ATTRIBUTES,
+        })],
+        format,
+        true,
+    );
+    let shapes = build_pipeline(
+        device,
+        layout,
+        SHAPE_SHADER,
+        "shape",
+        &[Some(wgpu::VertexBufferLayout {
+            array_stride: ShapeInstance::SIZE,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &SHAPE_ATTRIBUTES,
+        })],
+        format,
+        true,
+    );
+    let regions = build_pipeline(
+        device,
+        layout,
+        REGION_SHADER,
+        "region",
+        &[Some(wgpu::VertexBufferLayout {
+            array_stride: RegionVertex::SIZE,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &REGION_ATTRIBUTES,
+        })],
+        format,
+        false,
+    );
+    (segments, shapes, regions)
+}
+
+/// The three vertex buffers a scene needs.
+pub(super) fn upload_scene(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    scene: &Scene,
+) -> (Option<wgpu::Buffer>, Option<wgpu::Buffer>, TriangleChunks) {
+    let segment_buffer = upload(
+        device,
+        queue,
+        "segments",
+        bytemuck::cast_slice(&scene.segments),
+    );
+    let shape_buffer = upload(device, queue, "shapes", bytemuck::cast_slice(&scene.shapes));
+    let triangle_chunks = upload_triangle_chunks(device, queue, scene);
+    (segment_buffer, shape_buffer, triangle_chunks)
+}
+
+fn build_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    source: &str,
+    label: &str,
+    buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
+    format: wgpu::TextureFormat,
+    quad: bool,
+) -> RenderPipeline {
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(label),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    });
+
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(label),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: Some("vs_main"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers,
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: Some("fs_main"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState {
+            // An instanced quad is a four-vertex strip: two triangles with four
+            // vertex shader runs instead of six. On the heavy board that is a
+            // sixth of the frame.
+            topology: if quad {
+                wgpu::PrimitiveTopology::TriangleStrip
+            } else {
+                wgpu::PrimitiveTopology::TriangleList
+            },
+            ..Default::default()
+        },
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+/// Makes one vertex buffer, or nothing when there are no bytes to hold.
+///
+/// Shared with the region pass: the two uploads were identical, and one copy
+/// cannot drift from the other.
+pub(crate) fn upload(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    label: &str,
+    bytes: &[u8],
+) -> Option<wgpu::Buffer> {
+    if bytes.is_empty() {
+        return None;
+    }
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size: bytes.len() as u64,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    queue.write_buffer(&buffer, 0, bytes);
+    Some(buffer)
+}

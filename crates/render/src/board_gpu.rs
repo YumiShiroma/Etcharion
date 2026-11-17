@@ -5,19 +5,34 @@
 //! callback go through the same draw call, so the picture in the window and the
 //! picture in the test are produced by the same code.
 
+mod buffers;
+mod frame;
+
 use etcharion_model::LayerKind;
 use wgpu::RenderPipeline;
 
-use crate::grid::{
-    CursorMark, GridSpec, cursor_instances, push_grid, push_origin, upload_segments,
-};
-use crate::labels::{LabelAnchor, label_segments};
-use crate::regions::{RegionChunk, upload_regions};
-use crate::scene::{GatedRange, LayerRange, RegionVertex, Scene, SegmentInstance, ShapeInstance};
+use crate::grid::{CursorMark, GridSpec};
+use crate::regions::RegionChunk;
+use crate::scene::{GatedRange, LayerRange, Scene};
+use buffers::{TriangleChunks, build_pipelines, upload_scene};
 
-const SEGMENT_SHADER: &str = include_str!("../shaders/segment.wgsl");
-const SHAPE_SHADER: &str = include_str!("../shaders/shape.wgsl");
-const REGION_SHADER: &str = include_str!("../shaders/region.wgsl");
+pub(crate) use buffers::upload;
+
+/// Everything the grid geometry depends on; unchanged means no upload.
+#[derive(Clone, Copy, PartialEq)]
+struct GridKey {
+    camera: Camera,
+    viewport: [f32; 2],
+    spec: GridSpec,
+}
+
+/// Everything the cursor geometry depends on.
+#[derive(Clone, Copy, PartialEq)]
+struct CursorKey {
+    camera: Camera,
+    viewport: [f32; 2],
+    mark: Option<CursorMark>,
+}
 
 /// A 2D camera in millimetres.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,22 +80,6 @@ impl Camera {
         self.centre[0] -= delta[0] / self.scale;
         self.centre[1] += delta[1] / self.scale;
     }
-}
-
-/// Everything the grid geometry depends on; unchanged means no upload.
-#[derive(Clone, Copy, PartialEq)]
-struct GridKey {
-    camera: Camera,
-    viewport: [f32; 2],
-    spec: GridSpec,
-}
-
-/// Everything the cursor geometry depends on.
-#[derive(Clone, Copy, PartialEq)]
-struct CursorKey {
-    camera: Camera,
-    viewport: [f32; 2],
-    mark: Option<CursorMark>,
 }
 
 #[repr(C)]
@@ -269,163 +268,6 @@ impl BoardGpu {
             _pad2: [0.0; 2],
         };
         queue.write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&uniform));
-    }
-
-    /// Replaces the overlay geometry: selection boxes and measurement lines.
-    ///
-    /// The buffer is rebuilt on change rather than per frame, so a frame with a
-    /// selection costs one extra draw call and no upload.
-    pub fn set_overlay(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        generation: u64,
-        camera_scale: f32,
-        pixels: f32,
-        lines: &[([f32; 2], [f32; 2])],
-    ) {
-        // The stroke is a constant number of pixels, not a constant number of
-        // millimetres: at 200 px/mm a 0.08 mm line covers a pad.
-        if generation == self.overlay_generation
-            && camera_scale == self.overlay_scale
-            && pixels == self.overlay_px
-        {
-            return;
-        }
-        self.overlay_generation = generation;
-        self.overlay_scale = camera_scale;
-        self.overlay_px = pixels;
-        if lines.is_empty() {
-            self.overlay_buffer = None;
-            self.overlay_count = 0;
-            return;
-        }
-
-        let instances = lines
-            .iter()
-            .map(|(a, b)| SegmentInstance {
-                a: *a,
-                b: *b,
-                half_width: overlay_half_width(camera_scale, pixels),
-                _pad: 0.0,
-                colour: [1.0, 0.82, 0.18, 1.0],
-            })
-            .collect::<Vec<_>>();
-
-        let bytes = bytemuck::cast_slice(&instances);
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("overlay"),
-            size: bytes.len() as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        queue.write_buffer(&buffer, 0, bytes);
-
-        self.overlay_buffer = Some(buffer);
-        self.overlay_count = instances.len() as u32;
-    }
-
-    /// Rebuilds the D-code labels when their set or size changes.
-    ///
-    /// The labels are stroke segments in the board pass, so a pan cannot move
-    /// the copper away from its text.
-    pub fn set_labels(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        key: u64,
-        camera: Camera,
-        pixels_per_point: f32,
-        anchors: &[LabelAnchor],
-    ) {
-        if key == self.labels.key {
-            return;
-        }
-        self.labels.key = key;
-        let instances = label_segments(anchors, camera, pixels_per_point);
-        match upload_segments(device, queue, "labels", &instances) {
-            Some((buffer, count)) => {
-                self.labels.buffer = Some(buffer);
-                self.labels.count = count;
-            }
-            None => {
-                self.labels.buffer = None;
-                self.labels.count = 0;
-            }
-        }
-    }
-
-    /// Rebuilds the grid and the origin markers for this camera.
-    ///
-    /// They are wgpu lines, not an interface overlay, so they are written and
-    /// drawn in the same pass as the board. A separate 2D layer could be one
-    /// frame behind during a pan.
-    pub fn set_grid(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        camera: Camera,
-        viewport: [f32; 2],
-        spec: GridSpec,
-    ) {
-        let key = GridKey {
-            camera,
-            viewport,
-            spec,
-        };
-        if self.grid_key == Some(key) {
-            return;
-        }
-        self.grid_key = Some(key);
-        let mut instances = Vec::new();
-        if spec.show {
-            push_grid(&mut instances, camera, viewport, spec);
-        }
-        push_origin(&mut instances, camera, spec);
-        match upload_segments(device, queue, "grid", &instances) {
-            Some((buffer, count)) => {
-                self.grid_buffer = Some(buffer);
-                self.grid_count = count;
-            }
-            None => {
-                self.grid_buffer = None;
-                self.grid_count = 0;
-            }
-        }
-    }
-
-    /// Rebuilds the crosshair and the snap glyph.
-    ///
-    /// It shares the camera and the pass with the board, so the marker cannot
-    /// be a frame behind the copper under the pointer.
-    pub fn set_cursor(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        camera: Camera,
-        viewport: [f32; 2],
-        mark: Option<CursorMark>,
-    ) {
-        let key = CursorKey {
-            camera,
-            viewport,
-            mark,
-        };
-        if self.cursor_key == Some(key) {
-            return;
-        }
-        self.cursor_key = Some(key);
-        let instances = mark.map_or_else(Vec::new, |mark| cursor_instances(camera, viewport, mark));
-        match upload_segments(device, queue, "cursor", &instances) {
-            Some((buffer, count)) => {
-                self.cursor_buffer = Some(buffer);
-                self.cursor_count = count;
-            }
-            None => {
-                self.cursor_buffer = None;
-                self.cursor_count = 0;
-            }
-        }
     }
 
     /// Records the board draw calls.
@@ -674,30 +516,6 @@ pub const CLEAR: wgpu::Color = wgpu::Color {
     a: 1.0,
 };
 
-/// The three vertex streams, each split into per-buffer chunks.
-struct TriangleChunks {
-    /// Draw-coloured region vertices.
-    regions: Vec<RegionChunk>,
-    /// Flash-coloured outline and macro vertices.
-    flashes: Vec<RegionChunk>,
-    /// Cut pads and their solid fallbacks.
-    gated: Vec<RegionChunk>,
-}
-
-/// Uploads the region, flash and gated vertex streams.
-fn upload_triangle_chunks(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    scene: &Scene,
-) -> TriangleChunks {
-    TriangleChunks {
-        regions: upload_regions(device, queue, &scene.triangles),
-        flashes: upload_regions(device, queue, &scene.flash_triangles),
-        gated: upload_regions(device, queue, &scene.gated_triangles),
-    }
-}
-
-/// The cut pad while the drill is visible, the solid pad while it is hidden.
 fn gated_range<'a>(gated: &'a GatedRange, visible: &[bool]) -> &'a std::ops::Range<u32> {
     if visible.get(gated.gate).copied().unwrap_or(true) {
         &gated.cut
@@ -723,212 +541,6 @@ pub fn default_visibility(layers: &[LayerRange]) -> Vec<bool> {
 /// World half-width that draws `pixels` at the given zoom.
 fn overlay_half_width(scale: f32, pixels: f32) -> f32 {
     0.5 * pixels.max(0.25) / scale.max(0.000_1)
-}
-
-/// The segment instance's four attributes, in buffer order.
-const SEGMENT_ATTRIBUTES: [wgpu::VertexAttribute; 4] = [
-    wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Float32x2,
-        offset: 0,
-        shader_location: 0,
-    },
-    wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Float32x2,
-        offset: 8,
-        shader_location: 1,
-    },
-    wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Float32,
-        offset: 16,
-        shader_location: 2,
-    },
-    wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Float32x4,
-        offset: 24,
-        shader_location: 3,
-    },
-];
-
-/// The shape instance's five attributes, in buffer order.
-const SHAPE_ATTRIBUTES: [wgpu::VertexAttribute; 5] = [
-    wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Float32x2,
-        offset: 0,
-        shader_location: 0,
-    },
-    wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Float32x2,
-        offset: 8,
-        shader_location: 1,
-    },
-    wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Float32,
-        offset: 16,
-        shader_location: 2,
-    },
-    wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Float32,
-        offset: 20,
-        shader_location: 3,
-    },
-    wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Float32x4,
-        offset: 24,
-        shader_location: 4,
-    },
-];
-
-/// The region vertex's position and colour.
-const REGION_ATTRIBUTES: [wgpu::VertexAttribute; 2] = [
-    wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Float32x2,
-        offset: 0,
-        shader_location: 0,
-    },
-    wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Float32x4,
-        offset: 8,
-        shader_location: 1,
-    },
-];
-
-/// The segment, shape and region pipelines, sharing one layout.
-fn build_pipelines(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    format: wgpu::TextureFormat,
-) -> (RenderPipeline, RenderPipeline, RenderPipeline) {
-    let segments = build_pipeline(
-        device,
-        layout,
-        SEGMENT_SHADER,
-        "segment",
-        &[Some(wgpu::VertexBufferLayout {
-            array_stride: SegmentInstance::SIZE,
-            step_mode: wgpu::VertexStepMode::Instance,
-            attributes: &SEGMENT_ATTRIBUTES,
-        })],
-        format,
-        true,
-    );
-    let shapes = build_pipeline(
-        device,
-        layout,
-        SHAPE_SHADER,
-        "shape",
-        &[Some(wgpu::VertexBufferLayout {
-            array_stride: ShapeInstance::SIZE,
-            step_mode: wgpu::VertexStepMode::Instance,
-            attributes: &SHAPE_ATTRIBUTES,
-        })],
-        format,
-        true,
-    );
-    let regions = build_pipeline(
-        device,
-        layout,
-        REGION_SHADER,
-        "region",
-        &[Some(wgpu::VertexBufferLayout {
-            array_stride: RegionVertex::SIZE,
-            step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &REGION_ATTRIBUTES,
-        })],
-        format,
-        false,
-    );
-    (segments, shapes, regions)
-}
-
-/// The three vertex buffers a scene needs.
-fn upload_scene(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    scene: &Scene,
-) -> (Option<wgpu::Buffer>, Option<wgpu::Buffer>, TriangleChunks) {
-    let segment_buffer = upload(
-        device,
-        queue,
-        "segments",
-        bytemuck::cast_slice(&scene.segments),
-    );
-    let shape_buffer = upload(device, queue, "shapes", bytemuck::cast_slice(&scene.shapes));
-    let triangle_chunks = upload_triangle_chunks(device, queue, scene);
-    (segment_buffer, shape_buffer, triangle_chunks)
-}
-
-fn build_pipeline(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    source: &str,
-    label: &str,
-    buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
-    format: wgpu::TextureFormat,
-    quad: bool,
-) -> RenderPipeline {
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(source.into()),
-    });
-
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(label),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module: &module,
-            entry_point: Some("vs_main"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers,
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: &module,
-            entry_point: Some("fs_main"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        primitive: wgpu::PrimitiveState {
-            // An instanced quad is a four-vertex strip: two triangles with four
-            // vertex shader runs instead of six. On the heavy board that is a
-            // sixth of the frame.
-            topology: if quad {
-                wgpu::PrimitiveTopology::TriangleStrip
-            } else {
-                wgpu::PrimitiveTopology::TriangleList
-            },
-            ..Default::default()
-        },
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState::default(),
-        multiview_mask: None,
-        cache: None,
-    })
-}
-
-/// Makes one vertex buffer, or nothing when there are no bytes to hold.
-///
-/// Shared with the region pass: the two uploads were identical, and one copy
-/// cannot drift from the other.
-pub(crate) fn upload(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    label: &str,
-    bytes: &[u8],
-) -> Option<wgpu::Buffer> {
-    if bytes.is_empty() {
-        return None;
-    }
-    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size: bytes.len() as u64,
-        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    queue.write_buffer(&buffer, 0, bytes);
-    Some(buffer)
 }
 
 #[cfg(test)]
