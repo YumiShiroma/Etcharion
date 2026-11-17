@@ -21,6 +21,47 @@ pub(crate) struct Loaded {
     pub(crate) film: Option<etcharion_ops::FilmNote>,
 }
 
+impl Loaded {
+    /// A board with the extras a parsed format starts from: no source records,
+    /// no archive settings and clean parser counters.
+    pub(crate) fn new(board: Board, board_name: String, summary: String) -> Self {
+        Self {
+            board,
+            board_name,
+            summary,
+            sources: Vec::new(),
+            unknown_macros: 0,
+            unsupported: 0,
+            panel_spec: None,
+            film: None,
+        }
+    }
+
+    /// Keeps the source records that saving and reports read.
+    pub(crate) fn with_sources(mut self, sources: Vec<SourceFile>) -> Self {
+        self.sources = sources;
+        self
+    }
+
+    /// Keeps the panel specification and film note a project archive stores.
+    pub(crate) fn with_archive(
+        mut self,
+        panel_spec: Option<etcharion_ops::PanelSpec>,
+        film: Option<etcharion_ops::FilmNote>,
+    ) -> Self {
+        self.panel_spec = panel_spec;
+        self.film = film;
+        self
+    }
+
+    /// Keeps the commands and macros the parsers could not read.
+    pub(crate) fn with_counts(mut self, unknown_macros: usize, unsupported: usize) -> Self {
+        self.unknown_macros = unknown_macros;
+        self.unsupported = unsupported;
+        self
+    }
+}
+
 pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
     let parsed = etcharion_odbpp::read(path).map_err(|error| format!("ODB++: {error}"))?;
     for layer in &parsed.board.layers {
@@ -32,30 +73,23 @@ pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
             layer.side
         );
     }
-    Ok(Loaded {
-        board_name: path
-            .file_stem()
-            .and_then(|name| name.to_str())
-            .unwrap_or("job")
-            .to_owned(),
-        summary: format!(
-            "\n{} layers, {} objects ({} pads, {} lines, {} skipped, {} unknown symbols)\n{} components, {} pins",
-            parsed.stats.layers,
-            parsed.board.object_count(),
-            parsed.stats.pads,
-            parsed.stats.lines,
-            parsed.stats.skipped_features,
-            parsed.stats.unknown_symbols,
-            parsed.stats.components,
-            parsed.stats.component_pins
-        ),
-        board: parsed.board,
-        sources: Vec::new(),
-        panel_spec: None,
-        film: None,
-        unknown_macros: 0,
-        unsupported: 0,
-    })
+    let summary = format!(
+        "\n{} layers, {} objects ({} pads, {} lines, {} skipped, {} unknown symbols)\n{} components, {} pins",
+        parsed.stats.layers,
+        parsed.board.object_count(),
+        parsed.stats.pads,
+        parsed.stats.lines,
+        parsed.stats.skipped_features,
+        parsed.stats.unknown_symbols,
+        parsed.stats.components,
+        parsed.stats.component_pins
+    );
+    let board_name = path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("job")
+        .to_owned();
+    Ok(Loaded::new(parsed.board, board_name, summary))
 }
 
 /// The colours a second layer of a kind takes, so two exports tell apart.
@@ -143,30 +177,23 @@ pub(crate) fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
             layer.side
         );
     }
-    Ok(Loaded {
-        board_name: path
-            .file_stem()
-            .and_then(|name| name.to_str())
-            .unwrap_or("document")
-            .to_owned(),
-        summary: format!(
-            "\n{} layers, {} objects ({} pads, {} traces, {} regions, {} stackup entries)\n{} components, {} pins",
-            parsed.stats.layers,
-            parsed.board.object_count(),
-            parsed.stats.pads,
-            parsed.stats.traces,
-            parsed.stats.regions,
-            parsed.stats.stackup_entries,
-            parsed.stats.components,
-            parsed.stats.component_pins
-        ),
-        board: parsed.board,
-        sources: Vec::new(),
-        panel_spec: None,
-        film: None,
-        unknown_macros: 0,
-        unsupported: 0,
-    })
+    let summary = format!(
+        "\n{} layers, {} objects ({} pads, {} traces, {} regions, {} stackup entries)\n{} components, {} pins",
+        parsed.stats.layers,
+        parsed.board.object_count(),
+        parsed.stats.pads,
+        parsed.stats.traces,
+        parsed.stats.regions,
+        parsed.stats.stackup_entries,
+        parsed.stats.components,
+        parsed.stats.component_pins
+    );
+    let board_name = path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("document")
+        .to_owned();
+    Ok(Loaded::new(parsed.board, board_name, summary))
 }
 
 /// Reads a 2D DXF drawing.
@@ -174,24 +201,17 @@ fn load_dxf(path: &Path) -> Result<Loaded, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     let board = crate::dxf::read_dxf(&text)?;
-    Ok(Loaded {
-        summary: format!(
-            "\n{} layers, {} objects",
-            board.layers.len(),
-            board.object_count()
-        ),
-        board_name: path
-            .file_stem()
-            .and_then(|name| name.to_str())
-            .unwrap_or("drawing")
-            .to_owned(),
-        board,
-        sources: Vec::new(),
-        panel_spec: None,
-        film: None,
-        unknown_macros: 0,
-        unsupported: 0,
-    })
+    let summary = format!(
+        "\n{} layers, {} objects",
+        board.layers.len(),
+        board.object_count()
+    );
+    let board_name = path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("drawing")
+        .to_owned();
+    Ok(Loaded::new(board, board_name, summary))
 }
 
 /// Reads an `.etchio` archive through the project loader.
@@ -210,16 +230,9 @@ fn load_project(path: &Path) -> Result<Loaded, String> {
         project.board.object_count(),
         project.board.components.len()
     );
-    Ok(Loaded {
-        board: project.board,
-        board_name: project.title,
-        summary,
-        sources: project.sources,
-        panel_spec: project.panel_spec,
-        film: project.film,
-        unknown_macros: 0,
-        unsupported: 0,
-    })
+    Ok(Loaded::new(project.board, project.title, summary)
+        .with_sources(project.sources)
+        .with_archive(project.panel_spec, project.film))
 }
 
 /// Lets an X2 `.FileFunction` attribute decide what a layer is.
@@ -454,20 +467,15 @@ pub(crate) fn merge_into(open: Board, name: String, extra: Loaded) -> Loaded {
     if board.stackup.layers.is_empty() {
         board.stackup = extra.board.stackup;
     }
-    Loaded {
-        summary: format!(
-            "\n{} layers, {} objects",
-            board.layers.len(),
-            board.object_count()
-        ),
-        board,
-        board_name: name,
-        sources: extra.sources,
-        unknown_macros: extra.unknown_macros,
-        unsupported: extra.unsupported,
-        panel_spec: extra.panel_spec,
-        film: extra.film,
-    }
+    let summary = format!(
+        "\n{} layers, {} objects",
+        board.layers.len(),
+        board.object_count()
+    );
+    Loaded::new(board, name, summary)
+        .with_sources(extra.sources)
+        .with_archive(extra.panel_spec, extra.film)
+        .with_counts(extra.unknown_macros, extra.unsupported)
 }
 
 pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
@@ -522,20 +530,17 @@ pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
         board.object_count(),
         board.components.len()
     );
-    Ok(Loaded {
+    Ok(Loaded::new(
         board,
-        board_name: if name.is_empty() {
+        if name.is_empty() {
             "Imported".to_owned()
         } else {
             name
         },
         summary,
-        sources,
-        panel_spec: None,
-        film: None,
-        unknown_macros,
-        unsupported,
-    })
+    )
+    .with_sources(sources)
+    .with_counts(unknown_macros, unsupported))
 }
 
 pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
@@ -582,16 +587,9 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
 
     prepare_board(&mut board);
 
-    Ok(Loaded {
-        board,
-        board_name,
-        summary,
-        sources,
-        panel_spec: None,
-        film: None,
-        unknown_macros,
-        unsupported,
-    })
+    Ok(Loaded::new(board, board_name, summary)
+        .with_sources(sources)
+        .with_counts(unknown_macros, unsupported))
 }
 
 /// The document name of a path: its file name, or a fallback for a directory.

@@ -8918,6 +8918,19 @@ which the DFM tests check by comparing whole reports.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.591 — A loaded board is built one way in the CLI
+
+Seven places in the CLI spelled out the whole `Loaded` record — the board, its
+name, the summary line, the source records, the panel specification, the film
+note and the two parser counters — although most formats fill only the first
+three, and only a project archive and the merge path carry the rest.
+`Loaded::new` now takes the common shape and `with_sources`, `with_archive` and
+`with_counts` add what a format actually has, so a new field is defaulted once
+instead of seven times. The summary format strings are unchanged, so `info` and
+`load` print the same bytes.
+
+Default tests 782; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
