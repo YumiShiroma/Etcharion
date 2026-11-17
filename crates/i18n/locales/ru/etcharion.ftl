@@ -99,6 +99,7 @@ origin-datum = Опорная точка…
 origin-reset = Сбросить начала координат
 datum-hint = Выбранная точка получит эти координаты.
 datum-pick = Взять курсор
+datum-board-corner = Угол платы
 datum-apply = Применить
 menu-view = Вид
 menu-stages = Этапы

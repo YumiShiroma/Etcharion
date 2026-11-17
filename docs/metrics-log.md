@@ -9667,6 +9667,23 @@ viewer already draws that box, so the frame hugs the copper.
 
 Default tests 813; locale keys 2432.
 
+## 0.0.649 — The datum dialog can take the board's corner
+
+None of the three formats carries a datum: Gerber and ODB++ state coordinates in
+whatever space the CAD used, IPC-2581 does the same, and Altium's
+`misc/attrlist` in a real job declares `.design_origin = 0, 0` while the board
+sits a hundred and sixty millimetres away from it. The yellow marker therefore
+sat in empty space, exactly at the file's zero.
+
+The datum dialog could already move the origin to a picked point, but the pick
+was the cursor or a typed pair. It has a Board corner button now: the lower-left
+corner of the outline layer, or of the whole drawing when the job has no outline,
+with X and Y reset to zero, so one Apply datums the job where an operator expects
+it. Exports keep their absolute coordinates; only the readout and the grid follow
+the datum.
+
+Default tests 813; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

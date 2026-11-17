@@ -99,6 +99,7 @@ origin-datum = Datum origin…
 origin-reset = Reset origins
 datum-hint = The picked point receives these coordinates.
 datum-pick = Use cursor
+datum-board-corner = Board corner
 datum-apply = Apply
 menu-view = View
 menu-stages = Stages

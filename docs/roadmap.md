@@ -658,6 +658,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.646 | **done** — the parts table names the side |
 | 0.0.647 | **done** — a centroid is the middle of the pads |
 | 0.0.648 | **done** — a part's frame is the box of its pads |
+| 0.0.649 | **done** — the datum dialog can take the board's corner |
 | 0.0.644 | **done** — ODB++ writes regions, every polyline segment, arcs with hints, clear flags and zero-width lines; sample round-trips 3407 of 3407 objects |
 | 0.0.648 | **done** — the data dock keeps its width: a long value scrolls in its fixed cell instead of widening the table |
 | 0.0.649 | **done** — the parts table builds the rows its viewport shows, not all 312 |
