@@ -8969,6 +8969,19 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.608 — The Gerber parser is split by the concern it handles
+
+`crates/gerber/src/parser.rs` was 939 lines and one `impl Parser` held the
+whole reader. The format header, macros and aperture definitions now live in
+`parser/apertures.rs`, the `%TO` attribute commands and the set they bind to in
+`parser/attributes.rs`, and the object state machine — normal commands,
+flashes, contours, the arc sampler and the transform state — in
+`parser/objects.rs`. `parser.rs` keeps `parse`, the `Parser` state, the
+`extended_command` dispatcher and the two arc helpers. The methods moved
+unchanged and gained only `pub(super)` where the dispatcher calls them.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.607 — The canvas keeps its pointer arithmetic and its painting apart
 
 `crates/ui/src/canvas.rs` was 975 lines and mixed snapping, picking, selection

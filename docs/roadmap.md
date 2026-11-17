@@ -617,6 +617,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.605 | **done** — the legacy corpus runner is a file per job |
 | 0.0.606 | **done** — the ODB++ writer is a sibling of the reader |
 | 0.0.607 | **done** — the canvas keeps picking and painting apart |
+| 0.0.608 | **done** — the Gerber parser is split by concern |
 ## Stages
 
 | Version | Scope | Accepted when |
