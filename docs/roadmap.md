@@ -622,6 +622,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.610 | **done** — the board pass keeps its buffers and its uploads apart |
 | 0.0.611 | **done** — the history replay is a sibling of the edit commands |
 | 0.0.612 | **done** — the edit tests are a file per operation |
+| 0.0.613 | **done** — the Excellon header and coordinates are a sibling of the reader |
 ## Stages
 
 | Version | Scope | Accepted when |

@@ -9088,6 +9088,19 @@ theme, the same tooltip text and the same geometry, and the baseline is empty.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.613 — The Excellon header and coordinates are a sibling of the reader
+
+`crates/excellon/src/lib.rs` was 931 lines and held the format header, the
+coordinate fields and the hit-and-slot state machine of `parse`. The `Header`,
+its line reader, the unit and plating attributes, the tool splitter, the
+coordinate field and the scaling now live in `crates/excellon/src/reader.rs`.
+`lib.rs` keeps `Parsed`, `DrillStats`, `ExcellonError`, `is_excellon`,
+`looks_like_excellon`, `parse` and the routing helpers. `writer.rs` is untouched
+and the moved bodies are unchanged; the header fields and the eight helpers
+`parse` calls gained only `pub(super)`.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.612 — The edit tests are a file per operation
 
 `crates/ops/src/edit/tests.rs` was 930 lines with one fixture and thirty-three

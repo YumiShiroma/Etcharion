@@ -11,13 +11,18 @@
 
 pub mod writer;
 
+mod reader;
+
 pub use writer::excellon_text;
 
 use std::collections::BTreeMap;
 
 use etcharion_model::{
-    Aperture, ApertureShape, DrillKind, DrillTool, HoleKind, Layer, LayerKind, LayerSide, Nm,
-    ObjectKind, Plating, Point,
+    Aperture, ApertureShape, DrillTool, Layer, LayerKind, LayerSide, Nm, ObjectKind, Plating, Point,
+};
+use reader::{
+    Header, coordinate, coordinate_field, file_drill_kind, finish_tools, parse_header, parse_xy,
+    split_slot, unit_change,
 };
 use thiserror::Error;
 
@@ -331,215 +336,6 @@ fn repeat_line(
     true
 }
 
-/// Reads the header lines up to the `%`/`M95` terminator.
-fn parse_header(
-    lines: &mut std::str::Lines<'_>,
-    header: &mut Header,
-    tools: &mut BTreeMap<u32, Nm>,
-    tool_info: &mut BTreeMap<u32, DrillTool>,
-    pending: &mut DrillTool,
-    default_plating: &mut Plating,
-) {
-    for raw in lines.by_ref() {
-        let line = raw.trim();
-        if line.is_empty() {
-            continue;
-        }
-        if let Some(comment) = line.strip_prefix(';') {
-            file_attribute(comment, default_plating);
-            tool_attribute(comment, pending);
-            header_comment(comment, header);
-            section_plating(comment, default_plating);
-            continue;
-        }
-        if header_line(line, tools, tool_info, pending, *default_plating, header) {
-            return;
-        }
-    }
-}
-
-/// Copies the tool metadata onto the layer and fills the tools the file did
-/// not annotate with the file-wide plating hint.
-fn finish_tools(
-    layer: &mut Layer,
-    tool_info: BTreeMap<u32, DrillTool>,
-    default_plating: Plating,
-    file_kind: DrillKind,
-) {
-    layer.drill_tools = tool_info;
-    for code in layer.apertures.keys().copied().collect::<Vec<_>>() {
-        layer.drill_tools.entry(code).or_insert(DrillTool {
-            plating: default_plating,
-            kind: file_kind,
-            hole: HoleKind::Unknown,
-        });
-    }
-}
-
-/// Unit declaration and zero-suppression state read from the header.
-struct Header {
-    scale: i64,
-    decimals: u32,
-    /// Total integer digits from `;FILE_FORMAT=a:b`, when the file states it.
-    width: Option<u32>,
-    /// `LZ`: leading zeros are written, so the missing ones are trailing.
-    trailing: bool,
-    declared: bool,
-}
-
-/// Reads one header line; returns true when the header ended.
-fn header_line(
-    line: &str,
-    tools: &mut BTreeMap<u32, Nm>,
-    tool_info: &mut BTreeMap<u32, DrillTool>,
-    pending: &mut DrillTool,
-    default_plating: Plating,
-    header: &mut Header,
-) -> bool {
-    if line == "%" || line.starts_with("M95") {
-        return true;
-    }
-    if line.starts_with("METRIC") || line.starts_with("M71") {
-        header.scale = NM_PER_MM;
-        if header.width.is_none() {
-            header.decimals = 3;
-        }
-        header.trailing = suppression_suffix(line, "LZ");
-        header.declared = true;
-        return false;
-    }
-    if line.starts_with("INCH") || line.starts_with("M72") {
-        header.scale = NM_PER_INCH;
-        if header.width.is_none() {
-            header.decimals = 4;
-        }
-        header.trailing = suppression_suffix(line, "LZ");
-        header.declared = true;
-        return false;
-    }
-    if let Some(rest) = line.strip_prefix('T')
-        && let Some((code, body)) = split_tool(rest)
-    {
-        tools.insert(code, body);
-        let kind = pending.kind;
-        let mut info = *pending;
-        if info.plating == Plating::Unknown {
-            info.plating = default_plating;
-        }
-        tool_info.insert(code, info);
-        *pending = DrillTool {
-            kind,
-            ..DrillTool::default()
-        };
-    }
-    false
-}
-
-/// Whether the file is a routed mill rather than a drill file.
-fn file_drill_kind(name: &str) -> DrillKind {
-    let lower = name.to_ascii_lowercase();
-    // The path may contain a folder called `mill`; only the file itself says
-    // what the tool does.
-    let file = lower.rsplit(['/', '\\']).next().unwrap_or(&lower);
-    let extension = file.rsplit_once('.').map_or("", |(_, extension)| extension);
-    if matches!(extension, "mill" | "rout") || file.contains("mill") || file.contains("rout") {
-        DrillKind::Mill
-    } else {
-        DrillKind::Drill
-    }
-}
-
-/// Reads `;FILE_FORMAT=4:3`: integer digits and decimals.
-fn header_comment(comment: &str, header: &mut Header) {
-    let Some(rest) = comment.trim().strip_prefix("FILE_FORMAT=") else {
-        return;
-    };
-    let Some((integer, decimal)) = rest.split_once(':') else {
-        return;
-    };
-    if let (Ok(integer), Ok(decimal)) =
-        (integer.trim().parse::<u32>(), decimal.trim().parse::<u32>())
-    {
-        header.width = Some(integer + decimal);
-        header.decimals = decimal;
-    }
-}
-
-/// Whether the unit line carries the given zero-suppression suffix.
-fn suppression_suffix(line: &str, code: &str) -> bool {
-    line.split(',')
-        .skip(1)
-        .any(|part| part.trim().eq_ignore_ascii_case(code))
-}
-
-/// Reads `;TYPE=PLATED` / `;TYPE=NON_PLATED`, which Altium writes per section.
-fn section_plating(comment: &str, default: &mut Plating) {
-    let upper = comment.to_ascii_uppercase();
-    let Some(kind) = upper.split_once("TYPE=").map(|(_, rest)| rest.trim()) else {
-        return;
-    };
-    if kind.starts_with("NON_PLATED") || kind.starts_with("NPTH") {
-        *default = Plating::NonPlated;
-    } else if kind.starts_with("PLATED") || kind.starts_with("PTH") {
-        *default = Plating::Plated;
-    }
-}
-
-/// Whether bytes look like an Excellon file by their header.
-#[must_use]
-pub fn looks_like_excellon(bytes: &[u8]) -> bool {
-    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
-    head.lines()
-        .take(20)
-        .any(|line| line.trim() == "M48" || line.trim().starts_with("M95"))
-}
-
-/// Reads `TF.FileFunction` for a file-wide plating hint.
-fn file_attribute(comment: &str, default: &mut Plating) {
-    if !comment.contains("TF.FileFunction") {
-        return;
-    }
-    if comment.contains("MixedPlating") {
-        *default = Plating::Unknown;
-    } else if comment.contains("NonPlated") || comment.contains("NPTH") {
-        *default = Plating::NonPlated;
-    } else if comment.contains("Plated") || comment.contains("PTH") {
-        *default = Plating::Plated;
-    }
-}
-
-/// Reads `TA.AperFunction`: plating and the hole class of the next tool.
-fn tool_attribute(comment: &str, tool: &mut DrillTool) {
-    if !comment.contains("TA.AperFunction") {
-        return;
-    }
-    for token in comment.split(',') {
-        match token.trim() {
-            "Plated" => tool.plating = Plating::Plated,
-            "NonPlated" => tool.plating = Plating::NonPlated,
-            "PTH" if tool.plating == Plating::Unknown => tool.plating = Plating::Plated,
-            "NPTH" if tool.plating == Plating::Unknown => tool.plating = Plating::NonPlated,
-            "ViaDrill" => tool.hole = HoleKind::Via,
-            "ComponentDrill" => tool.hole = HoleKind::Component,
-            "ThroughDrill" => tool.hole = HoleKind::Through,
-            _ => {}
-        }
-    }
-}
-
-/// Applies an in-body unit change (`M71` metric, `M72` inch).
-fn unit_change(line: &str, header: &mut Header) {
-    if line.starts_with("M71") {
-        header.scale = NM_PER_MM;
-        header.decimals = 3;
-        header.declared = true;
-    } else if line.starts_with("M72") {
-        header.scale = NM_PER_INCH;
-        header.decimals = 4;
-        header.declared = true;
-    }
-}
-
 /// Registers the tool's aperture and adds one hit.
 fn push_hit(layer: &mut Layer, tool: u32, diameter: Nm, point: Point, stats: &mut DrillStats) {
     layer.apertures.entry(tool).or_insert(Aperture {
@@ -567,112 +363,19 @@ fn push_slot(
     stats.slots += 1;
 }
 
-/// Splits `1C0.300` into a tool code and its diameter.
-fn split_tool(rest: &str) -> Option<(u32, Nm)> {
-    // Altium writes `T1F00S00C0.300`: feed, speed and diameter in one line.
-    // The code is the leading number and the diameter follows the first `C`
-    // after it, so `F00S00` cannot be mistaken for the code.
-    let rest = rest.trim();
-    let code_end = rest.find(|character: char| !character.is_ascii_digit())?;
-    let code = rest[..code_end].parse().ok()?;
-    let body = rest[code_end..].split_once('C')?.1;
-    let diameter = body
-        .split(['F', 'S', 'H'])
-        .next()?
-        .trim()
-        .parse::<f64>()
-        .ok()?;
-    Some((code, mm_to_nm(diameter)))
-}
-
-/// Splits a slot line into its two coordinate pairs.
-fn split_slot(line: &str) -> Option<(&str, &str)> {
-    let (first, second) = line.split_once("G85")?;
-    if first.is_empty() || second.is_empty() {
-        return None;
-    }
-    Some((first, second))
-}
-
-fn parse_xy(text: &str, header: &Header, previous: Point) -> Option<Point> {
-    // X and Y are read where they appear, not as the range between them: a
-    // file that writes `Y..X..` made `&text[x..y]` a backwards slice and
-    // panicked. The field ends at the first byte that cannot belong to a
-    // number, which also handles `X1.0Y2.0G85`.
-    let x_at = text.find('X');
-    let y_at = text.find('Y');
-    if x_at.is_none() && y_at.is_none() {
-        return None;
-    }
-    let x = x_at.and_then(|at| coordinate(coordinate_field(&text[at + 1..]), header));
-    let y = y_at.and_then(|at| coordinate(coordinate_field(&text[at + 1..]), header));
-    Some(Point::new(x.unwrap_or(previous.x), y.unwrap_or(previous.y)))
-}
-
-/// The number at the start of `text`, or an empty slice.
-fn coordinate_field(text: &str) -> &str {
-    let end = text
-        .find(|character: char| {
-            !(character.is_ascii_digit()
-                || character == '.'
-                || character == '-'
-                || character == '+')
-        })
-        .unwrap_or(text.len());
-    &text[..end]
-}
-
-fn coordinate(raw: &str, header: &Header) -> Option<Nm> {
-    let (scale, decimals) = (header.scale, header.decimals);
-    let raw = raw.trim();
-    if raw.is_empty() {
-        return None;
-    }
-    if raw.contains('.') {
-        let value: f64 = raw.parse().ok()?;
-        let scaled = value * scale as f64;
-        return Some(Nm::new(if scaled >= 0.0 {
-            (scaled + 0.5) as i64
-        } else {
-            (scaled - 0.5) as i64
-        }));
-    }
-
-    // Integer coordinates are zero-suppressed against the declared format: the
-    // file states the total width, and `LZ`/`TZ` says which end lost the zeros.
-    let negative = raw.starts_with('-');
-    let digits = raw.trim_start_matches(['-', '+']);
-    let mut padded = digits.to_owned();
-    if let Some(width) = header.width {
-        let width = width as usize;
-        if padded.len() < width {
-            let zeros = "0".repeat(width - padded.len());
-            if header.trailing {
-                padded.push_str(&zeros);
-            } else {
-                padded.insert_str(0, &zeros);
-            }
-        }
-    }
-    let value: i128 = padded.parse().ok()?;
-    let value = if negative { -value } else { value };
-    let denominator = 10i128.pow(decimals);
-    let numerator = value * i128::from(scale);
-    let rounded = if numerator >= 0 {
-        (numerator + denominator / 2) / denominator
-    } else {
-        (numerator - denominator / 2) / denominator
-    };
-    i64::try_from(rounded).ok().map(Nm::new)
-}
-
-fn mm_to_nm(mm: f64) -> Nm {
-    Nm::from_mm(mm)
+/// Whether bytes look like an Excellon file by their header.
+#[must_use]
+pub fn looks_like_excellon(bytes: &[u8]) -> bool {
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
+    head.lines()
+        .take(20)
+        .any(|line| line.trim() == "M48" || line.trim().starts_with("M95"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use etcharion_model::{DrillKind, HoleKind};
 
     const SAMPLE: &str = "M48\n\
 ; comment\n\
