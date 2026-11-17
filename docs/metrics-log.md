@@ -8969,6 +8969,19 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.597 — The Gerber writer is a file per concern
+
+`crates/gerber/src/writer.rs` stood at 992 lines, eight short of the file limit.
+It is 126 lines now and holds only the module docs, `DEFAULT_APERTURE_NM` and
+`gerber_text`. Four siblings take the rest without a rewritten line: `aperture`
+the `Registry` and the `ADD` and outline-macro definitions, `attributes` the
+`TO` blocks and their reset, `format` the millimetre, `X`/`Y` and distance
+helpers, and `objects` the flash, trace, arc, polygon and region emitters with
+their contours. Visibility is `pub(super)` and the tests moved to
+`writer/tests.rs`. One signature and one emitted byte are unchanged.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.596 — Three doc comments point at what they describe
 
 `crates/app/src/cli/load.rs` had a `///` block for the `.etchio` reader sitting
