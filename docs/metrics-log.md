@@ -8969,6 +8969,20 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.598 — The inspection and render commands are a file per output
+
+`crates/app/src/cli/inspect.rs` and `render.rs` were 994 and 993 lines. The
+commands stay where they were and the helpers moved beside them: `inspect/report`
+holds the `info` document with its bounds helpers and the two CSV writers,
+`inspect/testpoints` the argument struct and the IPC-356, CSV, JSON and table
+outputs. On the render side `render/view` takes the view arguments, the export
+and print hooks and the deferred startup, `render/pick` the pick arguments and
+the hit printer, and `render/edit` the edit arguments and the target and undo
+helpers. Bodies moved unchanged; `bom_csv` and `positions_csv` are still
+`cli::` paths through a re-export.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.597 — The Gerber writer is a file per concern
 
 `crates/gerber/src/writer.rs` stood at 992 lines, eight short of the file limit.

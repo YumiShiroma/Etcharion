@@ -1,0 +1,218 @@
+//! The edit command's arguments and the object it edits.
+
+use super::*;
+
+/// What the edit command was asked for.
+pub(super) struct EditArgs {
+    pub(super) x: Option<f64>,
+    pub(super) y: Option<f64>,
+    pub(super) rotate_deg: f64,
+    pub(super) nudge_mm: f64,
+    pub(super) width_mm: Option<f64>,
+    pub(super) output: Option<PathBuf>,
+    pub(super) path: PathBuf,
+}
+
+pub(super) fn parse_edit_args(args: &[String]) -> Result<EditArgs, i32> {
+    let mut x: Option<f64> = None;
+    let mut y: Option<f64> = None;
+    let mut rotate_deg = 0.0f64;
+    let mut nudge_mm = 0.0f64;
+    let mut width_mm: Option<f64> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut path: Option<PathBuf> = None;
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "--x" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--x expects millimetres");
+                    return Err(2);
+                };
+                x = Some(value);
+                index += 2;
+            }
+            "--y" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--y expects millimetres");
+                    return Err(2);
+                };
+                y = Some(value);
+                index += 2;
+            }
+            "--rotate" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--rotate expects degrees");
+                    return Err(2);
+                };
+                rotate_deg = value;
+                index += 2;
+            }
+            "--nudge" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--nudge expects millimetres");
+                    return Err(2);
+                };
+                nudge_mm = value;
+                index += 2;
+            }
+            "--width" => {
+                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
+                    eprintln!("--width expects millimetres");
+                    return Err(2);
+                };
+                width_mm = Some(value);
+                index += 2;
+            }
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a value");
+                    return Err(2);
+                };
+                output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return Err(2);
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+
+    let Some(path) = path else {
+        eprintln!("edit needs a file or directory");
+        return Err(2);
+    };
+    Ok(EditArgs {
+        x,
+        y,
+        rotate_deg,
+        nudge_mm,
+        width_mm,
+        output,
+        path,
+    })
+}
+
+/// The object to edit: the pick, or the first flash when the pick misses.
+///
+/// Headless runs need a deterministic target when the caller has no idea where
+/// the copper is; the first flash is as good as any.
+pub(super) fn edit_target(
+    index: &etcharion_render::PickIndex,
+    board: &etcharion_model::Board,
+    point: etcharion_model::Point,
+    visible: &[bool],
+) -> Option<etcharion_render::Hit> {
+    if let Some(hit) = index.pick(board, point, 50_000, visible) {
+        return Some(hit);
+    }
+    let bounds = board
+        .bounds()
+        .unwrap_or_else(|| etcharion_model::BBox::from_point(etcharion_model::Point::ORIGIN));
+    let fallback = index.query(
+        board,
+        bounds.min(),
+        bounds.max(),
+        visible,
+        Some(etcharion_model::ObjectKind::Flash),
+        1,
+    );
+    let hit = fallback.first().copied();
+    if let Some(hit) = hit {
+        println!(
+            "no object at {:.3}, {:.3} mm; using the first flash",
+            point.x.to_mm(),
+            point.y.to_mm()
+        );
+        return Some(hit);
+    }
+    eprintln!(
+        "edit: nothing at {:.3}, {:.3} mm",
+        point.x.to_mm(),
+        point.y.to_mm()
+    );
+    None
+}
+
+/// Runs the requested edits as one history step each.
+pub(super) fn apply_edits(
+    board: &mut etcharion_model::Board,
+    history: &mut etcharion_ops::History,
+    hit: &etcharion_render::Hit,
+    args: &EditArgs,
+    pivot: etcharion_model::Point,
+) -> Result<(), &'static str> {
+    if args.rotate_deg != 0.0
+        && etcharion_ops::rotate(
+            board,
+            history,
+            hit.layer,
+            &[hit.object],
+            pivot,
+            args.rotate_deg,
+        )
+        .is_err()
+    {
+        return Err("rotate failed");
+    }
+    if args.nudge_mm != 0.0
+        && etcharion_ops::translate(
+            board,
+            history,
+            hit.layer,
+            &[hit.object],
+            etcharion_model::Nm::new((args.nudge_mm * 1_000_000.0) as i64),
+            etcharion_model::Nm::ZERO,
+        )
+        .is_err()
+    {
+        return Err("move failed");
+    }
+    if let Some(width) = args.width_mm
+        && etcharion_ops::set_width(
+            board,
+            history,
+            hit.layer,
+            &[hit.object],
+            etcharion_model::Nm::new((width * 1_000_000.0) as i64),
+        )
+        .is_err()
+    {
+        return Err("width change failed");
+    }
+    Ok(())
+}
+
+/// The edited point count, then one undo and one redo as a history check.
+pub(super) fn report_history(
+    board: &mut etcharion_model::Board,
+    history: &mut etcharion_ops::History,
+    hit: &etcharion_render::Hit,
+    before: &[etcharion_model::Point],
+) {
+    let after = board.layers[hit.layer]
+        .object_points(&board.layers[hit.layer].objects[hit.object])
+        .to_vec();
+    println!(
+        "edited: {} points before, {} after",
+        before.len(),
+        after.len()
+    );
+
+    let undone = history.undo(board).is_some();
+    let restored = board.layers[hit.layer]
+        .object_points(&board.layers[hit.layer].objects[hit.object])
+        .to_vec();
+    let redo_ok = history.redo(board).is_some();
+    println!(
+        "history: undo={undone} restores={} redo={redo_ok} depth={}",
+        restored == before,
+        history.depth()
+    );
+}

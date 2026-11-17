@@ -5,26 +5,15 @@ use etcharion_excellon::parse as parse_drill;
 use etcharion_model::{Board, Layer, Nm};
 use std::path::PathBuf;
 
-/// Drill bookkeeping a conformance case can assert: how many tools are used and
-/// how many objects are routed slots rather than single hits.
-fn drill_metrics(board: &Board) -> (usize, usize) {
-    use etcharion_model::{LayerKind, ObjectKind};
-    let mut tools = std::collections::BTreeSet::new();
-    let mut slots = 0;
-    for layer in board
-        .layers
-        .iter()
-        .filter(|layer| layer.kind() == LayerKind::Drill)
-    {
-        for object in &layer.objects {
-            tools.insert(object.aperture);
-            if object.kind != ObjectKind::Flash {
-                slots += 1;
-            }
-        }
-    }
-    (tools.len(), slots)
-}
+mod report;
+mod testpoints;
+
+pub(crate) use report::{bom_csv, positions_csv};
+use report::{drill_metrics, geometry_bounds, info_json};
+use testpoints::{
+    parse_testpoint_args, print_testpoint_json, print_testpoint_table, write_testpoint_csv,
+    write_testpoint_netlist,
+};
 
 pub(crate) fn info(args: &[String]) -> i32 {
     let mut path: Option<&str> = None;
@@ -350,143 +339,6 @@ pub(crate) fn positions(args: &[String]) -> i32 {
     0
 }
 
-/// The machine-readable `info` document.
-fn info_json(
-    board: &Board,
-    board_name: &str,
-    artwork_layers: usize,
-    artwork_objects: usize,
-    drill_count: usize,
-    net_count: Option<usize>,
-) -> serde_json::Value {
-    let bbox_mm = geometry_bounds(board).map(|bbox| {
-        [
-            bbox.min().x.to_mm(),
-            bbox.min().y.to_mm(),
-            bbox.max().x.to_mm(),
-            bbox.max().y.to_mm(),
-        ]
-    });
-    let mut object_attributes: std::collections::BTreeMap<String, usize> =
-        std::collections::BTreeMap::new();
-    for layer in &board.layers {
-        for object in &layer.objects {
-            if let Some(set) = layer.object_attributes(object) {
-                for key in set.keys() {
-                    *object_attributes.entry(key.clone()).or_default() += 1;
-                }
-            }
-        }
-    }
-    let layers = board
-        .layers
-        .iter()
-        .map(|layer| {
-            let bounds = layer_geometry_bounds(layer).map(|bbox| {
-                [
-                    bbox.min().x.to_mm(),
-                    bbox.min().y.to_mm(),
-                    bbox.max().x.to_mm(),
-                    bbox.max().y.to_mm(),
-                ]
-            });
-            serde_json::json!({
-                "name": layer.name,
-                "type": layer.ty.to_string(),
-                "kind": format!("{:?}", layer.kind()).to_lowercase(),
-                "side": format!("{:?}", layer.side).to_lowercase(),
-                "objects": layer.objects.len(),
-                "bbox_mm": bounds,
-            })
-        })
-        .collect::<Vec<_>>();
-    serde_json::json!({
-        "title": board_name,
-        "layer_count": artwork_layers,
-        "object_count": artwork_objects,
-        "drill_count": drill_count,
-        "component_count": board.component_count(),
-        "net_count": net_count,
-        "bbox_mm": bbox_mm,
-        "stackup_thickness_mm": board.stackup.total_thickness().to_mm(),
-        "object_attributes": object_attributes,
-        "layers": layers,
-    })
-}
-
-/// Bounds of one layer including stroke widths and aperture extents.
-fn layer_geometry_bounds(layer: &Layer) -> Option<etcharion_model::BBox> {
-    layer
-        .objects
-        .iter()
-        .filter_map(|object| layer.object_bounds_geometry(object))
-        .reduce(|left, right| left.union(&right))
-}
-
-/// Bounds of the whole board including apertures, matching the reference report.
-fn geometry_bounds(board: &Board) -> Option<etcharion_model::BBox> {
-    board
-        .layers
-        .iter()
-        .filter_map(layer_geometry_bounds)
-        .reduce(|left, right| left.union(&right))
-}
-
-/// The bill of materials as CSV, sorted by reference.
-pub(crate) fn bom_csv(board: &Board) -> String {
-    let mut components = board.components.clone();
-    components.sort_by(|left, right| {
-        reference_key(&left.reference).cmp(&reference_key(&right.reference))
-    });
-    let mut csv = String::from("Reference,Value,Footprint,Side,LCSC,MPN,Pins,Connected\n");
-    for component in components {
-        let lcsc = component
-            .properties
-            .get("LCSC_Part")
-            .map_or("", String::as_str);
-        let mpn = component.properties.get("MPN").map_or("", String::as_str);
-        csv.push_str(&format!(
-            "{},{},{},{:?},{},{},{},{}\n",
-            csv_field(&component.reference),
-            csv_field(&component.value),
-            csv_field(&component.footprint),
-            component.side,
-            csv_field(lcsc),
-            csv_field(mpn),
-            component.pins.len(),
-            component.connected_pins()
-        ));
-    }
-    csv
-}
-
-/// Pick-and-place positions as CSV, or `None` when the board has no components.
-pub(crate) fn positions_csv(board: &Board) -> Option<String> {
-    if board.components.is_empty() {
-        return None;
-    }
-    let mut components = board.components.clone();
-    components.sort_by(|left, right| {
-        reference_key(&left.reference).cmp(&reference_key(&right.reference))
-    });
-    let mut csv = String::from("Ref,Value,Footprint,Side,X_mm,Y_mm,Rotation,Pins,Connected\n");
-    for component in components {
-        csv.push_str(&format!(
-            "{},{},{},{:?},{:.4},{:.4},{:.1},{},{}\n",
-            csv_field(&component.reference),
-            csv_field(&component.value),
-            csv_field(&component.footprint),
-            component.side,
-            component.position.x.to_mm(),
-            component.position.y.to_mm(),
-            component.rotation.get(),
-            component.pins.len(),
-            component.connected_pins()
-        ));
-    }
-    Some(csv)
-}
-
 pub(crate) fn bom(args: &[String]) -> i32 {
     let mut path: Option<&str> = None;
     let mut output: Option<PathBuf> = None;
@@ -671,76 +523,6 @@ pub(crate) fn check_nets(args: &[String]) -> i32 {
     }
 }
 
-/// What the testpoint command was asked for.
-struct TestpointArgs<'a> {
-    path: &'a str,
-    minimum_mm: f64,
-    csv: Option<PathBuf>,
-    ipc356: Option<PathBuf>,
-    json: bool,
-}
-
-/// Reads the flags, printing the complaint and returning the exit code.
-fn parse_testpoint_args(args: &[String]) -> Result<TestpointArgs<'_>, i32> {
-    let mut path: Option<&str> = None;
-    let mut minimum_mm = etcharion_netlist::testpoints::DEFAULT_MINIMUM_MM;
-    let mut csv: Option<PathBuf> = None;
-    let mut ipc356: Option<PathBuf> = None;
-    let mut json = false;
-    let mut index = 0;
-    while index < args.len() {
-        match args[index].as_str() {
-            "--min" => {
-                let Some(value) = args.get(index + 1).and_then(|value| value.parse().ok()) else {
-                    eprintln!("--min expects millimetres");
-                    return Err(2);
-                };
-                minimum_mm = value;
-                index += 2;
-            }
-            "--csv" => {
-                let Some(value) = args.get(index + 1) else {
-                    eprintln!("--csv needs a path");
-                    return Err(2);
-                };
-                csv = Some(PathBuf::from(value));
-                index += 2;
-            }
-            "--ipc356" => {
-                let Some(value) = args.get(index + 1) else {
-                    eprintln!("--ipc356 needs a path, or - for stdout");
-                    return Err(2);
-                };
-                ipc356 = Some(PathBuf::from(value));
-                index += 2;
-            }
-            "--json" => {
-                json = true;
-                index += 1;
-            }
-            other if other.starts_with("--") => {
-                eprintln!("unknown option `{other}`");
-                return Err(2);
-            }
-            other => {
-                path = Some(other);
-                index += 1;
-            }
-        }
-    }
-    let Some(path) = path else {
-        eprintln!("testpoints needs a file or directory");
-        return Err(2);
-    };
-    Ok(TestpointArgs {
-        path,
-        minimum_mm,
-        csv,
-        ipc356,
-        json,
-    })
-}
-
 pub(crate) fn testpoints(args: &[String]) -> i32 {
     let args = match parse_testpoint_args(args) {
         Ok(args) => args,
@@ -773,102 +555,6 @@ pub(crate) fn testpoints(args: &[String]) -> i32 {
     }
     print_testpoint_table(&points, args.minimum_mm);
     0
-}
-
-/// Writes an IPC-D-356A netlist the reader can round-trip, or says why not.
-fn write_testpoint_netlist(
-    path: &std::path::Path,
-    board: &Board,
-    points: &[etcharion_netlist::testpoints::TestPoint],
-) -> i32 {
-    let borrowed = points.iter().collect::<Vec<_>>();
-    let text = etcharion_netlist::write_ipc356(board, &borrowed);
-    if path.as_os_str() == "-" {
-        print!("{text}");
-        return 0;
-    }
-    if let Err(error) = std::fs::write(path, &text) {
-        eprintln!("testpoints: cannot write {}: {error}", path.display());
-        return 1;
-    }
-    println!(
-        "testpoints: {} record(s) -> {}",
-        points.len(),
-        path.display()
-    );
-    0
-}
-
-/// Writes the CSV, or says why it could not.
-fn write_testpoint_csv(
-    path: &std::path::Path,
-    points: &[etcharion_netlist::testpoints::TestPoint],
-) -> i32 {
-    let mut text = String::from("x_mm,y_mm,diameter_mm,layer,net\n");
-    for point in points {
-        text.push_str(&format!(
-            "{:.4},{:.4},{:.4},{},{}\n",
-            Nm::new(point.position[0]).to_mm(),
-            Nm::new(point.position[1]).to_mm(),
-            Nm::new(point.diameter_nm).to_mm(),
-            point.layer,
-            point.net.map_or_else(String::new, |net| net.to_string())
-        ));
-    }
-    if let Err(error) = std::fs::write(path, text) {
-        eprintln!("testpoints: cannot write {}: {error}", path.display());
-        return 1;
-    }
-    println!("wrote {} points to {}", points.len(), path.display());
-    0
-}
-
-fn print_testpoint_json(points: &[etcharion_netlist::testpoints::TestPoint]) -> i32 {
-    let values = points
-        .iter()
-        .map(|point| {
-            serde_json::json!({
-                "x_mm": Nm::new(point.position[0]).to_mm(),
-                "y_mm": Nm::new(point.position[1]).to_mm(),
-                "diameter_mm": Nm::new(point.diameter_nm).to_mm(),
-                "layer": point.layer,
-                "net": point.net,
-            })
-        })
-        .collect::<Vec<_>>();
-    match serde_json::to_string_pretty(&values) {
-        Ok(text) => {
-            println!("{text}");
-            0
-        }
-        Err(error) => {
-            eprintln!("testpoints: {error}");
-            1
-        }
-    }
-}
-
-fn print_testpoint_table(points: &[etcharion_netlist::testpoints::TestPoint], minimum_mm: f64) {
-    println!(
-        "{} probe candidates at {:.2} mm or larger",
-        points.len(),
-        minimum_mm
-    );
-    for point in points.iter().take(20) {
-        println!(
-            "  {:.3}, {:.3} mm  {:.3} mm  {:<16} net {}",
-            Nm::new(point.position[0]).to_mm(),
-            Nm::new(point.position[1]).to_mm(),
-            Nm::new(point.diameter_nm).to_mm(),
-            point.layer,
-            point
-                .net
-                .map_or_else(|| "—".to_owned(), |net| net.to_string())
-        );
-    }
-    if points.len() > 20 {
-        println!("  ... {} more", points.len() - 20);
-    }
 }
 
 pub(crate) fn parse_files(args: &[String]) -> i32 {

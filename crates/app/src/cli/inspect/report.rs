@@ -1,0 +1,161 @@
+//! The info document and the CSV reports the inspection commands print.
+
+use super::*;
+
+/// Drill bookkeeping a conformance case can assert: how many tools are used and
+/// how many objects are routed slots rather than single hits.
+pub(super) fn drill_metrics(board: &Board) -> (usize, usize) {
+    use etcharion_model::{LayerKind, ObjectKind};
+    let mut tools = std::collections::BTreeSet::new();
+    let mut slots = 0;
+    for layer in board
+        .layers
+        .iter()
+        .filter(|layer| layer.kind() == LayerKind::Drill)
+    {
+        for object in &layer.objects {
+            tools.insert(object.aperture);
+            if object.kind != ObjectKind::Flash {
+                slots += 1;
+            }
+        }
+    }
+    (tools.len(), slots)
+}
+
+/// The machine-readable `info` document.
+pub(super) fn info_json(
+    board: &Board,
+    board_name: &str,
+    artwork_layers: usize,
+    artwork_objects: usize,
+    drill_count: usize,
+    net_count: Option<usize>,
+) -> serde_json::Value {
+    let bbox_mm = geometry_bounds(board).map(|bbox| {
+        [
+            bbox.min().x.to_mm(),
+            bbox.min().y.to_mm(),
+            bbox.max().x.to_mm(),
+            bbox.max().y.to_mm(),
+        ]
+    });
+    let mut object_attributes: std::collections::BTreeMap<String, usize> =
+        std::collections::BTreeMap::new();
+    for layer in &board.layers {
+        for object in &layer.objects {
+            if let Some(set) = layer.object_attributes(object) {
+                for key in set.keys() {
+                    *object_attributes.entry(key.clone()).or_default() += 1;
+                }
+            }
+        }
+    }
+    let layers = board
+        .layers
+        .iter()
+        .map(|layer| {
+            let bounds = layer_geometry_bounds(layer).map(|bbox| {
+                [
+                    bbox.min().x.to_mm(),
+                    bbox.min().y.to_mm(),
+                    bbox.max().x.to_mm(),
+                    bbox.max().y.to_mm(),
+                ]
+            });
+            serde_json::json!({
+                "name": layer.name,
+                "type": layer.ty.to_string(),
+                "kind": format!("{:?}", layer.kind()).to_lowercase(),
+                "side": format!("{:?}", layer.side).to_lowercase(),
+                "objects": layer.objects.len(),
+                "bbox_mm": bounds,
+            })
+        })
+        .collect::<Vec<_>>();
+    serde_json::json!({
+        "title": board_name,
+        "layer_count": artwork_layers,
+        "object_count": artwork_objects,
+        "drill_count": drill_count,
+        "component_count": board.component_count(),
+        "net_count": net_count,
+        "bbox_mm": bbox_mm,
+        "stackup_thickness_mm": board.stackup.total_thickness().to_mm(),
+        "object_attributes": object_attributes,
+        "layers": layers,
+    })
+}
+
+/// Bounds of one layer including stroke widths and aperture extents.
+fn layer_geometry_bounds(layer: &Layer) -> Option<etcharion_model::BBox> {
+    layer
+        .objects
+        .iter()
+        .filter_map(|object| layer.object_bounds_geometry(object))
+        .reduce(|left, right| left.union(&right))
+}
+
+/// Bounds of the whole board including apertures, matching the reference report.
+pub(super) fn geometry_bounds(board: &Board) -> Option<etcharion_model::BBox> {
+    board
+        .layers
+        .iter()
+        .filter_map(layer_geometry_bounds)
+        .reduce(|left, right| left.union(&right))
+}
+
+/// The bill of materials as CSV, sorted by reference.
+pub(crate) fn bom_csv(board: &Board) -> String {
+    let mut components = board.components.clone();
+    components.sort_by(|left, right| {
+        reference_key(&left.reference).cmp(&reference_key(&right.reference))
+    });
+    let mut csv = String::from("Reference,Value,Footprint,Side,LCSC,MPN,Pins,Connected\n");
+    for component in components {
+        let lcsc = component
+            .properties
+            .get("LCSC_Part")
+            .map_or("", String::as_str);
+        let mpn = component.properties.get("MPN").map_or("", String::as_str);
+        csv.push_str(&format!(
+            "{},{},{},{:?},{},{},{},{}\n",
+            csv_field(&component.reference),
+            csv_field(&component.value),
+            csv_field(&component.footprint),
+            component.side,
+            csv_field(lcsc),
+            csv_field(mpn),
+            component.pins.len(),
+            component.connected_pins()
+        ));
+    }
+    csv
+}
+
+/// Pick-and-place positions as CSV, or `None` when the board has no components.
+pub(crate) fn positions_csv(board: &Board) -> Option<String> {
+    if board.components.is_empty() {
+        return None;
+    }
+    let mut components = board.components.clone();
+    components.sort_by(|left, right| {
+        reference_key(&left.reference).cmp(&reference_key(&right.reference))
+    });
+    let mut csv = String::from("Ref,Value,Footprint,Side,X_mm,Y_mm,Rotation,Pins,Connected\n");
+    for component in components {
+        csv.push_str(&format!(
+            "{},{},{},{:?},{:.4},{:.4},{:.1},{},{}\n",
+            csv_field(&component.reference),
+            csv_field(&component.value),
+            csv_field(&component.footprint),
+            component.side,
+            component.position.x.to_mm(),
+            component.position.y.to_mm(),
+            component.rotation.get(),
+            component.pins.len(),
+            component.connected_pins()
+        ));
+    }
+    Some(csv)
+}
