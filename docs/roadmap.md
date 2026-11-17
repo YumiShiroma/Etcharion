@@ -618,6 +618,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.606 | **done** — the ODB++ writer is a sibling of the reader |
 | 0.0.607 | **done** — the canvas keeps picking and painting apart |
 | 0.0.608 | **done** — the Gerber parser is split by concern |
+| 0.0.609 | **done** — the panel settings and the panel result are separate files |
 ## Stages
 
 | Version | Scope | Accepted when |

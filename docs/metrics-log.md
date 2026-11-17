@@ -8969,6 +8969,18 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.609 — The panel settings and the panel result are separate files
+
+`crates/ui/src/panels/panel_mode.rs` was 938 lines and held both the three
+settings steps and the result step that summarizes them. The steps, their badge
+and row widgets and the build footer now live in `panel_mode/settings.rs`; the
+result step, its warning rows and the panel map in `panel_mode/result.rs`.
+`panel_mode.rs` keeps `PanelBuild`, `PanelSteps`, `PANEL_HEIGHT` and
+`panelize_panel`, which still calls both halves in the same order. Bodies moved
+unchanged and the five methods the entry point calls gained only `pub(super)`.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.608 — The Gerber parser is split by the concern it handles
 
 `crates/gerber/src/parser.rs` was 939 lines and one `impl Parser` held the
