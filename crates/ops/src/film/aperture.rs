@@ -121,61 +121,13 @@ pub(super) fn name(shape: &ApertureShape) -> &'static str {
     }
 }
 
+/// Grows an aperture shape by `offset_nm` on every side.
+///
+/// The film pass grows only a shape with a plain width and height; a compound
+/// stays as drawn and is reported by name. A zero offset changes nothing.
 pub(super) fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShape> {
-    if offset_nm == 0 {
+    if offset_nm == 0 || !crate::growth::is_simple(shape) {
         return None;
     }
-    let twice = offset_nm * 2;
-    let grown = |value: Nm| -> Option<Nm> {
-        let result = value.get() + twice;
-        (result > 0).then_some(Nm::new(result))
-    };
-    match shape {
-        ApertureShape::Circle { diameter } => Some(ApertureShape::Circle {
-            diameter: grown(*diameter)?,
-        }),
-        ApertureShape::Rectangle {
-            width,
-            height,
-            rotation,
-            corner,
-            mirror,
-            corner_size,
-        } => Some(ApertureShape::Rectangle {
-            width: grown(*width)?,
-            height: grown(*height)?,
-            rotation: *rotation,
-            corner: *corner,
-            mirror: *mirror,
-            corner_size: *corner_size,
-        }),
-        ApertureShape::Obround {
-            width,
-            height,
-            rotation,
-        } => Some(ApertureShape::Obround {
-            width: grown(*width)?,
-            height: grown(*height)?,
-            rotation: *rotation,
-        }),
-        ApertureShape::RoundedRectangle {
-            width,
-            height,
-            radius,
-            rotation,
-        } => Some(ApertureShape::RoundedRectangle {
-            width: grown(*width)?,
-            height: grown(*height)?,
-            radius: Nm::new((radius.get() + offset_nm).max(0)),
-            rotation: *rotation,
-        }),
-        ApertureShape::Polygon { .. }
-        | ApertureShape::Outline { .. }
-        | ApertureShape::Macro { .. }
-        | ApertureShape::Donut { .. }
-        | ApertureShape::Thermal { .. }
-        | ApertureShape::DPack { .. }
-        | ApertureShape::HomePlate { .. }
-        | ApertureShape::Unsupported => None,
-    }
+    crate::growth::grow(shape, offset_nm)
 }

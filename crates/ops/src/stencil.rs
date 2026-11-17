@@ -200,140 +200,30 @@ pub fn generate_paste_with(
     Ok(summary)
 }
 
+/// Grows a copper pad's shape into a paste opening.
 fn grow(shape: &ApertureShape, expansion: i64) -> Option<ApertureShape> {
-    let twice = expansion * 2;
-    let grown = |value: Nm| -> Option<Nm> {
-        let result = value.get() + twice;
-        (result > 0).then_some(Nm::new(result))
-    };
+    crate::growth::grow(shape, expansion).map(plain_opening)
+}
+
+/// A paste opening is a plain shape: rounding, mirroring and a corner size
+/// describe the copper pad, not the hole in the stencil.
+fn plain_opening(shape: ApertureShape) -> ApertureShape {
     match shape {
-        ApertureShape::Circle { diameter } => Some(ApertureShape::Circle {
-            diameter: grown(*diameter)?,
-        }),
-        // The opening keeps the pad's angle: a rotated pad whose paste is not
-        // rotated leaves the copper through an opening that points elsewhere.
         ApertureShape::Rectangle {
             width,
             height,
             rotation,
             ..
-        } => Some(ApertureShape::Rectangle {
-            width: grown(*width)?,
-            height: grown(*height)?,
-            rotation: *rotation,
+        } => ApertureShape::Rectangle {
+            width,
+            height,
+            rotation,
             corner: etcharion_model::CornerStyle::Square,
             mirror: etcharion_model::Mirror::None,
-            corner_size: etcharion_model::Nm::ZERO,
-        }),
-        ApertureShape::Obround {
-            width,
-            height,
-            rotation,
-        } => Some(ApertureShape::Obround {
-            width: grown(*width)?,
-            height: grown(*height)?,
-            rotation: *rotation,
-        }),
-        ApertureShape::RoundedRectangle {
-            width,
-            height,
-            radius,
-            rotation,
-        } => Some(ApertureShape::RoundedRectangle {
-            width: grown(*width)?,
-            height: grown(*height)?,
-            radius: Nm::new((radius.get() + expansion).max(0)),
-            rotation: *rotation,
-        }),
-        ApertureShape::Polygon {
-            diameter,
-            vertices,
-            rotation,
-        } => grow_polygon(*diameter, *vertices, *rotation, expansion),
-        // A home plate is a rectangle with one cut corner: the plate grows, the
-        // cut keeps its depth, which is what the paste needs at the pad's end.
-        ApertureShape::HomePlate {
-            width,
-            height,
-            cut,
-            rotation,
-            variant,
-        } => Some(ApertureShape::HomePlate {
-            width: grown(*width)?,
-            height: grown(*height)?,
-            cut: *cut,
-            rotation: *rotation,
-            variant: *variant,
-        }),
-        // A grid of pads grows pad by pad: the gaps between openings stay, so
-        // the web of paste between them is what the expansion eats.
-        ApertureShape::DPack {
-            width,
-            height,
-            gap_x,
-            gap_y,
-            columns,
-            rows,
-            rotation,
-        } => {
-            let grown_width = grown(*width)?;
-            let grown_height = grown(*height)?;
-            if grown_width.get() + gap_x.get() <= expansion * 2 {
-                return None;
-            }
-            Some(ApertureShape::DPack {
-                width: grown_width,
-                height: grown_height,
-                gap_x: Nm::new((gap_x.get() - expansion * 2).max(1)),
-                gap_y: Nm::new((gap_y.get() - expansion * 2).max(1)),
-                columns: *columns,
-                rows: *rows,
-                rotation: *rotation,
-            })
-        }
-        // A ring: the outer edge and the wall both grow, so the hole shrinks.
-        ApertureShape::Donut {
-            width,
-            height,
-            thickness,
-            rotation,
-        } => Some(ApertureShape::Donut {
-            width: grown(*width)?,
-            height: grown(*height)?,
-            thickness: Nm::new((thickness.get() + expansion).max(0)),
-            rotation: *rotation,
-        }),
-        // An explicit outline is a ring, and a ring offsets with the kernel.
-        ApertureShape::Outline { points } => {
-            let grown = etcharion_geom::grow(points, Nm::new(expansion)).ok()?;
-            let mut islands = grown;
-            islands.sort_by_key(|island| std::cmp::Reverse(etcharion_geom::area(&island.outer)));
-            Some(ApertureShape::Outline {
-                points: islands.into_iter().next()?.outer,
-            })
-        }
-        ApertureShape::Macro { .. }
-        | ApertureShape::Thermal { .. }
-        | ApertureShape::Unsupported => None,
+            corner_size: Nm::ZERO,
+        },
+        other => other,
     }
-}
-
-/// A regular polygon keeps its vertex count, so its edges move out by the
-/// expansion and its corners move out by more.
-fn grow_polygon(
-    diameter: Nm,
-    vertices: u32,
-    rotation: etcharion_model::Deg,
-    expansion: i64,
-) -> Option<ApertureShape> {
-    let n = f64::from(vertices).max(3.0);
-    let corners = expansion as f64 / (std::f64::consts::PI / n).cos();
-    let grown = diameter.get() as f64 + 2.0 * corners;
-    (grown > 0.0).then(|| ApertureShape::Polygon {
-        diameter: Nm::new(grown.round() as i64),
-        vertices,
-        rotation,
-    })
 }
 
 /// Bounding-box dimensions of an aperture, for the release metrics.

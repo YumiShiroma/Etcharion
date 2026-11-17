@@ -10,6 +10,7 @@
 mod aperture_json;
 pub mod edit;
 pub mod film;
+mod growth;
 pub mod library;
 pub mod panel;
 pub mod pour;

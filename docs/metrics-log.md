@@ -8889,6 +8889,21 @@ through both entry points.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.589 — Stencil and film grow a shape one way
+
+`stencil::grow` and `film::aperture::grow` carried the same arithmetic twice:
+add twice the offset to a width, a height and a tolerance-checked diameter,
+keep the rotation, and grow a polygon by its edges rather than its corners. The
+two copies had already drifted — the stencil knew the compound shapes and the
+film pass did not. `growth::grow` now holds the per-shape arithmetic for every
+shape, and each caller keeps only its own rule: stencil resets a rectangle to
+plain corners because the rounding belongs to the copper, and film accepts only
+a shape with a plain width and height. `growth::is_simple` names that second
+rule once. The stencil and film tests compare the shapes, so neither pass can
+drift again without failing.
+
+Default tests 782; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
