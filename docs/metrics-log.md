@@ -9537,6 +9537,25 @@ compares the reopened bounds with the aperture's own within a micrometre.
 
 Default tests 795; locale keys 2432.
 
+## 0.0.643 — The criterion set after the perf queue
+
+`cargo xtask bench` on the i5-6200U (4 threads), release profile, 2026-11-17,
+criterion's default sample. Medians, with criterion's own 2026-10-29 baseline in
+the previous column:
+
+- `dfm/run/4k-pads` 77.1 ms (was 84.3 ms) — the hole rule asks a tree now.
+- `gerber/write/20k-flashes` 4.50 ms (was 7.43 ms, −39 %).
+- `excellon/write/20k-hits` 10.75 ms (was 15.01 ms, −28 %).
+- `gerber/parse/20k-flashes` 5.05 ms (was 4.91 ms, +2.9 %, inside the 10 ms
+  budget; the parse path was not touched).
+- `excellon/parse/20k-hits` 4.94 ms (was 5.03 ms).
+
+The full table is in `docs/benchmarks.md`. Numbers for the per-frame UI caches
+are not here: those are a window measurement and the offscreen bench does not
+render the dock.
+
+Default tests 795; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

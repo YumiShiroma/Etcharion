@@ -19,8 +19,8 @@ that context is deleted, not quoted.
 | Frame, 1280×720, fabricated view | 16.7 ms median | `bench --size 1280x720` | 3.2 ms (2026-11-15) |
 | Load, 29 Gerber files, OpenAir-Max | 2 s | `info` (release) | 56 ms (2026-10-29) |
 | DFM, OpenAir-Max, 29 files, net-aware | 1 s | `dfm` (release) | 639 ms (2026-10-29) |
-| Parse, 20 000 flashes | 10 ms | `gerber/parse/20k-flashes` | 4.92 ms (2026-10-29) |
-| DFM, synthetic 4 000 pads | 200 ms | `dfm/run/4k-pads` | 84.3 ms (2026-10-29) |
+| Parse, 20 000 flashes | 10 ms | `gerber/parse/20k-flashes` | 5.05 ms (2026-11-17) |
+| DFM, synthetic 4 000 pads | 200 ms | `dfm/run/4k-pads` | 77.1 ms (2026-11-17) |
 
 A budget is a number with a date, not a feeling. Raising one is a commit with a
 written reason; a regression inside the budget is a note in
@@ -29,6 +29,27 @@ written reason; a regression inside the budget is a note in
 `not recorded` means exactly that: no number has been taken yet. A debug figure
 is an upper bound and is labelled as such; it does not become a release claim by
 being copied into the table.
+
+## The criterion set, 2026-11-17
+
+Machine: Intel Core i5-6200U (4 threads), 12 GB, CachyOS, release profile.
+Command: `cargo xtask bench`, criterion's default sample, median. This is the run
+that closes the perf queue of `docs/review-plan.md`: the two writers had just
+learned to append coordinates instead of formatting each into a `String`, and the
+DFM hole rule had just learned to ask an rstar tree instead of every other hole.
+
+| Bench | Median | Previous | Change | Budget |
+|---|---:|---:|---:|---:|
+| `dfm/run/4k-pads` | 77.1 ms | 84.3 ms (2026-10-29) | −8.5 % | 200 ms |
+| `gerber/parse/20k-flashes` | 5.05 ms | 4.91 ms | +2.9 %, inside the budget | 10 ms |
+| `gerber/write/20k-flashes` | 4.50 ms | 7.43 ms | −39.4 % | — |
+| `excellon/parse/20k-hits` | 4.94 ms | 5.03 ms | −1.7 % | — |
+| `excellon/write/20k-hits` | 10.75 ms | 15.01 ms | −28.4 % | — |
+
+The parse figures did not move; they were not the target. The writes did, which
+is what "a coordinate goes into the buffer" was supposed to buy, and the DFM
+number fell with the tree. The previous column is criterion's own baseline in
+`target/criterion`, taken on 2026-10-29; the two dates are the same machine.
 
 ## Frame, offscreen, 2026-11-11
 
