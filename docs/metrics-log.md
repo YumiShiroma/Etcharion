@@ -9913,22 +9913,6 @@ follows the shift.
 
 Default tests 844; locale keys 2436.
 
-## 0.0.666 — the film's growth maths leaves the job assembly
-
-`crates/ops/src/film.rs` was 901 lines: the spec, the note and the summary sat
-beside the pass that scales the whole film and the pass that grows copper. The
-copper growth and the clear-feature shrink are now `film/growth.rs` —
-`grow_copper`, the aperture table, the dark objects, the regions, the clear
-features and the two helpers that read thickness and plating — while `film.rs`
-keeps `compensate`, the per-axis scale about the datum, `film_growth` and the
-types. The bodies moved unchanged and gained only `pub(super)` where
-`compensate` and `film_growth` call them.
-
-`film.rs` is 626 lines and `film/growth.rs` 290, both under the file gate with
-room for the next pass. The twelve compensation tests were not touched.
-
-Default tests 846; locale keys 2436.
-
 ## 0.0.665 — the panelizer scribes a V-cut
 
 A V-cut panel scored the board border but carried no layer a fabricator could
@@ -9946,6 +9930,39 @@ grid. A `.etchio` round trip keeps the name and the `Other` kind, the ODB++
 matrix row names the layer `V-Cut` and its `OTHER` type reads back as `Other`,
 and the Gerber file is named after the layer. Mixed and tab attachments keep
 their existing seams; the mouse-bite layer is the next item.
+
+Default tests 846; locale keys 2436.
+
+## 0.0.666 — the film's growth maths leaves the job assembly
+
+`crates/ops/src/film.rs` was 901 lines: the spec, the note and the summary sat
+beside the pass that scales the whole film and the pass that grows copper. The
+copper growth and the clear-feature shrink are now `film/growth.rs` —
+`grow_copper`, the aperture table, the dark objects, the regions, the clear
+features and the two helpers that read thickness and plating — while `film.rs`
+keeps `compensate`, the per-axis scale about the datum, `film_growth` and the
+types. The bodies moved unchanged and gained only `pub(super)` where
+`compensate` and `film_growth` call them.
+
+`film.rs` is 626 lines and `film/growth.rs` 290, both under the file gate with
+room for the next pass. The twelve compensation tests were not touched.
+
+Default tests 846; locale keys 2436.
+
+## 0.0.667 — the aperture library file is a sibling of the queries
+
+`crates/ops/src/library.rs` was 900 lines: the authoring and query functions sat
+beside the document the aperture file writes and the reader it accepts. The file
+format — marker, version, the document, `parse_aperture_items`, the ZIP and JSON
+readers and writers, and `ApertureFileError` — is now `library/store.rs`;
+`library.rs` keeps the item helpers, the footprint placement,
+`import_library_report` and the dispatchers that pick ZIP or JSON by the
+extension. `library.rs` re-exports the public store items, so
+`ops::export_apertures_zip` and its siblings still resolve, and `is_archive`
+stayed with the dispatchers that use it.
+
+`library.rs` is 733 lines and `library/store.rs` 188. Neither existing payload
+test nor the archive round trip was touched.
 
 Default tests 846; locale keys 2436.
 
