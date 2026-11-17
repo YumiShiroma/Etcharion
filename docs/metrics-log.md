@@ -9652,6 +9652,21 @@ The cell box itself is the one the earlier widget test pins, and the width a col
 
 Default tests 812; locale keys 2432.
 
+## 0.0.648 — A part's frame is the box of its pads
+
+The frame drawn around a part was the box of its pin points plus a fixed
+margin. A pin is a point at the centre of its pad, so a two-pad resistor got a
+sliver through the middle of two 3.5 mm pads, a quad flat pack got a rectangle
+inside its pin field, and every footprint looked different - which is what the
+owner saw and asked about.
+
+ODB++ states a pin by its position and the pads are flashes at exactly those
+positions, so the reader now gathers each component's pads and stores their box
+as the `outline` property, the same one a part created in the editor carries. The
+viewer already draws that box, so the frame hugs the copper.
+
+Default tests 813; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

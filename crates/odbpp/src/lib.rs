@@ -190,6 +190,7 @@ pub(crate) fn read_job(root: &Path) -> Result<Parsed, OdbError> {
     board
         .components
         .sort_by(|left, right| left.reference.cmp(&right.reference));
+    attach_pad_boxes(&mut board);
 
     // The matrix says `SIGNAL` for a plane layer and the name says nothing, so
     // a copper layer with no side that follows a top is a mid-stack layer, not
@@ -238,6 +239,80 @@ fn mm_to_nm(value: &str) -> i64 {
 
 fn point(x: &str, y: &str) -> Point {
     Point::new(Nm::new(mm_to_nm(x)), Nm::new(mm_to_nm(y)))
+}
+
+/// Stores each component's pad box as its `outline` property.
+///
+/// ODB++ states a pin by its position, and a pin sits exactly at the centre of
+/// its pad, so the pads of a part are the flashes at its pin positions. The
+/// viewer draws a part's frame from this box; without it the frame was the box
+/// of the pin points plus a fixed margin - a sliver through the middle of a
+/// two-pad resistor, a rectangle around the pin field of a quad flat pack, and
+/// a different shape on every footprint.
+///
+/// The property is the one a part created in the editor already carries:
+/// `min_x,min_y,max_x,max_y` in nanometres.
+fn attach_pad_boxes(board: &mut etcharion_model::Board) {
+    // A pin and a pad can differ by a rounding step in the exporter, so the key
+    // is a micrometre: pads are hundreds of micrometres apart at the closest.
+    let mut pads: BTreeMap<(i64, i64), (i64, i64, i64, i64)> = BTreeMap::new();
+    for layer in &board.layers {
+        if layer.kind() != LayerKind::Copper {
+            continue;
+        }
+        for object in &layer.objects {
+            if object.kind != etcharion_model::ObjectKind::Flash {
+                continue;
+            }
+            let (Some(centre), Some(bounds)) = (
+                layer.object_points(object).first().copied(),
+                layer.object_bounds_geometry(object),
+            ) else {
+                continue;
+            };
+            let box_ = (
+                bounds.min().x.get(),
+                bounds.min().y.get(),
+                bounds.max().x.get(),
+                bounds.max().y.get(),
+            );
+            pads.entry((centre.x.get() / 1_000, centre.y.get() / 1_000))
+                .and_modify(|known| {
+                    known.0 = known.0.min(box_.0);
+                    known.1 = known.1.min(box_.1);
+                    known.2 = known.2.max(box_.2);
+                    known.3 = known.3.max(box_.3);
+                })
+                .or_insert(box_);
+        }
+    }
+    if pads.is_empty() {
+        return;
+    }
+    for component in &mut board.components {
+        let mut box_: Option<(i64, i64, i64, i64)> = None;
+        for pin in &component.pins {
+            let Some(pad) = pads.get(&(pin.position.x.get() / 1_000, pin.position.y.get() / 1_000))
+            else {
+                continue;
+            };
+            box_ = Some(match box_ {
+                Some(known) => (
+                    known.0.min(pad.0),
+                    known.1.min(pad.1),
+                    known.2.max(pad.2),
+                    known.3.max(pad.3),
+                ),
+                None => *pad,
+            });
+        }
+        if let Some((min_x, min_y, max_x, max_y)) = box_ {
+            component.properties.insert(
+                "outline".to_owned(),
+                format!("{min_x},{min_y},{max_x},{max_y}"),
+            );
+        }
+    }
 }
 
 /// Parses one `components` file.
@@ -396,6 +471,61 @@ mod tests {
     use super::*;
 
     const MATRIX: &str = "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SOLDER_MASK\n    NAME=B.MASK\n    POLARITY=NEGATIVE\n}\n";
+
+    #[test]
+    fn a_part_outline_is_the_box_of_its_pads() {
+        // A pin is a point at the centre of its pad; the frame drawn from the
+        // points alone was a sliver through a two-pad part.
+        use etcharion_model::{Aperture, ApertureShape, Board, CornerStyle, Mirror, ObjectKind};
+
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Rectangle {
+                    width: Nm::new(2_000_000),
+                    height: Nm::new(1_000_000),
+                    rotation: Deg::ZERO,
+                    corner: CornerStyle::Square,
+                    mirror: Mirror::None,
+                    corner_size: Nm::ZERO,
+                },
+            },
+        );
+        for y in [1_000_000, 3_000_000] {
+            layer.add_object(
+                ObjectKind::Flash,
+                10,
+                Nm::ZERO,
+                &[Point::new(Nm::new(10_000_000), Nm::new(y))],
+                &[],
+            );
+        }
+        let mut board = Board::new();
+        board.push(layer);
+        let mut part = Component::new(
+            "R1",
+            "",
+            "",
+            LayerSide::Top,
+            Point::new(Nm::new(10_000_000), Nm::new(1_000_000)),
+            Deg::ZERO,
+        );
+        for y in [1_000_000, 3_000_000] {
+            part.pins.push(ComponentPin::new(
+                "1",
+                Point::new(Nm::new(10_000_000), Nm::new(y)),
+            ));
+        }
+        board.components.push(part);
+
+        attach_pad_boxes(&mut board);
+        assert_eq!(
+            board.components[0].properties["outline"],
+            "9000000,500000,11000000,3500000"
+        );
+    }
 
     #[test]
     fn a_bottom_component_file_puts_its_parts_on_the_bottom() {
