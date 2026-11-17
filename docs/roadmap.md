@@ -639,6 +639,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.627 | **done** — the clear shrink reuses the pass's own buffers |
 | 0.0.628 | **done** — element names are borrowed instead of built |
 | 0.0.629 | **done** — the pad debug flag is read once per parse |
+| 0.0.630 | **done** — the picking guard is asked once |
 ## Stages
 
 | Version | Scope | Accepted when |

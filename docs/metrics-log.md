@@ -9419,6 +9419,19 @@ still writes nothing.
 
 Default tests 787; locale keys 2432.
 
+## 0.0.630 — The picking guard is asked once
+
+`PickIndex::query`, `pick`, `pick_all` and `nearest_snap` each spelled out the
+same three skips before touching a candidate: a hidden layer, a layer index past
+the end of the board, and an object index past the end of its layer. One
+`PickIndex::resolve` now answers all three and hands back the layer and the
+object, so the four queries keep only their own test — the kind filter, the exact
+hit test, or the snap distance. A hidden layer, an out-of-range layer and an
+out-of-range object still drop the candidate with no hit, and the rank and
+tolerance comparisons are untouched.
+
+Default tests 787; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -116,6 +116,29 @@ impl PickIndex {
         self.layers
     }
 
+    /// Resolves an index entry to the layer and object it names.
+    ///
+    /// Returns `None` when the layer is hidden, when the layer index is past the
+    /// end of the board, or when the object index is past the end of its layer.
+    /// Every query skips a candidate exactly on those three conditions, so they
+    /// are asked once here instead of in each query.
+    fn resolve<'a>(
+        &self,
+        board: &'a Board,
+        entry: &Entry,
+        visible: &[bool],
+    ) -> Option<(
+        &'a etcharion_model::Layer,
+        &'a etcharion_model::GraphicObject,
+    )> {
+        if !visible.get(entry.layer as usize).copied().unwrap_or(true) {
+            return None;
+        }
+        let layer = board.layers.get(entry.layer as usize)?;
+        let object = layer.objects.get(entry.object as usize)?;
+        Some((layer, object))
+    }
+
     /// Returns the objects intersecting a world rectangle.
     ///
     /// `kind` filters before the limit is applied, so asking for flashes does
@@ -141,13 +164,7 @@ impl PickIndex {
             if hits.len() >= limit {
                 break;
             }
-            if !visible.get(entry.layer as usize).copied().unwrap_or(true) {
-                continue;
-            }
-            let Some(layer) = board.layers.get(entry.layer as usize) else {
-                continue;
-            };
-            let Some(object) = layer.objects.get(entry.object as usize) else {
+            let Some((_, object)) = self.resolve(board, entry, visible) else {
                 continue;
             };
             if kind.is_some_and(|wanted| object.kind != wanted) {
@@ -185,13 +202,7 @@ impl PickIndex {
 
         let mut best: Option<(u16, u8, f64, Hit)> = None;
         for entry in self.tree.locate_in_envelope_intersecting(envelope) {
-            if !visible.get(entry.layer as usize).copied().unwrap_or(true) {
-                continue;
-            }
-            let Some(layer) = board.layers.get(entry.layer as usize) else {
-                continue;
-            };
-            let Some(object) = layer.objects.get(entry.object as usize) else {
+            let Some((layer, object)) = self.resolve(board, entry, visible) else {
                 continue;
             };
             if !hits_object(layer, object, point, tolerance) {
@@ -256,13 +267,7 @@ impl PickIndex {
 
         let mut hits: Vec<(u16, u8, f64, Hit)> = Vec::new();
         for entry in self.tree.locate_in_envelope_intersecting(envelope) {
-            if !visible.get(entry.layer as usize).copied().unwrap_or(true) {
-                continue;
-            }
-            let Some(layer) = board.layers.get(entry.layer as usize) else {
-                continue;
-            };
-            let Some(object) = layer.objects.get(entry.object as usize) else {
+            let Some((layer, object)) = self.resolve(board, entry, visible) else {
                 continue;
             };
             if !hits_object(layer, object, point, tolerance) {
@@ -310,13 +315,7 @@ impl PickIndex {
 
         let mut best: Option<(i128, u8, u16, u8, Snap)> = None;
         for entry in self.tree.locate_in_envelope_intersecting(envelope) {
-            if !visible.get(entry.layer as usize).copied().unwrap_or(true) {
-                continue;
-            }
-            let Some(layer) = board.layers.get(entry.layer as usize) else {
-                continue;
-            };
-            let Some(object) = layer.objects.get(entry.object as usize) else {
+            let Some((layer, object)) = self.resolve(board, entry, visible) else {
                 continue;
             };
             let rank = (layer.ty.render_rank(), object_rank(object.kind));
