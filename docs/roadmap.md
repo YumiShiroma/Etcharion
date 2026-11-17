@@ -677,6 +677,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.665 | **done** — a V-cut panel scribes the gap centres and the field boundary on a `V-Cut` layer of kind `Other`; a 2×2 gives 6 lines, and Gerber, ODB++ and `.etchio` keep the name |
 | 0.0.666 | **done** — the film growth maths is `film/growth.rs`, and `film.rs` keeps the scale and the job assembly |
 | 0.0.667 | **done** — the aperture library file is `library/store.rs`, with the queries and the import report in `library.rs` |
+| 0.0.668 | **done** — the layer and its arena are `board/layer.rs`, and `board/mod.rs` keeps the vocabulary and the board stack |
 ## Stages
 
 | Version | Scope | Accepted when |

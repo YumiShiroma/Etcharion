@@ -9966,6 +9966,23 @@ test nor the archive round trip was touched.
 
 Default tests 846; locale keys 2436.
 
+## 0.0.668 — the layer and its arena move out of the board module
+
+`crates/model/src/board/mod.rs` was 936 lines: the layer kind and side, the
+aperture vocabulary, the layer with its arena methods and the board stack all
+sat in one file. `board/layer.rs` now holds the `Layer` struct and its
+`impl Layer` — the arena, the holes, the attributes, the arc hints, the bounds
+and `alloc_aperture` — while `board/mod.rs` keeps the enums, `ApertureShape` and
+`Aperture`, `ObjectSpec`, `HoleRange`, `Board` and `order_for_render`. The
+bodies moved unchanged; nothing gained public visibility.
+
+`board/mod.rs` re-exports `Layer`, so `etcharion_model::Layer`,
+`board::Layer` and every `use crate::board::Layer` resolve as before, and the
+layer tests in `board/tests.rs` were not touched. `board/mod.rs` is 446 lines
+and `board/layer.rs` 514.
+
+Default tests 846; locale keys 2436.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
