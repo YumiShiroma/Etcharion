@@ -591,6 +591,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.579 | **done** — one attribute set per run of primitives |
 | 0.0.580 | **done** — attribute keys are compared without allocating |
 | 0.0.581 | **done** — a diff key borrows the geometry it compares |
+| 0.0.582 | **done** — the checklist search reads text built with its report |
 ## Stages
 
 | Version | Scope | Accepted when |

@@ -8791,6 +8791,22 @@ go through a string.
 
 Default tests 778; locale keys 2432.
 
+## 0.0.582 — The checklist search reads text built with its report
+
+`filtered_findings` formatted each finding's rule, layer and message into a
+fresh `String` and lowercased it on every call, and the issue list calls it once
+per visible row: a board with two hundred findings paid two hundred formats per
+row, per frame, to answer the same query.
+
+The report now arrives with a lowercased line per finding, built by
+`finding_search_text` inside `set_dfm` and dropped with the report it belongs
+to. `filtered_findings` lowercases only the needle and looks for it in that
+line, which holds the same three fields in the same order, so the same rows
+pass the same query as before — `a_mixed_case_query_matches_rule_layer_and_message`
+checks a mixed-case needle against all three fields.
+
+Default tests 780; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -590,7 +590,7 @@ impl Shell {
         self.component_selection = None;
         self.library_selection = None;
         self.nets = None;
-        self.dfm = None;
+        self.set_dfm(None);
         if let Some(panel) = rebuilt {
             self.ui.documents.panel = Some(shared::SharedBoard::new(panel.board));
             // The settings follow the archive, so Build starts from the recipe

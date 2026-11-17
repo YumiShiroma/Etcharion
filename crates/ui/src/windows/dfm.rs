@@ -33,6 +33,9 @@ pub(crate) struct DfmUi {
     pub(crate) site: usize,
     /// Layer visibility before focusing hid everything else.
     pub(crate) hidden_before: Option<Vec<bool>>,
+    /// The rule, layer and message of each finding, lowercased, built with the
+    /// report so the search box does not rebuild it every frame.
+    pub(crate) search_text: Vec<String>,
 }
 
 impl Shell {

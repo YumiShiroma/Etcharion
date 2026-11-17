@@ -321,19 +321,28 @@ impl Shell {
         };
         let needle = self.ui.dfm.search.trim().to_lowercase();
         let filter = self.dfm_filter;
+        let text = &self.ui.dfm.search_text;
         report
             .findings
             .iter()
             .enumerate()
             .filter(|(_, finding)| filter.is_none_or(|severity| finding.severity == severity))
-            .filter(|(_, finding)| {
+            .filter(|(index, _)| {
                 needle.is_empty()
-                    || format!("{} {} {}", finding.rule, finding.layer, finding.message)
-                        .to_lowercase()
-                        .contains(&needle)
+                    || text
+                        .get(*index)
+                        .is_some_and(|haystack| haystack.contains(&needle))
             })
             .map(|(index, _)| index)
             .collect()
+    }
+
+    /// Installs a DFM report, with the search text its findings are looked up
+    /// by. The text belongs to the report, so it is built here and never
+    /// rebuilt while the report stays in force.
+    pub(crate) fn set_dfm(&mut self, report: Option<etcharion_dfm::Report>) {
+        self.ui.dfm.search_text = report.as_ref().map(finding_search_text).unwrap_or_default();
+        self.dfm = report;
     }
 
     /// Centres the camera on a point without changing the zoom.
@@ -706,7 +715,7 @@ impl Shell {
                 self.ui.dfm.stale = false;
                 self.leave_locate();
                 self.ui.dfm.open_rule = report.findings.first().map(|first| first.rule.clone());
-                self.dfm = Some(report);
+                self.set_dfm(Some(report));
                 self.selected_finding = Some(0);
                 self.finish_job();
             }
@@ -838,4 +847,18 @@ impl Shell {
                     .position(|layer| layer.kind() == LayerKind::Copper)
             })
     }
+}
+
+/// The text the checklist search matches a finding against, lowercased once.
+///
+/// It holds the same three fields, in the same order, that the search used to
+/// format per finding per frame, so the same findings pass the same query.
+pub(crate) fn finding_search_text(report: &etcharion_dfm::Report) -> Vec<String> {
+    report
+        .findings
+        .iter()
+        .map(|finding| {
+            format!("{} {} {}", finding.rule, finding.layer, finding.message).to_lowercase()
+        })
+        .collect()
 }

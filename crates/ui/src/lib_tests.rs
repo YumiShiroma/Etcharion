@@ -96,3 +96,56 @@ mod tool_tests {
         );
     }
 }
+
+mod finding_search_tests {
+
+    fn finding(rule: &str, layer: &str, message: &str) -> etcharion_dfm::Finding {
+        etcharion_dfm::Finding {
+            rule: rule.to_owned(),
+            severity: etcharion_dfm::Severity::Error,
+            layer: layer.to_owned(),
+            count: 1,
+            measured_nm: 50_000,
+            limit_nm: 100_000,
+            position_nm: [0, 0],
+            message: message.to_owned(),
+            sites: Vec::new(),
+        }
+    }
+
+    fn report() -> etcharion_dfm::Report {
+        etcharion_dfm::Report {
+            profile: "test".to_owned(),
+            findings: vec![
+                finding("copper.spacing", "F.Cu", "Close pair"),
+                finding("drill.hole", "", "Small hole"),
+            ],
+            waived: Vec::new(),
+        }
+    }
+
+    /// The rows the checklist keeps for a query, as `filtered_findings` counts
+    /// them: severity is not part of this test, the search is.
+    fn rows(needle: &str) -> usize {
+        let text = crate::shell::finding_search_text(&report());
+        let needle = needle.trim().to_lowercase();
+        text.iter().filter(|hay| hay.contains(&needle)).count()
+    }
+
+    #[test]
+    fn a_mixed_case_query_matches_rule_layer_and_message() {
+        assert_eq!(rows("COPPER.SPACING"), 1, "rule, any case");
+        assert_eq!(rows("f.cu"), 1, "layer, lowercased haystack");
+        assert_eq!(rows("f.CU"), 1, "layer, mixed-case needle");
+        assert_eq!(rows("Close pair"), 1, "message");
+        assert_eq!(rows("drill"), 1);
+        assert_eq!(rows("silk"), 0);
+    }
+
+    #[test]
+    fn the_search_text_holds_all_three_fields() {
+        let text = crate::shell::finding_search_text(&report());
+        assert_eq!(text.len(), 2);
+        assert_eq!(text[0], "copper.spacing f.cu close pair");
+    }
+}
