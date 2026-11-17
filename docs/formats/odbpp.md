@@ -57,6 +57,35 @@ matching the convention the reader assumes, so a job written here reads back
 with the same geometry. Components are written to `comp_+_top`/`comp_+_bot` with
 `CMP`, `PRP` and `TOP` records, and their nets to `netlists/cadnet/netlist`.
 
+### Every shape is exported
+
+A flash is written whatever its aperture: the shape either names a symbol this
+reader parses back to the same geometry, or its rings become closed contours.
+
+| Shape | Written as |
+|---|---|
+| circle | `r<d>` |
+| square-cornered unrotated rectangle | `rect<w>x<h>` |
+| unrotated rounded rectangle | `rect<w>x<h>xr<r>` |
+| unrotated obround | `oval<w>x<h>` |
+| unrotated eight-vertex polygon | `oct<d>x<d>` |
+| unrotated square donut | `donut_r<outer>x<inner>` |
+| unrotated four-spoke thermal | `th<outer>x<inner>x<gap>x<spoke>` |
+
+Every other shape - a rotated pad, a chamfered or round-cornered rectangle, a
+three- or six-vertex polygon, a D-pack, a home plate, an explicit outline, a
+macro, or a donut and thermal whose parameters the symbol cannot carry - is
+written as one closed surface per ring from `ApertureShape::outline()`:
+`S P 1`, `OB`/`OS` per point, `OE`, `SE`, all offset by the flash position. A
+multi-ring outline, such as a D-pack's pads, a donut's band, a thermal's spokes
+or a macro's primitives, becomes one surface per ring; the reader turns each
+into one region, which is the same copper.
+
+`ApertureShape::Unsupported` is the only shape that carries no geometry at all,
+so it is the only flash left out. The features file records how many were
+skipped in a `#` comment, and the `F` count is the number of features the body
+actually holds, contours included.
+
 Round trip on the Arduino Mega board: 19 layers written, read back, poured —
 **86 compounds, 198.394 mm², 79.424 x 49.960 mm**, identical to the Gerber import
 of the same board.

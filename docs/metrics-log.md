@@ -9523,6 +9523,20 @@ The cut, connect, net and via dialogs each wrote the same footer by hand: a sepa
 
 Default tests 792; locale keys 2432.
 
+## 0.0.642 — Every aperture shape reaches the ODB++ export
+
+The writer used to drop the flash of any shape without a hand-written symbol,
+and it wrote a rounded rectangle as a plain rectangle. The symbol table now
+covers the circle, the square-cornered unrotated rectangle, the rounded
+rectangle with its radius, the obround, the unrotated eight-vertex polygon, the
+square donut and the four-spoke thermal; every other shape is written as one
+closed surface per ring from its outline, offset by the flash position. The
+feature count is the number of records in the body, surfaces included. The
+round-trip suite writes one flash for every variant, reopens the job and
+compares the reopened bounds with the aperture's own within a micrometre.
+
+Default tests 795; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
