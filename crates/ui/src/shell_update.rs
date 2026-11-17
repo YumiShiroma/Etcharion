@@ -101,15 +101,6 @@ impl Shell {
             if self.frame.frame_times.len() > FRAME_SAMPLES {
                 self.frame.frame_times.pop_front();
             }
-            let delta = now.duration_since(previous).as_secs_f32();
-            if delta > 0.0 {
-                let instant = 1.0 / delta;
-                self.frame.fps = if self.frame.fps == 0.0 {
-                    instant
-                } else {
-                    self.frame.fps * 0.9 + instant * 0.1
-                };
-            }
         }
         self.frame.last_frame = Some(now);
 

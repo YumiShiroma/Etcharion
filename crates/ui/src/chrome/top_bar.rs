@@ -355,7 +355,6 @@ impl Shell {
                     .menu_item(ui, Some(stage_icon(index)), label, None)
                     .clicked()
                 {
-                    self.menus.cam_stage = index;
                     self.set_mode(*mode);
                     // Etch has no tools of its own: the step is the film
                     // compensation, so opening it is what the row is for.

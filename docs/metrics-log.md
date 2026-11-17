@@ -9505,6 +9505,12 @@ Default tests 792; locale keys 2432.
 
 Default tests 792; locale keys 2432.
 
+## 0.0.639 — Three fields that were written and never read are gone
+
+`FrameState` carried `fps` and `rebuild_ms` and `MenuState` carried `cam_stage`, and a search of the workspace finds only writes to all three: the frame loop smoothed a rate into `fps`, `rebuild` timed itself into `rebuild_ms`, and the stages menu stored the index it had already acted on. None of them was printed, drawn or asserted on, so the fields and the code that fed them are gone, including the per-frame smoothing that existed only for the unread average. The exit summary still prints the median frame time and its rate, computed from the samples the frame times already kept. Nothing the window draws changed.
+
+Default tests 792; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

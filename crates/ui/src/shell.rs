@@ -46,7 +46,6 @@ impl Shell {
 
     /// Rebuilds the scene, the pick index and the GPU buffers after an edit.
     pub(crate) fn rebuild(&mut self) {
-        let started = Instant::now();
         self.scene = Scene::build_with(&self.board, &self.ui.drill.hidden);
         let gpu = BoardGpu::new(
             &self.render_state.device,
@@ -61,7 +60,6 @@ impl Shell {
         if let Ok(mut pending) = self.pending_gpu.lock() {
             *pending = Some(gpu);
         }
-        self.frame.rebuild_ms = started.elapsed().as_secs_f64() * 1_000.0;
         // A report describes the geometry it was run on; an edit makes it a
         // description of the past. Switching to the panel is not an edit of the
         // source, so the report survives that switch.

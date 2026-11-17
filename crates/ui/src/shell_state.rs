@@ -19,8 +19,6 @@ use crate::{JobKind, JobResult, ShapeChoice, panels, windows};
 /// or an exit check reads them from one place and the constructor passes the
 /// GPU's report once.
 pub(crate) struct FrameState {
-    /// Frames drawn per second, averaged over the recent frame times.
-    pub(crate) fps: f32,
     /// When the previous frame began.
     pub(crate) last_frame: Option<Instant>,
     /// The adapter's name, backend and driver, for About.
@@ -43,8 +41,6 @@ pub(crate) struct FrameState {
     /// Frames drawn and their durations, for the average and the exit count.
     pub(crate) frames: u64,
     pub(crate) frame_times: VecDeque<Duration>,
-    /// How long the last board rebuild took.
-    pub(crate) rebuild_ms: f64,
     /// D-code labels drawn in the current frame.
     pub(crate) labels_drawn: u64,
     /// The background job in flight and where its results arrive.
@@ -82,7 +78,6 @@ impl FrameState {
 impl Default for FrameState {
     fn default() -> Self {
         Self {
-            fps: 0.0,
             last_frame: None,
             adapter: String::new(),
             objects: 0,
@@ -96,7 +91,6 @@ impl Default for FrameState {
             last_screen: None,
             frames: 0,
             frame_times: VecDeque::new(),
-            rebuild_ms: 0.0,
             labels_drawn: 0,
             job: None,
             job_started: None,
@@ -126,10 +120,9 @@ pub(crate) struct MenuState {
     pub(crate) palette_focus: bool,
     pub(crate) palette_query: String,
     pub(crate) palette_selection: usize,
-    /// The data dock's tab, the tables window's tab and the CAM stage.
+    /// The data dock's tab and the tables window's tab.
     pub(crate) table_tab: usize,
     pub(crate) tables_tab: usize,
-    pub(crate) cam_stage: usize,
 }
 
 /// The draft state of the editors that build manufacturing output: the
