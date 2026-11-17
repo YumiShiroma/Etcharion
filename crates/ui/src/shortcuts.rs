@@ -839,6 +839,11 @@ impl Shell {
         }
         // While a finding is located, the left and right arrows walk the list
         // instead of nudging: the board is a report at that point, not a drawing.
+        self.apply_nudge_shortcuts(keys, modifiers);
+    }
+
+    /// The arrow nudges and the widen/narrow pair, with DFM list walking.
+    fn apply_nudge_shortcuts(&mut self, keys: Shortcuts, modifiers: egui::Modifiers) {
         let walking = self.ui.dfm.locate.is_some() && self.mode == Mode::Dfm;
         let nudge = if modifiers.shift { 1.0 } else { 0.1 };
         if keys.has(Shortcut::NudgeLeft) {

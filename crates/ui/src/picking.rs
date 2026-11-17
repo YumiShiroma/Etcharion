@@ -122,47 +122,7 @@ impl Shell {
             if self.place_origin(world) {
                 return;
             }
-            // Left adds a vertex, right confirms the trace.
-            if self.trace_armed() {
-                self.trace_gesture(secondary, world);
-                return;
-            }
-            // An armed Cut owns both buttons: the left click marks the cut
-            // point, the right one leaves the tool without cutting.
-            if self.ui.cut.armed {
-                if secondary {
-                    self.ui.cut.armed = false;
-                    self.refresh_overlay();
-                } else {
-                    self.cut_at_click(raw);
-                }
-                return;
-            }
-            // An armed Add flash owns the left button: the click places a pad
-            // instead of picking one.
-            if self.polygon_armed() {
-                if secondary {
-                    self.finish_polygon();
-                } else {
-                    // A click closes the ring when it lands on its first point.
-                    let tolerance = 8.0 / self.camera.scale.max(1e-4);
-                    self.polygon_click(world, tolerance);
-                }
-                return;
-            }
-            if self.text_armed() {
-                // Waiting for a box: a click is not a pick and not a box.
-                return;
-            }
-            if !secondary && self.ui.flash.armed() {
-                if self.ui.flash.code.is_some() {
-                    self.place_flash(Point::new(
-                        Nm::new((world[0] * 1_000_000.0) as i64),
-                        Nm::new((world[1] * 1_000_000.0) as i64),
-                    ));
-                } else {
-                    self.saved = Some(self.localizer.tr("flash-choose-code"));
-                }
+            if self.tool_owns_click(secondary, raw, world) {
                 return;
             }
             if secondary && self.pending.is_some() && self.tool_mode == ToolMode::Select {
@@ -196,6 +156,59 @@ impl Shell {
 }
 
 impl Shell {
+    /// The click an armed tool owns before picking looks at it; true when the
+    /// click was handled here.
+    ///
+    /// The trace, Cut, the polygon and text tools and the flash placement all
+    /// take the buttons before an object is picked; the order is the order the
+    /// arms are checked in and must not change.
+    fn tool_owns_click(&mut self, secondary: bool, raw: [f32; 2], world: [f32; 2]) -> bool {
+        // Left adds a vertex, right confirms the trace.
+        if self.trace_armed() {
+            self.trace_gesture(secondary, world);
+            return true;
+        }
+        // An armed Cut owns both buttons: the left click marks the cut
+        // point, the right one leaves the tool without cutting.
+        if self.ui.cut.armed {
+            if secondary {
+                self.ui.cut.armed = false;
+                self.refresh_overlay();
+            } else {
+                self.cut_at_click(raw);
+            }
+            return true;
+        }
+        // An armed Add flash owns the left button: the click places a pad
+        // instead of picking one.
+        if self.polygon_armed() {
+            if secondary {
+                self.finish_polygon();
+            } else {
+                // A click closes the ring when it lands on its first point.
+                let tolerance = 8.0 / self.camera.scale.max(1e-4);
+                self.polygon_click(world, tolerance);
+            }
+            return true;
+        }
+        if self.text_armed() {
+            // Waiting for a box: a click is not a pick and not a box.
+            return true;
+        }
+        if !secondary && self.ui.flash.armed() {
+            if self.ui.flash.code.is_some() {
+                self.place_flash(Point::new(
+                    Nm::new((world[0] * 1_000_000.0) as i64),
+                    Nm::new((world[1] * 1_000_000.0) as i64),
+                ));
+            } else {
+                self.saved = Some(self.localizer.tr("flash-choose-code"));
+            }
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn pick_at(&mut self, world: [f32; 2], additive: bool) {
         let hits = self.pick_hits(world);
         let same = self.pick_cycle.is_same(world, *self.camera);

@@ -8969,6 +8969,21 @@ accept and emit the same nanometres and the same bytes.
 
 Default tests 782; locale keys 2432.
 
+## 0.0.600 — The functions at the size limit lose their obvious blocks
+
+`cargo xtask check-style --report` still listed seven of the nine files from the
+review, and two more, `shell_update` and `panel_mode`, sat below its top fifteen
+but were still at 115 lines. Each had one block that reads on its own: the
+confirmation gesture and the pointer state in `canvas`, the armed-tool click
+dispatch in `picking`, the focused-table keys in `reports`, the nudges in
+`shortcuts`, the footer in `import`, the layer header in `export`, the type combo
+in `layers`, the fiducials in `panel_map` and the tool windows in
+`draw_windows`. Nothing is new code: the blocks moved, their call sits where the
+block was, and the order of the checks and of the drawing is unchanged. The
+style baseline is still one entry.
+
+Default tests 782; locale keys 2432.
+
 ## 0.0.599 — The export dialog's cards and the file tests are their own files
 
 `crates/ui/src/windows/export.rs` was 985 lines and `crates/ui/src/files.rs`

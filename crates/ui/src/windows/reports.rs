@@ -458,33 +458,44 @@ impl Shell {
             self.focus_point(point);
         }
         if keys.has_focus() {
-            // The cursor walks what is on screen; the selection is the row's
-            // own index, which the filter can hide.
-            let cursor = selected.and_then(|index| shown.iter().position(|(row, _)| *row == index));
-            let selected = cursor;
-            let rows = shown.len();
-            let mut wanted = None;
-            ui.input(|input| {
-                if input.key_pressed(egui::Key::ArrowDown) {
-                    wanted = row_after(selected, 1, rows);
-                } else if input.key_pressed(egui::Key::ArrowUp) {
-                    wanted = row_after(selected, -1, rows);
-                } else if input.key_pressed(egui::Key::PageDown) {
-                    wanted = row_after(selected, 10, rows);
-                } else if input.key_pressed(egui::Key::PageUp) {
-                    wanted = row_after(selected, -10, rows);
-                } else if input.key_pressed(egui::Key::Home) {
-                    wanted = row_after(None, 0, rows);
-                } else if input.key_pressed(egui::Key::End) && rows > 0 {
-                    wanted = Some(rows - 1);
-                }
-            });
-            if let Some(row) = wanted
-                && let Some((index, _)) = shown.get(row)
-            {
-                self.ui.reports.selected_row = Some(*index);
-                self.ui.reports.scroll_row = Some(row);
+            self.reports_keys(ui, &shown, selected);
+        }
+    }
+
+    /// Walks the shown rows with the keys the focused table owns.
+    ///
+    /// The cursor walks what is on screen; the selection is the row's own index,
+    /// which the filter can hide.
+    fn reports_keys(
+        &mut self,
+        ui: &mut egui::Ui,
+        shown: &[(usize, Vec<String>)],
+        selected: Option<usize>,
+    ) {
+        let cursor = selected.and_then(|index| shown.iter().position(|(row, _)| *row == index));
+        let selected = cursor;
+        let rows = shown.len();
+        let mut wanted = None;
+        ui.input(|input| {
+            if input.key_pressed(egui::Key::ArrowDown) {
+                wanted = row_after(selected, 1, rows);
+            } else if input.key_pressed(egui::Key::ArrowUp) {
+                wanted = row_after(selected, -1, rows);
+            } else if input.key_pressed(egui::Key::PageDown) {
+                wanted = row_after(selected, 10, rows);
+            } else if input.key_pressed(egui::Key::PageUp) {
+                wanted = row_after(selected, -10, rows);
+            } else if input.key_pressed(egui::Key::Home) {
+                wanted = row_after(None, 0, rows);
+            } else if input.key_pressed(egui::Key::End) && rows > 0 {
+                wanted = Some(rows - 1);
             }
+        });
+        if let Some(row) = wanted
+            && let Some((index, _)) = shown.get(row)
+        {
+            self.ui.reports.selected_row = Some(*index);
+            self.ui.reports.scroll_row = Some(row);
         }
     }
 }

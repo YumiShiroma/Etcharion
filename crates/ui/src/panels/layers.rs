@@ -348,36 +348,7 @@ impl Shell {
                         .color(self.theme.text_tertiary()),
                 );
 
-                let mut picked = None;
-                egui::ComboBox::from_id_salt(("layer-type", index))
-                    .selected_text(egui::RichText::new(ty.to_string()).size(9.5))
-                    .width(112.0)
-                    .show_ui(ui, |ui| {
-                        egui::ScrollArea::vertical()
-                            .max_height(320.0)
-                            .show(ui, |ui| {
-                                for candidate in etcharion_model::LayerType::ALL {
-                                    if ui
-                                        .selectable_label(candidate == ty, candidate.to_string())
-                                        .clicked()
-                                    {
-                                        picked = Some(candidate);
-                                    }
-                                }
-                            });
-                    });
-                if let Some(candidate) = picked
-                    && !self.panel_read_only()
-                    && etcharion_ops::set_layer_type(
-                        &mut self.board,
-                        &mut self.history,
-                        index,
-                        candidate,
-                    )
-                    .is_ok()
-                {
-                    self.rebuild();
-                }
+                self.layer_type_picker(ui, index, ty);
 
                 if !self.layer_rename_field(ui, index) {
                     let text = egui::RichText::new(&name).size(11.5);
@@ -416,6 +387,40 @@ impl Shell {
             );
         }
         row_response.response.rect
+    }
+
+    /// The type combo for one row, and the layer-type change it makes.
+    fn layer_type_picker(
+        &mut self,
+        ui: &mut egui::Ui,
+        index: usize,
+        ty: etcharion_model::LayerType,
+    ) {
+        let mut picked = None;
+        egui::ComboBox::from_id_salt(("layer-type", index))
+            .selected_text(egui::RichText::new(ty.to_string()).size(9.5))
+            .width(112.0)
+            .show_ui(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .max_height(320.0)
+                    .show(ui, |ui| {
+                        for candidate in etcharion_model::LayerType::ALL {
+                            if ui
+                                .selectable_label(candidate == ty, candidate.to_string())
+                                .clicked()
+                            {
+                                picked = Some(candidate);
+                            }
+                        }
+                    });
+            });
+        if let Some(candidate) = picked
+            && !self.panel_read_only()
+            && etcharion_ops::set_layer_type(&mut self.board, &mut self.history, index, candidate)
+                .is_ok()
+        {
+            self.rebuild();
+        }
     }
 
     /// The rename field for a row, when that row is being renamed.

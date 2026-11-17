@@ -779,6 +779,39 @@ viewport {:.0} x {:.0}",
         }
     }
 
+    /// The pointer state the input rule reads, with the canvas owning the wheel.
+    fn pointer_input(
+        &self,
+        ui: &egui::Ui,
+        modifiers: egui::Modifiers,
+        over_canvas: bool,
+        dragging_middle: bool,
+        dragging_primary: bool,
+    ) -> input::Pointer {
+        ui.ctx().input(|input| {
+            let scroll = if over_canvas {
+                input.smooth_scroll_delta
+            } else {
+                egui::Vec2::ZERO
+            };
+            let zoom = if over_canvas { input.zoom_delta() } else { 1.0 };
+            // A left drag belongs to the rubber band in Select; only the Pan
+            // tool pans with it. Middle drag and Space always pan.
+            let panning = over_canvas
+                && (dragging_middle
+                    || (input.key_down(egui::Key::Space) && input.pointer.any_down())
+                    || (dragging_primary && self.tool_mode == ToolMode::Pan));
+            input::Pointer {
+                dragging: panning,
+                delta: [input.pointer.delta().x, input.pointer.delta().y],
+                scroll: [scroll.x, scroll.y],
+                zoom,
+                shift: modifiers.shift,
+                ctrl: modifiers.command,
+            }
+        })
+    }
+
     /// Draws the board canvas and handles scene input.
     pub(crate) fn canvas(&mut self, ui: &mut egui::Ui, pixels_per_point: f32) {
         egui::CentralPanel::default()
@@ -801,49 +834,20 @@ viewport {:.0} x {:.0}",
                 // A panel or a window over the canvas owns the wheel there: a
                 // scroll in the layer list must not pan the board behind it.
                 let over_canvas = response.hovered();
-                // The confirmation of an armed command is a gesture, not a
-                // click: a touchpad tap is delivered as a right-button press
-                // that may drift a few points, and egui drops a press-and-move
-                // as a drag. The press confirms; a middle tap, which some tap
-                // maps send instead, confirms too.
-                let (confirm, released) = ui.ctx().input(|input| {
-                    (
-                        over_canvas
-                            && (input.pointer.button_pressed(egui::PointerButton::Secondary)
-                                || input.pointer.button_clicked(egui::PointerButton::Middle)),
-                        input
-                            .pointer
-                            .button_released(egui::PointerButton::Secondary),
-                    )
-                });
+                let (confirm, released) = confirm_gesture(ui, over_canvas);
                 // `dragged_by` reads the context; asking it inside `input`
                 // would take the context lock again and deadlock on the first
                 // drag.
                 let dragging_middle = response.dragged_by(egui::PointerButton::Middle);
                 let dragging_primary = response.dragged_by(egui::PointerButton::Primary);
                 let modifiers = ui.ctx().input(|input| input.modifiers);
-                let pointer_input = ui.ctx().input(|input| {
-                    let scroll = if over_canvas {
-                        input.smooth_scroll_delta
-                    } else {
-                        egui::Vec2::ZERO
-                    };
-                    let zoom = if over_canvas { input.zoom_delta() } else { 1.0 };
-                    // A left drag belongs to the rubber band in Select; only the
-                    // Pan tool pans with it. Middle drag and Space always pan.
-                    let panning = over_canvas
-                        && (dragging_middle
-                            || (input.key_down(egui::Key::Space) && input.pointer.any_down())
-                            || (dragging_primary && self.tool_mode == ToolMode::Pan));
-                    input::Pointer {
-                        dragging: panning,
-                        delta: [input.pointer.delta().x, input.pointer.delta().y],
-                        scroll: [scroll.x, scroll.y],
-                        zoom,
-                        shift: modifiers.shift,
-                        ctrl: modifiers.command,
-                    }
-                });
+                let pointer_input = self.pointer_input(
+                    ui,
+                    modifiers,
+                    over_canvas,
+                    dragging_middle,
+                    dragging_primary,
+                );
                 let reaction = input::resolve(self.layout.input, pointer_input);
                 if reaction.pan != [0.0, 0.0] {
                     self.camera.pan_points(reaction.pan, pixels_per_point);
@@ -900,6 +904,25 @@ viewport {:.0} x {:.0}",
                 self.scene_click(&response, rect, pixels_per_point, confirm, released);
             });
     }
+}
+
+/// Whether this frame confirms or releases an armed command.
+///
+/// The confirmation of an armed command is a gesture, not a click: a touchpad
+/// tap is delivered as a right-button press that may drift a few points, and
+/// egui drops a press-and-move as a drag. The press confirms; a middle tap,
+/// which some tap maps send instead, confirms too.
+fn confirm_gesture(ui: &egui::Ui, over_canvas: bool) -> (bool, bool) {
+    ui.ctx().input(|input| {
+        (
+            over_canvas
+                && (input.pointer.button_pressed(egui::PointerButton::Secondary)
+                    || input.pointer.button_clicked(egui::PointerButton::Middle)),
+            input
+                .pointer
+                .button_released(egui::PointerButton::Secondary),
+        )
+    })
 }
 
 #[cfg(test)]

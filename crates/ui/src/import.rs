@@ -250,51 +250,64 @@ impl Shell {
                         .color(self.theme.warn()),
                 );
             }
-            ui.add_space(8.0);
-            ui.separator();
-            ui.horizontal(|ui| {
-                // The box reads before the buttons: it decides what the buttons
-                // will do.
-                ui.checkbox(
-                    &mut self.files.import.add_to_board,
-                    egui::RichText::new(self.localizer.tr("import-add")).size(11.0),
+            if let Some(paths) = self.import_footer(ui, close) {
+                run = Some(paths);
+            }
+        });
+        run
+    }
+
+    /// The add-to-board box and the run and cancel buttons, in that order.
+    fn import_footer(
+        &mut self,
+        ui: &mut egui::Ui,
+        close: &mut bool,
+    ) -> Option<Vec<std::path::PathBuf>> {
+        let mut run = None;
+        ui.add_space(8.0);
+        ui.separator();
+        ui.horizontal(|ui| {
+            // The box reads before the buttons: it decides what the buttons
+            // will do.
+            ui.checkbox(
+                &mut self.files.import.add_to_board,
+                egui::RichText::new(self.localizer.tr("import-add")).size(11.0),
+            )
+            .on_hover_text(self.localizer.tr("import-add-hint"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let typed = !self.files.import.path.trim().is_empty();
+                let selected = !self.files.import.browser.selection.is_empty();
+                let enabled = self.files.import.format.supported() && (typed || selected);
+                if crate::widgets::bordered_enabled(
+                    ui,
+                    enabled,
+                    egui::Button::new(
+                        egui::RichText::new(self.localizer.tr("import-run")).size(11.5),
+                    )
+                    .min_size(egui::vec2(96.0, 28.0))
+                    .fill(if enabled {
+                        self.theme.accent_soft()
+                    } else {
+                        egui::Color32::TRANSPARENT
+                    }),
+                    egui::Stroke::new(1.0, self.theme.accent_line()),
+                    4,
                 )
-                .on_hover_text(self.localizer.tr("import-add-hint"));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let typed = !self.files.import.path.trim().is_empty();
-                    let selected = !self.files.import.browser.selection.is_empty();
-                    let enabled = self.files.import.format.supported() && (typed || selected);
-                    if crate::widgets::bordered_enabled(
-                        ui,
-                        enabled,
+                .clicked()
+                {
+                    run = Some(self.import_paths());
+                }
+                if ui
+                    .add(
                         egui::Button::new(
-                            egui::RichText::new(self.localizer.tr("import-run")).size(11.5),
+                            egui::RichText::new(self.localizer.tr("cancel")).size(11.5),
                         )
-                        .min_size(egui::vec2(96.0, 28.0))
-                        .fill(if enabled {
-                            self.theme.accent_soft()
-                        } else {
-                            egui::Color32::TRANSPARENT
-                        }),
-                        egui::Stroke::new(1.0, self.theme.accent_line()),
-                        4,
+                        .min_size(egui::vec2(86.0, 28.0)),
                     )
                     .clicked()
-                    {
-                        run = Some(self.import_paths());
-                    }
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                egui::RichText::new(self.localizer.tr("cancel")).size(11.5),
-                            )
-                            .min_size(egui::vec2(86.0, 28.0)),
-                        )
-                        .clicked()
-                    {
-                        *close = true;
-                    }
-                });
+                {
+                    *close = true;
+                }
             });
         });
         run

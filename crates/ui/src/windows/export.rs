@@ -245,41 +245,7 @@ impl Shell {
         let total = self.board.layers.len();
         let selected = self.ui.export.selected.iter().filter(|on| **on).count();
         let quiet = self.theme.text_tertiary();
-        let secondary = self.theme.text_secondary();
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("export-layers"))
-                    .size(10.0)
-                    .color(quiet),
-            );
-            ui.label(
-                egui::RichText::new(format!("{selected} / {total}"))
-                    .size(9.5)
-                    .color(secondary),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button(self.localizer.tr("export-clear")).clicked() {
-                    self.ui.export.selected.fill(false);
-                }
-                if ui.small_button(self.localizer.tr("export-all")).clicked() {
-                    self.ui.export.selected.fill(true);
-                }
-                if self
-                    .board
-                    .layers
-                    .iter()
-                    .any(|layer| layer.kind() == etcharion_model::LayerKind::Paste)
-                    && ui
-                        .small_button(self.localizer.tr("export-select-paste"))
-                        .clicked()
-                {
-                    for (index, layer) in self.board.layers.iter().enumerate() {
-                        self.ui.export.selected[index] =
-                            layer.kind() == etcharion_model::LayerKind::Paste;
-                    }
-                }
-            });
-        });
+        self.export_layer_header(ui, selected, total);
         ui.add(
             egui::TextEdit::singleline(&mut self.ui.export.search)
                 .hint_text(self.localizer.tr("export-search-layer"))
@@ -353,6 +319,46 @@ impl Shell {
                     }
                 }
             });
+    }
+
+    /// The layer count and the all, none and paste buttons above the table.
+    fn export_layer_header(&mut self, ui: &mut egui::Ui, selected: usize, total: usize) {
+        let quiet = self.theme.text_tertiary();
+        let secondary = self.theme.text_secondary();
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("export-layers"))
+                    .size(10.0)
+                    .color(quiet),
+            );
+            ui.label(
+                egui::RichText::new(format!("{selected} / {total}"))
+                    .size(9.5)
+                    .color(secondary),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.small_button(self.localizer.tr("export-clear")).clicked() {
+                    self.ui.export.selected.fill(false);
+                }
+                if ui.small_button(self.localizer.tr("export-all")).clicked() {
+                    self.ui.export.selected.fill(true);
+                }
+                if self
+                    .board
+                    .layers
+                    .iter()
+                    .any(|layer| layer.kind() == etcharion_model::LayerKind::Paste)
+                    && ui
+                        .small_button(self.localizer.tr("export-select-paste"))
+                        .clicked()
+                {
+                    for (index, layer) in self.board.layers.iter().enumerate() {
+                        self.ui.export.selected[index] =
+                            layer.kind() == etcharion_model::LayerKind::Paste;
+                    }
+                }
+            });
+        });
     }
 
     /// The whole-board formats: what is included instead of dead checkboxes.

@@ -504,6 +504,11 @@ impl Shell {
             self.workspaces_window(ctx);
         }
 
+        self.draw_tool_windows(ctx);
+    }
+
+    /// The editors and panels that open over the board, in draw order.
+    fn draw_tool_windows(&mut self, ctx: &egui::Context) {
         if self.aperture_state.editor_open {
             self.aperture_editor(ctx);
         }

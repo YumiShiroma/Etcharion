@@ -649,6 +649,16 @@ impl Shell {
             }
             _ => {}
         }
+        self.panel_map_fiducials(painter, &map, metrics);
+    }
+
+    /// The fiducial crosses at the corners the specification asks for.
+    fn panel_map_fiducials(
+        &self,
+        painter: &egui::Painter,
+        map: &impl Fn(f32, f32) -> egui::Pos2,
+        metrics: PanelMetrics,
+    ) {
         let mark = egui::Stroke::new(1.0, self.theme.text());
         for point in
             etcharion_ops::fiducial_points(&self.panel_spec, metrics.panel_w_nm, metrics.panel_h_nm)
