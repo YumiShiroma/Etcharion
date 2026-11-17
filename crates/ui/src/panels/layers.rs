@@ -318,7 +318,7 @@ impl Shell {
         // clicks and the rest of the row belongs to these three gestures.
         // The scrollbar eats the right edge of the content area: a row that used
         // the whole width had its colour buttons and its frame cut by it.
-        let width = (ui.available_width() - 14.0).max(140.0);
+        let width = layer_row::row_width(ui.available_width());
         let row_rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 20.0));
         let row_sense = ui.interact(
             row_rect,
@@ -338,19 +338,31 @@ impl Shell {
             egui::vec2(width, 20.0),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
+                let spacing = ui.spacing().item_spacing.x;
+                let trailing = layer_row::trailing_width(
+                    self.layout.layer_colours,
+                    self.layout.layer_objects,
+                    ui.spacing().interact_size.x,
+                    spacing,
+                );
+                let columns = layer_row::row_columns(width, trailing, spacing);
+
                 if crate::properties::visibility_toggle(ui, flash, visible) {
                     self.layers[index].visible = !self.layers[index].visible;
                     self.cursor.layer_solo = None;
                 }
-                ui.label(
-                    egui::RichText::new(fonts::ICON_GRIP)
-                        .size(9.0)
-                        .color(self.theme.text_tertiary()),
+                ui.add_sized(
+                    [layer_row::GRIP_WIDTH, 18.0],
+                    egui::Label::new(
+                        egui::RichText::new(fonts::ICON_GRIP)
+                            .size(9.0)
+                            .color(self.theme.text_tertiary()),
+                    ),
                 );
 
-                self.layer_type_picker(ui, index, ty);
+                self.layer_type_picker(ui, index, ty, columns.ty);
 
-                if !self.layer_rename_field(ui, index) {
+                if !self.layer_rename_field(ui, index, columns.name) {
                     let text = egui::RichText::new(&name).size(11.5);
                     let text = if visible {
                         text
@@ -360,21 +372,34 @@ impl Shell {
                     // A plain label leaves the clicks to the row interaction; the
                     // active row is framed, not filled, so the colours and the
                     // visibility dot keep their contrast.
-                    ui.add(egui::Label::new(text).selectable(false));
+                    layer_name_cell(ui, &name, text, columns.name);
                 }
 
-                if self.layout.layer_objects {
+                // The fixed columns are placed from the right, so whatever
+                // room the name did or did not take cannot move them: the
+                // swatches keep the row's right edge in every panel width.
+                if self.layout.layer_colours || self.layout.layer_objects {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(
-                            egui::RichText::new(format!("{}", self.layers[index].objects))
-                                .size(9.5)
-                                .monospace()
-                                .color(self.theme.text_tertiary()),
-                        );
+                        if self.layout.layer_colours {
+                            self.layer_colour_buttons(ui, index);
+                        }
+                        if self.layout.layer_objects {
+                            let objects = self.layers[index].objects;
+                            let text = format!("{objects}");
+                            let mut cell =
+                                super::table_rows::cell(ui, layer_row::OBJECTS_WIDTH, 20.0);
+                            cell.add(
+                                egui::Label::new(
+                                    egui::RichText::new(&text)
+                                        .size(9.5)
+                                        .monospace()
+                                        .color(self.theme.text_tertiary()),
+                                )
+                                .truncate(),
+                            )
+                            .on_hover_text(text);
+                        }
                     });
-                }
-                if self.layout.layer_colours {
-                    self.layer_colour_buttons(ui, index);
                 }
             },
         );
@@ -395,12 +420,18 @@ impl Shell {
         ui: &mut egui::Ui,
         index: usize,
         ty: etcharion_model::LayerType,
+        width: f32,
     ) {
         let mut picked = None;
+        // The picker is a fixed column: the cell keeps the width even when the
+        // selected type is longer than a narrow panel can show, and the label
+        // truncates inside it instead of pushing the name and the swatches.
+        let mut cell = super::table_rows::cell(ui, width, 20.0);
         egui::ComboBox::from_id_salt(("layer-type", index))
             .selected_text(egui::RichText::new(ty.to_string()).size(9.5))
-            .width(112.0)
-            .show_ui(ui, |ui| {
+            .width(width)
+            .wrap_mode(egui::TextWrapMode::Truncate)
+            .show_ui(&mut cell, |ui| {
                 egui::ScrollArea::vertical()
                     .max_height(320.0)
                     .show(ui, |ui| {
@@ -413,7 +444,9 @@ impl Shell {
                             }
                         }
                     });
-            });
+            })
+            .response
+            .on_hover_text(ty.to_string());
         if let Some(candidate) = picked
             && !self.panel_read_only()
             && etcharion_ops::set_layer_type(&mut self.board, &mut self.history, index, candidate)
@@ -426,7 +459,7 @@ impl Shell {
     /// The rename field for a row, when that row is being renamed.
     ///
     /// Returns whether it drew: the caller draws the plain name otherwise.
-    fn layer_rename_field(&mut self, ui: &mut egui::Ui, index: usize) -> bool {
+    fn layer_rename_field(&mut self, ui: &mut egui::Ui, index: usize, width: f32) -> bool {
         if self.renaming != Some(index) {
             return false;
         }
@@ -435,7 +468,7 @@ impl Shell {
         };
         let response = ui.add(
             egui::TextEdit::singleline(&mut row.name)
-                .desired_width(110.0)
+                .desired_width(width)
                 .hint_text(self.localizer.tr("action-layer-rename")),
         );
         // The row is searched by its stored lowercase name, so typing a new one
@@ -465,31 +498,47 @@ impl Shell {
 
     /// The two colour buttons on the right of a row.
     ///
-    /// A colour lands on the layer and on the canvas at once: `recolour` repaints
-    /// the layer's range of the cached scene, so dragging in the picker costs a
-    /// colour write, not a pass over the board.
+    /// They are added to the row's right-to-left layout, draw first so it sits
+    /// at the outer edge. A colour lands on the layer and on the canvas at
+    /// once: `recolour` repaints the layer's range of the cached scene, so
+    /// dragging in the picker costs a colour write, not a pass over the board.
     fn layer_colour_buttons(&mut self, ui: &mut egui::Ui, index: usize) {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let mut draw = colour32(self.board.layers[index].colors.draw);
-            if ui
-                .color_edit_button_srgba(&mut draw)
-                .on_hover_text(self.localizer.tr("layer-draw-colour"))
-                .changed()
-            {
-                self.board.layers[index].colors.draw = rgba(draw);
-                self.recolour(index);
-            }
-            let mut flash = colour32(self.board.layers[index].colors.flash);
-            if ui
-                .color_edit_button_srgba(&mut flash)
-                .on_hover_text(self.localizer.tr("layer-flash-colour"))
-                .changed()
-            {
-                self.board.layers[index].colors.flash = rgba(flash);
-                self.recolour(index);
-            }
-        });
+        let mut draw = colour32(self.board.layers[index].colors.draw);
+        if ui
+            .color_edit_button_srgba(&mut draw)
+            .on_hover_text(self.localizer.tr("layer-draw-colour"))
+            .changed()
+        {
+            self.board.layers[index].colors.draw = rgba(draw);
+            self.recolour(index);
+        }
+        let mut flash = colour32(self.board.layers[index].colors.flash);
+        if ui
+            .color_edit_button_srgba(&mut flash)
+            .on_hover_text(self.localizer.tr("layer-flash-colour"))
+            .changed()
+        {
+            self.board.layers[index].colors.flash = rgba(flash);
+            self.recolour(index);
+        }
     }
+}
+
+/// One layer's name drawn in the column the row leaves it.
+///
+/// The box is exactly `width` wide, so a long name truncates with the label's
+/// ellipsis and the swatches after it keep their place; the hover names the
+/// whole thing. An empty name still gets its box, so the columns of the rows
+/// below do not move.
+fn layer_name_cell(
+    ui: &mut egui::Ui,
+    name: &str,
+    text: egui::RichText,
+    width: f32,
+) -> egui::Response {
+    let mut cell = super::table_rows::cell(ui, width, 20.0);
+    cell.add(egui::Label::new(text).truncate().selectable(false))
+        .on_hover_text(name)
 }
 
 /// A stored layer colour as an egui colour.
@@ -500,4 +549,37 @@ pub(crate) fn colour32(colour: [u8; 4]) -> egui::Color32 {
 /// An egui colour as a stored layer colour.
 pub(crate) fn rgba(colour: egui::Color32) -> [u8; 4] {
     colour.to_srgba_unmultiplied()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_name_truncates_in_its_column_and_an_empty_one_keeps_the_box() {
+        let mut harness = egui_kittest::Harness::new_ui_state(
+            |ui, widths: &mut [f32; 2]| {
+                crate::Theme::Dark.apply(ui.ctx());
+                let width = 120.0;
+                for (slot, name) in widths.iter_mut().zip([
+                    "",
+                    "a layer name long enough to run out of any sensible panel",
+                ]) {
+                    let text = egui::RichText::new(name).size(11.5);
+                    *slot = layer_name_cell(ui, name, text, width).rect.width();
+                }
+            },
+            [0.0; 2],
+        );
+        harness.run();
+        let widths = *harness.state();
+        assert!(
+            widths[0] <= 120.5 && widths[1] <= 120.5,
+            "a name left its column: {widths:?}"
+        );
+        assert!(
+            widths[1] > widths[0],
+            "the long name drew the full column and the empty one no box: {widths:?}"
+        );
+    }
 }

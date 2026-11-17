@@ -9699,6 +9699,27 @@ the datum moves the readout, the grid and the marker, not the geometry.
 
 Default tests 815; locale keys 2434.
 
+## 0.0.651 — A layer name gives way, the swatches keep the edge
+
+A layer whose file name ran long pushed its two colour swatches out of the
+panel: in a narrow stack they were gone, and in a wide one they drifted after a
+name column that grew with the text. The row now splits its width before it
+draws: the name gets what the dot, the type picker, the object count and the
+swatches leave, and the fixed group is placed from the right so the swatches
+keep the row's edge at every panel width. The type picker keeps its 112 points
+where there is room and shrinks to a minimum of 36 only when the panel cannot
+hold both columns, so nothing overlaps at the 240-point side-panel floor. The
+name truncates with the label's ellipsis inside its exact cell and names the
+whole value on hover; the dot, grip, picker, swatches and rename field keep
+their order and their clicks.
+
+The split is a pure function tested with the object column on and off, at the
+narrowest and the widest side panel, and with the name taking everything left
+over; a widget test pins that a long name and an empty one both stay in their
+cell.
+
+Default tests 820; locale keys 2434.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

@@ -2,6 +2,72 @@
 
 use crate::*;
 
+/// The visibility dot's box, in points.
+pub(crate) const DOT_WIDTH: f32 = 9.0;
+
+/// The grip icon's box: the part rows give it the same nine points, so the
+/// layer rows and the part rows start their names at the same x.
+pub(crate) const GRIP_WIDTH: f32 = 9.0;
+
+/// The type picker's width when the panel has room for it.
+pub(crate) const TYPE_WIDTH: f32 = 112.0;
+
+/// The narrowest the type picker may draw: below this the name has no room
+/// left anyway, and a shrunken picker is still the same click target.
+pub(crate) const TYPE_MIN_WIDTH: f32 = 36.0;
+
+/// The room a name keeps before the type picker grows past its minimum.
+pub(crate) const NAME_MIN_WIDTH: f32 = 40.0;
+
+/// The object count's column. One width for every row keeps the column from
+/// shifting as the numbers grow.
+pub(crate) const OBJECTS_WIDTH: f32 = 34.0;
+
+/// The narrowest a row may draw, and the room it leaves for the scrollbar.
+pub(crate) const ROW_MIN_WIDTH: f32 = 140.0;
+/// Space kept at the row's right edge for the list's scrollbar.
+pub(crate) const SCROLLBAR_ALLOWANCE: f32 = 14.0;
+
+/// The width one layer row draws at in a panel `available` points wide.
+pub(crate) fn row_width(available: f32) -> f32 {
+    (available - SCROLLBAR_ALLOWANCE).max(ROW_MIN_WIDTH)
+}
+
+/// The width of the fixed group at a row's right edge: the two colour swatches
+/// and, when they are shown, the object count, with the gaps between them.
+///
+/// `swatch` is one colour button's width (egui's control height), `spacing` the
+/// gap between two widgets.
+pub(crate) fn trailing_width(colours: bool, objects: bool, swatch: f32, spacing: f32) -> f32 {
+    let widgets = u8::from(colours) * 2 + u8::from(objects);
+    let gaps = widgets.saturating_sub(1);
+    let colours = if colours { 2.0 * swatch } else { 0.0 };
+    let objects = if objects { OBJECTS_WIDTH } else { 0.0 };
+    colours + objects + f32::from(gaps) * spacing
+}
+
+/// The type picker and name widths a row of `room` points leaves.
+pub(crate) struct RowColumns {
+    pub(crate) ty: f32,
+    pub(crate) name: f32,
+}
+
+/// Splits a row between its type picker and its name.
+///
+/// The dot, the grip and the trailing group are fixed; the picker keeps its
+/// [`TYPE_WIDTH`] while there is room, shrinks to [`TYPE_MIN_WIDTH`] to keep the
+/// swatches inside a narrow panel, and the name takes what is left, never less
+/// than nothing. The four gaps are dot-grip, grip-type, type-name and
+/// name-group.
+pub(crate) fn row_columns(room: f32, trailing: f32, spacing: f32) -> RowColumns {
+    let fixed = DOT_WIDTH + GRIP_WIDTH + trailing + 4.0 * spacing;
+    let ty = (room - fixed - NAME_MIN_WIDTH).clamp(TYPE_MIN_WIDTH, TYPE_WIDTH);
+    RowColumns {
+        ty,
+        name: (room - fixed - ty).max(0.0),
+    }
+}
+
 /// Everything the shell needs to describe one layer.
 pub(crate) struct LayerRow {
     pub(crate) name: String,
@@ -146,5 +212,59 @@ mod tests {
         // An index past the end is ignored rather than panicking.
         let (next, _) = double_click_visibility(&all, 7, None);
         assert_eq!(next, all);
+    }
+
+    #[test]
+    fn a_wide_row_leaves_the_name_everything_the_fixed_group_does_not() {
+        // The widest side panel, with every column on: the picker keeps its
+        // full width, and the name takes the rest instead of a fixed column.
+        let trailing = trailing_width(true, true, 40.0, 6.0);
+        assert_eq!(trailing, 2.0 * 40.0 + OBJECTS_WIDTH + 2.0 * 6.0);
+        let columns = row_columns(530.0, trailing, 6.0);
+        assert_eq!(columns.ty, TYPE_WIDTH);
+        assert_eq!(columns.name, 530.0 - 168.0 - TYPE_WIDTH);
+    }
+
+    #[test]
+    fn the_narrowest_panel_keeps_the_swatches_inside_the_row() {
+        // 240 is the side stack's floor and the frame keeps sixteen points: a
+        // row has 210. With the object count and both colours the picker
+        // shrinks to its minimum, the name keeps only the remainder, and the
+        // fixed group still ends inside the row instead of pushing the
+        // swatches out.
+        let row = row_width(224.0);
+        assert_eq!(row, 210.0);
+        let trailing = trailing_width(true, true, 40.0, 6.0);
+        let columns = row_columns(row, trailing, 6.0);
+        assert_eq!(columns.ty, TYPE_MIN_WIDTH);
+        assert_eq!(columns.name, 6.0);
+        assert!(
+            DOT_WIDTH + GRIP_WIDTH + 4.0 * 6.0 + columns.ty + columns.name + trailing <= row + 0.5,
+            "the fixed columns left the row"
+        );
+
+        // Without the object count the name keeps its minimum and the picker
+        // takes what remains.
+        let trailing = trailing_width(true, false, 40.0, 6.0);
+        let columns = row_columns(row, trailing, 6.0);
+        assert_eq!(columns.name, NAME_MIN_WIDTH);
+        assert_eq!(columns.ty, 42.0);
+    }
+
+    #[test]
+    fn a_row_without_the_object_count_gives_its_width_to_the_name() {
+        let spacing = 6.0;
+        let with = trailing_width(true, true, 40.0, spacing);
+        let without = trailing_width(true, false, 40.0, spacing);
+        assert_eq!(with - without, OBJECTS_WIDTH + spacing);
+        let with = row_columns(400.0, with, spacing).name;
+        let without = row_columns(400.0, without, spacing).name;
+        assert_eq!(without - with, OBJECTS_WIDTH + spacing);
+    }
+
+    #[test]
+    fn a_row_never_draws_narrower_than_its_floor() {
+        assert_eq!(row_width(80.0), ROW_MIN_WIDTH);
+        assert_eq!(row_width(300.0), 300.0 - SCROLLBAR_ALLOWANCE);
     }
 }
