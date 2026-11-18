@@ -13,8 +13,10 @@
 //! it already holds, and a caller without one lets the pads be found by scanning
 //! the copper flashes.
 
-use etcharion_model::{ApertureShape, Board, Component, LayerKind, LayerSide, ObjectKind, Point};
+use etcharion_model::{Board, Component};
 use etcharion_render::PickIndex;
+
+use crate::pad_shapes::PadShapes;
 
 /// Margin around pins whose pad size is unknown, millimetres.
 ///
@@ -48,196 +50,6 @@ pub fn part_frame(board: &Board, component: usize, index: Option<&PickIndex>) ->
         centroid: [centroid.x.to_mm(), centroid.y.to_mm()],
         corners,
     })
-}
-
-/// The size a pad was drawn at and the rotation its aperture carries.
-///
-/// Both numbers are needed: the rotation says where the frame points, and the
-/// un-rotated size says how wide the frame is there. Only the shapes that state
-/// a rotation in the model are read; an outline or a macro says its size as
-/// points, and a circle has no rotation to follow.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct PadShape {
-    /// Aperture rotation, counter-clockwise degrees.
-    rotation: f64,
-    /// Un-rotated full width, millimetres.
-    width: f64,
-    /// Un-rotated full height, millimetres.
-    height: f64,
-}
-
-impl PadShape {
-    /// Reads the rotation and the un-rotated size of an aperture.
-    fn of(shape: &ApertureShape) -> Option<Self> {
-        let (width, height, rotation) = match shape {
-            ApertureShape::Rectangle {
-                width,
-                height,
-                rotation,
-                ..
-            }
-            | ApertureShape::RoundedRectangle {
-                width,
-                height,
-                rotation,
-                ..
-            }
-            | ApertureShape::Obround {
-                width,
-                height,
-                rotation,
-            } => (width.to_mm(), height.to_mm(), rotation.get()),
-            // A four-sided polygon states where its first vertex points, not
-            // where its sides lie, and its diameter reaches that vertex rather
-            // than a side. Its own rectangle is therefore the square of side
-            // `diameter / √2` turned half a vertex step further: the 4-gon
-            // `C247` draws is a diamond, and reading it as its diameter square
-            // gave the upright box around the pair.
-            ApertureShape::Polygon {
-                diameter,
-                vertices,
-                rotation,
-            } if *vertices == 4 => {
-                let side = diameter.to_mm() * std::f64::consts::FRAC_1_SQRT_2;
-                (side, side, rotation.get() + 45.0)
-            }
-            ApertureShape::Polygon {
-                diameter, rotation, ..
-            } => (diameter.to_mm(), diameter.to_mm(), rotation.get()),
-            _ => return None,
-        };
-        Some(Self {
-            rotation,
-            width,
-            height,
-        })
-    }
-}
-
-/// The pads a part's pins sit on, asked one pin at a time.
-///
-/// Picking already keeps a spatial index of every object, so a pin does not
-/// walk the board: the flash under the pin is the pad. The ODB reader and a
-/// quick part both leave that flash at the pin centre, which is why the frame
-/// can be measured from the pins at all. Without an index — the command line
-/// has none — the same question is answered by one walk over the copper
-/// flashes.
-struct PadShapes<'a> {
-    board: &'a Board,
-    index: Option<&'a PickIndex>,
-    visible: Vec<bool>,
-}
-
-impl<'a> PadShapes<'a> {
-    /// Looks the pads up in a board, through an index when it has one.
-    fn new(board: &'a Board, index: Option<&'a PickIndex>) -> Self {
-        // A frame follows its part whether or not the copper is shown, so every
-        // layer answers here.
-        Self {
-            board,
-            index,
-            visible: vec![true; board.layers.len()],
-        }
-    }
-
-    /// The pad under a pin, preferring copper on the part's own side.
-    fn at(&self, pin: Point, side: LayerSide) -> Option<PadShape> {
-        match self.index {
-            Some(index) => self.indexed(index, pin, side),
-            None => self.scanned(pin, side),
-        }
-    }
-
-    /// The pad under a pin, through the pick index.
-    fn indexed(&self, index: &PickIndex, pin: Point, side: LayerSide) -> Option<PadShape> {
-        // One nanometre either way keeps a point query clear of a degenerate
-        // envelope without reaching a neighbouring pad.
-        let low = Point::new(
-            etcharion_model::Nm::new(pin.x.get() - 1),
-            etcharion_model::Nm::new(pin.y.get() - 1),
-        );
-        let high = Point::new(
-            etcharion_model::Nm::new(pin.x.get() + 1),
-            etcharion_model::Nm::new(pin.y.get() + 1),
-        );
-        let hits = index.query(
-            self.board,
-            low,
-            high,
-            &self.visible,
-            Some(ObjectKind::Flash),
-            32,
-        );
-        let mut other = None;
-        for hit in hits {
-            let Some(layer) = self.board.layers.get(hit.layer) else {
-                continue;
-            };
-            let Some(object) = layer.objects.get(hit.object) else {
-                continue;
-            };
-            let Some(shape) = layer
-                .apertures
-                .get(&object.aperture)
-                .and_then(|aperture| PadShape::of(&aperture.shape))
-            else {
-                continue;
-            };
-            if layer.kind() != LayerKind::Copper {
-                continue;
-            }
-            if layer.side == side {
-                return Some(shape);
-            }
-            other.get_or_insert(shape);
-        }
-        other
-    }
-
-    /// The pad under a pin, by walking the copper flashes.
-    ///
-    /// The containment test is the one the index answers with: the flash's
-    /// bounds reach a nanometre either side of the pin. Only an aperture that
-    /// states a pad is read, so the walk does not build a box for every trace.
-    fn scanned(&self, pin: Point, side: LayerSide) -> Option<PadShape> {
-        let low_x = pin.x.get() - 1;
-        let low_y = pin.y.get() - 1;
-        let high_x = pin.x.get() + 1;
-        let high_y = pin.y.get() + 1;
-        let mut other = None;
-        for layer in &self.board.layers {
-            if layer.kind() != LayerKind::Copper {
-                continue;
-            }
-            for object in &layer.objects {
-                if object.kind != ObjectKind::Flash {
-                    continue;
-                }
-                let Some(shape) = layer
-                    .apertures
-                    .get(&object.aperture)
-                    .and_then(|aperture| PadShape::of(&aperture.shape))
-                else {
-                    continue;
-                };
-                let Some(bounds) = layer.object_bounds_geometry(object) else {
-                    continue;
-                };
-                if bounds.max().x.get() < low_x
-                    || bounds.min().x.get() > high_x
-                    || bounds.max().y.get() < low_y
-                    || bounds.min().y.get() > high_y
-                {
-                    continue;
-                }
-                if layer.side == side {
-                    return Some(shape);
-                }
-                other.get_or_insert(shape);
-            }
-        }
-        other
-    }
 }
 
 /// The angle the frame follows, in counter-clockwise degrees.
@@ -432,7 +244,8 @@ fn stored_outline(text: &str) -> Option<([f32; 2], [f32; 2])> {
 #[cfg(test)]
 mod tests {
     use etcharion_model::{
-        Aperture, ComponentPin, CornerStyle, Deg, Layer, LayerKind, Mirror, Nm, ObjectKind, Point,
+        Aperture, ApertureShape, ComponentPin, CornerStyle, Deg, Layer, LayerKind, LayerSide,
+        Mirror, Nm, ObjectKind, Point,
     };
 
     use super::*;
@@ -904,6 +717,73 @@ mod tests {
         );
         assert!((frame.centroid[0] - 31.61).abs() < 1e-3);
         assert!((frame.centroid[1] - 77.73).abs() < 1e-3);
+    }
+
+    #[test]
+    fn an_outline_diamond_pair_is_the_band_c247_expects() {
+        // `C247`'s pads are outline rings, not polygons: each is a diamond of
+        // 0.75 mm side on its own pin, and the pins sit 0.848 mm apart on both
+        // axes, which is 1.199 mm along the 45° line. The band is that plus a
+        // side long and one side wide, and its corners are the diamond vertices.
+        let side = 0.75_f64;
+        let half = side * std::f64::consts::FRAC_1_SQRT_2;
+        let pin = 0.424_f64;
+        let mm = |value: f64| Nm::new((value * 1e6).round() as i64);
+        let diamond = [(half, 0.0), (0.0, half), (-half, 0.0), (0.0, -half)]
+            .iter()
+            .map(|&(x, y)| Point::new(mm(x), mm(y)))
+            .collect::<Vec<_>>();
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Outline { points: diamond },
+            },
+        );
+        let mut component =
+            Component::new("C247", "", "", LayerSide::Top, Point::ORIGIN, Deg::ZERO);
+        for (number, (x, y)) in [(-pin, -pin), (pin, pin)].into_iter().enumerate() {
+            let point = Point::new(mm(x), mm(y));
+            layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point], &[]);
+            component
+                .pins
+                .push(ComponentPin::new(format!("{}", number + 1), point));
+        }
+        let mut board = Board::new();
+        board.layers.push(layer);
+        board.components.push(component);
+        let corners = part_frame(&board, 0, None).unwrap().corners;
+
+        let edge = |from: usize, to: usize| {
+            f64::from(corners[to][0] - corners[from][0])
+                .hypot(f64::from(corners[to][1] - corners[from][1]))
+        };
+        let long = 2.0 * pin * std::f64::consts::SQRT_2 + side;
+        assert!((long - 1.949).abs() < 1e-3, "the band is {long} long");
+        assert!(
+            (edge(0, 1) - long).abs() < 1e-3,
+            "the long side is {}",
+            edge(0, 1)
+        );
+        assert!(
+            (edge(1, 2) - side).abs() < 1e-3,
+            "the short side is {}",
+            edge(1, 2)
+        );
+        let expected = [
+            [-pin, -(pin + half)],
+            [pin + half, pin],
+            [pin, pin + half],
+            [-(pin + half), -pin],
+        ];
+        for (corner, want) in corners.iter().zip(expected) {
+            assert!(
+                (f64::from(corner[0]) - want[0]).abs() < 1e-4
+                    && (f64::from(corner[1]) - want[1]).abs() < 1e-4,
+                "corner {corner:?} is not the diamond vertex {want:?}"
+            );
+        }
     }
 
     #[test]

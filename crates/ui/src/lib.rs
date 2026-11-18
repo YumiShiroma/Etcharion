@@ -44,6 +44,7 @@ mod layout;
 mod object_info;
 mod oriented;
 mod origins_ui;
+mod pad_shapes;
 mod paint;
 mod palette;
 mod panels;

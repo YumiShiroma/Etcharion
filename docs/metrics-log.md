@@ -10623,3 +10623,35 @@ The viewer draws the same frames these lines print.
 Default tests 885; locale keys 2432. No window timing is claimed: the shell adds
 one small layer-visibility vector per part to the existing overlay rebuild, and
 the scan the command uses runs once per pin outside the frame loop.
+
+## 0.0.683 — a pad outline answers as the smallest rectangle around its points
+
+`PadShape` now reads `ApertureShape::Outline`, which is what every pad under
+`C247`, `C268` and `DA202` actually is: the parser folds a Gerber outline macro
+into a ring of points, and a ring states no width, height or angle of its own.
+The answer is the minimum-area bounding rectangle of that ring — the convex
+hull's edge directions are the only candidates, and the least of them is the pad
+— so a diamond reports a square at 45° with its own side rather than the box
+around its vertices. The pad lookup moved out of `part_frame` into
+`ui::pad_shapes` beside that arithmetic, and the frame module keeps the frame.
+A regular polygon is measured the same way on its sampled ring, which also fixes
+the five- and six-sided cases the old `diameter × diameter` answer was wrong
+for, and a home plate states its rectangle outright. A macro that survives the
+parser's fold stays on the stored box: it has several islands or a hole, and no
+single rectangle describes it.
+
+On `/home/ann/Work/a-customer/sample-HFv3/project.etchio`:
+
+    C247  centre 31.610, 77.730  frame 31.15,76.78  32.56,78.19  32.07,78.68  30.66,77.27
+    C268  centre 34.800, 77.730  frame 33.85,78.19  35.26,76.78  35.75,77.27  34.34,78.68
+    DA202  centre 21.520, 41.570  frame 18.48,42.99  22.93,38.53  24.56,40.15  20.10,44.61
+
+`C247` and `C268` are now 1.998 × 0.700 mm bands on the diagonal. Their pads are
+0.799 × 0.700 outlines, not the 0.75 mm square the synthetic fixture assumes, so
+the band is those pads edge to edge and the predicted 1.95 × 0.75 is 0.05 out on
+both numbers. `DA202` is a 6.30 × 2.30 mm rectangle 45° off upright, along its
+four 1.5 × 0.35 pads, instead of the 5.94 mm upright square around them.
+
+Default tests 890; locale keys 2432. No window timing is claimed: one convex hull
+and one pass over its edges per pad in the existing overlay rebuild, on a ring of
+at most a hundred points.
