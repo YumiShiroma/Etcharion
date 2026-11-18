@@ -3,14 +3,14 @@
 use super::source::{self, Artwork};
 use super::*;
 use etcharion_excellon::parse as parse_drill;
-use etcharion_model::{Board, Layer, Nm};
+use etcharion_model::{Board, Nm};
 use std::path::PathBuf;
 
 mod report;
 mod testpoints;
 
 pub(crate) use report::{bom_csv, positions_csv};
-use report::{drill_metrics, geometry_bounds, info_json};
+use report::{border_note, drill_metrics, geometry_bounds, info_json};
 use testpoints::{
     parse_testpoint_args, print_testpoint_json, print_testpoint_table, write_testpoint_csv,
     write_testpoint_netlist,
@@ -117,6 +117,9 @@ pub(crate) fn info(args: &[String]) -> i32 {
     if let Some([min_x, min_y, max_x, max_y]) = bbox_mm {
         println!("  bounds: {:.3} x {:.3} mm", max_x - min_x, max_y - min_y);
     }
+    if let Some(note) = border_note(&loaded.board) {
+        println!("{note}");
+    }
     println!(
         "  stackup: {:.3} mm",
         loaded.board.stackup.total_thickness().to_mm()
@@ -136,9 +139,11 @@ pub(crate) fn info(args: &[String]) -> i32 {
 pub(crate) fn debris(args: &[String]) -> i32 {
     let mut path: Option<&str> = None;
     let mut json = false;
+    let mut outside = false;
     for arg in args {
         match arg.as_str() {
             "--json" => json = true,
+            "--outside-border" => outside = true,
             other if other.starts_with("--") => {
                 eprintln!("unknown option `{other}`");
                 return 2;
@@ -158,9 +163,24 @@ pub(crate) fn debris(args: &[String]) -> i32 {
         }
     };
     let report = etcharion_diff::debris::scan(&loaded.board);
+    let outside_groups = if outside {
+        etcharion_diff::debris::outside_border(&loaded.board)
+    } else {
+        Vec::new()
+    };
 
     if json {
-        match serde_json::to_string_pretty(&report) {
+        let mut value = match serde_json::to_value(&report) {
+            Ok(value) => value,
+            Err(error) => {
+                eprintln!("debris: {error}");
+                return 1;
+            }
+        };
+        if outside {
+            value["outside"] = serde_json::json!(outside_groups);
+        }
+        match serde_json::to_string_pretty(&value) {
             Ok(text) => println!("{text}"),
             Err(error) => {
                 eprintln!("debris: {error}");
@@ -206,6 +226,24 @@ pub(crate) fn debris(args: &[String]) -> i32 {
     }
     if report.total() > 60 {
         println!("  ... {} more", report.total() - 60);
+    }
+    if outside {
+        let objects: usize = outside_groups.iter().map(|group| group.count).sum();
+        println!(
+            "outside: {} groups, {objects} objects past the border",
+            outside_groups.len()
+        );
+        for group in outside_groups.iter().take(20) {
+            println!(
+                "  outside      {:<24} {} x{}  {:.3} mm  {:.3}, {:.3} mm",
+                group.layer,
+                group.kind,
+                group.count,
+                group.overshoot as f64 / 1e6,
+                Nm::new(group.position[0]).to_mm(),
+                Nm::new(group.position[1]).to_mm()
+            );
+        }
     }
     0
 }

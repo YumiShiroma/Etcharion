@@ -118,6 +118,12 @@ fn info() -> Value {
                 "minItems": 4,
                 "maxItems": 4
             },
+            "border_mm": {
+                "type": ["array", "null"],
+                "items": {"type": "number"},
+                "minItems": 4,
+                "maxItems": 4
+            },
             "layers": {"type": "array", "items": {"type": "object"}}
         }
     })

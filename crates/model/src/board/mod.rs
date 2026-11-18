@@ -388,6 +388,21 @@ impl Board {
         Self::default()
     }
 
+    /// The box the job is cut to: the union of the outline layers' centre lines.
+    ///
+    /// [`Layer::bounds`] measures the drawn path, not its stroke, so the answer
+    /// is the size an operator gets from the measure tool — a 0.01 mm edge line
+    /// around a 191.8 x 172.0 mm panel still reports 191.8 x 172.0 mm. A board
+    /// with no outline has no border.
+    #[must_use]
+    pub fn outline_bounds(&self) -> Option<BBox> {
+        self.layers
+            .iter()
+            .filter(|layer| layer.kind() == crate::LayerKind::Outline)
+            .filter_map(Layer::bounds)
+            .reduce(|left, right| left.union(&right))
+    }
+
     /// The point a job is datumed at: the lower-left of its outline.
     ///
     /// No import format states a datum - Gerber, ODB++ and IPC-2581 all carry
@@ -397,13 +412,7 @@ impl Board {
     /// no outline falls back to its own bounds.
     #[must_use]
     pub fn datum_corner(&self) -> Option<Point> {
-        let outline = self
-            .layers
-            .iter()
-            .filter(|layer| layer.kind() == crate::LayerKind::Outline)
-            .filter_map(Layer::bounds)
-            .reduce(|left, right| left.union(&right));
-        let bounds = outline.or_else(|| self.bounds())?;
+        let bounds = self.outline_bounds().or_else(|| self.bounds())?;
         Some(bounds.min())
     }
 

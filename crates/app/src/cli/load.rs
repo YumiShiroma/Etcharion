@@ -27,6 +27,9 @@ impl Loaded {
     /// A board with the extras a parsed format starts from: no source records,
     /// no archive settings and clean parser counters.
     pub(crate) fn new(board: Board, board_name: String, summary: String) -> Self {
+        // The summary describes the drawing; the border is the narrower box the
+        // job is cut to, so it follows on its own line when a job has an outline.
+        let summary = summary + &border_line(&board);
         Self {
             board,
             board_name,
@@ -214,6 +217,28 @@ fn load_dxf(path: &Path) -> Result<Loaded, String> {
         .unwrap_or("drawing")
         .to_owned();
     Ok(Loaded::new(board, board_name, summary))
+}
+
+/// Bounds of one layer including stroke widths and aperture extents.
+pub(crate) fn layer_geometry_bounds(
+    layer: &etcharion_model::Layer,
+) -> Option<etcharion_model::BBox> {
+    layer
+        .objects
+        .iter()
+        .filter_map(|object| layer.object_bounds_geometry(object))
+        .reduce(|left, right| left.union(&right))
+}
+
+/// The `border:` line a summary adds when the job has an outline layer.
+fn border_line(board: &Board) -> String {
+    board.outline_bounds().map_or_else(String::new, |border| {
+        format!(
+            "\nborder: {:.3} × {:.3} mm",
+            border.width().to_mm(),
+            border.height().to_mm()
+        )
+    })
 }
 
 /// Gives a freshly parsed board its stackup and render order.

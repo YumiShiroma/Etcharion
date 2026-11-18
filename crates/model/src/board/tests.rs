@@ -7,6 +7,29 @@ fn point(x: i64, y: i64) -> Point {
 }
 
 #[test]
+fn outline_bounds_measure_the_path_not_the_stroke() {
+    // The measure tool reads the drawn edge, so a 0.1 mm line around a
+    // 10 x 5 mm panel reports 10 x 5 mm, not 10.1 x 5.1.
+    let mut board = Board::new();
+    let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    outline.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[
+            point(0, 0),
+            point(10_000_000, 0),
+            point(10_000_000, 5_000_000),
+        ],
+        &[],
+    );
+    board.push(outline);
+    let bounds = board.outline_bounds().expect("the outline has bounds");
+    assert_eq!(bounds.width(), Nm::new(10_000_000));
+    assert_eq!(bounds.height(), Nm::new(5_000_000));
+}
+
+#[test]
 fn a_job_is_datumed_at_its_outline() {
     // None of the import formats states a datum; the outline is the board, so
     // its lower-left is where the origin belongs.

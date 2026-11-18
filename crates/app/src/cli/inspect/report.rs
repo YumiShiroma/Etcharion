@@ -23,6 +23,18 @@ pub(super) fn drill_metrics(board: &Board) -> (usize, usize) {
     (tools.len(), slots)
 }
 
+/// The `border:` line `info` prints, which names the drawn edge the job is cut
+/// to rather than the drawing's own bounds.
+pub(super) fn border_note(board: &Board) -> Option<String> {
+    board.outline_bounds().map(|border| {
+        format!(
+            "  border: {:.3} × {:.3} mm",
+            border.width().to_mm(),
+            border.height().to_mm()
+        )
+    })
+}
+
 /// The machine-readable `info` document.
 pub(super) fn info_json(
     board: &Board,
@@ -33,6 +45,14 @@ pub(super) fn info_json(
     net_count: Option<usize>,
 ) -> serde_json::Value {
     let bbox_mm = geometry_bounds(board).map(|bbox| {
+        [
+            bbox.min().x.to_mm(),
+            bbox.min().y.to_mm(),
+            bbox.max().x.to_mm(),
+            bbox.max().y.to_mm(),
+        ]
+    });
+    let border_mm = board.outline_bounds().map(|bbox| {
         [
             bbox.min().x.to_mm(),
             bbox.min().y.to_mm(),
@@ -81,19 +101,11 @@ pub(super) fn info_json(
         "component_count": board.component_count(),
         "net_count": net_count,
         "bbox_mm": bbox_mm,
+        "border_mm": border_mm,
         "stackup_thickness_mm": board.stackup.total_thickness().to_mm(),
         "object_attributes": object_attributes,
         "layers": layers,
     })
-}
-
-/// Bounds of one layer including stroke widths and aperture extents.
-fn layer_geometry_bounds(layer: &Layer) -> Option<etcharion_model::BBox> {
-    layer
-        .objects
-        .iter()
-        .filter_map(|object| layer.object_bounds_geometry(object))
-        .reduce(|left, right| left.union(&right))
 }
 
 /// Bounds of the whole board including apertures, matching the reference report.

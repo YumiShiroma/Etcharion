@@ -10090,6 +10090,25 @@ measurable headless, but it is the part that was already cheap; the removed work
 is the triangulation, the pipeline build and the cache passes, which the tests
 pin as not happening rather than as a number.
 
+## 0.0.677 — the summary names the border, and debris names what crosses it
+
+`info` printed one `bounds:` line, the union of every layer, and the owner could
+not tell it apart from the outline the measure tool read as 191.800 × 172.000 mm
+on the 2×2 panel. The board now answers with `Board::outline_bounds`, the union
+of the outline layers' centre lines, and both `info` and the load summary print
+it as `border: 191.800 × 172.000 mm` beside the unchanged `bounds:`; `info
+--json` carries the same box as `border_mm` and the schema lists it. The
+distinction is deliberate: `bounds` includes strokes and aperture extents,
+`border` is the drawn edge, so a 0.01 mm frame line does not grow the size an
+operator measures. `debris --outside-border` groups the objects whose drawn
+bounds cross that edge by layer and kind, with the largest overshoot and one
+position; on the 2×2 it reports only `ScribeRez`, four traces 0.090 mm past the
+border, because their 0.3 mm aperture is drawn on centre lines inset 0.06 mm
+from the edge. That is the V-cut scribe feature, not a misread border: the
+centre lines are inside, and no code changes for it.
+
+Default tests 868; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |

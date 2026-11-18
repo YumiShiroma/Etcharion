@@ -683,6 +683,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.672 | **done** — the `V-Cut` scribe and the `Mouse-bite` drawing take the outline palette colour and open visible, the layer table lists them as `Other`, and DFM clearance stays copper-only |
 | 0.0.673 | **done** — a bare `./etcharion-app` prints its banner and opens the interface on an empty scene, with the layer list, the recent files and the open dialog; `view` without a path is the same launch, and an empty board no longer fits placeholder bounds |
 | 0.0.675 | **done** — recolouring a layer is one undo step, one in-place scene repaint and one GPU write of that layer's vertices; no geometry, pick index, DFM run or per-board cache is built, because a colour is not geometry |
+| 0.0.677 | **done** — `info` and the load summary print `border:` from the outline's centre lines beside the unchanged `bounds:`, `info --json` carries `border_mm`, and `debris --outside-border` groups the objects drawn past that edge with their overshoot; on the 2×2 only the `ScribeRez` traces cross, by 0.090 mm |
 
 ## Stages
 

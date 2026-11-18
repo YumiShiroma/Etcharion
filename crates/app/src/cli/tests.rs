@@ -358,3 +358,28 @@ fn a_bare_launch_resolves_to_the_interface_not_to_a_banner() {
     assert_eq!(command_of(&["--help".to_owned()]), Command::Help);
     assert_eq!(command_of(&["version".to_owned()]), Command::Version);
 }
+
+#[test]
+fn the_load_summary_names_the_border() {
+    use etcharion_model::{Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point};
+
+    let mut board = Board::new();
+    let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    outline.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(10_000),
+        &[
+            Point::new(Nm::new(0), Nm::new(0)),
+            Point::new(Nm::new(10_000_000), Nm::new(5_000_000)),
+        ],
+        &[],
+    );
+    board.push(outline);
+    let loaded = crate::cli::load::Loaded::new(board, "panel".to_owned(), "\n1 layers".to_owned());
+    assert!(
+        loaded.summary.ends_with("\nborder: 10.000 × 5.000 mm"),
+        "{}",
+        loaded.summary
+    );
+}
