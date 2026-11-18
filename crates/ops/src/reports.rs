@@ -144,6 +144,10 @@ pub fn netlist_report(board: &Board) -> Report {
 }
 
 /// Part centroids: where each part sits and which way it faces.
+///
+/// The coordinates are read from the board's space origin, the datum the
+/// operator set and every readout uses; the artwork behind the parts keeps its
+/// absolute numbers.
 #[must_use]
 pub fn centroid_report(board: &Board) -> Report {
     let mut report = Report::new(&["Reference", "X (mm)", "Y (mm)", "Angle", "Side", "Name"]);
@@ -152,7 +156,7 @@ pub fn centroid_report(board: &Board) -> Report {
     for component in components {
         // A pick-and-place machine wants the middle of the land pattern, not
         // the placement origin: a CAD export writes pin 1 there.
-        let centroid = component.centroid();
+        let centroid = board.origins.read(component.centroid());
         report.rows.push(vec![
             component.reference.clone(),
             mm(centroid.x),
@@ -377,6 +381,30 @@ mod tests {
         let report = centroid_report(&board);
         assert_eq!(report.rows[0][1], "5.000");
         assert_eq!(report.rows[0][2], "2.000");
+    }
+
+    #[test]
+    fn the_centroid_report_reads_from_the_space_origin() {
+        // The datum the operator set is what a readout is measured from; the
+        // pads stay where the artwork put them.
+        let mut board = board();
+        board.origins.set(
+            etcharion_model::OriginKind::Space,
+            Some(Point::new(Nm::new(31_610_000), Nm::new(87_730_000))),
+        );
+        let mut part = Component::new(
+            "U1",
+            "",
+            "QFN",
+            LayerSide::Top,
+            Point::new(Nm::new(31_610_000), Nm::new(77_730_000)),
+            Deg::ZERO,
+        );
+        part.pins.push(ComponentPin::new("1", part.position));
+        board.components.push(part);
+        let report = centroid_report(&board);
+        assert_eq!(report.rows[0][1], "0.000");
+        assert_eq!(report.rows[0][2], "-10.000");
     }
 
     #[test]

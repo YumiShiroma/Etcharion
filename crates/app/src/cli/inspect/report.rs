@@ -146,24 +146,37 @@ pub(crate) fn bom_csv(board: &Board) -> String {
 }
 
 /// Pick-and-place positions as CSV, or `None` when the board has no components.
+///
+/// The numbers are read from the board's space origin, the same datum the
+/// window shows and the operator set, so a report row and a part on screen
+/// state one coordinate. The header names that datum in absolute millimetres
+/// and states the unit, because a machine cannot see the window; the artwork
+/// itself stays absolute and is not touched here.
 pub(crate) fn positions_csv(board: &Board) -> Option<String> {
     if board.components.is_empty() {
         return None;
     }
+    let space = board.origins.space();
     let mut components = board.components.clone();
     components.sort_by(|left, right| {
         reference_key(&left.reference).cmp(&reference_key(&right.reference))
     });
-    let mut csv = String::from("Ref,Value,Footprint,Side,X_mm,Y_mm,Rotation,Pins,Connected\n");
+    let mut csv = format!(
+        "# datum: space origin absolute X {:.4} Y {:.4} mm; X_mm and Y_mm are mm from it\n",
+        space.x.to_mm(),
+        space.y.to_mm()
+    );
+    csv.push_str("Ref,Value,Footprint,Side,X_mm,Y_mm,Rotation,Pins,Connected\n");
     for component in components {
+        let position = board.origins.read(component.position);
         csv.push_str(&format!(
             "{},{},{},{:?},{:.4},{:.4},{:.1},{},{}\n",
             csv_field(&component.reference),
             csv_field(&component.value),
             csv_field(&component.footprint),
             component.side,
-            component.position.x.to_mm(),
-            component.position.y.to_mm(),
+            position.x.to_mm(),
+            position.y.to_mm(),
             component.rotation.get(),
             component.pins.len(),
             component.connected_pins()

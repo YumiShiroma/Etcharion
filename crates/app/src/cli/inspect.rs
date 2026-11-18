@@ -249,6 +249,7 @@ pub(crate) fn debris(args: &[String]) -> i32 {
     0
 }
 
+/// The parts table as text, in the datum frame the window shows.
 pub(crate) fn parts(args: &[String]) -> i32 {
     let mut path: Option<&str> = None;
     let mut json = false;
@@ -301,14 +302,15 @@ pub(crate) fn parts(args: &[String]) -> i32 {
         loaded.board_name
     );
     for component in &loaded.board.components {
+        let position = loaded.board.origins.read(component.position);
         println!(
             "  {:<10} {:<18} {:<28} {:?}  {:.3}, {:.3} mm  {}/{} pins",
             component.reference,
             component.value,
             component.footprint,
             component.side,
-            component.position.x.to_mm(),
-            component.position.y.to_mm(),
+            position.x.to_mm(),
+            position.y.to_mm(),
             component.connected_pins(),
             component.pins.len()
         );
@@ -340,13 +342,26 @@ fn part_frames(board: &Board, json: bool) -> i32 {
 }
 
 /// The reference and frame of every part that has one.
+///
+/// The frame comes back absolute from [`part_frame`], because the viewer draws
+/// in world millimetres; a report is a readout, so it is shifted into the
+/// operator's datum here. Both the text and the JSON go through this list, so a
+/// corner and the centroid beside it are always measured from the same point.
 fn part_frame_rows(board: &Board) -> Vec<(&str, PartFrame)> {
+    let datum = board.origins.space();
+    let origin = [datum.x.to_mm(), datum.y.to_mm()];
     board
         .components
         .iter()
         .enumerate()
         .filter_map(|(index, component)| {
-            let frame = part_frame(board, index, None)?;
+            let mut frame = part_frame(board, index, None)?;
+            frame.centroid[0] -= origin[0];
+            frame.centroid[1] -= origin[1];
+            for corner in &mut frame.corners {
+                corner[0] -= origin[0] as f32;
+                corner[1] -= origin[1] as f32;
+            }
             Some((component.reference.as_str(), frame))
         })
         .collect()
@@ -441,18 +456,25 @@ pub(crate) fn positions(args: &[String]) -> i32 {
         return 0;
     }
 
+    let space = loaded.board.origins.space();
+    println!(
+        "datum: space origin absolute X {:.4} Y {:.4} mm",
+        space.x.to_mm(),
+        space.y.to_mm()
+    );
     println!(
         "{:<10} {:<18} {:<7} {:>10} {:>10} {:>7}",
         "REF", "VALUE", "SIDE", "X MM", "Y MM", "ROT"
     );
     for component in components {
+        let position = loaded.board.origins.read(component.position);
         println!(
             "{:<10} {:<18} {:<7} {:>10.3} {:>10.3} {:>7.1}",
             component.reference,
             component.value,
             format!("{:?}", component.side),
-            component.position.x.to_mm(),
-            component.position.y.to_mm(),
+            position.x.to_mm(),
+            position.y.to_mm(),
             component.rotation.get()
         );
     }
@@ -800,7 +822,7 @@ pub(crate) fn native(args: &[String]) -> i32 {
 mod tests {
     use etcharion_model::{
         Aperture, ApertureShape, Component, ComponentPin, CornerStyle, Deg, Layer, LayerKind,
-        LayerSide, Mirror, Nm, ObjectKind, Point,
+        LayerSide, Mirror, Nm, ObjectKind, OriginKind, Point,
     };
 
     use super::*;
@@ -856,6 +878,115 @@ mod tests {
         assert_eq!(
             report[0]["corners_mm"],
             serde_json::json!([[-0.5, -0.5], [2.5, -0.5], [2.5, 0.5], [-0.5, 0.5]])
+        );
+    }
+
+    /// A datum the operator set: the board corner sits 87.73 mm above file zero.
+    fn datumed(mut board: Board) -> Board {
+        board.origins.set(
+            OriginKind::Space,
+            Some(Point::new(Nm::new(31_610_000), Nm::new(87_730_000))),
+        );
+        board
+    }
+
+    #[test]
+    fn a_position_row_is_read_from_the_space_origin() {
+        let mut board = datumed(padded_pair());
+        board.components[0].position = Point::new(Nm::new(31_610_000), Nm::new(77_730_000));
+        let csv = positions_csv(&board).expect("positions");
+        let mut lines = csv.lines();
+        let header = lines.next().unwrap();
+        assert!(
+            header.starts_with("# datum:"),
+            "the header names the datum: {header}"
+        );
+        assert!(header.contains("X 31.6100 Y 87.7300 mm"), "{header}");
+        assert!(
+            header.contains("mm from it"),
+            "the header names the unit: {header}"
+        );
+        assert_eq!(
+            lines.next().unwrap(),
+            "Ref,Value,Footprint,Side,X_mm,Y_mm,Rotation,Pins,Connected"
+        );
+        let row = lines.next().unwrap();
+        assert!(
+            row.contains(",0.0000,-10.0000,"),
+            "a part below the datum reads negative: {row}"
+        );
+    }
+
+    #[test]
+    fn a_rail_is_subtracted_once_and_the_second_row_keeps_its_offset() {
+        // A 2 × 2 panel with a 10 mm rail: the space origin is the rail's inner
+        // edge, and this part sits in the second row, 10 mm into its own cell.
+        let mut board = padded_pair();
+        board.origins.set(
+            OriginKind::Space,
+            Some(Point::new(Nm::ZERO, Nm::new(10_000_000))),
+        );
+        board.components[0].position = Point::new(Nm::new(30_000_000), Nm::new(96_000_000));
+        let csv = positions_csv(&board).expect("positions");
+        assert!(csv.lines().next().unwrap().contains("Y 10.0000 mm"));
+        let row = csv.lines().nth(2).unwrap();
+        assert!(
+            row.contains(",30.0000,86.0000,"),
+            "the rail is the datum, not a second shift: {row}"
+        );
+    }
+
+    #[test]
+    fn the_frames_report_the_datum_the_parts_report_does() {
+        let board = datumed(padded_pair());
+        let line = frame_line("C1", &part_frame_rows(&board)[0].1);
+        assert!(line.starts_with("C1  centre -30.610, -87.730"), "{line}");
+        let report = part_frames_json(&board);
+        assert_eq!(
+            report[0]["centroid_mm"],
+            serde_json::json!([-30.61, -87.73])
+        );
+    }
+
+    #[test]
+    fn a_datum_moves_the_report_and_not_the_artwork() {
+        let mut board = padded_pair();
+        let mut drill = Layer::new("board.drl", LayerKind::Drill, LayerSide::None);
+        drill.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(500_000),
+                },
+            },
+        );
+        drill.add_object(
+            ObjectKind::Flash,
+            1,
+            Nm::ZERO,
+            &[Point::new(Nm::new(1_000_000), Nm::ZERO)],
+            &[],
+        );
+        board.push(drill);
+        let copper = etcharion_gerber::gerber_text(&board.layers[0], "test");
+        let holes = etcharion_excellon::excellon_text(&board.layers[1]);
+        board.origins.set(
+            OriginKind::Space,
+            Some(Point::new(Nm::new(31_610_000), Nm::new(87_730_000))),
+        );
+        assert_eq!(
+            etcharion_gerber::gerber_text(&board.layers[0], "test"),
+            copper
+        );
+        assert_eq!(etcharion_excellon::excellon_text(&board.layers[1]), holes);
+        assert!(
+            copper.contains("X0Y0"),
+            "the pad stays where the file put it"
+        );
+        assert!(
+            holes.contains("X1.000Y0.000"),
+            "the hole stays where the file put it"
         );
     }
 }

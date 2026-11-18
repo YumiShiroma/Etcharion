@@ -6,6 +6,7 @@
 //! The project archive stores the origins explicitly; parsers start from zero.
 
 use crate::geometry::Point;
+use crate::units::Nm;
 
 /// One origin a CAM operator can set.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -55,6 +56,20 @@ impl Origins {
     #[must_use]
     pub fn panel_array(self) -> Point {
         self.panel_array.unwrap_or(self.space)
+    }
+
+    /// A point as the operator reads it: its distance from the space origin.
+    ///
+    /// Reports and the window print these numbers; the artwork keeps absolute
+    /// ones, so a datum moves the readout and never the geometry. A point left
+    /// of or below the origin comes back negative, and the sign is part of the
+    /// answer.
+    #[must_use]
+    pub fn read(self, point: Point) -> Point {
+        Point::new(
+            Nm::new(point.x.get() - self.space.x.get()),
+            Nm::new(point.y.get() - self.space.y.get()),
+        )
     }
 
     /// Sets one origin. `None` clears the override and follows space again.
@@ -107,5 +122,22 @@ mod tests {
         assert_eq!(origins.space(), point(10, 20));
         origins.set(OriginKind::Grid, None);
         assert_eq!(origins.grid(), point(10, 20));
+    }
+
+    #[test]
+    fn a_point_is_read_as_its_distance_from_the_space_origin() {
+        let mut origins = Origins::default();
+        // The datum the owner's panel carries: the rail's inner edge.
+        origins.set(OriginKind::Space, Some(point(0, 87_730_000)));
+        assert_eq!(
+            origins.read(point(31_610_000, 77_730_000)),
+            point(31_610_000, -10_000_000)
+        );
+        // Zero is a datum like any other, and nothing moves under it.
+        origins.reset();
+        assert_eq!(
+            origins.read(point(31_610_000, 77_730_000)),
+            point(31_610_000, 77_730_000)
+        );
     }
 }

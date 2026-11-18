@@ -10655,3 +10655,31 @@ four 1.5 × 0.35 pads, instead of the 5.94 mm upright square around them.
 Default tests 890; locale keys 2432. No window timing is claimed: one convex hull
 and one pass over its edges per pad in the existing overlay rebuild, on a ring of
 at most a hundred points.
+
+## 0.0.684 — a report is read from the datum, the artwork is not
+
+The owner's panel `project.etchio` carries a space origin at absolute
+`(0, 9.999824)` mm, the rail's inner edge. The window and the Parts table on
+screen already read coordinates from it, but the command-line reports did not:
+for `C138` the CSV wrote `82.0500` and `parts --frames` drew the centroid at
+`82.050`, while the table beside them showed `72.050`. The same `+10.000` ran
+down every row of the export, because the datum is the rail.
+
+The rule is the operator's: they choose the origin, and every number they read is
+measured from it. `Origins::read` now states that shift once, in the model, and
+`positions_csv`, the `parts` line, `parts --frames` (its JSON too) and
+`centroid_report` all use it, so a CSV row, the table and the crosshair state one
+coordinate. The positions CSV gained a first line naming the datum in absolute
+millimetres and the unit, because a machine cannot see the window:
+
+    # datum: space origin absolute X 0.0000 Y 9.9998 mm; X_mm and Y_mm are mm from it
+    C138,,,Top,10.9200,72.0502,0.0,2,0
+
+Fabrication files are untouched: `gerber_text` and `excellon_text` keep writing
+absolute coordinates, and a test renders the same board under two datums and gets
+byte-identical Gerber and Excellon. Another test puts a part in the second row of
+a 2 × 2 panel with a 10 mm rail under a datum at the rail and reads 86.000, not
+76.000: the rail is the datum once, not a second shift.
+
+Default tests 896; locale keys 2432. No timing is claimed: the change is one
+integer subtraction per reported point, and the export path itself is unchanged.
