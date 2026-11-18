@@ -97,13 +97,8 @@ pub fn quick_part(
         pins: component_pins,
         properties,
     };
-    let before = board.components.clone();
     let index = board.components.len();
-    board.components.push(component);
-    history.push(Commit::components(
-        "quick part",
-        before,
-        board.components.clone(),
-    ));
+    board.components.push(component.clone());
+    history.push(Commit::component_added("quick part", index, component));
     Ok(index)
 }

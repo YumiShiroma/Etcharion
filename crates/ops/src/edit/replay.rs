@@ -6,7 +6,7 @@
 
 use etcharion_model::{Board, Layer};
 
-use super::{Added, Commit, apply_meta};
+use super::{Added, Commit, ComponentEdit, apply_meta};
 
 /// Which state of a commit a replay writes.
 #[derive(Clone, Copy)]
@@ -85,10 +85,31 @@ pub(super) fn replay(board: &mut Board, commit: &Commit, direction: Direction) {
     if let Some(library) = &commit.library {
         board.library = direction.state(&library.before, &library.after).clone();
     }
-    if let Some(components) = &commit.components {
-        board.components = direction
-            .state(&components.before, &components.after)
-            .clone();
+    // A component delta touches only the entries it names, in the order the
+    // command made them: undo takes an appended component out and puts a changed
+    // one back, redo does the reverse.
+    for edit in direction.order(&commit.components) {
+        match (direction, edit) {
+            (Direction::Back, ComponentEdit::Added { index, .. }) => {
+                if *index < board.components.len() {
+                    board.components.remove(*index);
+                }
+            }
+            (Direction::Forward, ComponentEdit::Added { index, component }) => {
+                let at = (*index).min(board.components.len());
+                board.components.insert(at, component.clone());
+            }
+            (Direction::Back, ComponentEdit::Changed { index, before, .. }) => {
+                if let Some(slot) = board.components.get_mut(*index) {
+                    *slot = before.clone();
+                }
+            }
+            (Direction::Forward, ComponentEdit::Changed { index, after, .. }) => {
+                if let Some(slot) = board.components.get_mut(*index) {
+                    *slot = after.clone();
+                }
+            }
+        }
     }
     for change in direction.order(&commit.changes) {
         let state = direction.state(&change.before, &change.after);

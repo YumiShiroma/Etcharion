@@ -9,6 +9,10 @@
 //! The cost is arena growth: each edit keeps both versions alive. The history is
 //! bounded, and a session that edits a million-object board heavily will hold
 //! the touched objects twice. That is the trade for a three-line undo.
+//!
+//! A component is the exception: a part records the one entry it appended and
+//! its index, not the list twice, because parts are created in rows and two
+//! copies per placement would cost the square of the row.
 
 use std::collections::VecDeque;
 
@@ -173,13 +177,31 @@ pub struct PanelEdit {
     pub spec: PanelSpec,
 }
 
-/// The component list before and after one command.
+/// One component change inside a command.
+///
+/// A command that creates a part records the one component it appended and the
+/// index it took, not the list twice: two copies of the list per placement made
+/// a row of parts cost time and memory quadratic in the number of parts. There
+/// is no whole-list variant because nothing in the history replaces the list —
+/// a format import writes `board.components` directly and starts a new history.
 #[derive(Clone, Debug)]
-pub struct ComponentsEdit {
-    /// Components before the command.
-    pub before: Vec<Component>,
-    /// Components after the command.
-    pub after: Vec<Component>,
+pub enum ComponentEdit {
+    /// A component appended at `index`.
+    Added {
+        /// Position in the component list.
+        index: usize,
+        /// The component the command appended.
+        component: Component,
+    },
+    /// A component replaced in place, such as a renamed designator.
+    Changed {
+        /// Position in the component list.
+        index: usize,
+        /// State before the command.
+        before: Component,
+        /// State after the command.
+        after: Component,
+    },
 }
 
 /// One undoable step.
@@ -205,8 +227,8 @@ pub struct Commit {
     pub removed: Vec<Added>,
     /// Objects appended by a structural change.
     pub added: Vec<Added>,
-    /// Components before and after a placement command.
-    pub components: Option<ComponentsEdit>,
+    /// Component deltas recorded by a placement or table command.
+    pub components: Vec<ComponentEdit>,
 }
 
 /// The undo and redo stacks.
@@ -269,7 +291,7 @@ impl Commit {
             && self.base_len.is_empty()
             && self.removed.is_empty()
             && self.added.is_empty()
-            && self.components.is_none()
+            && self.components.is_empty()
     }
 
     /// Replaces the `after` colours of a colour step with a later change to the
@@ -292,16 +314,31 @@ impl Commit {
         }
     }
 
-    /// A commit that added or changed components.
+    /// A commit that appended one component at `index`.
     #[must_use]
-    pub fn components(
+    pub fn component_added(label: impl Into<String>, index: usize, component: Component) -> Self {
+        Self {
+            label: label.into(),
+            components: vec![ComponentEdit::Added { index, component }],
+            ..Self::default()
+        }
+    }
+
+    /// A commit that replaced one component in place.
+    #[must_use]
+    pub fn component_changed(
         label: impl Into<String>,
-        before: Vec<Component>,
-        after: Vec<Component>,
+        index: usize,
+        before: Component,
+        after: Component,
     ) -> Self {
         Self {
             label: label.into(),
-            components: Some(ComponentsEdit { before, after }),
+            components: vec![ComponentEdit::Changed {
+                index,
+                before,
+                after,
+            }],
             ..Self::default()
         }
     }

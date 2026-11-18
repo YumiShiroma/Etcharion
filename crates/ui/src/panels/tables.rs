@@ -676,11 +676,7 @@ impl Shell {
             return;
         }
         self.board.components[edit.index].reference = text;
-        self.history.push(etcharion_ops::Commit::components(
-            "part designator",
-            edit.before,
-            self.board.components.clone(),
-        ));
+        self.commit_part_edit("part designator", &edit);
     }
 
     /// Writes the name when it differs from the component's.
@@ -688,12 +684,8 @@ impl Shell {
         if edit.text == self.board.components[edit.index].value {
             return;
         }
-        self.board.components[edit.index].value = edit.text;
-        self.history.push(etcharion_ops::Commit::components(
-            "part name",
-            edit.before,
-            self.board.components.clone(),
-        ));
+        self.board.components[edit.index].value = edit.text.clone();
+        self.commit_part_edit("part name", &edit);
     }
 
     /// Writes the angle when it moved.
@@ -703,12 +695,21 @@ impl Shell {
             return;
         }
         self.board.components[edit.index].rotation = etcharion_model::Deg::new(edit.angle);
-        self.history.push(etcharion_ops::Commit::components(
-            "part angle",
-            edit.before,
-            self.board.components.clone(),
-        ));
+        self.commit_part_edit("part angle", &edit);
         self.refresh_overlay();
+    }
+
+    /// Records the one component an editor rewrote, not the whole list.
+    fn commit_part_edit(&mut self, label: &str, edit: &PartEdit) {
+        let Some(after) = self.board.components.get(edit.index).cloned() else {
+            return;
+        };
+        self.history.push(etcharion_ops::Commit::component_changed(
+            label,
+            edit.index,
+            edit.before.clone(),
+            after,
+        ));
     }
 
     /// The cell being edited, if any.
@@ -899,8 +900,8 @@ struct PartEdit {
     field: PartField,
     text: String,
     angle: f64,
-    /// The component list when the edit began, for one undo step.
-    before: Vec<etcharion_model::Component>,
+    /// The component when the edit began, for one undo step.
+    before: etcharion_model::Component,
 }
 
 impl Default for PartEdit {
@@ -910,7 +911,7 @@ impl Default for PartEdit {
             field: PartField::Reference,
             text: String::new(),
             angle: 0.0,
-            before: Vec::new(),
+            before: etcharion_model::Component::default(),
         }
     }
 }
@@ -928,7 +929,7 @@ impl PartEdit {
             field,
             text: text.to_owned(),
             angle,
-            before: components.to_vec(),
+            before: components.get(index).cloned().unwrap_or_default(),
         }
     }
 }

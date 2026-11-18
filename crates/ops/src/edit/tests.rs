@@ -3,6 +3,7 @@
 mod flash;
 mod layers;
 mod oversize;
+mod parts;
 mod shapes;
 mod support;
 mod transform;

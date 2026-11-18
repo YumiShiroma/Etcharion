@@ -10090,6 +10090,38 @@ measurable headless, but it is the part that was already cheap; the removed work
 is the triangulation, the pipeline build and the cache passes, which the tests
 pin as not happening rather than as a number.
 
+## 0.0.676 — a quick part records its component, not the list
+
+The owner creates parts one after another from picked pads, and after a few
+hundred the editor answered taps slowly: every placement had pushed a `Commit`
+holding the component list **twice**, so N parts cost O(N²) components copied and
+kept, and a click that opened the Parts table editor copied the growing list once
+more. The confirmation on the last part also appeared not to take, and the
+flashes that had been picked seemed to vanish with it.
+
+A part now records a delta: `ComponentEdit::Added` with the index the component
+took, and a table edit records `ComponentEdit::Changed` with the one component
+before and after. Undo removes the appended entry and redo inserts it back at
+the same index, so the list order survives; a designator or angle rename puts
+the one component back. There is no whole-list variant left because nothing in
+the history replaces the list — a format import writes `board.components`
+directly and starts a fresh history.
+
+The history test creates 500 parts on a two-pad board and asserts the undo stack
+holds 500 component entries, one per part, not two full lists per step — about
+250 000 entries over the run under the old commit, against 500 now. The same
+walk keeps both pads: every flash that was on the layer before the two-part
+sequence is still there with the same record and the same points, and undo of a
+part removes only the component. The picked flashes were never lost — the part
+commit never touched a layer, and the pads keep their index and points through
+undo and redo; what disappeared on Apply was the selection overlay that had
+framed the picks, and the new part's rectangle draws only while its side's part
+view and the part-centroid toggle are on.
+
+Default tests 865; locale keys 2432. The 500-part loop takes 12.9 ms in the
+unoptimised test profile on the i5-6200U; the number is the debug figure, not a
+release claim.
+
 ## 0.0.677 — the summary names the border, and debris names what crosses it
 
 `info` printed one `bounds:` line, the union of every layer, and the owner could
