@@ -685,6 +685,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.675 | **done** — recolouring a layer is one undo step, one in-place scene repaint and one GPU write of that layer's vertices; no geometry, pick index, DFM run or per-board cache is built, because a colour is not geometry |
 | 0.0.676 | **done** — a quick part records the one component it appended and its index instead of two copies of the list; 500 parts hold 500 history entries, undo removes only that entry and the pads they were built from keep their record and points |
 | 0.0.677 | **done** — `info` and the load summary print `border:` from the outline's centre lines beside the unchanged `bounds:`, `info --json` carries `border_mm`, and `debris --outside-border` groups the objects drawn past that edge with their overshoot; on the 2×2 only the `ScribeRez` traces cross, by 0.090 mm |
+| 0.0.678 | **done** — a part drawn at an angle gets a frame turned with its pads: 45° is a diamond, 90° is the 0° frame with width and height swapped, and the crosshair stays on the centroid |
 
 ## Stages
 

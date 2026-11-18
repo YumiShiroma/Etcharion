@@ -10509,3 +10509,21 @@ in the two Fluent resources together, which are the numbers `cargo test
 
 The 0.0.81 figure is the default `cargo test --workspace` run. The three widget
 snapshots add three more under `--features snapshots`.
+
+## 0.0.678 — the part frame turns with the part
+
+The owner placed a part at an angle and got a large upright rectangle around a
+diamond of pads: the frame was the axis-aligned box of the pads, so its sides
+followed the board axes rather than the part. `part_corners` now un-rotates the
+corners of that box about the component position by the placement angle, takes
+the box in the part's own frame and turns its four corners back, so a part at
+45° draws a diamond and a part at 90° draws the 0° frame turned a quarter turn.
+Zero degrees returns the old corners unchanged; the box centre and the centroid
+remain the same point, so the crosshair has not moved. `part_bounds` stays the
+axis-aligned box that hover and focus read, and the oriented frame lives beside
+it in `part_corners`.
+
+Default tests 872; locale keys 2432. No window timing is claimed: the change is
+arithmetic on eight corners per part in the existing overlay pass, and the tests
+pin the corners at 0°, 45° and 90°, the swapped extents of the quarter turn and
+the frame centre against the centroid.
