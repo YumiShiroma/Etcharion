@@ -40,6 +40,8 @@ pub(crate) enum Shortcut {
     FitWindow,
     /// Toggle D-code labels.
     Labels,
+    /// Toggle part reference designators.
+    PartReferences,
     /// Toggle the measure tool.
     Measure,
     /// Select tool.
@@ -159,6 +161,12 @@ pub(crate) const BINDINGS: &[Binding] = &[
         help: "help-labels",
         group: "shortcut-group-view",
         shortcut: Shortcut::Labels,
+    },
+    Binding {
+        keys: &["Shift+L"],
+        help: "help-part-references",
+        group: "shortcut-group-view",
+        shortcut: Shortcut::PartReferences,
     },
     Binding {
         keys: &["["],
@@ -353,6 +361,7 @@ impl Shortcut {
             Self::Fit => "fit",
             Self::FitWindow => "fit_window",
             Self::Labels => "labels",
+            Self::PartReferences => "part_references",
             Self::Measure => "measure",
             Self::SelectTool => "select_tool",
             Self::PanTool => "pan_tool",

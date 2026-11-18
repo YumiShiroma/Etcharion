@@ -10719,3 +10719,25 @@ revision does not move, and that undo clears the part.
 
 Default tests 897; locale keys 2432. The debug trace is an upper bound: the
 release extract it removes is the 2 376 ms measured above on the same project.
+
+## 0.0.686 — a part reference is drawn without a wall of text
+
+`View → Show → Part references` labels every component on a visible side with
+its designator, beside the centroid crosshair that `View → Show → Part
+centroids` already draws. The switch is `layout.show_part_references`, off by
+default and persisted next to the other Show rows: a board of 300 parts covered
+in text is noise, while the centroids stay on. `Shift+L` toggles it from the
+binding table, beside `L` for the D-codes.
+
+The label follows the same machinery as pin numbers and net names:
+`view_labels::part_references` is a pure builder over the viewport box with the
+same `MAX_LABELS` cap, the painter skips it below `LABEL_ZOOM` and on a side
+whose `show_top_parts` / `show_bottom_parts` is off, and the plate reuses the
+pin-number font size and halo. A part with an empty reference contributes
+nothing, and a part with no pins labels its placement position, because that is
+the model's centroid. Tests cover the builder's side and empty-reference rules,
+the cap, and the default plus a layout round trip.
+
+Command: `cargo test --workspace` (debug, default features). No fixture and no
+timing: the work is one pass over the components the overlay already walks.
+Default tests 901; locale keys 2436.

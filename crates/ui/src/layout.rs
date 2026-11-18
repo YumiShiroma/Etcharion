@@ -237,6 +237,9 @@ pub struct Layout {
     /// Whether every part gets a centroid box.
     #[serde(default = "yes")]
     pub show_part_centroids: bool,
+    /// Whether every part's designator is labelled on the board.
+    #[serde(default)]
+    pub show_part_references: bool,
     /// Whether the swap chain waits for vertical blank.
     #[serde(default = "yes")]
     pub vsync: bool,
@@ -349,6 +352,7 @@ impl Default for Layout {
             show_net_names: false,
             show_pin_numbers: false,
             show_part_centroids: true,
+            show_part_references: false,
             vsync: true,
             panel_scene_limit: default_panel_scene_limit(),
             export_format: 0,
@@ -741,6 +745,25 @@ mod tests {
         json.as_object_mut().unwrap().remove("vsync");
         let back: Layout = serde_json::from_value(json).unwrap();
         assert!(back.vsync);
+    }
+
+    #[test]
+    fn part_references_start_hidden_and_survive_a_restart() {
+        assert!(!Layout::default().show_part_references);
+
+        let layout = Layout {
+            show_part_references: true,
+            ..Layout::default()
+        };
+        let json = serde_json::to_string(&layout).unwrap();
+        let back: Layout = serde_json::from_str(&json).unwrap();
+        assert!(back.show_part_references);
+
+        // A layout written before the switch existed keeps labels off.
+        let mut json = serde_json::to_value(Layout::default()).unwrap();
+        json.as_object_mut().unwrap().remove("show_part_references");
+        let old: Layout = serde_json::from_value(json).unwrap();
+        assert!(!old.show_part_references);
     }
 
     #[test]

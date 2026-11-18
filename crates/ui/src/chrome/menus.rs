@@ -676,6 +676,12 @@ impl Shell {
                 self.localizer.tr("view-show-centroids"),
             )
             .changed();
+            changed |= check(
+                ui,
+                &mut self.layout.show_part_references,
+                self.localizer.tr("view-show-references"),
+            )
+            .changed();
             if changed {
                 self.refresh_overlay();
             }

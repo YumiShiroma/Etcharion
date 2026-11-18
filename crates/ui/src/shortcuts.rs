@@ -405,6 +405,9 @@ impl Shell {
         if keys.has(Shortcut::Labels) {
             self.show_labels = !self.show_labels;
         }
+        if keys.has(Shortcut::PartReferences) {
+            self.layout.show_part_references = !self.layout.show_part_references;
+        }
         if keys.has(Shortcut::Measure) && windows::measure_available(self.mode) {
             self.tool_mode = if self.tool_mode == ToolMode::Measure {
                 ToolMode::Select
