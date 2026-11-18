@@ -10592,3 +10592,34 @@ one branch in the aperture reader and the same one pick-index lookup per pin in
 the existing overlay rebuild; the tests pin the corners of a polygon diamond
 pair at `C247`'s coordinates, a stored box that loses to the pads, an outline
 that is used exactly with no margin, and the unchanged pin-only margin.
+
+## 0.0.682 — the frame the viewer draws, printable as numbers
+
+`etcharion parts <path> --frames` prints the reference, the centroid and the four
+corners of every part's frame, in the order the overlay draws them, and
+`--json --frames` prints the same frames as a report with its own schema
+(`schema part-frames`). The arithmetic moved out of `parts_view` into
+`ui::part_frame::part_frame`, which the shell now calls: it takes the board, the
+component index and, when the caller has one, the pick index, so the drift this
+command exists to catch cannot come from two copies of the maths. The command has
+no index, so its pads are found by a walk over the copper flashes using the same
+containment rule the index answers with, and a test pins that both paths return
+the same corners.
+
+On `/home/ann/Work/a-customer/sample-HFv3/project.etchio`:
+
+    C247  centre 31.610, 77.730  frame 31.61,75.82  33.52,77.73  31.61,79.64  29.70,77.73
+    C268  centre 34.800, 77.730  frame 32.89,77.73  34.80,75.82  36.71,77.73  34.80,79.64
+    DA202  centre 21.520, 41.570  frame 18.55,38.60  24.49,38.60  24.49,44.54  18.55,44.54
+
+These are not the 1.95 × 0.75 mm frames the synthetic `C247` fixture predicts,
+and the difference is the board, not the printer: every pad under those pins is
+an `ApertureShape::Outline`, and `PadShape` reads only rectangle, obround and
+polygon apertures. No pad answers, so the stored `outline` property is used
+exactly and turned by the pin line: `C247` and `C268` come out as 2.70 mm squares
+on the diagonal, `DA202` as a 5.94 mm upright square across its four pin corners.
+The viewer draws the same frames these lines print.
+
+Default tests 885; locale keys 2432. No window timing is claimed: the shell adds
+one small layer-visibility vector per part to the existing overlay rebuild, and
+the scan the command uses runs once per pin outside the frame loop.

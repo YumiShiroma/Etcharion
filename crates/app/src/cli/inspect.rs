@@ -4,6 +4,7 @@ use super::source::{self, Artwork};
 use super::*;
 use etcharion_excellon::parse as parse_drill;
 use etcharion_model::{Board, Nm};
+use etcharion_ui::{PartFrame, part_frame};
 use std::path::PathBuf;
 
 mod report;
@@ -251,9 +252,11 @@ pub(crate) fn debris(args: &[String]) -> i32 {
 pub(crate) fn parts(args: &[String]) -> i32 {
     let mut path: Option<&str> = None;
     let mut json = false;
+    let mut frames = false;
     for arg in args {
         match arg.as_str() {
             "--json" => json = true,
+            "--frames" => frames = true,
             other if other.starts_with("--") => {
                 eprintln!("unknown option `{other}`");
                 return 2;
@@ -272,6 +275,10 @@ pub(crate) fn parts(args: &[String]) -> i32 {
             return 1;
         }
     };
+
+    if frames {
+        return part_frames(&loaded.board, json);
+    }
 
     if json {
         match serde_json::to_string_pretty(&loaded.board.components) {
@@ -307,6 +314,81 @@ pub(crate) fn parts(args: &[String]) -> i32 {
         );
     }
     0
+}
+
+/// The frame the viewer draws for every part, as numbers.
+///
+/// The corners come from [`part_frame`], the function the shell draws with, so
+/// `--frames` checks the drawing instead of repeating its arithmetic. A part
+/// with no frame at all is skipped, exactly as the viewer skips it.
+fn part_frames(board: &Board, json: bool) -> i32 {
+    if json {
+        let value = part_frames_json(board);
+        match serde_json::to_string_pretty(&value) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("parts: {error}");
+                return 1;
+            }
+        }
+        return 0;
+    }
+    for (reference, frame) in part_frame_rows(board) {
+        println!("{}", frame_line(reference, &frame));
+    }
+    0
+}
+
+/// The reference and frame of every part that has one.
+fn part_frame_rows(board: &Board) -> Vec<(&str, PartFrame)> {
+    board
+        .components
+        .iter()
+        .enumerate()
+        .filter_map(|(index, component)| {
+            let frame = part_frame(board, index, None)?;
+            Some((component.reference.as_str(), frame))
+        })
+        .collect()
+}
+
+/// One `parts --frames` line: reference, centroid and the four corners.
+fn frame_line(reference: &str, frame: &PartFrame) -> String {
+    let corners = frame
+        .corners
+        .iter()
+        .map(|corner| format!("{:.2},{:.2}", corner[0], corner[1]))
+        .collect::<Vec<_>>()
+        .join("  ");
+    format!(
+        "{reference}  centre {:.3}, {:.3}  frame {corners}",
+        frame.centroid[0], frame.centroid[1]
+    )
+}
+
+/// The same frames as a JSON report, rounded to a thousandth of a millimetre.
+fn part_frames_json(board: &Board) -> Vec<serde_json::Value> {
+    part_frame_rows(board)
+        .into_iter()
+        .map(|(reference, frame)| {
+            serde_json::json!({
+                "reference": reference,
+                "centroid_mm": [
+                    rounded(frame.centroid[0]),
+                    rounded(frame.centroid[1]),
+                ],
+                "corners_mm": frame.corners.map(|corner| [
+                    rounded(f64::from(corner[0])),
+                    rounded(f64::from(corner[1])),
+                ]),
+            })
+        })
+        .collect()
+}
+
+/// Rounds millimetres to a thousandth.
+fn rounded(value: f64) -> f64 {
+    (value * 1000.0).round() / 1000.0
 }
 
 pub(crate) fn positions(args: &[String]) -> i32 {
@@ -712,4 +794,68 @@ pub(crate) fn native(args: &[String]) -> i32 {
         );
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use etcharion_model::{
+        Aperture, ApertureShape, Component, ComponentPin, CornerStyle, Deg, Layer, LayerKind,
+        LayerSide, Mirror, Nm, ObjectKind, Point,
+    };
+
+    use super::*;
+
+    /// Two 1 mm square pads 2 mm apart with the component on their middle.
+    fn padded_pair() -> Board {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Rectangle {
+                    width: Nm::new(1_000_000),
+                    height: Nm::new(1_000_000),
+                    rotation: Deg::ZERO,
+                    corner: CornerStyle::Square,
+                    mirror: Mirror::None,
+                    corner_size: Nm::ZERO,
+                },
+            },
+        );
+        let mut component = Component::new("C1", "", "", LayerSide::Top, Point::ORIGIN, Deg::ZERO);
+        for (number, x) in [0, 2_000_000].into_iter().enumerate() {
+            let point = Point::new(Nm::new(x), Nm::ZERO);
+            layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point], &[]);
+            component
+                .pins
+                .push(ComponentPin::new(format!("{}", number + 1), point));
+        }
+        component.position = component.centroid();
+        let mut board = Board::new();
+        board.layers.push(layer);
+        board.components.push(component);
+        board
+    }
+
+    #[test]
+    fn a_frame_line_names_the_centroid_and_the_four_corners() {
+        let board = padded_pair();
+        let frame = part_frame(&board, 0, None).unwrap();
+        assert_eq!(
+            frame_line("C1", &frame),
+            "C1  centre 1.000, 0.000  frame -0.50,-0.50  2.50,-0.50  2.50,0.50  -0.50,0.50"
+        );
+    }
+
+    #[test]
+    fn a_frame_report_rounds_to_a_thousandth() {
+        let board = padded_pair();
+        let report = part_frames_json(&board);
+        assert_eq!(report[0]["reference"], "C1");
+        assert_eq!(report[0]["centroid_mm"], serde_json::json!([1.0, 0.0]));
+        assert_eq!(
+            report[0]["corners_mm"],
+            serde_json::json!([[-0.5, -0.5], [2.5, -0.5], [2.5, 0.5], [-0.5, 0.5]])
+        );
+    }
 }

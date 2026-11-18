@@ -47,6 +47,7 @@ mod origins_ui;
 mod paint;
 mod palette;
 mod panels;
+mod part_frame;
 mod parts_view;
 mod picking;
 mod placement;
@@ -79,6 +80,7 @@ use etcharion_render::{
 use files::Files;
 pub use layout::{Density, InputProfile, Layout, Mode, ToolbarWidth};
 use panels::{ApertureRows, FindingGroups};
+pub use part_frame::{PartFrame, part_frame};
 use recipe::{RecipeBook, StencilRecipe};
 use shell_state::{EditorState, FrameState, MenuState};
 use shortcuts::shortcuts_with;

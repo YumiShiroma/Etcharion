@@ -172,7 +172,9 @@ fn usage() {
     println!("  build <path> --recipe <file>     run automation steps from a JSON recipe");
     println!("  netlist-compare <board> <ipc356> compare geometry nets against a test netlist");
     println!("  diff <before> <after> [--json]   compare two revisions of a board");
-    println!("  parts <path> [--json]            list placed components and their nets");
+    println!(
+        "  parts <path> [--json] [--frames]  list placed components, their nets or their frames"
+    );
     println!("  info <path> [--json] [--nets]    summarize layers, objects and bounds");
     println!("  debris <path> [--json]           report zero-length, duplicate and stray objects");
     println!("  accept <path> [--profile <id>]   release gate over DFM findings");

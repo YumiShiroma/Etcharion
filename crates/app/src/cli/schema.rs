@@ -11,7 +11,7 @@ pub(crate) fn schema(args: &[String]) -> i32 {
     let kind = args.first().map_or("dfm", String::as_str);
     let Some(value) = document(kind) else {
         eprintln!(
-            "schema: unknown report `{kind}`; use dfm, info, diff, debris, parts, testpoints, check-nets, boolean, panel or
+            "schema: unknown report `{kind}`; use dfm, info, diff, debris, parts, part-frames, testpoints, check-nets, boolean, panel or
 stencil"
         );
         return 2;
@@ -34,6 +34,7 @@ fn document(kind: &str) -> Option<Value> {
         "diff" => diff(),
         "debris" => debris(),
         "parts" => parts(),
+        "part-frames" => part_frames(),
         "testpoints" => testpoints(),
         "check-nets" => check_nets(),
         "boolean" => boolean(),
@@ -261,6 +262,39 @@ fn parts() -> Value {
     })
 }
 
+fn part_frames() -> Value {
+    json!({
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://etcharion.dev/schema/part-frames.schema.json",
+        "title": "Part frames as the viewer draws them",
+        "type": "array",
+        "items": {
+            "type": "object",
+            "required": ["reference", "centroid_mm", "corners_mm"],
+            "properties": {
+                "reference": {"type": "string"},
+                "centroid_mm": millimetres(),
+                "corners_mm": {
+                    "type": "array",
+                    "items": millimetres(),
+                    "minItems": 4,
+                    "maxItems": 4
+                }
+            }
+        }
+    })
+}
+
+/// An `[x, y]` pair in millimetres.
+fn millimetres() -> Value {
+    json!({
+        "type": "array",
+        "items": {"type": "number"},
+        "minItems": 2,
+        "maxItems": 2
+    })
+}
+
 fn testpoints() -> Value {
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -436,6 +470,7 @@ mod tests {
             "diff",
             "debris",
             "parts",
+            "part-frames",
             "testpoints",
             "check-nets",
             "boolean",
