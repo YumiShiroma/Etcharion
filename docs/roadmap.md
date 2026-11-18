@@ -688,6 +688,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.678 | **done** — a part drawn at an angle gets a frame turned with its pads: 45° is a diamond, 90° is the 0° frame with width and height swapped, and the crosshair stays on the centroid |
 | 0.0.679 | **done** — a diamond pair gets a frame along its pads: the angle comes from the placement, then the pad aperture, then the line through two pads, and the pads' un-rotated size sets the width, so `C247` and `C268` draw a rectangle on the diagonal instead of the upright square around it |
 | 0.0.680 | **done** — a part frame is the exact union of its pads, edge to edge at any rotation; the 0.4 mm margin survives only for pins with no aperture behind them (a stored outline still stands in), so two 1 mm pads 2 mm apart give 3 × 1 at 0° and 1 × 3 at 90°, and a 1 mm diamond pair gives the 45° square on its outer vertices |
+| 0.0.681 | **done** — the pad aperture answers before a stored outline, and a four-sided polygon is read as its own square (side `diameter / √2`, turned 45°), so `C247`, `C268` and `DA202` draw a rectangle on the diagonal whose corners are the pad vertices instead of the axis-aligned box around the pads; the outline is used exactly only when no pad answered, and the 0.4 mm margin only for pins that are points |
 
 ## Stages
 

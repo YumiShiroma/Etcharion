@@ -10571,3 +10571,24 @@ the same one pick-index lookup per pin and arithmetic on four reaches per pad in
 the existing overlay rebuild, and the tests pin the corners of the 0° and 90°
 pairs, the diamond square's vertices and side, the upright pads on a diagonal,
 the pin-only margin and the frame centre against the centroid.
+
+## 0.0.681 — the pads answer before the stored box, and a 4-gon is a square
+
+`C247`, `C268` and `DA202` still drew a square because their pads are four-sided
+polygons: the aperture says `p1.06x4x0`, whose first vertex points along `+x`, so
+the copper is a diamond — but the frame read the vertex diameter as a side and
+the vertex angle as the shape's angle, and the union of the two came out as the
+1.908 × 1.908 box the ODB reader also records as `outline`. `PadShape` now reads
+a 4-gon as the square it is, side `diameter / √2` turned 45°, so the frame turns
+onto the pads. `local_box` also uses exactly one source: the aperture pads when
+any pin has one (a bare pin only holds the frame out to itself, no margin), the
+stored `outline` exactly and only when no pad answered, and the 0.4 mm margin
+last, for a part whose pins are all points. `C247`'s pair therefore becomes a
+1.95 × 0.75 mm rectangle on the diagonal whose four corners are the diamonds'
+outer vertices, and `part_bounds` reports the same union.
+
+Default tests 882; locale keys 2432. No window timing is claimed: the change is
+one branch in the aperture reader and the same one pick-index lookup per pin in
+the existing overlay rebuild; the tests pin the corners of a polygon diamond
+pair at `C247`'s coordinates, a stored box that loses to the pads, an outline
+that is used exactly with no margin, and the unchanged pin-only margin.
