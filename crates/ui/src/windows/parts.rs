@@ -8,7 +8,43 @@
 use crate::*;
 use etcharion_model::LibraryKind;
 
+/// Deletes the part at `index` through the component-only seam.
+///
+/// The revision every per-board cache keys on stays put: a part is not
+/// artwork, so the pads, the traces, the scene and the net answers are the same
+/// before and after. Returns whether the list changed; an index past the end is
+/// a no-op.
+pub(crate) fn delete_part(
+    board: &mut crate::shared::SharedBoard,
+    history: &mut etcharion_ops::History,
+    index: usize,
+) -> bool {
+    board.edit_components(|board| etcharion_ops::delete_component(board, history, index))
+}
+
 impl Shell {
+    /// Deletes the selected part, clears the selection and leaves layers alone.
+    ///
+    /// The deletion goes through [`delete_part`], so it adds no geometry
+    /// revision and no cache is rebuilt; only the Parts row and the overlay the
+    /// selection framed go away. Undo reinserts the same component through the
+    /// ordinary history path.
+    pub(crate) fn delete_selected_part(&mut self) -> bool {
+        let Some(index) = self.editors.component_selection else {
+            return false;
+        };
+        if self.panel_read_only() {
+            return false;
+        }
+        let deleted = delete_part(&mut self.board, &mut self.history, index);
+        if deleted {
+            self.editors.component_selection = None;
+            self.editors.selected_pin = None;
+            self.refresh_overlay();
+        }
+        deleted
+    }
+
     /// Draws the window while it is open.
     pub(crate) fn parts_window(&mut self, ctx: &egui::Context) {
         let mut open = self.ui.parts_open;
@@ -149,5 +185,72 @@ impl Shell {
                 }
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::quick::create_quick_part;
+    use super::*;
+    use etcharion_model::{
+        Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
+    };
+
+    /// A board with one copper layer and one pad.
+    fn padded_board() -> Board {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(1_000_000), Nm::new(2_000_000))],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        board
+    }
+
+    #[test]
+    fn deleting_a_part_leaves_the_revision_and_the_pad_alone() {
+        let mut board = crate::shared::SharedBoard::new(padded_board());
+        let mut history = etcharion_ops::History::new(8);
+        let revision = board.revision();
+        let index = create_quick_part(&mut board, &mut history, &[(0, 0)], LayerSide::Top, "R1")
+            .expect("one pad makes a part");
+        let pad = board.layers[0].objects[0];
+
+        assert!(delete_part(&mut board, &mut history, index));
+        assert!(board.components.is_empty(), "the row and its label go");
+        assert_eq!(
+            board.revision(),
+            revision,
+            "no per-board cache keys on a component removal"
+        );
+        assert_eq!(board.layers[0].objects[0], pad, "the pad stays a pad");
+
+        history.undo(&mut board);
+        assert_eq!(board.components.len(), 1, "undo restores the part");
+        assert_eq!(board.components[0].reference, "R1");
+        history.redo(&mut board);
+        assert!(board.components.is_empty(), "redo removes it again");
+    }
+
+    #[test]
+    fn deleting_a_stale_index_changes_nothing() {
+        let mut board = crate::shared::SharedBoard::new(padded_board());
+        let mut history = etcharion_ops::History::new(8);
+        assert!(!delete_part(&mut board, &mut history, 3));
+        assert!(board.components.is_empty());
+        assert_eq!(history.depth(), 0, "no undo step for a no-op");
     }
 }

@@ -102,3 +102,21 @@ pub fn quick_part(
     history.push(Commit::component_added("quick part", index, component));
     Ok(index)
 }
+
+/// Removes the component at `index` and returns whether the list changed.
+///
+/// Only `board.components` shrinks: the pads a part was built from are flashes
+/// on their layer, and no layer, aperture, colour or layer count is touched, so
+/// the history holds one [`ComponentEdit::Removed`] and undo reinserts the same
+/// component at the same index.
+///
+/// An index past the end is a no-op, not an error: a row drawn in one frame can
+/// be stale by the time its command runs.
+pub fn delete_component(board: &mut Board, history: &mut History, index: usize) -> bool {
+    let Some(component) = board.components.get(index).cloned() else {
+        return false;
+    };
+    board.components.remove(index);
+    history.push(Commit::component_removed("delete part", index, component));
+    true
+}

@@ -434,7 +434,13 @@ impl Shell {
             self.rebuild();
         }
         if keys.has(Shortcut::Delete) {
-            self.edit_selected(EditAction::Delete, 0.0);
+            // A selected part is deleted as a part, not as the objects under
+            // it: the pads it was built from stay on their layer.
+            if self.editors.component_selection.is_some() {
+                self.delete_selected_part();
+            } else {
+                self.edit_selected(EditAction::Delete, 0.0);
+            }
         }
         self.apply_selection_shortcuts(keys);
         if keys.has(Shortcut::CycleForward) {

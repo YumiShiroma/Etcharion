@@ -109,6 +109,15 @@ pub(super) fn replay(board: &mut Board, commit: &Commit, direction: Direction) {
                     *slot = after.clone();
                 }
             }
+            (Direction::Back, ComponentEdit::Removed { index, component }) => {
+                let at = (*index).min(board.components.len());
+                board.components.insert(at, component.clone());
+            }
+            (Direction::Forward, ComponentEdit::Removed { index, .. }) => {
+                if *index < board.components.len() {
+                    board.components.remove(*index);
+                }
+            }
         }
     }
     for change in direction.order(&commit.changes) {

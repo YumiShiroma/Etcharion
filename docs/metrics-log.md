@@ -10741,3 +10741,32 @@ the cap, and the default plus a layout round trip.
 Command: `cargo test --workspace` (debug, default features). No fixture and no
 timing: the work is one pass over the components the overlay already walks.
 Default tests 901; locale keys 2436.
+
+## 0.0.687 — a part is deleted without touching its pads
+
+The owner could create a part but not remove it: the only way back was undoing
+the placement, and `crates/ops/src/edit/replay.rs` removed a component only
+while replaying that undo. A selected part now has a real delete command:
+`Delete` or `Backspace` removes it, and a right-click on its Parts row offers
+`Delete part`.
+
+The command records `ComponentEdit::Removed { index, component }` and shrinks
+`board.components` by one. Nothing else moves: the flashes the part was built
+from stay on their layer with the same record and points, no aperture or colour
+changes, and in the shell the delete goes through
+`SharedBoard::edit_components`, so the board revision and every per-board cache
+(nets, aperture rows, checklist, waivers) stay where they were. Undo reinserts
+the same component at the same index, with its reference, position, pins and
+properties, and redo removes it again; a delete of an index past the end is a
+no-op rather than a panic, so a row that went stale between drawing and clicking
+changes nothing.
+
+The key dispatch lives in `Shell::apply_file_shortcuts`, which needs a window,
+so it has no direct test; `shortcuts_tests` already pins `Delete` and
+`Backspace` to `Shortcut::Delete`. The component seam, the ops commit, the
+undo/redo round trip, the untouched flash and the stale index are tested without
+a window through `windows::parts::delete_part`.
+
+Command: `cargo test --workspace` (debug, default features). No fixture and no
+timing: the work is one removal from a vector and one history entry.
+Default tests 906; locale keys 2438.

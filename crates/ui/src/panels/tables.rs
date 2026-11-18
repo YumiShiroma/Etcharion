@@ -461,6 +461,11 @@ impl Shell {
             ui.push_id(("part", index), |ui| self.part_row(ui, index));
         }
         ui.add_space(trailing);
+        // A context-menu delete waits until every row is drawn: removing an
+        // entry mid-loop would shift the indices the remaining rows read.
+        if self.editors.part_delete.take().is_some() {
+            self.delete_selected_part();
+        }
     }
 
     /// The Parts table's caption row.
@@ -520,23 +525,42 @@ impl Shell {
         let hint = self.localizer.tr("panel-name");
         let height = row_height(ui);
 
-        row(ui, height, |ui| {
-            self.part_cell_reference(ui, index, &reference);
-            for value in [x, y] {
-                let mut cell = cell(ui, 62.0, height);
-                cell.add(
-                    egui::Label::new(
-                        egui::RichText::new(format!("{value:.3}"))
-                            .size(10.0)
-                            .monospace(),
-                    )
-                    .truncate(),
-                );
+        // The row is a click target before its cells are built, so a right-click
+        // anywhere on it opens the menu while the cells added after it keep
+        // their own clicks.
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), height),
+            egui::Sense::click(),
+        );
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(rect)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            |ui| {
+                self.part_cell_reference(ui, index, &reference);
+                for value in [x, y] {
+                    let mut cell = cell(ui, 62.0, height);
+                    cell.add(
+                        egui::Label::new(
+                            egui::RichText::new(format!("{value:.3}"))
+                                .size(10.0)
+                                .monospace(),
+                        )
+                        .truncate(),
+                    );
+                }
+                self.part_cell_angle(ui, index, angle);
+                let mut cell = cell(ui, 44.0, height);
+                cell.add(egui::Label::new(egui::RichText::new(side).size(10.0)).truncate());
+                self.part_cell_name(ui, index, &value, &hint);
+            },
+        );
+        response.context_menu(|ui| {
+            if ui.button(self.localizer.tr("part-delete")).clicked() {
+                self.editors.component_selection = Some(index);
+                self.editors.part_delete = Some(index);
+                ui.close();
             }
-            self.part_cell_angle(ui, index, angle);
-            let mut cell = cell(ui, 44.0, height);
-            cell.add(egui::Label::new(egui::RichText::new(side).size(10.0)).truncate());
-            self.part_cell_name(ui, index, &value, &hint);
         });
     }
 

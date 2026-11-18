@@ -131,7 +131,7 @@ pub use error::EditError;
 pub use flash::{draw_to_flash, place_flash};
 pub use net::set_net;
 pub use oversize::{oversize, oversize_to_new_layer};
-pub use part::quick_part;
+pub use part::{delete_component, quick_part};
 pub use shapes::{add_polygon, add_regions, add_trace};
 pub use via::place_via;
 
@@ -201,6 +201,13 @@ pub enum ComponentEdit {
         before: Component,
         /// State after the command.
         after: Component,
+    },
+    /// A component taken out of the list at `index`.
+    Removed {
+        /// Position the component held.
+        index: usize,
+        /// The component the command removed, kept for undo.
+        component: Component,
     },
 }
 
@@ -339,6 +346,16 @@ impl Commit {
                 before,
                 after,
             }],
+            ..Self::default()
+        }
+    }
+
+    /// A commit that removed one component at `index`.
+    #[must_use]
+    pub fn component_removed(label: impl Into<String>, index: usize, component: Component) -> Self {
+        Self {
+            label: label.into(),
+            components: vec![ComponentEdit::Removed { index, component }],
             ..Self::default()
         }
     }

@@ -30,6 +30,28 @@ fn padded_board() -> Board {
     board
 }
 
+/// A board with one flash, which a part is built from.
+fn one_pad_board() -> Board {
+    let mut board = board();
+    board.layers[0].apertures.insert(
+        20,
+        Aperture {
+            code: 20,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(500_000),
+            },
+        },
+    );
+    board.layers[0].add_object(
+        ObjectKind::Flash,
+        20,
+        Nm::ZERO,
+        &[Point::new(Nm::new(1_000_000), Nm::new(2_000_000))],
+        &[],
+    );
+    board
+}
+
 /// The record and points of one object, which is what "still there" means.
 fn geometry(board: &Board, index: usize) -> (etcharion_model::GraphicObject, Vec<Point>) {
     let layer = &board.layers[0];
@@ -44,6 +66,7 @@ fn recorded_entries(commit: &Commit) -> usize {
         entries += match edit {
             ComponentEdit::Added { .. } => 1,
             ComponentEdit::Changed { .. } => 2,
+            ComponentEdit::Removed { .. } => 1,
         };
     }
     entries
@@ -219,4 +242,96 @@ fn five_hundred_quick_parts_hold_one_component_each_in_the_history() {
     // 500 whole lists twice would be 500 * 501 entries, which is the number the
     // old commit held; print the real one next to the time it took.
     println!("500 quick parts: {entries} component entries, {elapsed:?} wall clock");
+}
+
+#[test]
+fn deleting_a_part_leaves_the_flash_it_was_built_from_identical() {
+    let mut board = one_pad_board();
+    let flash = geometry(&board, 1);
+    let layers = board.layers.len();
+    let mut history = History::new(10);
+    quick_part(&mut board, &mut history, &[(0, 1)], LayerSide::Top, "R1").unwrap();
+
+    assert!(delete_component(&mut board, &mut history, 0));
+    assert!(
+        board.components.is_empty(),
+        "the row the table shows is gone"
+    );
+    assert_eq!(
+        geometry(&board, 1),
+        flash,
+        "the flash keeps its record and point"
+    );
+    assert_eq!(
+        board.layers.len(),
+        layers,
+        "no layer was inserted or removed"
+    );
+    assert_eq!(
+        board.layers[0].objects.len(),
+        2,
+        "nothing was deleted from copper"
+    );
+    assert_eq!(
+        recorded_entries(&history.undo[0]),
+        1,
+        "a delete records the one component it removed"
+    );
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.components.len(), 1, "undo restores the part");
+    assert_eq!(geometry(&board, 1), flash, "and still touches no flash");
+}
+
+#[test]
+fn undo_restores_a_deleted_part_at_its_index_and_redo_removes_it_again() {
+    let mut board = padded_board();
+    let mut history = History::new(10);
+    quick_part(&mut board, &mut history, &[(0, 1)], LayerSide::Top, "R1").unwrap();
+    quick_part(
+        &mut board,
+        &mut history,
+        &[(0, 1), (0, 2)],
+        LayerSide::Top,
+        "R2",
+    )
+    .unwrap();
+    let before = board.components.clone();
+    let second = board.components[1].clone();
+
+    assert!(delete_component(&mut board, &mut history, 0));
+    assert_eq!(board.components.len(), 1);
+    assert_eq!(
+        board.components[0], second,
+        "the neighbour moves down and nothing else changes"
+    );
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(
+        board.components, before,
+        "undo puts the part back at the same index with the same pins"
+    );
+
+    history.redo(&mut board).unwrap();
+    assert_eq!(
+        board.components,
+        vec![second],
+        "redo removes the same entry again"
+    );
+}
+
+#[test]
+fn deleting_an_index_past_the_end_changes_nothing() {
+    let mut board = padded_board();
+    let mut history = History::new(10);
+    quick_part(&mut board, &mut history, &[(0, 1)], LayerSide::Top, "R1").unwrap();
+
+    assert!(!delete_component(&mut board, &mut history, 9));
+    assert_eq!(board.components.len(), 1, "the part stays");
+    assert_eq!(history.depth(), 1, "no step was recorded");
+    assert!(
+        !delete_component(&mut board, &mut history, 1),
+        "the end is no index either"
+    );
+    assert_eq!(history.depth(), 1);
 }
