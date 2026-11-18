@@ -3,12 +3,12 @@
 //! A component records a position and its pins, not an outline, so the rectangle
 //! is the bounds of the pins with a margin; the crosshair sits on the middle of
 //! those pins, which is the part's centroid — the position a file states is the
-//! placement origin, often pin 1. The rectangle turns with the placement angle so
-//! that a diamond-shaped part gets a frame that follows its pads instead of the
-//! upright box around them. The same drawing serves the selected part and, when
-//! the view toggles are on, every part of a side.
+//! placement origin, often pin 1. The rectangle turns with the pads so that a
+//! diamond-shaped part gets a frame along its pads instead of the upright box
+//! around them. The same drawing serves the selected part and, when the view
+//! toggles are on, every part of a side.
 
-use etcharion_model::{Component, LayerSide};
+use etcharion_model::{ApertureShape, Component, LayerSide};
 
 use crate::*;
 
@@ -53,36 +53,251 @@ pub(crate) fn part_bounds(component: &Component) -> Option<([f32; 2], [f32; 2])>
     ))
 }
 
-/// The four corners of a part's frame, turned with its placement angle.
+/// The size a pad was drawn at and the rotation its aperture carries.
 ///
-/// The pins are absolute, so the box of the pads is un-rotated about the
-/// component's position into the part's own frame, measured there, and turned
-/// back. The box centre does not move, so the crosshair still marks the middle
-/// of the frame. At zero degrees the corners are the axis-aligned box itself,
-/// unchanged.
-pub(crate) fn part_corners(component: &Component) -> Option<[[f32; 2]; 4]> {
-    let (low, high) = part_bounds(component)?;
-    let boxed = [low, [high[0], low[1]], high, [low[0], high[1]]];
-    let angle = component.rotation.get();
-    if angle == 0.0 || !angle.is_finite() {
-        return Some(boxed);
+/// Both numbers are needed: the rotation says where the frame points, and the
+/// un-rotated size says how wide the frame is there. Only the shapes that state
+/// a rotation in the model are read; an outline or a macro says its size as
+/// points, and a circle has no rotation to follow.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PadShape {
+    /// Aperture rotation, counter-clockwise degrees.
+    rotation: f64,
+    /// Un-rotated full width, millimetres.
+    width: f64,
+    /// Un-rotated full height, millimetres.
+    height: f64,
+}
+
+impl PadShape {
+    /// Reads the rotation and the un-rotated size of an aperture.
+    fn of(shape: &ApertureShape) -> Option<Self> {
+        let (width, height, rotation) = match shape {
+            ApertureShape::Rectangle {
+                width,
+                height,
+                rotation,
+                ..
+            }
+            | ApertureShape::RoundedRectangle {
+                width,
+                height,
+                rotation,
+                ..
+            }
+            | ApertureShape::Obround {
+                width,
+                height,
+                rotation,
+            } => (width.to_mm(), height.to_mm(), rotation.get()),
+            ApertureShape::Polygon {
+                diameter, rotation, ..
+            } => (diameter.to_mm(), diameter.to_mm(), rotation.get()),
+            _ => return None,
+        };
+        Some(Self {
+            rotation,
+            width,
+            height,
+        })
     }
+}
+
+/// The pads a part's pins sit on, asked one pin at a time.
+///
+/// Picking already keeps a spatial index of every object, so a pin does not
+/// walk the board: the flash under the pin is the pad. The ODB reader and a
+/// quick part both leave that flash at the pin centre, which is why the frame
+/// can be measured from the pins at all.
+pub(crate) struct PadShapes<'a> {
+    board: &'a Board,
+    index: &'a PickIndex,
+    visible: Vec<bool>,
+}
+
+impl<'a> PadShapes<'a> {
+    /// Looks the pads up in a board and its pick index.
+    pub(crate) fn new(board: &'a Board, index: &'a PickIndex) -> Self {
+        // A frame follows its part whether or not the copper is shown, so every
+        // layer answers here.
+        Self {
+            board,
+            index,
+            visible: vec![true; board.layers.len()],
+        }
+    }
+
+    /// The pad under a pin, preferring copper on the part's own side.
+    fn at(&self, pin: Point, side: LayerSide) -> Option<PadShape> {
+        // One nanometre either way keeps a point query clear of a degenerate
+        // envelope without reaching a neighbouring pad.
+        let low = Point::new(Nm::new(pin.x.get() - 1), Nm::new(pin.y.get() - 1));
+        let high = Point::new(Nm::new(pin.x.get() + 1), Nm::new(pin.y.get() + 1));
+        let hits = self.index.query(
+            self.board,
+            low,
+            high,
+            &self.visible,
+            Some(ObjectKind::Flash),
+            32,
+        );
+        let mut other = None;
+        for hit in hits {
+            let Some(layer) = self.board.layers.get(hit.layer) else {
+                continue;
+            };
+            let Some(object) = layer.objects.get(hit.object) else {
+                continue;
+            };
+            let Some(shape) = layer
+                .apertures
+                .get(&object.aperture)
+                .and_then(|aperture| PadShape::of(&aperture.shape))
+            else {
+                continue;
+            };
+            if layer.kind() != LayerKind::Copper {
+                continue;
+            }
+            if layer.side == side {
+                return Some(shape);
+            }
+            other.get_or_insert(shape);
+        }
+        other
+    }
+}
+
+/// The angle the frame follows, in counter-clockwise degrees.
+///
+/// The placement angle wins because a pick-and-place file states it outright.
+/// A part placed at zero still has pads, and a rotated aperture is where that
+/// angle is written; only when no aperture says anything does the frame fall
+/// back to the line through two pads, which is how a two-pad part laid on a
+/// diagonal is still drawn on that diagonal. Anything else stays upright.
+fn frame_angle(component: &Component, pads: &PadShapes<'_>) -> f64 {
+    let placement = component.rotation.get();
+    if placement != 0.0 && placement.is_finite() {
+        return placement;
+    }
+    if let Some(rotation) = aperture_rotation(component, pads) {
+        return rotation;
+    }
+    pin_line_angle(component).unwrap_or(0.0)
+}
+
+/// The rotation of the first pad aperture the part has, zero included.
+///
+/// Zero is an answer: pads drawn upright say the frame is upright, and the line
+/// through their centres must not turn it. A non-zero pad is preferred when a
+/// footprint mixes the two.
+fn aperture_rotation(component: &Component, pads: &PadShapes<'_>) -> Option<f64> {
+    let mut upright = None;
+    for pin in &component.pins {
+        let Some(shape) = pads.at(pin.position, component.side) else {
+            continue;
+        };
+        if shape.rotation != 0.0 && shape.rotation.is_finite() {
+            return Some(shape.rotation);
+        }
+        upright = upright.or(Some(shape.rotation));
+    }
+    upright
+}
+
+/// The angle of the line through the two pads of a two-pad part.
+///
+/// A part with more pads has a middle one off that line, so the line is not its
+/// axis: a square would turn onto its diagonal. The answer is `None` then.
+fn pin_line_angle(component: &Component) -> Option<f64> {
+    if component.pins.len() != 2 {
+        return None;
+    }
+    let start = component.pins.first()?.position;
+    let end = component.pins.get(1)?.position;
+    let dx = (end.x.get() - start.x.get()) as f64;
+    let dy = (end.y.get() - start.y.get()) as f64;
+    if dx == 0.0 && dy == 0.0 {
+        return None;
+    }
+    let angle = dy.atan2(dx).to_degrees();
+    angle.is_finite().then_some(angle)
+}
+
+/// The pads' box in the part's own frame, in millimetres.
+///
+/// Each pad contributes the corners of its un-rotated size, turned by the
+/// difference between the pad's angle and the frame's: a diamond then reads as
+/// a wide, flat pad in the local frame instead of a square. Pins without a pad
+/// keep the old margin, and a stored outline is measured the old way when no
+/// aperture answered at all.
+fn local_box(component: &Component, pads: &PadShapes<'_>, angle: f64) -> ((f64, f64), (f64, f64)) {
     let origin = [component.position.x.to_mm(), component.position.y.to_mm()];
     let (sin, cos) = angle.to_radians().sin_cos();
-    // Turn into the part's frame: the same corners measured as if it were flat.
-    let unturned = |corner: [f32; 2]| {
-        let x = f64::from(corner[0]) - origin[0];
-        let y = f64::from(corner[1]) - origin[1];
-        (x * cos + y * sin, -x * sin + y * cos)
+    let unturn = |x: f64, y: f64| {
+        let dx = x - origin[0];
+        let dy = y - origin[1];
+        (dx * cos + dy * sin, -dx * sin + dy * cos)
     };
     let mut min = (f64::MAX, f64::MAX);
     let mut max = (f64::MIN, f64::MIN);
-    for corner in boxed {
-        let (x, y) = unturned(corner);
-        min = (min.0.min(x), min.1.min(y));
-        max = (max.0.max(x), max.1.max(y));
+    let mut shaped = false;
+    for pin in &component.pins {
+        let (px, py) = unturn(pin.position.x.to_mm(), pin.position.y.to_mm());
+        match pads.at(pin.position, component.side) {
+            Some(shape) => {
+                shaped = true;
+                let (sin, cos) = (shape.rotation - angle).to_radians().sin_cos();
+                let (half_width, half_height) = (shape.width / 2.0, shape.height / 2.0);
+                for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                    let x = px + sx * half_width * cos - sy * half_height * sin;
+                    let y = py + sx * half_width * sin + sy * half_height * cos;
+                    min = (min.0.min(x), min.1.min(y));
+                    max = (max.0.max(x), max.1.max(y));
+                }
+            }
+            None => {
+                min = (min.0.min(px - MARGIN), min.1.min(py - MARGIN));
+                max = (max.0.max(px + MARGIN), max.1.max(py + MARGIN));
+            }
+        }
     }
-    // Turn the local box back, so the frame is oriented with the pads.
+    if !shaped
+        && let Some((low, high)) = component
+            .properties
+            .get("outline")
+            .and_then(|text| stored_outline(text))
+    {
+        for corner in [low, [high[0], low[1]], high, [low[0], high[1]]] {
+            let (x, y) = unturn(f64::from(corner[0]), f64::from(corner[1]));
+            min = (min.0.min(x), min.1.min(y));
+            max = (max.0.max(x), max.1.max(y));
+        }
+    }
+    if min.0 <= max.0 {
+        return (min, max);
+    }
+    // No pins and no outline: the half-millimetre box around the origin.
+    ((-0.5, -0.5), (0.5, 0.5))
+}
+
+/// The four corners of a part's frame, turned with its pads.
+///
+/// The angle comes from the placement, the pad apertures or the line through two
+/// pads, in that order. The pads are measured in the part's own frame — each one
+/// with its un-rotated size — and the box is turned back, so a pair of diamonds
+/// gives a rectangle along the diagonal rather than the square around it. The
+/// box centre does not move, so the crosshair still marks the middle of the
+/// frame. Zero degrees returns the old axis-aligned corners unchanged.
+pub(crate) fn part_corners(component: &Component, pads: &PadShapes<'_>) -> Option<[[f32; 2]; 4]> {
+    let angle = frame_angle(component, pads);
+    if angle == 0.0 || !angle.is_finite() {
+        let (low, high) = part_bounds(component)?;
+        return Some([low, [high[0], low[1]], high, [low[0], high[1]]]);
+    }
+    let origin = [component.position.x.to_mm(), component.position.y.to_mm()];
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let (min, max) = local_box(component, pads, angle);
     let turned = |x: f64, y: f64| {
         [
             (origin[0] + x * cos - y * sin) as f32,
@@ -98,8 +313,12 @@ pub(crate) fn part_corners(component: &Component) -> Option<[[f32; 2]; 4]> {
 }
 
 /// Appends the rectangle and the centre crosshair of one part.
-pub(crate) fn push_part(lines: &mut Vec<([f32; 2], [f32; 2])>, component: &Component) {
-    let Some(corners) = part_corners(component) else {
+pub(crate) fn push_part(
+    lines: &mut Vec<([f32; 2], [f32; 2])>,
+    component: &Component,
+    pads: &PadShapes<'_>,
+) {
+    let Some(corners) = part_corners(component, pads) else {
         return;
     };
     for index in 0..4 {
@@ -166,7 +385,7 @@ impl Shell {
         if !visible {
             return;
         }
-        let Some(corners) = part_corners(component) else {
+        let Some(corners) = part_corners(component, &self.pad_shapes()) else {
             return;
         };
         let viewport = [
@@ -197,25 +416,33 @@ impl Shell {
         let Some(component) = self.board.components.get(index) else {
             return;
         };
-        push_part(lines, component);
+        push_part(lines, component, &self.pad_shapes());
     }
 
     /// Every part of the sides whose view layer is on.
     pub(crate) fn parts_preview(&self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
+        let pads = self.pad_shapes();
         for component in &self.board.components {
             let visible = match component.side {
                 LayerSide::Bottom => self.layout.show_bottom_parts,
                 _ => self.layout.show_top_parts,
             };
             if visible {
-                push_part(lines, component);
+                push_part(lines, component, &pads);
             }
         }
+    }
+
+    /// The pads of this board, looked up through the pick index.
+    fn pad_shapes(&self) -> PadShapes<'_> {
+        PadShapes::new(&self.board, &self.index)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use etcharion_model::{Aperture, ComponentPin, CornerStyle, Deg, Layer, Mirror};
+
     use super::*;
 
     /// The `outline` property a quick part writes from its pads.
@@ -277,7 +504,10 @@ mod tests {
 
     #[test]
     fn a_part_at_zero_keeps_the_upright_frame() {
-        let corners = part_corners(&turned_two_pad_part(0.0)).unwrap();
+        let component = turned_two_pad_part(0.0);
+        let board = Board::new();
+        let index = PickIndex::build(&board);
+        let corners = part_corners(&component, &PadShapes::new(&board, &index)).unwrap();
         let expected = [[0.6, -0.4], [3.4, -0.4], [3.4, 0.4], [0.6, 0.4]];
         for (corner, want) in corners.iter().zip(expected) {
             assert!(
@@ -289,18 +519,21 @@ mod tests {
     }
 
     #[test]
-    fn a_part_at_45_turns_its_frame_into_a_diamond() {
+    fn a_part_at_45_turns_the_frame_along_the_pads() {
         let component = turned_two_pad_part(45.0);
-        let corners = part_corners(&component).unwrap();
-        // Each pin is FRAC_1_SQRT_2 mm from the centre, so the box of the two
-        // diagonal pins is a square; un-rotating it and turning the local box
-        // back puts the diamond's vertices twice that half-side along the axes.
-        let vertex = 2.0 * (std::f64::consts::FRAC_1_SQRT_2 + MARGIN);
+        let board = Board::new();
+        let index = PickIndex::build(&board);
+        let corners = part_corners(&component, &PadShapes::new(&board, &index)).unwrap();
+        // The pins are 2 mm apart; without a pad aperture the margin is the only
+        // width the frame knows, so the band is 2.8 long and 0.8 wide on the
+        // diagonal through the pads.
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        let far = 1.8 * half;
         let expected = [
-            [2.0, -vertex],
-            [2.0 + vertex, 0.0],
-            [2.0, vertex],
-            [2.0 - vertex, 0.0],
+            [2.0 - half, -far],
+            [2.0 + far, half],
+            [2.0 + half, far],
+            [2.0 - far, -half],
         ];
         for (corner, want) in corners.iter().zip(expected) {
             assert!(
@@ -317,8 +550,12 @@ mod tests {
 
     #[test]
     fn a_part_at_90_turns_the_frame_instead_of_resizing_it() {
-        let upright = part_corners(&turned_two_pad_part(0.0)).unwrap();
-        let turned = part_corners(&turned_two_pad_part(90.0)).unwrap();
+        let board = Board::new();
+        let index = PickIndex::build(&board);
+        let upright =
+            part_corners(&turned_two_pad_part(0.0), &PadShapes::new(&board, &index)).unwrap();
+        let turned =
+            part_corners(&turned_two_pad_part(90.0), &PadShapes::new(&board, &index)).unwrap();
         let (upright_width, upright_height) = frame_extent(&upright);
         let (turned_width, turned_height) = frame_extent(&turned);
         assert!((upright_width - 2.8).abs() < 1e-3);
@@ -327,6 +564,129 @@ mod tests {
         assert!((turned_height - upright_width).abs() < 1e-3);
         let centre = frame_centre(&turned);
         let centroid = turned_two_pad_part(90.0).centroid();
+        assert!((centre[0] - centroid.x.to_mm()).abs() < 1e-3);
+        assert!((centre[1] - centroid.y.to_mm()).abs() < 1e-3);
+    }
+
+    /// Two 1 mm square pads on a copper layer, turned by `rotation`.
+    ///
+    /// The flash sits exactly at the pin centre, as the ODB reader and a quick
+    /// part leave it, and the component stands on the middle of its pins.
+    fn padded_pair(pins: [(i64, i64); 2], rotation: f64) -> (Board, Component) {
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Rectangle {
+                    width: Nm::new(1_000_000),
+                    height: Nm::new(1_000_000),
+                    rotation: Deg::new(rotation),
+                    corner: CornerStyle::Square,
+                    mirror: Mirror::None,
+                    corner_size: Nm::ZERO,
+                },
+            },
+        );
+        let mut component = Component::new("C1", "", "", LayerSide::Top, Point::ORIGIN, Deg::ZERO);
+        for (number, (x, y)) in pins.into_iter().enumerate() {
+            let point = Point::new(Nm::new(x), Nm::new(y));
+            layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point], &[]);
+            component
+                .pins
+                .push(ComponentPin::new(format!("{}", number + 1), point));
+        }
+        component.position = component.centroid();
+        let mut board = Board::new();
+        board.layers.push(layer);
+        board.components.push(component.clone());
+        (board, component)
+    }
+
+    #[test]
+    fn a_diamond_pair_gets_a_rectangle_along_its_diagonal() {
+        let (board, component) = padded_pair([(0, 0), (2_000_000, 2_000_000)], 45.0);
+        let index = PickIndex::build(&board);
+        let corners = part_corners(&component, &PadShapes::new(&board, &index)).unwrap();
+        // Each pad turns to a flat 1 mm square in the part's frame, so the local
+        // box is 2·√2 + 1 wide and 1 tall; turned back it is a rectangle on the
+        // diagonal whose corners are the diamonds' outer vertices.
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        let expected = [
+            [0.0, -half],
+            [2.0 + half, 2.0],
+            [2.0, 2.0 + half],
+            [-half, 0.0],
+        ];
+        for (corner, want) in corners.iter().zip(expected) {
+            assert!(
+                (f64::from(corner[0]) - want[0]).abs() < 1e-3
+                    && (f64::from(corner[1]) - want[1]).abs() < 1e-3,
+                "corner {corner:?} is not {want:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn upright_pads_keep_todays_frame_even_on_a_diagonal() {
+        let (board, component) = padded_pair([(0, 0), (2_000_000, 2_000_000)], 0.0);
+        let index = PickIndex::build(&board);
+        let corners = part_corners(&component, &PadShapes::new(&board, &index)).unwrap();
+        let expected = [[-0.4, -0.4], [2.4, -0.4], [2.4, 2.4], [-0.4, 2.4]];
+        for (corner, want) in corners.iter().zip(expected) {
+            assert!(
+                (f64::from(corner[0]) - want[0]).abs() < 1e-3
+                    && (f64::from(corner[1]) - want[1]).abs() < 1e-3,
+                "corner {corner:?} is not {want:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_frame_is_centred_on_the_pads() {
+        let (board, component) = padded_pair([(0, 0), (2_000_000, 2_000_000)], 45.0);
+        let index = PickIndex::build(&board);
+        let corners = part_corners(&component, &PadShapes::new(&board, &index)).unwrap();
+        let centre = frame_centre(&corners);
+        let centroid = component.centroid();
+        assert!((centre[0] - centroid.x.to_mm()).abs() < 1e-3);
+        assert!((centre[1] - centroid.y.to_mm()).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_45_line_of_pads_puts_the_frame_on_that_line() {
+        // No apertures answer here, which is how a part whose pads are outlines
+        // or macros reaches the line rule.
+        let mut component = Component::new(
+            "C268",
+            "",
+            "",
+            LayerSide::Top,
+            Point::new(Nm::new(1_000_000), Nm::new(1_000_000)),
+            Deg::ZERO,
+        );
+        component.pins = vec![
+            ComponentPin::new("1", Point::new(Nm::ZERO, Nm::ZERO)),
+            ComponentPin::new("2", Point::new(Nm::new(2_000_000), Nm::new(2_000_000))),
+        ];
+        let board = Board::new();
+        let index = PickIndex::build(&board);
+        let corners = part_corners(&component, &PadShapes::new(&board, &index)).unwrap();
+        let edge = [
+            f64::from(corners[1][0] - corners[0][0]),
+            f64::from(corners[1][1] - corners[0][1]),
+        ];
+        assert!(
+            (edge[0] - edge[1]).abs() < 1e-3,
+            "the long edge {edge:?} is not on the diagonal"
+        );
+        assert!(
+            (edge[0].hypot(edge[1]) - 3.628).abs() < 1e-3,
+            "the long edge is {} mm, not the 3.628 mm band",
+            edge[0].hypot(edge[1])
+        );
+        let centre = frame_centre(&corners);
+        let centroid = component.centroid();
         assert!((centre[0] - centroid.x.to_mm()).abs() < 1e-3);
         assert!((centre[1] - centroid.y.to_mm()).abs() < 1e-3);
     }

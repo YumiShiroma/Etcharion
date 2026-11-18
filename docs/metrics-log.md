@@ -10527,3 +10527,25 @@ Default tests 872; locale keys 2432. No window timing is claimed: the change is
 arithmetic on eight corners per part in the existing overlay pass, and the tests
 pin the corners at 0°, 45° and 90°, the swapped extents of the quarter turn and
 the frame centre against the centroid.
+
+## 0.0.679 — a diamond pair gets a frame along its pads
+
+`C247` and `C268` have pads drawn as squares turned 45°, and their frame was the
+upright box around both diamonds: the part's own rotation is zero, so the angle
+had to come from somewhere else. `part_corners` now asks three places in order —
+the placement angle when it is not zero, the pad aperture's rotation (read
+through the layer's aperture map, with the flash under each pin found in the pick
+index), then the line through the two pads of a two-pad part — and measures the
+pads in the part's own frame with their un-rotated size before turning the box
+back. A 1 mm diamond pair at the corners of a 2 mm square therefore comes out as
+a 3.83 × 1 mm rectangle whose long side runs between the pads and whose corners
+are the diamonds' outer vertices, not as the 2.8 mm square around them. Zero
+degrees still returns the old axis-aligned corners, a part with upright pads
+keeps them even when the pads sit on a diagonal, and the frame centre stays on
+the centroid.
+
+Default tests 876; locale keys 2432. No window timing is claimed: the change adds
+one pick-index lookup per pin when the overlay is rebuilt and arithmetic on four
+corners per pad, and the tests pin the diamond rectangle's four coordinates, the
+unchanged upright corners, the frame centre against the centroid and the 45°
+axis of a two-pad line.
