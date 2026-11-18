@@ -82,6 +82,23 @@ pub(crate) fn next_free_reference(base: &str, components: &[Component]) -> Strin
     }
 }
 
+/// Creates the component from the picked pads without rebuilding the board.
+///
+/// The append goes through [`crate::shared::SharedBoard::edit_components`], so the revision
+/// every per-board cache keys on does not move: the pads, the copper, the net
+/// answers and the aperture rows are the same before and after. Only
+/// `board.components` grows, which is what the overlay and the Parts table
+/// read. This is the seam the Apply path uses, and a test pins it.
+pub(crate) fn create_quick_part(
+    board: &mut crate::shared::SharedBoard,
+    history: &mut etcharion_ops::History,
+    pins: &[(usize, usize)],
+    side: LayerSide,
+    reference: &str,
+) -> Result<usize, etcharion_ops::EditError> {
+    board.edit_components(|board| etcharion_ops::quick_part(board, history, pins, side, reference))
+}
+
 impl Shell {
     /// Opens the dialog for the picked pads.
     pub(crate) fn begin_quick_part(&mut self) {
@@ -277,13 +294,14 @@ impl Shell {
             !self.board.components.iter().any(|component| {
                 (component.side == LayerSide::Bottom) == (side == LayerSide::Bottom)
             });
-        match etcharion_ops::quick_part(
+        let created = create_quick_part(
             &mut self.board,
             &mut self.history,
             &pins,
             self.ui.quick.side,
             &reference,
-        ) {
+        );
+        match created {
             Ok(_) => {
                 if first_on_side {
                     if side == LayerSide::Bottom {
@@ -314,6 +332,9 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use etcharion_model::{
+        Aperture, ApertureShape, Board, Component, Layer, LayerKind, Nm, ObjectKind, Point,
+    };
 
     fn part(reference: &str) -> Component {
         Component::new(
@@ -324,6 +345,60 @@ mod tests {
             etcharion_model::Point::ORIGIN,
             etcharion_model::Deg::ZERO,
         )
+    }
+
+    #[test]
+    fn a_part_append_leaves_the_geometry_cache_key_alone() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        for x in [0, 2_000_000] {
+            layer.add_object(
+                ObjectKind::Flash,
+                10,
+                Nm::ZERO,
+                &[Point::new(Nm::new(x), Nm::ZERO)],
+                &[],
+            );
+        }
+        let mut board = Board::new();
+        board.push(layer);
+        let mut board = crate::shared::SharedBoard::new(board);
+        let mut history = etcharion_ops::History::new(8);
+        let before = board.revision();
+        let index = create_quick_part(
+            &mut board,
+            &mut history,
+            &[(0, 0), (0, 1)],
+            LayerSide::Top,
+            "R1",
+        )
+        .expect("two pads make a part");
+        assert_eq!(index, 0);
+        assert_eq!(board.components.len(), 1, "the row the table shows");
+        assert_eq!(
+            board.revision(),
+            before,
+            "the nets, the apertures and the scene key on this and must survive"
+        );
+        assert_eq!(history.depth(), 1, "one part is one undo step");
+
+        history.undo(&mut board);
+        assert!(board.components.is_empty(), "undo removes only the part");
+        assert!(
+            board.revision() > before,
+            "undo travels through the board and moves the key"
+        );
+
+        history.redo(&mut board);
+        assert_eq!(board.components.len(), 1, "redo brings the same part back");
     }
 
     #[test]

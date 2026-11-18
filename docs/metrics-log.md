@@ -10683,3 +10683,39 @@ a 2 × 2 panel with a 10 mm rail under a datum at the rail and reads 86.000, not
 
 Default tests 896; locale keys 2432. No timing is claimed: the change is one
 integer subtraction per reported point, and the export path itself is unchanged.
+
+## 0.0.685 — a quick part appends a component, not a geometry revision
+
+Pressing Apply in the quick-part dialog froze the window for 3–4 s. The append
+itself was innocent, but it went through `DerefMut`, which moves the board
+revision — the key of every per-board cache. The next frame therefore threw away
+the net answers and extracted connectivity over all 38 063 objects again, while
+the parts overlay and the Parts table had never needed anything but
+`board.components`.
+
+Measured on `/home/ann/Work/a-customer/sample-HFv3/project.etchio`
+with a temporary `Instant` trace under `ETCHARION_APPLY_TRACE`, debug trace build
+(the release figure is the prebuilt `target/release/etcharion-app netlist` on
+the same file):
+
+| Step | Before | After |
+|---|---:|---:|
+| `ops::quick_part` | 0.11 ms | 0.07 ms |
+| `rebuild`: scene, `BoardGpu::new`, upload, `PickIndex::build` | 0 (not called) | 0 (not called) |
+| net cache (`netlist::extract`) | 27 485 ms debug, 2 376 ms release | **0 — key unchanged** |
+| net report | 0.0 ms (quick-part pins carry no net) | 0.0 ms |
+| DFM run | 0 (not triggered by an append) | 0 |
+| waiver key and resolve | 0.1 ms | 0.1 ms |
+| aperture rows, checklist text | 0 (dock and report closed) | 0 |
+| part overlay | 0.1 ms | 0.0 ms |
+| Apply, end to end | ~27 485 ms debug / ~2.4 s release | **0.2 ms** |
+
+The append now goes through `SharedBoard::edit_components`, which touches only
+`board.components` and leaves the revision alone; the 3D artwork is copper and
+stays valid too. Undo and redo still travel through the board and move the
+revision, so a removal cannot leave a cache that describes a pad no longer there.
+The structural test asserts the component count and history depth grow while the
+revision does not move, and that undo clears the part.
+
+Default tests 897; locale keys 2432. The debug trace is an upper bound: the
+release extract it removes is the 2 376 ms measured above on the same project.

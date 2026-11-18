@@ -65,6 +65,22 @@ impl SharedBoard {
         Arc::clone(&self.0)
     }
 
+    /// Applies an edit that touches only `components` and nothing else.
+    ///
+    /// A component is not artwork: the scene, the pick index, the GPU buffers,
+    /// the aperture rows and the net answers all describe layers and their
+    /// objects, and appending a part adds no object. Every one of those caches
+    /// keys on [`revision`](Self::revision), so a component-only edit leaves it
+    /// where it was and no cache is thrown away. The parts overlay and the Parts
+    /// table read `board.components` directly and show the new row on the next
+    /// frame. Undo and redo go through `DerefMut` as before: a removal may be
+    /// the first step of a later geometry edit, and moving the revision then is
+    /// free.
+    pub(crate) fn edit_components<T>(&mut self, edit: impl FnOnce(&mut Board) -> T) -> T {
+        let board = Arc::make_mut(&mut self.0);
+        edit(board)
+    }
+
     /// Recolours layers without counting as a geometry edit.
     ///
     /// The revision is the key of every per-board cache — the nets, the pin
