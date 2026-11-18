@@ -1,10 +1,10 @@
 //! Part rectangles and their centre crosshairs, drawn in the board overlay.
 //!
 //! A component records a position and its pins, not an outline, so the rectangle
-//! is the bounds of the pins with a margin; the crosshair sits on the middle of
-//! those pins, which is the part's centroid — the position a file states is the
-//! placement origin, often pin 1. The rectangle turns with the pads so that a
-//! diamond-shaped part gets a frame along its pads instead of the upright box
+//! is the union of the pads those pins sit on; the crosshair sits on the middle
+//! of those pins, which is the part's centroid — the position a file states is
+//! the placement origin, often pin 1. The rectangle turns with the pads so that
+//! a diamond-shaped part gets a frame along its pads instead of the upright box
 //! around them. The same drawing serves the selected part and, when the view
 //! toggles are on, every part of a side.
 
@@ -12,44 +12,29 @@ use etcharion_model::{ApertureShape, Component, LayerSide};
 
 use crate::*;
 
-/// Margin around the pin bounds, millimetres.
+/// Margin around pins whose pad size is unknown, millimetres.
+///
+/// It is only used when a pin is a bare point: a stored outline or an aperture
+/// under the pin states the pads exactly, and the frame is their union.
 const MARGIN: f64 = 0.4;
 /// Half the crosshair, millimetres.
 const CROSS: f64 = 0.6;
 
 /// Bounds of a part in world millimetres, or `None` when it has no position.
 ///
-/// A quick part stores the rectangle of its pads in `outline` (nanometres,
-/// `minx,miny,maxx,maxy`), so the frame follows the pads that were picked; an
-/// imported part has no such property and falls back to its pins plus a margin.
+/// The box is the union of the pads, edge to edge, at any rotation: a stored
+/// `outline` (nanometres, `minx,miny,maxx,maxy`) is the pad rectangle a quick
+/// part recorded, and a pin on an aperture is measured by that aperture's size.
 /// The box is axis-aligned; `part_corners` is the one that turns with the part.
-pub(crate) fn part_bounds(component: &Component) -> Option<([f32; 2], [f32; 2])> {
-    if let Some((low, high)) = component
-        .properties
-        .get("outline")
-        .and_then(|text| stored_outline(text))
-    {
-        return Some((low, high));
-    }
-    let mut min = (f64::MAX, f64::MAX);
-    let mut max = (f64::MIN, f64::MIN);
-    for pin in &component.pins {
-        min.0 = min.0.min(pin.position.x.to_mm());
-        min.1 = min.1.min(pin.position.y.to_mm());
-        max.0 = max.0.max(pin.position.x.to_mm());
-        max.1 = max.1.max(pin.position.y.to_mm());
-    }
-    if min.0 <= max.0 {
-        return Some((
-            [(min.0 - MARGIN) as f32, (min.1 - MARGIN) as f32],
-            [(max.0 + MARGIN) as f32, (max.1 + MARGIN) as f32],
-        ));
-    }
-    let x = component.position.x.to_mm();
-    let y = component.position.y.to_mm();
+pub(crate) fn part_bounds(
+    component: &Component,
+    pads: &PadShapes<'_>,
+) -> Option<([f32; 2], [f32; 2])> {
+    let origin = [component.position.x.to_mm(), component.position.y.to_mm()];
+    let (min, max) = local_box(component, pads, 0.0);
     Some((
-        [(x - 0.5) as f32, (y - 0.5) as f32],
-        [(x + 0.5) as f32, (y + 0.5) as f32],
+        [(origin[0] + min.0) as f32, (origin[1] + min.1) as f32],
+        [(origin[0] + max.0) as f32, (origin[1] + max.1) as f32],
     ))
 }
 
@@ -226,11 +211,15 @@ fn pin_line_angle(component: &Component) -> Option<f64> {
 
 /// The pads' box in the part's own frame, in millimetres.
 ///
-/// Each pad contributes the corners of its un-rotated size, turned by the
-/// difference between the pad's angle and the frame's: a diamond then reads as
-/// a wide, flat pad in the local frame instead of a square. Pins without a pad
-/// keep the old margin, and a stored outline is measured the old way when no
-/// aperture answered at all.
+/// Once every pin sits on an aperture, the box is the union of those pads and
+/// nothing more: each pad contributes the reach of its own oriented rectangle —
+/// its own rotation measured against the frame's — along the frame's two axes,
+/// so the corners land on pad corners instead of outside them. A pin whose pad
+/// size is unknown is a bare point, and only then does the margin come back: a
+/// point has no width to draw the frame on.
+///
+/// A stored `outline` is the pad rectangle already and stands in when no
+/// aperture answered at all, so a quick part keeps the box it recorded.
 fn local_box(component: &Component, pads: &PadShapes<'_>, angle: f64) -> ((f64, f64), (f64, f64)) {
     let origin = [component.position.x.to_mm(), component.position.y.to_mm()];
     let (sin, cos) = angle.to_radians().sin_cos();
@@ -239,30 +228,30 @@ fn local_box(component: &Component, pads: &PadShapes<'_>, angle: f64) -> ((f64, 
         let dy = y - origin[1];
         (dx * cos + dy * sin, -dx * sin + dy * cos)
     };
-    let mut min = (f64::MAX, f64::MAX);
-    let mut max = (f64::MIN, f64::MIN);
-    let mut shaped = false;
+    let mut pad = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
+    let mut point = pad;
+    let mut every_pad = true;
+    let mut any_pad = false;
     for pin in &component.pins {
         let (px, py) = unturn(pin.position.x.to_mm(), pin.position.y.to_mm());
-        match pads.at(pin.position, component.side) {
-            Some(shape) => {
-                shaped = true;
-                let (sin, cos) = (shape.rotation - angle).to_radians().sin_cos();
-                let (half_width, half_height) = (shape.width / 2.0, shape.height / 2.0);
-                for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-                    let x = px + sx * half_width * cos - sy * half_height * sin;
-                    let y = py + sx * half_width * sin + sy * half_height * cos;
-                    min = (min.0.min(x), min.1.min(y));
-                    max = (max.0.max(x), max.1.max(y));
-                }
-            }
-            None => {
-                min = (min.0.min(px - MARGIN), min.1.min(py - MARGIN));
-                max = (max.0.max(px + MARGIN), max.1.max(py + MARGIN));
-            }
-        }
+        point.0 = (point.0.0.min(px - MARGIN), point.0.1.min(py - MARGIN));
+        point.1 = (point.1.0.max(px + MARGIN), point.1.1.max(py + MARGIN));
+        let Some(shape) = pads.at(pin.position, component.side) else {
+            every_pad = false;
+            continue;
+        };
+        any_pad = true;
+        let (sin, cos) = (shape.rotation - angle).to_radians().sin_cos();
+        let (half_width, half_height) = (shape.width / 2.0, shape.height / 2.0);
+        let reach_x = half_width * cos.abs() + half_height * sin.abs();
+        let reach_y = half_width * sin.abs() + half_height * cos.abs();
+        pad.0 = (pad.0.0.min(px - reach_x), pad.0.1.min(py - reach_y));
+        pad.1 = (pad.1.0.max(px + reach_x), pad.1.1.max(py + reach_y));
     }
-    if !shaped
+    if any_pad && every_pad {
+        return pad;
+    }
+    if !any_pad
         && let Some((low, high)) = component
             .properties
             .get("outline")
@@ -270,12 +259,12 @@ fn local_box(component: &Component, pads: &PadShapes<'_>, angle: f64) -> ((f64, 
     {
         for corner in [low, [high[0], low[1]], high, [low[0], high[1]]] {
             let (x, y) = unturn(f64::from(corner[0]), f64::from(corner[1]));
-            min = (min.0.min(x), min.1.min(y));
-            max = (max.0.max(x), max.1.max(y));
+            point.0 = (point.0.0.min(x), point.0.1.min(y));
+            point.1 = (point.1.0.max(x), point.1.1.max(y));
         }
     }
-    if min.0 <= max.0 {
-        return (min, max);
+    if point.0.0 <= point.1.0 {
+        return point;
     }
     // No pins and no outline: the half-millimetre box around the origin.
     ((-0.5, -0.5), (0.5, 0.5))
@@ -285,14 +274,16 @@ fn local_box(component: &Component, pads: &PadShapes<'_>, angle: f64) -> ((f64, 
 ///
 /// The angle comes from the placement, the pad apertures or the line through two
 /// pads, in that order. The pads are measured in the part's own frame — each one
-/// with its un-rotated size — and the box is turned back, so a pair of diamonds
-/// gives a rectangle along the diagonal rather than the square around it. The
-/// box centre does not move, so the crosshair still marks the middle of the
-/// frame. Zero degrees returns the old axis-aligned corners unchanged.
+/// with its own rotation and un-rotated size — and the box is turned back, so a
+/// pair of diamonds gives a rectangle along the diagonal rather than the square
+/// around it. The box is exactly the pads, so its corners are the outermost pad
+/// corners; the crosshair still marks the centroid in the middle of the frame.
 pub(crate) fn part_corners(component: &Component, pads: &PadShapes<'_>) -> Option<[[f32; 2]; 4]> {
     let angle = frame_angle(component, pads);
+    // An upright frame is the axis-aligned box itself; a non-finite angle is
+    // no turn at all, which is also what the box says.
     if angle == 0.0 || !angle.is_finite() {
-        let (low, high) = part_bounds(component)?;
+        let (low, high) = part_bounds(component, pads)?;
         return Some([low, [high[0], low[1]], high, [low[0], high[1]]]);
     }
     let origin = [component.position.x.to_mm(), component.position.y.to_mm()];
@@ -604,6 +595,76 @@ mod tests {
     }
 
     #[test]
+    fn a_zero_degree_pad_pair_is_the_pads_edge_to_edge() {
+        let (board, component) = padded_pair([(0, 0), (2_000_000, 0)], 0.0);
+        let index = PickIndex::build(&board);
+        let corners = part_corners(&component, &PadShapes::new(&board, &index)).unwrap();
+        // Two 1 mm pads 2 mm apart: the frame is their union, so its sides sit on
+        // the outer pad edges at ±1.5 and ±0.5 — no margin anywhere.
+        let expected = [[-0.5, -0.5], [2.5, -0.5], [2.5, 0.5], [-0.5, 0.5]];
+        for (corner, want) in corners.iter().zip(expected) {
+            assert!(
+                (f64::from(corner[0]) - want[0]).abs() < 1e-6
+                    && (f64::from(corner[1]) - want[1]).abs() < 1e-6,
+                "corner {corner:?} is not {want:?}"
+            );
+        }
+        let (width, height) = frame_extent(&corners);
+        assert!((width - 3.0).abs() < 1e-6, "the width is {width}, not 3");
+        assert!((height - 1.0).abs() < 1e-6, "the height is {height}, not 1");
+    }
+
+    #[test]
+    fn a_ninety_degree_pad_pair_is_the_same_pads_a_quarter_turn_round() {
+        let (board, component) = padded_pair([(0, 0), (0, 2_000_000)], 90.0);
+        let index = PickIndex::build(&board);
+        let corners = part_corners(&component, &PadShapes::new(&board, &index)).unwrap();
+        // The same pads now stand on the y axis: the union is 1 wide and 3 tall.
+        let expected = [[0.5, -0.5], [0.5, 2.5], [-0.5, 2.5], [-0.5, -0.5]];
+        for (corner, want) in corners.iter().zip(expected) {
+            assert!(
+                (f64::from(corner[0]) - want[0]).abs() < 1e-6
+                    && (f64::from(corner[1]) - want[1]).abs() < 1e-6,
+                "corner {corner:?} is not {want:?}"
+            );
+        }
+        let (width, height) = frame_extent(&corners);
+        assert!((width - 1.0).abs() < 1e-6, "the width is {width}, not 1");
+        assert!((height - 3.0).abs() < 1e-6, "the height is {height}, not 3");
+    }
+
+    #[test]
+    fn a_diamond_pair_is_the_pads_own_rectangle() {
+        let (board, component) = padded_pair([(-1_000_000, 0), (1_000_000, 0)], 45.0);
+        let index = PickIndex::build(&board);
+        let corners = part_corners(&component, &PadShapes::new(&board, &index)).unwrap();
+        // Each 1 mm diamond reaches only 1 mm along the 45° frame's axes, so the
+        // union is a square of 1 + √2 = 2.414 mm whose left and right corners are
+        // the diamonds' outer vertices at ±(1 + √2/2) = ±1.707, 2 + √2 apart.
+        // Counting each diamond as its √2 bounding square would give 2.83 and
+        // reach past those vertices.
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        let reach = 1.0 + half;
+        let expected = [[0.0, -reach], [reach, 0.0], [0.0, reach], [-reach, 0.0]];
+        for (corner, want) in corners.iter().zip(expected) {
+            assert!(
+                (f64::from(corner[0]) - want[0]).abs() < 1e-6
+                    && (f64::from(corner[1]) - want[1]).abs() < 1e-6,
+                "corner {corner:?} is not {want:?}"
+            );
+        }
+        for index in 0..4 {
+            let start = corners[index];
+            let end = corners[(index + 1) % 4];
+            let side = f64::from(end[0] - start[0]).hypot(f64::from(end[1] - start[1]));
+            assert!(
+                (side - (1.0 + std::f64::consts::SQRT_2)).abs() < 1e-6,
+                "a side is {side} mm, not the 2.414 mm of the pads' union"
+            );
+        }
+    }
+
+    #[test]
     fn a_diamond_pair_gets_a_rectangle_along_its_diagonal() {
         let (board, component) = padded_pair([(0, 0), (2_000_000, 2_000_000)], 45.0);
         let index = PickIndex::build(&board);
@@ -628,15 +689,17 @@ mod tests {
     }
 
     #[test]
-    fn upright_pads_keep_todays_frame_even_on_a_diagonal() {
+    fn upright_pads_keep_the_upright_frame_even_on_a_diagonal() {
         let (board, component) = padded_pair([(0, 0), (2_000_000, 2_000_000)], 0.0);
         let index = PickIndex::build(&board);
         let corners = part_corners(&component, &PadShapes::new(&board, &index)).unwrap();
-        let expected = [[-0.4, -0.4], [2.4, -0.4], [2.4, 2.4], [-0.4, 2.4]];
+        // Upright pads on a diagonal stay upright: the frame is their square
+        // union, 3 mm across, not the band along the line through them.
+        let expected = [[-0.5, -0.5], [2.5, -0.5], [2.5, 2.5], [-0.5, 2.5]];
         for (corner, want) in corners.iter().zip(expected) {
             assert!(
-                (f64::from(corner[0]) - want[0]).abs() < 1e-3
-                    && (f64::from(corner[1]) - want[1]).abs() < 1e-3,
+                (f64::from(corner[0]) - want[0]).abs() < 1e-6
+                    && (f64::from(corner[1]) - want[1]).abs() < 1e-6,
                 "corner {corner:?} is not {want:?}"
             );
         }
@@ -705,7 +768,9 @@ mod tests {
             "outline".to_owned(),
             outline_property([-2e6, -1e6], [2e6, 1e6]),
         );
-        let (low, high) = part_bounds(&component).unwrap();
+        let board = Board::new();
+        let index = PickIndex::build(&board);
+        let (low, high) = part_bounds(&component, &PadShapes::new(&board, &index)).unwrap();
         assert!(
             (low[0] + 2.0).abs() < 1e-4,
             "the pad rectangle is used as is"
@@ -714,7 +779,9 @@ mod tests {
     }
 
     #[test]
-    fn a_part_rectangle_surrounds_its_pins() {
+    fn a_pin_only_part_keeps_the_margin() {
+        // No copper and no outline answer for these pins, so their size is
+        // unknown: a point cannot be the frame's edge, and the margin returns.
         let mut component = Component::new(
             "R1",
             "",
@@ -742,7 +809,9 @@ mod tests {
                 ),
             ),
         ];
-        let (low, high) = part_bounds(&component).unwrap();
+        let board = Board::new();
+        let index = PickIndex::build(&board);
+        let (low, high) = part_bounds(&component, &PadShapes::new(&board, &index)).unwrap();
         assert!((low[0] - 0.6).abs() < 1e-4, "a pin at 1 mm with the margin");
         assert!((high[0] - 3.4).abs() < 1e-4);
         assert!((low[1] + 0.4).abs() < 1e-4);

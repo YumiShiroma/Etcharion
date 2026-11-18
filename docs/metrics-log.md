@@ -10549,3 +10549,25 @@ one pick-index lookup per pin when the overlay is rebuilt and arithmetic on four
 corners per pad, and the tests pin the diamond rectangle's four coordinates, the
 unchanged upright corners, the frame centre against the centroid and the 45°
 axis of a two-pad line.
+
+## 0.0.680 — a part frame is the pads, edge to edge
+
+The owner's frame carried a 0.4 mm margin around the pad box and the rotated path
+turned two 1 mm diamonds into a 3.83 × 1 mm band, so the line sat off the copper
+at every angle. `local_box` now measures each pad's own oriented rectangle — its
+own rotation against the frame's — and takes the union, and the axis-aligned path
+asks the same function instead of adding the margin, so 0° and 90° lose it as
+well: two 1 mm pads 2 mm apart give exactly 3 × 1, and a quarter turn later
+1 × 3, with the sides on the pads' outer edges at ±1.5 and ±0.5. A diamond pair
+2 mm apart gives a square of 1 + √2 ≈ 2.41 mm on the 45° axis whose left and
+right corners are the diamonds' outer vertices at ±1.707, 2 + √2 apart; the
+2.83 mm square would stand on each diamond's √2 bounding box and reach past those
+vertices, outside the pads. Only a pin with no aperture behind it keeps the
+margin, because a bare point has no width to draw on, and a stored `outline`
+still stands in when no aperture answered at all.
+
+Default tests 879; locale keys 2432. No window timing is claimed: the change is
+the same one pick-index lookup per pin and arithmetic on four reaches per pad in
+the existing overlay rebuild, and the tests pin the corners of the 0° and 90°
+pairs, the diamond square's vertices and side, the upright pads on a diagonal,
+the pin-only margin and the frame centre against the centroid.
