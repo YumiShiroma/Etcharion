@@ -10141,6 +10141,23 @@ centre lines are inside, and no code changes for it.
 
 Default tests 868; locale keys 2432.
 
+## 0.0.698 — The first production cycle
+
+The owner wrote a component-placement program for the installation machine using
+only this application: the parts were placed and checked in the viewer, the
+positions exported from it, and the machine's program built from that file. Every
+coordinate matched, 100%, with no manual correction — the first end-to-end
+production use of the tool.
+
+What the result says about the parts that were changed for it: a quick part's
+centroid is the middle of its pads (not the placement origin), the datum the
+operator sets governs every readout and every report, the CSV names the datum and
+the document it came from, and the pad frames are the pads rather than their
+bounding box. Those four were all wrong within the last week and all four are in
+the path this file went through.
+
+Default tests 941; locale keys 2432.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
