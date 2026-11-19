@@ -416,7 +416,7 @@ impl Shell {
 
         // The same field table the selected object uses, so the panel reads
         // the same whether something is selected or not.
-        let rows = vec![
+        let mut rows = vec![
             (
                 self.localizer.tr("panel-layers"),
                 format!("{}", self.layers.len()),
@@ -444,6 +444,12 @@ impl Shell {
                 format!("{}", self.board.components.len()),
             ),
         ];
+        rows.extend(size_rows(
+            &self.board,
+            self.units_mil,
+            &self.localizer.tr("panel-board"),
+            &self.localizer.tr("panel-drawing"),
+        ));
         self.field_grid(ui, &rows);
     }
 
@@ -538,5 +544,127 @@ impl Shell {
                     });
             }
         });
+    }
+}
+
+/// The Board and Drawing rows for the empty inspector.
+///
+/// The board is the outline's size, the drawing is everything drawn. A board
+/// without an outline reads as its drawing, an empty board has neither, and a
+/// drawing that prints the same as its outline is one row rather than two
+/// identical ones.
+fn size_rows(
+    board: &Board,
+    units_mil: bool,
+    board_label: &str,
+    drawing_label: &str,
+) -> Vec<(String, String)> {
+    let border = board
+        .outline_bounds()
+        .map(|bounds| size_text(bounds, units_mil));
+    let drawing = board
+        .drawing_bounds()
+        .map(|bounds| size_text(bounds, units_mil));
+    let mut rows = Vec::new();
+    if let Some(text) = &border {
+        rows.push((board_label.to_owned(), text.clone()));
+    }
+    if let Some(text) = drawing
+        && border.as_deref() != Some(text.as_str())
+    {
+        rows.push((drawing_label.to_owned(), text));
+    }
+    rows
+}
+
+/// A width by height pair in the unit the interface reads.
+fn size_text(bounds: etcharion_model::BBox, units_mil: bool) -> String {
+    let scale = crate::unit_scale(units_mil);
+    let unit = if units_mil { "mil" } else { "mm" };
+    format!(
+        "{:.3} × {:.3} {unit}",
+        bounds.width().to_mm() * scale,
+        bounds.height().to_mm() * scale
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{Layer, LayerSide, ObjectKind, Point};
+
+    fn trace(layer: &mut Layer, points: &[(i64, i64)]) {
+        let points: Vec<Point> = points
+            .iter()
+            .map(|&(x, y)| Point::new(Nm::new(x), Nm::new(y)))
+            .collect();
+        layer.add_object(ObjectKind::Trace, 0, Nm::ZERO, &points, &[]);
+    }
+
+    fn outlined_board() -> Board {
+        let mut board = Board::new();
+        let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+        trace(
+            &mut outline,
+            &[(0, 0), (10_000_000, 0), (10_000_000, 5_000_000)],
+        );
+        let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        trace(
+            &mut copper,
+            &[(0, 0), (12_000_000, 0), (12_000_000, 5_000_000)],
+        );
+        board.push(outline);
+        board.push(copper);
+        board
+    }
+
+    #[test]
+    fn the_summary_reads_the_board_and_its_drawing_apart() {
+        let rows = size_rows(&outlined_board(), false, "Board", "Drawing");
+        assert_eq!(rows.len(), 2, "a drawing past the edge is a second row");
+        assert_eq!(
+            rows[0],
+            ("Board".to_owned(), "10.000 × 5.000 mm".to_owned())
+        );
+        assert_eq!(
+            rows[1],
+            ("Drawing".to_owned(), "12.000 × 5.000 mm".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_board_without_an_outline_reads_as_its_drawing() {
+        let mut board = Board::new();
+        let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        trace(
+            &mut copper,
+            &[(1_000_000, 2_000_000), (4_000_000, 6_000_000)],
+        );
+        board.push(copper);
+        let rows = size_rows(&board, false, "Board", "Drawing");
+        assert_eq!(
+            rows,
+            vec![("Drawing".to_owned(), "3.000 × 4.000 mm".to_owned())]
+        );
+    }
+
+    #[test]
+    fn an_empty_board_shows_neither_size() {
+        let rows = size_rows(&Board::new(), false, "Board", "Drawing");
+        assert!(rows.is_empty());
+    }
+
+    #[test]
+    fn the_size_follows_the_unit_switch() {
+        let mut board = Board::new();
+        let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+        trace(
+            &mut outline,
+            &[(0, 0), (10_000_000, 0), (10_000_000, 5_000_000)],
+        );
+        board.push(outline);
+        let rows = size_rows(&board, true, "Board", "Drawing");
+        assert_eq!(rows.len(), 1, "an outline is its own drawing");
+        assert_eq!(rows[0].1, "393.701 × 196.850 mil");
     }
 }

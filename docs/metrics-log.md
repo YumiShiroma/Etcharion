@@ -10770,3 +10770,28 @@ a window through `windows::parts::delete_part`.
 Command: `cargo test --workspace` (debug, default features). No fixture and no
 timing: the work is one removal from a vector and one history entry.
 Default tests 906; locale keys 2438.
+
+## 0.0.689 — the Info panel states the board and its drawing
+
+The owner expected the sizes the `info` command prints to be in the Info
+selected panel, and only the CLI had them. The empty summary now ends with a
+`Board` row and, when it differs, a `Drawing` row: the first is the outline's
+centre-line box, the second is everything drawn with strokes and apertures
+counted. The union is no longer folded in `crates/app` — `Board::drawing_bounds`
+holds it beside the existing `outline_bounds`, and both `info` and the panel
+call the model, so a change to the fold reaches the two readers at once.
+
+A board without an outline shows only its drawing, an empty board shows neither,
+and a drawing that prints the same pair of numbers as the outline stays one row.
+The values follow the mm / mil switch and use the panel's three decimals in
+either unit. On `project.etchio` the rows read `191.800 × 172.000 mm` and
+`191.980 × 172.180 mm`, matching `border:` and `bounds:` in `info`.
+
+The model helper is tested with an outline smaller than its drawing, without an
+outline and on an empty board; the row builder has a test for the two sizes, the
+drawing-only board, the empty board and the mil readout, and `info` keeps its
+two lines through the shared helper.
+
+Command: `cargo test --workspace` (debug, default features). No fixture and no
+timing: the sizes are one fold over the layers the panel already had.
+Default tests 914; locale keys 2440.

@@ -30,6 +30,72 @@ fn outline_bounds_measure_the_path_not_the_stroke() {
 }
 
 #[test]
+fn a_drawing_larger_than_its_outline_reports_both_sizes() {
+    // The border is the cut line; the drawing is everything on the layers. A
+    // copper trace that runs past the edge makes the two different, and each
+    // answer keeps its own size.
+    let mut board = Board::new();
+    let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    outline.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::ZERO,
+        &[
+            point(0, 0),
+            point(10_000_000, 0),
+            point(10_000_000, 5_000_000),
+        ],
+        &[],
+    );
+    let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    copper.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::ZERO,
+        &[
+            point(0, 0),
+            point(12_000_000, 0),
+            point(12_000_000, 5_000_000),
+        ],
+        &[],
+    );
+    board.push(outline);
+    board.push(copper);
+
+    let border = board.outline_bounds().expect("the outline has bounds");
+    assert_eq!(border.width(), Nm::new(10_000_000));
+    let drawing = board.drawing_bounds().expect("the drawing has bounds");
+    assert_eq!(drawing.width(), Nm::new(12_000_000));
+    assert_eq!(drawing.height(), Nm::new(5_000_000));
+}
+
+#[test]
+fn a_board_without_an_outline_has_only_its_drawing() {
+    let mut board = Board::new();
+    let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    copper.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::ZERO,
+        &[point(1_000_000, 2_000_000), point(4_000_000, 6_000_000)],
+        &[],
+    );
+    board.push(copper);
+
+    assert!(board.outline_bounds().is_none(), "there is no border");
+    let drawing = board.drawing_bounds().expect("the drawing has bounds");
+    assert_eq!(drawing.width(), Nm::new(3_000_000));
+    assert_eq!(drawing.height(), Nm::new(4_000_000));
+}
+
+#[test]
+fn an_empty_board_has_no_bounds() {
+    let board = Board::new();
+    assert!(board.outline_bounds().is_none());
+    assert!(board.drawing_bounds().is_none());
+}
+
+#[test]
 fn a_job_is_datumed_at_its_outline() {
     // None of the import formats states a datum; the outline is the board, so
     // its lower-left is where the origin belongs.

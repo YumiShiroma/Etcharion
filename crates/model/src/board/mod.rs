@@ -388,6 +388,27 @@ impl Board {
         Self::default()
     }
 
+    /// The box everything drawn on the board occupies, stroke and aperture
+    /// included.
+    ///
+    /// This is the drawing's size, not the cut job's: a trace counts by its
+    /// half stroke and a flash by its aperture, so the answer is the `bounds:`
+    /// line `info` prints. [`Self::outline_bounds`] measures the same layers
+    /// by their centre lines instead. Empty when no layer holds an object.
+    #[must_use]
+    pub fn drawing_bounds(&self) -> Option<BBox> {
+        self.layers
+            .iter()
+            .filter_map(|layer| {
+                layer
+                    .objects
+                    .iter()
+                    .filter_map(|object| layer.object_bounds_geometry(object))
+                    .reduce(|left, right| left.union(&right))
+            })
+            .reduce(|left, right| left.union(&right))
+    }
+
     /// The box the job is cut to: the union of the outline layers' centre lines.
     ///
     /// [`Layer::bounds`] measures the drawn path, not its stroke, so the answer

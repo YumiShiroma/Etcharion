@@ -109,12 +109,11 @@ pub(super) fn info_json(
 }
 
 /// Bounds of the whole board including apertures, matching the reference report.
+///
+/// The union lives in the model beside the border, because the panel prints the
+/// same two sizes and a second copy of the fold would drift.
 pub(super) fn geometry_bounds(board: &Board) -> Option<etcharion_model::BBox> {
-    board
-        .layers
-        .iter()
-        .filter_map(layer_geometry_bounds)
-        .reduce(|left, right| left.union(&right))
+    board.drawing_bounds()
 }
 
 /// The bill of materials as CSV, sorted by reference.
@@ -183,4 +182,51 @@ pub(crate) fn positions_csv(board: &Board) -> Option<String> {
         ));
     }
     Some(csv)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{Layer, LayerKind, LayerSide, Nm, ObjectKind, Point};
+
+    #[test]
+    fn info_prints_the_shared_border_and_drawing_sizes() {
+        // `info` and the panel read the same pair of model helpers: the border
+        // is the outline's centre line, the bounds are everything drawn.
+        let mut board = Board::new();
+        let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+        outline.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::ZERO,
+            &[
+                Point::new(Nm::ZERO, Nm::ZERO),
+                Point::new(Nm::new(10_000_000), Nm::ZERO),
+                Point::new(Nm::new(10_000_000), Nm::new(5_000_000)),
+            ],
+            &[],
+        );
+        let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        copper.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::ZERO,
+            &[
+                Point::new(Nm::ZERO, Nm::ZERO),
+                Point::new(Nm::new(12_000_000), Nm::ZERO),
+                Point::new(Nm::new(12_000_000), Nm::new(5_000_000)),
+            ],
+            &[],
+        );
+        board.push(outline);
+        board.push(copper);
+
+        let drawing = geometry_bounds(&board).expect("the drawing has bounds");
+        assert_eq!(drawing.width().to_mm(), 12.0);
+        assert_eq!(drawing.height().to_mm(), 5.0);
+        assert_eq!(
+            border_note(&board).as_deref(),
+            Some("  border: 10.000 × 5.000 mm")
+        );
+    }
 }
