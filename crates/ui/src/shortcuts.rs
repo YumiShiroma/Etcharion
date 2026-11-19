@@ -52,19 +52,48 @@ struct KeySpec {
     alt: bool,
 }
 
+/// Whether the platform command key is held.
+///
+/// The spec calls it `Ctrl` everywhere: the physical Ctrl on Linux and
+/// Windows, the Cmd key on macOS. [`egui::Modifiers::command`] is derived from
+/// that key but is not set by every integration that still reports `ctrl`, so
+/// both are read; matching on `command` alone let `Ctrl+F` fall through to the
+/// plain `F`.
+fn command_held(modifiers: egui::Modifiers) -> bool {
+    if cfg!(target_os = "macos") {
+        modifiers.mac_cmd || modifiers.command
+    } else {
+        modifiers.ctrl || modifiers.command
+    }
+}
+
 impl KeySpec {
     fn matches(self, pressed: &impl Fn(egui::Key) -> bool, modifiers: egui::Modifiers) -> bool {
+        pressed(self.key) && self.modifiers_match(modifiers)
+    }
+
+    /// Whether the pressed modifiers are exactly the ones the spec names.
+    ///
+    /// A modifier the spec does not name has to be up, so `F` never fits the
+    /// board while Ctrl is held and `Ctrl+F` never fires on a bare `F`. The
+    /// other platform's command key (`Cmd` on Linux, physical Ctrl on macOS)
+    /// still counts as held, as does Super.
+    fn modifiers_match(self, modifiers: egui::Modifiers) -> bool {
+        let stray_command = if cfg!(target_os = "macos") {
+            modifiers.ctrl
+        } else {
+            modifiers.mac_cmd
+        };
         // The plus and minus keys are typed with or without Shift depending on
         // the layout; the reference has always accepted both.
-        let shift = if matches!(
+        let shift_free = matches!(
             self.key,
             egui::Key::Plus | egui::Key::Minus | egui::Key::Equals
-        ) {
-            true
-        } else {
-            modifiers.shift == self.shift
-        };
-        pressed(self.key) && modifiers.command == self.command && shift && modifiers.alt == self.alt
+        );
+        command_held(modifiers) == self.command
+            && !stray_command
+            && modifiers.alt == self.alt
+            && (shift_free || modifiers.shift == self.shift)
     }
 }
 
@@ -158,7 +187,7 @@ pub(crate) fn capture(events: &[egui::Event]) -> Option<Capture> {
             return Some(Capture::Cancel);
         }
         let mut parts: Vec<&str> = Vec::new();
-        if modifiers.command {
+        if command_held(*modifiers) {
             parts.push("Ctrl");
         }
         if modifiers.shift && !shift_is_the_key(*key) {

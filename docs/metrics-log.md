@@ -10818,3 +10818,24 @@ the tables themselves need a `Shell` and keep the tests they had.
 Command: `cargo test --workspace` (debug, default features). No fixture and no
 timing: the dock draws one table instead of five and the plan is a match on the
 tab. Default tests 916; locale keys 2446.
+
+## 0.0.691 — Ctrl+F searches, and a bare F fits
+
+The owner pressed `Ctrl+F` and the board fitted, sometimes instead of the
+search and sometimes beside it. `KeySpec::matches` compared the derived
+`Modifiers::command` flag and nothing else: a frame that reported `ctrl`
+without it left the plain `F` binding matching and `Ctrl+F` not. The matcher
+now reads the platform command key (`ctrl`, or `mac_cmd` on macOS), treats
+every modifier the spec does not name as blocking, and keeps Shift free only
+for the `+`, `=` and `−` keys. `Ctrl+F` is `Shortcut::Find` — the active
+mode's search field, the DFM search or the Selection Filter — not the palette;
+`F` alone still fits.
+
+The tests press bare `F` and `Ctrl+F` in both directions, a frame that reports
+`ctrl` without `command`, `Shift+L` against `L`, `Ctrl+Shift+Z` against `Undo`,
+a held key after Ctrl is released, and Super alone. `capture` records Ctrl
+through the same helper, so a re-recorded binding resolves back.
+
+Command: `cargo test --workspace` (debug, default features). No fixture and no
+timing: the matcher is a few boolean comparisons and the tests open no window.
+Default tests 922; locale keys 2446.

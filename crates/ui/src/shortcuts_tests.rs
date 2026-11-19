@@ -6,7 +6,11 @@ fn with(keys: &[Key], modifiers: Modifiers) -> Shortcuts {
 }
 
 fn command() -> Modifiers {
+    // egui-winit sets `command` from `ctrl` on Linux and Windows and from
+    // `mac_cmd` on macOS; the helper mirrors a real press of that key.
     Modifiers {
+        ctrl: cfg!(not(target_os = "macos")),
+        mac_cmd: cfg!(target_os = "macos"),
         command: true,
         ..Modifiers::default()
     }
@@ -164,6 +168,72 @@ fn move_copy_and_find_follow_the_edit_menu() {
     assert!(with(&[Key::C], Modifiers::default()).has(Shortcut::Copy));
     assert!(with(&[Key::F], command()).has(Shortcut::Find));
     assert!(!with(&[Key::F], Modifiers::default()).has(Shortcut::Find));
+}
+
+#[test]
+fn ctrl_f_finds_and_does_not_fit() {
+    // The owner saw Ctrl+F fit the board instead of opening the search.
+    let find = with(&[Key::F], command());
+    assert!(find.has(Shortcut::Find));
+    assert!(!find.has(Shortcut::Fit));
+
+    let fit = with(&[Key::F], Modifiers::default());
+    assert!(fit.has(Shortcut::Fit));
+    assert!(!fit.has(Shortcut::Find));
+}
+
+#[test]
+fn a_ctrl_only_report_is_still_ctrl() {
+    // `Modifiers::command` is derived and was the only field read: a frame
+    // that reported `ctrl` alone ran the plain `F` and never the search.
+    let ctrl_only = Modifiers {
+        ctrl: true,
+        ..Modifiers::default()
+    };
+    let keys = with(&[Key::F], ctrl_only);
+    assert!(keys.has(Shortcut::Find));
+    assert!(!keys.has(Shortcut::Fit));
+}
+
+#[test]
+fn a_command_binding_stops_when_ctrl_is_released() {
+    // A source that reports the key as still down must not keep firing
+    // Ctrl+F once Ctrl is up.
+    let specs = parse_keys("Ctrl+F");
+    assert_eq!(specs.len(), 1);
+    assert!(specs[0].matches(&|key| key == Key::F, command()));
+    assert!(!specs[0].matches(&|key| key == Key::F, Modifiers::default()));
+    assert!(!specs[0].matches(&|_| false, command()));
+}
+
+#[test]
+fn shift_l_is_part_references_and_bare_l_is_labels() {
+    let refs = with(&[Key::L], shift());
+    assert!(refs.has(Shortcut::PartReferences));
+    assert!(!refs.has(Shortcut::Labels));
+
+    let labels = with(&[Key::L], Modifiers::default());
+    assert!(labels.has(Shortcut::Labels));
+    assert!(!labels.has(Shortcut::PartReferences));
+}
+
+#[test]
+fn an_extra_shift_does_not_fall_back_to_the_unmodified_binding() {
+    let shifted = with(&[Key::Z], command() | shift());
+    assert!(!shifted.has(Shortcut::Undo));
+
+    let rotated = with(&[Key::R], command() | shift());
+    assert!(rotated.has(Shortcut::RotateAnticlockwise));
+    assert!(!rotated.has(Shortcut::RotateClockwise));
+}
+
+#[test]
+fn super_is_a_held_modifier_even_when_the_spec_names_none() {
+    let super_only = Modifiers {
+        mac_cmd: true,
+        ..Modifiers::default()
+    };
+    assert!(!with(&[Key::F], super_only).has(Shortcut::Fit));
 }
 
 #[test]
