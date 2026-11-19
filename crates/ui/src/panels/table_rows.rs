@@ -12,6 +12,11 @@
 //! a list that builds every row on every frame relays out all of them on each
 //! keystroke. [`visible_rows`] answers the part a test can pin without a window:
 //! which rows a clip rectangle and a row pitch put on screen.
+//!
+//! Two things follow from a row being a fixed box: a single-line field centres
+//! its line in that box ([`text_edit`]) instead of hanging it from the top, and
+//! the highlight of a selected row ([`row_band`]) is the whole box, never a
+//! strip of it.
 
 use core::ops::Range;
 
@@ -89,10 +94,44 @@ pub(crate) fn row(ui: &mut egui::Ui, height: f32, add: impl FnOnce(&mut egui::Ui
 /// the strip left over answered no click, so a name could be edited only by
 /// hitting the glyphs. The field takes the cell's height instead, and its width
 /// is the column's.
+///
+/// A taller frame leaves egui's default `LEFT_TOP` alignment hanging the line
+/// from the top of the box, which on a 24-point row reads as an empty strip
+/// under the text. The line is centred in the frame instead, and the hint text
+/// travels with it: both are atoms of the same layout.
 pub(crate) fn text_edit<'a>(ui: &egui::Ui, width: f32, text: &'a mut String) -> egui::TextEdit<'a> {
     egui::TextEdit::singleline(text)
         .desired_width(width)
         .min_size(egui::vec2(width, ui.available_height()))
+        .vertical_align(egui::Align::Center)
+}
+
+/// [`text_edit`] on a row that paints a band behind it.
+///
+/// The field drops its own surface so the band shows through: a selected row is
+/// one strip, not a band with a box punched out of its first and last columns.
+pub(crate) fn banded_edit<'a>(
+    ui: &egui::Ui,
+    width: f32,
+    text: &'a mut String,
+) -> egui::TextEdit<'a> {
+    text_edit(ui, width, text).background_color(egui::Color32::TRANSPARENT)
+}
+
+/// Paints the band behind a selected row.
+///
+/// The band is the row's own box, edge to edge and row-tall: a selection marks
+/// the row it belongs to, so a band of a separator's height under the header is
+/// not a selection at all. The one-point accent line keeps the band's edges
+/// readable against the rows above and below it.
+pub(crate) fn row_band(ui: &egui::Ui, rect: egui::Rect, theme: crate::Theme) {
+    ui.painter().rect(
+        rect,
+        egui::CornerRadius::same(3),
+        theme.accent_soft(),
+        egui::Stroke::new(1.0, theme.accent_line()),
+        egui::StrokeKind::Inside,
+    );
 }
 
 /// The dock's search row: the table's first line, as tall as a row, and the
@@ -327,6 +366,114 @@ mod tests {
             *harness.state(),
             "a click on the row puts the keyboard in its field"
         );
+    }
+
+    #[test]
+    fn a_selected_row_band_is_the_height_of_the_row() {
+        // The band is the row's own box. A highlight painted at the header's
+        // bottom is a separator, not a selection, and the painted rect is the
+        // one place to pin it.
+        let ctx = egui::Context::default();
+        crate::Theme::Dark.apply(&ctx);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let (rect, _) =
+                ui.allocate_exact_size(egui::vec2(200.0, row_height(ui)), egui::Sense::hover());
+            row_band(ui, rect, crate::Theme::Dark);
+        });
+        out.textures_delta.clear();
+        let band = out
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) => Some(rect.rect),
+                _ => None,
+            })
+            .expect("the selected row paints a band");
+        assert!(
+            (band.height() - ROW_HEIGHT).abs() < 0.5,
+            "the band is {:.1} points in a {ROW_HEIGHT}-point row",
+            band.height()
+        );
+    }
+
+    /// One focused field's frame and the line inside it, from egui's own shapes.
+    struct FieldFrame {
+        frame: egui::Rect,
+        fill: egui::Color32,
+        stroke: egui::Stroke,
+        ink: egui::Rect,
+    }
+
+    /// Draws one field at the row height and reports what egui painted.
+    fn field_frame(text: &str, hint: &str) -> FieldFrame {
+        let ctx = egui::Context::default();
+        crate::Theme::Dark.apply(&ctx);
+        let mut buffer = text.to_owned();
+        let draw = |ctx: &egui::Context, buffer: &mut String| {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                let height = row_height(ui);
+                let mut field = cell(ui, 100.0, height);
+                field
+                    .add(text_edit(&field, 100.0, buffer).hint_text(hint))
+                    .request_focus();
+            })
+        };
+        // The first frame only puts the focus in the field; the second paints it.
+        let mut first = draw(&ctx, &mut buffer);
+        first.textures_delta.clear();
+        let mut out = draw(&ctx, &mut buffer);
+        out.textures_delta.clear();
+        let (mut frame, mut fill, mut stroke) = (None, None, None);
+        let mut ink = None;
+        for clipped in &out.shapes {
+            match &clipped.shape {
+                egui::Shape::Rect(rect) if rect.rect.height() >= ROW_HEIGHT - 0.5 => {
+                    frame = Some(rect.rect);
+                    fill = Some(rect.fill);
+                    stroke = Some(rect.stroke);
+                }
+                egui::Shape::Text(text) => {
+                    ink = Some(egui::Rect::from_min_size(text.pos, text.galley.size()));
+                }
+                _ => {}
+            }
+        }
+        FieldFrame {
+            frame: frame.expect("the field paints a frame"),
+            fill: fill.expect("the frame has a fill"),
+            stroke: stroke.expect("the frame has a stroke"),
+            ink: ink.expect("the field paints its line"),
+        }
+    }
+
+    #[test]
+    fn the_line_sits_on_the_centre_line_of_its_field() {
+        // Both a value and the hint are atoms of the same layout, so both must
+        // land on the frame's centre line: a 24-point field with its text at the
+        // top leaves a strip that reads as an empty box.
+        for (text, hint) in [("R1", ""), ("", "name")] {
+            let field = field_frame(text, hint);
+            assert!(
+                (field.frame.height() - ROW_HEIGHT).abs() < 0.5,
+                "the frame is {:.1} points in a {ROW_HEIGHT}-point row",
+                field.frame.height()
+            );
+            let off = field.ink.center().y - field.frame.center().y;
+            assert!(
+                off.abs() <= 1.0,
+                "{text:?} with hint {hint:?} is {off:.2} points off the centre line"
+            );
+        }
+    }
+
+    #[test]
+    fn a_focused_field_keeps_a_one_point_ring() {
+        // The focus is a ring in the accent line, not a filled bar: the fill
+        // stays the field's own surface and the stroke is a single point.
+        let field = field_frame("R1", "");
+        assert_eq!(field.fill, crate::Theme::Dark.field());
+        assert_eq!(field.stroke.width, 1.0);
+        assert_eq!(field.stroke.color, crate::Theme::Dark.accent_line());
     }
 
     #[test]

@@ -11,7 +11,9 @@
 
 use crate::*;
 
-use super::table_rows::{band, cell, header_height, row, row_height, text_edit, tighten};
+use super::table_rows::{
+    band, banded_edit, cell, header_height, row, row_band, row_height, text_edit, tighten,
+};
 
 /// The Parts table's columns: caption key and the width the column keeps.
 const PART_COLUMNS: [(&str, f32); 6] = [
@@ -123,6 +125,18 @@ impl Shell {
             egui::vec2(ui.available_width(), height),
             egui::Sense::click(),
         );
+        // A selected row is marked across its whole box: the row is what the
+        // click picked, and the same selection comes from the board, so the band
+        // is where the table shows which row that is.
+        let selected = self.editors.component_selection == Some(index);
+        if selected {
+            row_band(ui, rect, self.theme);
+        }
+        if response.clicked() {
+            self.editors.component_selection = Some(index);
+            self.focus_part(index);
+            self.refresh_overlay();
+        }
         ui.scope_builder(
             egui::UiBuilder::new()
                 .max_rect(rect)
@@ -168,7 +182,12 @@ impl Shell {
         } else {
             current.to_owned()
         };
-        let field = text_edit(&cell, 64.0, &mut text).font(egui::TextStyle::Monospace);
+        let field = if self.editors.component_selection == Some(index) {
+            banded_edit(&cell, 64.0, &mut text)
+        } else {
+            text_edit(&cell, 64.0, &mut text)
+        }
+        .font(egui::TextStyle::Monospace);
         let response = cell.add(field);
         if response.gained_focus() && !active {
             edit = Some(PartEdit::new(
@@ -249,7 +268,12 @@ impl Shell {
         } else {
             current.to_owned()
         };
-        let field = text_edit(&cell, 100.0, &mut text).hint_text(hint);
+        let field = if self.editors.component_selection == Some(index) {
+            banded_edit(&cell, 100.0, &mut text)
+        } else {
+            text_edit(&cell, 100.0, &mut text)
+        }
+        .hint_text(hint);
         let response = cell.add(field);
         if response.gained_focus() && !active {
             edit = Some(PartEdit::new(

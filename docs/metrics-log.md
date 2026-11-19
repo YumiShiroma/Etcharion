@@ -10911,7 +10911,7 @@ the board does.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests draw a field and a band in an offscreen `egui::Context` and read the shapes
 back, so the centre line, the frame's fill and stroke and the band's height are
-numbers, not pictures. Default tests 934; locale keys 2446.
+numbers, not pictures. Default tests 939; locale keys 2446.
 
 ## 0.0.695 — a centroid report belongs to one document and one point
 
