@@ -424,6 +424,31 @@ pub(crate) fn left_stack(
     }
 }
 
+/// Space a floating card keeps from the edge of the stage, in points.
+pub(crate) const CARD_MARGIN: f32 = 24.0;
+
+/// Places a card of `size` at the bottom centre of the stage.
+///
+/// A card that reports a running job is an overlay, not a dialog: it hangs over
+/// the board where no column or window is drawn, so a corner of the window is
+/// the one place it cannot go. The bottom is fixed first — the hint line under
+/// the left column must keep its rows even when the window is short — and the
+/// side is centred, sliding to the left margin when the stage is narrower than
+/// the card plus its margins. A card taller than the stage therefore grows
+/// upward past the toolbar instead of down over the hint.
+pub(crate) fn card_rect(stage: egui::Rect, size: egui::Vec2, margin: f32) -> egui::Rect {
+    let inner = egui::Rect::from_min_max(
+        egui::pos2(stage.min.x + margin, stage.min.y + margin),
+        egui::pos2(
+            (stage.max.x - margin).max(stage.min.x + margin),
+            (stage.max.y - margin).max(stage.min.y + margin),
+        ),
+    );
+    let x = (inner.center().x - size.x * 0.5)
+        .clamp(inner.min.x, (inner.max.x - size.x).max(inner.min.x));
+    egui::Rect::from_min_size(egui::pos2(x, inner.max.y - size.y), size)
+}
+
 pub(crate) fn remember(recent: &mut Vec<String>, path: &str, limit: usize) {
     recent.retain(|entry| entry != path);
     recent.insert(0, path.to_owned());
@@ -652,6 +677,32 @@ mod tests {
             layout.visible_rect(screen).min.y - without.min.y,
             layout.toolbar_h + CHROME_GAP
         );
+    }
+
+    #[test]
+    fn a_card_hangs_at_the_bottom_centre_of_the_stage() {
+        let stage = egui::Rect::from_min_max(egui::pos2(324.0, 100.0), egui::pos2(1240.0, 888.0));
+        let card = card_rect(stage, egui::vec2(260.0, 90.0), CARD_MARGIN);
+        assert_eq!(card.center().x, stage.center().x);
+        assert_eq!(card.max.y, stage.max.y - CARD_MARGIN);
+        assert!(card.min.y >= stage.min.y + CARD_MARGIN);
+        assert!(card.min.x >= stage.min.x && card.max.x <= stage.max.x);
+    }
+
+    #[test]
+    fn a_narrow_stage_keeps_the_card_inside() {
+        let stage = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(200.0, 400.0));
+        let card = card_rect(stage, egui::vec2(160.0, 60.0), CARD_MARGIN);
+        assert_eq!(card.min.x, stage.min.x + CARD_MARGIN);
+        assert!(card.max.x <= stage.max.x);
+    }
+
+    #[test]
+    fn a_card_taller_than_the_stage_stops_above_the_hint_line() {
+        let stage = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(800.0, 300.0));
+        let card = card_rect(stage, egui::vec2(260.0, 420.0), CARD_MARGIN);
+        assert_eq!(card.max.y, stage.max.y - CARD_MARGIN);
+        assert!(card.min.y < stage.min.y);
     }
 
     #[test]

@@ -10871,3 +10871,20 @@ the click and the paint.
 Command: `cargo test --workspace` (debug, default features). The probe board was
 built in the test process and removed before the commit, so no fixture is
 needed. Default tests 928; locale keys 2446.
+
+## 0.0.693 — the job cards belong to the stage, not the window's corner
+
+The owner's screenshot showed `Writing 0 s` pinned to the top-right of the
+window and covering Info selected. `writing_card` anchored its area at
+`RIGHT_TOP` with a fixed offset, so the card followed the window instead of the
+board. Both job cards now sit at the bottom centre of the stage:
+`layout::card_rect` is pure rect arithmetic — the bottom margin is fixed first,
+the card is centred, and a stage narrower than the card plus its margins slides
+it to the left margin — while `card_size` reads the area's last measured size,
+so egui's invisible sizing frame costs no flicker. The loading card had the same
+screen-relative placement and moved with it, and both draw in the background
+order, which lies over the canvas and under every panel, window and menu.
+
+Command: `cargo test --workspace` (debug, default features). No fixture and no
+timing: the helper is rect arithmetic and the tests open no window. Default
+tests 931; locale keys 2446.

@@ -47,8 +47,8 @@ impl eframe::App for Shell {
         }
 
         self.canvas(ui, pixels_per_point);
-        self.loading_card(&ctx, screen);
-        self.writing_card(&ctx);
+        self.loading_card(&ctx, visible);
+        self.writing_card(&ctx, visible);
 
         self.draw_stage(&ctx, screen, &layout);
         self.draw_windows(&ctx);
@@ -605,7 +605,7 @@ impl Shell {
     }
 
     /// The card that covers the empty board while a load runs.
-    fn loading_card(&mut self, ctx: &egui::Context, screen: egui::Rect) {
+    fn loading_card(&mut self, ctx: &egui::Context, stage: egui::Rect) {
         let Some(path) = self.files.loader.label.clone() else {
             return;
         };
@@ -615,9 +615,13 @@ impl Shell {
             .started
             .map_or(0.0, |started| started.elapsed().as_secs_f32());
         let mut cancel = false;
-        egui::Area::new(egui::Id::new("loading"))
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .order(egui::Order::Foreground)
+        let id = egui::Id::new("loading");
+        egui::Area::new(id)
+            // A card reports a job, it does not own the board: it hangs over
+            // the canvas at the bottom of the stage, in the background order
+            // that lies under every panel and window but over the board.
+            .order(egui::Order::Background)
+            .fixed_pos(layout::card_rect(stage, card_size(ctx, id), layout::CARD_MARGIN).min)
             .show(ctx, |ui| {
                 egui::Frame::NONE
                     .fill(self.theme.panel())
@@ -625,7 +629,7 @@ impl Shell {
                     .corner_radius(egui::CornerRadius::same(7))
                     .inner_margin(egui::Margin::same(18))
                     .show(ui, |ui| {
-                        ui.set_max_width((screen.width() * 0.5).max(240.0));
+                        ui.set_max_width((stage.width() * 0.5).max(240.0));
                         ui.horizontal(|ui| {
                             ui.add(egui::Spinner::new().size(18.0));
                             ui.label(
@@ -674,7 +678,7 @@ impl Shell {
     }
 
     /// The card for a write that is still running.
-    fn writing_card(&mut self, ctx: &egui::Context) {
+    fn writing_card(&mut self, ctx: &egui::Context, stage: egui::Rect) {
         let Some(progress) = self.files.writer.progress.clone() else {
             return;
         };
@@ -687,9 +691,15 @@ impl Shell {
         let total = progress.total();
         let done = progress.done();
         let mut cancel = false;
-        egui::Area::new(egui::Id::new("writing"))
-            .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-16.0, 96.0))
-            .order(egui::Order::Foreground)
+        let id = egui::Id::new("writing");
+        egui::Area::new(id)
+            // The write card used to sit in the window's top-right corner,
+            // over Info selected; it belongs to the job and the stage, not to
+            // the window, so it hangs at the bottom of the canvas instead.
+            // The background order keeps it over the board and under every
+            // panel, window and menu.
+            .order(egui::Order::Background)
+            .fixed_pos(layout::card_rect(stage, card_size(ctx, id), layout::CARD_MARGIN).min)
             .show(ctx, |ui| {
                 egui::Frame::NONE
                     .fill(self.theme.panel())
@@ -767,4 +777,14 @@ impl Shell {
 
         ui.ctx().request_repaint();
     }
+}
+
+/// The size a card had when it was last laid out, or zero before its first.
+///
+/// A card is placed by a rect, and the rect needs the size before the content
+/// exists. egui hides an area on the frame that measures it, so the zero
+/// estimate is never seen, and the next frame places the measured card.
+fn card_size(ctx: &egui::Context, id: egui::Id) -> egui::Vec2 {
+    ctx.memory(|memory| memory.area_rect(id))
+        .map_or(egui::Vec2::ZERO, |rect| rect.size())
 }
