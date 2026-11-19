@@ -10839,3 +10839,35 @@ through the same helper, so a re-recorded binding resolves back.
 Command: `cargo test --workspace` (debug, default features). No fixture and no
 timing: the matcher is a few boolean comparisons and the tests open no window.
 Default tests 922; locale keys 2446.
+
+## 0.0.692 — leaving a name cell no longer freezes the dock
+
+The owner reported that after a name cell lost focus the search field stalled
+before it took the click, and that the search field and the editable cells were
+too small to hit. The commit was light in name only: `commit_part_name`, and its
+designator and angle siblings, wrote through `DerefMut`, which moves the board
+revision — the key of the scene, the pick index, the aperture rows and both net
+caches — so the frame after the commit re-extracted the connectivity. A
+temporary probe on a 30 002-object board timed the name write at 9 µs, the
+extract that followed at 27.8 s in debug and the pin report at 0.7 ms; the same
+write through `SharedBoard::edit_component` takes 2 µs and leaves the net cache
+at 0.4 µs and the pin report at 0.1 µs, and the structural test pins the
+revision across the edit.
+
+The rows are 24 points tall instead of the theme's 18: `ROW_HEIGHT` is the floor
+both for the row and for the control height of the cell, a `TextEdit` takes the
+cell's height through `table_rows::text_edit`, and the band's pitch follows at
+26. The dock's search row is allocated whole at the row height with the field
+filling it, so a click anywhere on the row focuses the field instead of only the
+glyphs. The Parts table moved to `panels/parts_table.rs`, which keeps the dock
+and the table under 1000 lines each.
+
+Rows were expected to appear only after a click on a cell: they do not. The
+table is drawn by the same frame that sets `menus.table_tab` or the query,
+`frame_end` asks for a repaint every frame, and no body is drawn inside a
+focused widget's scope; with the commit fixed nothing freezes the frame between
+the click and the paint.
+
+Command: `cargo test --workspace` (debug, default features). The probe board was
+built in the test process and removed before the commit, so no fixture is
+needed. Default tests 928; locale keys 2446.

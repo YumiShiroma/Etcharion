@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use crate::scene3d::Artwork;
 
-use etcharion_model::{Board, LayerColors};
+use etcharion_model::{Board, Component, LayerColors};
 use etcharion_render::linear;
 
 /// A board behind an `Arc`, copy-on-write on mutation.
@@ -81,6 +81,22 @@ impl SharedBoard {
         edit(board)
     }
 
+    /// Applies an edit that touches one component and nothing else.
+    ///
+    /// A designator, a name and an angle are fields of a placed part: no layer
+    /// object moves, so the scene, the pick index, the aperture rows and the
+    /// net answers still describe the board in front. The write therefore goes
+    /// the light way, like [`edit_components`](Self::edit_components), and the
+    /// revision stays put; a write through `DerefMut` bumped it and made the
+    /// next frame re-extract the connectivity for one edited row.
+    pub(crate) fn edit_component(&mut self, index: usize, edit: impl FnOnce(&mut Component)) {
+        self.edit_components(|board| {
+            if let Some(component) = board.components.get_mut(index) {
+                edit(component);
+            }
+        });
+    }
+
     /// Recolours layers without counting as a geometry edit.
     ///
     /// The revision is the key of every per-board cache — the nets, the pin
@@ -125,7 +141,7 @@ impl DerefMut for SharedBoard {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use etcharion_model::{Layer, LayerColors, LayerKind, LayerSide};
+    use etcharion_model::{Deg, Layer, LayerColors, LayerKind, LayerSide, Point};
 
     fn board() -> Board {
         let mut board = Board::new();
@@ -156,6 +172,44 @@ mod tests {
         let first = shared.snapshot();
         let second = shared.snapshot();
         assert!(Arc::ptr_eq(&first, &second));
+    }
+
+    #[test]
+    fn a_name_edit_is_one_step_and_does_not_move_the_revision() {
+        // The reported stall: leaving a name cell committed the edit through
+        // `DerefMut`, the revision moved, and the next frame re-extracted the
+        // connectivity. A name is a component field, not geometry.
+        let mut shared = SharedBoard::new(board());
+        let mut component = Component::new(
+            "R1",
+            "10k",
+            "0603",
+            LayerSide::Top,
+            Point::ORIGIN,
+            Deg::ZERO,
+        );
+        component.value = "10k".to_owned();
+        shared.edit_components(|board| board.components.push(component.clone()));
+        let mut history = etcharion_ops::History::new(4);
+        let before = shared.revision();
+
+        let mut after = component.clone();
+        after.value = "4k7".to_owned();
+        shared.edit_component(0, |part| part.value.clone_from(&after.value));
+        history.push(etcharion_ops::Commit::component_changed(
+            "part name",
+            0,
+            component,
+            after,
+        ));
+
+        assert_eq!(shared.components[0].value, "4k7");
+        assert_eq!(history.depth(), 1, "one name is one undo step");
+        assert_eq!(
+            shared.revision(),
+            before,
+            "no layer object moved: every cache keyed by the revision survives"
+        );
     }
 
     #[test]

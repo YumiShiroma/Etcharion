@@ -10,6 +10,7 @@ mod inspector;
 pub(crate) mod layers;
 mod modes;
 mod panel_mode;
+mod parts_table;
 mod sections;
 mod status;
 mod table_cache;
