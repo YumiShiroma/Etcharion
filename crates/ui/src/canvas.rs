@@ -63,6 +63,7 @@ impl Shell {
             .show(ui, |ui| {
                 let (rect, response) =
                     ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+                self.cursor.canvas = Some(rect);
                 let viewport = [
                     rect.width() * pixels_per_point,
                     rect.height() * pixels_per_point,

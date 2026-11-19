@@ -634,6 +634,9 @@ impl Shell {
         self.ui.documents.source_camera = None;
         self.ui.documents.source_view = None;
         self.frame.needs_fit = true;
+        // The pointer that was on the old board has not touched this one: a
+        // warp pending from there must not land on the loaded geometry.
+        self.disarm_warp();
         // An open Reports window belongs to the board that was in front; a
         // new project must replace its table, not just the canvas.
         self.refresh_open_report();
@@ -676,6 +679,7 @@ impl Shell {
         let Some(first) = paths.first().cloned() else {
             return;
         };
+        self.disarm_warp();
         if self.files.loader.rx.is_some() {
             self.saved = Some(self.localizer.tr("status-loading").to_owned());
             return;

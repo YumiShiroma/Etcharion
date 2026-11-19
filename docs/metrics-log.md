@@ -10939,3 +10939,26 @@ the dialog table `13.230, 64.580`, the saved CSV `13.230, 64.580`,
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 document test builds a one-part board and its panel instance in the test
 process. Default tests 939; locale keys 2446.
+
+## 0.0.697 — the pointer stays where the compositor put it
+
+The owner started the programme and the mouse cursor twitched twice before any
+click. The only code that moves the pointer is `Shell::goto`, reached from the
+Coords card's two coordinate fields: it sends `ViewportCommand::CursorPosition`
+and leaves a `warp_pending` for `settle_warp` to check one frame later. Nothing
+in it told a command the owner typed apart from a field reached during startup,
+a project load or the first fit, so the window system could be asked to move the
+pointer while the board was still arriving.
+
+`Cursor::warp_armed` is now the gate. A button or the wheel arms it, a typed
+coordinate arms it because that is the command the warp exists for, and a project
+open, a source/panel switch and a new document disarm it. `pointer::should_warp`
+holds the whole decision — armed, a pending request, a target on the canvas
+rather than over a panel, and at least three frames drawn — while `settle_warp`
+also refuses a pointer outside the window, so the startup frames cannot warp even
+if a request slips through and the rule is read as a pure function rather than
+through a compositor.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests call `should_warp` for the startup sequence, the armed sequence and each
+refusal, so no viewport is needed. Default tests 941; locale keys 2446.

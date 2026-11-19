@@ -12,6 +12,9 @@ impl eframe::App for Shell {
         self.poll_load();
         self.poll_write();
         self.poll_io(ui.ctx());
+        // A warp has to be asked for: the first button or wheel after a load is
+        // what arms one, never the window opening.
+        self.note_pointer_gesture(ui.ctx());
         // The selection filter asks which net an object belongs to on every
         // hover; the answers are rebuilt here, once per board and revision.
         self.refresh_nets();

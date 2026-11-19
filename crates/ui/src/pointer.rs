@@ -78,6 +78,24 @@ pub(crate) fn warp(delta: [f32; 2]) -> Result<&'static str, String> {
     }
 }
 
+/// Frames a warp waits for after the window opens.
+///
+/// The first frames are the compositor's: it places the window, the board is
+/// fitted and the pointer is mapped, so a warp there has no gesture behind it
+/// and reads as the cursor twitching on its own.
+pub(crate) const WARP_WARMUP_FRAMES: u64 = 3;
+
+/// Whether a requested pointer warp may be issued.
+///
+/// All four have to hold: a gesture armed it since the last load, a warp is
+/// pending, the point it aims at is on the canvas rather than over a panel, and
+/// the warm-up frames are past. Nothing here asks the window system anything, so
+/// the decision is testable without a viewport.
+#[must_use]
+pub(crate) fn should_warp(armed: bool, pending: bool, over_canvas: bool, frame_index: u64) -> bool {
+    armed && pending && over_canvas && frame_index >= WARP_WARMUP_FRAMES
+}
+
 /// Whether this session is Wayland.
 #[must_use]
 pub(crate) fn is_wayland() -> bool {
@@ -107,5 +125,31 @@ mod tests {
         assert!(!needs_helper(false, true, false));
         // Nothing was asked for.
         assert!(!needs_helper(true, false, false));
+    }
+
+    #[test]
+    fn no_input_means_no_warp_in_the_first_frames() {
+        // The owner starts the programme and does nothing: every frame asks for
+        // a warp, and every frame must leave the pointer where it was.
+        for frame in 0..WARP_WARMUP_FRAMES {
+            assert!(
+                !should_warp(false, true, true, frame),
+                "frame {frame} warped without a gesture"
+            );
+        }
+        assert!(!should_warp(false, true, true, 10_000));
+    }
+
+    #[test]
+    fn a_gesture_may_warp_only_over_the_canvas_and_after_the_warm_up() {
+        // Armed and pending, but the window is still settling.
+        assert!(!should_warp(true, true, true, WARP_WARMUP_FRAMES - 1));
+        // Armed and past the warm-up, but the warp would land over a panel.
+        assert!(!should_warp(true, true, false, WARP_WARMUP_FRAMES));
+        // Nothing was requested: arming a gesture does not move the pointer by
+        // itself.
+        assert!(!should_warp(true, false, true, WARP_WARMUP_FRAMES));
+        // The gesture, the request and the canvas: the warp may go.
+        assert!(should_warp(true, true, true, WARP_WARMUP_FRAMES));
     }
 }

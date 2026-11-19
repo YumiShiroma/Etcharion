@@ -294,6 +294,7 @@ impl Shell {
             self.frame.needs_fit = true;
         }
         self.clear_selection();
+        self.disarm_warp();
         // Overrides name layers of the document they were set on.
         self.ui.stencil_overrides.clear();
         // The other document has its own nets, and it starts at revision zero

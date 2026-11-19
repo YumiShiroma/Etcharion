@@ -28,6 +28,16 @@ pub(crate) struct Cursor {
     /// A pointer warp asked for on the last frame, in points, waiting to be
     /// checked: a Wayland compositor refuses it silently.
     pub(crate) warp_pending: Option<[f32; 2]>,
+    /// Whether a real gesture has asked for a warp since the last load.
+    ///
+    /// A warp without a gesture moves the pointer out from under the owner on
+    /// startup, so the request waits for a button or the wheel.
+    pub(crate) warp_armed: bool,
+    /// The canvas rect of this frame, in points.
+    ///
+    /// A warp may only land on the board: over a panel or outside the window
+    /// the pointer belongs to the window system, not to the next click.
+    pub(crate) canvas: Option<egui::Rect>,
     /// Coordinate entry: the value in each field, and whether the field has it.
     pub(crate) goto_x: f32,
     /// The second half of the same entry.

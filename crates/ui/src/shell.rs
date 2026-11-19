@@ -389,6 +389,32 @@ impl Shell {
         self.refresh_overlay();
     }
 
+    /// Arms the pointer warp for the rest of the session after a gesture.
+    ///
+    /// Only a button or the wheel counts. A pointer move does not: a
+    /// compositor delivers one when it maps the window and puts the pointer
+    /// inside it, and arming on that would arm the warp before the owner has
+    /// touched anything.
+    pub(crate) fn note_pointer_gesture(&mut self, ctx: &egui::Context) {
+        let gesture = ctx.input(|input| {
+            input.pointer.any_down()
+                || input
+                    .events
+                    .iter()
+                    .any(|event| matches!(event, egui::Event::MouseWheel { .. }))
+        });
+        self.cursor.warp_armed |= gesture;
+    }
+
+    /// Forgets a pending warp and waits for the next gesture after a load.
+    ///
+    /// A board that arrives replaces everything the previous one put on screen,
+    /// and a warp asked for there must not follow the pointer onto the new one.
+    pub(crate) fn disarm_warp(&mut self) {
+        self.cursor.warp_pending = None;
+        self.cursor.warp_armed = false;
+    }
+
     /// Checks whether the pointer warp asked for last frame arrived.
     ///
     /// The window system answers a refusal with silence, so the only evidence is
@@ -400,6 +426,20 @@ impl Shell {
         let Some(target) = self.cursor.warp_pending.take() else {
             return;
         };
+        // The pointer belongs to the owner until a gesture asks for it. A warp
+        // that lands on a panel or outside the window would move the cursor
+        // away from the widget the click is about, so only the board receives
+        // one, and only while the pointer is in the window at all.
+        let pointer_inside = ctx.input(|input| input.pointer.hover_pos()).is_some();
+        let over_canvas = self
+            .cursor
+            .canvas
+            .is_some_and(|rect| rect.contains(egui::pos2(target[0], target[1])));
+        if !pointer_inside
+            || !pointer::should_warp(self.cursor.warp_armed, true, over_canvas, self.frame.frames)
+        {
+            return;
+        }
         let arrived = ctx
             .input(|input| input.pointer.hover_pos())
             .is_some_and(|at| (at.x - target[0]).abs() <= 4.0 && (at.y - target[1]).abs() <= 4.0);
@@ -450,6 +490,9 @@ impl Shell {
         let point = view.screen(world);
         self.cursor.world = Some(world);
         self.cursor.snap = None;
+        // Typing a coordinate is the gesture this command exists for, so the
+        // warp it asks for is already armed however the field was reached.
+        self.cursor.warp_armed = true;
         ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(point));
         self.cursor.warp_pending = Some([point.x, point.y]);
     }
