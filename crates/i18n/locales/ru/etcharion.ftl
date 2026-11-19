@@ -277,6 +277,7 @@ tool-drill = Сверло
 tool-mill = Фреза
 panel-length = Длина
 panel-no-drill = Слоёв сверловки нет
+panel-no-match = Поиск ничего не нашёл
 panel-hits = Отверстия
 panel-slots = Слоты
 status-saved = Сохранено
@@ -1258,6 +1259,12 @@ unit-net = { $count ->
     [few] цепи
     [many] цепей
    *[other] цепей
+}
+unit-part = { $count ->
+    [one] деталь
+    [few] детали
+    [many] деталей
+   *[other] деталей
 }
 unit-finding = { $count ->
     [one] находка

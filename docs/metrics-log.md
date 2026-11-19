@@ -10795,3 +10795,26 @@ two lines through the shared helper.
 Command: `cargo test --workspace` (debug, default features). No fixture and no
 timing: the sizes are one fold over the layers the panel already had.
 Default tests 914; locale keys 2440.
+
+## 0.0.690 — a search draws the dock's tab, not every table
+
+The owner typed a designator on the Parts tab and read five sections: Layers,
+Apertures, Drill, Parts and Nets, each under its own heading, four of them
+empty. The search had been written as one list over everything, which was true
+when the dock was one page; once it gained tabs, the fan-out buried the answer.
+`panels::sections::sections_for(tab, has_query)` now names the tables a frame
+draws, and the answer is one tab with a query and one tab without, so
+`data_panel` draws the tab in front and no headings.
+
+Findings keep their own text and their own search, so their table is drawn
+exactly as before and no filtering was added to them. A table that the query
+empties says `Nothing matches the search` in its own section instead of
+borrowing another tab's rows, and the footer's parts case counts components
+instead of falling through to the layer count.
+
+The plan is a pure function tested for all six tabs with and without a query;
+the tables themselves need a `Shell` and keep the tests they had.
+
+Command: `cargo test --workspace` (debug, default features). No fixture and no
+timing: the dock draws one table instead of five and the plan is a match on the
+tab. Default tests 916; locale keys 2446.

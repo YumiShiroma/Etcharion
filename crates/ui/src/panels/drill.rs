@@ -101,7 +101,12 @@ impl Shell {
             self.rebuild();
         }
         if shown == 0 {
-            ui.weak(self.localizer.tr("panel-no-drill"));
+            let key = if needle.is_empty() {
+                "panel-no-drill"
+            } else {
+                "panel-no-match"
+            };
+            ui.weak(self.localizer.tr(key));
         }
     }
 }

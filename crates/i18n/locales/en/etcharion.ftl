@@ -277,6 +277,7 @@ tool-drill = Drill
 tool-mill = Mill
 panel-length = Length
 panel-no-drill = No drill layers
+panel-no-match = Nothing matches the search
 panel-hits = Hits
 panel-slots = Slots
 status-saved = Saved
@@ -1252,6 +1253,10 @@ unit-aperture = { $count ->
 unit-net = { $count ->
     [one] net
    *[other] nets
+}
+unit-part = { $count ->
+    [one] part
+   *[other] parts
 }
 unit-finding = { $count ->
     [one] finding

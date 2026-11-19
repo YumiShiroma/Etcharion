@@ -3,6 +3,7 @@
 use crate::*;
 
 use super::drill::drill_rows;
+use super::sections::{TableSection, sections_for};
 use super::table_rows::{band, cell, header_height, row, row_height, tighten};
 
 /// The Parts table's columns: caption key and the width the column keeps.
@@ -106,32 +107,19 @@ impl Shell {
                 // Leave room for the scrollbar, or the last column sits under
                 // it and the numbers are unreadable at the edge.
                 ui.set_max_width((ui.available_width() - 14.0).max(140.0));
-                if needle.is_empty() {
-                    match self.menus.table_tab {
-                        1 => self.table_apertures(ui, &needle),
-                        2 => self.table_drill(ui, &needle),
-                        3 => self.table_parts(ui, &needle),
-                        4 => self.table_nets(ui, &needle),
-                        5 => self.table_findings(ui),
-                        _ => self.table_layers(ui, &needle),
+                // One tab, one table: a search narrows the dock to the list in
+                // front instead of stacking every table under its own heading.
+                // An empty table says so itself rather than borrowing a
+                // neighbour's rows.
+                for section in sections_for(self.menus.table_tab, !needle.is_empty()) {
+                    match section {
+                        TableSection::Layers => self.table_layers(ui, &needle),
+                        TableSection::Apertures => self.table_apertures(ui, &needle),
+                        TableSection::Drill => self.table_drill(ui, &needle),
+                        TableSection::Parts => self.table_parts(ui, &needle),
+                        TableSection::Nets => self.table_nets(ui, &needle),
+                        TableSection::Findings => self.table_findings(ui),
                     }
-                } else {
-                    // One search over everything: a code, a layer and a part
-                    // answer in the same list instead of hiding behind a tab.
-                    self.section_header(ui, "tab-layers");
-                    self.table_layers(ui, &needle);
-                    ui.add_space(6.0);
-                    self.section_header(ui, "tab-apertures");
-                    self.table_apertures(ui, &needle);
-                    ui.add_space(6.0);
-                    self.section_header(ui, "tab-drill");
-                    self.table_drill(ui, &needle);
-                    ui.add_space(6.0);
-                    self.section_header(ui, "tab-parts");
-                    self.table_parts(ui, &needle);
-                    ui.add_space(6.0);
-                    self.section_header(ui, "tab-nets");
-                    self.table_nets(ui, &needle);
                 }
             });
         // A search that leaves fewer rows than the offset would otherwise open
@@ -200,6 +188,7 @@ impl Shell {
         );
         let all_codes = rows.iter().map(|row| row.code).collect::<Vec<_>>();
         let mut toggle = None;
+        let mut shown = 0usize;
         for row in rows.iter() {
             if !needle.is_empty()
                 && !row.code_search.contains(needle)
@@ -207,6 +196,7 @@ impl Shell {
             {
                 continue;
             }
+            shown += 1;
             let code = row.code;
             let mut on = self.filter.allows_aperture(code);
             ui.horizontal(|ui| {
@@ -244,6 +234,9 @@ impl Shell {
                     );
                 });
             });
+        }
+        if shown == 0 && !needle.is_empty() {
+            ui.weak(self.localizer.tr("panel-no-match"));
         }
         if let Some((code, on)) = toggle {
             if on {
@@ -380,6 +373,7 @@ impl Shell {
         );
         let stencil = self.mode == Mode::Stencil;
         let height = row_height(ui);
+        let mut shown = 0usize;
         for (index, row) in self.layers.iter().enumerate() {
             if stencil && !row.on_stencil() {
                 continue;
@@ -390,6 +384,7 @@ impl Shell {
             {
                 continue;
             }
+            shown += 1;
             let mut on = self.filter.layers.get(index).copied().unwrap_or(true);
             ui.horizontal(|ui| {
                 if ui.checkbox(&mut on, "").changed() {
@@ -435,6 +430,9 @@ impl Shell {
                 });
             });
         }
+        if shown == 0 && !needle.is_empty() {
+            ui.weak(self.localizer.tr("panel-no-match"));
+        }
     }
 
     /// Components: reference, position, angle and an editable name.
@@ -451,6 +449,10 @@ impl Shell {
         let rows = (0..self.board.components.len())
             .filter(|index| self.part_matches(*index, needle))
             .collect::<Vec<_>>();
+        if rows.is_empty() {
+            ui.weak(self.localizer.tr("panel-no-match"));
+            return;
+        }
         tighten(ui);
         self.parts_header(ui);
         let (range, leading, trailing) = band(ui, rows.len());
@@ -794,6 +796,7 @@ impl Shell {
         }
         let header = header_height(ui);
         let body = row_height(ui);
+        let mut shown = 0usize;
         egui::Grid::new("nets-grid")
             .num_columns(3)
             .spacing([10.0, 2.0])
@@ -817,6 +820,7 @@ impl Shell {
                     {
                         continue;
                     }
+                    shown += 1;
                     // The reference list of a power net runs long; the column
                     // keeps its width and the hover names the whole thing.
                     for (text, width) in row.iter().zip(NET_COLUMNS) {
@@ -830,17 +834,9 @@ impl Shell {
                     ui.end_row();
                 }
             });
-    }
-
-    /// A small heading over a search-results section.
-    fn section_header(&mut self, ui: &mut egui::Ui, key: &str) {
-        ui.add_space(4.0);
-        ui.label(
-            egui::RichText::new(self.localizer.tr(key).to_uppercase())
-                .size(9.0)
-                .color(self.theme.text_tertiary()),
-        );
-        ui.separator();
+        if shown == 0 && !needle.is_empty() {
+            ui.weak(self.localizer.tr("panel-no-match"));
+        }
     }
 
     /// Counts under the table.
@@ -864,6 +860,15 @@ impl Shell {
                 format!(
                     "{total} {}",
                     self.localizer.tr_count("unit-aperture", total as i64)
+                )
+            }
+            3 => {
+                // The dock draws one table now, so the footer names that
+                // table's count rather than falling through to the layers.
+                let total = self.board.components.len();
+                format!(
+                    "{total} {}",
+                    self.localizer.tr_count("unit-part", total as i64)
                 )
             }
             4 => {
