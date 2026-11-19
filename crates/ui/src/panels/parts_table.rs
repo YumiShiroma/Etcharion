@@ -100,11 +100,11 @@ impl Shell {
         let scale = crate::unit_scale(self.units_mil);
         let origin = self.board.origins.space();
         let origin = [origin.x.to_mm() as f32, origin.y.to_mm() as f32];
+        // The table, the centroid report and the CSV save one coordinate: the
+        // middle of the pads, measured from the space origin.
+        let centroid = component.centroid();
         let [x, y] = crate::oriented::relative(
-            [
-                component.position.x.to_mm() as f32,
-                component.position.y.to_mm() as f32,
-            ],
+            [centroid.x.to_mm() as f32, centroid.y.to_mm() as f32],
             origin,
         );
         let x = f64::from(x) * scale;

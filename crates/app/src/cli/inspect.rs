@@ -302,7 +302,7 @@ pub(crate) fn parts(args: &[String]) -> i32 {
         loaded.board_name
     );
     for component in &loaded.board.components {
-        let position = loaded.board.origins.read(component.position);
+        let position = loaded.board.origins.read(component.centroid());
         println!(
             "  {:<10} {:<18} {:<28} {:?}  {:.3}, {:.3} mm  {}/{} pins",
             component.reference,
@@ -467,7 +467,7 @@ pub(crate) fn positions(args: &[String]) -> i32 {
         "REF", "VALUE", "SIDE", "X MM", "Y MM", "ROT"
     );
     for component in components {
-        let position = loaded.board.origins.read(component.position);
+        let position = loaded.board.origins.read(component.centroid());
         println!(
             "{:<10} {:<18} {:<7} {:>10.3} {:>10.3} {:>7.1}",
             component.reference,
@@ -892,8 +892,8 @@ mod tests {
 
     #[test]
     fn a_position_row_is_read_from_the_space_origin() {
-        let mut board = datumed(padded_pair());
-        board.components[0].position = Point::new(Nm::new(31_610_000), Nm::new(77_730_000));
+        // The pads sit below the datum, so the centroid reads negative.
+        let board = datumed(padded_pair());
         let csv = positions_csv(&board).expect("positions");
         let mut lines = csv.lines();
         let header = lines.next().unwrap();
@@ -912,7 +912,7 @@ mod tests {
         );
         let row = lines.next().unwrap();
         assert!(
-            row.contains(",0.0000,-10.0000,"),
+            row.contains(",-30.6100,-87.7300,"),
             "a part below the datum reads negative: {row}"
         );
     }
@@ -926,12 +926,20 @@ mod tests {
             OriginKind::Space,
             Some(Point::new(Nm::ZERO, Nm::new(10_000_000))),
         );
-        board.components[0].position = Point::new(Nm::new(30_000_000), Nm::new(96_000_000));
+        let dx = 30_000_000;
+        let dy = 96_000_000;
+        board.components[0].position = Point::new(Nm::new(dx), Nm::new(dy));
+        for pin in &mut board.components[0].pins {
+            pin.position = Point::new(
+                Nm::new(pin.position.x.get() + dx),
+                Nm::new(pin.position.y.get() + dy),
+            );
+        }
         let csv = positions_csv(&board).expect("positions");
         assert!(csv.lines().next().unwrap().contains("Y 10.0000 mm"));
         let row = csv.lines().nth(2).unwrap();
         assert!(
-            row.contains(",30.0000,86.0000,"),
+            row.contains(",31.0000,86.0000,"),
             "the rail is the datum, not a second shift: {row}"
         );
     }

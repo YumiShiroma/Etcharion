@@ -353,6 +353,9 @@ impl Shell {
                 self.rebuild();
                 self.refresh_nets();
                 self.frame.needs_fit = true;
+                // The panel is the document in front now, so an open report
+                // reads the array rather than the source it came from.
+                self.refresh_open_report();
             }
             Err(error) => self.saved = Some(format!("panel: {error}")),
         }

@@ -10888,3 +10888,54 @@ order, which lies over the canvas and under every panel, window and menu.
 Command: `cargo test --workspace` (debug, default features). No fixture and no
 timing: the helper is rect arithmetic and the tests open no window. Default
 tests 931; locale keys 2446.
+
+## 0.0.694 — the fields centre their line and a selected row is a band
+
+The owner's two notes on the 24-point rows: the value in the search box and in a
+`Reference` / `Name` cell hung from the top of the field, and a one-point orange
+line sat under the table header where the selected row's highlight should be.
+The line was egui's focus ring around the focused field — `TextEdit` strokes the
+frame in `visuals.selection.stroke`, one point wide — but a field that fills a
+24-point row keeps its 18-point line at the top, so the ring's upper edge was a
+bar under the header and the lower half an empty strip. There was no row band at
+all: `component_selection` is set from the board too, and the table marked it
+nowhere.
+
+`text_edit` now sets `vertical_align`, so the value and the hint are atoms on the
+frame's centre line; `row_band` paints the selected row's own box edge to edge
+with the soft fill and a one-point accent line, and `banded_edit` gives the
+designator and name fields a transparent surface so the band reads as one strip.
+A click anywhere on a row selects its part, so the band answers the same click
+the board does.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests draw a field and a band in an offscreen `egui::Context` and read the shapes
+back, so the centre line, the frame's fill and stroke and the band's height are
+numbers, not pictures. Default tests 934; locale keys 2446.
+
+## 0.0.695 — a centroid report belongs to one document and one point
+
+The owner compared `C142` in the Parts table and the Reports → Part centroids
+tab with the CSV the dialog's Save wrote and read `13.230, 64.580` beside
+`45.75, 2.84` mm. The second pair is `C142` of `ST301-HFv2/project.etchio`, not
+of the open `sample-HFv3` job. The report window kept the rows of the board it
+was built from when a project was opened or the source and panel documents were
+switched, while the Parts table followed the live board; a save could therefore
+pair one board's rows with another board's table. The Parts table, the
+inspector, `positions`, `positions_csv` and `parts` also printed
+`component.position`, the placement origin, while `centroid_report` and
+`parts --frames` printed `component.centroid()`, the middle of the pads.
+
+Now `build_report` is the one builder the dialog's Run and Save share, Save
+rebuilds a report whose document is not the active one, and an open report is
+refreshed by `install_loaded`, `switch_document` and `build_panel`.
+`Report::datum` carries the space origin into the CSV as
+`# datum: …; document: source|panel`, and every part readout uses the centroid
+from the space origin. On `sample-HFv3/project.etchio` the four readouts agree:
+the dialog table `13.230, 64.580`, the saved CSV `13.230, 64.580`,
+`positions` `13.230, 64.580` and `parts` `13.230, 64.580` mm; on
+`ST301-HFv2/project.etchio` all four read `45.750, 2.840` mm.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+document test builds a one-part board and its panel instance in the test
+process. Default tests 939; locale keys 2446.

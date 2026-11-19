@@ -22,6 +22,11 @@ pub(crate) struct ReportsUi {
     pub(crate) undefined_only: bool,
     /// The table `Run` produced.
     pub(crate) report: Report,
+    /// Which document the table was built from.
+    ///
+    /// A report names one board; saving after a document switch must rebuild
+    /// it rather than write rows of the board that used to be in front.
+    pub(crate) document: Option<crate::documents::DocumentId>,
     /// Row the keyboard cursor sits on, if any.
     pub(crate) selected_row: Option<usize>,
     /// Row the table should scroll to on this frame.
@@ -58,6 +63,7 @@ fn testpoint_report(board: &etcharion_model::Board, scope: Option<usize>) -> Rep
             .map(|header| (*header).to_owned())
             .collect(),
         rows: Vec::new(),
+        datum: None,
     };
     for point in points {
         if scope.is_some_and(|index| index != point.layer_index) {
@@ -77,6 +83,65 @@ fn testpoint_report(board: &etcharion_model::Board, scope: Option<usize>) -> Rep
     report
 }
 
+/// The table of one tab over one board.
+///
+/// The dialog's Run, its Save and the tests all call this, so a row read from
+/// the table is the row that leaves as CSV.
+fn build_report(
+    board: &etcharion_model::Board,
+    tab: usize,
+    scope: Option<usize>,
+    undefined: bool,
+) -> Report {
+    match tab {
+        0 => etcharion_ops::d_code_report(board, scope, undefined),
+        1 => etcharion_ops::bom_report(board, undefined),
+        2 => etcharion_ops::netlist_report(board),
+        3 => etcharion_ops::centroid_report(board),
+        4 => etcharion_ops::nc_tools_report(board),
+        5 => testpoint_report(board, scope),
+        _ => Report::default(),
+    }
+}
+
+/// The document a report was read from, as a CSV note names it.
+fn document_name(document: crate::documents::DocumentId) -> &'static str {
+    match document {
+        crate::documents::DocumentId::Source => "source",
+        crate::documents::DocumentId::Panel => "panel",
+    }
+}
+
+/// The whole table as CSV: the datum note, the header and every row.
+fn report_csv(report: &Report, document: crate::documents::DocumentId) -> String {
+    let mut text = String::new();
+    if let Some(datum) = &report.datum {
+        text.push_str(&format!(
+            "# datum: {datum}; document: {}\n",
+            document_name(document)
+        ));
+    }
+    text.push_str(
+        &report
+            .headers
+            .iter()
+            .map(|header| csv_cell(header))
+            .collect::<Vec<_>>()
+            .join(","),
+    );
+    text.push('\n');
+    for row in &report.rows {
+        text.push_str(
+            &row.iter()
+                .map(|cell| csv_cell(cell))
+                .collect::<Vec<_>>()
+                .join(","),
+        );
+        text.push('\n');
+    }
+    text
+}
+
 /// Escapes one CSV cell.
 fn csv_cell(text: &str) -> String {
     if text.contains([',', '"', '\n', '\r']) {
@@ -93,20 +158,12 @@ impl Shell {
         self.run_report();
     }
 
-    /// Builds the table of the active tab.
+    /// Builds the table of the active tab from the document in front.
     pub(crate) fn run_report(&mut self) {
-        let board = &self.board;
         let scope = self.ui.reports.scope;
         let undefined = self.ui.reports.undefined_only;
-        self.ui.reports.report = match self.ui.reports.tab {
-            0 => etcharion_ops::d_code_report(board, scope, undefined),
-            1 => etcharion_ops::bom_report(board, undefined),
-            2 => etcharion_ops::netlist_report(board),
-            3 => etcharion_ops::centroid_report(board),
-            4 => etcharion_ops::nc_tools_report(board),
-            5 => testpoint_report(board, scope),
-            _ => Report::default(),
-        };
+        self.ui.reports.report = build_report(&self.board, self.ui.reports.tab, scope, undefined);
+        self.ui.reports.document = Some(self.ui.documents.active);
         self.ui.reports.selected_row = None;
         self.ui.reports.scroll_row = None;
         self.saved = Some(format!(
@@ -114,6 +171,17 @@ impl Shell {
             self.localizer.tr(TABS[self.ui.reports.tab]),
             self.ui.reports.report.rows.len()
         ));
+    }
+
+    /// Rebuilds an open report so it names the document now in front.
+    ///
+    /// A window left open across a project open or a Panel build would
+    /// otherwise keep the previous board's rows, and its Save would write
+    /// them beside a live Parts table that already shows the new one.
+    pub(crate) fn refresh_open_report(&mut self) {
+        if self.ui.reports.open {
+            self.run_report();
+        }
     }
 
     /// Sends the table to the default printer as plain text.
@@ -161,26 +229,14 @@ impl Shell {
         } else {
             path.with_extension("csv")
         };
-        let report = &self.ui.reports.report;
-        let mut text = String::new();
-        text.push_str(
-            &report
-                .headers
-                .iter()
-                .map(|header| csv_cell(header))
-                .collect::<Vec<_>>()
-                .join(","),
-        );
-        text.push('\n');
-        for row in &report.rows {
-            text.push_str(
-                &row.iter()
-                    .map(|cell| csv_cell(cell))
-                    .collect::<Vec<_>>()
-                    .join(","),
-            );
-            text.push('\n');
+        // A report belongs to the document in front: switching documents or
+        // opening a project while this window is open must not leave the save
+        // writing another board's coordinates beside a live table.
+        if self.ui.reports.document != Some(self.ui.documents.active) {
+            self.run_report();
         }
+        let document = self.ui.documents.active;
+        let text = report_csv(&self.ui.reports.report, document);
         let work_path = path.clone();
         match self.files.io.start(move || {
             let result = write_sheet(&work_path, &text);
@@ -590,6 +646,54 @@ mod tests {
         assert_eq!(csv_cell("R1"), "R1");
         assert_eq!(csv_cell("a,b"), "\"a,b\"");
         assert_eq!(csv_cell("say \"hi\""), "\"say \"\"hi\"\"\"");
+    }
+
+    /// One part with pads at (0, 0) and (3, 4) mm: its centroid is (1.5, 2).
+    fn part_board(offset_nm: i64) -> etcharion_model::Board {
+        use etcharion_model::{Board, Component, ComponentPin, Deg, LayerSide, Nm, Point};
+        let mut board = Board::new();
+        let mut part = Component::new(
+            "C1",
+            "100n",
+            "R0402",
+            LayerSide::Top,
+            Point::new(Nm::new(offset_nm), Nm::ZERO),
+            Deg::ZERO,
+        );
+        for (number, x, y) in [("1", 0, 0), ("2", 3_000_000, 4_000_000)] {
+            part.pins.push(ComponentPin::new(
+                number,
+                Point::new(Nm::new(offset_nm + x), Nm::new(y)),
+            ));
+        }
+        board.components.push(part);
+        board
+    }
+
+    #[test]
+    fn a_table_row_and_its_csv_row_name_the_same_point() {
+        let report = build_report(&part_board(0), 3, None, false);
+        assert_eq!(report.rows[0][1], "1.500");
+        assert_eq!(report.rows[0][2], "2.000");
+        let csv = report_csv(&report, crate::documents::DocumentId::Source);
+        assert!(
+            csv.lines().next().unwrap().contains("document: source"),
+            "the CSV names the document: {csv}"
+        );
+        assert_eq!(csv.lines().nth(2).unwrap(), "C1,1.500,2.000,0.0,Top,100n");
+    }
+
+    #[test]
+    fn each_document_exports_its_own_instance() {
+        // The same designator in a panel instance is that instance's point; a
+        // report never mixes the source row into the array or the reverse.
+        let source = build_report(&part_board(0), 3, None, false);
+        let panel = build_report(&part_board(100_000_000), 3, None, false);
+        assert_eq!(source.rows[0][1], "1.500");
+        assert_eq!(panel.rows[0][1], "101.500");
+        let csv = report_csv(&panel, crate::documents::DocumentId::Panel);
+        assert!(csv.lines().next().unwrap().contains("document: panel"));
+        assert!(csv.lines().nth(2).unwrap().starts_with("C1,101.500,2.000,"));
     }
 }
 

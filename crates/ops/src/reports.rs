@@ -14,6 +14,11 @@ pub struct Report {
     pub headers: Vec<String>,
     /// Cells, one vector per row.
     pub rows: Vec<Vec<String>>,
+    /// The datum the coordinate cells are measured from, when they are ones.
+    ///
+    /// A report that leaves the board as a file must say where its numbers
+    /// start; the window prints the same point through the same origin.
+    pub datum: Option<String>,
 }
 
 impl Report {
@@ -21,6 +26,7 @@ impl Report {
         Self {
             headers: headers.iter().map(|header| (*header).to_owned()).collect(),
             rows: Vec::new(),
+            datum: None,
         }
     }
 }
@@ -166,6 +172,12 @@ pub fn centroid_report(board: &Board) -> Report {
             component.value.clone(),
         ]);
     }
+    let space = board.origins.space();
+    report.datum = Some(format!(
+        "space origin absolute X {:.4} Y {:.4} mm; X and Y are mm from it",
+        space.x.to_mm(),
+        space.y.to_mm()
+    ));
     report
 }
 
@@ -405,6 +417,52 @@ mod tests {
         let report = centroid_report(&board);
         assert_eq!(report.rows[0][1], "0.000");
         assert_eq!(report.rows[0][2], "-10.000");
+    }
+
+    #[test]
+    fn the_centroid_report_names_the_datum_it_reads_from() {
+        // A CSV that leaves the program has to name the point its numbers are
+        // measured from; the table shows the same point, and the header says so.
+        let mut board = board();
+        board.origins.set(
+            etcharion_model::OriginKind::Space,
+            Some(Point::new(Nm::new(31_610_000), Nm::new(87_730_000))),
+        );
+        let report = centroid_report(&board);
+        let datum = report.datum.as_deref().unwrap_or_default();
+        assert!(datum.contains("X 31.6100 Y 87.7300 mm"), "{datum}");
+        assert!(datum.contains("mm from it"), "{datum}");
+    }
+
+    #[test]
+    fn a_panel_row_is_its_own_instance_and_not_the_sources() {
+        // The source document and a panel instance both carry C1; a report of
+        // either names the coordinate of the board it was built from.
+        let part_at = |x: i64| {
+            let mut part = Component::new(
+                "C1",
+                "",
+                "",
+                LayerSide::Top,
+                Point::new(Nm::new(x), Nm::ZERO),
+                Deg::ZERO,
+            );
+            part.pins.push(ComponentPin::new(
+                "1",
+                Point::new(Nm::new(x - 1_000_000), Nm::ZERO),
+            ));
+            part.pins.push(ComponentPin::new(
+                "2",
+                Point::new(Nm::new(x + 1_000_000), Nm::ZERO),
+            ));
+            part
+        };
+        let mut source = board();
+        source.components.push(part_at(0));
+        let mut panel = board();
+        panel.components.push(part_at(100_000_000));
+        assert_eq!(centroid_report(&source).rows[0][1], "0.000");
+        assert_eq!(centroid_report(&panel).rows[0][1], "100.000");
     }
 
     #[test]

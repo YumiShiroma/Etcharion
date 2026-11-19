@@ -299,6 +299,9 @@ impl Shell {
         // The other document has its own nets, and it starts at revision zero
         // just like the one that left the screen.
         self.refresh_nets();
+        // A report names the document it was built from, so it follows the
+        // switch instead of keeping the parked board's rows.
+        self.refresh_open_report();
     }
 
     /// Whether a panel exists, parked or in front.

@@ -634,6 +634,9 @@ impl Shell {
         self.ui.documents.source_camera = None;
         self.ui.documents.source_view = None;
         self.frame.needs_fit = true;
+        // An open Reports window belongs to the board that was in front; a
+        // new project must replace its table, not just the canvas.
+        self.refresh_open_report();
     }
 
     /// Loads one path.

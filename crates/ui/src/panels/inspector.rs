@@ -71,11 +71,10 @@ impl Shell {
                     ui.label(format!("{:?}", component.side));
                     ui.end_row();
                     ui.label(self.localizer.tr("panel-position"));
+                    // The same centroid the table and the report read.
+                    let centroid = component.centroid();
                     let [x, y] = crate::oriented::relative(
-                        [
-                            component.position.x.to_mm() as f32,
-                            component.position.y.to_mm() as f32,
-                        ],
+                        [centroid.x.to_mm() as f32, centroid.y.to_mm() as f32],
                         origin,
                     );
                     ui.label(egui::RichText::new(format!("{x:.3} · {y:.3} mm")).monospace());

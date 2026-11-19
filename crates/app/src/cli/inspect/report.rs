@@ -167,15 +167,17 @@ pub(crate) fn positions_csv(board: &Board) -> Option<String> {
     );
     csv.push_str("Ref,Value,Footprint,Side,X_mm,Y_mm,Rotation,Pins,Connected\n");
     for component in components {
-        let position = board.origins.read(component.position);
+        // The same coordinate the centroid report and the Parts table read:
+        // the middle of the pads, measured from the space origin.
+        let centroid = board.origins.read(component.centroid());
         csv.push_str(&format!(
             "{},{},{},{:?},{:.4},{:.4},{:.1},{},{}\n",
             csv_field(&component.reference),
             csv_field(&component.value),
             csv_field(&component.footprint),
             component.side,
-            position.x.to_mm(),
-            position.y.to_mm(),
+            centroid.x.to_mm(),
+            centroid.y.to_mm(),
             component.rotation.get(),
             component.pins.len(),
             component.connected_pins()
@@ -187,7 +189,37 @@ pub(crate) fn positions_csv(board: &Board) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use etcharion_model::{Layer, LayerKind, LayerSide, Nm, ObjectKind, Point};
+    use etcharion_model::{
+        Component, ComponentPin, Deg, Layer, LayerKind, LayerSide, Nm, ObjectKind, OriginKind,
+        Point,
+    };
+
+    #[test]
+    fn the_positions_row_is_the_centroid_report_row() {
+        // The dialog's table and the position export must name one coordinate
+        // for C1: the middle of the pads, not the placement origin.
+        let mut board = Board::new();
+        let mut part = Component::new("C1", "", "", LayerSide::Top, Point::ORIGIN, Deg::ZERO);
+        for (number, x, y) in [("1", 0, 0), ("2", 3_000_000, 4_000_000)] {
+            part.pins.push(ComponentPin::new(
+                number,
+                Point::new(Nm::new(x), Nm::new(y)),
+            ));
+        }
+        board.components.push(part);
+        board.origins.set(
+            OriginKind::Space,
+            Some(Point::new(Nm::new(31_610_000), Nm::new(87_730_000))),
+        );
+        let csv = positions_csv(&board).expect("positions");
+        let cells: Vec<&str> = csv.lines().nth(2).unwrap().split(',').collect();
+        let report = etcharion_ops::centroid_report(&board);
+        let expected = &report.rows[0];
+        let value = |cell: &str| cell.parse::<f64>().expect("a millimetre");
+        assert_eq!(cells[0], expected[0], "reference");
+        assert!((value(cells[4]) - value(&expected[1])).abs() < 1e-6, "x");
+        assert!((value(cells[5]) - value(&expected[2])).abs() < 1e-6, "y");
+    }
 
     #[test]
     fn info_prints_the_shared_border_and_drawing_sizes() {
