@@ -661,6 +661,8 @@ struct Shell {
     part_frames: parts_view::PartFrames,
     /// The drill tool rows of the dock, rebuilt when the board changes.
     drill_rows: panels::DrillRows,
+    /// The pad outline under each hole the pad stack has shown.
+    pad_outlines: view_labels::PadOutlines,
     saved: Option<String>,
     title: String,
     sources: Vec<etcharion_project::SourceFile>,
@@ -807,6 +809,7 @@ impl Shell {
             aperture_rows: ApertureRows::default(),
             part_frames: parts_view::PartFrames::default(),
             drill_rows: panels::DrillRows::default(),
+            pad_outlines: view_labels::PadOutlines::default(),
             saved,
             title: options.title.clone(),
             sources: options.sources.clone(),

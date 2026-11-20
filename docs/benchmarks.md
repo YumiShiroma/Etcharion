@@ -390,3 +390,24 @@ debug figure is an upper bound.
 
 Two calls per frame on the tab, so the pair was 66.7 ms and is now one key
 comparison and one `Arc` clone each. The cache fills once per edit.
+
+## Pad stack, headless, 2026-11-21
+
+The pad stack paints a ring around each hole in view: the pad it lands in is
+found through the pick index and its outline is built from the aperture. That
+is board data, not camera data, and it was recomputed for up to 300 holes on
+every frame. The measurement uses a synthetic board with a copper pad and a mask
+opening on each of 300 holes.
+
+Command: `cargo test -p etcharion-ui three_hundred_holes -- --ignored
+--nocapture`, debug build, 10 runs, median. Machine: Intel Core i5-6200U,
+11 GiB, CachyOS. A debug figure is an upper bound.
+
+| Call | Outlines built | Median |
+|---|---:|---:|
+| before, every frame | 300 | 18.769 ms |
+| after, warm cache | 0 | 0.112 ms |
+
+The cache fills once per board edit or visibility change and holds at most 4096
+holes, so a long pan does not keep one entry per hole the board owns.
+

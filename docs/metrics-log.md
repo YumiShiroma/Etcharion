@@ -11119,3 +11119,29 @@ Rows, order, counts, plating and order are unchanged; a fresh board at revision
 zero is separated by the identity, and a test covers both. Default tests 948;
 locale keys 2428.
 
+## 0.0.708 — the pad stack asks the index once per hole, not every frame
+
+With the pad stack on, `paint_padstack` asked the pick index about every hole in
+view and built `ApertureShape::outline()` for every hit, twice — once to rank
+the pads by their box and once to draw the winner. Up to 300 holes a frame, and
+the answer describes the board, not the camera. `PadOutlines` now keeps the
+rings per hole, keyed by board identity and revision plus the visible-layer
+flags, because hiding a copper layer changes the answer the query gives. A
+synthetic board of 300 holes with a copper pad and a mask opening on each
+measured 18.769 ms per cold pass in debug; the warm pass is 0.112 ms, a 168×
+reduction, and the cache fills once per edit or visibility change. The cap of
+4096 holes bounds the memory a long pan can take.
+
+Command: `cargo test -p etcharion-ui three_hundred_holes -- --ignored
+--nocapture` (debug, default features), 10 runs, median. No customer fixture:
+the board is synthetic. A debug figure is an upper bound.
+
+| Call | Outlines built | Median |
+|---|---:|---:|
+| before, every frame | 300 | 18.769 ms |
+| after, warm | 0 | 0.112 ms |
+
+The rings, their order and the two-pass paint (rings, then holes) are unchanged;
+the shape is still the largest pad box under the hole. Tests cover a warm reuse,
+a hidden-layer change and a pad edit. Default tests 951; locale keys 2428.
+
