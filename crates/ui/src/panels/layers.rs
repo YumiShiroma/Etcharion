@@ -20,9 +20,25 @@ impl Shell {
             self.cursor.focus_filter = false;
         }
         ui.add_space(2.0);
-        self.part_layers(ui);
         let filter = self.filters.layer.trim().to_lowercase();
         let stencil = self.mode == Mode::Stencil;
+        let (top_count, bottom_count) = self.part_counts();
+        let kind = self.localizer.tr("layer-kind-parts").to_lowercase();
+        let matches =
+            |name: &str| filter.is_empty() || name.contains(&filter) || kind.contains(&filter);
+        let top_parts =
+            top_count > 0 && matches(&self.localizer.tr("view-top-parts").to_lowercase());
+        let bottom_parts =
+            bottom_count > 0 && matches(&self.localizer.tr("view-bottom-parts").to_lowercase());
+        let allowed = self
+            .layers
+            .iter()
+            .map(|layer| {
+                (!stencil || layer.on_stencil())
+                    && (filter.is_empty() || layer.name_lower.contains(&filter))
+            })
+            .collect::<Vec<_>>();
+        let plan = stack_rows(&self.layers, top_parts, bottom_parts);
         let mut rows: Vec<(usize, egui::Rect)> = Vec::new();
         // The list scrolls inside the panel: the rows never grow over the
         // status panel under it.
@@ -33,20 +49,24 @@ impl Shell {
             .show(ui, |ui| {
                 // One flat list in board order: the layer type is a column, not
                 // a heading, and grouping by it split the stack the user had
-                // just arranged.
-                let indices = self
-                    .layers
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, layer)| {
-                        (!stencil || layer.on_stencil())
-                            && (filter.is_empty() || layer.name_lower.contains(&filter))
-                    })
-                    .map(|(index, _)| index)
-                    .collect::<Vec<_>>();
-                for index in indices {
-                    let rect = self.layer_row_editor(ui, index);
-                    rows.push((index, rect));
+                // just arranged. The part rows keep their place at the copper
+                // edges and are not drag targets.
+                for entry in plan {
+                    match entry {
+                        StackRow::Layer(index) => {
+                            if !allowed.get(index).copied().unwrap_or(false) {
+                                continue;
+                            }
+                            let rect = self.layer_row_editor(ui, index);
+                            rows.push((index, rect));
+                        }
+                        StackRow::TopParts => {
+                            self.part_layer_row(ui, true, top_count);
+                        }
+                        StackRow::BottomParts => {
+                            self.part_layer_row(ui, false, bottom_count);
+                        }
+                    }
                     ui.add_space(2.0);
                 }
             });
@@ -88,79 +108,104 @@ impl Shell {
         self.layer_properties(ui);
     }
 
-    /// The two part layers: a view of the components, toggled like a layer.
+    /// How many placed parts are on each side.
+    fn part_counts(&self) -> (usize, usize) {
+        self.board
+            .components
+            .iter()
+            .fold((0, 0), |counts, component| {
+                if component.side == etcharion_model::LayerSide::Bottom {
+                    (counts.0, counts.1 + 1)
+                } else {
+                    (counts.0 + 1, counts.1)
+                }
+            })
+    }
+
+    /// One part layer in the stack: the visibility dot, the kind and the side.
     ///
-    /// A side gets its row only when it has parts: the list never opens with
-    /// two empty rows for a board that may never carry a component, and the
-    /// layer appears the moment the first part lands on that side. They are not
-    /// file layers — nothing is written to Gerber.
-    fn part_layers(&mut self, ui: &mut egui::Ui) {
-        let counts = [("view-top-parts", true), ("view-bottom-parts", false)].map(|(key, top)| {
-            let count = self
-                .board
-                .components
-                .iter()
-                .filter(|component| (component.side == etcharion_model::LayerSide::Bottom) != top)
-                .count();
-            (key, top, count)
+    /// The row is not a board layer and is never dragged or written: it only
+    /// names the overlay and carries its count, in the same columns as the
+    /// copper rows around it.
+    fn part_layer_row(&mut self, ui: &mut egui::Ui, top: bool, count: usize) -> egui::Rect {
+        let name = self.localizer.tr(if top {
+            "view-top-parts"
+        } else {
+            "view-bottom-parts"
         });
-        if counts.iter().all(|(_, _, count)| *count == 0) {
-            return;
-        }
+        let kind = self.localizer.tr("layer-kind-parts");
+        let mut visible = if top {
+            self.layout.show_top_parts
+        } else {
+            self.layout.show_bottom_parts
+        };
         let accent = self.theme.accent();
-        for (key, top, count) in counts {
-            if count == 0 {
-                continue;
-            }
-            let mut visible = if top {
-                self.layout.show_top_parts
-            } else {
-                self.layout.show_bottom_parts
-            };
-            ui.horizontal(|ui| {
+        let width = layer_row::row_width(ui.available_width());
+        let row_response = ui.allocate_ui_with_layout(
+            egui::vec2(width, 20.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                let spacing = ui.spacing().item_spacing.x;
+                let trailing = layer_row::trailing_width(
+                    self.layout.layer_colours,
+                    self.layout.layer_objects,
+                    ui.spacing().interact_size.x,
+                    spacing,
+                );
+                let columns = layer_row::row_columns(width, trailing, spacing);
                 if crate::properties::visibility_toggle(ui, accent, visible) {
                     visible = !visible;
                 }
                 ui.add_sized(
-                    [9.0, 18.0],
+                    [layer_row::GRIP_WIDTH, 18.0],
                     egui::Label::new(
                         egui::RichText::new(fonts::ICON_GRIP)
                             .size(9.0)
                             .color(self.theme.text_tertiary()),
                     ),
                 );
-                ui.label(
-                    egui::RichText::new(self.localizer.tr(key))
-                        .size(11.0)
-                        .color(if visible {
-                            self.theme.text()
-                        } else {
-                            egui::Color32::from_gray(120)
-                        }),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.weak(
-                        egui::RichText::new(format!("{count}"))
-                            .size(9.5)
-                            .monospace(),
-                    );
-                });
-            });
-            let was = if top {
-                self.layout.show_top_parts
-            } else {
-                self.layout.show_bottom_parts
-            };
-            if top {
-                self.layout.show_top_parts = visible;
-            } else {
-                self.layout.show_bottom_parts = visible;
-            }
-            if was != visible {
-                self.refresh_overlay();
-            }
+                let mut cell = super::table_rows::cell(ui, columns.ty, 20.0);
+                cell.add(egui::Label::new(egui::RichText::new(&kind).size(9.5)).truncate())
+                    .on_hover_text(&kind);
+                let text = egui::RichText::new(&name).size(11.5);
+                let text = if visible {
+                    text
+                } else {
+                    text.color(egui::Color32::from_gray(120))
+                };
+                layer_name_cell(ui, &name, text, columns.name);
+                if self.layout.layer_objects {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let text = format!("{count}");
+                        let mut cell = super::table_rows::cell(ui, layer_row::OBJECTS_WIDTH, 20.0);
+                        cell.add(
+                            egui::Label::new(
+                                egui::RichText::new(&text)
+                                    .size(9.5)
+                                    .monospace()
+                                    .color(self.theme.text_tertiary()),
+                            )
+                            .truncate(),
+                        )
+                        .on_hover_text(text);
+                    });
+                }
+            },
+        );
+        let was = if top {
+            self.layout.show_top_parts
+        } else {
+            self.layout.show_bottom_parts
+        };
+        if top {
+            self.layout.show_top_parts = visible;
+        } else {
+            self.layout.show_bottom_parts = visible;
         }
-        ui.separator();
+        if was != visible {
+            self.refresh_overlay();
+        }
+        row_response.response.rect
     }
 
     /// The panel header: the name, the count and the row actions.
@@ -531,6 +576,54 @@ impl Shell {
     }
 }
 
+/// One row of the layer stack: a board layer or a part overlay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StackRow {
+    /// The board layer at this index.
+    Layer(usize),
+    /// The top-side part overlay.
+    TopParts,
+    /// The bottom-side part overlay.
+    BottomParts,
+}
+
+/// The stack with the part overlays at their copper edges.
+///
+/// Top parts sit immediately above the first top-copper row and bottom parts
+/// immediately below the last bottom-copper row. A board that lacks that copper
+/// puts the overlay at the near end of the stack instead, so a part row never
+/// disappears just because a side has no copper. The layers keep their own
+/// order; only the overlays are inserted.
+pub(crate) fn stack_rows(
+    layers: &[LayerRow],
+    top_parts: bool,
+    bottom_parts: bool,
+) -> Vec<StackRow> {
+    let top = layers
+        .iter()
+        .position(|layer| layer.ty == etcharion_model::LayerType::Top);
+    let bottom = layers
+        .iter()
+        .rposition(|layer| layer.ty == etcharion_model::LayerType::Bottom);
+    let mut rows = Vec::with_capacity(layers.len() + 2);
+    if top.is_none() && top_parts {
+        rows.push(StackRow::TopParts);
+    }
+    for (index, _) in layers.iter().enumerate() {
+        if top == Some(index) && top_parts {
+            rows.push(StackRow::TopParts);
+        }
+        rows.push(StackRow::Layer(index));
+        if bottom == Some(index) && bottom_parts {
+            rows.push(StackRow::BottomParts);
+        }
+    }
+    if bottom.is_none() && bottom_parts {
+        rows.push(StackRow::BottomParts);
+    }
+    rows
+}
+
 /// One layer's name drawn in the column the row leaves it.
 ///
 /// The box is exactly `width` wide, so a long name truncates with the label's
@@ -561,6 +654,56 @@ pub(crate) fn rgba(colour: egui::Color32) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn row(name: &str, ty: etcharion_model::LayerType) -> LayerRow {
+        let layer = etcharion_model::Layer::with_type(name, ty, etcharion_model::LayerSide::None);
+        LayerRow::for_layer(&layer, true)
+    }
+
+    #[test]
+    fn part_rows_sit_above_top_copper_and_below_bottom_copper() {
+        let layers = [
+            row("Top silk", etcharion_model::LayerType::SilkscreenTop),
+            row("Top", etcharion_model::LayerType::Top),
+            row("In1", etcharion_model::LayerType::Internal),
+            row("Bottom", etcharion_model::LayerType::Bottom),
+            row("Mechanical", etcharion_model::LayerType::Graphic),
+        ];
+        assert_eq!(
+            stack_rows(&layers, true, true),
+            [
+                StackRow::Layer(0),
+                StackRow::TopParts,
+                StackRow::Layer(1),
+                StackRow::Layer(2),
+                StackRow::Layer(3),
+                StackRow::BottomParts,
+                StackRow::Layer(4),
+            ]
+        );
+        // A side switched off keeps the layer order untouched.
+        assert_eq!(
+            stack_rows(&layers, false, false),
+            (0..layers.len()).map(StackRow::Layer).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_missing_copper_edge_puts_the_part_row_at_the_near_end() {
+        let layers = [
+            row("Top silk", etcharion_model::LayerType::SilkscreenTop),
+            row("Mechanical", etcharion_model::LayerType::Graphic),
+        ];
+        assert_eq!(
+            stack_rows(&layers, true, true),
+            [
+                StackRow::TopParts,
+                StackRow::Layer(0),
+                StackRow::Layer(1),
+                StackRow::BottomParts,
+            ]
+        );
+    }
 
     #[test]
     fn a_long_name_truncates_in_its_column_and_an_empty_one_keeps_the_box() {

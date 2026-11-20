@@ -724,6 +724,7 @@ prop-object = Объект
 prop-negative = Негатив (светлый)
 prop-apply = Применить
 layer-kind-copper = Медь
+layer-kind-parts = Детали
 layer-kind-mask = Маска
 layer-kind-silk = Шёлкография
 layer-kind-paste = Паста

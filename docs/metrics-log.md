@@ -11047,3 +11047,19 @@ The selected-object summary is untouched.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 empty panel is field rows rather than a window, and the inspector has no
 screenshot test. Default tests 941; locale keys 2426.
+
+## 0.0.705 — parts take their place in the layer stack
+
+Top and bottom parts used to be two rows pinned above the scrolling layer list,
+outside its order and its columns. `stack_rows` now inserts `TopParts` before the
+first top-copper layer and `BottomParts` after the last bottom-copper layer, with
+the near end as the fallback when a side has no copper. Each row draws the
+visibility dot, the `layer-kind-parts` kind and the side name in the same
+columns as the copper rows, toggles only `show_top_parts` / `show_bottom_parts`,
+and stays out of the drag list, so a part overlay is never reordered or written
+as a file layer. The part count follows the object-count column.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+stack-order tests build rows from empty typed layers; one covers both copper
+edges and both switches off, one the missing-edge fallback. Default tests 943;
+locale keys 2428.

@@ -724,6 +724,7 @@ prop-object = Object
 prop-negative = Negative (clear)
 prop-apply = Apply
 layer-kind-copper = Copper
+layer-kind-parts = Parts
 layer-kind-mask = Solder mask
 layer-kind-silk = Silkscreen
 layer-kind-paste = Paste
