@@ -431,45 +431,70 @@ impl Shell {
         self.cursor.warp_armed = false;
     }
 
-    /// Checks whether the pointer warp asked for last frame arrived.
+    /// Decides whether the pointer warp asked for last frame may go, and sends it.
     ///
-    /// The window system answers a refusal with silence, so the only evidence is
-    /// the pointer's own position one frame later. On Wayland a compositor says
-    /// no by protocol, and a wlroots one has another door: a virtual pointer,
-    /// which is what `wlrctl` and `ydotool` drive. Either way the crosshair has
-    /// already moved, so a refusal costs an explanation, not the gesture.
+    /// The pointer belongs to the owner until a gesture asks for it, and even
+    /// then only the board may receive it. Four things are checked here, and
+    /// nothing is sent before all of them hold: the pointer is in the window,
+    /// it is over the stage rect the shell computed rather than over a panel,
+    /// dock or window, the point the request aims at is on the canvas, and the
+    /// gesture and warm-up rules of `pointer::should_warp` allow it. A request
+    /// that fails is dropped, so a refusal costs the gesture nothing.
+    ///
+    /// The layer under the pointer names the owner because the board is painted
+    /// on the background layer and every panel is an `Area` above it. The warp
+    /// itself is sent from here rather than by `goto`: a command sent beside
+    /// the guard is a command the guard never saw.
     pub(crate) fn settle_warp(&mut self, ctx: &egui::Context) {
         let Some(target) = self.cursor.warp_pending.take() else {
             return;
         };
-        // The pointer belongs to the owner until a gesture asks for it. A warp
-        // that lands on a panel or outside the window would move the cursor
-        // away from the widget the click is about, so only the board receives
-        // one, and only while the pointer is in the window at all.
-        let pointer_inside = ctx.input(|input| input.pointer.hover_pos()).is_some();
+        let pointer = ctx.input(|input| input.pointer.hover_pos());
+        let Some(pointer) = pointer else {
+            return;
+        };
+        let over_panel = ctx
+            .layer_id_at(pointer)
+            .is_some_and(|layer| pointer::is_interface_layer(layer.order));
+        let in_stage = self.frame.fit_target.contains(pointer);
         let over_canvas = self
             .cursor
             .canvas
             .is_some_and(|rect| rect.contains(egui::pos2(target[0], target[1])));
-        if !pointer_inside
-            || !pointer::should_warp(self.cursor.warp_armed, true, over_canvas, self.frame.frames)
-        {
+        if !pointer::should_warp(
+            self.cursor.warp_armed,
+            true,
+            over_canvas,
+            in_stage,
+            over_panel,
+            self.frame.frames,
+        ) {
             return;
         }
-        let arrived = ctx
-            .input(|input| input.pointer.hover_pos())
-            .is_some_and(|at| (at.x - target[0]).abs() <= 4.0 && (at.y - target[1]).abs() <= 4.0);
-        if !pointer::needs_helper(pointer::is_wayland(), true, arrived) {
-            return;
+        let arrived = (pointer.x - target[0]).abs() <= 4.0 && (pointer.y - target[1]).abs() <= 4.0;
+        // On Wayland the portable request is refused by protocol, so a wlroots
+        // helper does the move; Windows, macOS and X11 honour the request
+        // themselves and must not have a second process nudging the pointer.
+        if pointer::needs_helper(pointer::is_wayland(), true, arrived) {
+            self.warp_through_helper(ctx, pointer, target);
+        } else if !arrived {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(egui::pos2(
+                target[0], target[1],
+            )));
         }
-        // `wlrctl pointer move` takes a displacement, and a displacement needs
-        // no window origin: both numbers are in the same space, so their
-        // difference is what moves the pointer from where it is to the target.
-        let now = ctx
-            .input(|input| input.pointer.hover_pos())
-            .map_or(target, |at| [at.x, at.y]);
+    }
+
+    /// Asks a `wlrctl` or `ydotool` helper to move the pointer to `target`.
+    ///
+    /// `wlrctl pointer move` takes a displacement, and a displacement needs no
+    /// window origin: both numbers are in the same space, so their difference is
+    /// what moves the pointer from where it is to the target.
+    fn warp_through_helper(&mut self, ctx: &egui::Context, pointer: egui::Pos2, target: [f32; 2]) {
         let scale = ctx.pixels_per_point();
-        let delta = [(target[0] - now[0]) * scale, (target[1] - now[1]) * scale];
+        let delta = [
+            (target[0] - pointer.x) * scale,
+            (target[1] - pointer.y) * scale,
+        ];
         match pointer::warp(delta) {
             Ok(tool) => {
                 self.saved = Some(format!(
@@ -486,14 +511,13 @@ impl Shell {
         }
     }
 
-    /// Puts the cursor on a world point and asks the window system to move the
-    /// pointer there.
+    /// Puts the cursor on a world point and leaves the warp request for the shell.
     ///
-    /// The camera follows only when the point is off screen, so typing a
-    /// coordinate next to where you are looking does not yank the view. The
-    /// pointer move is a `ViewportCommand`: Windows and macOS move it, X11
-    /// moves it, and a Wayland compositor refuses by protocol — the crosshair
-    /// and the Info panel still land on the point there.
+    /// The camera centres on the point, so it lands in the middle of the view
+    /// and the pointer has an obvious place to arrive at. Nothing is sent from
+    /// here: `settle_warp` reads the request one frame later and refuses it
+    /// while the pointer is over a panel or off the stage, so the guards cover
+    /// the warp itself and not a helper beside it.
     pub(crate) fn goto(&mut self, world: [f32; 2], ctx: &egui::Context) {
         // A coordinate asked for is a coordinate looked at: the camera centres on
         // it, so the point lands in the middle of the view and the pointer has an
@@ -506,10 +530,6 @@ impl Shell {
         let point = view.screen(world);
         self.cursor.world = Some(world);
         self.cursor.snap = None;
-        // Typing a coordinate is the gesture this command exists for, so the
-        // warp it asks for is already armed however the field was reached.
-        self.cursor.warp_armed = true;
-        ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(point));
         self.cursor.warp_pending = Some([point.x, point.y]);
     }
 

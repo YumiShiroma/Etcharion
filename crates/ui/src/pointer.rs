@@ -14,6 +14,8 @@
 
 use std::process::Command;
 
+use eframe::egui;
+
 /// The helper commands that move the pointer by `delta`, in the order tried.
 ///
 /// `wlrctl pointer move` takes a *displacement*, not a position — the manual is
@@ -85,15 +87,36 @@ pub(crate) fn warp(delta: [f32; 2]) -> Result<&'static str, String> {
 /// and reads as the cursor twitching on its own.
 pub(crate) const WARP_WARMUP_FRAMES: u64 = 3;
 
+/// Whether the layer under the pointer belongs to the interface.
+///
+/// The shell paints the board on the background layer and every panel, dock and
+/// window as an `Area` above it, so the layer's order names its owner: anything
+/// but `Background` is interface. `Context::is_pointer_over_egui` cannot answer
+/// here: `App::ui` hands the whole window to a `CentralPanel`, which leaves the
+/// root Ui no rectangle of its own, and every point then reads as "over egui" —
+/// the board included.
+#[must_use]
+pub(crate) fn is_interface_layer(order: egui::Order) -> bool {
+    order != egui::Order::Background
+}
+
 /// Whether a requested pointer warp may be issued.
 ///
-/// All four have to hold: a gesture armed it since the last load, a warp is
-/// pending, the point it aims at is on the canvas rather than over a panel, and
-/// the warm-up frames are past. Nothing here asks the window system anything, so
-/// the decision is testable without a viewport.
+/// All of these have to hold: a gesture armed it since the last load, a warp is
+/// pending, the point it aims at is on the canvas, the pointer itself is over
+/// the stage and over no interface layer, and the warm-up frames are past.
+/// Nothing here asks the window system anything, so the decision is testable
+/// without a viewport.
 #[must_use]
-pub(crate) fn should_warp(armed: bool, pending: bool, over_canvas: bool, frame_index: u64) -> bool {
-    armed && pending && over_canvas && frame_index >= WARP_WARMUP_FRAMES
+pub(crate) fn should_warp(
+    armed: bool,
+    pending: bool,
+    over_canvas: bool,
+    in_stage: bool,
+    over_panel: bool,
+    frame_index: u64,
+) -> bool {
+    armed && pending && over_canvas && in_stage && !over_panel && frame_index >= WARP_WARMUP_FRAMES
 }
 
 /// Whether this session is Wayland.
@@ -133,23 +156,111 @@ mod tests {
         // a warp, and every frame must leave the pointer where it was.
         for frame in 0..WARP_WARMUP_FRAMES {
             assert!(
-                !should_warp(false, true, true, frame),
+                !should_warp(false, true, true, true, false, frame),
                 "frame {frame} warped without a gesture"
             );
         }
-        assert!(!should_warp(false, true, true, 10_000));
+        assert!(!should_warp(false, true, true, true, false, 10_000));
     }
 
     #[test]
     fn a_gesture_may_warp_only_over_the_canvas_and_after_the_warm_up() {
         // Armed and pending, but the window is still settling.
-        assert!(!should_warp(true, true, true, WARP_WARMUP_FRAMES - 1));
+        assert!(!should_warp(
+            true,
+            true,
+            true,
+            true,
+            false,
+            WARP_WARMUP_FRAMES - 1
+        ));
         // Armed and past the warm-up, but the warp would land over a panel.
-        assert!(!should_warp(true, true, false, WARP_WARMUP_FRAMES));
+        assert!(!should_warp(
+            true,
+            true,
+            false,
+            true,
+            false,
+            WARP_WARMUP_FRAMES
+        ));
         // Nothing was requested: arming a gesture does not move the pointer by
         // itself.
-        assert!(!should_warp(true, false, true, WARP_WARMUP_FRAMES));
+        assert!(!should_warp(
+            true,
+            false,
+            true,
+            true,
+            false,
+            WARP_WARMUP_FRAMES
+        ));
         // The gesture, the request and the canvas: the warp may go.
-        assert!(should_warp(true, true, true, WARP_WARMUP_FRAMES));
+        assert!(should_warp(
+            true,
+            true,
+            true,
+            true,
+            false,
+            WARP_WARMUP_FRAMES
+        ));
+    }
+
+    #[test]
+    fn a_pending_warp_is_dropped_while_the_pointer_is_over_a_panel() {
+        // The request is armed and aims at the board, but the pointer itself
+        // sits on the layer list: moving it would pull the cursor out from under
+        // the click the owner is making there.
+        assert!(!should_warp(
+            true,
+            true,
+            true,
+            true,
+            true,
+            WARP_WARMUP_FRAMES
+        ));
+        // Over no panel at all, but outside the stage rect the shell computed —
+        // the top bar, a margin, another monitor: the pointer is not the
+        // shell's to move either.
+        assert!(!should_warp(
+            true,
+            true,
+            true,
+            false,
+            false,
+            WARP_WARMUP_FRAMES
+        ));
+    }
+
+    #[test]
+    fn a_warp_fires_only_over_the_stage_and_after_a_gesture() {
+        // Armed by a gesture, pending, target on the canvas, pointer on the
+        // stage and clear of every panel: the only combination that moves it.
+        assert!(should_warp(
+            true,
+            true,
+            true,
+            true,
+            false,
+            WARP_WARMUP_FRAMES
+        ));
+        // The same frame without the gesture only looks at the request.
+        assert!(!should_warp(
+            false,
+            true,
+            true,
+            true,
+            false,
+            WARP_WARMUP_FRAMES
+        ));
+    }
+
+    #[test]
+    fn only_the_background_layer_is_the_board() {
+        // The board is painted on the background layer; every panel, dock,
+        // window and tooltip is an `Area` above it.
+        assert!(!is_interface_layer(egui::Order::Background));
+        assert!(is_interface_layer(egui::Order::Middle));
+        assert!(is_interface_layer(egui::Order::Foreground));
+        assert!(is_interface_layer(egui::Order::Tooltip));
+        assert!(is_interface_layer(egui::Order::Debug));
     }
 }

@@ -5,7 +5,10 @@ use crate::*;
 use etcharion_render::SnapKind;
 
 /// One axis of the readout: the letter and its editable figure.
-fn axis_readout(ui: &mut egui::Ui, letter: &str, value: &mut f32, theme: Theme) -> bool {
+///
+/// Returns whether the field changed and whether it holds the keyboard, so the
+/// caller can keep the readout out of a field that is being typed in.
+fn axis_readout(ui: &mut egui::Ui, letter: &str, value: &mut f32, theme: Theme) -> (bool, bool) {
     ui.label(
         egui::RichText::new(letter)
             .size(10.0)
@@ -20,14 +23,14 @@ fn axis_readout(ui: &mut egui::Ui, letter: &str, value: &mut f32, theme: Theme) 
         // A fixed slot: the figure changes width as the pointer crosses a
         // 9.9999/10.0000 boundary, and a box that hugs its content would
         // breathe with it while the pointer moves.
-        ui.add_sized(
+        let response = ui.add_sized(
             [82.0, 20.0],
             egui::DragValue::new(value)
                 .speed(0.01)
                 .max_decimals(4)
                 .custom_formatter(|number, _| format!("{number:.4}")),
-        )
-        .changed()
+        );
+        (response.changed(), response.has_focus())
     })
     .inner
 }
@@ -50,12 +53,18 @@ impl Shell {
 
         let shown = cursor_relative.map(|[x, y]| [x * scale, y * scale]);
         // A field nobody is typing in follows the pointer; the entry is a way to
-        // go somewhere, not a second copy of the last trip.
-        if let Some([x, y]) = shown {
+        // go somewhere, not a second copy of the last trip. A field with the
+        // keyboard keeps what was typed: overwriting it would make leaving the
+        // field re-apply a stale figure, and that re-apply would read as a
+        // command and ask for a warp the owner never made.
+        if !self.cursor.goto_editing
+            && let Some([x, y]) = shown
+        {
             self.cursor.goto_x = x;
             self.cursor.goto_y = y;
         }
         let mut changed = false;
+        let mut focused = false;
         let theme = self.theme;
         // The card's tooltip does not depend on the two fields, so it is built
         // once for the card instead of again inside the row that draws it.
@@ -71,13 +80,22 @@ impl Shell {
                 // not stretch into empty space.
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    changed |= axis_readout(ui, "X", &mut self.cursor.goto_x, theme);
+                    let (x_changed, x_focused) =
+                        axis_readout(ui, "X", &mut self.cursor.goto_x, theme);
+                    changed |= x_changed;
+                    focused |= x_focused;
                     ui.add_space(10.0);
-                    changed |= axis_readout(ui, "Y", &mut self.cursor.goto_y, theme);
+                    let (y_changed, y_focused) =
+                        axis_readout(ui, "Y", &mut self.cursor.goto_y, theme);
+                    changed |= y_changed;
+                    focused |= y_focused;
                 });
             })
             .response
             .on_hover_text(goto_hint);
+        // Only an edit moves the pointer: the readout following the cursor is
+        // written before the field is drawn, so a figure nobody touched cannot
+        // report a change of its own.
         if changed {
             let world = [
                 self.cursor.goto_x / scale + space[0],
@@ -85,6 +103,7 @@ impl Shell {
             ];
             self.goto(world, ui.ctx());
         }
+        self.cursor.goto_editing = focused;
     }
 
     /// What sits under the pointer: the snap target and the stack position.

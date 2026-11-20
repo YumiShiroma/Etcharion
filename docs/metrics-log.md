@@ -11335,3 +11335,31 @@ Ctrl+wheel zooms in both, and a pinch beside a Control+wheel is not scaled twice
 
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 change is the gesture rule. Default tests 974; locale keys 2470.
+
+## 0.0.718 — the warp waits for the pointer to leave the panels
+
+The owner still saw the pointer twitch when he moved it over the layer list or
+the right dock. A build with a temporary `ETCHARION_WARP_TRACE` print named the
+path: moving across those panels — hovering, clicking a row, scrolling — asked
+for no warp at all, so no hover, focus or scroll handler reaches `Shell::goto`.
+The request came from the Coords readout committing a figure, and `goto` sent
+`ViewportCommand::CursorPosition` itself, before `settle_warp` and outside its
+guard; the guard then only checked the point the request aimed at, never where
+the pointer was. A committed coordinate could therefore pull the pointer off a
+panel, and the pending request was validated against the board point alone.
+
+The warp is sent from `settle_warp` now: `goto` only leaves the request, and the
+shell refuses it unless the pointer is inside the stage rect it computes
+(`FrameState::fit_target`), the layer under the pointer is the background rather
+than an `Area` (`pointer::is_interface_layer`), the target is on the canvas and
+`pointer::should_warp` sees a gesture past the warm-up frames. On Wayland only
+the `wlrctl`/`ydotool` helper moves it; elsewhere only the portable command. The
+readout stops following the pointer while a field holds the keyboard, so leaving
+the card no longer re-applies a stale figure and reads as a command.
+`Context::is_pointer_over_egui` cannot make the panel call here: `App::ui` gives
+the window to a `CentralPanel`, which leaves the root Ui no rectangle of its own,
+and every point then reads as over egui, the board included.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests call `should_warp` for each refusal and the layer order, so no viewport is
+needed. Default tests 977; locale keys 2470.

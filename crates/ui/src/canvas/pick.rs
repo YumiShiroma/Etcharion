@@ -42,6 +42,12 @@ pub(crate) struct Cursor {
     pub(crate) goto_x: f32,
     /// The second half of the same entry.
     pub(crate) goto_y: f32,
+    /// Whether a coordinate field held the keyboard on the previous frame.
+    ///
+    /// The readout follows the pointer only while neither field is being
+    /// edited. Overwriting a field that is being typed in would make leaving it
+    /// re-apply a stale figure, and that re-apply reads as a command.
+    pub(crate) goto_editing: bool,
     /// Layer row being dragged in the layer table.
     pub(crate) drag_layer: Option<usize>,
     /// Layer row the dragged row would land on.
