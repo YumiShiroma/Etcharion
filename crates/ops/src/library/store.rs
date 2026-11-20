@@ -105,42 +105,174 @@ pub fn export_apertures_zip(board: &Board, path: &str) -> std::io::Result<usize>
 
 /// Reads aperture items from the first JSON member of a ZIP.
 ///
+/// Every entry is checked before it is read: a symlink is refused, a name may
+/// not be absolute or leave the archive root, and the entry count, per-entry
+/// and total byte budgets and the decompression-ratio cap all apply. The first
+/// JSON member in archive order wins; if two entries share a name the zip
+/// reader keeps the last one.
+///
 /// # Errors
 ///
 /// Returns [`ApertureFileError`] when the archive or its JSON member cannot be
-/// read.
+/// read, when an entry is refused, or when a limit is exceeded.
 pub fn import_apertures_zip(
     board: &mut Board,
     history: &mut History,
     path: &str,
 ) -> Result<ImportReport, ApertureFileError> {
-    use std::io::Read;
     let file = std::fs::File::open(path).map_err(|error| ApertureFileError(error.to_string()))?;
+    let text = read_json_member(file)?;
+    let items = parse_aperture_items(&text)?;
+    Ok(import_library_report(board, history, items))
+}
+
+/// Largest number of entries an aperture pack may hold.
+///
+/// A pack is one JSON document; a few hundred entries would already be unusual.
+/// 4 096 leaves room for a vendor archive that carries previews beside the
+/// document and still refuses one whose only purpose is to make the reader loop.
+const MAX_ENTRIES: usize = 4_096;
+
+/// Largest uncompressed member, in bytes.
+///
+/// A 256 MiB aperture document is far beyond any real library; the cap is per
+/// entry so one hostile member cannot exhaust memory.
+const MAX_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Largest uncompressed total, in bytes, read from one archive.
+///
+/// One gigabyte covers a pack that carries full-size previews beside the
+/// document, while a zip bomb stops long before memory does.
+const MAX_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
+
+/// Largest decompression ratio, uncompressed over compressed, for one entry.
+///
+/// Aperture JSON compresses at roughly five to twenty times; real packs do not
+/// approach 200:1, while a bomb of zeros inflates thousands of times.
+const MAX_RATIO: u64 = 200;
+
+/// Reads the first JSON member of a ZIP, bounded and with its entries checked.
+fn read_json_member<R: std::io::Read + std::io::Seek>(
+    file: R,
+) -> Result<String, ApertureFileError> {
+    use std::io::Read;
+
     let mut archive =
         zip::ZipArchive::new(file).map_err(|error| ApertureFileError(error.to_string()))?;
-    let mut text = String::new();
-    let mut found = false;
+    if archive.len() > MAX_ENTRIES {
+        return Err(ApertureFileError(format!(
+            "the archive holds {} entries; the limit is {MAX_ENTRIES}",
+            archive.len()
+        )));
+    }
+    let mut total = 0u64;
+    let mut text = None;
     for index in 0..archive.len() {
-        let mut entry = archive
+        let entry = archive
             .by_index(index)
             .map_err(|error| ApertureFileError(error.to_string()))?;
         let name = entry
             .name()
             .map_err(|error| ApertureFileError(error.to_string()))?
             .to_string();
-        if name.ends_with(".json") {
+        if entry.is_symlink() {
+            return Err(refused(&name, "a symlink entry"));
+        }
+        relative_path(&name).map_err(|why| refused(&name, why))?;
+        let declared = entry.size();
+        let compressed = entry.compressed_size();
+        if declared > MAX_ENTRY_BYTES {
+            return Err(refused(
+                &name,
+                &format!(
+                    "uncompressed size {declared} exceeds the {MAX_ENTRY_BYTES}-byte entry limit"
+                ),
+            ));
+        }
+        if total.saturating_add(declared) > MAX_TOTAL_BYTES {
+            return Err(refused(
+                &name,
+                &format!("the archive would exceed the {MAX_TOTAL_BYTES}-byte total limit"),
+            ));
+        }
+        if ratio_exceeded(declared, compressed) {
+            return Err(refused(
+                &name,
+                &format!(
+                    "decompresses {declared} bytes from {compressed}; the {MAX_RATIO}x ratio limit is exceeded"
+                ),
+            ));
+        }
+        if text.is_none() && name.ends_with(".json") {
+            let remaining = MAX_TOTAL_BYTES.saturating_sub(total);
+            let limit = declared.min(MAX_ENTRY_BYTES).min(remaining);
+            let mut bytes = Vec::new();
             entry
-                .read_to_string(&mut text)
+                .take(limit.saturating_add(1))
+                .read_to_end(&mut bytes)
                 .map_err(|error| ApertureFileError(error.to_string()))?;
-            found = true;
-            break;
+            let written = bytes.len() as u64;
+            if written > limit {
+                return Err(refused(
+                    &name,
+                    &format!("inflates past the {limit}-byte limit"),
+                ));
+            }
+            if ratio_exceeded(written, compressed) {
+                return Err(refused(
+                    &name,
+                    &format!("the {MAX_RATIO}x ratio limit is exceeded"),
+                ));
+            }
+            total += written;
+            text = Some(
+                String::from_utf8(bytes).map_err(|error| ApertureFileError(error.to_string()))?,
+            );
         }
     }
-    if !found {
-        return Err(ApertureFileError("the archive holds no JSON".to_owned()));
+    text.ok_or_else(|| ApertureFileError("the archive holds no JSON".to_owned()))
+}
+
+/// Turns an entry name into a path relative to the archive root.
+///
+/// The check is component-wise and treats both `/` and `\` as separators, so a
+/// name written for Windows cannot carry a `..` past a Unix check. A parent
+/// component, a root, a drive letter, a colon, an empty name and a NUL are
+/// refused; the result is rebuilt from the accepted components.
+fn relative_path(name: &str) -> Result<std::path::PathBuf, &'static str> {
+    if name.is_empty() || name.contains('\0') {
+        return Err("an empty or NUL-containing name");
     }
-    let items = parse_aperture_items(&text)?;
-    Ok(import_library_report(board, history, items))
+    if name.starts_with('/') || name.starts_with('\\') {
+        return Err("an absolute path");
+    }
+    let mut path = std::path::PathBuf::new();
+    for part in name.split(['/', '\\']) {
+        if part.is_empty() || part == "." {
+            continue;
+        }
+        if part == ".." {
+            return Err("a parent-directory component");
+        }
+        if part.contains(':') {
+            return Err("a colon (drive letter or alternate stream)");
+        }
+        path.push(part);
+    }
+    if path.as_os_str().is_empty() {
+        return Err("an empty name");
+    }
+    Ok(path)
+}
+
+/// The error for one refused entry, naming the entry and the rule.
+fn refused(name: &str, why: &str) -> ApertureFileError {
+    ApertureFileError(format!("entry `{name}` refused: {why}"))
+}
+
+/// Whether `uncompressed` bytes from `compressed` bytes exceed [`MAX_RATIO`].
+fn ratio_exceeded(uncompressed: u64, compressed: u64) -> bool {
+    uncompressed > 0 && uncompressed > compressed.max(1).saturating_mul(MAX_RATIO)
 }
 /// Writes the aperture items of the project library to a JSON file.
 ///
@@ -185,4 +317,77 @@ pub fn import_apertures_file(
         std::fs::read_to_string(path).map_err(|error| ApertureFileError(error.to_string()))?;
     let items = parse_aperture_items(&text)?;
     Ok(import_library_report(board, history, items).total())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn zip_bytes(entries: &[(&str, &[u8], u32)]) -> Vec<u8> {
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            for (name, data, attributes) in entries {
+                let mut options = zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated);
+                if *attributes != 0 {
+                    options = options.external_attributes(*attributes);
+                }
+                writer.start_file(*name, options).unwrap();
+                std::io::Write::write_all(&mut writer, data).unwrap();
+            }
+            writer.finish().unwrap();
+        }
+        cursor.into_inner()
+    }
+
+    #[test]
+    fn a_parent_component_is_refused() {
+        let bytes = zip_bytes(&[("../escape.json", b"{}", 0)]);
+        let error = read_json_member(Cursor::new(bytes)).unwrap_err();
+        assert!(error.to_string().contains("../escape.json"), "{error}");
+    }
+
+    #[test]
+    fn an_absolute_path_is_refused() {
+        let bytes = zip_bytes(&[("/etc/etcharion.json", b"{}", 0)]);
+        let error = read_json_member(Cursor::new(bytes)).unwrap_err();
+        assert!(error.to_string().contains("/etc/etcharion.json"), "{error}");
+    }
+
+    #[test]
+    fn ten_thousand_entries_hit_the_count_cap() {
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            for index in 0..10_000 {
+                writer
+                    .start_file(
+                        format!("f{index}"),
+                        zip::write::SimpleFileOptions::default(),
+                    )
+                    .unwrap();
+                std::io::Write::write_all(&mut writer, b"x").unwrap();
+            }
+            writer.finish().unwrap();
+        }
+        let error = read_json_member(cursor).unwrap_err();
+        assert!(error.to_string().contains("limit is 4096"), "{error}");
+    }
+
+    #[test]
+    fn a_member_that_inflates_a_thousandfold_hits_the_ratio_cap() {
+        let zeros = vec![b'0'; 1024 * 1024];
+        let bytes = zip_bytes(&[("apertures.json", &zeros, 0)]);
+        let error = read_json_member(Cursor::new(bytes)).unwrap_err();
+        assert!(error.to_string().contains("ratio"), "{error}");
+    }
+
+    #[test]
+    fn a_symlink_entry_is_refused() {
+        let bytes = zip_bytes(&[("link.json", b"{}", 0o120777 << 16)]);
+        let error = read_json_member(Cursor::new(bytes)).unwrap_err();
+        assert!(error.to_string().contains("symlink"), "{error}");
+    }
 }

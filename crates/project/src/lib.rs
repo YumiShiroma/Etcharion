@@ -41,6 +41,7 @@ pub const MANIFEST: &str = "project.json";
 /// never opens it, while this build restores the user's choice.
 pub const LAYER_TYPES: &str = "etcharion/layer_types.json";
 
+mod guard;
 mod layers;
 
 /// One archived fabrication source.
@@ -324,18 +325,13 @@ fn manifest_entry(entry: &Value, default_kind: LayerKind) -> Option<Entry> {
 fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
     let mut archive =
         zip::ZipArchive::new(reader).map_err(|error| ProjectError::Archive(error.to_string()))?;
+    let mut guard = guard::Guard::new(&mut archive)?;
 
-    let manifest = {
-        let mut member = archive
-            .by_name(MANIFEST)
-            .map_err(|_| ProjectError::Manifest("the manifest is absent".to_owned()))?;
-        let mut text = String::new();
-        member
-            .read_to_string(&mut text)
-            .map_err(|error| ProjectError::Manifest(error.to_string()))?;
-        serde_json::from_str::<Value>(&text)
-            .map_err(|error| ProjectError::Manifest(error.to_string()))?
-    };
+    let manifest_bytes = guard
+        .read(&mut archive, MANIFEST)?
+        .ok_or_else(|| ProjectError::Manifest("the manifest is absent".to_owned()))?;
+    let manifest = serde_json::from_slice::<Value>(&manifest_bytes)
+        .map_err(|error| ProjectError::Manifest(error.to_string()))?;
 
     if manifest.get("format").and_then(Value::as_str) != Some(FORMAT) {
         return Err(ProjectError::Manifest(
@@ -368,13 +364,9 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
                 continue;
             };
 
-            let mut buffer = Vec::new();
-            let mut member_file = archive
-                .by_name(&fields.member)
-                .map_err(|_| ProjectError::MissingMember(fields.member.clone()))?;
-            member_file
-                .read_to_end(&mut buffer)
-                .map_err(|error| ProjectError::Archive(error.to_string()))?;
+            let buffer = guard
+                .read(&mut archive, &fields.member)?
+                .ok_or_else(|| ProjectError::MissingMember(fields.member.clone()))?;
 
             sources.push(SourceFile {
                 member: fields.member,
@@ -392,13 +384,14 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
         ));
     }
 
-    let mut board = match read_board_layers(&mut archive, &manifest)? {
+    let mut board = match read_board_layers(&mut archive, &mut guard, &manifest)? {
         Some(board) => board,
         None => crate::parse_sources(&sources),
     };
     apply_components(&mut board, &manifest);
     apply_origins(&mut board, &manifest);
-    layers::restore(&mut archive, &mut board);
+    let sidecar = guard.read(&mut archive, LAYER_TYPES)?;
+    layers::restore(sidecar.as_deref(), &mut board);
     if let Some(entries) = manifest.get("library").and_then(Value::as_array) {
         for entry in entries {
             if let Ok(item) = serde_json::from_value::<etcharion_model::LibraryItem>(entry.clone())
@@ -531,6 +524,7 @@ fn components_value(board: &Board) -> Value {
 /// Reads the optional `board/` copy of the edited layers.
 fn read_board_layers<R: Read + Seek>(
     archive: &mut zip::ZipArchive<R>,
+    guard: &mut guard::Guard,
     manifest: &Value,
 ) -> Result<Option<Board>, ProjectError> {
     let Some(entries) = manifest
@@ -545,12 +539,9 @@ fn read_board_layers<R: Read + Seek>(
         let Some(fields) = manifest_entry(entry, LayerKind::Other) else {
             continue;
         };
-        let mut bytes = Vec::new();
-        let mut file = archive
-            .by_name(&fields.member)
-            .map_err(|_| ProjectError::MissingMember(fields.member.clone()))?;
-        file.read_to_end(&mut bytes)
-            .map_err(|error| ProjectError::Archive(error.to_string()))?;
+        let bytes = guard
+            .read(archive, &fields.member)?
+            .ok_or_else(|| ProjectError::MissingMember(fields.member.clone()))?;
         let parsed = if fields.kind == LayerKind::Drill {
             etcharion_excellon::parse(&fields.name, &bytes)
                 .map(|parsed| parsed.layer)

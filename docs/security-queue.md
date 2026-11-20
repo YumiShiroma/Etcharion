@@ -7,15 +7,17 @@ never a hang, never a write outside the destination the user chose.
 
 ## Archives (`.etchio`, ODB++ jobs, icon packs)
 
-- [ ] **Path traversal.** An archive entry named `../../.bashrc` or an absolute
+- [x] **Path traversal.** An archive entry named `../../.bashrc` or an absolute
       path must not be written outside the extraction directory. Check every
       `zip`/`tar` extraction point; the entry name is validated against the
       destination, and a rejected entry is an error that names it.
-- [ ] **Entry limits.** A cap on entry count, uncompressed size per entry and
+- [x] **Entry limits.** A cap on entry count, uncompressed size per entry and
       total, and a decompression-ratio limit (a zip bomb), with a clear error.
-      The icon pack and the project archive both.
-- [ ] **Symlinks and duplicates.** A symlink entry is refused; a duplicated name
+      The icon pack and the project archive both. The caps are 4 096 entries,
+      256 MiB per entry, 1 GiB in total and 200:1.
+- [x] **Symlinks and duplicates.** A symlink entry is refused; a duplicated name
       is a defined outcome (first or last wins, said in the docs), not a race.
+      The last entry of a name wins.
 
 ## JSON and text
 

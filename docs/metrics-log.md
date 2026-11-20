@@ -11363,3 +11363,24 @@ and every point then reads as over egui, the board included.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests call `should_warp` for each refusal and the layer order, so no viewport is
 needed. Default tests 977; locale keys 2470.
+
+## 0.0.719 — an archive cannot leave its directory or exhaust the disk
+
+The three archive readers — the ODB++ job, the `.etchio` project and the
+aperture pack — now go through one policy. Entry names are split on `/` and `\`
+and checked component by component; `..`, a root, a drive letter, a colon, NUL
+and an empty name are refused with an error that names the entry, and the path
+that is written is rebuilt from the accepted components rather than from the
+raw string.
+
+The limits are 4 096 entries, 256 MiB per entry, 1 GiB in total and a 200:1
+decompression ratio. A real job or project is a few hundred members of a few
+megabytes each, so every cap is an order of magnitude above what a real archive
+reaches. Symlink, hard-link and special entries are refused. A duplicate name
+resolves as last wins: the zip reader already keeps the last central-directory
+record of a name, and the tar extractor now overwrites the earlier file for the
+same outcome.
+
+Command: `cargo test --workspace` (debug, default features). The tests build the
+archives in memory; a duplicate name needs a stored zip assembled by hand
+because `ZipWriter` refuses to write one. Default tests 991; locale keys 2470.

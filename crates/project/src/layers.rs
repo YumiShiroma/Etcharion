@@ -6,12 +6,8 @@
 //! manifest never references, so the oracle — which opens the manifest and looks
 //! members up through it — never reads this file.
 
-use std::io::{Read, Seek};
-
 use etcharion_model::{Board, LayerType};
 use serde_json::Value;
-
-use crate::LAYER_TYPES;
 
 /// Builds the side-car payload for a board.
 pub(crate) fn meta_value(board: &Board) -> Value {
@@ -31,22 +27,17 @@ pub(crate) fn meta_value(board: &Board) -> Value {
     })
 }
 
-/// Restores types and colours, when the project has a side-car member.
+/// Restores types and colours from the side-car member, when the project has one.
 ///
 /// A project written by the Python implementation has none, so its layers keep
 /// the type the importer derived from the name, the kind and the side. A
 /// malformed member is ignored for the same reason: a readable board is worth
-/// more than a strict one.
-pub(crate) fn restore<R: Read + Seek>(archive: &mut zip::ZipArchive<R>, board: &mut Board) {
-    let Ok(mut member) = archive.by_name(LAYER_TYPES) else {
+/// more than a strict one. The member is already bounded by the archive guard.
+pub(crate) fn restore(bytes: Option<&[u8]>, board: &mut Board) {
+    let Some(bytes) = bytes else {
         return;
     };
-    let mut text = String::new();
-    if member.read_to_string(&mut text).is_err() {
-        return;
-    }
-    drop(member);
-    let Ok(value) = serde_json::from_str::<Value>(&text) else {
+    let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
         return;
     };
     let Some(entries) = value.get("layers").and_then(Value::as_array) else {

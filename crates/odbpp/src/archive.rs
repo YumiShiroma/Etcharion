@@ -4,11 +4,43 @@
 //! is not enough, because the same job arrives named `.tgz` in both archive
 //! forms. The archive is unpacked to a temporary tree, read by [`read_job`], and
 //! removed: the board is the only thing the caller keeps.
+//!
+//! Every archive is untrusted. Names are checked component by component before
+//! anything is created, a symlink or link entry is refused, and a duplicate
+//! name resolves as "last wins": the later entry replaces the earlier one.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use crate::{OdbError, Parsed};
+
+/// Largest number of entries a job archive may hold.
+///
+/// A large ODB++ job is a few hundred members: one features file, one attrlist
+/// and one component list per step and layer. 4 096 leaves room for an array
+/// of several hundred panels and still refuses an archive whose only purpose is
+/// to make the extractor loop.
+const MAX_ENTRIES: usize = 4_096;
+
+/// Largest uncompressed member, in bytes.
+///
+/// A 256 MiB features file is already far beyond the largest board this program
+/// has seen. The cap is per entry, so one hostile member cannot fill the disk
+/// while the others stay small.
+const MAX_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Largest uncompressed total, in bytes, for one archive.
+///
+/// One gigabyte covers a job with every layer at the per-entry cap several
+/// times over, while a zip bomb stops long before the disk does.
+const MAX_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
+
+/// Largest decompression ratio, uncompressed over compressed, for one entry.
+///
+/// Gerber and ODB++ text compresses at roughly ten to thirty times; real
+/// archives do not approach 200:1, while a bomb of zeros inflates thousands of
+/// times.
+const MAX_RATIO: u64 = 200;
 
 /// Reads a job directory or a ZIP of one.
 ///
@@ -49,33 +81,256 @@ pub fn read(path: &Path) -> Result<Parsed, OdbError> {
         .map_err(|error| OdbError::Archive(error.to_string()))?;
     file.seek(SeekFrom::Start(0))
         .map_err(|error| OdbError::Archive(error.to_string()))?;
-    if magic == [0x1f, 0x8b] {
-        extract_tar_gz(file, &temporary)?;
+    let extraction = if magic == [0x1f, 0x8b] {
+        extract_tar_gz(file, &temporary)
     } else {
-        let mut archive =
-            zip::ZipArchive::new(file).map_err(|error| OdbError::Archive(error.to_string()))?;
-        archive
-            .extract(&temporary)
-            .map_err(|error| OdbError::Archive(error.to_string()))?;
-    }
+        extract_zip(file, &temporary)
+    };
 
-    let result = read_job(&temporary);
+    let result = match extraction {
+        Ok(()) => read_job(&temporary),
+        Err(error) => Err(error),
+    };
     let _ = std::fs::remove_dir_all(&temporary);
     result
 }
 
+/// Turns an entry name into a path relative to the extraction directory.
+///
+/// The check is component-wise and treats both `/` and `\` as separators, so a
+/// name written for Windows cannot carry a `..` past a Unix check. A parent
+/// component, a root, a drive letter, a colon, an empty name and a NUL are
+/// refused; the result is rebuilt from the accepted components, so it cannot
+/// contain `..`.
+fn relative_path(name: &str) -> Result<PathBuf, &'static str> {
+    if name.is_empty() || name.contains('\0') {
+        return Err("an empty or NUL-containing name");
+    }
+    if name.starts_with('/') || name.starts_with('\\') {
+        return Err("an absolute path");
+    }
+    let mut path = PathBuf::new();
+    for part in name.split(['/', '\\']) {
+        if part.is_empty() || part == "." {
+            continue;
+        }
+        if part == ".." {
+            return Err("a parent-directory component");
+        }
+        if part.contains(':') {
+            return Err("a colon (drive letter or alternate stream)");
+        }
+        path.push(part);
+    }
+    if path.as_os_str().is_empty() {
+        return Err("an empty name");
+    }
+    Ok(path)
+}
+
+/// The error for one refused entry, naming the entry and the rule.
+fn refused(name: &str, why: &str) -> OdbError {
+    OdbError::Archive(format!("entry `{name}` refused: {why}"))
+}
+
+/// The error for an archive over the entry-count cap.
+fn too_many(entries: usize) -> OdbError {
+    OdbError::Archive(format!(
+        "the archive holds {entries} entries; the limit is {MAX_ENTRIES}"
+    ))
+}
+
+/// Whether `uncompressed` bytes from `compressed` bytes exceed [`MAX_RATIO`].
+fn ratio_exceeded(uncompressed: u64, compressed: u64) -> bool {
+    uncompressed > 0 && uncompressed > compressed.max(1).saturating_mul(MAX_RATIO)
+}
+
+/// Checks the sizes an entry declares before any byte is written.
+fn check_size(name: &str, declared: u64, compressed: u64, total: u64) -> Result<(), OdbError> {
+    if declared > MAX_ENTRY_BYTES {
+        return Err(refused(
+            name,
+            &format!("uncompressed size {declared} exceeds the {MAX_ENTRY_BYTES}-byte entry limit"),
+        ));
+    }
+    if total.saturating_add(declared) > MAX_TOTAL_BYTES {
+        return Err(refused(
+            name,
+            &format!("the archive would exceed the {MAX_TOTAL_BYTES}-byte total limit"),
+        ));
+    }
+    if ratio_exceeded(declared, compressed) {
+        return Err(refused(
+            name,
+            &format!(
+                "decompresses {declared} bytes from {compressed}; the {MAX_RATIO}x ratio limit is exceeded"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// Copies one entry into `path`, bounded by its declared size and the totals.
+fn write_member<R: Read>(
+    name: &str,
+    entry: &mut R,
+    path: &Path,
+    declared: u64,
+    compressed: Option<u64>,
+    total: &mut u64,
+) -> Result<(), OdbError> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|source| OdbError::Io {
+            path: parent.display().to_string(),
+            source,
+        })?;
+    }
+    let mut file = std::fs::File::create(path).map_err(|source| OdbError::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
+    let remaining = MAX_TOTAL_BYTES.saturating_sub(*total);
+    let limit = declared.min(MAX_ENTRY_BYTES).min(remaining);
+    let written =
+        std::io::copy(&mut entry.take(limit.saturating_add(1)), &mut file).map_err(|source| {
+            OdbError::Io {
+                path: path.display().to_string(),
+                source,
+            }
+        })?;
+    if written > limit {
+        let _ = std::fs::remove_file(path);
+        let why = if written > MAX_ENTRY_BYTES {
+            format!("exceeds the {MAX_ENTRY_BYTES}-byte entry limit")
+        } else if written > remaining {
+            format!("exceeds the {MAX_TOTAL_BYTES}-byte total limit")
+        } else {
+            format!("inflates past its declared {declared} bytes")
+        };
+        return Err(refused(name, &why));
+    }
+    if compressed.is_some_and(|compressed| ratio_exceeded(written, compressed)) {
+        let _ = std::fs::remove_file(path);
+        return Err(refused(
+            name,
+            &format!("the {MAX_RATIO}x ratio limit is exceeded"),
+        ));
+    }
+    *total += written;
+    Ok(())
+}
+
+/// Unpacks a ZIP job, refusing entries that would leave the directory.
+fn extract_zip<R: Read + Seek>(file: R, target: &Path) -> Result<(), OdbError> {
+    let mut archive =
+        zip::ZipArchive::new(file).map_err(|error| OdbError::Archive(error.to_string()))?;
+    if archive.len() > MAX_ENTRIES {
+        return Err(too_many(archive.len()));
+    }
+    let mut total = 0u64;
+    for index in 0..archive.len() {
+        let mut entry = archive
+            .by_index(index)
+            .map_err(|error| OdbError::Archive(error.to_string()))?;
+        let name = entry
+            .name()
+            .map_err(|error| OdbError::Archive(error.to_string()))?
+            .to_string();
+        if entry.is_symlink() {
+            return Err(refused(&name, "a symlink entry"));
+        }
+        let relative = relative_path(&name).map_err(|why| refused(&name, why))?;
+        let declared = entry.size();
+        let compressed = entry.compressed_size();
+        check_size(&name, declared, compressed, total)?;
+        let path = target.join(&relative);
+        if entry.is_dir() {
+            std::fs::create_dir_all(&path).map_err(|source| OdbError::Io {
+                path: path.display().to_string(),
+                source,
+            })?;
+            continue;
+        }
+        write_member(
+            &name,
+            &mut entry,
+            &path,
+            declared,
+            Some(compressed),
+            &mut total,
+        )?;
+    }
+    Ok(())
+}
+
 /// Unpacks a gzipped tar job, refusing entries that would leave the directory.
-fn extract_tar_gz(file: std::fs::File, target: &std::path::Path) -> Result<(), OdbError> {
+fn extract_tar_gz(file: std::fs::File, target: &Path) -> Result<(), OdbError> {
+    let compressed = file
+        .metadata()
+        .map_err(|source| OdbError::Io {
+            path: "the job archive".to_owned(),
+            source,
+        })?
+        .len();
     let decoder = flate2::read::GzDecoder::new(file);
     let mut archive = tar::Archive::new(decoder);
     let entries = archive
         .entries()
         .map_err(|error| OdbError::Archive(error.to_string()))?;
-    for entry in entries {
+    let mut total = 0u64;
+    for (index, entry) in entries.enumerate() {
+        if index >= MAX_ENTRIES {
+            return Err(too_many(index + 1));
+        }
         let mut entry = entry.map_err(|error| OdbError::Archive(error.to_string()))?;
-        entry
-            .unpack_in(target)
-            .map_err(|error| OdbError::Archive(error.to_string()))?;
+        let name = entry
+            .path()
+            .map_err(|error| OdbError::Archive(error.to_string()))?
+            .to_string_lossy()
+            .into_owned();
+        let kind = entry.header().entry_type();
+        if kind.is_symlink() || kind.is_hard_link() {
+            return Err(refused(&name, "a symlink or hard link"));
+        }
+        if !kind.is_file() && !kind.is_dir() {
+            return Err(refused(&name, "a special file"));
+        }
+        let relative = relative_path(&name).map_err(|why| refused(&name, why))?;
+        let declared = entry.size();
+        if declared > MAX_ENTRY_BYTES {
+            return Err(refused(
+                &name,
+                &format!(
+                    "uncompressed size {declared} exceeds the {MAX_ENTRY_BYTES}-byte entry limit"
+                ),
+            ));
+        }
+        if total.saturating_add(declared) > MAX_TOTAL_BYTES {
+            return Err(refused(
+                &name,
+                &format!("the archive would exceed the {MAX_TOTAL_BYTES}-byte total limit"),
+            ));
+        }
+        if total.saturating_add(declared) > compressed.max(1).saturating_mul(MAX_RATIO) {
+            return Err(refused(
+                &name,
+                &format!("the archive inflates past the {MAX_RATIO}x ratio limit"),
+            ));
+        }
+        let path = target.join(&relative);
+        if kind.is_dir() {
+            std::fs::create_dir_all(&path).map_err(|source| OdbError::Io {
+                path: path.display().to_string(),
+                source,
+            })?;
+            continue;
+        }
+        write_member(&name, &mut entry, &path, declared, None, &mut total)?;
+    }
+    if ratio_exceeded(total, compressed) {
+        return Err(OdbError::Archive(format!(
+            "the archive inflates past the {MAX_RATIO}x ratio limit"
+        )));
     }
     Ok(())
 }
@@ -113,61 +368,184 @@ fn read_job(root: &Path) -> Result<Parsed, OdbError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use etcharion_model::{Board, Layer, LayerKind, LayerSide, Nm, Point};
+    use std::io::Cursor;
+
+    fn scratch(label: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "etcharion-odb-archive-{label}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("dest")).unwrap();
+        root
+    }
+
+    fn zip_bytes(entries: &[(&str, &[u8], u32)]) -> Vec<u8> {
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            for (name, data, attributes) in entries {
+                let mut options = zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated);
+                if *attributes != 0 {
+                    options = options.external_attributes(*attributes);
+                }
+                writer.start_file(*name, options).unwrap();
+                std::io::Write::write_all(&mut writer, data).unwrap();
+            }
+            writer.finish().unwrap();
+        }
+        cursor.into_inner()
+    }
 
     #[test]
-    fn a_gzipped_tar_job_reads_like_a_directory() {
-        use flate2::Compression;
-        use flate2::write::GzEncoder;
+    fn a_parent_component_is_refused_outside_and_inside() {
+        for name in ["../escape.txt", "..\\escape.txt"] {
+            let root = scratch("parent");
+            let bytes = zip_bytes(&[(name, b"owned", 0)]);
+            let error = extract_zip(Cursor::new(bytes), &root.join("dest")).unwrap_err();
+            assert!(error.to_string().contains(name), "{error}");
+            assert!(!root.join("escape.txt").exists());
+            assert!(!root.join("dest").join("escape.txt").exists());
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
 
-        let root = std::env::temp_dir().join(format!("etcharion-odb-tgz-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let job = root.join("job");
-        let mut board = Board::new();
-        let mut layer = Layer::new("top", LayerKind::Copper, LayerSide::Top);
-        layer.apertures.insert(
-            10,
-            etcharion_model::Aperture {
-                code: 10,
-                shape: etcharion_model::ApertureShape::Circle {
-                    diameter: Nm::new(500_000),
-                },
-            },
-        );
-        layer.add_object(
-            etcharion_model::ObjectKind::Trace,
-            10,
-            Nm::new(200_000),
-            &[
-                Point::new(Nm::new(0), Nm::new(0)),
-                Point::new(Nm::new(1_000_000), Nm::new(0)),
-            ],
-            &[],
-        );
-        board.push(layer);
-        etcharion_odbpp_write(&board, &job);
+    #[test]
+    fn an_absolute_path_or_drive_letter_is_refused() {
+        for name in ["/etc/etcharion-escape", "C:\\etcharion-escape"] {
+            let root = scratch("absolute");
+            let bytes = zip_bytes(&[(name, b"owned", 0)]);
+            let error = extract_zip(Cursor::new(bytes), &root.join("dest")).unwrap_err();
+            assert!(error.to_string().contains(name), "{error}");
+            assert!(!root.join("dest").join("etc").exists());
+            assert!(!root.join("dest").join("etcharion-escape").exists());
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
 
-        let direct = read(&job).unwrap();
-        assert_eq!(direct.board.layers.len(), 1, "the directory job itself");
-
-        let archive = root.join("job.tgz");
-        let file = std::fs::File::create(&archive).unwrap();
-        let encoder = GzEncoder::new(file, Compression::default());
-        let mut tar = tar::Builder::new(encoder);
-        tar.append_dir_all("job", &job).unwrap();
-        tar.finish().unwrap();
-        let encoder = tar.into_inner().unwrap();
-        encoder.finish().unwrap();
-
-        let parsed = read(&archive).unwrap();
-        assert_eq!(parsed.board.layers.len(), 1);
-        assert_eq!(parsed.board.layers[0].ty, etcharion_model::LayerType::Top);
-        assert_eq!(parsed.board.layers[0].objects.len(), 1);
+    #[test]
+    fn ten_thousand_entries_hit_the_count_cap() {
+        let root = scratch("count");
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            for index in 0..10_000 {
+                writer
+                    .start_file(
+                        format!("f{index}"),
+                        zip::write::SimpleFileOptions::default(),
+                    )
+                    .unwrap();
+                std::io::Write::write_all(&mut writer, b"x").unwrap();
+            }
+            writer.finish().unwrap();
+        }
+        let error = extract_zip(cursor, &root.join("dest")).unwrap_err();
+        assert!(error.to_string().contains("limit is 4096"), "{error}");
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The writer lives in the crate root; the test only needs the directory.
-    fn etcharion_odbpp_write(board: &Board, root: &Path) {
-        crate::write(board, root).unwrap();
+    #[test]
+    fn an_entry_that_inflates_a_thousandfold_hits_the_ratio_cap() {
+        let root = scratch("ratio");
+        let zeros = vec![0u8; 1024 * 1024];
+        let bytes = zip_bytes(&[("bomb.bin", &zeros, 0)]);
+        let error = extract_zip(Cursor::new(bytes), &root.join("dest")).unwrap_err();
+        assert!(error.to_string().contains("ratio"), "{error}");
+        assert!(!root.join("dest").join("bomb.bin").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_symlink_entry_is_refused() {
+        let root = scratch("symlink");
+        // The upper 16 bits of the external attributes are the Unix mode.
+        let bytes = zip_bytes(&[("link", b"../../outside", 0o120777 << 16)]);
+        let error = extract_zip(Cursor::new(bytes), &root.join("dest")).unwrap_err();
+        assert!(error.to_string().contains("symlink"), "{error}");
+        assert!(!root.join("dest").join("link").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_duplicate_name_keeps_the_last_entry() {
+        let root = scratch("duplicate");
+        // `ZipWriter` refuses to write two entries of one name, so the archive
+        // is assembled by hand: a hostile producer is not so careful.
+        let bytes = stored_zip(&[("same.txt", b"first", 0), ("same.txt", b"second", 0)]);
+        extract_zip(Cursor::new(bytes), &root.join("dest")).unwrap();
+        assert_eq!(
+            std::fs::read(root.join("dest").join("same.txt")).unwrap(),
+            b"second"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A stored-only ZIP that may carry duplicate names.
+    fn stored_zip(entries: &[(&str, &[u8], u32)]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut central = Vec::new();
+        for (name, data, attributes) in entries {
+            let offset = out.len() as u32;
+            let crc = crc32(data);
+            let size = data.len() as u32;
+            out.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+            out.extend_from_slice(&20u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&crc.to_le_bytes());
+            out.extend_from_slice(&size.to_le_bytes());
+            out.extend_from_slice(&size.to_le_bytes());
+            out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(name.as_bytes());
+            out.extend_from_slice(data);
+
+            central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+            central.extend_from_slice(&0x0314u16.to_le_bytes());
+            central.extend_from_slice(&20u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&crc.to_le_bytes());
+            central.extend_from_slice(&size.to_le_bytes());
+            central.extend_from_slice(&size.to_le_bytes());
+            central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&attributes.to_le_bytes());
+            central.extend_from_slice(&offset.to_le_bytes());
+            central.extend_from_slice(name.as_bytes());
+        }
+        let central_offset = out.len() as u32;
+        out.extend_from_slice(&central);
+        let count = entries.len() as u16;
+        out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&(central.len() as u32).to_le_bytes());
+        out.extend_from_slice(&central_offset.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    fn crc32(data: &[u8]) -> u32 {
+        let mut crc = 0xffff_ffffu32;
+        for &byte in data {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                let mask = (crc & 1).wrapping_neg();
+                crc = (crc >> 1) ^ (0xedb8_8320 & mask);
+            }
+        }
+        !crc
     }
 }

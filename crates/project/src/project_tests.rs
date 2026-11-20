@@ -444,3 +444,101 @@ fn a_library_survives_the_archive() {
     );
     std::fs::remove_file(&path).ok();
 }
+
+fn zip_path(label: &str, entries: &[(&str, &[u8], u32)]) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "etcharion-project-guard-{label}-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("{label}.etchio"));
+    let file = std::fs::File::create(&path).unwrap();
+    let mut zip = zip::ZipWriter::new(file);
+    for (name, data, attributes) in entries {
+        let mut options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        if *attributes != 0 {
+            options = options.external_attributes(*attributes);
+        }
+        zip.start_file(*name, options).unwrap();
+        zip.write_all(data).unwrap();
+    }
+    zip.finish().unwrap();
+    path
+}
+
+fn manifest_bytes(path: &str, title: &str) -> Vec<u8> {
+    serde_json::json!({
+        "format": FORMAT,
+        "version": VERSION,
+        "title": title,
+        "layers": [{ "path": path }],
+    })
+    .to_string()
+    .into_bytes()
+}
+
+#[test]
+fn a_parent_component_is_refused_before_a_member_is_read() {
+    let path = zip_path(
+        "parent",
+        &[
+            (MANIFEST, &manifest_bytes("a.gbr", "parent"), 0),
+            ("../escape.gbr", b"owned", 0),
+        ],
+    );
+    let error = read(&path).unwrap_err();
+    assert!(error.to_string().contains("../escape.gbr"), "{error}");
+    assert!(matches!(error, ProjectError::Archive(_)));
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn an_absolute_entry_is_refused() {
+    let path = zip_path(
+        "absolute",
+        &[
+            (MANIFEST, &manifest_bytes("a.gbr", "absolute"), 0),
+            ("/etc/etcharion-escape", b"owned", 0),
+        ],
+    );
+    let error = read(&path).unwrap_err();
+    assert!(
+        error.to_string().contains("/etc/etcharion-escape"),
+        "{error}"
+    );
+    assert!(matches!(error, ProjectError::Archive(_)));
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn a_member_that_inflates_a_thousandfold_is_refused() {
+    let zeros = vec![b'0'; 1024 * 1024];
+    let path = zip_path(
+        "ratio",
+        &[
+            (MANIFEST, &manifest_bytes("bomb.gbr", "ratio"), 0),
+            ("bomb.gbr", &zeros, 0),
+        ],
+    );
+    let error = read(&path).unwrap_err();
+    assert!(error.to_string().contains("ratio"), "{error}");
+    assert!(matches!(error, ProjectError::Archive(_)));
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn a_symlink_entry_is_refused() {
+    let path = zip_path(
+        "symlink",
+        &[
+            (MANIFEST, &manifest_bytes("a.gbr", "symlink"), 0),
+            ("link.gbr", b"../../outside", 0o120777 << 16),
+        ],
+    );
+    let error = read(&path).unwrap_err();
+    assert!(error.to_string().contains("symlink"), "{error}");
+    assert!(matches!(error, ProjectError::Archive(_)));
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}
