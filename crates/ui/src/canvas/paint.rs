@@ -3,7 +3,10 @@
 use super::*;
 use crate::paint::BoardPaint;
 use eframe::egui_wgpu;
-use etcharion_render::{CursorKind, CursorMark, GridSpec, LabelAnchor, SnapKind};
+use etcharion_render::{CursorKind, CursorMark, GridSpec, LabelAnchor, OverlayLine, SnapKind};
+
+/// The colour selection boxes and measurement lines keep.
+const ACCENT: [f32; 4] = [1.0, 0.82, 0.18, 1.0];
 
 impl Shell {
     /// Paints the extruded board solid with a simple orbit camera.
@@ -77,7 +80,7 @@ impl Shell {
     fn label_anchors(&mut self) -> Vec<LabelAnchor> {
         // While a layer row is being dragged the labels cost a viewport query
         // per frame and mean nothing; the drop matters, the numbers do not.
-        if self.cursor.drag_layer.is_some() {
+        if self.cursor.drag_row.is_some() {
             return Vec::new();
         }
         let scale = self.camera.scale;
@@ -269,13 +272,23 @@ impl Shell {
         self.round_preview(&mut lines);
         self.cut_preview(&mut lines);
         // Parts sit on their sides as rectangles with a centre crosshair; the
-        // View menu's "Part centroids" turns the whole set off.
+        // View menu's "Part centroids" turns the whole set off. They keep their
+        // own colours, so they are appended with the side's colour rather than
+        // the selection accent.
+        let mut overlay: Vec<OverlayLine> = lines
+            .into_iter()
+            .map(|(a, b)| OverlayLine {
+                a,
+                b,
+                colour: ACCENT,
+            })
+            .collect();
         if self.layout.show_part_centroids {
-            self.parts_preview(&mut lines);
-            self.selected_part_preview(&mut lines);
+            self.parts_preview(&mut overlay);
+            self.selected_part_preview(&mut overlay);
         }
 
-        self.overlay.lines = std::sync::Arc::new(lines);
+        self.overlay.lines = std::sync::Arc::new(overlay);
         self.overlay.generation = self.overlay.generation.wrapping_add(1);
     }
 

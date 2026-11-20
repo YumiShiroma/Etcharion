@@ -145,6 +145,14 @@ impl LayerColors {
     /// panel map paints them in. An `Other` layer that is not one of these keeps
     /// the grey [`ColourSlot::Other`] set an imported document uses.
     pub const PANEL: Self = ColourSlot::Outline.colours();
+
+    /// The colours a part overlay starts with.
+    ///
+    /// A part frame is an assembly drawing laid over the artwork, not copper,
+    /// mask or silk it would be mistaken for, so it takes the neutral
+    /// mechanical set. The two sides keep their own copy, which lets a board
+    /// tell its top and bottom overlays apart.
+    pub const PARTS: Self = ColourSlot::Mechanical.colours();
 }
 
 impl Default for LayerColors {
@@ -166,6 +174,16 @@ mod colour_tests {
         assert_ne!(top.flash, inner.flash);
         assert_ne!(top.flash, top.draw, "a pad and a trace share a hue");
         assert_ne!(bottom.flash, bottom.draw, "a pad and a trace share a hue");
+    }
+
+    #[test]
+    fn a_part_overlay_takes_the_mechanical_drawing_set() {
+        assert_eq!(LayerColors::PARTS, ColourSlot::Mechanical.colours());
+        assert_ne!(
+            LayerColors::PARTS.flash,
+            LayerColors::PARTS.draw,
+            "the frame and its crosshair share a hue"
+        );
     }
 
     #[test]

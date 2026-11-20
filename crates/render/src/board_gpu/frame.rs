@@ -9,13 +9,16 @@ use crate::grid::{
     CursorMark, GridSpec, cursor_instances, push_grid, push_origin, upload_segments,
 };
 use crate::labels::{LabelAnchor, label_segments};
-use crate::scene::SegmentInstance;
+use crate::scene::{OverlayLine, SegmentInstance};
 
 impl BoardGpu {
-    /// Replaces the overlay geometry: selection boxes and measurement lines.
+    /// Replaces the overlay geometry: selection boxes, measurement lines and
+    /// the part frames.
     ///
     /// The buffer is rebuilt on change rather than per frame, so a frame with a
-    /// selection costs one extra draw call and no upload.
+    /// selection costs one extra draw call and no upload. Each line carries its
+    /// own colour: the part frames paint in their side's colours instead of the
+    /// selection accent.
     pub fn set_overlay(
         &mut self,
         device: &wgpu::Device,
@@ -23,7 +26,7 @@ impl BoardGpu {
         generation: u64,
         camera_scale: f32,
         pixels: f32,
-        lines: &[([f32; 2], [f32; 2])],
+        lines: &[OverlayLine],
     ) {
         // The stroke is a constant number of pixels, not a constant number of
         // millimetres: at 200 px/mm a 0.08 mm line covers a pad.
@@ -42,14 +45,15 @@ impl BoardGpu {
             return;
         }
 
+        let half_width = overlay_half_width(camera_scale, pixels);
         let instances = lines
             .iter()
-            .map(|(a, b)| SegmentInstance {
-                a: *a,
-                b: *b,
-                half_width: overlay_half_width(camera_scale, pixels),
+            .map(|line| SegmentInstance {
+                a: line.a,
+                b: line.b,
+                half_width,
                 _pad: 0.0,
-                colour: [1.0, 0.82, 0.18, 1.0],
+                colour: line.colour,
             })
             .collect::<Vec<_>>();
 

@@ -48,10 +48,10 @@ pub(crate) struct Cursor {
     /// edited. Overwriting a field that is being typed in would make leaving it
     /// re-apply a stale figure, and that re-apply reads as a command.
     pub(crate) goto_editing: bool,
-    /// Layer row being dragged in the layer table.
-    pub(crate) drag_layer: Option<usize>,
-    /// Layer row the dragged row would land on.
-    pub(crate) drop_layer: Option<usize>,
+    /// Stack row being dragged in the layer table.
+    pub(crate) drag_row: Option<StackRow>,
+    /// Stack row the dragged row would land on.
+    pub(crate) drop_row: Option<StackRow>,
     /// Layer visibility before a double click isolated one, so the second
     /// double click can put the stack back.
     ///

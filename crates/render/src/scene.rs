@@ -41,6 +41,21 @@ impl SegmentInstance {
     pub const SIZE: u64 = std::mem::size_of::<Self>() as u64;
 }
 
+/// One world-space line in the overlay, with the colour it paints in.
+///
+/// Selection and measurement lines keep the accent; the part frames carry their
+/// own side's colours, so they travel in the same buffer but are not forced to
+/// the one hue.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverlayLine {
+    /// Start, in millimetres.
+    pub a: [f32; 2],
+    /// End, in millimetres.
+    pub b: [f32; 2],
+    /// Linear colour.
+    pub colour: [f32; 4],
+}
+
 /// One rounded-box instance, used for every flash shape.
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 #[repr(C)]

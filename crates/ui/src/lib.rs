@@ -66,6 +66,7 @@ mod shell;
 mod shell_state;
 mod shell_update;
 mod shortcuts;
+mod stack_order;
 mod text_outline;
 mod theme;
 mod view;
@@ -447,6 +448,7 @@ pub enum Theme {
 pub(crate) use kind_chips::kind_chips;
 pub(crate) use layer_row::LayerRow;
 pub(crate) use net_cache::{NetCache, NetReportCache};
+pub(crate) use stack_order::StackRow;
 pub(crate) use widgets::{floating_window, window_above_chrome, window_rect};
 /// Opens the shell on a board and blocks until the window closes.
 ///

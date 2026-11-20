@@ -4,13 +4,15 @@ use eframe::egui;
 use eframe::egui_wgpu::{CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
 use std::sync::{Arc, Mutex};
 
-use etcharion_render::{BoardGpu, Camera, CursorMark, GridSpec, LabelAnchor, label_key};
+use etcharion_render::{
+    BoardGpu, Camera, CursorMark, GridSpec, LabelAnchor, OverlayLine, label_key,
+};
 
 /// Selection and measurement lines, shared with the paint callback.
 #[derive(Clone, Default)]
 pub(crate) struct Overlay {
-    /// World-space line segments.
-    pub(crate) lines: Arc<Vec<([f32; 2], [f32; 2])>>,
+    /// World-space line segments, each with its own colour.
+    pub(crate) lines: Arc<Vec<OverlayLine>>,
     /// Bumped whenever `lines` changes.
     pub(crate) generation: u64,
 }

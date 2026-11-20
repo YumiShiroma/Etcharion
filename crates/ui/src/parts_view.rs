@@ -5,8 +5,8 @@
 //! instead of pixels. This module only turns the frame it returns into lines and
 //! a filled polygon.
 
-use etcharion_model::{Board, LayerSide};
-use etcharion_render::PickIndex;
+use etcharion_model::{Board, LayerColors, LayerSide};
+use etcharion_render::{OverlayLine, PickIndex, linear};
 
 use crate::part_frame::{PartFrame, part_frame};
 use crate::shared::SharedBoard;
@@ -83,7 +83,8 @@ impl PartFrames {
     ///
     /// A part whose centroid is farther than its own radius from the box is one
     /// comparison and no frame work; the limit stops a dense cluster from
-    /// drawing more than [`MAX_FRAMES`] rectangles.
+    /// drawing more than [`MAX_FRAMES`] rectangles. Each frame carries its side
+    /// so the overlay can paint it in that side's own colours.
     pub(crate) fn visible(
         &self,
         board: &Board,
@@ -92,16 +93,14 @@ impl PartFrames {
         top: bool,
         bottom: bool,
         limit: usize,
-    ) -> Vec<PartFrame> {
+    ) -> Vec<(PartFrame, bool)> {
         let mut frames = Vec::new();
         for (component, cached) in board.components.iter().zip(&self.parts) {
             if frames.len() >= limit {
                 break;
             }
-            let side_visible = match component.side {
-                LayerSide::Bottom => bottom,
-                _ => top,
-            };
+            let top_side = component.side != LayerSide::Bottom;
+            let side_visible = if top_side { top } else { bottom };
             if !side_visible {
                 continue;
             }
@@ -117,30 +116,53 @@ impl PartFrames {
             {
                 continue;
             }
-            frames.push(part.frame);
+            frames.push((part.frame, top_side));
         }
         frames
     }
 }
 
 /// Appends the rectangle and the centre crosshair of one part.
-pub(crate) fn push_part(lines: &mut Vec<([f32; 2], [f32; 2])>, frame: &PartFrame) {
+///
+/// The frame takes the overlay's draw colour and the crosshair its flash
+/// colour: both swatches on the part row change something the eye can see.
+pub(crate) fn push_part(lines: &mut Vec<OverlayLine>, frame: &PartFrame, colours: LayerColors) {
+    let draw = linear(colours.draw);
+    let flash = linear(colours.flash);
     let corners = frame.corners;
     for index in 0..4 {
-        lines.push((corners[index], corners[(index + 1) % 4]));
+        lines.push(OverlayLine {
+            a: corners[index],
+            b: corners[(index + 1) % 4],
+            colour: draw,
+        });
     }
     let centre = [frame.centroid[0] as f32, frame.centroid[1] as f32];
-    lines.push((
-        [centre[0] - CROSS as f32, centre[1]],
-        [centre[0] + CROSS as f32, centre[1]],
-    ));
-    lines.push((
-        [centre[0], centre[1] - CROSS as f32],
-        [centre[0], centre[1] + CROSS as f32],
-    ));
+    lines.push(OverlayLine {
+        a: [centre[0] - CROSS as f32, centre[1]],
+        b: [centre[0] + CROSS as f32, centre[1]],
+        colour: flash,
+    });
+    lines.push(OverlayLine {
+        a: [centre[0], centre[1] - CROSS as f32],
+        b: [centre[0], centre[1] + CROSS as f32],
+        colour: flash,
+    });
 }
 
 impl Shell {
+    /// The colours of a part overlay by side.
+    ///
+    /// The two sides keep separate sets, so a board can tell its top and bottom
+    /// overlays apart without changing either from the other.
+    pub(crate) fn part_colours(&self, top: bool) -> LayerColors {
+        if top {
+            self.layout.top_parts_colours
+        } else {
+            self.layout.bottom_parts_colours
+        }
+    }
+
     /// Centres the view on a part.
     pub(crate) fn focus_part(&mut self, index: usize) {
         let Some(component) = self.board.components.get(index) else {
@@ -175,6 +197,13 @@ impl Shell {
         let Some(frame) = part_frame(&self.board, index, Some(&self.index)) else {
             return;
         };
+        let colours = self.part_colours(component.side != LayerSide::Bottom);
+        let colour = egui::Color32::from_rgba_unmultiplied(
+            colours.draw[0],
+            colours.draw[1],
+            colours.draw[2],
+            colours.draw[3],
+        );
         let viewport = [
             rect.width() * pixels_per_point,
             rect.height() * pixels_per_point,
@@ -190,18 +219,22 @@ impl Shell {
         let screen = frame.corners.map(|corner| to_screen(corner[0], corner[1]));
         painter.add(egui::Shape::convex_polygon(
             screen.to_vec(),
-            self.theme.accent().gamma_multiply(0.3),
-            egui::Stroke::new(1.5, self.theme.accent()),
+            colour.gamma_multiply(0.3),
+            egui::Stroke::new(1.5, colour),
         ));
     }
 
     /// The selected part, drawn where it sits.
-    pub(crate) fn selected_part_preview(&self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
+    pub(crate) fn selected_part_preview(&self, lines: &mut Vec<OverlayLine>) {
         let Some(index) = self.editors.component_selection else {
             return;
         };
+        let Some(component) = self.board.components.get(index) else {
+            return;
+        };
+        let top = component.side != LayerSide::Bottom;
         if let Some(frame) = part_frame(&self.board, index, Some(&self.index)) {
-            push_part(lines, &frame);
+            push_part(lines, &frame, self.part_colours(top));
         }
     }
 
@@ -209,8 +242,9 @@ impl Shell {
     ///
     /// The frames come from [`PartFrames`], so panning and zooming over an
     /// unchanged board costs one comparison per component; the visible rect is
-    /// the canvas the camera already describes.
-    pub(crate) fn parts_preview(&mut self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
+    /// the canvas the camera already describes. Each frame is painted in the
+    /// colours of its own side.
+    pub(crate) fn parts_preview(&mut self, lines: &mut Vec<OverlayLine>) {
         self.part_frames.refresh(&self.board, Some(&self.index));
         let scale = self.camera.scale;
         if scale <= 0.0 {
@@ -229,8 +263,8 @@ impl Shell {
             self.layout.show_bottom_parts,
             MAX_FRAMES,
         );
-        for frame in &frames {
-            push_part(lines, frame);
+        for (frame, top) in &frames {
+            push_part(lines, frame, self.part_colours(*top));
         }
     }
 }
@@ -298,7 +332,7 @@ mod tests {
         let visible = frames.visible(&shared, [-5.0, -5.0], [5.0, 5.0], true, true, MAX_FRAMES);
 
         assert_eq!(visible.len(), 1, "the far part is one comparison away");
-        assert_eq!(visible[0].centroid[0], 0.0);
+        assert_eq!(visible[0].0.centroid[0], 0.0);
         assert_eq!(frames.built, 2, "a cold cache builds each frame once");
     }
 

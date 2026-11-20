@@ -68,6 +68,52 @@ pub(crate) fn row_columns(room: f32, trailing: f32, spacing: f32) -> RowColumns 
     }
 }
 
+/// One control a stack row draws, in the row's left-to-right column order.
+///
+/// A layer row and a part row get the same list from [`row_controls`]: the
+/// overlay is a row of the stack, not a footnote with a shorter set of columns.
+/// The optional columns are the object count and the two swatches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RowControl {
+    /// The visibility dot.
+    Visibility,
+    /// The drag grip.
+    Grip,
+    /// The type, or the part kind and its side.
+    Type,
+    /// The layer or overlay name.
+    Name,
+    /// The object or part count.
+    Objects,
+    /// The flash colour swatch.
+    FlashColour,
+    /// The draw colour swatch.
+    DrawColour,
+}
+
+/// The controls a row draws, with the columns the user turned on.
+///
+/// The trailing group is built right to left, so the list is written left to
+/// right: the object count, then the flash swatch, then the draw swatch at the
+/// outer edge. Both row builders ask this one function, which is what makes
+/// their control sets equal rather than coincidentally similar.
+pub(crate) fn row_controls(colours: bool, objects: bool) -> Vec<RowControl> {
+    let mut controls = vec![
+        RowControl::Visibility,
+        RowControl::Grip,
+        RowControl::Type,
+        RowControl::Name,
+    ];
+    if objects {
+        controls.push(RowControl::Objects);
+    }
+    if colours {
+        controls.push(RowControl::FlashColour);
+        controls.push(RowControl::DrawColour);
+    }
+    controls
+}
+
 /// Everything the shell needs to describe one layer.
 pub(crate) struct LayerRow {
     pub(crate) name: String,
@@ -283,6 +329,41 @@ mod tests {
         // A mechanical document still starts off, as it did before.
         assert!(!default_visibility(LayerKind::Mechanical));
         assert!(default_visibility(LayerKind::Copper));
+    }
+
+    #[test]
+    fn a_part_row_offers_every_control_a_layer_row_does() {
+        // Both builders ask row_controls, so this pins the set they share: a
+        // future split of the part row cannot quietly drop the type cell or a
+        // swatch and still pass.
+        let full = row_controls(true, true);
+        assert_eq!(
+            full,
+            [
+                RowControl::Visibility,
+                RowControl::Grip,
+                RowControl::Type,
+                RowControl::Name,
+                RowControl::Objects,
+                RowControl::FlashColour,
+                RowControl::DrawColour,
+            ]
+        );
+        for colours in [false, true] {
+            for objects in [false, true] {
+                let controls = row_controls(colours, objects);
+                assert_eq!(
+                    controls.contains(&RowControl::Objects),
+                    objects,
+                    "the object column follows its switch"
+                );
+                assert_eq!(
+                    controls.contains(&RowControl::DrawColour),
+                    colours,
+                    "the swatches follow their column switch"
+                );
+            }
+        }
     }
 
     #[test]

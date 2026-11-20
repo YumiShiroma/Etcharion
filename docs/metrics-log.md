@@ -11615,3 +11615,28 @@ test fails.
 
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 test lays out the rail itself. Default tests 1028; locale keys 2476.
+
+## 0.0.730 — a parts row is a full layer-stack row
+
+The two part overlays had become stack rows but still drew half a row: a kind
+label where the type picker sits, no swatches, and no drag handle. They now use
+the same column plan and the same trailing group as a layer row, with the type
+cell showing `Parts` and its side, the object column showing the part count, and
+two swatches for the overlay's own flash and draw colours. Those colours are
+`LayerColors::PARTS`, the neutral mechanical set: a part frame is an assembly
+drawing laid over the artwork, not copper, mask or silk, so it should not be
+mistaken for any of them. Each side keeps its own copy, and the frame uses
+`draw` while the centroid crosshair uses `flash`, so both swatches change
+something visible.
+
+Reordering already existed for board layers, by dragging a row's grip; it did
+not include the overlays. `stack_order::move_row` now removes and reinserts any
+row: a layer becomes one `move_layer` and a parts row writes an anchor — the
+number of board layers above it — into `layout.parts_order`. A drag can carry a
+layer past an overlay and both stay in the arranged order. The anchor has a serde
+default and is clamped on load, the header still counts board layers only, and
+the overlays never enter a Gerber or ODB++ job.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build the stack and lay out the rows themselves. Default tests 1033;
+locale keys 2476.

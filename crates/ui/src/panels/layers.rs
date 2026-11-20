@@ -5,6 +5,8 @@
 //! two colours it draws with — a flash colour and a draw colour, because a pad
 //! and the trace that reaches it are both copper.
 
+use crate::stack_order::stack_rows;
+
 use crate::*;
 
 impl Shell {
@@ -38,8 +40,13 @@ impl Shell {
                     && (filter.is_empty() || layer.name_lower.contains(&filter))
             })
             .collect::<Vec<_>>();
-        let plan = stack_rows(&self.layers, top_parts, bottom_parts);
-        let mut rows: Vec<(usize, egui::Rect)> = Vec::new();
+        let plan = stack_rows(
+            &self.layers,
+            top_parts,
+            bottom_parts,
+            self.layout.parts_order,
+        );
+        let mut rows: Vec<(StackRow, egui::Rect)> = Vec::new();
         // The list scrolls inside the panel: the rows never grow over the
         // status panel under it.
         egui::ScrollArea::vertical()
@@ -49,22 +56,24 @@ impl Shell {
             .show(ui, |ui| {
                 // One flat list in board order: the layer type is a column, not
                 // a heading, and grouping by it split the stack the user had
-                // just arranged. The part rows keep their place at the copper
-                // edges and are not drag targets.
-                for entry in plan {
-                    match entry {
+                // just arranged. The part rows are rows like any other: they
+                // carry the same columns and move by the same grip.
+                for entry in &plan {
+                    match *entry {
                         StackRow::Layer(index) => {
                             if !allowed.get(index).copied().unwrap_or(false) {
                                 continue;
                             }
                             let rect = self.layer_row_editor(ui, index);
-                            rows.push((index, rect));
+                            rows.push((*entry, rect));
                         }
                         StackRow::TopParts => {
-                            self.part_layer_row(ui, true, top_count);
+                            let rect = self.part_layer_row(ui, true, top_count);
+                            rows.push((*entry, rect));
                         }
                         StackRow::BottomParts => {
-                            self.part_layer_row(ui, false, bottom_count);
+                            let rect = self.part_layer_row(ui, false, bottom_count);
+                            rows.push((*entry, rect));
                         }
                     }
                     ui.add_space(2.0);
@@ -72,16 +81,18 @@ impl Shell {
             });
 
         // A row is moved by dragging its grip: the drop lands on whichever row
-        // the pointer is over, and the move is one undo step.
-        if let Some(from) = self.cursor.drag_layer {
+        // the pointer is over, and the stack plan, the board and the layout's
+        // part anchors are rearranged together. A layer move is one undo step;
+        // a part row only changes the layout.
+        if let Some(from) = self.cursor.drag_row {
             let pointer = ui.ctx().pointer_latest_pos();
-            self.cursor.drop_layer = pointer.and_then(|position| {
+            self.cursor.drop_row = pointer.and_then(|position| {
                 rows.iter()
                     .find(|(_, rect)| rect.contains(position))
-                    .map(|(index, _)| *index)
+                    .map(|(row, _)| *row)
             });
-            if let Some(index) = self.cursor.drop_layer
-                && let Some((_, rect)) = rows.iter().find(|(row, _)| *row == index)
+            if let Some(target) = self.cursor.drop_row
+                && let Some((_, rect)) = rows.iter().find(|(row, _)| *row == target)
             {
                 ui.painter().rect_stroke(
                     rect.expand(1.0),
@@ -91,21 +102,50 @@ impl Shell {
                 );
             }
             if ui.ctx().input(|input| input.pointer.any_released()) {
-                if let Some(to) = self.cursor.drop_layer
-                    && to != from
-                    && !self.panel_read_only()
-                    && etcharion_ops::move_layer(&mut self.board, &mut self.history, from, to)
-                        .is_ok()
-                {
-                    self.active_layer = Some(to);
-                    self.rebuild();
-                }
-                self.cursor.drag_layer = None;
-                self.cursor.drop_layer = None;
+                let dropped = self.cursor.drop_row;
+                self.cursor.drag_row = None;
+                self.cursor.drop_row = None;
+                self.drop_stack_row(&plan, from, dropped);
             }
         }
 
         self.layer_properties(ui);
+    }
+
+    /// Applies a dropped row to the board and the layout together.
+    ///
+    /// The plan is the full stack, not only the rows the filter left on
+    /// screen, so a move through a filtered list still has one well-defined
+    /// answer. A failed layer move leaves the layout untouched; a part row
+    /// writes the layout alone, because it is a view and never a file layer.
+    fn drop_stack_row(&mut self, plan: &[StackRow], from: StackRow, to: Option<StackRow>) {
+        let Some(to) = to.filter(|to| *to != from) else {
+            return;
+        };
+        if self.panel_read_only() {
+            return;
+        }
+        let Some(from_pos) = plan.iter().position(|row| *row == from) else {
+            return;
+        };
+        let Some(to_pos) = plan.iter().position(|row| *row == to) else {
+            return;
+        };
+        let Some(step) =
+            crate::stack_order::move_row(plan, from_pos, to_pos, self.layout.parts_order)
+        else {
+            return;
+        };
+        if let Some((layer, target)) = step.layer {
+            if etcharion_ops::move_layer(&mut self.board, &mut self.history, layer, target).is_err()
+            {
+                return;
+            }
+            self.active_layer = Some(target);
+            self.rebuild();
+        }
+        self.layout.parts_order = step.order;
+        self.layout.save();
     }
 
     /// How many placed parts are on each side.
@@ -122,11 +162,13 @@ impl Shell {
             })
     }
 
-    /// One part layer in the stack: the visibility dot, the kind and the side.
+    /// One part layer in the stack: the same row a copper layer draws.
     ///
-    /// The row is not a board layer and is never dragged or written: it only
-    /// names the overlay and carries its count, in the same columns as the
-    /// copper rows around it.
+    /// The row is not a board layer and is never written: the type cell names
+    /// the overlay and its side instead of a pickable layer type, the swatches
+    /// paint the overlay's own colours, and the grip moves it through the stack
+    /// like any other row. Both swatches matter: the frame is the draw colour,
+    /// the centroid crosshair the flash colour.
     fn part_layer_row(&mut self, ui: &mut egui::Ui, top: bool, count: usize) -> egui::Rect {
         let name = self.localizer.tr(if top {
             "view-top-parts"
@@ -134,6 +176,12 @@ impl Shell {
             "view-bottom-parts"
         });
         let kind = self.localizer.tr("layer-kind-parts");
+        let side = self.localizer.tr(if top {
+            "layer-side-top"
+        } else {
+            "layer-side-bottom"
+        });
+        let label = format!("{kind} · {side}");
         let mut visible = if top {
             self.layout.show_top_parts
         } else {
@@ -141,14 +189,35 @@ impl Shell {
         };
         let accent = self.theme.accent();
         let width = layer_row::row_width(ui.available_width());
+        // The row is the drag target, like a layer row: the grip icon is the
+        // affordance, but the whole row answers so a narrow grip is not a
+        // precision test. The swatches and the type cell are registered after
+        // it and keep their own clicks.
+        let row_rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 20.0));
+        let row_sense = ui.interact(
+            row_rect,
+            egui::Id::new(("part-row", top)),
+            egui::Sense::click_and_drag(),
+        );
+        if row_sense.drag_started() {
+            self.cursor.drag_row = Some(if top {
+                StackRow::TopParts
+            } else {
+                StackRow::BottomParts
+            });
+        }
+        let controls =
+            layer_row::row_controls(self.layout.layer_colours, self.layout.layer_objects);
+        let show_colours = controls.contains(&layer_row::RowControl::DrawColour);
+        let show_objects = controls.contains(&layer_row::RowControl::Objects);
         let row_response = ui.allocate_ui_with_layout(
             egui::vec2(width, 20.0),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 let spacing = ui.spacing().item_spacing.x;
                 let trailing = layer_row::trailing_width(
-                    self.layout.layer_colours,
-                    self.layout.layer_objects,
+                    show_colours,
+                    show_objects,
                     ui.spacing().interact_size.x,
                     spacing,
                 );
@@ -164,9 +233,19 @@ impl Shell {
                             .color(self.theme.text_tertiary()),
                     ),
                 );
+                // The type column is a combo with one entry: the chevron and
+                // the cell are there because the row is a row, and the single
+                // entry says there is no board type to pick.
                 let mut cell = super::table_rows::cell(ui, columns.ty, 20.0);
-                cell.add(egui::Label::new(egui::RichText::new(&kind).size(9.5)).truncate())
-                    .on_hover_text(&kind);
+                egui::ComboBox::from_id_salt(("part-type", top))
+                    .selected_text(egui::RichText::new(&label).size(9.5))
+                    .width(columns.ty)
+                    .wrap_mode(egui::TextWrapMode::Truncate)
+                    .show_ui(&mut cell, |ui| {
+                        let _ = ui.selectable_label(true, &kind);
+                    })
+                    .response
+                    .on_hover_text(&label);
                 let text = egui::RichText::new(&name).size(11.5);
                 let text = if visible {
                     text
@@ -174,22 +253,7 @@ impl Shell {
                     text.color(egui::Color32::from_gray(120))
                 };
                 layer_name_cell(ui, &name, text, columns.name);
-                if self.layout.layer_objects {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let text = format!("{count}");
-                        let mut cell = super::table_rows::cell(ui, layer_row::OBJECTS_WIDTH, 20.0);
-                        cell.add(
-                            egui::Label::new(
-                                egui::RichText::new(&text)
-                                    .size(9.5)
-                                    .monospace()
-                                    .color(self.theme.text_tertiary()),
-                            )
-                            .truncate(),
-                        )
-                        .on_hover_text(text);
-                    });
-                }
+                self.part_row_trailing(ui, top, count, show_colours, show_objects);
             },
         );
         let was = if top {
@@ -206,6 +270,73 @@ impl Shell {
             self.refresh_overlay();
         }
         row_response.response.rect
+    }
+
+    /// The object count and the two swatches at a part row's right edge.
+    ///
+    /// They are added right to left on the same columns a layer row uses, so
+    /// the draw swatch keeps the outer edge in either row.
+    fn part_row_trailing(
+        &mut self,
+        ui: &mut egui::Ui,
+        top: bool,
+        count: usize,
+        show_colours: bool,
+        show_objects: bool,
+    ) {
+        if !show_colours && !show_objects {
+            return;
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if show_colours {
+                self.part_colour_buttons(ui, top);
+            }
+            if show_objects {
+                let text = format!("{count}");
+                let mut cell = super::table_rows::cell(ui, layer_row::OBJECTS_WIDTH, 20.0);
+                cell.add(
+                    egui::Label::new(
+                        egui::RichText::new(&text)
+                            .size(9.5)
+                            .monospace()
+                            .color(self.theme.text_tertiary()),
+                    )
+                    .truncate(),
+                )
+                .on_hover_text(text);
+            }
+        });
+    }
+
+    /// The two colour buttons of one part overlay, side by side as on a layer.
+    ///
+    /// The colours live in the layout, not on the board: a part frame is a
+    /// view, so a hue is a preference rather than an undoable edit of the
+    /// artwork. Changing one repaints the overlay's world-space lines.
+    fn part_colour_buttons(&mut self, ui: &mut egui::Ui, top: bool) {
+        let stored = self.part_colours(top);
+        let mut draw = colour32(stored.draw);
+        let mut changed = ui
+            .color_edit_button_srgba(&mut draw)
+            .on_hover_text(self.localizer.tr("layer-draw-colour"))
+            .changed();
+        let mut flash = colour32(stored.flash);
+        changed |= ui
+            .color_edit_button_srgba(&mut flash)
+            .on_hover_text(self.localizer.tr("layer-flash-colour"))
+            .changed();
+        if changed {
+            let colours = etcharion_model::LayerColors {
+                flash: rgba(flash),
+                draw: rgba(draw),
+            };
+            if top {
+                self.layout.top_parts_colours = colours;
+            } else {
+                self.layout.bottom_parts_colours = colours;
+            }
+            self.refresh_overlay();
+        }
     }
 
     /// The panel header: the name, the count and the row actions.
@@ -292,7 +423,10 @@ impl Shell {
                     self.cursor.layer_solo = None;
                     self.remember_layer_visibility();
                 }
-                ui.weak(egui::RichText::new(format!("{}", self.layers.len())).size(10.0));
+                // The count is board layers — the data the files hold. The two
+                // part overlays are views of components and never add to it.
+                let count = crate::stack_order::file_layer_count(&self.layers);
+                ui.weak(egui::RichText::new(format!("{count}")).size(10.0));
                 self.help_link(ui, windows::HelpTopic::Cam);
             });
         });
@@ -326,8 +460,8 @@ impl Shell {
                 }
             });
         // Dragging is for the CAM stack; Stencil does not reorder.
-        self.cursor.drag_layer = None;
-        self.cursor.drop_layer = None;
+        self.cursor.drag_row = None;
+        self.cursor.drop_row = None;
     }
 
     /// What a double click on a layer does: isolate it, add it, or step back.
@@ -380,16 +514,20 @@ impl Shell {
             self.solo_layer(index);
         }
         if row_sense.drag_started() {
-            self.cursor.drag_layer = Some(index);
+            self.cursor.drag_row = Some(StackRow::Layer(index));
         }
+        let controls =
+            layer_row::row_controls(self.layout.layer_colours, self.layout.layer_objects);
+        let show_colours = controls.contains(&layer_row::RowControl::DrawColour);
+        let show_objects = controls.contains(&layer_row::RowControl::Objects);
         let row_response = ui.allocate_ui_with_layout(
             egui::vec2(width, 20.0),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 let spacing = ui.spacing().item_spacing.x;
                 let trailing = layer_row::trailing_width(
-                    self.layout.layer_colours,
-                    self.layout.layer_objects,
+                    show_colours,
+                    show_objects,
                     ui.spacing().interact_size.x,
                     spacing,
                 );
@@ -427,12 +565,12 @@ impl Shell {
                 // The fixed columns are placed from the right, so whatever
                 // room the name did or did not take cannot move them: the
                 // swatches keep the row's right edge in every panel width.
-                if self.layout.layer_colours || self.layout.layer_objects {
+                if show_colours || show_objects {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if self.layout.layer_colours {
+                        if show_colours {
                             self.layer_colour_buttons(ui, index);
                         }
-                        if self.layout.layer_objects {
+                        if show_objects {
                             let objects = self.layers[index].objects;
                             let text = format!("{objects}");
                             let mut cell =
@@ -580,54 +718,6 @@ impl Shell {
     }
 }
 
-/// One row of the layer stack: a board layer or a part overlay.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum StackRow {
-    /// The board layer at this index.
-    Layer(usize),
-    /// The top-side part overlay.
-    TopParts,
-    /// The bottom-side part overlay.
-    BottomParts,
-}
-
-/// The stack with the part overlays at their copper edges.
-///
-/// Top parts sit immediately above the first top-copper row and bottom parts
-/// immediately below the last bottom-copper row. A board that lacks that copper
-/// puts the overlay at the near end of the stack instead, so a part row never
-/// disappears just because a side has no copper. The layers keep their own
-/// order; only the overlays are inserted.
-pub(crate) fn stack_rows(
-    layers: &[LayerRow],
-    top_parts: bool,
-    bottom_parts: bool,
-) -> Vec<StackRow> {
-    let top = layers
-        .iter()
-        .position(|layer| layer.ty == etcharion_model::LayerType::Top);
-    let bottom = layers
-        .iter()
-        .rposition(|layer| layer.ty == etcharion_model::LayerType::Bottom);
-    let mut rows = Vec::with_capacity(layers.len() + 2);
-    if top.is_none() && top_parts {
-        rows.push(StackRow::TopParts);
-    }
-    for (index, _) in layers.iter().enumerate() {
-        if top == Some(index) && top_parts {
-            rows.push(StackRow::TopParts);
-        }
-        rows.push(StackRow::Layer(index));
-        if bottom == Some(index) && bottom_parts {
-            rows.push(StackRow::BottomParts);
-        }
-    }
-    if bottom.is_none() && bottom_parts {
-        rows.push(StackRow::BottomParts);
-    }
-    rows
-}
-
 /// One layer's name drawn in the column the row leaves it.
 ///
 /// The box is exactly `width` wide, so a long name truncates with the label's
@@ -658,56 +748,6 @@ pub(crate) fn rgba(colour: egui::Color32) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn row(name: &str, ty: etcharion_model::LayerType) -> LayerRow {
-        let layer = etcharion_model::Layer::with_type(name, ty, etcharion_model::LayerSide::None);
-        LayerRow::for_layer(&layer, true)
-    }
-
-    #[test]
-    fn part_rows_sit_above_top_copper_and_below_bottom_copper() {
-        let layers = [
-            row("Top silk", etcharion_model::LayerType::SilkscreenTop),
-            row("Top", etcharion_model::LayerType::Top),
-            row("In1", etcharion_model::LayerType::Internal),
-            row("Bottom", etcharion_model::LayerType::Bottom),
-            row("Mechanical", etcharion_model::LayerType::Graphic),
-        ];
-        assert_eq!(
-            stack_rows(&layers, true, true),
-            [
-                StackRow::Layer(0),
-                StackRow::TopParts,
-                StackRow::Layer(1),
-                StackRow::Layer(2),
-                StackRow::Layer(3),
-                StackRow::BottomParts,
-                StackRow::Layer(4),
-            ]
-        );
-        // A side switched off keeps the layer order untouched.
-        assert_eq!(
-            stack_rows(&layers, false, false),
-            (0..layers.len()).map(StackRow::Layer).collect::<Vec<_>>()
-        );
-    }
-
-    #[test]
-    fn a_missing_copper_edge_puts_the_part_row_at_the_near_end() {
-        let layers = [
-            row("Top silk", etcharion_model::LayerType::SilkscreenTop),
-            row("Mechanical", etcharion_model::LayerType::Graphic),
-        ];
-        assert_eq!(
-            stack_rows(&layers, true, true),
-            [
-                StackRow::TopParts,
-                StackRow::Layer(0),
-                StackRow::Layer(1),
-                StackRow::BottomParts,
-            ]
-        );
-    }
 
     #[test]
     fn a_long_name_truncates_in_its_column_and_an_empty_one_keeps_the_box() {

@@ -335,6 +335,18 @@ pub struct Layout {
     /// Draw the rectangles of parts on the bottom side.
     #[serde(default = "yes")]
     pub show_bottom_parts: bool,
+    /// Where the two part overlays sit in the layer stack.
+    ///
+    /// The overlays are views, not board layers, so their place beside the
+    /// copper rows is remembered here rather than in the project file.
+    #[serde(default)]
+    pub(crate) parts_order: crate::stack_order::PartsOrder,
+    /// The top part overlay's flash and draw colours.
+    #[serde(default = "parts_colours")]
+    pub top_parts_colours: etcharion_model::LayerColors,
+    /// The bottom part overlay's flash and draw colours.
+    #[serde(default = "parts_colours")]
+    pub bottom_parts_colours: etcharion_model::LayerColors,
 }
 
 impl Default for Layout {
@@ -400,6 +412,9 @@ impl Default for Layout {
             layer_objects: false,
             show_top_parts: true,
             show_bottom_parts: true,
+            parts_order: crate::stack_order::PartsOrder::default(),
+            top_parts_colours: parts_colours(),
+            bottom_parts_colours: parts_colours(),
         }
     }
 }
@@ -644,6 +659,11 @@ fn default_panel_scene_limit() -> usize {
 
 fn default_ui_scale() -> f32 {
     1.0
+}
+
+/// The colours a part overlay starts with: the neutral mechanical set.
+fn parts_colours() -> etcharion_model::LayerColors {
+    etcharion_model::LayerColors::PARTS
 }
 
 fn default_panel_ratio_tolerance() -> f64 {
