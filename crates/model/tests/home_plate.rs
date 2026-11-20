@@ -61,6 +61,37 @@ fn bounds(ring: &[Point]) -> (i64, i64) {
     (max_x - min_x, max_y - min_y)
 }
 
+/// Every point inside the plate's nominal box.
+fn inside(ring: &[Point], width: i64, height: i64) {
+    let (half_width, half_height) = (width / 2, height / 2);
+    for point in ring {
+        assert!(
+            point.x.get() >= -half_width
+                && point.x.get() <= half_width
+                && point.y.get() >= -half_height
+                && point.y.get() <= half_height,
+            "{point:?} is outside {width}×{height}"
+        );
+    }
+}
+
+/// In bounds always; a square ring fills the turned box exactly.
+fn check_box(ring: &[Point], width: i64, height: i64, rotation: f64, radius: i64) {
+    let (box_width, box_height) = if rotation == 0.0 {
+        (width, height)
+    } else {
+        (height, width)
+    };
+    inside(ring, box_width, box_height);
+    if radius == 0 {
+        assert_eq!(
+            bounds(ring),
+            (box_width, box_height),
+            "at rotation {rotation}"
+        );
+    }
+}
+
 fn area(ring: &[Point]) -> i128 {
     let mut sum = 0i128;
     for index in 0..ring.len() {
@@ -216,8 +247,8 @@ fn the_limits_are_measured_against_the_body() {
 
 #[test]
 fn every_variant_is_simple_over_the_cut_and_corner_sweep() {
-    // The third size is wider than it is tall, so its corner limit comes from
-    // the height: the two rounded corners would otherwise meet each other.
+    // The third size is wider than it is tall, so its field limit comes from
+    // the height; geometry still decides per vertex whether the arc fits.
     for (width, height) in [
         (1_000_000, 1_000_000),
         (850_000, 950_000),
@@ -226,21 +257,11 @@ fn every_variant_is_simple_over_the_cut_and_corner_sweep() {
         let size = (Nm::new(width), Nm::new(height));
         for variant in VARIANTS {
             for cut in [0, 1, width / 4, width / 2, width - 1, width] {
-                let legal_cut = variant.clamp_cut(Nm::new(cut), size.0, size.1);
-                let corner = variant.corner_limit(size.0, size.1, legal_cut).get();
-                for radius in [0, corner / 2, corner] {
+                let corner = variant.corner_limit(size.0, size.1).get();
+                for radius in [0, corner / 8, corner / 2, corner] {
                     for rotation in [0.0, 90.0] {
                         let ring = plate_with(width, height, variant, cut, radius, rotation);
-                        let expected = if rotation == 0.0 {
-                            (width, height)
-                        } else {
-                            (height, width)
-                        };
-                        assert_eq!(
-                            bounds(&ring),
-                            expected,
-                            "{variant:?} cut {cut} radius {radius} at {width}×{height}, rotation {rotation}"
-                        );
+                        check_box(&ring, width, height, rotation, radius);
                         simple(&ring);
                     }
                 }
@@ -310,36 +331,59 @@ fn a_zero_radius_is_todays_ring_exactly() {
 }
 
 #[test]
-fn the_corner_limit_keeps_the_arcs_clear_of_the_cut_and_each_other() {
+fn the_corner_limit_is_half_the_shorter_side_for_every_variant() {
     let width = Nm::new(WIDTH);
     let height = Nm::new(HEIGHT);
-    let cut = Nm::new(MIDDLE);
-    assert_eq!(
-        V::Plain.corner_limit(width, height, cut).get(),
-        (WIDTH - MIDDLE).min(HEIGHT) / 2
-    );
-    assert_eq!(
-        V::Plain
-            .corner_limit(Nm::new(WIDTH), Nm::new(400_000), cut)
-            .get(),
-        200_000
-    );
-    assert_eq!(
-        V::Plain
-            .clamp_corner_radius(Nm::new(900_000), width, height, cut)
-            .get(),
-        (WIDTH - MIDDLE).min(HEIGHT) / 2
-    );
-    assert_eq!(
-        V::Plain
-            .clamp_corner_radius(Nm::new(-5), width, height, cut)
-            .get(),
-        0
-    );
-    // The limit shrinks with the legal cut: a plate whose cut reaches the far
-    // edge has no room for a rounded outer corner.
-    let cut = V::Plain.clamp_cut(Nm::new(WIDTH), width, height);
-    assert_eq!(V::Plain.corner_limit(width, height, cut).get(), 0);
+    for variant in VARIANTS {
+        assert_eq!(variant.corner_limit(width, height).get(), HEIGHT / 2);
+        assert_eq!(variant.corner_limit(height, width).get(), HEIGHT / 2);
+        assert_eq!(
+            variant
+                .clamp_corner_radius(Nm::new(900_000), width, height)
+                .get(),
+            HEIGHT / 2
+        );
+        assert_eq!(
+            variant
+                .clamp_corner_radius(Nm::new(-5), width, height)
+                .get(),
+            0
+        );
+    }
+}
+
+#[test]
+fn a_radius_inverted_plate_rounds_all_four_vertices() {
+    let width = 700_000;
+    let height = 800_000;
+    let cut = 220_000;
+    let radius = 170_000;
+    let ring = plate_with(width, height, V::RadiusInverted, cut, radius, 0.0);
+    let left = -width / 2;
+    let right = width / 2;
+    let bottom = -height / 2;
+    let top = height / 2;
+    let corners = [(left, bottom), (right, bottom), (right, top), (left, top)];
+    let rounded = corners.iter().filter(|(x, y)| !has(&ring, *x, *y)).count();
+    assert_eq!(rounded, 4, "every convex rectangle corner rounds");
+    // The two square corners opposite the notch have a quarter arc centred one
+    // radius inside the box; the two beside the notch keep their own tangents.
+    for (centre_x, centre_y) in [
+        (left + radius, bottom + radius),
+        (left + radius, top - radius),
+    ] {
+        let hits = ring
+            .iter()
+            .filter(|point| {
+                let dx = i128::from(point.x.get()) - i128::from(centre_x);
+                let dy = i128::from(point.y.get()) - i128::from(centre_y);
+                dx * dx + dy * dy == i128::from(radius) * i128::from(radius)
+            })
+            .count();
+        assert!(hits >= 2, "corner at ({centre_x}, {centre_y}) has an arc");
+    }
+    inside(&ring, width, height);
+    simple(&ring);
 }
 
 #[test]

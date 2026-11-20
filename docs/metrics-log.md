@@ -11524,3 +11524,27 @@ micrometre.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build the plates from their parameters. Default tests 1018; locale keys
 2476.
+
+## 0.0.726 — a home plate rounds every convex vertex
+
+The corner radius stopped after the two corners opposite the cut, so a plate
+with a rounded notch still showed square corners beside it. The finished ring
+now passes through one general corner-rounding step: every convex vertex is
+replaced by an arc of the requested radius tangent to its two edges and sampled
+with `CORNER_STEPS`, while a concave vertex stays sharp. A vertex stays sharp
+when either edge is shorter than `2 * radius` or its tangent offset would not
+fit before the next vertex; an arc that would touch a non-adjacent edge is
+skipped, and neighbouring arcs that would meet on an edge are both skipped, so
+the ring never deforms or folds. The field limit is now
+`min(width, height) / 2` for every variant and the geometry decides per vertex.
+
+The sweep over five variants, six cuts, four radii (zero, one eighth, half and
+the maximum), a square, a tall and a wide aperture at 0° and 90° keeps every
+ring simple, counter-clockwise and inside `width × height`; Radius inverted at
+0.70 × 0.80 with cut 0.22 and radius 0.17 rounds all four rectangle corners.
+Zero radius still returns the old ring byte for byte, and the Gerber outline
+macro round trip returns every point within a micrometre.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build the plates from their parameters. Default tests 1019; locale keys
+2476.

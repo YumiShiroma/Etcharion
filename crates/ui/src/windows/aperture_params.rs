@@ -38,31 +38,19 @@ fn legal_cut(
     (clamped, (clamped - cut).abs() > 1e-6)
 }
 
-/// The largest outer-corner radius at these dimensions, in millimetres.
-fn corner_limit_mm(
-    width: f32,
-    height: f32,
-    cut: f32,
-    variant: etcharion_model::HomePlateVariant,
-) -> f32 {
-    variant
+/// The largest corner radius at these dimensions, in millimetres.
+fn corner_limit_mm(width: f32, height: f32) -> f32 {
+    etcharion_model::HomePlateVariant::Plain
         .corner_limit(
             Nm::from_mm(f64::from(width.max(0.0))),
             Nm::from_mm(f64::from(height.max(0.0))),
-            Nm::from_mm(f64::from(cut.max(0.0))),
         )
         .to_mm() as f32
 }
 
-/// The legal outer-corner radius at these dimensions, and whether it moved.
-fn legal_corner(
-    radius: f32,
-    width: f32,
-    height: f32,
-    cut: f32,
-    variant: etcharion_model::HomePlateVariant,
-) -> (f32, bool) {
-    let limit = corner_limit_mm(width, height, cut, variant);
+/// The legal corner radius at these dimensions, and whether it moved.
+fn legal_corner(radius: f32, width: f32, height: f32) -> (f32, bool) {
+    let limit = corner_limit_mm(width, height);
     let clamped = radius.clamp(0.0, limit);
     (clamped, (clamped - radius).abs() > 1e-6)
 }
@@ -74,7 +62,7 @@ impl Shell {
             .tr_args("aperture-cut-limit", &[("value", format!("{value:.3}"))])
     }
 
-    /// The localised reason the outer-corner radius moved to its limit.
+    /// The localised reason the corner radius moved to its limit.
     fn corner_clamped_note(&self, value: f32) -> String {
         self.localizer
             .tr_args("aperture-corner-limit", &[("value", format!("{value:.3}"))])
@@ -88,13 +76,7 @@ impl Shell {
         let width = self.editors.aperture_width_mm;
         let height = self.editors.aperture_height_mm;
         let state = &self.editors.aperture_state;
-        let (radius, moved) = legal_corner(
-            state.corner_radius_mm,
-            width,
-            height,
-            state.cut_mm,
-            state.plate,
-        );
+        let (radius, moved) = legal_corner(state.corner_radius_mm, width, height);
         let note = moved.then(|| self.corner_clamped_note(radius));
         self.editors.aperture_state.corner_radius_mm = radius;
         if note.is_some() {
@@ -311,7 +293,7 @@ impl Shell {
         self.clamp_plate_corner();
     }
 
-    /// Keeps the outer-corner radius legal after a size change.
+    /// Keeps the corner radius legal after a size change.
     fn clamp_plate_corner(&mut self) {
         if self.editors.aperture_shape != ShapeChoice::HomePlate {
             return;
@@ -319,13 +301,7 @@ impl Shell {
         let width = self.editors.aperture_width_mm;
         let height = self.editors.aperture_height_mm;
         let state = &self.editors.aperture_state;
-        let (radius, moved) = legal_corner(
-            state.corner_radius_mm,
-            width,
-            height,
-            state.cut_mm,
-            state.plate,
-        );
+        let (radius, moved) = legal_corner(state.corner_radius_mm, width, height);
         if !moved {
             return;
         }
@@ -524,7 +500,7 @@ impl Shell {
         }
     }
 
-    /// The cut and the outer-corner radius of a home plate, clamped as typed.
+    /// The cut and the corner radius of a home plate, clamped as typed.
     fn home_plate_fields(&mut self, ui: &mut egui::Ui) {
         let loaded = self.editors.aperture_state.loaded;
         let label = self.localizer.tr("aperture-cut");
@@ -562,14 +538,12 @@ impl Shell {
         self.plate_choice(ui);
     }
 
-    /// The outer-corner radius, clamped to the rule the model applies.
+    /// The corner radius, clamped to the rule the model applies.
     fn corner_row(&mut self, ui: &mut egui::Ui, loaded: Option<f32>) {
         let width = self.editors.aperture_width_mm;
         let height = self.editors.aperture_height_mm;
-        let cut = self.editors.aperture_state.cut_mm;
-        let plate = self.editors.aperture_state.plate;
         let current = self.editors.aperture_state.corner_radius_mm;
-        let (legal, clamped) = legal_corner(current, width, height, cut, plate);
+        let (legal, clamped) = legal_corner(current, width, height);
         if clamped {
             self.editors.aperture_state.corner_radius_mm = legal;
             self.editors.aperture_state.corner_note = Some(self.corner_clamped_note(legal));
@@ -579,7 +553,7 @@ impl Shell {
         let label = self.localizer.tr("aperture-outer-corner");
         self.length_row(ui, &label, &mut radius, loaded, 0.0);
         if radius != current {
-            let (legal, clamped) = legal_corner(radius, width, height, cut, plate);
+            let (legal, clamped) = legal_corner(radius, width, height);
             self.editors.aperture_state.corner_radius_mm = legal;
             self.editors.aperture_state.corner_note =
                 clamped.then(|| self.corner_clamped_note(legal));
@@ -858,19 +832,18 @@ mod tests {
     }
 
     #[test]
-    fn the_corner_clamp_clears_the_cut_and_the_other_corner() {
-        // 2.0 wide, 1.0 tall, cut 0.4: the cut leaves 0.8 of width, but two
-        // corners in 1.0 of height meet at 0.5, so the height is the limit.
-        let limit = corner_limit_mm(2.0, 1.0, 0.4, V::Plain);
+    fn the_corner_clamp_stops_at_half_the_shorter_side() {
+        // 2.0 wide, 1.0 tall: the field may reach 0.5 whatever the cut is.
+        let limit = corner_limit_mm(2.0, 1.0);
         assert!((limit - 0.5).abs() < 1e-6);
-        let (radius, moved) = legal_corner(0.9, 2.0, 1.0, 0.4, V::Plain);
+        let (radius, moved) = legal_corner(0.9, 2.0, 1.0);
         assert!(moved);
         assert!((radius - 0.5).abs() < 1e-6);
-        // A tall plate is limited by the cut instead.
-        let limit = corner_limit_mm(1.0, 2.0, 0.4, V::Plain);
-        assert!((limit - 0.3).abs() < 1e-6);
-        // A cut at the width leaves no room at all; zero stays zero.
-        let (radius, moved) = legal_corner(0.0, 2.0, 1.0, 2.0, V::Plain);
+        // A tall plate takes its limit from the width instead.
+        let limit = corner_limit_mm(1.0, 2.0);
+        assert!((limit - 0.5).abs() < 1e-6);
+        // Zero stays zero.
+        let (radius, moved) = legal_corner(0.0, 2.0, 1.0);
         assert_eq!(radius, 0.0);
         assert!(!moved);
     }

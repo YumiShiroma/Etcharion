@@ -184,31 +184,24 @@ impl HomePlateVariant {
         Nm::new(cut.get().clamp(0, self.cut_limit(width, height).get()))
     }
 
-    /// The largest outer-corner radius a plate of `width` × `height` accepts.
+    /// The largest corner radius a plate of `width` × `height` accepts.
     ///
-    /// The rounded corners sit on the edge opposite the cut, so each one takes
-    /// `radius` from that edge and from the bottom or top edge. The exact rule
-    /// is `2 * radius <= width - cut` and `2 * radius <= height`: the first
-    /// keeps a rounded corner from crossing the cut, the second keeps the two
-    /// rounded corners from meeting each other. A cut of zero is the plain
-    /// plate, whose corners may grow until both limits meet.
+    /// Half the shorter side is the bound a field can enforce for every
+    /// variant. Geometry is narrower than that: a vertex whose adjoining edges
+    /// cannot carry the radius stays sharp, so a large value never deforms the
+    /// ring or makes it cross itself.
     #[must_use]
-    pub fn corner_limit(self, width: Nm, height: Nm, cut: Nm) -> Nm {
-        let width = width.get().max(1);
-        let height = height.get().max(0);
-        let cut = self
-            .clamp_cut(Nm::new(cut.get()), Nm::new(width), Nm::new(height))
-            .get();
-        Nm::new((width - cut).min(height).max(0) / 2)
+    pub fn corner_limit(self, width: Nm, height: Nm) -> Nm {
+        Nm::new(width.get().max(1).min(height.get().max(0)) / 2)
     }
 
     /// `radius` pulled into the range [`Self::corner_limit`] allows.
     #[must_use]
-    pub fn clamp_corner_radius(self, radius: Nm, width: Nm, height: Nm, cut: Nm) -> Nm {
+    pub fn clamp_corner_radius(self, radius: Nm, width: Nm, height: Nm) -> Nm {
         Nm::new(
             radius
                 .get()
-                .clamp(0, self.corner_limit(width, height, cut).get()),
+                .clamp(0, self.corner_limit(width, height).get()),
         )
     }
 }
@@ -330,7 +323,7 @@ pub enum ApertureShape {
         height: Nm,
         /// Depth of the cut.
         cut: Nm,
-        /// Radius of the two outer corners, opposite the cut; zero is square.
+        /// Radius of every rounded convex corner; zero is square.
         corner_radius: Nm,
         /// Counter-clockwise rotation.
         rotation: Deg,

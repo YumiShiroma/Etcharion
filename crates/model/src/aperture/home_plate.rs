@@ -1,4 +1,4 @@
-//! The home plate's five shaped edges and the rounded outer corners.
+//! The home plate's five shaped edges and the rounded convex corners.
 //!
 //! Kept out of the parent module, which carries every other aperture family:
 //! the body is always a rectangle and only the right edge changes with the
@@ -15,7 +15,7 @@ use super::{clean_ring, rotate_ring};
 /// (`HomePlate`), a notch (`Invt`), a truncated point (`Flat`) or the rounded
 /// versions of the first two. `cut` is how far the shaped edge reaches into the
 /// body, and `HomePlateVariant::cut_limit` says how far each variant may go.
-/// `corner_radius` rounds the two corners of the outer edge, opposite the cut;
+/// `corner_radius` rounds every convex vertex the finished ring can carry;
 /// zero leaves them square, exactly as every plate was before the field existed.
 pub(super) fn home_plate_ring(
     width: Nm,
@@ -34,7 +34,7 @@ pub(super) fn home_plate_ring(
     let legal_cut = variant.clamp_cut(cut, width, height);
     let cut = legal_cut.get();
     let radius = variant
-        .clamp_corner_radius(corner_radius, width, height, legal_cut)
+        .clamp_corner_radius(corner_radius, width, height)
         .get();
     let ring = if cut == 0 {
         home_plate_box(left, right, bottom, top)
@@ -49,41 +49,184 @@ pub(super) fn home_plate_ring(
             }
         }
     };
-    let rounded = round_outer_corners(ring, left, bottom, top, radius);
+    let rounded = round_corners(ring, radius);
     rotate_ring(clean_ring(rounded), degrees)
 }
 
-/// Samples a quarter circle at an outer corner, both ends included.
-///
-/// The point count is `CORNER_STEPS`, the same constant ADR 0004 freezes for a
-/// rounded rectangle, so a home plate's corners sample like every other ring.
-fn corner_arc(centre_x: i64, centre_y: i64, radius: i64, start_degrees: f64) -> Vec<Point> {
-    let radius = radius as f64;
-    (0..CORNER_STEPS)
-        .map(|step| {
-            let angle =
-                (start_degrees + 90.0 * step as f64 / (CORNER_STEPS - 1) as f64).to_radians();
-            Point::new(
-                Nm::new((centre_x as f64 + radius * angle.cos()).round() as i64),
-                Nm::new((centre_y as f64 + radius * angle.sin()).round() as i64),
-            )
-        })
-        .collect()
+/// A convex vertex replaced by its tangent arc.
+struct Corner {
+    /// Points of the arc, both tangent ends included.
+    arc: Vec<Point>,
+    /// Distance from the vertex to either tangent point along its edge.
+    tangent: f64,
 }
 
-/// Replaces the two left corners of a home plate with sampled arcs.
+/// Replaces every convex vertex whose two edges can carry `radius` by an arc.
 ///
-/// `radius` is already clamped: `2 * radius <= width - cut` keeps each corner
-/// clear of the cut and `2 * radius <= height` keeps the two corners apart, so
-/// the arcs cannot touch anything but their own straight edges.
-fn round_outer_corners(ring: Ring, left: i64, bottom: i64, top: i64, radius: i64) -> Ring {
+/// Concave vertices keep their notch. A vertex stays sharp when either edge is
+/// shorter than `2 * radius`, when the tangent offset would not fit before the
+/// next vertex, or when two neighbouring arcs would meet on the same edge, so
+/// the ring never deforms or crosses itself. `radius` is already clamped only
+/// to half the shorter side; this pass decides what the geometry can take.
+fn round_corners(ring: Ring, radius: i64) -> Ring {
     if radius <= 0 || ring.len() < 3 {
         return ring;
     }
-    let mut rounded = corner_arc(left + radius, bottom + radius, radius, 180.0);
-    rounded.extend_from_slice(&ring[1..ring.len() - 1]);
-    rounded.extend(corner_arc(left + radius, top - radius, radius, 90.0));
+    let count = ring.len();
+    let mut corners: Vec<Option<Corner>> = (0..count)
+        .map(|index| {
+            let previous = ring[(index + count - 1) % count];
+            let next = ring[(index + 1) % count];
+            corner_at(previous, ring[index], next, radius)
+                .filter(|corner| arc_stays_inside(&corner.arc, &ring, index))
+        })
+        .collect();
+    for index in 0..count {
+        let next = (index + 1) % count;
+        let (Some(left), Some(right)) = (&corners[index], &corners[next]) else {
+            continue;
+        };
+        let edge = distance(ring[index], ring[next]);
+        if left.tangent + right.tangent > edge {
+            corners[index] = None;
+            corners[next] = None;
+        }
+    }
+    let mut rounded = Vec::with_capacity(count * CORNER_STEPS);
+    for (index, corner) in corners.into_iter().enumerate() {
+        match corner {
+            Some(corner) => rounded.extend(corner.arc),
+            None => rounded.push(ring[index]),
+        }
+    }
     rounded
+}
+
+/// The tangent arc at `vertex`, or `None` when the corner is concave or tight.
+fn corner_at(previous: Point, vertex: Point, next: Point, radius: i64) -> Option<Corner> {
+    let (ax, ay) = (delta(previous.x, vertex.x), delta(previous.y, vertex.y));
+    let (bx, by) = (delta(vertex.x, next.x), delta(vertex.y, next.y));
+    let in_length = ax.hypot(ay);
+    let out_length = bx.hypot(by);
+    if in_length == 0.0 || out_length == 0.0 {
+        return None;
+    }
+    let cross = ax * by - ay * bx;
+    if cross <= 0.0 {
+        return None;
+    }
+    let diameter = 2.0 * radius as f64;
+    if in_length < diameter || out_length < diameter {
+        return None;
+    }
+    let ux = ax / in_length;
+    let uy = ay / in_length;
+    let wx = bx / out_length;
+    let wy = by / out_length;
+    let tangent = radius as f64 * (1.0 - ux * wx - uy * wy) / (cross / (in_length * out_length));
+    if tangent >= in_length || tangent >= out_length {
+        return None;
+    }
+    let vx = vertex.x.get() as f64;
+    let vy = vertex.y.get() as f64;
+    let start = (vx - ux * tangent, vy - uy * tangent);
+    let end = (vx + wx * tangent, vy + wy * tangent);
+    let centre = (start.0 - uy * radius as f64, start.1 + ux * radius as f64);
+    let from = (start.1 - centre.1).atan2(start.0 - centre.0);
+    let to = (end.1 - centre.1).atan2(end.0 - centre.0);
+    let mut sweep = to - from;
+    while sweep <= 0.0 {
+        sweep += std::f64::consts::TAU;
+    }
+    let mut arc = Vec::with_capacity(CORNER_STEPS);
+    for step in 0..CORNER_STEPS {
+        arc.push(if step == 0 {
+            point(start)
+        } else if step + 1 == CORNER_STEPS {
+            point(end)
+        } else {
+            let angle = from + sweep * step as f64 / (CORNER_STEPS - 1) as f64;
+            point((
+                centre.0 + radius as f64 * angle.cos(),
+                centre.1 + radius as f64 * angle.sin(),
+            ))
+        });
+    }
+    Some(Corner { arc, tangent })
+}
+
+/// Whether every arc segment avoids the ring edges it does not replace.
+///
+/// The two edges at the rounded vertex are gone; an arc that reaches any other
+/// edge would fold the plate over itself, as happens when the cut runs almost
+/// to the opposite side.
+fn arc_stays_inside(arc: &[Point], ring: &[Point], vertex: usize) -> bool {
+    let count = ring.len();
+    let incoming = (vertex + count - 1) % count;
+    for pair in arc.windows(2) {
+        for edge in 0..count {
+            if edge == vertex || edge == incoming {
+                continue;
+            }
+            let next = (edge + 1) % count;
+            if segments_cross(pair[0], pair[1], ring[edge], ring[next]) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Two closed segments that touch or cross.
+fn segments_cross(a: Point, b: Point, c: Point, d: Point) -> bool {
+    let ab_c = turn(a, b, c);
+    let ab_d = turn(a, b, d);
+    let cd_a = turn(c, d, a);
+    let cd_b = turn(c, d, b);
+    if ab_c == 0 && between(a, b, c) {
+        return true;
+    }
+    if ab_d == 0 && between(a, b, d) {
+        return true;
+    }
+    if cd_a == 0 && between(c, d, a) {
+        return true;
+    }
+    if cd_b == 0 && between(c, d, b) {
+        return true;
+    }
+    (ab_c > 0) != (ab_d > 0) && (cd_a > 0) != (cd_b > 0)
+}
+
+/// The turn from `a` to `b` to `c`, positive when counter-clockwise.
+fn turn(a: Point, b: Point, c: Point) -> i128 {
+    (i128::from(b.x.get()) - i128::from(a.x.get()))
+        * (i128::from(c.y.get()) - i128::from(a.y.get()))
+        - (i128::from(b.y.get()) - i128::from(a.y.get()))
+            * (i128::from(c.x.get()) - i128::from(a.x.get()))
+}
+
+/// Whether `point` lies in the box spanned by `a` and `b`.
+fn between(a: Point, b: Point, point: Point) -> bool {
+    point.x.get() >= a.x.get().min(b.x.get())
+        && point.x.get() <= a.x.get().max(b.x.get())
+        && point.y.get() >= a.y.get().min(b.y.get())
+        && point.y.get() <= a.y.get().max(b.y.get())
+}
+
+/// One difference between two coordinates.
+fn delta(from: Nm, to: Nm) -> f64 {
+    (to.get() - from.get()) as f64
+}
+
+/// The distance between two points.
+fn distance(a: Point, b: Point) -> f64 {
+    delta(a.x, b.x).hypot(delta(a.y, b.y))
+}
+
+/// One rounded coordinate in nanometres.
+fn point((x, y): (f64, f64)) -> Point {
+    Point::new(Nm::new(x.round() as i64), Nm::new(y.round() as i64))
 }
 
 /// The plain rectangle every home plate starts from, counter-clockwise.

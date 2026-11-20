@@ -77,7 +77,7 @@ pub(crate) struct Loaded {
     pub(crate) columns: Option<u32>,
     pub(crate) rows: Option<u32>,
     pub(crate) cut: Option<f32>,
-    /// Radius of a home plate's outer corners, the field added after the cut.
+    /// Radius of a home plate's convex corners, the field added after the cut.
     pub(crate) corner_radius: Option<f32>,
 }
 
@@ -224,9 +224,9 @@ pub(crate) struct ApertureState {
     pub(crate) cut_mm: f32,
     /// Why the cut was clamped, when the last edit moved it to a variant's limit.
     pub(crate) cut_note: Option<String>,
-    /// Radius of a home plate's outer corners, millimetres.
+    /// Radius of a home plate's convex corners, millimetres.
     pub(crate) corner_radius_mm: f32,
-    /// Why the outer-corner radius was clamped, when the last edit moved it.
+    /// Why the corner radius was clamped, when the last edit moved it.
     pub(crate) corner_note: Option<String>,
     /// Corner treatment of a plain rectangle.
     pub(crate) corner: etcharion_model::CornerStyle,
