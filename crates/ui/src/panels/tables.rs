@@ -2,7 +2,6 @@
 
 use crate::*;
 
-use super::drill::drill_rows;
 use super::sections::{TableSection, sections_for};
 use super::table_rows::{cell, header_height, row_height, search_row};
 
@@ -513,7 +512,7 @@ impl Shell {
         ui.separator();
         let note = match self.menus.table_tab {
             2 => {
-                let rows = drill_rows(&self.board);
+                let rows = self.drill_rows.rows(&self.board);
                 let hits: usize = rows.iter().map(|row| row.hits).sum();
                 let slots: usize = rows.iter().map(|row| row.slots).sum();
                 format!(

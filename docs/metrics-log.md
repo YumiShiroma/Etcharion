@@ -11093,3 +11093,29 @@ does. Components 212, all with a stored `outline`.
 
 A cold cache fills once per edit (212 frames); panning and zooming then only
 compare. Default tests 946; locale keys 2428.
+
+## 0.0.707 — the drill dock stops walking the file every frame
+
+The Drill tab builds its rows with `drill_rows`, which walks every object of
+every drill layer to count hits and slots per tool, and it asked for them twice
+per frame: once for the table and once for the footer. A synthetic file of
+100 000 holes across 64 tools cost 33.3 ms per call in debug, so the pair was
+66.7 ms of a 16.7 ms frame. `DrillRows` now keeps the rows keyed by the board's
+identity and revision, exactly as `ApertureRows` does: an edit rebuilds them and
+a redraw costs one key comparison and an `Arc` clone.
+
+Command: `cargo test -p etcharion-ui a_large_drill_file -- --ignored
+--nocapture` (debug, default features), a unit test that builds the 100 000-hole
+layer and times `drill_rows` and a warm `DrillRows::rows`; 10 runs, median. No
+customer fixture: the drill file is synthetic. A debug figure is an upper bound.
+
+| Call | Rows built | Median |
+|---|---:|---:|
+| before, each call | 64 | 33.327 ms |
+| after, warm cache | 0 | below the 0.001 ms timer resolution |
+
+The footer reads the same cached rows, so a frame on the tab walks nothing.
+Rows, order, counts, plating and order are unchanged; a fresh board at revision
+zero is separated by the identity, and a test covers both. Default tests 948;
+locale keys 2428.
+

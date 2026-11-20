@@ -370,3 +370,23 @@ A debug figure is an upper bound.
 
 The cache fills once per board edit; after that a pan or a zoom step is one
 comparison per component plus the lines of the parts that reach the viewport.
+
+## Dock rows, headless, 2026-11-21
+
+The Drill tab's rows are a per-frame cost that had no fixture of its own, so the
+number comes from a synthetic layer: 100 000 holes across 64 tools, the shape of
+a production drill file without the customer's data. `drill_rows` walks every
+object once to count hits and slots per tool; the dock called it for the table
+and again for the footer.
+
+Command: `cargo test -p etcharion-ui a_large_drill_file -- --ignored --nocapture`,
+debug build, 10 runs, median. Machine: Intel Core i5-6200U, 11 GiB, CachyOS. A
+debug figure is an upper bound.
+
+| Call | Rows built | Median |
+|---|---:|---:|
+| before, `drill_rows` | 64 | 33.327 ms |
+| after, `DrillRows::rows`, warm | 0 | below 0.001 ms |
+
+Two calls per frame on the tab, so the pair was 66.7 ms and is now one key
+comparison and one `Arc` clone each. The cache fills once per edit.

@@ -711,6 +711,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.704 | **done** — the empty Info Selected panel drops its `Objects` row and the `Nothing selected` hero card, and opens directly on the layer, findings, netlist, parts, board and drawing summary; the selected-object summary is unchanged |
 | 0.0.705 | **done** — top and bottom parts are ordinary layer rows: each carries its kind and visibility dot in the stack, top parts sit immediately above the top copper and bottom parts immediately below the bottom copper, a missing copper edge puts the row at the near end, and the rows still toggle only the overlay and are never written to a file or dragged |
 | 0.0.706 | **done** — the part overlay stops rebuilding every frame: frames are cached by board identity, revision and a new `components_epoch` that a component-only edit moves, and culled to the camera's world box by centroid plus frame radius with a 400-frame cap; on `sample-HFv3` (212 parts) a frame goes from 212 frames and 20.1 ms per call to 0 frames built and 0.04 ms at fit zoom, 0.01 ms at high zoom |
+| 0.0.707 | **done** — the Drill tab stops walking the drill file twice per frame: `DrillRows` keeps the tool rows keyed by board identity and revision, so a redraw is a key comparison and an `Arc` clone; on a synthetic 100 000-hole file a call goes from 33.3 ms to below the 0.001 ms timer resolution, with the table and the footer sharing one build |
 
 ## Stages
 

@@ -3,6 +3,8 @@
 //! The Excellon header may mix plated and non-plated tools, so the rows come
 //! from `Layer::drill_tools` and count the layer's objects per code.
 
+use std::sync::Arc;
+
 use crate::*;
 
 impl Shell {
@@ -28,11 +30,11 @@ impl Shell {
                 crate::widgets::HeaderCaption::new("panel-diameter"),
             ],
         );
-        let rows = drill_rows(&self.board);
+        let rows = self.drill_rows.rows(&self.board);
         let mut shown = 0usize;
         let mut current_layer = None;
         let mut toggled: Option<(String, u32, bool)> = None;
-        for row in &rows {
+        for row in rows.iter() {
             let plating = crate::object_info::plating_name(&self.localizer, row.plating);
             let hole = crate::object_info::hole_kind_name(&self.localizer, row.hole);
             let kind = crate::object_info::drill_kind_name(&self.localizer, row.kind);
@@ -153,7 +155,8 @@ pub(crate) fn drill_rows(board: &Board) -> Vec<DrillRow> {
         }
         // Counted in one pass over the objects, not one pass per tool: a drill
         // file of a hundred tools walked its hundred thousand holes a hundred
-        // times, and this table is drawn every frame.
+        // times. The result is kept in [`DrillRows`], because the dock asks for
+        // these rows on every frame it is open.
         let mut counts: std::collections::BTreeMap<u32, (usize, usize)> =
             std::collections::BTreeMap::new();
         for object in &layer.objects {
@@ -185,6 +188,40 @@ pub(crate) fn drill_rows(board: &Board) -> Vec<DrillRow> {
         }
     }
     rows
+}
+
+/// The drill rows of the board in front, rebuilt only when the board moves.
+///
+/// `drill_rows` walks every object of every drill layer to count hits and
+/// slots; on a hundred-thousand-hole file that is tens of milliseconds, and the
+/// dock asked for the same rows once for its table and once for its footer on
+/// every frame. The rows are keyed by the board's identity and revision,
+/// exactly as the aperture rows are, so an edit rebuilds them and a redraw
+/// does not.
+#[derive(Default)]
+pub(crate) struct DrillRows {
+    /// Board identity and revision the rows were built for.
+    key: Option<(usize, u64)>,
+    /// One row per tool, in board order.
+    rows: Arc<Vec<DrillRow>>,
+    /// Rows built by the last call, for the cache test.
+    pub(crate) built: usize,
+}
+
+impl DrillRows {
+    /// The rows for the board in front, rebuilt only when its key moved.
+    pub(crate) fn rows(&mut self, board: &crate::shared::SharedBoard) -> Arc<Vec<DrillRow>> {
+        let key = (board.identity(), board.revision());
+        self.built = 0;
+        if self.key == Some(key) {
+            return Arc::clone(&self.rows);
+        }
+        let rows = Arc::new(drill_rows(board));
+        self.built = rows.len();
+        self.rows = Arc::clone(&rows);
+        self.key = Some(key);
+        rows
+    }
 }
 
 #[cfg(test)]
@@ -271,6 +308,103 @@ mod tests {
         assert_eq!(mounting.slots, 0);
         assert_eq!(mounting.plating, Plating::NonPlated);
         assert_eq!(mounting.hole, HoleKind::Component);
+    }
+
+    /// A board with one plated tool and one hole on it.
+    fn drilled_board() -> Board {
+        let mut drill = Layer::new("board.drl", LayerKind::Drill, LayerSide::None);
+        drill.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(400_000),
+                },
+            },
+        );
+        flash(&mut drill, 1, 0, 0);
+        let mut board = Board::new();
+        board.push(drill);
+        board
+    }
+
+    #[test]
+    fn the_drill_rows_are_reused_until_the_board_or_its_revision_changes() {
+        let first = crate::shared::SharedBoard::new(drilled_board());
+        let mut cache = DrillRows::default();
+        let rows = cache.rows(&first);
+        assert_eq!(rows.len(), 1, "the one tool has a row");
+        assert_eq!(rows[0].hits, 1, "the one hole is counted");
+        assert_eq!(cache.built, 1, "a cold cache builds the rows");
+        let again = cache.rows(&first);
+        assert!(Arc::ptr_eq(&rows, &again), "a redraw reuses the rows");
+        assert_eq!(cache.built, 0, "an unchanged board walks no object");
+        // A freshly loaded board starts at revision zero like the one it
+        // replaced, so the identity is half of the key.
+        let second = crate::shared::SharedBoard::new(Board::new());
+        assert!(
+            cache.rows(&second).is_empty(),
+            "the new board's tools, not the old one's"
+        );
+    }
+
+    /// The measurement behind `docs/metrics-log.md` 0.0.707.
+    ///
+    /// A hundred thousand holes across 64 tools, as a full drill file: the
+    /// per-call walk before the cache and a warm cache lookup after it. Debug
+    /// figures are an upper bound; the test is ignored because the fixture is
+    /// synthetic and the count is a benchmark, not an invariant.
+    #[test]
+    #[ignore]
+    fn a_large_drill_file_measures_its_rows() {
+        let mut drill = Layer::new("board.drl", LayerKind::Drill, LayerSide::None);
+        for code in 1..=64u32 {
+            drill.apertures.insert(
+                code,
+                Aperture {
+                    code,
+                    shape: ApertureShape::Circle {
+                        diameter: Nm::new(300_000),
+                    },
+                },
+            );
+        }
+        for index in 0..100_000i64 {
+            flash(
+                &mut drill,
+                1 + (index % 64) as u32,
+                index * 1_000,
+                (index % 97) * 1_000,
+            );
+        }
+        let mut board = Board::new();
+        board.push(drill);
+        let shared = crate::shared::SharedBoard::new(board);
+        let mut samples = Vec::new();
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            let rows = drill_rows(&shared);
+            samples.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box(&rows);
+        }
+        samples.sort_by(f64::total_cmp);
+        println!("drill_rows, 100k holes: median {:.3} ms", samples[5]);
+
+        let mut cache = DrillRows::default();
+        let cold = cache.rows(&shared);
+        let mut samples = Vec::new();
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            let rows = cache.rows(&shared);
+            samples.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box(&rows);
+        }
+        samples.sort_by(f64::total_cmp);
+        println!(
+            "cached rows, 100k holes: median {:.5} ms, {} built",
+            samples[5], cache.built
+        );
+        assert_eq!(cold.len(), cache.rows(&shared).len());
     }
 
     #[test]

@@ -659,6 +659,8 @@ struct Shell {
     aperture_rows: ApertureRows,
     /// The part frames of the board, rebuilt when a component or pad moves.
     part_frames: parts_view::PartFrames,
+    /// The drill tool rows of the dock, rebuilt when the board changes.
+    drill_rows: panels::DrillRows,
     saved: Option<String>,
     title: String,
     sources: Vec<etcharion_project::SourceFile>,
@@ -804,6 +806,7 @@ impl Shell {
             finding_groups: FindingGroups::default(),
             aperture_rows: ApertureRows::default(),
             part_frames: parts_view::PartFrames::default(),
+            drill_rows: panels::DrillRows::default(),
             saved,
             title: options.title.clone(),
             sources: options.sources.clone(),
