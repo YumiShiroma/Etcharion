@@ -68,7 +68,6 @@ mod tool_tests {
             Tool::FitWindow,
             Tool::Dfm,
             Tool::Stackup,
-            Tool::Tables,
             Tool::Labels,
             Tool::BuildPanel,
             Tool::GeneratePaste,

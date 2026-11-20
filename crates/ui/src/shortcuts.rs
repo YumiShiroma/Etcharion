@@ -323,7 +323,6 @@ impl Shell {
             || self.menus.show_about
             || self.preferences.open
             || self.menus.show_stackup
-            || self.menus.show_tables
             || self.menus.show_dfm
             || self.menus.show_film
             || self.ui.oversize.open
@@ -347,7 +346,6 @@ impl Shell {
         self.menus.show_about = false;
         self.preferences.open = false;
         self.menus.show_stackup = false;
-        self.menus.show_tables = false;
         self.menus.show_dfm = false;
         self.menus.show_film = false;
         self.ui.oversize.open = false;

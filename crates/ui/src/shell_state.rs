@@ -107,7 +107,6 @@ impl Default for FrameState {
 #[derive(Default)]
 pub(crate) struct MenuState {
     /// The windows the top bar and the menus open.
-    pub(crate) show_tables: bool,
     pub(crate) show_dfm: bool,
     pub(crate) show_stackup: bool,
     pub(crate) show_film: bool,
@@ -120,9 +119,8 @@ pub(crate) struct MenuState {
     pub(crate) palette_focus: bool,
     pub(crate) palette_query: String,
     pub(crate) palette_selection: usize,
-    /// The data dock's tab and the tables window's tab.
+    /// The data dock's tab.
     pub(crate) table_tab: usize,
-    pub(crate) tables_tab: usize,
 }
 
 /// The draft state of the editors that build manufacturing output: the

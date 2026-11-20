@@ -249,7 +249,6 @@ save-target = Will save to
 save-overwrite = The file exists — Save will replace it
 save-hint = Enter saves · Esc cancels
 action-confirm = Choose
-action-tables = Tables
 action-theme = Next theme
 tab-layers = Layers
 tab-apertures = Apertures

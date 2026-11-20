@@ -62,7 +62,6 @@ mod help_diagram;
 mod palette;
 mod shortcuts;
 mod stackup;
-mod tables;
 mod workspaces;
 
 #[cfg(test)]

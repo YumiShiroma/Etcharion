@@ -600,10 +600,6 @@ impl Shell {
             self.dfm_window(ctx);
         }
 
-        if self.menus.show_tables {
-            self.tables_window(ctx);
-        }
-
         self.about_window(ctx);
     }
 

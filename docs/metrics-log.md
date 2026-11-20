@@ -11006,3 +11006,17 @@ state string, so the menu opens on Measure and the stage surfaces are unchanged;
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 change removes a menu path and leaves the mode tests untouched. Default tests
 941; locale keys 2436.
+
+## 0.0.702 — the Tables window was a second copy of the dock
+
+The floating Tables window listed every layer and its apertures with two tabs,
+but the data dock already draws both tables, with search, filters and the same
+columns. The window module, its open flag and tab index, the CAM and DFM toolbar
+buttons, the palette row and the Tools menu row are removed together; the dock's
+Layers and Apertures tabs are unchanged, and the `action-tables` key goes with
+the window. No surface opened the window for anything the dock does not show, so
+nothing was kept behind.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+removed window had no test and the dock's table tests stay. Default tests 941;
+locale keys 2434.

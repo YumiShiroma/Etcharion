@@ -78,7 +78,6 @@ pub(crate) struct LayerRow {
     /// The type spelled the way the table shows it, lowercased, for the same
     /// reason.
     pub(crate) ty_lower: String,
-    pub(crate) side: etcharion_model::LayerSide,
     pub(crate) visible: bool,
     pub(crate) objects: usize,
     pub(crate) apertures: Vec<(u32, usize)>,
@@ -100,7 +99,6 @@ impl LayerRow {
             ty_lower: layer.ty.to_string().to_lowercase(),
             name: layer.name.clone(),
             ty: layer.ty,
-            side: layer.side,
             visible,
             objects: layer.len(),
             apertures: counts.into_iter().collect(),

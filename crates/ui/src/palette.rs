@@ -18,8 +18,6 @@ pub(crate) enum PaletteAction {
     Dfm,
     /// Open the stackup editor.
     Stackup,
-    /// Open the tables window.
-    Tables,
     /// Open the file dialog.
     OpenFile,
     /// Save the project archive.
@@ -79,11 +77,6 @@ impl Shell {
                 PaletteAction::Stackup,
             ),
             (
-                self.localizer.tr("action-tables"),
-                String::new(),
-                PaletteAction::Tables,
-            ),
-            (
                 self.localizer.tr("action-open"),
                 hint(Some(Shortcut::OpenFile)),
                 PaletteAction::OpenFile,
@@ -139,7 +132,6 @@ impl Shell {
             PaletteAction::Pour => self.pour(),
             PaletteAction::Dfm => self.run_dfm(),
             PaletteAction::Stackup => self.menus.show_stackup = true,
-            PaletteAction::Tables => self.menus.show_tables = true,
             PaletteAction::OpenFile => self.start_dialog(FileDialog::Open),
             PaletteAction::Save => self.save_project(),
             PaletteAction::Labels => self.show_labels = !self.show_labels,

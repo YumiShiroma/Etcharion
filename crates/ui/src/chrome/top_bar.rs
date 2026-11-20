@@ -448,17 +448,6 @@ impl Shell {
                 self.open_reports();
             }
             ui.separator();
-            if self
-                .menu_item(
-                    ui,
-                    Some(Icon::Table),
-                    self.localizer.tr("action-tables"),
-                    None,
-                )
-                .clicked()
-            {
-                self.menus.show_tables = true;
-            }
             self.tools_menu_create(ui);
             ui.separator();
             if self

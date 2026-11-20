@@ -323,7 +323,6 @@ impl Shell {
                 Tool::Undo,
                 Tool::Redo,
                 Tool::Stackup,
-                Tool::Tables,
                 Tool::Labels,
             ],
             Mode::Panelize => &[
@@ -347,7 +346,6 @@ impl Shell {
                 Tool::Redo,
                 Tool::Fit,
                 Tool::FitWindow,
-                Tool::Tables,
             ],
             Mode::Stencil => &[
                 Tool::GeneratePaste,
@@ -425,7 +423,6 @@ impl Tool {
             Tool::NewFootprint => Icon::Footprint,
             Tool::AddSample => Icon::Plus,
             Tool::Stackup => Icon::Stack,
-            Tool::Tables => Icon::Table,
             // A tool this table has not met keeps a neutral drawing rather than
             // a hole: an unfamiliar button is better than a blank one.
             _ => Icon::Fit,

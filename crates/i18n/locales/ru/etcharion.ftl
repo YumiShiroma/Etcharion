@@ -249,7 +249,6 @@ save-target = Будет сохранено в
 save-overwrite = Файл уже существует — «Сохранить» заменит его
 save-hint = Enter — сохранить · Esc — отмена
 action-confirm = Выбрать
-action-tables = Таблицы
 action-theme = Следующая тема
 tab-layers = Слои
 tab-apertures = Апертуры

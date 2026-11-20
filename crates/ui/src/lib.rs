@@ -350,8 +350,6 @@ enum Tool {
     Dfm,
     /// Open the stackup editor.
     Stackup,
-    /// Open the tables window.
-    Tables,
     /// Toggle D-code labels.
     Labels,
     /// Undo.
@@ -409,7 +407,6 @@ impl Tool {
             Self::Pour => "action-pour",
             Self::Dfm => "action-dfm",
             Self::Stackup => "action-stackup",
-            Self::Tables => "action-tables",
             Self::Labels => "action-labels",
             Self::Undo => "action-undo",
             Self::Redo => "action-redo",
