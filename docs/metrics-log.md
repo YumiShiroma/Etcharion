@@ -11241,3 +11241,17 @@ A layout with every switch flipped and `simple.ger` hidden reads them back on
 exit, and a screenshot of the window with that map shows an empty canvas while
 the same board with an empty map draws it. A file without the new keys falls
 back to those defaults. Default tests 956; locale keys 2424.
+
+## 0.0.713 — the View menu is grouped
+
+The View menu listed every switch in one run: the ribbon width and density, the
+HUD, 3D view, the part sides, V-Sync, the stackup, the zoom anchor, the input
+profile, the Show submenu, compositing, reset layout and workspaces. The rows now
+live in one data list, `VIEW_MENU`, drawn under four headers — Chrome,
+Annotations, Parts, Camera — with a separator between groups. The flattened
+annotations replace the Show submenu and its now-unused `view-show` key; no
+action, label, shortcut or initial state changed, and a test compares the listed
+actions with the full set.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+change is the menu's structure, not a board. Default tests 958; locale keys 2430.

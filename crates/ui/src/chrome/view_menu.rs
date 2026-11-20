@@ -1,0 +1,429 @@
+//! The View menu: four groups of rows, and the state each row sets.
+//!
+//! The rows are data. `view_menu_body` walks `VIEW_MENU` and draws what it
+//! finds, so every entry and its place are in one list a test can read; a row
+//! that is not in the list never reaches the screen.
+
+use crate::icons::Icon;
+use crate::*;
+
+use super::menus::{check, radio};
+
+/// One thing the View menu changes.
+///
+/// The variant order is not the menu's order: `VIEW_MENU` is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum ViewAction {
+    ToolbarFull,
+    ToolbarLeft,
+    ToolbarCentred,
+    DensityLabels,
+    DensityIcons,
+    DensityCompact,
+    Hud,
+    Vsync,
+    CompositingOver,
+    CompositingUnder,
+    Stackup,
+    Workspaces,
+    ResetLayout,
+    Labels,
+    NetNames,
+    PinNumbers,
+    PartReferences,
+    Centroids,
+    Padstack,
+    TopParts,
+    BottomParts,
+    View3d,
+    ZoomAnchorCursor,
+    ZoomAnchorCentre,
+    ZoomAnchorOrigin,
+    InputMouse,
+    InputTouchpad,
+}
+
+/// A row: a caption above a run of choices, or an action.
+#[derive(Clone, Copy)]
+pub(super) enum ViewRow {
+    Caption(&'static str),
+    Action(ViewAction),
+}
+
+/// One titled run of rows, drawn between two separators.
+pub(super) struct ViewGroup {
+    pub key: &'static str,
+    pub rows: &'static [ViewRow],
+}
+
+/// The menu, top to bottom: chrome, annotations, parts, camera.
+pub(super) const VIEW_MENU: [ViewGroup; 4] = [
+    ViewGroup {
+        key: "view-group-chrome",
+        rows: &[
+            ViewRow::Caption("view-toolbar"),
+            ViewRow::Action(ViewAction::ToolbarFull),
+            ViewRow::Action(ViewAction::ToolbarLeft),
+            ViewRow::Action(ViewAction::ToolbarCentred),
+            ViewRow::Caption("view-density"),
+            ViewRow::Action(ViewAction::DensityLabels),
+            ViewRow::Action(ViewAction::DensityIcons),
+            ViewRow::Action(ViewAction::DensityCompact),
+            ViewRow::Action(ViewAction::Hud),
+            ViewRow::Action(ViewAction::Vsync),
+            ViewRow::Caption("view-compositing"),
+            ViewRow::Action(ViewAction::CompositingOver),
+            ViewRow::Action(ViewAction::CompositingUnder),
+            ViewRow::Action(ViewAction::Stackup),
+            ViewRow::Action(ViewAction::Workspaces),
+            ViewRow::Action(ViewAction::ResetLayout),
+        ],
+    },
+    ViewGroup {
+        key: "view-group-annotations",
+        rows: &[
+            // The reference's order: D-codes first, then the rest.
+            ViewRow::Action(ViewAction::Labels),
+            ViewRow::Action(ViewAction::NetNames),
+            ViewRow::Action(ViewAction::PinNumbers),
+            ViewRow::Action(ViewAction::PartReferences),
+            ViewRow::Action(ViewAction::Centroids),
+            ViewRow::Action(ViewAction::Padstack),
+        ],
+    },
+    ViewGroup {
+        key: "view-group-parts",
+        rows: &[
+            ViewRow::Action(ViewAction::TopParts),
+            ViewRow::Action(ViewAction::BottomParts),
+        ],
+    },
+    ViewGroup {
+        key: "view-group-camera",
+        rows: &[
+            ViewRow::Action(ViewAction::View3d),
+            ViewRow::Caption("zoom-anchor"),
+            ViewRow::Action(ViewAction::ZoomAnchorCursor),
+            ViewRow::Action(ViewAction::ZoomAnchorCentre),
+            ViewRow::Action(ViewAction::ZoomAnchorOrigin),
+            ViewRow::Caption("input-profile"),
+            ViewRow::Action(ViewAction::InputMouse),
+            ViewRow::Action(ViewAction::InputTouchpad),
+        ],
+    },
+];
+
+/// The annotation switches, in the order the group lists them.
+#[derive(Clone, Copy)]
+enum Annotation {
+    Labels,
+    Nets,
+    Pins,
+    References,
+    Centroids,
+    Padstack,
+}
+
+/// A panel the chrome group opens, or the layout it resets.
+#[derive(Clone, Copy)]
+enum Command {
+    Stackup,
+    Workspaces,
+    ResetLayout,
+}
+
+/// One side of the board's parts.
+#[derive(Clone, Copy)]
+enum Side {
+    Top,
+    Bottom,
+}
+
+impl Shell {
+    /// View menu: four groups over what the window shows and how the board is
+    /// annotated, sided and framed.
+    pub(crate) fn view_menu(&mut self, ui: &mut egui::Ui) {
+        ui.menu_button(self.localizer.tr("menu-view"), |ui| self.view_menu_body(ui));
+    }
+
+    /// Draws the list, with a separator and a header between two groups.
+    fn view_menu_body(&mut self, ui: &mut egui::Ui) {
+        for (index, group) in VIEW_MENU.iter().enumerate() {
+            if index > 0 {
+                ui.separator();
+            }
+            let title = self.localizer.tr(group.key);
+            ui.label(
+                egui::RichText::new(title)
+                    .small()
+                    .strong()
+                    .color(self.theme.text_tertiary()),
+            );
+            for row in group.rows {
+                match row {
+                    ViewRow::Caption(key) => self.view_caption(ui, key),
+                    ViewRow::Action(action) => self.view_action(ui, *action),
+                }
+            }
+        }
+    }
+
+    /// A caption above a run of radios inside a group.
+    fn view_caption(&mut self, ui: &mut egui::Ui, key: &str) {
+        ui.add_space(4.0);
+        ui.label(self.localizer.tr(key));
+    }
+
+    /// A radio that reports whether it was clicked.
+    fn view_radio<T: Copy + PartialEq>(
+        &mut self,
+        ui: &mut egui::Ui,
+        current: T,
+        value: T,
+        key: &str,
+    ) -> bool {
+        radio(ui, current == value, self.localizer.tr(key)).clicked()
+    }
+
+    /// Applies one row's choice.
+    ///
+    /// Exhaustive on purpose: a new variant fails to compile until it has a
+    /// place to be applied, and the test beside it catches a row left out of
+    /// `VIEW_MENU`.
+    fn view_action(&mut self, ui: &mut egui::Ui, action: ViewAction) {
+        match action {
+            ViewAction::ToolbarFull => self.view_toolbar(ui, ToolbarWidth::Full),
+            ViewAction::ToolbarLeft => self.view_toolbar(ui, ToolbarWidth::Left),
+            ViewAction::ToolbarCentred => self.view_toolbar(ui, ToolbarWidth::Centered),
+            ViewAction::DensityLabels => self.view_density(ui, Density::Labels),
+            ViewAction::DensityIcons => self.view_density(ui, Density::Icons),
+            ViewAction::DensityCompact => self.view_density(ui, Density::Compact),
+            ViewAction::Hud => {
+                check(
+                    ui,
+                    &mut self.layout.show_hud,
+                    self.localizer.tr("camera-hud"),
+                );
+            }
+            ViewAction::View3d => {
+                check(ui, &mut self.view3d, self.localizer.tr("view-3d"));
+            }
+            ViewAction::Vsync => {
+                check(ui, &mut self.layout.vsync, self.localizer.tr("view-vsync"))
+                    .on_hover_text(self.localizer.tr("view-vsync-hint"));
+            }
+            ViewAction::CompositingOver => {
+                self.view_compositing(ui, crate::layout::Compositing::Over)
+            }
+            ViewAction::CompositingUnder => {
+                self.view_compositing(ui, crate::layout::Compositing::Under)
+            }
+            ViewAction::Stackup => self.view_command(ui, Command::Stackup),
+            ViewAction::Workspaces => self.view_command(ui, Command::Workspaces),
+            ViewAction::ResetLayout => self.view_command(ui, Command::ResetLayout),
+            ViewAction::Labels => self.view_annotation(ui, Annotation::Labels),
+            ViewAction::NetNames => self.view_annotation(ui, Annotation::Nets),
+            ViewAction::PinNumbers => self.view_annotation(ui, Annotation::Pins),
+            ViewAction::PartReferences => self.view_annotation(ui, Annotation::References),
+            ViewAction::Centroids => self.view_annotation(ui, Annotation::Centroids),
+            ViewAction::Padstack => self.view_annotation(ui, Annotation::Padstack),
+            ViewAction::TopParts => self.view_side(ui, Side::Top),
+            ViewAction::BottomParts => self.view_side(ui, Side::Bottom),
+            ViewAction::ZoomAnchorCursor => {
+                self.view_zoom_anchor(ui, crate::layout::ZoomAnchor::Cursor)
+            }
+            ViewAction::ZoomAnchorCentre => {
+                self.view_zoom_anchor(ui, crate::layout::ZoomAnchor::Centre)
+            }
+            ViewAction::ZoomAnchorOrigin => {
+                self.view_zoom_anchor(ui, crate::layout::ZoomAnchor::Origin)
+            }
+            ViewAction::InputMouse => self.view_input(ui, InputProfile::Mouse),
+            ViewAction::InputTouchpad => self.view_input(ui, InputProfile::Touchpad),
+        }
+    }
+
+    /// The three widths of the ribbon.
+    fn view_toolbar(&mut self, ui: &mut egui::Ui, width: ToolbarWidth) {
+        let key = match width {
+            ToolbarWidth::Full => "toolbar-full",
+            ToolbarWidth::Left => "toolbar-left",
+            ToolbarWidth::Centered => "toolbar-centred",
+            // The strip is not offered here; only a saved layout names it.
+            ToolbarWidth::Strip => return,
+        };
+        if self.view_radio(ui, self.layout.toolbar_width, width, key) {
+            self.layout.toolbar_width = width;
+        }
+    }
+
+    /// The three densities of the chrome.
+    fn view_density(&mut self, ui: &mut egui::Ui, density: Density) {
+        let key = match density {
+            Density::Labels => "density-labels",
+            Density::Icons => "density-icons",
+            Density::Compact => "density-compact",
+        };
+        if self.view_radio(ui, self.layout.density, density, key) {
+            self.layout.density = density;
+        }
+    }
+
+    /// Which layer wins where two overlap.
+    fn view_compositing(&mut self, ui: &mut egui::Ui, mode: crate::layout::Compositing) {
+        let key = match mode {
+            crate::layout::Compositing::Over => "view-compositing-over",
+            crate::layout::Compositing::Under => "view-compositing-under",
+        };
+        if self.view_radio(ui, self.layout.compositing, mode, key) {
+            self.layout.compositing = mode;
+        }
+    }
+
+    /// Where a zoom keeps the board still.
+    fn view_zoom_anchor(&mut self, ui: &mut egui::Ui, anchor: crate::layout::ZoomAnchor) {
+        let key = match anchor {
+            crate::layout::ZoomAnchor::Cursor => "zoom-anchor-cursor",
+            crate::layout::ZoomAnchor::Centre => "zoom-anchor-centre",
+            crate::layout::ZoomAnchor::Origin => "zoom-anchor-origin",
+        };
+        if self.view_radio(ui, self.layout.zoom_anchor, anchor, key) {
+            self.layout.zoom_anchor = anchor;
+        }
+    }
+
+    /// How the pointer's gestures are read.
+    fn view_input(&mut self, ui: &mut egui::Ui, profile: InputProfile) {
+        let key = match profile {
+            InputProfile::Mouse => "input-mouse",
+            InputProfile::Touchpad => "input-touchpad",
+        };
+        if self.view_radio(ui, self.layout.input, profile, key) {
+            self.layout.input = profile;
+        }
+    }
+
+    /// One annotation switch; a change repaints the overlay.
+    fn view_annotation(&mut self, ui: &mut egui::Ui, which: Annotation) {
+        let (value, key) = match which {
+            Annotation::Labels => (&mut self.layout.show_labels, "action-labels"),
+            Annotation::Nets => (&mut self.layout.show_net_names, "view-show-nets"),
+            Annotation::Pins => (&mut self.layout.show_pin_numbers, "view-show-pins"),
+            Annotation::References => (
+                &mut self.layout.show_part_references,
+                "view-show-references",
+            ),
+            Annotation::Centroids => (&mut self.layout.show_part_centroids, "view-show-centroids"),
+            Annotation::Padstack => (&mut self.layout.show_padstack, "view-show-padstack"),
+        };
+        let label = self.localizer.tr(key);
+        if check(ui, value, label).changed() {
+            self.refresh_overlay();
+        }
+    }
+
+    /// One side's part overlay; a change repaints it.
+    fn view_side(&mut self, ui: &mut egui::Ui, side: Side) {
+        let (value, key) = match side {
+            Side::Top => (&mut self.layout.show_top_parts, "view-top-parts"),
+            Side::Bottom => (&mut self.layout.show_bottom_parts, "view-bottom-parts"),
+        };
+        let label = self.localizer.tr(key);
+        if check(ui, value, label).changed() {
+            self.refresh_overlay();
+        }
+    }
+
+    /// A command row: the panel to open, or the layout to reset.
+    fn view_command(&mut self, ui: &mut egui::Ui, command: Command) {
+        let (icon, key) = match command {
+            Command::Stackup => (Icon::Stack, "action-stackup"),
+            Command::Workspaces => (Icon::Workspaces, "action-workspaces"),
+            Command::ResetLayout => (Icon::Reset, "action-reset-layout"),
+        };
+        if self
+            .menu_item(ui, Some(icon), self.localizer.tr(key), None)
+            .clicked()
+        {
+            match command {
+                Command::Stackup => self.menus.show_stackup = true,
+                Command::Workspaces => self.menus.show_workspaces = true,
+                Command::ResetLayout => {
+                    let theme = self.theme;
+                    self.layout = Layout::default();
+                    self.theme = theme;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn actions() -> Vec<ViewAction> {
+        VIEW_MENU
+            .iter()
+            .flat_map(|group| group.rows.iter())
+            .filter_map(|row| match row {
+                ViewRow::Action(action) => Some(*action),
+                ViewRow::Caption(_) => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_view_menu_keeps_every_action_and_adds_none() {
+        let mut listed = actions();
+        listed.sort_unstable();
+        let unique = listed.len();
+        listed.dedup();
+        assert_eq!(unique, listed.len(), "an action is listed twice");
+        let mut expected = vec![
+            ViewAction::ToolbarFull,
+            ViewAction::ToolbarLeft,
+            ViewAction::ToolbarCentred,
+            ViewAction::DensityLabels,
+            ViewAction::DensityIcons,
+            ViewAction::DensityCompact,
+            ViewAction::Hud,
+            ViewAction::Vsync,
+            ViewAction::CompositingOver,
+            ViewAction::CompositingUnder,
+            ViewAction::Stackup,
+            ViewAction::Workspaces,
+            ViewAction::ResetLayout,
+            ViewAction::Labels,
+            ViewAction::NetNames,
+            ViewAction::PinNumbers,
+            ViewAction::PartReferences,
+            ViewAction::Centroids,
+            ViewAction::Padstack,
+            ViewAction::TopParts,
+            ViewAction::BottomParts,
+            ViewAction::View3d,
+            ViewAction::ZoomAnchorCursor,
+            ViewAction::ZoomAnchorCentre,
+            ViewAction::ZoomAnchorOrigin,
+            ViewAction::InputMouse,
+            ViewAction::InputTouchpad,
+        ];
+        expected.sort_unstable();
+        assert_eq!(listed, expected);
+    }
+
+    #[test]
+    fn the_view_menu_has_four_titled_groups() {
+        let mut keys = std::collections::BTreeSet::new();
+        for group in VIEW_MENU {
+            assert!(
+                !group.rows.is_empty(),
+                "a group without rows is a bare header"
+            );
+            assert!(group.key.starts_with("view-group-"));
+            assert!(keys.insert(group.key), "two groups share a header key");
+        }
+        assert_eq!(VIEW_MENU.len(), 4);
+    }
+}
