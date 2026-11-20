@@ -139,17 +139,36 @@ pub enum Mirror {
 /// The reference program's five home-plate variants.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum HomePlateVariant {
-    /// One corner cut with a straight edge.
+    /// A point on the right edge: both corners are cut back by `cut`.
     #[default]
     Plain,
-    /// The same cut turned into a notch.
+    /// A notch in the right edge, `cut` deep.
     Inverted,
-    /// A plain rectangle: no cut at all.
+    /// The point truncated by a flat edge of length `cut`.
     Flat,
-    /// The corner cut with a radius.
+    /// The point rounded, with the radius following `cut`.
     Radius,
-    /// The notch with a radius.
+    /// The notch rounded, with the radius following `cut`.
     RadiusInverted,
+}
+
+impl HomePlateVariant {
+    /// The deepest cut this variant accepts for a plate of `width` × `height`.
+    ///
+    /// A point may reach the far edge, so its limit is the width. A flat
+    /// truncates the point by `cut`, so the flat cannot be taller than the
+    /// plate. A notch stops one nanometre short of the far edge, where its two
+    /// halves would meet and the ring would stop being a simple polygon.
+    #[must_use]
+    pub fn cut_limit(self, width: Nm, height: Nm) -> Nm {
+        let width = width.get().max(1);
+        let height = height.get().max(1);
+        match self {
+            Self::Plain | Self::Radius => Nm::new(width),
+            Self::Flat => Nm::new(width.min(height)),
+            Self::Inverted | Self::RadiusInverted => Nm::new((width - 1).max(0)),
+        }
+    }
 }
 
 /// Aperture shape.
@@ -261,7 +280,7 @@ pub enum ApertureShape {
         /// Counter-clockwise rotation.
         rotation: Deg,
     },
-    /// A rectangle with one cut corner, the reference program's home plate.
+    /// A rectangle whose right edge carries a point, a notch or a flat.
     HomePlate {
         /// Full width.
         width: Nm,

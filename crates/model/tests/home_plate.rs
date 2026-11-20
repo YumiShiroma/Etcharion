@@ -1,0 +1,202 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+//! The home plate's five right edges: one box, one shape each, every cut depth.
+
+use etcharion_model::{ApertureShape, Deg, HomePlateVariant as V, Nm, Point};
+
+const WIDTH: i64 = 2_000_000;
+const HEIGHT: i64 = 1_000_000;
+const HALF_WIDTH: i64 = WIDTH / 2;
+const HALF_HEIGHT: i64 = HEIGHT / 2;
+const MIDDLE: i64 = 300_000;
+const VARIANTS: [V; 5] = [V::Plain, V::Inverted, V::Flat, V::Radius, V::RadiusInverted];
+
+fn plate(variant: V, cut: i64, rotation: f64) -> Vec<Point> {
+    ApertureShape::HomePlate {
+        width: Nm::new(WIDTH),
+        height: Nm::new(HEIGHT),
+        cut: Nm::new(cut),
+        rotation: Deg::new(rotation),
+        variant,
+    }
+    .outline()
+    .expect("a home plate has an outline")
+    .into_iter()
+    .next()
+    .expect("the outline is one ring")
+}
+
+fn has(ring: &[Point], x: i64, y: i64) -> bool {
+    ring.iter()
+        .any(|point| point.x.get() == x && point.y.get() == y)
+}
+
+fn bounds(ring: &[Point]) -> (i64, i64) {
+    let mut min_x = i64::MAX;
+    let mut min_y = i64::MAX;
+    let mut max_x = i64::MIN;
+    let mut max_y = i64::MIN;
+    for point in ring {
+        min_x = min_x.min(point.x.get());
+        min_y = min_y.min(point.y.get());
+        max_x = max_x.max(point.x.get());
+        max_y = max_y.max(point.y.get());
+    }
+    (max_x - min_x, max_y - min_y)
+}
+
+fn area(ring: &[Point]) -> i128 {
+    let mut sum = 0i128;
+    for index in 0..ring.len() {
+        let current = ring[index];
+        let next = ring[(index + 1) % ring.len()];
+        sum += i128::from(current.x.get()) * i128::from(next.y.get())
+            - i128::from(next.x.get()) * i128::from(current.y.get());
+    }
+    sum
+}
+
+fn turn(a: Point, b: Point, c: Point) -> i128 {
+    (i128::from(b.x.get()) - i128::from(a.x.get()))
+        * (i128::from(c.y.get()) - i128::from(a.y.get()))
+        - (i128::from(b.y.get()) - i128::from(a.y.get()))
+            * (i128::from(c.x.get()) - i128::from(a.x.get()))
+}
+
+fn between(a: Point, b: Point, point: Point) -> bool {
+    point.x.get() >= a.x.get().min(b.x.get())
+        && point.x.get() <= a.x.get().max(b.x.get())
+        && point.y.get() >= a.y.get().min(b.y.get())
+        && point.y.get() <= a.y.get().max(b.y.get())
+}
+
+fn crosses(a: Point, b: Point, c: Point, d: Point) -> bool {
+    let ab_c = turn(a, b, c);
+    let ab_d = turn(a, b, d);
+    let cd_a = turn(c, d, a);
+    let cd_b = turn(c, d, b);
+    if ab_c == 0 && between(a, b, c) {
+        return true;
+    }
+    if ab_d == 0 && between(a, b, d) {
+        return true;
+    }
+    if cd_a == 0 && between(c, d, a) {
+        return true;
+    }
+    if cd_b == 0 && between(c, d, b) {
+        return true;
+    }
+    (ab_c > 0) != (ab_d > 0) && (cd_a > 0) != (cd_b > 0)
+}
+
+/// A simple polygon: no repeated vertex, no edge touching another but its
+/// neighbours, and a counter-clockwise turn.
+fn simple(ring: &[Point]) {
+    let count = ring.len();
+    assert!(count >= 3, "a ring needs three points, got {count}");
+    for left in 0..count {
+        for right in left + 1..count {
+            assert_ne!(ring[left], ring[right], "vertex {left} repeats {right}");
+        }
+    }
+    for left in 0..count {
+        let a = ring[left];
+        let b = ring[(left + 1) % count];
+        for right in left + 1..count {
+            let adjacent = right == left + 1 || (left == 0 && right == count - 1);
+            if adjacent {
+                continue;
+            }
+            let c = ring[right];
+            let d = ring[(right + 1) % count];
+            assert!(!crosses(a, b, c, d), "edge {left} crosses edge {right}");
+        }
+    }
+    assert!(area(ring) > 0, "the ring is clockwise");
+}
+
+#[test]
+fn every_variant_is_the_plain_rectangle_at_a_zero_cut() {
+    let rectangle = vec![
+        Point::new(Nm::new(-HALF_WIDTH), Nm::new(-HALF_HEIGHT)),
+        Point::new(Nm::new(HALF_WIDTH), Nm::new(-HALF_HEIGHT)),
+        Point::new(Nm::new(HALF_WIDTH), Nm::new(HALF_HEIGHT)),
+        Point::new(Nm::new(-HALF_WIDTH), Nm::new(HALF_HEIGHT)),
+    ];
+    for variant in VARIANTS {
+        assert_eq!(plate(variant, 0, 0.0), rectangle, "{variant:?}");
+    }
+}
+
+#[test]
+fn every_variant_keeps_the_box_and_a_simple_ring() {
+    for variant in VARIANTS {
+        let limit = variant.cut_limit(Nm::new(WIDTH), Nm::new(HEIGHT)).get();
+        for cut in [0, limit / 2, limit] {
+            let ring = plate(variant, cut, 0.0);
+            assert_eq!(bounds(&ring), (WIDTH, HEIGHT), "{variant:?} cut {cut}");
+            simple(&ring);
+        }
+    }
+}
+
+#[test]
+fn a_point_goes_deeper_than_half_the_short_side() {
+    let ring = plate(V::Plain, 800_000, 0.0);
+    assert!(has(&ring, HALF_WIDTH, 0), "the point is on the right edge");
+    assert!(
+        has(&ring, HALF_WIDTH - 800_000, -HALF_HEIGHT),
+        "the cut reaches 0.8 mm into the plate"
+    );
+    assert_eq!(bounds(&ring), (WIDTH, HEIGHT));
+    simple(&ring);
+}
+
+#[test]
+fn each_variant_puts_its_deepest_point_where_the_cut_says() {
+    let point = plate(V::Plain, MIDDLE, 0.0);
+    assert!(has(&point, HALF_WIDTH, 0));
+
+    let notch = plate(V::Inverted, MIDDLE, 0.0);
+    assert!(has(&notch, HALF_WIDTH - MIDDLE, 0));
+
+    let flat = plate(V::Flat, MIDDLE, 0.0);
+    assert!(has(&flat, HALF_WIDTH, -MIDDLE / 2));
+    assert!(has(&flat, HALF_WIDTH, MIDDLE / 2));
+    assert!(
+        flat.iter().all(|point| point.x.get() <= HALF_WIDTH),
+        "the flat stays on the boundary"
+    );
+
+    let round = plate(V::Radius, MIDDLE, 0.0);
+    assert!(has(&round, HALF_WIDTH, 0));
+
+    let round_notch = plate(V::RadiusInverted, MIDDLE, 0.0);
+    assert!(has(&round_notch, HALF_WIDTH - MIDDLE, 0));
+}
+
+#[test]
+fn the_limits_are_measured_against_the_body() {
+    let width = Nm::new(WIDTH);
+    let height = Nm::new(HEIGHT);
+    assert_eq!(V::Plain.cut_limit(width, height).get(), WIDTH);
+    assert_eq!(V::Radius.cut_limit(width, height).get(), WIDTH);
+    assert_eq!(V::Flat.cut_limit(width, height).get(), HEIGHT);
+    assert_eq!(V::Inverted.cut_limit(width, height).get(), WIDTH - 1);
+    assert_eq!(V::RadiusInverted.cut_limit(width, height).get(), WIDTH - 1);
+    assert_eq!(plate(V::Plain, WIDTH * 2, 0.0), plate(V::Plain, WIDTH, 0.0));
+}
+
+#[test]
+fn a_quarter_turn_turns_the_whole_ring() {
+    for variant in VARIANTS {
+        let ring = plate(variant, MIDDLE, 0.0);
+        let turned = plate(variant, MIDDLE, 90.0);
+        let expected = ring
+            .iter()
+            .map(|point| Point::new(Nm::new(-point.y.get()), Nm::new(point.x.get())))
+            .collect::<Vec<_>>();
+        assert_eq!(turned, expected, "{variant:?}");
+    }
+}

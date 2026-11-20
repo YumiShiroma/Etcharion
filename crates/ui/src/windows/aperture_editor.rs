@@ -19,6 +19,7 @@ impl Shell {
     pub(crate) fn open_aperture_editor(&mut self) {
         self.editors.aperture_state.seeded = false;
         self.editors.aperture_state.outline_scale = 100.0;
+        self.editors.aperture_state.cut_note = None;
         if self.editors.aperture_state.library_path.is_empty() {
             self.editors.aperture_state.library_path = "apertures.json".to_owned();
         }

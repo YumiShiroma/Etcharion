@@ -1009,6 +1009,7 @@ aperture-gap-y = Зазор Y
 aperture-columns = Столбцы
 aperture-rows = Строки
 aperture-cut = Срез
+aperture-cut-limit = Срез ограничен { $value } мм для этого варианта
 aperture-corners = Углы
 corner-square = Прямые
 corner-round = Скруглённые

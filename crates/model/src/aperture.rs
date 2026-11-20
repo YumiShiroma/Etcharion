@@ -257,7 +257,8 @@ fn extra_rings(shape: &ApertureShape) -> Option<Vec<Ring>> {
 ///
 /// The body is a rectangle; the right edge carries the variant: a point
 /// (`HomePlate`), a notch (`Invt`), a truncated point (`Flat`) or the rounded
-/// versions of the first two. `cut` is how deep the point or notch goes.
+/// versions of the first two. `cut` is how far the shaped edge reaches into the
+/// body, and `HomePlateVariant::cut_limit` says how far each variant may go.
 fn home_plate_ring(
     width: Nm,
     height: Nm,
@@ -266,84 +267,164 @@ fn home_plate_ring(
     degrees: f64,
 ) -> Ring {
     use crate::HomePlateVariant;
-    let half_width = width.get() as f64 / 2.0;
-    let half_height = height.get() as f64 / 2.0;
-    let cut = (cut.get() as f64).clamp(0.0, half_width.min(half_height));
-    let point = |x: f64, y: f64| Point::new(Nm::new(x.round() as i64), Nm::new(y.round() as i64));
-    let ring = match variant {
-        HomePlateVariant::Plain => vec![
-            point(-half_width, -half_height),
-            point(half_width - cut, -half_height),
-            point(half_width, 0.0),
-            point(half_width - cut, half_height),
-            point(-half_width, half_height),
-        ],
-        HomePlateVariant::Inverted => vec![
-            point(-half_width, -half_height),
-            point(half_width, -half_height),
-            point(half_width - cut, 0.0),
-            point(half_width, half_height),
-            point(-half_width, half_height),
-        ],
-        HomePlateVariant::Flat => vec![
-            point(-half_width, -half_height),
-            point(half_width - cut, -half_height),
-            point(half_width, -cut / 2.0),
-            point(half_width, cut / 2.0),
-            point(half_width - cut, half_height),
-            point(-half_width, half_height),
-        ],
-        HomePlateVariant::Radius => {
-            // The point rounded: the tip is a quarter arc at each of its corners.
-            let radius = cut.min(half_height) / 2.0;
-            let mut ring = vec![
-                point(-half_width, -half_height),
-                point(half_width - cut, -half_height),
-            ];
-            ring.extend(arc(
-                (half_width - cut, -(half_height.min(cut) - radius)),
-                radius,
-                -std::f64::consts::FRAC_PI_2,
-                0.0,
-            ));
-            ring.extend(arc(
-                (half_width - cut, half_height.min(cut) - radius),
-                radius,
-                0.0,
-                std::f64::consts::FRAC_PI_2,
-            ));
-            ring.push(point(-half_width, half_height));
-            ring
-        }
-        HomePlateVariant::RadiusInverted => {
-            let radius = cut.min(half_height) / 2.0;
-            let mut ring = vec![
-                point(-half_width, -half_height),
-                point(half_width, -half_height),
-            ];
-            ring.extend(arc(
-                (half_width - cut + radius, -radius),
-                radius,
-                std::f64::consts::FRAC_PI_2,
-                0.0,
-            ));
-            ring.extend(arc(
-                (half_width - cut + radius, radius),
-                radius,
-                0.0,
-                -std::f64::consts::FRAC_PI_2,
-            ));
-            ring.push(point(half_width, half_height));
-            ring.push(point(-half_width, half_height));
-            ring
+    let width_nm = width.get().max(1);
+    let height_nm = height.get().max(1);
+    let left = -(width_nm / 2);
+    let right = left + width_nm;
+    let bottom = -(height_nm / 2);
+    let top = bottom + height_nm;
+    let cut = cut.get().clamp(0, variant.cut_limit(width, height).get());
+    let ring = if cut == 0 {
+        home_plate_box(left, right, bottom, top)
+    } else {
+        match variant {
+            HomePlateVariant::Plain => home_plate_point(left, right, bottom, top, cut),
+            HomePlateVariant::Inverted => home_plate_notch(left, right, bottom, top, cut),
+            HomePlateVariant::Flat => home_plate_flat(left, right, bottom, top, cut),
+            HomePlateVariant::Radius => home_plate_rounded(left, right, bottom, top, cut, false),
+            HomePlateVariant::RadiusInverted => {
+                home_plate_rounded(left, right, bottom, top, cut, true)
+            }
         }
     };
-    rotate_ring(ring, degrees)
+    rotate_ring(clean_ring(ring), degrees)
 }
 
-/// Sampled points of a quarter arc, ends included.
-fn arc(centre: (f64, f64), radius: f64, from: f64, to: f64) -> Vec<Point> {
-    let steps = 6;
+/// The plain rectangle every home plate starts from, counter-clockwise.
+fn home_plate_box(left: i64, right: i64, bottom: i64, top: i64) -> Ring {
+    vec![
+        plate_point(left, bottom),
+        plate_point(right, bottom),
+        plate_point(right, top),
+        plate_point(left, top),
+    ]
+}
+
+/// A point on the right edge: both right corners are cut back by `cut`.
+fn home_plate_point(left: i64, right: i64, bottom: i64, top: i64, cut: i64) -> Ring {
+    let middle = (bottom + top) / 2;
+    vec![
+        plate_point(left, bottom),
+        plate_point(right - cut, bottom),
+        plate_point(right, middle),
+        plate_point(right - cut, top),
+        plate_point(left, top),
+    ]
+}
+
+/// A notch in the right edge: the middle reaches `cut` into the body.
+fn home_plate_notch(left: i64, right: i64, bottom: i64, top: i64, cut: i64) -> Ring {
+    let middle = (bottom + top) / 2;
+    vec![
+        plate_point(left, bottom),
+        plate_point(right, bottom),
+        plate_point(right - cut, middle),
+        plate_point(right, top),
+        plate_point(left, top),
+    ]
+}
+
+/// The point truncated by a flat edge of length `cut` on the right boundary.
+fn home_plate_flat(left: i64, right: i64, bottom: i64, top: i64, cut: i64) -> Ring {
+    let middle = (bottom + top) / 2;
+    let half = cut / 2;
+    vec![
+        plate_point(left, bottom),
+        plate_point(right - cut, bottom),
+        plate_point(right, middle - half),
+        plate_point(right, middle + half),
+        plate_point(right - cut, top),
+        plate_point(left, top),
+    ]
+}
+
+/// A point or notch whose deepest point is a circular arc of radius `cut / 2`.
+///
+/// The arc touches the right boundary (`Radius`) or the notch's `cut` depth
+/// (`RadiusInverted`), so the box stays exactly `width × height`. The radius is
+/// capped at half the height, one nanometre less for the notch so its right
+/// corners stay turns of a simple ring.
+fn home_plate_rounded(
+    left: i64,
+    right: i64,
+    bottom: i64,
+    top: i64,
+    cut: i64,
+    inverted: bool,
+) -> Ring {
+    let height = (top - bottom) as f64;
+    let middle = (bottom + top) as f64 / 2.0;
+    let half_edge = height / 2.0;
+    // The notch keeps its radius one nanometre inside the edge: at exactly half
+    // the height the tangent lies on the bottom edge, and the right corner
+    // would no longer be a turn of a simple ring.
+    let ceiling = if inverted {
+        (half_edge - 1.0).max(0.5)
+    } else {
+        half_edge
+    };
+    let radius = ((cut as f64 / 2.0).min(ceiling)).max(0.5);
+    let centre = if inverted {
+        (right as f64 - cut as f64 + radius, middle)
+    } else {
+        (right as f64 - radius, middle)
+    };
+    let (outer_bottom, outer_top) = if inverted {
+        ((right as f64, bottom as f64), (right as f64, top as f64))
+    } else {
+        (
+            ((right - cut) as f64, bottom as f64),
+            ((right - cut) as f64, top as f64),
+        )
+    };
+    let lower = tangent_towards(centre, radius, outer_bottom, !inverted);
+    let upper = tangent_towards(centre, radius, outer_top, !inverted);
+    let mut ring = vec![
+        plate_point(left, bottom),
+        plate_point(outer_bottom.0 as i64, outer_bottom.1 as i64),
+    ];
+    if inverted {
+        // The notch's deepest point is on the far side: sweep through -π.
+        let far = -std::f64::consts::PI;
+        ring.extend(arc_between(centre, radius, lower, far, 3));
+        let mut tail = arc_between(centre, radius, far, upper - std::f64::consts::TAU, 3);
+        tail.remove(0);
+        ring.extend(tail);
+        ring.push(plate_point(right, top));
+    } else {
+        // The tip's deepest point is the rightmost one: sweep through zero.
+        ring.extend(arc_between(centre, radius, lower, 0.0, 3));
+        let mut tail = arc_between(centre, radius, 0.0, upper, 3);
+        tail.remove(0);
+        ring.extend(tail);
+        ring.push(plate_point(right - cut, top));
+    }
+    ring.push(plate_point(left, top));
+    ring
+}
+
+/// One point in nanometres.
+fn plate_point(x: i64, y: i64) -> Point {
+    Point::new(Nm::new(x), Nm::new(y))
+}
+
+/// The tangent from `from` to a circle, on the side towards or away from zero.
+fn tangent_towards(centre: (f64, f64), radius: f64, from: (f64, f64), right_side: bool) -> f64 {
+    let dx = from.0 - centre.0;
+    let dy = from.1 - centre.1;
+    let distance = (dx * dx + dy * dy).sqrt().max(radius + 1e-9);
+    let heading = dy.atan2(dx);
+    let spread = (radius / distance).clamp(-1.0, 1.0).acos();
+    let (a, b) = (heading - spread, heading + spread);
+    if (a.cos() > b.cos()) == right_side {
+        a
+    } else {
+        b
+    }
+}
+
+/// Sampled points of an arc, ends included.
+fn arc_between(centre: (f64, f64), radius: f64, from: f64, to: f64, steps: usize) -> Vec<Point> {
     (0..=steps)
         .map(|step| {
             let angle = from + (to - from) * step as f64 / steps as f64;
@@ -353,6 +434,42 @@ fn arc(centre: (f64, f64), radius: f64, from: f64, to: f64) -> Vec<Point> {
             )
         })
         .collect()
+}
+
+/// Drops repeated and collinear vertices so a shaped edge stays a plain ring.
+fn clean_ring(ring: Ring) -> Ring {
+    let mut points: Ring = Vec::with_capacity(ring.len());
+    for point in ring {
+        if points.last() != Some(&point) {
+            points.push(point);
+        }
+    }
+    while points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
+    loop {
+        let count = points.len();
+        if count < 3 {
+            break;
+        }
+        let mut kept = Vec::with_capacity(count);
+        for index in 0..count {
+            let previous = points[(index + count - 1) % count];
+            let current = points[index];
+            let next = points[(index + 1) % count];
+            let cross = (current.x.get() - previous.x.get()) * (next.y.get() - previous.y.get())
+                - (current.y.get() - previous.y.get()) * (next.x.get() - previous.x.get());
+            if cross != 0 {
+                kept.push(current);
+            }
+        }
+        if kept.len() == count {
+            points = kept;
+            break;
+        }
+        points = kept;
+    }
+    points
 }
 
 /// One rectangle ring at a centre, used by the grid aperture.

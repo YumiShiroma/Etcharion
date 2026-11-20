@@ -218,6 +218,8 @@ pub(crate) struct ApertureState {
     pub(crate) rows: u32,
     /// Cut depth of a home plate, millimetres.
     pub(crate) cut_mm: f32,
+    /// Why the cut was clamped, when the last edit moved it to a variant's limit.
+    pub(crate) cut_note: Option<String>,
     /// Corner treatment of a plain rectangle.
     pub(crate) corner: etcharion_model::CornerStyle,
     /// Mirroring of a plain rectangle.

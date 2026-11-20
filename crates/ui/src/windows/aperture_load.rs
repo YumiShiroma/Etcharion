@@ -119,6 +119,7 @@ impl Shell {
     /// Copies an aperture into the dialog fields.
     pub(crate) fn load_aperture(&mut self, aperture: &Aperture) {
         self.editors.aperture_state.code = aperture.code;
+        self.editors.aperture_state.cut_note = None;
         // A file may still carry the separate "rounded rectangle" family; the
         // editor edits it as a rectangle with round corners, which draws the
         // same pad. The original is normalised the same way, so such an

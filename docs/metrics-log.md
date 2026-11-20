@@ -11407,3 +11407,32 @@ pure function of the layer at the pointer, the splitter's layer and whether a
 drag is active, so no viewport is needed; three tests cover the strip alone, a
 window over it, and a drag that crosses a window. Default tests 994; locale keys
 2470.
+
+## 0.0.721 — every home plate shapes its own right edge
+
+The home plate clamped every cut to `min(width, height) / 2`, so a point on a
+wide pad could not reach past half the height even though the template lets it
+reach the far edge. The two rounded variants were worse: their quarter arcs
+started and ended nowhere near the rectangle, the tip stopped short of the right
+edge, and the ring's box was smaller than the aperture it claimed.
+
+The five variants are now one rectangle whose right edge is shaped by `cut`
+alone. A point cuts both corners back and meets on the centre line; a notch goes
+`cut` deep; a flat truncates the point with a vertical edge of length `cut`; the
+rounded forms put an arc of radius `cut / 2` at the deepest point, capped at half
+the height so the arc stays inside the body and still reaches the boundary.
+`HomePlateVariant::cut_limit` states the range each variant accepts: the width
+for the points, the shorter side for the flat, and one nanometre short of the
+width for the notches, where the two halves would otherwise meet on the far
+edge. The builder clamps to that limit, drops repeated and collinear vertices,
+and keeps the ring simple and counter-clockwise.
+
+The editor reads the same limit: the cut field and the drag range stop at it,
+the variant switch keeps a value that remains legal and clamps an illegal one
+with a visible reason instead of resetting it, and a width or height edit does
+the same. Tests cover a zero cut, the middle and the limit for every variant,
+the box, the apex or notch coordinate, a simple-polygon check and a quarter turn.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build the five plates from their parameters. Default tests 1002; locale
+keys 2472.

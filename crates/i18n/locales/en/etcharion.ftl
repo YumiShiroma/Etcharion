@@ -1009,6 +1009,7 @@ aperture-gap-y = Gap Y
 aperture-columns = Columns
 aperture-rows = Rows
 aperture-cut = Cut
+aperture-cut-limit = Cut limited to { $value } mm for this variant
 aperture-corners = Corners
 corner-square = Square
 corner-round = Round

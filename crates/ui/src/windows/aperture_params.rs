@@ -17,6 +17,27 @@ fn was_mm(was: Option<f32>) -> String {
     was.map_or_else(String::new, |was| format!("{was:.3}"))
 }
 
+/// The deepest cut a variant accepts at these dimensions, in millimetres.
+fn cut_limit_mm(width: f32, height: f32, variant: etcharion_model::HomePlateVariant) -> f32 {
+    let limit = variant.cut_limit(
+        Nm::from_mm(f64::from(width.max(0.0))),
+        Nm::from_mm(f64::from(height.max(0.0))),
+    );
+    limit.to_mm() as f32
+}
+
+/// The legal cut at these dimensions, and whether the value had to move.
+fn legal_cut(
+    cut: f32,
+    width: f32,
+    height: f32,
+    variant: etcharion_model::HomePlateVariant,
+) -> (f32, bool) {
+    let limit = cut_limit_mm(width, height, variant);
+    let clamped = cut.clamp(0.0, limit);
+    (clamped, (clamped - cut).abs() > 1e-6)
+}
+
 impl Shell {
     /// The parameters the chosen shape takes, section by section.
     pub(crate) fn aperture_parameters(&mut self, ui: &mut egui::Ui) {
@@ -97,6 +118,19 @@ impl Shell {
         loaded: Option<f32>,
         minimum: f32,
     ) {
+        self.length_row_bounded(ui, label, value, loaded, minimum, 20.0);
+    }
+
+    /// A millimetre row with its own upper bound.
+    fn length_row_bounded(
+        &mut self,
+        ui: &mut egui::Ui,
+        label: &str,
+        value: &mut f32,
+        loaded: Option<f32>,
+        minimum: f32,
+        maximum: f32,
+    ) {
         let current = *value;
         let changed = moved(current, loaded);
         let note = changed.then(|| was_mm(loaded));
@@ -105,7 +139,7 @@ impl Shell {
             ui.add(
                 egui::DragValue::new(&mut edited)
                     .speed(0.01)
-                    .range(minimum..=20.0)
+                    .range(minimum..=maximum)
                     .max_decimals(4)
                     .suffix(" mm"),
             );
@@ -192,6 +226,29 @@ impl Shell {
                 self.rotation_row(ui);
             }
         }
+        self.clamp_plate_cut();
+    }
+
+    /// Keeps the cut inside the chosen variant's limit after a size change.
+    fn clamp_plate_cut(&mut self) {
+        if self.editors.aperture_shape != ShapeChoice::HomePlate {
+            return;
+        }
+        let state = &self.editors.aperture_state;
+        let (cut, moved) = legal_cut(
+            state.cut_mm,
+            self.editors.aperture_width_mm,
+            self.editors.aperture_height_mm,
+            state.plate,
+        );
+        if !moved {
+            return;
+        }
+        let note = self
+            .localizer
+            .tr_args("aperture-cut-limit", &[("value", format!("{cut:.3}"))]);
+        self.editors.aperture_state.cut_mm = cut;
+        self.editors.aperture_state.cut_note = Some(note);
     }
 
     /// The counter-clockwise angle, shown wherever the model carries one.
@@ -359,9 +416,34 @@ impl Shell {
             }
             ShapeChoice::HomePlate => {
                 let label = self.localizer.tr("aperture-cut");
-                let mut cut = self.editors.aperture_state.cut_mm;
-                self.length_row(ui, &label, &mut cut, loaded.cut, 0.0);
-                self.editors.aperture_state.cut_mm = cut;
+                let limit = cut_limit_mm(
+                    self.editors.aperture_width_mm,
+                    self.editors.aperture_height_mm,
+                    self.editors.aperture_state.plate,
+                );
+                let (legal, moved) = legal_cut(
+                    self.editors.aperture_state.cut_mm,
+                    self.editors.aperture_width_mm,
+                    self.editors.aperture_height_mm,
+                    self.editors.aperture_state.plate,
+                );
+                if moved {
+                    let note = self
+                        .localizer
+                        .tr_args("aperture-cut-limit", &[("value", format!("{legal:.3}"))]);
+                    self.editors.aperture_state.cut_mm = legal;
+                    self.editors.aperture_state.cut_note = Some(note);
+                }
+                let current = self.editors.aperture_state.cut_mm;
+                let mut cut = current;
+                self.length_row_bounded(ui, &label, &mut cut, loaded.cut, 0.0, limit);
+                if cut != current {
+                    self.editors.aperture_state.cut_mm = cut;
+                    self.editors.aperture_state.cut_note = None;
+                }
+                if let Some(note) = self.editors.aperture_state.cut_note.clone() {
+                    ui.label(egui::RichText::new(note).size(9.0).color(self.theme.warn()));
+                }
                 self.plate_choice(ui);
             }
             _ => {}
@@ -401,6 +483,8 @@ impl Shell {
     /// Which home plate this is.
     fn plate_choice(&mut self, ui: &mut egui::Ui) {
         let quiet = self.theme.text_tertiary();
+        let current = self.editors.aperture_state.plate;
+        let mut chosen = current;
         ui.horizontal(|ui| {
             ui.add_sized(
                 [96.0, 20.0],
@@ -412,15 +496,30 @@ impl Shell {
             );
             egui::ComboBox::from_id_salt("plate-variant")
                 .width(120.0)
-                .selected_text(self.plate_label(self.editors.aperture_state.plate))
+                .selected_text(self.plate_label(current))
                 .show_ui(ui, |ui| {
                     use etcharion_model::HomePlateVariant as V;
                     let all = [V::Plain, V::Inverted, V::Flat, V::Radius, V::RadiusInverted];
                     let labels = all.map(|variant| self.plate_label(variant));
                     for (variant, label) in all.into_iter().zip(labels) {
-                        ui.selectable_value(&mut self.editors.aperture_state.plate, variant, label);
+                        ui.selectable_value(&mut chosen, variant, label);
                     }
                 });
+        });
+        if chosen == current {
+            return;
+        }
+        let (cut, moved) = legal_cut(
+            self.editors.aperture_state.cut_mm,
+            self.editors.aperture_width_mm,
+            self.editors.aperture_height_mm,
+            chosen,
+        );
+        self.editors.aperture_state.plate = chosen;
+        self.editors.aperture_state.cut_mm = cut;
+        self.editors.aperture_state.cut_note = moved.then(|| {
+            self.localizer
+                .tr_args("aperture-cut-limit", &[("value", format!("{cut:.3}"))])
         });
     }
 
@@ -552,5 +651,32 @@ impl Shell {
             self.editors.aperture_width_mm = width;
             self.editors.aperture_height_mm = height;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::HomePlateVariant as V;
+
+    #[test]
+    fn the_cut_limit_follows_the_variant() {
+        let limit = |variant| cut_limit_mm(2.0, 1.0, variant);
+        assert!((limit(V::Plain) - 2.0).abs() < 1e-6);
+        assert!((limit(V::Flat) - 1.0).abs() < 1e-6);
+        assert!((limit(V::Inverted) - 1.999_999).abs() < 1e-5);
+        assert!((limit(V::Radius) - 2.0).abs() < 1e-6);
+        assert!((limit(V::RadiusInverted) - 1.999_999).abs() < 1e-5);
+    }
+
+    #[test]
+    fn switching_the_variant_keeps_a_legal_cut_and_clamps_an_illegal_one() {
+        let (cut, moved) = legal_cut(1.4, 2.0, 1.0, V::Plain);
+        assert!(!moved, "a point deeper than half the height is legal");
+        assert!((cut - 1.4).abs() < 1e-6);
+
+        let (cut, moved) = legal_cut(1.4, 2.0, 1.0, V::Flat);
+        assert!(moved, "the flat stops at the height");
+        assert!((cut - 1.0).abs() < 1e-6);
     }
 }
