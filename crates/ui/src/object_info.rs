@@ -36,6 +36,43 @@ impl Shell {
         let kind = object_kind_name(&self.localizer, object.kind);
         let layer_name = layer.name.clone();
         let bounds = layer.object_bounds_geometry(object);
+
+        // A region reads as the same table as a part: the row kinds are shared,
+        // so changing the selection changes only the values.
+        if object.kind == ObjectKind::Region {
+            let centre = bounds
+                .map(|bounds| bounds.centre())
+                .or_else(|| layer.object_points(object).first().copied());
+            let at = centre.map(|centre| {
+                let origin = self.board.origins.space();
+                let origin = [origin.x.to_mm() as f32, origin.y.to_mm() as f32];
+                let [x, y] = crate::oriented::relative(
+                    [centre.x.to_mm() as f32, centre.y.to_mm() as f32],
+                    origin,
+                );
+                (x, y)
+            });
+            let net = layer
+                .object_attributes(object)
+                .and_then(|attributes| attributes.get(".N").cloned())
+                .unwrap_or_default();
+            let rows = crate::info_rows::region_rows(
+                &self.localizer,
+                &crate::info_rows::RegionFacts {
+                    net: &net,
+                    layer: &layer.name,
+                    side: layer.side,
+                    at,
+                },
+            );
+            let pairs = rows
+                .iter()
+                .map(|row| (row.label(&self.localizer), row.value.clone()))
+                .collect::<Vec<_>>();
+            self.field_grid(ui, &pairs);
+            return;
+        }
+
         let centre = bounds
             .map(|bounds| bounds.centre())
             .or_else(|| layer.object_points(object).first().copied());
@@ -166,42 +203,59 @@ impl Shell {
     /// The eye runs down the numbers, which is what the panel is read for, and
     /// two pads' widths compare without counting digits.
     pub(crate) fn field_grid(&self, ui: &mut egui::Ui, rows: &[(String, String)]) {
-        // Rows are painted rather than laid out in a grid: a grid sizes its
-        // columns to the longest cell, so the stripe stopped mid-panel and the
-        // values did not line up with the panel edge.
-        let height = 19.0;
         // One hint for the whole grid: the tooltip is the same on every row, so
         // formatting it inside the loop rebuilt the identical sentence per
         // field per frame.
         let hint = self.localizer.tr("panel-copy-hint");
         for (index, (label, value)) in rows.iter().enumerate() {
-            let (rect, response) = ui.allocate_exact_size(
-                egui::vec2(ui.available_width(), height),
-                egui::Sense::click(),
-            );
-            if index % 2 == 1 || response.hovered() {
-                ui.painter().rect_filled(rect, 0.0, self.theme.field());
-            }
+            let response = self.field_row(ui, index, label, value, false);
             if response.clicked() {
                 ui.ctx().copy_text(value.clone());
             }
             response.on_hover_text(hint.as_str());
-            let padding = 6.0;
-            ui.painter().text(
-                egui::pos2(rect.left() + padding, rect.center().y),
-                egui::Align2::LEFT_CENTER,
-                label,
-                egui::FontId::proportional(10.5),
-                self.theme.text_tertiary(),
-            );
-            ui.painter().text(
-                egui::pos2(rect.right() - padding, rect.center().y),
-                egui::Align2::RIGHT_CENTER,
-                value,
-                egui::FontId::monospace(11.5),
-                self.theme.text(),
-            );
         }
+    }
+
+    /// One row of the field table, painted edge to edge.
+    ///
+    /// Rows are painted rather than laid out in a grid: a grid sizes its
+    /// columns to the longest cell, so the stripe stopped mid-panel and the
+    /// values did not line up with the panel edge.
+    pub(crate) fn field_row(
+        &self,
+        ui: &mut egui::Ui,
+        index: usize,
+        label: &str,
+        value: &str,
+        selected: bool,
+    ) -> egui::Response {
+        let height = 19.0;
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), height),
+            egui::Sense::click(),
+        );
+        if selected {
+            ui.painter()
+                .rect_filled(rect, 0.0, self.theme.accent_soft());
+        } else if index % 2 == 1 || response.hovered() {
+            ui.painter().rect_filled(rect, 0.0, self.theme.field());
+        }
+        let padding = 6.0;
+        ui.painter().text(
+            egui::pos2(rect.left() + padding, rect.center().y),
+            egui::Align2::LEFT_CENTER,
+            label,
+            egui::FontId::proportional(10.5),
+            self.theme.text_tertiary(),
+        );
+        ui.painter().text(
+            egui::pos2(rect.right() - padding, rect.center().y),
+            egui::Align2::RIGHT_CENTER,
+            value,
+            egui::FontId::monospace(11.5),
+            self.theme.text(),
+        );
+        response
     }
 
     /// Count, a compact list and a clear button for a rubber-band selection.

@@ -27,6 +27,7 @@ mod fonts;
 mod hatch;
 mod icons;
 mod import;
+mod info_rows;
 mod input;
 mod jobs;
 mod kind_chips;

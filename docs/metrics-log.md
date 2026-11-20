@@ -11436,3 +11436,22 @@ the box, the apex or notch coordinate, a simple-polygon check and a quarter turn
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build the five plates from their parameters. Default tests 1002; locale
 keys 2472.
+
+## 0.0.722 — a selected part keeps the Info layout of an object
+
+The Info Selected panel drew a placed part as a hero card with the designator,
+a side chip and a two-column grid, while a region drew plain label/value rows.
+`info_rows` now builds both selections as data: `InfoRowKind` names the ten rows
+(Type, At, Net, Layer, Side, Reference, Value, Footprint, Rotation, Pins) and
+`part_rows` and `region_rows` fill them in that order, so changing the selection
+changes only the values. The card, the chip and the grid are gone; the `Pins`
+row is a disclosure that opens the pin list in the same row style, with the
+selected pin banded and its net editor below.
+
+The region branch of the object panel reads the same list, with the centroid
+from the space origin and the net from the object attributes. Tests cover the
+part order and values, the region order and values, the shared kinds, and the
+dash for a missing point or an empty net.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build the facts directly. Default tests 1005; locale keys 2472.

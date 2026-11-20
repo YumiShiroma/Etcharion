@@ -45,82 +45,87 @@ impl Shell {
     }
 
     /// Component details and pins.
+    ///
+    /// The part reads as an object: the same rows as a region, no hero card and
+    /// no side chip. The pin list is a disclosure under the `Pins` row.
     fn component_inspector(&mut self, ui: &mut egui::Ui) {
-        if let Some(index) = self.editors.component_selection
-            && let Some(component) = self.board.components.get(index)
+        let Some(index) = self.editors.component_selection else {
+            return;
+        };
+        let Some(component) = self.board.components.get(index) else {
+            return;
+        };
+        let origin = self.board.origins.space();
+        let origin = [origin.x.to_mm() as f32, origin.y.to_mm() as f32];
+        // The same centroid the table and the report read.
+        let centroid = component.centroid();
+        let [x, y] = crate::oriented::relative(
+            [centroid.x.to_mm() as f32, centroid.y.to_mm() as f32],
+            origin,
+        );
+        let rows = crate::info_rows::part_rows(
+            &self.localizer,
+            &crate::info_rows::PartFacts {
+                reference: &component.reference,
+                value: &component.value,
+                footprint: &component.footprint,
+                side: component.side,
+                at: Some((x, y)),
+                rotation: component.rotation.get(),
+                pins: component.pins.len(),
+            },
+        );
+        // `Pins` closes the list: the rows above it are the summary, and the
+        // row itself opens the pins instead of being copied.
+        let Some((pins_row, summary)) = rows.split_last() else {
+            return;
+        };
+        let pairs = summary
+            .iter()
+            .map(|row| (row.label(&self.localizer), row.value.clone()))
+            .collect::<Vec<_>>();
+        self.field_grid(ui, &pairs);
+
+        let open = self.editors.pins_open == Some(index);
+        let marker = if open { "▾" } else { "▸" };
+        let label = pins_row.label(&self.localizer);
+        let value = format!("{} {marker}", pins_row.value);
+        if self
+            .field_row(ui, summary.len(), &label, &value, false)
+            .clicked()
         {
-            self.inspector_hero(
-                ui,
-                &component.reference,
-                &format!("{} · {}", component.value, component.footprint),
-                &[(format!("{:?}", component.side), self.theme.text_secondary())],
-            );
-            let origin = self.board.origins.space();
-            let origin = [origin.x.to_mm() as f32, origin.y.to_mm() as f32];
-            egui::Grid::new("component-props")
-                .num_columns(2)
-                .spacing([8.0, 3.0])
-                .show(ui, |ui| {
-                    ui.label(self.localizer.tr("panel-value"));
-                    ui.add(egui::Label::new(&component.value).truncate());
-                    ui.end_row();
-                    ui.label(self.localizer.tr("panel-footprint"));
-                    ui.add(egui::Label::new(&component.footprint).truncate());
-                    ui.end_row();
-                    ui.label(self.localizer.tr("panel-side"));
-                    ui.label(format!("{:?}", component.side));
-                    ui.end_row();
-                    ui.label(self.localizer.tr("panel-position"));
-                    // The same centroid the table and the report read.
-                    let centroid = component.centroid();
-                    let [x, y] = crate::oriented::relative(
-                        [centroid.x.to_mm() as f32, centroid.y.to_mm() as f32],
-                        origin,
-                    );
-                    ui.label(egui::RichText::new(format!("{x:.3} · {y:.3} mm")).monospace());
-                    ui.end_row();
-                    ui.label(self.localizer.tr("panel-rotation"));
-                    ui.label(format!("{:.1}°", component.rotation.get()));
-                    ui.end_row();
-                    ui.label(self.localizer.tr("panel-pins"));
-                    ui.label(format!(
-                        "{} / {}",
-                        component.connected_pins(),
-                        component.pins.len()
-                    ));
-                    ui.end_row();
-                });
+            self.editors.pins_open = if open { None } else { Some(index) };
+        }
+        let open = self.editors.pins_open == Some(index);
+        if !open {
+            return;
+        }
 
-            ui.separator();
-            ui.label(
-                egui::RichText::new(self.localizer.tr("panel-pins").to_uppercase())
-                    .size(9.0)
-                    .color(self.theme.text_tertiary()),
-            );
-            let mut clicked_pin = None;
-            egui::ScrollArea::vertical()
-                .id_salt("component-pins")
-                .max_height(240.0)
-                .show(ui, |ui| {
-                    for (pin_index, pin) in component.pins.iter().enumerate() {
-                        let selected = self.editors.selected_pin == Some(pin_index);
-                        let text =
-                            format!("{}    {}", pin.number, pin.net.as_deref().unwrap_or("—"));
-                        if ui.selectable_label(selected, text).clicked() {
-                            clicked_pin = Some(pin_index);
-                        }
-                    }
-                });
-            if let Some(pin_index) = clicked_pin {
-                self.editors.selected_pin = Some(pin_index);
+        let mut clicked_pin = None;
+        if let Some(component) = self.board.components.get(index) {
+            for (pin_index, pin) in component.pins.iter().enumerate() {
+                let selected = self.editors.selected_pin == Some(pin_index);
+                let net = pin.net.as_deref().unwrap_or("—");
+                let response = self.field_row(
+                    ui,
+                    summary.len() + 1 + pin_index,
+                    &pin.number,
+                    net,
+                    selected,
+                );
+                if response.clicked() {
+                    clicked_pin = Some(pin_index);
+                }
             }
-
-            if let Some(pin_index) = self.editors.selected_pin
-                && let Some(component) = self.board.components.get_mut(index)
-                && let Some(pin) = component.pins.get_mut(pin_index)
-            {
-                crate::properties::pin_net_editor(ui, self.theme, &self.localizer, pin);
-            }
+        }
+        if let Some(pin_index) = clicked_pin {
+            self.editors.selected_pin = Some(pin_index);
+        }
+        if let Some(pin_index) = self.editors.selected_pin
+            && let Some(component) = self.board.components.get_mut(index)
+            && let Some(pin) = component.pins.get_mut(pin_index)
+        {
+            crate::properties::pin_net_editor(ui, self.theme, &self.localizer, pin);
         }
     }
 

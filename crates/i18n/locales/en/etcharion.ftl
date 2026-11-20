@@ -1177,7 +1177,6 @@ panel-pads = Pads
 panel-min-area = Min area ratio
 panel-below-area = Below area
 panel-below-aspect = Below aspect
-panel-position = Position
 
 job-running-dfm = Running DFM…
 job-running-nets = Extracting netlist…
@@ -1222,6 +1221,7 @@ shape-unsupported = Unsupported
 object-flash = Pad
 object-trace = Trace
 object-region = Region
+object-part = Part
 object-arc = Arc
 object-polygon = Polygon
 

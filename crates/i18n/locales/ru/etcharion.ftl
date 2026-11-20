@@ -1177,7 +1177,6 @@ panel-pads = Площадки
 panel-min-area = Мин. отношение площадей
 panel-below-area = Ниже порога площади
 panel-below-aspect = Ниже порога пропорций
-panel-position = Позиция
 
 job-running-dfm = Идёт DFM…
 job-running-nets = Построение списка цепей…
@@ -1222,6 +1221,7 @@ shape-unsupported = Не поддерживается
 object-flash = Площадка
 object-trace = Проводник
 object-region = Регион
+object-part = Деталь
 object-arc = Дуга
 object-polygon = Полигон
 

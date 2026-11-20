@@ -160,6 +160,8 @@ pub(crate) struct EditorState {
     pub(crate) library_selection: Option<String>,
     pub(crate) component_selection: Option<usize>,
     pub(crate) selected_pin: Option<usize>,
+    /// The part whose pin list is open under its `Pins` row.
+    pub(crate) pins_open: Option<usize>,
     /// A part the Parts table's context menu asked to delete after the rows.
     pub(crate) part_delete: Option<usize>,
 }
@@ -188,6 +190,7 @@ impl Default for EditorState {
             library_selection: None,
             component_selection: None,
             selected_pin: None,
+            pins_open: None,
             part_delete: None,
         }
     }
