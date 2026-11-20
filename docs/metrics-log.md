@@ -11169,3 +11169,16 @@ The counts are the same numbers the panel, the button, the footer and the badge
 printed; a new report, a filter change or a waiver rebuilds them. Tests cover
 the reuse, a new epoch and a waiver. Default tests 950; locale keys 2428.
 
+## 0.0.710 — the object editor leaves the inspector
+
+Info Selected ended with a collapsible `Object` block: a D-code dropdown and a
+`Negative (clear)` checkbox that rewrote one object through
+`set_object_aperture` / `set_object_polarity`. Both edits belong to the aperture
+editor, which can rewrite every object that carries a code, so the block and
+its local state are removed; the summary rows above it, the polarity row
+included, are unchanged. The ops commands stay with their tests because they
+remain the public edit API.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+block was two widgets in the inspector. Default tests 950; locale keys 2424.
+

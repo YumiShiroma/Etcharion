@@ -1,4 +1,4 @@
-//! Property editors for a layer and for the selected object.
+//! Property editors for a layer.
 //!
 //! Everything here is a command: the widget returns a new value, the shell
 //! applies it through `etcharion_ops`, and the change lands in the undo history
@@ -126,73 +126,6 @@ impl Shell {
                 Ok(()) => self.rebuild(),
                 Err(error) => self.saved = Some(format!("layer: {error}")),
             }
-        }
-    }
-
-    /// Aperture and polarity of the selected object.
-    pub(crate) fn object_properties(&mut self, ui: &mut egui::Ui) {
-        let Some(hit) = self.selection else {
-            return;
-        };
-        let Some(layer) = self.board.layers.get(hit.layer) else {
-            return;
-        };
-        let Some(object) = layer.objects.get(hit.object) else {
-            return;
-        };
-        let codes = layer.apertures.keys().copied().collect::<Vec<_>>();
-        if codes.is_empty() && object.kind != ObjectKind::Flash {
-            return;
-        }
-        let mut aperture = object.aperture;
-        let mut negative = object.clear;
-        let mut aperture_changed = false;
-        let mut polarity_changed = false;
-
-        ui.separator();
-        ui.collapsing(self.localizer.tr("prop-object"), |ui| {
-            egui::ComboBox::from_id_salt("object-aperture")
-                .selected_text(format!("D{aperture}"))
-                .show_ui(ui, |ui| {
-                    for code in &codes {
-                        if ui
-                            .selectable_value(&mut aperture, *code, format!("D{code}"))
-                            .changed()
-                        {
-                            aperture_changed = true;
-                        }
-                    }
-                });
-            polarity_changed = ui
-                .checkbox(&mut negative, self.localizer.tr("prop-negative"))
-                .changed();
-        });
-
-        if aperture_changed
-            && !self.panel_read_only()
-            && etcharion_ops::set_object_aperture(
-                &mut self.board,
-                &mut self.history,
-                hit.layer,
-                hit.object,
-                aperture,
-            )
-            .is_ok()
-        {
-            self.rebuild();
-        }
-        if polarity_changed
-            && !self.panel_read_only()
-            && etcharion_ops::set_object_polarity(
-                &mut self.board,
-                &mut self.history,
-                hit.layer,
-                hit.object,
-                negative,
-            )
-            .is_ok()
-        {
-            self.rebuild();
         }
     }
 }

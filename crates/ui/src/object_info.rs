@@ -88,7 +88,6 @@ impl Shell {
         // Details below the reference block.
         rows.extend(self.object_detail_rows(layer, object, hit.object));
         self.field_grid(ui, &rows);
-        self.object_properties(ui);
     }
 
     /// The rows under the reference block: side, tool, stroke and the rest.
