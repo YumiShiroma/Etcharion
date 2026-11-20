@@ -70,6 +70,7 @@ impl Shell {
             self.saved = Some(self.localizer.tr("polygon-needs-layer"));
             return;
         };
+        self.leave_round();
         let width_mm = self.ui.polygon.width_mm;
         self.ui.polygon = PolygonUi {
             layer: Some(layer),

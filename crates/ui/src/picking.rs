@@ -179,6 +179,16 @@ impl Shell {
             }
             return true;
         }
+        // An armed circle, ellipse or arc owns both buttons: left adds one
+        // point of the gesture, right confirms a complete one.
+        if self.round_armed() {
+            if secondary {
+                self.finish_round();
+            } else {
+                self.round_click(world);
+            }
+            return true;
+        }
         // An armed Add flash owns the left button: the click places a pad
         // instead of picking one.
         if self.polygon_armed() {

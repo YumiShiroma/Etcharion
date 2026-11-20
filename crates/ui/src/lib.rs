@@ -58,6 +58,7 @@ mod preferences;
 mod profile_book;
 mod properties;
 mod recipe;
+mod round;
 mod scene3d;
 mod shared;
 mod shell;
@@ -561,6 +562,8 @@ struct ShellUi {
     text: windows::TextUi,
     /// The Add polygon tool and the rings being drawn.
     polygon: polygon::PolygonUi,
+    /// The Add circle, Add ellipse and Add arc tools.
+    round: round::RoundUi,
     /// The Quick part dialog and its pads.
     quick: windows::QuickUi,
     /// The Reports window and its table.

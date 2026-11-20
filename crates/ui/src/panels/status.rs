@@ -128,6 +128,9 @@ impl Shell {
                     .color(self.theme.accent()),
             );
         }
+        if self.round_armed() {
+            self.round_status_line(ui);
+        }
         if let Some(text) = self.text_status() {
             ui.separator();
             ui.label(
@@ -162,6 +165,16 @@ impl Shell {
         }
     }
 
+    /// The armed round tool's line: kind, layer, width, click and count.
+    fn round_status_line(&self, ui: &mut egui::Ui) {
+        ui.separator();
+        ui.label(
+            egui::RichText::new(self.round_status())
+                .size(12.0)
+                .color(self.theme.accent()),
+        );
+    }
+
     /// The tool mode that owns the line, unless a richer armed tool already
     /// speaks for the stage.
     ///
@@ -174,6 +187,7 @@ impl Shell {
             || self.ui.cut.armed
             || self.trace_armed()
             || self.polygon_armed()
+            || self.round_armed()
             || self.ui.flash.armed()
             || self.ui.text.layer.is_some();
         (!spoken).then_some(self.tool_mode)

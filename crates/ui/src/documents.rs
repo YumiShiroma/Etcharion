@@ -215,6 +215,9 @@ impl Shell {
         if self.polygon_armed() {
             self.leave_polygon();
         }
+        if self.round_armed() {
+            self.leave_round();
+        }
         if self.trace_armed() {
             self.leave_trace();
         }

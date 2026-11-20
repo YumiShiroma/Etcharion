@@ -373,6 +373,8 @@ impl Shell {
             self.leave_flash_place();
         } else if self.ui.text.layer.is_some() {
             self.leave_text_tool();
+        } else if self.round_armed() {
+            self.leave_round();
         } else if self.polygon_armed() {
             self.leave_polygon();
         } else if self.ui.dfm.locate.is_some() {

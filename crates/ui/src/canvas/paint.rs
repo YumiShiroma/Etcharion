@@ -259,6 +259,7 @@ impl Shell {
         // An armed Add flash follows the cursor as a hatched copy of the pad.
         self.flash_preview(&mut lines);
         self.polygon_preview(&mut lines);
+        self.round_preview(&mut lines);
         self.cut_preview(&mut lines);
         // Parts sit on their sides as rectangles with a centre crosshair; the
         // View menu's "Part centroids" turns the whole set off.

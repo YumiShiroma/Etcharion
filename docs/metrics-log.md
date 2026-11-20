@@ -11295,3 +11295,21 @@ within a micrometre of the ring or the circle, and the arc's ends exactly.
 
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build their boards in memory. Default tests 971; locale keys 2438.
+
+## 0.0.716 — circle, ellipse and arc in the draw tools
+
+The Tools menu gains Add circle, Add ellipse and Add arc beside Add flash, Add
+text, Draw trace and Add polygon. Each arms one gesture: the circle takes a
+centre and a point on the rim, the ellipse a centre and a point on each axis,
+and the arc the start, the end and a point on the curve — three points on the
+curve is how a CAM operator traces artwork, and the centre follows from them.
+A left click collects, the right button places only a complete gesture, Esc
+drops the whole gesture, and the status line names the tool, the layer, the
+width, the click it waits for, the point count and both ways out. The preview
+follows the cursor through the same model samplers the placement uses; the menu
+reuses the Aperture, Polygon and Draw icons and adds one width the closed
+contours stroke with. The circle and the ellipse land as `Polygon` objects and
+the arc as an `Arc` with its hint.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build their boards in memory. Default tests 973; locale keys 2470.

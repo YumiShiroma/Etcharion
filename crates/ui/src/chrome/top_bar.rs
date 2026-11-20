@@ -273,6 +273,36 @@ impl Shell {
                 });
             response.on_hover_text(self.localizer.tr("polygon-hint"));
         });
+        // The round tools sit beside the polygon, with one width they all use.
+        ui.add_enabled_ui(placement::available(self.mode), |ui| {
+            ui.horizontal(|ui| {
+                ui.label(self.localizer.tr("polygon-width"));
+                ui.add(
+                    egui::DragValue::new(&mut self.ui.round.width_mm)
+                        .speed(0.01)
+                        .range(0.05..=5.0)
+                        .max_decimals(3)
+                        .suffix(" mm"),
+                );
+            });
+            for kind in [
+                crate::round::RoundKind::Circle,
+                crate::round::RoundKind::Ellipse,
+                crate::round::RoundKind::Arc,
+            ] {
+                if ui
+                    .add(self.menu_button(
+                        Some(kind.icon()),
+                        self.localizer.tr(kind.label_key()),
+                        None,
+                    ))
+                    .on_hover_text(self.localizer.tr(kind.hint_key()))
+                    .clicked()
+                {
+                    self.arm_round(kind);
+                }
+            }
+        });
     }
 
     /// The hand-drawing tools: a flash, a trace, and the two edits that work on
