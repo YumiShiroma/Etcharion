@@ -467,6 +467,7 @@ mod tests {
                 gap_y: Nm::new(150_000),
                 columns: 3,
                 rows: 2,
+                corner: Nm::ZERO,
                 rotation: Deg::ZERO,
             },
             ApertureShape::HomePlate {

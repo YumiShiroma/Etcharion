@@ -172,6 +172,7 @@ fn compound_to_json(shape: &ApertureShape) -> Option<Value> {
             gap_y,
             columns,
             rows,
+            corner,
             rotation,
         } => json!({
             "kind": "dpack",
@@ -181,6 +182,8 @@ fn compound_to_json(shape: &ApertureShape) -> Option<Value> {
             "gap_y": gap_y.get(),
             "columns": columns,
             "rows": rows,
+            // Written since 0.0.728; a file from before reads it as zero.
+            "corner": corner.get(),
             "rotation": rotation.get(),
         }),
         ApertureShape::HomePlate {
@@ -269,6 +272,8 @@ pub(crate) fn shape_from_json(value: &Value) -> Option<ApertureShape> {
             gap_y: number("gap_y")?,
             columns: count("columns")?,
             rows: count("rows")?,
+            // Absent in a payload written before 0.0.728: those pads were square.
+            corner: number("corner").unwrap_or(Nm::ZERO),
             rotation: Deg::new(angle("rotation")),
         },
         "home_plate" => ApertureShape::HomePlate {
@@ -503,6 +508,25 @@ mod tests {
         assert!(
             matches!(shape, ApertureShape::HomePlate { corner_radius, .. } if corner_radius == Nm::ZERO),
             "a payload written before 0.0.725 has square outer corners"
+        );
+    }
+
+    #[test]
+    fn an_old_dpack_payload_reads_a_zero_corner() {
+        let payload = json!({
+            "kind": "dpack",
+            "width": 500_000,
+            "height": 400_000,
+            "gap_x": 200_000,
+            "gap_y": 200_000,
+            "columns": 3,
+            "rows": 2,
+            "rotation": 0.0,
+        });
+        let shape = shape_from_json(&payload).expect("an old D-pack still reads");
+        assert!(
+            matches!(shape, ApertureShape::DPack { corner, .. } if corner == Nm::ZERO),
+            "a payload written before 0.0.728 has square pads"
         );
     }
 }

@@ -127,6 +127,7 @@ pub(super) fn stencil_choices(shell: &Shell) -> Vec<(String, ApertureShape)> {
                 gap_y: nm(0.2),
                 columns: 3,
                 rows: 2,
+                corner: Nm::ZERO,
                 rotation: Deg::ZERO,
             },
         ),

@@ -171,6 +171,7 @@ fn thermal_rings(
 }
 
 /// The pads of a D-pack, one ring each.
+#[allow(clippy::too_many_arguments)]
 fn dpack_rings(
     width: Nm,
     height: Nm,
@@ -178,6 +179,7 @@ fn dpack_rings(
     gap_y: Nm,
     columns: u32,
     rows: u32,
+    corner: Nm,
     degrees: f64,
 ) -> Vec<Ring> {
     let columns = columns.max(1);
@@ -190,12 +192,59 @@ fn dpack_rings(
             let centre_x = i64::from(column) * step_x - (i64::from(columns) - 1) * step_x / 2;
             let centre_y = i64::from(row) * step_y - (i64::from(rows) - 1) * step_y / 2;
             rings.push(rotate_ring(
-                rectangle_ring(centre_x, centre_y, width.get(), height.get()),
+                dpack_pad(centre_x, centre_y, width.get(), height.get(), corner),
                 degrees,
             ));
         }
     }
     rings
+}
+
+/// One pad: a square rectangle at zero corner, else four sampled arcs.
+///
+/// The radius is clamped to half the shorter side of this pad, so a value the
+/// caller passed unclamped never reaches the arcs. Zero returns the old ring
+/// unchanged, which is what keeps every existing payload byte for byte.
+fn dpack_pad(centre_x: i64, centre_y: i64, width: i64, height: i64, corner: Nm) -> Ring {
+    let radius = ApertureShape::clamp_dpack_corner(corner, Nm::new(width), Nm::new(height)).get();
+    if radius == 0 {
+        return rectangle_ring(centre_x, centre_y, width, height);
+    }
+    let half_width = width / 2;
+    let half_height = height / 2;
+    let corners = [
+        (
+            centre_x + half_width - radius,
+            centre_y - half_height + radius,
+            -90.0_f64,
+        ),
+        (
+            centre_x + half_width - radius,
+            centre_y + half_height - radius,
+            0.0,
+        ),
+        (
+            centre_x - half_width + radius,
+            centre_y + half_height - radius,
+            90.0,
+        ),
+        (
+            centre_x - half_width + radius,
+            centre_y - half_height + radius,
+            180.0,
+        ),
+    ];
+    let mut ring = Vec::with_capacity(corners.len() * CORNER_STEPS);
+    for (corner_x, corner_y, start) in corners {
+        for step in 0..CORNER_STEPS {
+            let angle = (start + 90.0 * step as f64 / (CORNER_STEPS - 1) as f64).to_radians();
+            ring.push(Point::new(
+                Nm::new((corner_x as f64 + radius as f64 * angle.cos()).round() as i64),
+                Nm::new((corner_y as f64 + radius as f64 * angle.sin()).round() as i64),
+            ));
+        }
+    }
+    clean_ring(ring)
 }
 
 /// The rings of the four families that are built from several parts.
@@ -228,6 +277,7 @@ fn extra_rings(shape: &ApertureShape) -> Option<Vec<Ring>> {
             gap_y,
             columns,
             rows,
+            corner,
             rotation,
         } => Some(dpack_rings(
             *width,
@@ -236,6 +286,7 @@ fn extra_rings(shape: &ApertureShape) -> Option<Vec<Ring>> {
             *gap_y,
             *columns,
             *rows,
+            *corner,
             rotation.get(),
         )),
         ApertureShape::HomePlate {
@@ -723,6 +774,7 @@ mod tests {
             gap_y: Nm::new(200_000),
             columns: 3,
             rows: 2,
+            corner: Nm::ZERO,
             rotation: crate::Deg::ZERO,
         };
         assert_eq!(grid.outline().unwrap().len(), 6, "3 × 2 pads");

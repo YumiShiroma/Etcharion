@@ -11569,3 +11569,28 @@ check that no outline edge exceeds the diagonal.
 
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build the plate from its parameters. Default tests 1019; locale keys 2476.
+
+## 0.0.728 — a D-pack pad takes a corner radius
+
+The D-pack was the last grid family with square pads: the model had no field
+for a radius, so both the preview and the export drew four points per pad. The
+shape now carries `corner`, defaulting to zero in every existing payload and
+constructor. Each pad's four convex corners become tangent arcs sampled with
+`CORNER_STEPS`; `ApertureShape::dpack_corner_limit` keeps
+`2 * corner <= min(width, height)`, and a pad with no room keeps its old square
+ring rather than being passed a radius it cannot carry. A zero radius returns
+the pre-existing ring byte for byte.
+
+The sweep over five pad sizes, three gaps, two grids, three radii (zero, a
+quarter and the maximum) and 0°, 90° and -45° keeps every pad simple,
+counter-clockwise and inside its own box; a maximal 0.5 mm corner on a
+2.0 × 1.0 mm pad puts every sampled point on the 0.5 mm arc around the two pad
+corner centres. The Gerber writer already reaches a D-pack through
+`outline()`'s rings, so the macro needed no new parameter and returns every
+point within a micrometre. The editor adds a `Corner` row to the D-Pack
+section, clamped on load, typing and size change by the same half-the-shorter-
+side limit, with the existing localised reason.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build the packs from their parameters. Default tests 1026; locale keys
+2476.

@@ -89,23 +89,11 @@ pub(crate) fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShap
             gap_y,
             columns,
             rows,
+            corner,
             rotation,
-        } => {
-            let grown_width = grown(*width)?;
-            let grown_height = grown(*height)?;
-            if grown_width.get() + gap_x.get() <= offset_nm * 2 {
-                return None;
-            }
-            Some(ApertureShape::DPack {
-                width: grown_width,
-                height: grown_height,
-                gap_x: Nm::new((gap_x.get() - offset_nm * 2).max(1)),
-                gap_y: Nm::new((gap_y.get() - offset_nm * 2).max(1)),
-                columns: *columns,
-                rows: *rows,
-                rotation: *rotation,
-            })
-        }
+        } => grow_dpack(
+            *width, *height, *gap_x, *gap_y, *columns, *rows, *corner, *rotation, offset_nm,
+        ),
         // A ring: the outer edge and the wall both grow, so the hole shrinks.
         ApertureShape::Donut {
             width,
@@ -131,6 +119,41 @@ pub(crate) fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShap
         | ApertureShape::Thermal { .. }
         | ApertureShape::Unsupported => None,
     }
+}
+
+/// Grows a grid pad by pad: the gaps shrink, the web between them is eaten.
+#[allow(clippy::too_many_arguments)]
+fn grow_dpack(
+    width: Nm,
+    height: Nm,
+    gap_x: Nm,
+    gap_y: Nm,
+    columns: u32,
+    rows: u32,
+    corner: Nm,
+    rotation: etcharion_model::Deg,
+    offset_nm: i64,
+) -> Option<ApertureShape> {
+    let twice = offset_nm * 2;
+    let grown = |value: Nm| -> Option<Nm> {
+        let result = value.get() + twice;
+        (result > 0).then_some(Nm::new(result))
+    };
+    let grown_width = grown(width)?;
+    let grown_height = grown(height)?;
+    if grown_width.get() + gap_x.get() <= twice {
+        return None;
+    }
+    Some(ApertureShape::DPack {
+        width: grown_width,
+        height: grown_height,
+        gap_x: Nm::new((gap_x.get() - twice).max(1)),
+        gap_y: Nm::new((gap_y.get() - twice).max(1)),
+        columns,
+        rows,
+        corner,
+        rotation,
+    })
 }
 
 /// Whether the shape's size is a plain width and height (or a diameter).

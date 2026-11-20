@@ -21,6 +21,7 @@ impl Shell {
         self.editors.aperture_state.outline_scale = 100.0;
         self.editors.aperture_state.cut_note = None;
         self.editors.aperture_state.corner_note = None;
+        self.editors.aperture_state.dpack_corner_note = None;
         if self.editors.aperture_state.library_path.is_empty() {
             self.editors.aperture_state.library_path = "apertures.json".to_owned();
         }
@@ -732,6 +733,7 @@ fn shape_icon(choice: ShapeChoice, outline: &[[f32; 2]]) -> Vec<Vec<[f32; 2]>> {
             gap_y: nm(0.15),
             columns: 3,
             rows: 3,
+            corner: Nm::ZERO,
             rotation,
         },
         ShapeChoice::HomePlate => ApertureShape::HomePlate {

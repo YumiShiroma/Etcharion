@@ -55,6 +55,22 @@ fn legal_corner(radius: f32, width: f32, height: f32) -> (f32, bool) {
     (clamped, (clamped - radius).abs() > 1e-6)
 }
 
+/// The largest D-pack pad corner at these dimensions, in millimetres.
+fn dpack_corner_limit_mm(width: f32, height: f32) -> f32 {
+    etcharion_model::ApertureShape::dpack_corner_limit(
+        Nm::from_mm(f64::from(width.max(0.0))),
+        Nm::from_mm(f64::from(height.max(0.0))),
+    )
+    .to_mm() as f32
+}
+
+/// The legal D-pack pad corner, and whether it had to move.
+fn legal_dpack_corner(corner: f32, width: f32, height: f32) -> (f32, bool) {
+    let limit = dpack_corner_limit_mm(width, height);
+    let clamped = corner.clamp(0.0, limit);
+    (clamped, (clamped - corner).abs() > 1e-6)
+}
+
 impl Shell {
     /// The localised reason the cut moved to the variant's limit.
     fn cut_clamped_note(&self, value: f32) -> String {
@@ -70,17 +86,30 @@ impl Shell {
 
     /// Pulls the corner radius back to its limit after a load, with a reason.
     pub(crate) fn clamp_loaded_corner(&mut self) {
-        if self.editors.aperture_shape != ShapeChoice::HomePlate {
-            return;
-        }
-        let width = self.editors.aperture_width_mm;
-        let height = self.editors.aperture_height_mm;
-        let state = &self.editors.aperture_state;
-        let (radius, moved) = legal_corner(state.corner_radius_mm, width, height);
-        let note = moved.then(|| self.corner_clamped_note(radius));
-        self.editors.aperture_state.corner_radius_mm = radius;
-        if note.is_some() {
-            self.editors.aperture_state.corner_note = note;
+        match self.editors.aperture_shape {
+            ShapeChoice::HomePlate => {
+                let width = self.editors.aperture_width_mm;
+                let height = self.editors.aperture_height_mm;
+                let state = &self.editors.aperture_state;
+                let (radius, moved) = legal_corner(state.corner_radius_mm, width, height);
+                let note = moved.then(|| self.corner_clamped_note(radius));
+                self.editors.aperture_state.corner_radius_mm = radius;
+                if note.is_some() {
+                    self.editors.aperture_state.corner_note = note;
+                }
+            }
+            ShapeChoice::DPack => {
+                let width = self.editors.aperture_width_mm;
+                let height = self.editors.aperture_height_mm;
+                let state = &self.editors.aperture_state;
+                let (corner, moved) = legal_dpack_corner(state.dpack_corner_mm, width, height);
+                let note = moved.then(|| self.corner_clamped_note(corner));
+                self.editors.aperture_state.dpack_corner_mm = corner;
+                if note.is_some() {
+                    self.editors.aperture_state.dpack_corner_note = note;
+                }
+            }
+            _ => {}
         }
     }
 
@@ -291,6 +320,26 @@ impl Shell {
         }
         self.clamp_plate_cut();
         self.clamp_plate_corner();
+        self.clamp_pack_corner();
+    }
+
+    /// Keeps the D-pack pad corner legal after a size change.
+    fn clamp_pack_corner(&mut self) {
+        if self.editors.aperture_shape != ShapeChoice::DPack {
+            return;
+        }
+        let state = &self.editors.aperture_state;
+        let (corner, moved) = legal_dpack_corner(
+            state.dpack_corner_mm,
+            self.editors.aperture_width_mm,
+            self.editors.aperture_height_mm,
+        );
+        if !moved {
+            return;
+        }
+        let note = self.corner_clamped_note(corner);
+        self.editors.aperture_state.dpack_corner_mm = corner;
+        self.editors.aperture_state.dpack_corner_note = Some(note);
     }
 
     /// Keeps the corner radius legal after a size change.
@@ -494,6 +543,7 @@ impl Shell {
                 let mut rows = self.editors.aperture_state.rows;
                 self.count_row(ui, &label, &mut rows, loaded.rows, 64);
                 self.editors.aperture_state.rows = rows;
+                self.dpack_corner_row(ui, loaded.dpack_corner);
             }
             ShapeChoice::HomePlate => self.home_plate_fields(ui),
             _ => {}
@@ -536,6 +586,31 @@ impl Shell {
         // The corner limit is measured from the cut, so the cut is settled first.
         self.corner_row(ui, loaded.corner_radius);
         self.plate_choice(ui);
+    }
+
+    /// The D-pack pad corner, clamped to half the shorter side as typed.
+    fn dpack_corner_row(&mut self, ui: &mut egui::Ui, loaded: Option<f32>) {
+        let width = self.editors.aperture_width_mm;
+        let height = self.editors.aperture_height_mm;
+        let current = self.editors.aperture_state.dpack_corner_mm;
+        let (legal, clamped) = legal_dpack_corner(current, width, height);
+        if clamped {
+            self.editors.aperture_state.dpack_corner_mm = legal;
+            self.editors.aperture_state.dpack_corner_note = Some(self.corner_clamped_note(legal));
+        }
+        let current = self.editors.aperture_state.dpack_corner_mm;
+        let mut corner = current;
+        let label = self.localizer.tr("aperture-outer-corner");
+        self.length_row(ui, &label, &mut corner, loaded, 0.0);
+        if corner != current {
+            let (legal, clamped) = legal_dpack_corner(corner, width, height);
+            self.editors.aperture_state.dpack_corner_mm = legal;
+            self.editors.aperture_state.dpack_corner_note =
+                clamped.then(|| self.corner_clamped_note(legal));
+        }
+        if let Some(note) = self.editors.aperture_state.dpack_corner_note.clone() {
+            ui.label(egui::RichText::new(note).size(9.0).color(self.theme.warn()));
+        }
     }
 
     /// The corner radius, clamped to the rule the model applies.
@@ -845,6 +920,26 @@ mod tests {
         // Zero stays zero.
         let (radius, moved) = legal_corner(0.0, 2.0, 1.0);
         assert_eq!(radius, 0.0);
+        assert!(!moved);
+    }
+
+    #[test]
+    fn the_dpack_corner_stops_at_half_the_pad() {
+        // A pad is not a plate: 0.5 × 0.4 mm takes a corner up to 0.2 mm.
+        let limit = dpack_corner_limit_mm(0.5, 0.4);
+        assert!((limit - 0.2).abs() < 1e-6);
+        let (corner, moved) = legal_dpack_corner(0.3, 0.5, 0.4);
+        assert!(moved);
+        assert!((corner - 0.2).abs() < 1e-6);
+        // A square pad takes half its side.
+        assert!((dpack_corner_limit_mm(0.4, 0.4) - 0.2).abs() < 1e-6);
+        // A pad with no room stays sharp.
+        assert_eq!(dpack_corner_limit_mm(0.0, 0.4), 0.0);
+        let (corner, moved) = legal_dpack_corner(0.1, 0.0, 0.4);
+        assert_eq!(corner, 0.0);
+        assert!(moved);
+        let (corner, moved) = legal_dpack_corner(0.0, 0.5, 0.4);
+        assert_eq!(corner, 0.0);
         assert!(!moved);
     }
 }

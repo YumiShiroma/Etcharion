@@ -312,6 +312,8 @@ pub enum ApertureShape {
         columns: u32,
         /// Rows.
         rows: u32,
+        /// Radius of every pad's corners; zero is square.
+        corner: Nm,
         /// Counter-clockwise rotation.
         rotation: Deg,
     },
@@ -356,6 +358,26 @@ impl ApertureShape {
             }
             _ => Nm::ZERO,
         }
+    }
+
+    /// The largest corner radius a D-pack pad of `width` × `height` accepts.
+    ///
+    /// Half the shorter side keeps the arcs of two opposite corners from
+    /// overlapping. A pad with no room has a zero limit, so its corners stay
+    /// sharp rather than deforming the ring.
+    #[must_use]
+    pub fn dpack_corner_limit(width: Nm, height: Nm) -> Nm {
+        Nm::new(width.get().max(0).min(height.get().max(0)) / 2)
+    }
+
+    /// `corner` pulled into the range [`Self::dpack_corner_limit`] allows.
+    #[must_use]
+    pub fn clamp_dpack_corner(corner: Nm, width: Nm, height: Nm) -> Nm {
+        Nm::new(
+            corner
+                .get()
+                .clamp(0, Self::dpack_corner_limit(width, height).get()),
+        )
     }
 }
 

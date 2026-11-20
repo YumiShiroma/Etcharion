@@ -86,6 +86,7 @@ impl Shell {
                 gap_y,
                 columns,
                 rows,
+                corner,
                 rotation,
             } => {
                 self.editors.aperture_shape = ShapeChoice::DPack;
@@ -95,6 +96,7 @@ impl Shell {
                 self.editors.aperture_state.gap_y_mm = mm(*gap_y);
                 self.editors.aperture_state.columns = *columns;
                 self.editors.aperture_state.rows = *rows;
+                self.editors.aperture_state.dpack_corner_mm = mm(*corner);
                 self.editors.aperture_state.rotation = rotation.get() as f32;
             }
             ApertureShape::HomePlate {
@@ -123,6 +125,7 @@ impl Shell {
         self.editors.aperture_state.code = aperture.code;
         self.editors.aperture_state.cut_note = None;
         self.editors.aperture_state.corner_note = None;
+        self.editors.aperture_state.dpack_corner_note = None;
         // A file may still carry the separate "rounded rectangle" family; the
         // editor edits it as a rectangle with round corners, which draws the
         // same pad. The original is normalised the same way, so such an
@@ -274,6 +277,7 @@ impl Shell {
                 gap_y: nm(self.editors.aperture_state.gap_y_mm),
                 columns: self.editors.aperture_state.columns.max(1),
                 rows: self.editors.aperture_state.rows.max(1),
+                corner: nm(self.editors.aperture_state.dpack_corner_mm),
                 rotation: Deg::new(f64::from(self.editors.aperture_state.rotation)),
             },
             ShapeChoice::HomePlate => ApertureShape::HomePlate {
@@ -403,9 +407,18 @@ impl Shell {
                     )
                     || *variant != self.editors.aperture_state.plate;
             }
+            ApertureShape::DPack {
+                width,
+                height,
+                corner,
+                ..
+            } => {
+                marks.width = near(mm(*width), self.editors.aperture_width_mm);
+                marks.height = near(mm(*height), self.editors.aperture_height_mm);
+                marks.corner = near(mm(*corner), self.editors.aperture_state.dpack_corner_mm);
+            }
             ApertureShape::Donut { .. }
             | ApertureShape::Thermal { .. }
-            | ApertureShape::DPack { .. }
             | ApertureShape::Macro { .. }
             | ApertureShape::Unsupported => {}
         }

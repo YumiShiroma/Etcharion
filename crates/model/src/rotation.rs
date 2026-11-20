@@ -14,7 +14,8 @@ impl ApertureShape {
     ///
     /// The panel moves a board by rotating its points; a flash is drawn from
     /// its aperture, so the aperture has to turn with them or a pad changes
-    /// shape under the mask opening that belongs to it.
+    /// shape under the mask opening that belongs to it. A spoke width is an
+    /// angle, not a bearing: it does not turn.
     #[must_use]
     pub fn rotated(&self, quarter: i32) -> Self {
         let turn =
@@ -96,7 +97,6 @@ impl ApertureShape {
                 outer: *outer,
                 inner: *inner,
                 spokes: *spokes,
-                // The spoke width is an angle, not a bearing: it does not turn.
                 spoke_angle: *spoke_angle,
                 gap: *gap,
                 rotation: turn(*rotation),
@@ -108,6 +108,7 @@ impl ApertureShape {
                 gap_y,
                 columns,
                 rows,
+                corner,
                 rotation,
             } => Self::DPack {
                 width: *width,
@@ -116,6 +117,7 @@ impl ApertureShape {
                 gap_y: *gap_y,
                 columns: *columns,
                 rows: *rows,
+                corner: *corner,
                 rotation: turn(*rotation),
             },
             Self::HomePlate {

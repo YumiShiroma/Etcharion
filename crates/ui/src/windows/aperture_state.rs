@@ -79,6 +79,8 @@ pub(crate) struct Loaded {
     pub(crate) cut: Option<f32>,
     /// Radius of a home plate's convex corners, the field added after the cut.
     pub(crate) corner_radius: Option<f32>,
+    /// Radius of a D-pack pad's corners, the field added after the grid.
+    pub(crate) dpack_corner: Option<f32>,
 }
 
 impl Loaded {
@@ -162,6 +164,7 @@ impl Loaded {
                 gap_y,
                 columns,
                 rows,
+                corner,
                 rotation,
             } => {
                 loaded.width = Some(mm(*width));
@@ -170,6 +173,7 @@ impl Loaded {
                 loaded.gap_y = Some(mm(*gap_y));
                 loaded.columns = Some(*columns);
                 loaded.rows = Some(*rows);
+                loaded.dpack_corner = Some(mm(*corner));
                 loaded.rotation = Some(rotation.get() as f32);
             }
             ApertureShape::HomePlate {
@@ -228,6 +232,10 @@ pub(crate) struct ApertureState {
     pub(crate) corner_radius_mm: f32,
     /// Why the corner radius was clamped, when the last edit moved it.
     pub(crate) corner_note: Option<String>,
+    /// Radius of a D-pack pad's corners, millimetres.
+    pub(crate) dpack_corner_mm: f32,
+    /// Why the D-pack corner was clamped, when the last edit moved it.
+    pub(crate) dpack_corner_note: Option<String>,
     /// Corner treatment of a plain rectangle.
     pub(crate) corner: etcharion_model::CornerStyle,
     /// Mirroring of a plain rectangle.

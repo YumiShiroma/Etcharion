@@ -473,6 +473,7 @@ mod tests {
                 gap_y: Nm::new(200_000),
                 columns: 2,
                 rows: 2,
+                corner: Nm::ZERO,
                 rotation: etcharion_model::Deg::ZERO,
             },
         ];

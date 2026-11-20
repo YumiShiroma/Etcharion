@@ -276,6 +276,7 @@ fn every_contour_shape_reads_back_with_its_bounds() {
                 gap_y: Nm::new(200_000),
                 columns: 3,
                 rows: 2,
+                corner: Nm::ZERO,
                 rotation: Deg::ZERO,
             },
         ),
