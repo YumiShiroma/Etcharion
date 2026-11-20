@@ -11594,3 +11594,24 @@ side limit, with the existing localised reason.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build the packs from their parameters. Default tests 1026; locale keys
 2476.
+
+## 0.0.729 — the aperture rail keeps its values out of the scrollbar
+
+The left column of the aperture editor scrolled under a floating bar that egui
+paints over the content, so the last characters of a right-aligned value
+(`0.20 mm` in the owner's screenshot) sat beneath the handle. The rail now sets
+its content width to the available width minus the bar before any row is
+drawn: a floating bar costs its width plus the inner margin, while a solid one
+already allocates its own space through `ScrollStyle::allocated_width`, so the
+same expression holds for both. A width below the bar clamps to zero instead of
+going negative, which egui would read as unbounded.
+
+The outer `RAIL` allocation did not change, so the preview column stays where it
+was whether or not the bar is visible, and the fixed-width label column keeps
+every field row aligned. A kittest puts a right-aligned value in the same
+scroll area and asserts that its right edge is at least one bar width inside the
+rail; without the reservation the value lands on the bar's left edge and the
+test fails.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+test lays out the rail itself. Default tests 1028; locale keys 2476.

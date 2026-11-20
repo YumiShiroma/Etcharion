@@ -14,6 +14,21 @@ use etcharion_model::{Aperture, ApertureShape, Deg, Nm};
 /// Width of the parameter rail.
 const RAIL: f32 = 348.0;
 
+/// The width the scrolling rail gives its rows once the bar is kept clear.
+///
+/// A floating bar is painted over the content, so its full width plus the inner
+/// margin comes out of the rows; a solid bar already allocates its own width,
+/// which `ScrollStyle::allocated_width` reports. The result never goes negative
+/// on a rail squeezed narrower than the bar itself.
+fn rail_content_width(available: f32, scroll: &egui::style::ScrollStyle) -> f32 {
+    let bar = if scroll.floating {
+        scroll.bar_width + scroll.bar_inner_margin
+    } else {
+        scroll.allocated_width()
+    };
+    (available - bar).max(0.0)
+}
+
 impl Shell {
     /// Opens the editor, seeded from the selected flash when there is one.
     pub(crate) fn open_aperture_editor(&mut self) {
@@ -68,7 +83,18 @@ impl Shell {
                                 .id_salt("aperture-rail")
                                 .max_height(body)
                                 .auto_shrink([false, false])
-                                .show(ui, |ui| self.aperture_rail(ui));
+                                .show(ui, |ui| {
+                                    // The bar floats over the content, so the
+                                    // rows stop short of it: a right-aligned
+                                    // value or a "changed" count must not end
+                                    // under the handle.
+                                    let width = rail_content_width(
+                                        ui.available_width(),
+                                        &ui.spacing().scroll,
+                                    );
+                                    ui.set_width(width);
+                                    self.aperture_rail(ui);
+                                });
                         },
                     );
                     ui.add_space(10.0);
@@ -804,5 +830,60 @@ mod tests {
             let rings = shape_icon(choice, &[]);
             assert!(!rings.is_empty(), "{choice:?} draws nothing in the picker");
         }
+    }
+
+    #[test]
+    fn the_rail_keeps_the_scrollbar_clear_of_its_rows() {
+        let mut floating = egui::style::ScrollStyle::floating();
+        floating.bar_width = 6.0;
+        floating.bar_inner_margin = 4.0;
+        assert!((rail_content_width(RAIL, &floating) - (RAIL - 10.0)).abs() < 1e-6);
+        // The value ends before the bar starts, with the inner margin to spare.
+        assert!(
+            rail_content_width(RAIL, &floating) + floating.bar_width + floating.bar_inner_margin
+                <= RAIL
+        );
+        // A rail narrower than the bar keeps a zero width rather than a negative
+        // one, which egui would read as unbounded.
+        assert_eq!(rail_content_width(4.0, &floating), 0.0);
+        // A solid bar already takes its own space out of the content.
+        let solid = egui::style::ScrollStyle::solid();
+        assert!(rail_content_width(RAIL, &solid) <= RAIL - solid.bar_width);
+    }
+
+    #[test]
+    fn a_right_aligned_value_stays_clear_of_the_bar() {
+        use egui_kittest::Harness;
+        use egui_kittest::kittest::Queryable;
+        let text = "0.20 mm";
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(RAIL, 200.0))
+            .build_ui(|ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("rail")
+                    .max_height(200.0)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let width = rail_content_width(ui.available_width(), &ui.spacing().scroll);
+                        ui.set_width(width);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(text);
+                        });
+                    });
+            });
+        harness.run();
+        let rect = harness.get_by_label(text).rect();
+        let bar = harness
+            .ctx
+            .style_of(egui::Theme::Dark)
+            .spacing
+            .scroll
+            .bar_width;
+        assert!(
+            rect.right() <= RAIL - bar,
+            "the value ends at {} but the bar starts at {}",
+            rect.right(),
+            RAIL - bar
+        );
     }
 }
