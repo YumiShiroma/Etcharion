@@ -9,7 +9,7 @@ impl Shell {
             return;
         }
         let mut open = true;
-        egui::Window::new(self.localizer.tr("about-title"))
+        window_above_chrome(self.localizer.tr("about-title"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ctx, |ui| {

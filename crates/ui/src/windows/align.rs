@@ -55,7 +55,7 @@ impl Shell {
             .enumerate()
             .map(|(index, layer)| (index, layer.name.clone()))
             .collect::<Vec<_>>();
-        egui::Window::new(self.localizer.tr("align-title"))
+        window_above_chrome(self.localizer.tr("align-title"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(392.0)

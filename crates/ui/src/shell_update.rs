@@ -179,6 +179,13 @@ impl Shell {
     }
 
     /// The two draggable dividers.
+    ///
+    /// A divider answers the layer stack, not its own rectangle: the layer at
+    /// the pointer decides whether the strip may take the drag, so a floating
+    /// window over the strip keeps the pointer it took, and a drag that
+    /// crosses one is dropped instead of resizing the panel behind it. The
+    /// strip itself sits on the foreground order, above the panels it borders
+    /// and below every window.
     fn draw_splitters(
         &mut self,
         ctx: &egui::Context,
@@ -190,26 +197,31 @@ impl Shell {
     ) {
         let outer = layout::CHROME_MARGIN;
         let stage_height = stage.height().max(1.0);
+        let pointer = ctx.input(|input| input.pointer.hover_pos());
+        let under = pointer.and_then(|pos| ctx.layer_id_at(pos));
         if !layout.left.collapsed {
+            let splitter = egui::LayerId::new(egui::Order::Foreground, egui::Id::new("split-left"));
             egui::Area::new(egui::Id::new("split-left"))
                 .fixed_pos(egui::pos2(stage.min.x + left_width - 3.0, stage.min.y))
                 .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
                     let (rect, response) =
                         ui.allocate_exact_size(egui::vec2(6.0, stage_height), egui::Sense::drag());
+                    let may = pointer::splitter_may_drag(under, splitter, response.dragged());
+                    let lit = may && (response.hovered() || response.dragged());
                     ui.painter().rect_filled(
                         rect,
                         0.0,
-                        if response.hovered() || response.dragged() {
+                        if lit {
                             self.theme.accent_line()
                         } else {
                             egui::Color32::TRANSPARENT
                         },
                     );
-                    if response.hovered() || response.dragged() {
+                    if lit {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                     }
-                    if response.dragged() {
+                    if may && response.dragged() {
                         let delta = ui.ctx().input(|input| input.pointer.delta().x);
                         self.layout.left.width = (self.layout.left.width + delta)
                             .clamp(layout::SIDE_MIN, layout::SIDE_MAX);
@@ -217,6 +229,8 @@ impl Shell {
                 });
         }
         if !layout.right.collapsed {
+            let splitter =
+                egui::LayerId::new(egui::Order::Foreground, egui::Id::new("split-right"));
             egui::Area::new(egui::Id::new("split-right"))
                 .fixed_pos(egui::pos2(
                     screen.max.x - outer - right_width - 3.0,
@@ -226,19 +240,21 @@ impl Shell {
                 .show(ctx, |ui| {
                     let (rect, response) =
                         ui.allocate_exact_size(egui::vec2(6.0, stage_height), egui::Sense::drag());
+                    let may = pointer::splitter_may_drag(under, splitter, response.dragged());
+                    let lit = may && (response.hovered() || response.dragged());
                     ui.painter().rect_filled(
                         rect,
                         0.0,
-                        if response.hovered() || response.dragged() {
+                        if lit {
                             self.theme.accent_line()
                         } else {
                             egui::Color32::TRANSPARENT
                         },
                     );
-                    if response.hovered() || response.dragged() {
+                    if lit {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                     }
-                    if response.dragged() {
+                    if may && response.dragged() {
                         let delta = ui.ctx().input(|input| input.pointer.delta().x);
                         self.layout.right.width = (self.layout.right.width - delta)
                             .clamp(layout::SIDE_MIN, layout::SIDE_MAX);

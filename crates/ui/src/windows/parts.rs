@@ -49,7 +49,7 @@ impl Shell {
     pub(crate) fn parts_window(&mut self, ctx: &egui::Context) {
         let mut open = self.ui.parts_open;
         let height = (ctx.content_rect().height() - 180.0).clamp(360.0, 620.0);
-        egui::Window::new(self.localizer.tr("parts-title"))
+        window_above_chrome(self.localizer.tr("parts-title"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .fixed_size(egui::vec2(540.0, height))

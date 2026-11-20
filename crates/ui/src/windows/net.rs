@@ -52,7 +52,7 @@ impl Shell {
         let title = self.localizer.tr("net-title");
         let label = self.localizer.tr("net-name");
         let hint = self.localizer.tr("net-hint");
-        egui::Window::new(title)
+        window_above_chrome(title)
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(360.0)

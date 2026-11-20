@@ -6,7 +6,7 @@ impl Shell {
     /// Saves, applies and deletes named workspaces.
     pub(crate) fn workspaces_window(&mut self, ctx: &egui::Context) {
         let mut open = self.menus.show_workspaces;
-        egui::Window::new(self.localizer.tr("action-workspaces"))
+        window_above_chrome(self.localizer.tr("action-workspaces"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_size([440.0, 360.0])

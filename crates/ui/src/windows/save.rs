@@ -25,7 +25,7 @@ impl Shell {
             "save-subtitle"
         });
         let quiet = self.theme.text_tertiary();
-        egui::Window::new(title)
+        window_above_chrome(title)
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(660.0)

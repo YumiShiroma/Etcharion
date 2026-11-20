@@ -120,7 +120,7 @@ impl Shell {
         let mut place = false;
         let mut cancel = false;
         let quiet = self.theme.text_tertiary();
-        egui::Window::new(self.localizer.tr("action-add-text"))
+        window_above_chrome(self.localizer.tr("action-add-text"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(420.0)

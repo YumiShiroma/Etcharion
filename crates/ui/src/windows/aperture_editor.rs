@@ -44,7 +44,7 @@ impl Shell {
         // wander between apertures. A short screen makes the body shorter and
         // the rail scroll further.
         let height = (ctx.content_rect().height() - 120.0).clamp(430.0, 700.0);
-        egui::Window::new(self.localizer.tr("aperture-editor"))
+        window_above_chrome(self.localizer.tr("aperture-editor"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .fixed_size(egui::vec2(956.0, height))

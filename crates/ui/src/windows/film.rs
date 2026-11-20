@@ -13,7 +13,7 @@ use crate::*;
 impl Shell {
     pub(crate) fn film_window(&mut self, ctx: &egui::Context) {
         let mut open = self.menus.show_film;
-        egui::Window::new(self.localizer.tr("panel-film"))
+        window_above_chrome(self.localizer.tr("panel-film"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(360.0)

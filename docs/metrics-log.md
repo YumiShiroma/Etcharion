@@ -11384,3 +11384,26 @@ same outcome.
 Command: `cargo test --workspace` (debug, default features). The tests build the
 archives in memory; a duplicate name needs a stored zip assembled by hand
 because `ZipWriter` refuses to write one. Default tests 991; locale keys 2470.
+
+## 0.0.720 — a floating window keeps the pointer from the dividers
+
+The two splitter strips asked only whether the pointer was inside their own
+rectangle, so a drag that started on a divider kept resizing the panel while the
+pointer crossed the Help or Preferences window. The strip now asks the layer
+stack: `pointer::splitter_may_drag` allows the splitter's own layer, or — once a
+drag holds the pointer — a layer under it, which is the board and the panels the
+divider borders. Anything above the strip, a window included, keeps the pointer:
+no drag starts over it, and a drag that crosses one is dropped.
+
+The layer check only sees a window as "above" if the window really is above, so
+every floating window now sits on the foreground order
+(`widgets::window_above_chrome`), over the chrome and the strips. Menus, popups
+and tooltips are raised over a window when they open, as before. The accent line
+and the `ResizeHorizontal` cursor follow the same decision, so a blocked strip
+neither lights up nor changes the cursor.
+
+Command: `cargo test --workspace` (debug, default features). The decision is a
+pure function of the layer at the pointer, the splitter's layer and whether a
+drag is active, so no viewport is needed; three tests cover the strip alone, a
+window over it, and a drag that crosses a window. Default tests 994; locale keys
+2470.

@@ -6,6 +6,18 @@
 
 use super::*;
 
+/// A floating window, above the chrome and the dividers.
+///
+/// egui's `Window` sits on the middle order by default, which is the order the
+/// panels and the top bar use: a window could then be covered by the divider
+/// strips, and a drag that crossed one would resize the panel behind it. The
+/// foreground order keeps every window above the chrome, which is also what the
+/// splitter's layer check relies on. Menus, popups and tooltips are raised
+/// above a window when they open.
+pub(crate) fn window_above_chrome(title: impl Into<egui::WidgetText>) -> egui::Window<'static> {
+    egui::Window::new(title).order(egui::Order::Foreground)
+}
+
 /// A floating window that reopens where it was last left.
 ///
 /// egui remembers a window's place for the session; the layout keeps it across
@@ -24,7 +36,7 @@ pub(crate) fn floating_window(
     title: impl Into<egui::WidgetText>,
     size: [f32; 2],
 ) -> egui::Window<'static> {
-    let window = egui::Window::new(title)
+    let window = window_above_chrome(title)
         .id(egui::Id::new(("floating-window", id)))
         .resizable(true);
     match remembered {

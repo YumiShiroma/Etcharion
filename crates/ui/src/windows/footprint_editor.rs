@@ -7,7 +7,7 @@ impl Shell {
     pub(crate) fn footprint_editor(&mut self, ctx: &egui::Context) {
         let mut open = self.editors.show_footprint_editor;
         let mut close = false;
-        egui::Window::new(self.localizer.tr("action-new-footprint"))
+        window_above_chrome(self.localizer.tr("action-new-footprint"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_size([420.0, 380.0])

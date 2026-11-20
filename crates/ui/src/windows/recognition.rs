@@ -62,7 +62,7 @@ impl Shell {
         let mut open = self.ui.recognition.open;
         let mut scan = false;
         let mut apply = false;
-        egui::Window::new(self.localizer.tr("action-recognise"))
+        window_above_chrome(self.localizer.tr("action-recognise"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(470.0)

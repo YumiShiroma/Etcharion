@@ -446,7 +446,7 @@ pub enum Theme {
 pub(crate) use kind_chips::kind_chips;
 pub(crate) use layer_row::LayerRow;
 pub(crate) use net_cache::{NetCache, NetReportCache};
-pub(crate) use widgets::{floating_window, window_rect};
+pub(crate) use widgets::{floating_window, window_above_chrome, window_rect};
 /// Opens the shell on a board and blocks until the window closes.
 ///
 /// # Errors

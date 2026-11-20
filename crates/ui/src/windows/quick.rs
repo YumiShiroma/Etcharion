@@ -137,7 +137,7 @@ impl Shell {
         let mut apply = false;
         let mut cancel = false;
         let quiet = self.theme.text_tertiary();
-        egui::Window::new(self.localizer.tr("action-quick-part"))
+        window_above_chrome(self.localizer.tr("action-quick-part"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(392.0)
@@ -233,7 +233,7 @@ impl Shell {
         let mut open = true;
         let mut close = false;
         let taken = self.ui.quick.reference.clone();
-        egui::Window::new(self.localizer.tr("action-quick-part"))
+        window_above_chrome(self.localizer.tr("action-quick-part"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(320.0)

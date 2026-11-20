@@ -363,7 +363,7 @@ impl Shell {
         // Placed away from the middle: the gap preview is on the board, and a
         // centred dialog would sit on top of the point it is asking about.
         let corner = ctx.content_rect();
-        egui::Window::new(title)
+        window_above_chrome(title)
             .open(&mut open)
             .default_pos(egui::pos2(corner.right() - 412.0, corner.top() + 120.0))
             .default_width(380.0)

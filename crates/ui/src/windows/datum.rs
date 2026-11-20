@@ -6,7 +6,7 @@ impl Shell {
     /// Datum: give one point explicit coordinates and move the space origin.
     pub(crate) fn datum_window(&mut self, ctx: &egui::Context) {
         let mut open = self.origins_ui.show;
-        egui::Window::new(self.localizer.tr("origin-datum"))
+        window_above_chrome(self.localizer.tr("origin-datum"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .resizable(false)

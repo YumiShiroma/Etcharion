@@ -59,7 +59,7 @@ impl Shell {
         let mut open = self.ui.oversize.open;
         let mut apply = false;
         let mut cancel = false;
-        egui::Window::new(self.localizer.tr("oversize-title"))
+        window_above_chrome(self.localizer.tr("oversize-title"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(392.0)

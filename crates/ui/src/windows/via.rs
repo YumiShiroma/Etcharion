@@ -74,7 +74,7 @@ impl Shell {
         let drill = self.localizer.tr("via-drill");
         let at = self.localizer.tr("via-at");
         let position = self.ui.via.at;
-        egui::Window::new(title)
+        window_above_chrome(title)
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(360.0)

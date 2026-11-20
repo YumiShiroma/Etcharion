@@ -54,7 +54,7 @@ impl Shell {
     pub(crate) fn aperture_import_window(&mut self, ctx: &egui::Context) {
         let mut open = self.editors.aperture_state.import_open;
         let height = (ctx.content_rect().height() - 160.0).clamp(360.0, 600.0);
-        egui::Window::new(self.localizer.tr("aperture-import-title"))
+        window_above_chrome(self.localizer.tr("aperture-import-title"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             // A picker that a click on the editor would bury: it stays above

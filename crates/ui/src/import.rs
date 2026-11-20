@@ -86,7 +86,7 @@ impl Shell {
         let mut open = true;
         let mut close = false;
         let mut run: Option<Vec<std::path::PathBuf>> = None;
-        egui::Window::new(self.localizer.tr("import-title"))
+        window_above_chrome(self.localizer.tr("import-title"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_size([760.0, 470.0])

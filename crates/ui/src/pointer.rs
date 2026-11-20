@@ -119,6 +119,26 @@ pub(crate) fn should_warp(
     armed && pending && over_canvas && in_stage && !over_panel && frame_index >= WARP_WARMUP_FRAMES
 }
 
+/// Whether a divider may take the pointer for a splitter drag.
+///
+/// The strip owns the pointer only while the layer stack says so: its own
+/// layer, or — once a drag holds the pointer — a layer under it, which is the
+/// board and the panels the divider borders. A window, menu or tooltip above
+/// the strip wants the pointer itself, so a drag that crosses one is dropped
+/// rather than resizing the panel behind it. Nothing here reads a rectangle or
+/// asks egui for a hit test, so the decision is testable without a viewport.
+#[must_use]
+pub(crate) fn splitter_may_drag(
+    under: Option<egui::LayerId>,
+    splitter: egui::LayerId,
+    dragging: bool,
+) -> bool {
+    match under {
+        Some(layer) => layer == splitter || (dragging && layer.order < splitter.order),
+        None => dragging,
+    }
+}
+
 /// Whether this session is Wayland.
 #[must_use]
 pub(crate) fn is_wayland() -> bool {
@@ -262,5 +282,47 @@ mod tests {
         assert!(is_interface_layer(egui::Order::Foreground));
         assert!(is_interface_layer(egui::Order::Tooltip));
         assert!(is_interface_layer(egui::Order::Debug));
+    }
+
+    /// The left divider and a floating window above it.
+    fn splitter_and_window() -> (egui::LayerId, egui::LayerId) {
+        (
+            egui::LayerId::new(egui::Order::Foreground, egui::Id::new("split-left")),
+            egui::LayerId::new(egui::Order::Foreground, egui::Id::new("help")),
+        )
+    }
+
+    #[test]
+    fn the_strip_alone_starts_a_drag() {
+        let (splitter, _) = splitter_and_window();
+        assert!(splitter_may_drag(Some(splitter), splitter, false));
+        assert!(splitter_may_drag(Some(splitter), splitter, true));
+    }
+
+    #[test]
+    fn a_window_over_the_strip_takes_the_pointer() {
+        // Open Help or Preferences sits on the divider: the strip is under the
+        // window, so neither a press nor a drag that already started may move
+        // the panel behind it.
+        let (splitter, window) = splitter_and_window();
+        assert!(!splitter_may_drag(Some(window), splitter, false));
+        assert!(!splitter_may_drag(Some(window), splitter, true));
+    }
+
+    #[test]
+    fn a_drag_that_crossed_a_window_is_dropped() {
+        // The same drag over the board and over the panel it borders keeps the
+        // pointer, because both layers sit under the divider.
+        let (splitter, window) = splitter_and_window();
+        let board = egui::LayerId::new(egui::Order::Background, egui::Id::new("background"));
+        let panel = egui::LayerId::new(egui::Order::Middle, egui::Id::new("layers"));
+        assert!(splitter_may_drag(Some(board), splitter, true));
+        assert!(splitter_may_drag(Some(panel), splitter, true));
+        assert!(splitter_may_drag(None, splitter, true));
+        // A frame with no drag may not start over either of them.
+        assert!(!splitter_may_drag(Some(board), splitter, false));
+        assert!(!splitter_may_drag(Some(panel), splitter, false));
+        // And the window still wins once the pointer is over it again.
+        assert!(!splitter_may_drag(Some(window), splitter, true));
     }
 }

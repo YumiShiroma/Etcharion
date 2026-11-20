@@ -33,7 +33,7 @@ impl Shell {
     pub(crate) fn aperture_library_window(&mut self, ctx: &egui::Context) {
         let mut open = self.editors.aperture_state.manager_open;
         let height = (ctx.content_rect().height() - 140.0).clamp(380.0, 620.0);
-        egui::Window::new(self.localizer.tr("aperture-library"))
+        window_above_chrome(self.localizer.tr("aperture-library"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .order(egui::Order::Foreground)

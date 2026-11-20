@@ -105,7 +105,7 @@ impl Shell {
             .layers
             .get(self.ui.connect.layer)
             .map_or_else(String::new, |layer| layer.name.clone());
-        egui::Window::new(title)
+        window_above_chrome(title)
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .default_width(380.0)
