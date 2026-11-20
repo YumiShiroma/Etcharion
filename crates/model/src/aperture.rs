@@ -510,17 +510,12 @@ fn annulus_sectors(
 }
 
 fn circle_ring(diameter: Nm, rotation_deg: f64, count: usize) -> Ring {
-    let radius = diameter.get() as f64 / 2.0;
-    let start = rotation_deg.to_radians();
-    (0..count)
-        .map(|index| {
-            let angle = start + std::f64::consts::TAU * index as f64 / count as f64;
-            Point::new(
-                Nm::new((radius * angle.cos()).round() as i64),
-                Nm::new((radius * angle.sin()).round() as i64),
-            )
-        })
-        .collect()
+    crate::geometry::ring_at(
+        Point::ORIGIN,
+        diameter.get() as f64 / 2.0,
+        count,
+        rotation_deg.to_radians(),
+    )
 }
 
 /// Builds a rounded rectangle ring in the reference corner order.

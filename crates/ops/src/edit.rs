@@ -132,7 +132,7 @@ pub use flash::{draw_to_flash, place_flash};
 pub use net::set_net;
 pub use oversize::{oversize, oversize_to_new_layer};
 pub use part::{delete_component, quick_part};
-pub use shapes::{add_polygon, add_regions, add_trace};
+pub use shapes::{add_arc, add_circle, add_ellipse, add_polygon, add_regions, add_trace};
 pub use via::place_via;
 
 use replay::{Direction, replay};

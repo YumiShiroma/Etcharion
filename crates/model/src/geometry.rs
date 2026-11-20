@@ -4,6 +4,7 @@
 //! that takes arbitrary corners and it returns a [`GeometryError`] instead of
 //! producing a box whose `max` is below its `min`.
 
+use crate::board::CIRCLE_SEGMENTS;
 use crate::units::Nm;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -161,6 +162,73 @@ impl BBox {
             Point::new(self.max.x + by, self.max.y + by),
         )
     }
+}
+
+/// Samples `count` points of a circle about `centre`, starting at `start`
+/// radians and running counter-clockwise.
+///
+/// Every coordinate is rounded to the nearest nanometre once, which is what
+/// makes the ring independent of who asked for it. The aperture sampler and the
+/// drawing tools share this function; the count is theirs to fix.
+pub(crate) fn ring_at(centre: Point, radius_nm: f64, count: usize, start: f64) -> Vec<Point> {
+    (0..count.max(1))
+        .map(|index| {
+            let angle = start + std::f64::consts::TAU * index as f64 / count.max(1) as f64;
+            Point::new(
+                Nm::new((centre.x.get() as f64 + radius_nm * angle.cos()).round() as i64),
+                Nm::new((centre.y.get() as f64 + radius_nm * angle.sin()).round() as i64),
+            )
+        })
+        .collect()
+}
+
+/// Samples a full circle as a closed ring.
+///
+/// The ring starts at angle 0 and runs counter-clockwise with
+/// [`CIRCLE_SEGMENTS`] points, the count ADR 0004 freezes for every circle the
+/// program draws. A non-positive radius still yields the points, so callers
+/// validate the size before asking.
+#[must_use]
+pub fn circle_ring(centre: Point, radius: Nm) -> Vec<Point> {
+    ring_at(centre, radius.get() as f64, CIRCLE_SEGMENTS, 0.0)
+}
+
+/// How many points an ellipse is sampled with.
+///
+/// A circle uses [`CIRCLE_SEGMENTS`]; an ellipse stretches that count by the
+/// ratio of its longer axis to its shorter one, rounded up, so the arc length
+/// between samples stays in the same range. The count is clamped to one to four
+/// times the circle's, which caps a very thin ellipse and keeps the rule
+/// deterministic: the same two radii always give the same ring.
+#[must_use]
+pub fn ellipse_segments(radius_x: Nm, radius_y: Nm) -> usize {
+    let x = radius_x.get().unsigned_abs() as f64;
+    let y = radius_y.get().unsigned_abs() as f64;
+    if x == 0.0 || y == 0.0 {
+        return CIRCLE_SEGMENTS;
+    }
+    let ratio = x.max(y) / x.min(y);
+    ((CIRCLE_SEGMENTS as f64 * ratio).ceil() as usize).clamp(CIRCLE_SEGMENTS, CIRCLE_SEGMENTS * 4)
+}
+
+/// Samples an axis-aligned ellipse as a closed ring.
+///
+/// The points follow the circle's rule — start at angle 0, counter-clockwise,
+/// rounded to the nanometre — with the count from [`ellipse_segments`].
+#[must_use]
+pub fn ellipse_ring(centre: Point, radius_x: Nm, radius_y: Nm) -> Vec<Point> {
+    let count = ellipse_segments(radius_x, radius_y);
+    let rx = radius_x.get() as f64;
+    let ry = radius_y.get() as f64;
+    (0..count)
+        .map(|index| {
+            let angle = std::f64::consts::TAU * index as f64 / count as f64;
+            Point::new(
+                Nm::new((centre.x.get() as f64 + rx * angle.cos()).round() as i64),
+                Nm::new((centre.y.get() as f64 + ry * angle.sin()).round() as i64),
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]

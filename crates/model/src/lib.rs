@@ -37,7 +37,7 @@ pub use board::{
 };
 pub use component::{Component, ComponentPin};
 pub use drill::{DrillKind, DrillTool, HoleKind, Plating};
-pub use geometry::{BBox, GeometryError, Point};
+pub use geometry::{BBox, GeometryError, Point, circle_ring, ellipse_ring, ellipse_segments};
 pub use layer_colour::{ColourSlot, LayerColors};
 pub use layer_type::LayerType;
 pub use library::{Library, LibraryItem, LibraryKind};

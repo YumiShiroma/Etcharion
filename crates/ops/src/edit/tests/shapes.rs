@@ -2,7 +2,7 @@
 
 use super::super::*;
 use super::support::board;
-use etcharion_model::{LayerSide, Nm, ObjectKind, Point};
+use etcharion_model::{BBox, LayerSide, Nm, ObjectKind, Point};
 
 #[test]
 fn an_added_polygon_keeps_its_ring_and_width() {
@@ -196,4 +196,138 @@ fn a_quick_part_refuses_a_taken_designator_and_a_trace() {
     ));
     let before = board.components.len();
     assert_eq!(before, 1);
+}
+
+#[test]
+fn an_added_circle_is_a_polygon_with_the_frozen_sampling() {
+    let mut board = board();
+    let mut history = History::new(10);
+    let centre = Point::new(Nm::new(2_000_000), Nm::new(3_000_000));
+    let width = Nm::new(150_000);
+    assert_eq!(
+        add_circle(
+            &mut board,
+            &mut history,
+            0,
+            centre,
+            Nm::new(1_000_000),
+            width
+        )
+        .unwrap(),
+        1
+    );
+    let object = board.layers[0].objects[1];
+    assert_eq!(object.kind, ObjectKind::Polygon);
+    assert_eq!(object.width, width);
+    let points = board.layers[0].object_points(&object);
+    assert_eq!(points.len(), etcharion_model::CIRCLE_SEGMENTS);
+    let bounds = BBox::of_points(points).expect("a sampled circle has points");
+    assert_eq!(
+        bounds.min(),
+        Point::new(Nm::new(1_000_000), Nm::new(2_000_000))
+    );
+    assert_eq!(
+        bounds.max(),
+        Point::new(Nm::new(3_000_000), Nm::new(4_000_000))
+    );
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects.len(), 1, "undo restores the layer");
+}
+
+#[test]
+fn an_added_ellipse_samples_the_long_axis_more_densely() {
+    let mut board = board();
+    let mut history = History::new(10);
+    let centre = Point::new(Nm::new(2_000_000), Nm::new(3_000_000));
+    add_ellipse(
+        &mut board,
+        &mut history,
+        0,
+        centre,
+        Nm::new(2_000_000),
+        Nm::new(1_000_000),
+        Nm::new(120_000),
+    )
+    .unwrap();
+    let object = board.layers[0].objects[1];
+    assert_eq!(object.kind, ObjectKind::Polygon);
+    let points = board.layers[0].object_points(&object);
+    assert_eq!(
+        points.len(),
+        etcharion_model::ellipse_segments(Nm::new(2_000_000), Nm::new(1_000_000))
+    );
+    assert!(points.len() > etcharion_model::CIRCLE_SEGMENTS);
+    let bounds = BBox::of_points(points).expect("a sampled ellipse has points");
+    assert_eq!(bounds.min(), Point::new(Nm::new(0), Nm::new(2_000_000)));
+    assert_eq!(
+        bounds.max(),
+        Point::new(Nm::new(4_000_000), Nm::new(4_000_000))
+    );
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects.len(), 1);
+}
+
+#[test]
+fn an_added_arc_keeps_its_hint_and_undo_removes_it() {
+    let mut board = board();
+    let mut history = History::new(10);
+    let start = Point::new(Nm::new(3_000_000), Nm::new(3_000_000));
+    let end = Point::new(Nm::new(2_000_000), Nm::new(4_000_000));
+    let through = Point::new(Nm::new(2_707_107), Nm::new(3_707_107));
+    let width = Nm::new(100_000);
+    add_arc(&mut board, &mut history, 0, start, end, through, width).unwrap();
+    let object = board.layers[0].objects[1];
+    assert_eq!(object.kind, ObjectKind::Arc);
+    assert_eq!(object.width, width);
+    let spec = object.arc.expect("the arc carries the circle it followed");
+    let centre = Point::new(Nm::new(2_000_000), Nm::new(3_000_000));
+    assert!((spec.centre.x.get() - centre.x.get()).abs() <= 1_000);
+    assert!((spec.centre.y.get() - centre.y.get()).abs() <= 1_000);
+    assert!(!spec.clockwise);
+    let points = board.layers[0].object_points(&object);
+    assert_eq!(points.first().copied(), Some(start));
+    assert_eq!(points.last().copied(), Some(end));
+    let bounds = BBox::of_points(points).expect("a sampled arc has points");
+    assert!((bounds.min().x.get() - 2_000_000).abs() <= 1_000);
+    assert!((bounds.min().y.get() - 3_000_000).abs() <= 1_000);
+    assert!((bounds.max().x.get() - 3_000_000).abs() <= 1_000);
+    assert!((bounds.max().y.get() - 4_000_000).abs() <= 1_000);
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects.len(), 1, "undo restores the layer");
+    history.redo(&mut board).unwrap();
+    let redone = board.layers[0].objects[1];
+    assert_eq!(redone.kind, ObjectKind::Arc);
+    assert!(redone.arc.is_some(), "redo keeps the hint the writer needs");
+}
+
+#[test]
+fn a_degenerate_round_shape_is_refused() {
+    let mut board = board();
+    let mut history = History::new(10);
+    assert!(matches!(
+        add_circle(
+            &mut board,
+            &mut history,
+            0,
+            Point::ORIGIN,
+            Nm::ZERO,
+            Nm::new(100_000)
+        ),
+        Err(EditError::InvalidShape)
+    ));
+    assert!(matches!(
+        add_arc(
+            &mut board,
+            &mut history,
+            0,
+            Point::ORIGIN,
+            Point::new(Nm::new(1_000_000), Nm::ZERO),
+            Point::new(Nm::new(2_000_000), Nm::ZERO),
+            Nm::new(100_000)
+        ),
+        Err(EditError::InvalidShape)
+    ));
 }

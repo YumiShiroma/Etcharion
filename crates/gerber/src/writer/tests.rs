@@ -236,6 +236,132 @@ fn a_round_trip_is_stable_after_arcs_become_segments() {
     );
 }
 
+/// Whether two points are the same within a micrometre.
+fn within_micrometre(a: Point, b: Point) -> bool {
+    (a.x.get() - b.x.get()).abs() <= 1_000 && (a.y.get() - b.y.get()).abs() <= 1_000
+}
+
+/// Every point of `ring` appears in the reopened run, within a micrometre.
+fn ring_survives(ring: &[Point], reopened: &[Point]) {
+    for point in ring {
+        assert!(
+            reopened
+                .iter()
+                .any(|other| within_micrometre(*point, *other)),
+            "{point:?} is missing from the reopened contour"
+        );
+    }
+}
+
+#[test]
+fn a_drawn_circle_reopens_as_the_same_contour() {
+    let centre = Point::new(Nm::new(2_000_000), Nm::new(3_000_000));
+    let ring = etcharion_model::circle_ring(centre, Nm::new(1_000_000));
+    let layer = layer_with(|layer| {
+        layer.add_object(ObjectKind::Polygon, 0, Nm::new(150_000), &ring, &[]);
+    });
+    let text = gerber_text(&layer, "test");
+    let parsed = crate::parse("circle.gbr", text.as_bytes()).expect("a circle parses");
+    let mut reopened = Vec::new();
+    for object in &parsed.layer.objects {
+        assert_eq!(
+            object.kind,
+            ObjectKind::Trace,
+            "a drawn contour reopens as one trace per side"
+        );
+        reopened.extend_from_slice(parsed.layer.object_points(object));
+    }
+    assert_eq!(parsed.layer.objects.len(), ring.len());
+    ring_survives(&ring, &reopened);
+
+    let original = etcharion_model::BBox::of_points(&ring).expect("the ring has points");
+    let again = etcharion_model::BBox::of_points(&reopened).expect("the contour has points");
+    assert!(within_micrometre(original.min(), again.min()));
+    assert!(within_micrometre(original.max(), again.max()));
+}
+
+#[test]
+fn a_drawn_ellipse_reopens_as_the_same_contour() {
+    let centre = Point::new(Nm::new(0), Nm::new(0));
+    let ring = etcharion_model::ellipse_ring(centre, Nm::new(2_000_000), Nm::new(1_000_000));
+    assert!(ring.len() > etcharion_model::CIRCLE_SEGMENTS);
+    let layer = layer_with(|layer| {
+        layer.add_object(ObjectKind::Polygon, 0, Nm::new(150_000), &ring, &[]);
+    });
+    let text = gerber_text(&layer, "test");
+    let parsed = crate::parse("ellipse.gbr", text.as_bytes()).expect("an ellipse parses");
+    let mut reopened = Vec::new();
+    for object in &parsed.layer.objects {
+        reopened.extend_from_slice(parsed.layer.object_points(object));
+    }
+    assert_eq!(parsed.layer.objects.len(), ring.len());
+    ring_survives(&ring, &reopened);
+
+    let original = etcharion_model::BBox::of_points(&ring).expect("the ring has points");
+    let again = etcharion_model::BBox::of_points(&reopened).expect("the contour has points");
+    assert!(within_micrometre(original.min(), again.min()));
+    assert!(within_micrometre(original.max(), again.max()));
+}
+
+#[test]
+fn a_hinted_arc_goes_out_as_g03_and_reopens_on_its_circle() {
+    // A quarter circle about (2, 3) mm from (3, 3) to (2, 4), through the
+    // midpoint of the quarter. The parser samples it again, so the points
+    // differ; the circle, the ends and the direction must not.
+    let start = Point::new(Nm::new(3_000_000), Nm::new(3_000_000));
+    let end = Point::new(Nm::new(2_000_000), Nm::new(4_000_000));
+    let through = Point::new(Nm::new(2_707_107), Nm::new(3_707_107));
+    let (samples, spec) =
+        etcharion_model::arc_geometry::through(start, end, through).expect("a real arc");
+    let layer = layer_with(|layer| {
+        layer.add_object(ObjectKind::Arc, 0, Nm::new(100_000), &samples, &[]);
+        layer.set_arc(0, Some(spec));
+    });
+    let text = gerber_text(&layer, "test");
+    assert!(
+        text.contains("G03*"),
+        "a counter-clockwise arc goes out as G03"
+    );
+    assert!(
+        text.lines()
+            .any(|line| line.contains("D01*") && line.contains('I') && line.contains('J')),
+        "the offset to the centre is written:\n{text}"
+    );
+
+    let parsed = crate::parse("arc.gbr", text.as_bytes()).expect("an arc parses");
+    let object = parsed
+        .layer
+        .objects
+        .iter()
+        .find(|object| object.kind == ObjectKind::Arc)
+        .expect("the arc reopens as an arc");
+    let hint = object.arc.expect("the parser keeps the centre");
+    assert_eq!(hint.clockwise, spec.clockwise);
+    assert!(within_micrometre(hint.centre, spec.centre));
+
+    let reopened = parsed.layer.object_points(object);
+    assert_eq!(reopened.first().copied(), Some(start));
+    assert_eq!(reopened.last().copied(), Some(end));
+    let centre = hint.centre;
+    for point in reopened {
+        let dx = (point.x.get() - centre.x.get()) as f64;
+        let dy = (point.y.get() - centre.y.get()) as f64;
+        assert!(
+            (dx.hypot(dy) - 1_000_000.0).abs() <= 1_000.0,
+            "{point:?} is off the arc's circle"
+        );
+    }
+    let bounds = etcharion_model::BBox::of_points(reopened).expect("the arc has points");
+    assert!(within_micrometre(
+        bounds.min(),
+        Point::new(Nm::new(2_000_000), Nm::new(3_000_000))
+    ));
+    assert!(within_micrometre(
+        bounds.max(),
+        Point::new(Nm::new(3_000_000), Nm::new(4_000_000))
+    ));
+}
+
 proptest! {
     #![proptest_config(proptest::test_runner::Config::with_cases(48))]
 

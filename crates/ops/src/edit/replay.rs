@@ -143,6 +143,12 @@ pub(super) fn replay(board: &mut Board, commit: &Commit, direction: Direction) {
                 &holes,
                 object.object.clear,
             );
+            // The hint is not part of the geometry the call above writes, so a
+            // redone arc would otherwise reopen as a polyline.
+            if object.object.arc.is_some() {
+                let index = layer.objects.len() - 1;
+                layer.set_arc(index, object.object.arc);
+            }
         }
     }
 }

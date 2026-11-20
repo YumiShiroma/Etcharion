@@ -11276,3 +11276,22 @@ armed tools.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 change is the status line's text and one keyboard path. Default tests 962;
 locale keys 2438.
+
+## 0.0.715 — circle, ellipse and arc at the model and ops layer
+
+The draw tools could place a flash, text, a line and a closed polygon but had no
+round primitives. `add_circle`, `add_ellipse` and `add_arc` append one commit
+each, sampled through the model's shared ring helpers: `circle_ring` keeps ADR
+0004's 64 points, `ellipse_ring` scales that count by the longer axis over the
+shorter (clamped to one to four turns' worth), and `arc_geometry::through` takes
+the start, the end and a point on the curve, which is the gesture a CAM operator
+already uses when tracing artwork. A circle and an ellipse are `Polygon`
+objects, because the tool strokes an outline with the aperture width rather than
+filling a pad's area; an arc is `ObjectKind::Arc` with an `ArcSpec`, and replay
+now restores that hint on redo. The Gerber round trip reopens a drawn contour as
+one `Trace` per side — not as a `Polygon` again — and a hinted arc as an `Arc`
+resampled by the parser on the same circle; the tests hold every reopened point
+within a micrometre of the ring or the circle, and the arc's ends exactly.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build their boards in memory. Default tests 971; locale keys 2438.

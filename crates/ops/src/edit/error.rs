@@ -53,4 +53,7 @@ pub enum EditError {
     /// A quick part needs at least one pad.
     #[error("a quick part needs at least one pad")]
     NoPads,
+    /// A drawn circle, ellipse or arc has no usable geometry.
+    #[error("the shape is degenerate: it needs a positive size and three non-collinear points")]
+    InvalidShape,
 }

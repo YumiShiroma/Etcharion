@@ -4,6 +4,7 @@
 //! as region objects in one commit, so a whole word is one undo step.
 
 use super::*;
+use etcharion_model::ArcSpec;
 
 /// Appends filled regions in one commit and returns how many were added.
 ///
@@ -153,6 +154,171 @@ pub fn add_polygon(
             layer: layer_index,
             object,
             points: ring.to_vec(),
+            holes: Vec::new(),
+        }],
+        ..Commit::default()
+    });
+    Ok(1)
+}
+
+/// Appends a circle as a closed stroked contour in one commit.
+///
+/// The model stores a drawn outline as a `Polygon`, not a `Region`: a region is
+/// filled and carries no stroke, while this tool draws a ring with the current
+/// aperture width, exactly as the contour polygon does. The ring is sampled by
+/// [`etcharion_model::circle_ring`] with the frozen `CIRCLE_SEGMENTS`.
+///
+/// # Errors
+///
+/// Returns [`EditError::NoLayer`] when the layer is missing and
+/// [`EditError::InvalidShape`] when the radius is not positive.
+pub fn add_circle(
+    board: &mut Board,
+    history: &mut History,
+    layer_index: usize,
+    centre: Point,
+    radius: Nm,
+    width: Nm,
+) -> Result<usize, EditError> {
+    if radius.get() <= 0 {
+        return Err(EditError::InvalidShape);
+    }
+    let ring = etcharion_model::circle_ring(centre, radius);
+    append_stroked(
+        board,
+        history,
+        layer_index,
+        &ring,
+        width,
+        Stroked {
+            kind: ObjectKind::Polygon,
+            arc: None,
+            label: "add circle",
+        },
+    )
+}
+
+/// Appends an ellipse as a closed stroked contour in one commit.
+///
+/// Like the circle it is a `Polygon`: the tool strokes an outline rather than
+/// filling an area. [`etcharion_model::ellipse_ring`] fixes the sampling, so the
+/// same two radii always produce the same ring.
+///
+/// # Errors
+///
+/// Returns [`EditError::NoLayer`] when the layer is missing and
+/// [`EditError::InvalidShape`] when either radius is not positive.
+pub fn add_ellipse(
+    board: &mut Board,
+    history: &mut History,
+    layer_index: usize,
+    centre: Point,
+    radius_x: Nm,
+    radius_y: Nm,
+    width: Nm,
+) -> Result<usize, EditError> {
+    if radius_x.get() <= 0 || radius_y.get() <= 0 {
+        return Err(EditError::InvalidShape);
+    }
+    let ring = etcharion_model::ellipse_ring(centre, radius_x, radius_y);
+    append_stroked(
+        board,
+        history,
+        layer_index,
+        &ring,
+        width,
+        Stroked {
+            kind: ObjectKind::Polygon,
+            arc: None,
+            label: "add ellipse",
+        },
+    )
+}
+
+/// Appends an arc that runs from `start` to `end` through `through`.
+///
+/// The gesture is three points on the curve, which is how a CAM operator traces
+/// artwork: neither the centre nor the direction has to be known. The object is
+/// an [`ObjectKind::Arc`] and carries the [`ArcSpec`] the Gerber writer needs to
+/// emit `G02`/`G03` instead of a polyline.
+///
+/// # Errors
+///
+/// Returns [`EditError::NoLayer`] when the layer is missing and
+/// [`EditError::InvalidShape`] when the points are coincident or collinear.
+pub fn add_arc(
+    board: &mut Board,
+    history: &mut History,
+    layer_index: usize,
+    start: Point,
+    end: Point,
+    through: Point,
+    width: Nm,
+) -> Result<usize, EditError> {
+    let (points, spec) = etcharion_model::arc_geometry::through(start, end, through)
+        .ok_or(EditError::InvalidShape)?;
+    append_stroked(
+        board,
+        history,
+        layer_index,
+        &points,
+        width,
+        Stroked {
+            kind: ObjectKind::Arc,
+            arc: Some(spec),
+            label: "add arc",
+        },
+    )
+}
+
+/// What a stroked append records: the object kind, its optional circle and the
+/// undo label.
+struct Stroked<'a> {
+    /// The primitive kind written to the layer.
+    kind: ObjectKind,
+    /// The circle the samples followed, for an arc.
+    arc: Option<ArcSpec>,
+    /// The label the undo entry carries.
+    label: &'a str,
+}
+
+/// Appends a stroked object and records the one commit that undoes it.
+///
+/// The object carries no D-code, like a contour polygon: the writer allocates a
+/// round aperture from the width when it emits the file, so the layer's aperture
+/// table is not changed by a drawing.
+fn append_stroked(
+    board: &mut Board,
+    history: &mut History,
+    layer_index: usize,
+    points: &[Point],
+    width: Nm,
+    stroked: Stroked<'_>,
+) -> Result<usize, EditError> {
+    let layer = board
+        .layers
+        .get(layer_index)
+        .ok_or(EditError::NoLayer(layer_index))?;
+    if points.len() < 2 {
+        return Ok(0);
+    }
+    let base_len = layer.objects.len();
+    let layer = &mut board.layers[layer_index];
+    let mut object = layer.add_object(stroked.kind, 0, width, points, &[]);
+    if let Some(spec) = stroked.arc {
+        let index = layer.objects.len() - 1;
+        layer.set_arc(index, Some(spec));
+        // The snapshot is what redo writes back, so it must carry the hint as
+        // well as the live object does.
+        object.arc = Some(spec);
+    }
+    history.push(Commit {
+        label: stroked.label.to_owned(),
+        base_len: vec![(layer_index, base_len)],
+        added: vec![Added {
+            layer: layer_index,
+            object,
+            points: points.to_vec(),
             holes: Vec::new(),
         }],
         ..Commit::default()
