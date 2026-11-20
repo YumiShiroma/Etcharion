@@ -11020,3 +11020,16 @@ nothing was kept behind.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 removed window had no test and the dock's table tests stay. Default tests 941;
 locale keys 2434.
+
+## 0.0.703 — the Parts window stops offering a sample
+
+`Add 0603 footprint` appended a hard-coded two-pad part to the library, reached
+from the Parts window header and from Tools. It duplicated what the footprint
+editor already does with a name and a pad set, so the button, the menu row, the
+`Tool::AddSample` variant and its handler are removed, together with the
+`action-add-sample` key in both locales. `New footprint` and the shared
+`add_footprint_item` stay: the editor still writes a part through them.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+removed handler had no test and the editor's library test remains. Default tests
+941; locale keys 2432.

@@ -17,7 +17,6 @@ impl Tool {
                 | Self::Redo
                 | Self::NewAperture
                 | Self::NewFootprint
-                | Self::AddSample
                 | Self::Apply
                 | Self::Move
                 | Self::Delete
@@ -65,7 +64,6 @@ impl Shell {
             }
             Tool::ApertureLibrary => self.editors.aperture_state.manager_open = true,
             Tool::NewFootprint => self.editors.show_footprint_editor = true,
-            Tool::AddSample => self.add_sample_footprint(),
             Tool::Apply => self.apply_library_item(),
             Tool::GeneratePaste => self.build_paste(),
             Tool::SaveRecipe => self.save_stencil_recipe(),
@@ -140,25 +138,6 @@ impl Shell {
         self.record_library("collect apertures", before);
         self.saved = Some(format!("+{added}"));
         added
-    }
-
-    /// Adds the sample 0603 footprint to the library.
-    pub(crate) fn add_sample_footprint(&mut self) {
-        let pads = [
-            etcharion_ops::FootprintPad {
-                x_nm: -500_000,
-                y_nm: 0,
-                diameter_nm: 600_000,
-            },
-            etcharion_ops::FootprintPad {
-                x_nm: 500_000,
-                y_nm: 0,
-                diameter_nm: 600_000,
-            },
-        ];
-        let id = self.add_footprint_item("0603", &pads);
-        self.editors.library_selection = Some(id);
-        self.editors.component_selection = None;
     }
 
     /// Stores an aperture in the library and returns its id.

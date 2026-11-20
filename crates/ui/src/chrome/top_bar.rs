@@ -464,17 +464,6 @@ impl Shell {
             if self
                 .menu_item(
                     ui,
-                    Some(Icon::Plus),
-                    self.localizer.tr("action-add-sample"),
-                    None,
-                )
-                .clicked()
-            {
-                self.run_tool(Tool::AddSample);
-            }
-            if self
-                .menu_item(
-                    ui,
                     Some(Icon::Parts),
                     self.localizer.tr("action-parts"),
                     None,

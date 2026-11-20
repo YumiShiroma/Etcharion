@@ -642,7 +642,6 @@ panel-instances = Экземпляры
 
 action-collect = Собрать апертуры
 panel-empty-library = Библиотека пуста
-action-add-sample = Добавить посадочное место 0603
 action-apply = Применить
 action-pick-objects = Выбрать объекты
 

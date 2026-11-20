@@ -366,8 +366,6 @@ enum Tool {
     ApertureLibrary,
     /// Open the footprint editor.
     NewFootprint,
-    /// Add the sample 0603 footprint.
-    AddSample,
     /// Apply the selected library item.
     Apply,
     /// Generate paste from copper.
@@ -415,7 +413,6 @@ impl Tool {
             Self::NewAperture => "action-new-aperture",
             Self::ApertureLibrary => "action-aperture-library",
             Self::NewFootprint => "action-new-footprint",
-            Self::AddSample => "action-add-sample",
             Self::Apply => "action-apply",
             Self::GeneratePaste => "action-generate-paste",
             Self::SaveRecipe => "action-save-recipe",

@@ -707,6 +707,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.700 | **done** — `Delete` is the only key that removes a selected object or part; the binding table carries `Delete` alone, the shortcut reference prints it alone, and `Backspace` stays with text fields |
 | 0.0.701 | **done** — `Tools → Stages` is gone: the submenu, its row builder, the stage icons and the state string it alone read are removed, and the five stage controls are reached where they already live, in Board, DFM, Panel, Stencil and CAM |
 | 0.0.702 | **done** — the `Tables` window is removed with its toolbar tool, palette entry, menu row, open flag and tab state; the data dock's Layers and Apertures tabs are the one place those tables are read |
+| 0.0.703 | **done** — `Add 0603 footprint` is removed from the Parts window, the Tools menu, the tool enum and the library handler; the window keeps `New footprint` and its key, and the editor remains the way to author a footprint |
 
 ## Stages
 

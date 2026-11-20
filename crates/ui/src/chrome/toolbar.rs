@@ -421,7 +421,6 @@ impl Tool {
             Tool::BuildPanel => Icon::Workspaces,
             Tool::FitWindow => Icon::Fit,
             Tool::NewFootprint => Icon::Footprint,
-            Tool::AddSample => Icon::Plus,
             Tool::Stackup => Icon::Stack,
             // A tool this table has not met keeps a neutral drawing rather than
             // a hole: an unfamiliar button is better than a blank one.

@@ -642,7 +642,6 @@ panel-instances = Instances
 
 action-collect = Collect from board
 panel-empty-library = Library is empty
-action-add-sample = Add a 0603 footprint
 action-apply = Apply
 action-pick-objects = Pick objects
 

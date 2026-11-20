@@ -85,23 +85,6 @@ impl Shell {
                     .color(self.theme.text_tertiary()),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(self.localizer.tr("action-add-sample")).clicked() {
-                    let pads = [
-                        etcharion_ops::FootprintPad {
-                            x_nm: -500_000,
-                            y_nm: 0,
-                            diameter_nm: 600_000,
-                        },
-                        etcharion_ops::FootprintPad {
-                            x_nm: 500_000,
-                            y_nm: 0,
-                            diameter_nm: 600_000,
-                        },
-                    ];
-                    let id = self.add_footprint_item("0603", &pads);
-                    self.editors.library_selection = Some(id);
-                    self.editors.component_selection = None;
-                }
                 if ui
                     .button(self.localizer.tr("action-new-footprint"))
                     .clicked()
