@@ -430,3 +430,63 @@ Command: `cargo test -p etcharion-ui five_thousand_findings -- --ignored
 The key is the report epoch and the waived count, so a new report, a waiver or
 a cleared waiver set rebuilds the three numbers.
 
+
+## Info panel sizes, windowed, 2026-11-21
+
+With nothing selected, Info Selected prints the board's outline size and the size
+of everything drawn, and `Board::drawing_bounds` walks every object of every
+layer. The panel is redrawn every frame, so the owner's pan paid for the whole
+board each time. `BoardSizes` keeps the two boxes keyed by board identity and
+revision. Measured on the working project with a temporary per-stage timer, since
+removed. Run on a release build so the figures are the ones the owner sees;
+panning is driven at a fixed 4 points per frame because the harness has no
+pointer.
+
+Command: `ETCHARION_STAGE_TIMES=1 … view project.etchio --frames 200 --zoom 20
+--no-vsync`, release build. Fixture: `sample-HFv3`, 11 layers, 38 063 objects,
+212 parts, all layers on. Machine: Intel Core i5-6200U, 11 GiB, NVIDIA 940M,
+Wayland/niri.
+
+| Stage, ms/frame | Before | After |
+|---|---:|---:|
+| frame start (poll, nets, waivers) | 0.13 | 0.13 |
+| inspector (Info Selected) | **4.52** | **0.16** |
+| — of which the size walk | 4.40 | 0.00 |
+| layer stack | 1.12 | 1.29 |
+| data table | 0.80 | 0.86 |
+| chrome (top bar, ribbon) | 1.01 | 1.11 |
+| coords + status | 0.34 | 0.39 |
+| canvas (input, callback, HUD) | 0.24 | 0.26 |
+| windows | 0.01 | 0.02 |
+| panels, all of the above | 7.77 | 3.94 |
+| frame, wall clock | 33.65 | 28.09 |
+| frame, wall clock, fit zoom | 49.91 | 34.80 |
+
+Figures are the median of the once-a-second stage sums over the run; the wall
+clock is the median of every frame. The small rows moved within the run-to-run
+spread (the same run drifts 15% from throttling), so only the inspector row is a
+change and not noise. The board pass and presentation hold a ~26 ms floor for
+this board in a window on this machine (38.5 fps with both panel columns
+collapsed); an empty window is 16.7 ms.
+
+The headless measurement of the same work is 6.894 ms per frame before and
+0.00003 ms cached on a synthetic 38 060-object board in debug.
+
+## Info panel sizes, headless, 2026-11-21
+
+The same walk without a window: a synthetic board of 11 layers and 38 060
+objects, the working project's shape without its data.
+
+Command: `cargo test -p etcharion-ui a_large_drawing_measures_its_bounds_once --
+--ignored --nocapture`, debug build, 10 runs, median. A debug figure is an upper
+bound.
+
+| Call | Median |
+|---|---:|
+| before, two bounds walks per frame | 6.894 ms |
+| after, `BoardSizes::refresh`, warm | 0.00003 ms |
+
+The cache fills once per board; a pan, a zoom, a selection or a unit switch
+measures nothing, and a revision edit measures the new board once. Tests cover
+the reuse, an edit that moves the drawing and a component-only edit that does
+not.

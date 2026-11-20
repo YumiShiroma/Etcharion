@@ -18,5 +18,6 @@ mod table_rows;
 mod tables;
 
 pub(crate) use drill::{DrillRows, DrillUi};
+pub(crate) use inspector::BoardSizes;
 pub(crate) use panel_mode::{PANEL_HEIGHT, PanelBuild, PanelSteps};
 pub(crate) use table_cache::{ApertureRows, FindingCounts, FindingGroups};

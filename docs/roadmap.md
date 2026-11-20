@@ -715,6 +715,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.708 | **done** — the pad stack stops asking the pick index about every hole on every frame: `PadOutlines` caches the rings per hole, keyed by board identity, revision and the visible-layer flags, so a redraw reads a map; on a synthetic board of 300 holes a cold pass of 18.8 ms becomes 0.11 ms warm, and the cache is capped at 4096 holes |
 | 0.0.709 | **done** — the DFM severity counts stop walking the findings on every frame: `FindingCounts` keeps the three numbers keyed by the report epoch and the number of waived findings, so the panel, the run button, the footer and the badge read a cached answer; on a synthetic report of 5000 findings twelve calls go from 1.544 ms to 0.00039 ms |
 | 0.0.710 | **done** — Info Selected drops the collapsible `Object` block and its D-code dropdown and `Negative (clear)` checkbox, because aperture codes and polarity are edited in the aperture editor, which can rewrite every object with a code; the summary rows above it are unchanged |
+| 0.0.711 | **done** — the empty Info Selected panel stops walking the board on every frame: `BoardSizes` keeps the outline box and the drawing box keyed by board identity and revision, so a pan or a zoom formats two rows from stored boxes; on `sample-HFv3` the panel goes from 4.63 ms to 0.16 ms of a release frame and the frame from 33.65 ms to 28.09 ms at the working zoom, 49.91 ms to 34.80 ms at fit |
 
 ## Stages
 

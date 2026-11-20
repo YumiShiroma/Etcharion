@@ -422,8 +422,8 @@ impl Shell {
                 format!("{}", self.board.components.len()),
             ),
         ];
-        rows.extend(size_rows(
-            &self.board,
+        self.board_sizes.refresh(&self.board);
+        rows.extend(self.board_sizes.rows(
             self.units_mil,
             &self.localizer.tr("panel-board"),
             &self.localizer.tr("panel-drawing"),
@@ -525,6 +525,57 @@ impl Shell {
     }
 }
 
+/// The Board and Drawing sizes of the empty inspector, measured once per board.
+///
+/// The panel is drawn on every frame, and the two answers are the whole board:
+/// `Board::drawing_bounds` asks every object of every layer for its box, which
+/// is 38 063 objects and 4.6 ms of a 33 ms frame on sample-HFv3. The sizes
+/// describe the board, not the camera or the selection, so they are kept by
+/// identity and revision exactly as the dock rows are; a pan or a zoom measures
+/// nothing and an edit measures the new board once.
+#[derive(Default)]
+pub(crate) struct BoardSizes {
+    /// Identity and revision the sizes were measured on.
+    key: Option<(usize, u64)>,
+    /// The outline's box, the job's cut size.
+    border: Option<etcharion_model::BBox>,
+    /// The box of everything drawn.
+    drawing: Option<etcharion_model::BBox>,
+    /// Measurements made by the last [`refresh`](Self::refresh), for the test.
+    pub(crate) measured: usize,
+}
+
+impl BoardSizes {
+    /// Measures the board when its key moved, and does nothing when it did not.
+    pub(crate) fn refresh(&mut self, board: &crate::shared::SharedBoard) {
+        let key = (board.identity(), board.revision());
+        self.measured = 0;
+        if self.key == Some(key) {
+            return;
+        }
+        self.measured = 1;
+        self.border = board.outline_bounds();
+        self.drawing = board.drawing_bounds();
+        self.key = Some(key);
+    }
+
+    /// The rows for the measured board, formatted in the unit in force.
+    pub(crate) fn rows(
+        &self,
+        units_mil: bool,
+        board_label: &str,
+        drawing_label: &str,
+    ) -> Vec<(String, String)> {
+        size_rows(
+            self.border,
+            self.drawing,
+            units_mil,
+            board_label,
+            drawing_label,
+        )
+    }
+}
+
 /// The Board and Drawing rows for the empty inspector.
 ///
 /// The board is the outline's size, the drawing is everything drawn. A board
@@ -532,17 +583,14 @@ impl Shell {
 /// drawing that prints the same as its outline is one row rather than two
 /// identical ones.
 fn size_rows(
-    board: &Board,
+    border: Option<etcharion_model::BBox>,
+    drawing: Option<etcharion_model::BBox>,
     units_mil: bool,
     board_label: &str,
     drawing_label: &str,
 ) -> Vec<(String, String)> {
-    let border = board
-        .outline_bounds()
-        .map(|bounds| size_text(bounds, units_mil));
-    let drawing = board
-        .drawing_bounds()
-        .map(|bounds| size_text(bounds, units_mil));
+    let border = border.map(|bounds| size_text(bounds, units_mil));
+    let drawing = drawing.map(|bounds| size_text(bounds, units_mil));
     let mut rows = Vec::new();
     if let Some(text) = &border {
         rows.push((board_label.to_owned(), text.clone()));
@@ -596,9 +644,17 @@ mod tests {
         board
     }
 
+    /// The rows the empty inspector would print for a board.
+    fn sizes(board: Board, units_mil: bool) -> Vec<(String, String)> {
+        let shared = crate::shared::SharedBoard::new(board);
+        let mut cache = BoardSizes::default();
+        cache.refresh(&shared);
+        cache.rows(units_mil, "Board", "Drawing")
+    }
+
     #[test]
     fn the_summary_reads_the_board_and_its_drawing_apart() {
-        let rows = size_rows(&outlined_board(), false, "Board", "Drawing");
+        let rows = sizes(outlined_board(), false);
         assert_eq!(rows.len(), 2, "a drawing past the edge is a second row");
         assert_eq!(
             rows[0],
@@ -619,7 +675,7 @@ mod tests {
             &[(1_000_000, 2_000_000), (4_000_000, 6_000_000)],
         );
         board.push(copper);
-        let rows = size_rows(&board, false, "Board", "Drawing");
+        let rows = sizes(board, false);
         assert_eq!(
             rows,
             vec![("Drawing".to_owned(), "3.000 × 4.000 mm".to_owned())]
@@ -628,7 +684,7 @@ mod tests {
 
     #[test]
     fn an_empty_board_shows_neither_size() {
-        let rows = size_rows(&Board::new(), false, "Board", "Drawing");
+        let rows = sizes(Board::new(), false);
         assert!(rows.is_empty());
     }
 
@@ -641,8 +697,109 @@ mod tests {
             &[(0, 0), (10_000_000, 0), (10_000_000, 5_000_000)],
         );
         board.push(outline);
-        let rows = size_rows(&board, true, "Board", "Drawing");
+        let rows = sizes(board, true);
         assert_eq!(rows.len(), 1, "an outline is its own drawing");
         assert_eq!(rows[0].1, "393.701 × 196.850 mil");
+    }
+
+    #[test]
+    fn the_sizes_are_measured_once_per_board() {
+        let mut shared = crate::shared::SharedBoard::new(outlined_board());
+        let mut cache = BoardSizes::default();
+
+        cache.refresh(&shared);
+        assert_eq!(cache.measured, 1, "the first frame measures the board");
+        let rows = cache.rows(false, "Board", "Drawing");
+        // A pan or a zoom asks again with the board unchanged: no walk, and the
+        // same answer.
+        cache.refresh(&shared);
+        cache.refresh(&shared);
+        assert_eq!(cache.measured, 0, "an unchanged board measures nothing");
+        assert_eq!(cache.rows(false, "Board", "Drawing"), rows);
+
+        // An edit that moves the drawing is a different board.
+        let mut copper = Layer::new("F.CU2", LayerKind::Copper, LayerSide::Top);
+        trace(
+            &mut copper,
+            &[(0, 0), (20_000_000, 0), (20_000_000, 5_000_000)],
+        );
+        shared.push(copper);
+        cache.refresh(&shared);
+        assert_eq!(cache.measured, 1, "a new revision is measured once");
+        assert_eq!(
+            cache.rows(false, "Board", "Drawing")[1],
+            ("Drawing".to_owned(), "20.000 × 5.000 mm".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_component_edit_keeps_the_measured_sizes() {
+        // A part is not drawn geometry: it adds no object, so the drawing is the
+        // same box and the revision deliberately stays put.
+        let mut shared = crate::shared::SharedBoard::new(outlined_board());
+        let mut cache = BoardSizes::default();
+        cache.refresh(&shared);
+        shared.edit_components(|board| {
+            board.components.push(etcharion_model::Component::new(
+                "R1",
+                "10k",
+                "0603",
+                LayerSide::Top,
+                Point::ORIGIN,
+                etcharion_model::Deg::ZERO,
+            ));
+        });
+        cache.refresh(&shared);
+        assert_eq!(cache.measured, 0, "the outline did not move");
+    }
+
+    /// The measurement behind `docs/metrics-log.md` 0.0.711.
+    ///
+    /// The drawing's box is the whole board, so this is the cost of the empty
+    /// Info panel per frame before the cache and per board after it. The board is
+    /// synthetic and shaped like the working project: 11 layers, 38 060 objects.
+    #[test]
+    #[ignore]
+    fn a_large_drawing_measures_its_bounds_once() {
+        let mut board = Board::new();
+        for layer in 0..11 {
+            let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+            for object in 0..3_460_i64 {
+                let x = (object * 50_000) % 190_000_000;
+                trace(&mut copper, &[(x, layer * 1_000_000), (x + 100_000, 0)]);
+            }
+            board.push(copper);
+        }
+        let objects: usize = board.layers.iter().map(|layer| layer.objects.len()).sum();
+        println!("objects: {objects}");
+
+        let mut before = Vec::new();
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            for _ in 0..10 {
+                let bounds = (board.outline_bounds(), board.drawing_bounds());
+                std::hint::black_box(bounds);
+            }
+            before.push(start.elapsed().as_secs_f64() * 100.0);
+        }
+        before.sort_by(f64::total_cmp);
+        println!("bounds, per frame: {:.3} ms", before[5]);
+
+        let shared = crate::shared::SharedBoard::new(board);
+        let mut cache = BoardSizes::default();
+        cache.refresh(&shared);
+        let mut after = Vec::new();
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            for _ in 0..10 {
+                cache.refresh(&shared);
+            }
+            after.push(start.elapsed().as_secs_f64() * 100.0);
+        }
+        after.sort_by(f64::total_cmp);
+        println!(
+            "bounds, per frame, cached: {:.5} ms, {} measured",
+            after[5], cache.measured
+        );
     }
 }

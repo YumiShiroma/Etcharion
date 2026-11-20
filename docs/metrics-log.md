@@ -11182,3 +11182,41 @@ remain the public edit API.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 block was two widgets in the inspector. Default tests 950; locale keys 2424.
 
+
+## 0.0.711 — the Info panel measures the board once, not every frame
+
+With nothing selected, Info Selected prints the board's outline size and the size
+of everything drawn. `Board::drawing_bounds` asks every object of every layer for
+its box, so the panel walked the whole board on every frame — 38 063 objects on
+`sample-HFv3`, 4.4 ms of release frame time while the owner was panning. That is
+board data, not camera data: `BoardSizes` keeps the outline box and the drawing
+box keyed by board identity and revision, as the dock rows are, and formats the
+two rows per frame from the stored boxes.
+
+Command: `ETCHARION_STAGE_TIMES=1 … view project.etchio --frames 200 --zoom 20
+--no-vsync`, release build, median of the once-a-second stage sums. Fixture:
+`sample-HFv3` (11 layers, 38 063 objects, 212 parts), all layers on, panning at a
+fixed 4 points per frame. Machine: Intel Core i5-6200U, 11 GiB, NVIDIA 940M,
+Wayland/niri.
+
+| Stage, ms/frame | Before | After |
+|---|---:|---:|
+| frame start (poll, nets, waivers) | 0.13 | 0.13 |
+| inspector (Info Selected) | **4.52** | **0.16** |
+| — of which the size walk | 4.40 | 0.00 |
+| layer stack | 1.12 | 1.29 |
+| data table | 0.80 | 0.86 |
+| chrome (top bar, ribbon) | 1.01 | 1.11 |
+| coords + status | 0.34 | 0.39 |
+| canvas (input, callback, HUD) | 0.24 | 0.26 |
+| windows | 0.01 | 0.02 |
+| panels, all of the above | 7.77 | 3.94 |
+| frame, wall clock | 33.65 | 28.09 |
+| frame, wall clock, fit zoom | 49.91 | 34.80 |
+
+At fit zoom the panels dropped from 10.3 to 4.0 ms and the frame from 49.91 to
+34.80 ms (20.0 → 28.7 fps in this window, which is presentation-bound at ~26 ms
+with the panels collapsed); at the owner's working zoom it is 33.65 → 28.09 ms.
+The headless measurement of the same walk is 6.894 ms per frame before and
+0.00003 ms cached on a synthetic 38 060-object board in debug. Default tests
+952; locale keys 2424.

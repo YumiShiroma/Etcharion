@@ -659,6 +659,8 @@ struct Shell {
     finding_counts: FindingCounts,
     /// The aperture rows of the data dock, kept until the board changes.
     aperture_rows: ApertureRows,
+    /// The board and drawing sizes of the empty inspector, measured per board.
+    board_sizes: panels::BoardSizes,
     /// The part frames of the board, rebuilt when a component or pad moves.
     part_frames: parts_view::PartFrames,
     /// The drill tool rows of the dock, rebuilt when the board changes.
@@ -810,6 +812,7 @@ impl Shell {
             finding_groups: FindingGroups::default(),
             finding_counts: FindingCounts::default(),
             aperture_rows: ApertureRows::default(),
+            board_sizes: panels::BoardSizes::default(),
             part_frames: parts_view::PartFrames::default(),
             drill_rows: panels::DrillRows::default(),
             pad_outlines: view_labels::PadOutlines::default(),
