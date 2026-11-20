@@ -74,11 +74,13 @@ impl Shell {
             let points = ring.iter().map(to_screen).collect::<Vec<_>>();
             drawn.extend(points.iter().copied());
             if points.len() >= 3 {
-                painter.add(egui::Shape::convex_polygon(
-                    points.clone(),
-                    fill,
-                    egui::Stroke::NONE,
-                ));
+                for triangle in triangulate(&points) {
+                    painter.add(egui::Shape::convex_polygon(
+                        triangle.to_vec(),
+                        fill,
+                        egui::Stroke::NONE,
+                    ));
+                }
                 painter.add(egui::Shape::closed_line(points, stroke));
             }
         }
@@ -358,6 +360,80 @@ pub(super) fn bounds_of(points: &[egui::Pos2]) -> egui::Rect {
     egui::Rect::from_min_max(min, max)
 }
 
+/// Splits a ring into triangles by ear clipping.
+///
+/// `egui::Shape::convex_polygon` closes across a notch, so a concave home plate
+/// filled with it covers the cut. The ring itself is left untouched: the
+/// outline is still the model's points in the model's order, and only the
+/// interior is triangulated.
+pub(super) fn triangulate(points: &[egui::Pos2]) -> Vec<[egui::Pos2; 3]> {
+    let mut triangles = Vec::new();
+    if points.len() < 3 {
+        return triangles;
+    }
+    let mut ring = points.to_vec();
+    // Every ear test below assumes the same winding, so a clockwise ring is
+    // reversed before the first clip.
+    if signed_area(&ring) < 0.0 {
+        ring.reverse();
+    }
+    let mut guard = ring.len() * ring.len();
+    while ring.len() > 3 && guard > 0 {
+        guard -= 1;
+        let mut clipped = false;
+        for index in 0..ring.len() {
+            let previous = (index + ring.len() - 1) % ring.len();
+            let next = (index + 1) % ring.len();
+            let ear = [ring[previous], ring[index], ring[next]];
+            // A reflex or collinear corner is not an ear.
+            if cross(ear[0], ear[1], ear[2]) <= f32::EPSILON {
+                continue;
+            }
+            let blocked = ring.iter().enumerate().any(|(other, point)| {
+                other != previous && other != index && other != next && in_triangle(*point, ear)
+            });
+            if blocked {
+                continue;
+            }
+            triangles.push(ear);
+            ring.remove(index);
+            clipped = true;
+            break;
+        }
+        if !clipped {
+            break;
+        }
+    }
+    if ring.len() == 3 {
+        triangles.push([ring[0], ring[1], ring[2]]);
+    }
+    triangles
+}
+
+/// Twice the signed area of a closed ring; positive when it winds one way.
+fn signed_area(points: &[egui::Pos2]) -> f32 {
+    let mut sum = 0.0;
+    for index in 0..points.len() {
+        let a = points[index];
+        let b = points[(index + 1) % points.len()];
+        sum += a.x * b.y - b.x * a.y;
+    }
+    sum * 0.5
+}
+
+/// The turn at `b`: positive, zero or negative for left, straight and right.
+fn cross(a: egui::Pos2, b: egui::Pos2, c: egui::Pos2) -> f32 {
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+
+/// Whether a point is inside a counter-clockwise triangle, edges included.
+fn in_triangle(point: egui::Pos2, triangle: [egui::Pos2; 3]) -> bool {
+    let a = cross(triangle[0], triangle[1], point);
+    let b = cross(triangle[1], triangle[2], point);
+    let c = cross(triangle[2], triangle[0], point);
+    (a >= 0.0 && b >= 0.0 && c >= 0.0) || (a <= 0.0 && b <= 0.0 && c <= 0.0)
+}
+
 /// Splits a closed ring into dash segments in screen space.
 ///
 /// egui has no dashed stroke, and a second colour alone was not enough to tell
@@ -428,5 +504,83 @@ pub(crate) fn paint_shape(
             points.push(first);
         }
         painter.add(egui::Shape::line(points, egui::Stroke::new(1.2, colour)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A home plate whose right edge carries a notch: concave by construction.
+    fn notched_plate() -> Vec<egui::Pos2> {
+        vec![
+            egui::pos2(0.0, 0.0),
+            egui::pos2(100.0, 0.0),
+            egui::pos2(100.0, 40.0),
+            egui::pos2(60.0, 40.0),
+            egui::pos2(60.0, 60.0),
+            egui::pos2(100.0, 60.0),
+            egui::pos2(100.0, 100.0),
+            egui::pos2(0.0, 100.0),
+        ]
+    }
+
+    fn triangle_area(triangle: [egui::Pos2; 3]) -> f32 {
+        cross(triangle[0], triangle[1], triangle[2]).abs() * 0.5
+    }
+
+    /// The even-odd test, independent of the triangulator's own predicates.
+    fn inside(ring: &[egui::Pos2], point: egui::Pos2) -> bool {
+        let mut inside = false;
+        let mut previous = ring.len() - 1;
+        for current in 0..ring.len() {
+            let a = ring[current];
+            let b = ring[previous];
+            if (a.y > point.y) != (b.y > point.y)
+                && point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x
+            {
+                inside = !inside;
+            }
+            previous = current;
+        }
+        inside
+    }
+
+    #[test]
+    fn a_concave_ring_fills_its_whole_area_and_nothing_more() {
+        let ring = notched_plate();
+        let triangles = triangulate(&ring);
+        assert_eq!(triangles.len(), ring.len() - 2, "one triangle per ear");
+        let filled: f32 = triangles
+            .iter()
+            .map(|triangle| triangle_area(*triangle))
+            .sum();
+        let expected = signed_area(&ring).abs();
+        assert!(
+            (filled - expected).abs() < 0.01,
+            "filled {filled}, ring {expected}"
+        );
+        for triangle in &triangles {
+            let centre = egui::pos2(
+                (triangle[0].x + triangle[1].x + triangle[2].x) / 3.0,
+                (triangle[0].y + triangle[1].y + triangle[2].y) / 3.0,
+            );
+            assert!(
+                inside(&ring, centre),
+                "a triangle escaped through the notch at {centre:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_clockwise_ring_triangulates_the_same_way() {
+        let mut ring = notched_plate();
+        ring.reverse();
+        let triangles = triangulate(&ring);
+        let filled: f32 = triangles
+            .iter()
+            .map(|triangle| triangle_area(*triangle))
+            .sum();
+        assert!((filled - signed_area(&ring).abs()).abs() < 0.01);
     }
 }

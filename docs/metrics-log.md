@@ -11455,3 +11455,20 @@ dash for a missing point or an empty net.
 
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build the facts directly. Default tests 1005; locale keys 2472.
+
+## 0.0.723 — the aperture preview fills a concave shape
+
+The preview filled every ring with `egui::Shape::convex_polygon`, whose convex
+hull covers the notch of a home plate and paints the cut as solid. The window
+now ear-clips each ring into triangles with its own small triangulator and adds
+them as convex fills, so the interior is exactly what the model outlines. The
+ring is not changed: the dashed ghost and the solid outline still draw the
+model's points in the model's order.
+
+Tests use a notched home plate: the triangles sum to the shoelace area within a
+hundredth of a square unit, every triangle centroid falls inside the ring by an
+independent even-odd test, and a reversed ring gives the same fill.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+test builds the concave ring from its corners. Default tests 1007; locale keys
+2472.
