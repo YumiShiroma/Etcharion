@@ -102,9 +102,17 @@ impl Shell {
                     dragging_primary,
                 );
                 let reaction = input::resolve(self.layout.input, pointer_input);
-                if reaction.pan != [0.0, 0.0] {
-                    self.camera.pan_points(reaction.pan, pixels_per_point);
-                }
+                // One gesture, one effect. `Reaction` carries either a pan or a
+                // zoom, never both, so the frame cannot apply a scroll beside a
+                // pinch as well as the pinch.
+                let zoom = match reaction {
+                    input::Reaction::Zoom(factor) => Some(factor),
+                    input::Reaction::Pan(delta) => {
+                        self.camera.pan_points(delta, pixels_per_point);
+                        None
+                    }
+                    input::Reaction::None => None,
+                };
 
                 if over_canvas && let Some(pointer) = response.hover_pos() {
                     let view = View::new(*self.camera, rect, pixels_per_point);
@@ -121,9 +129,9 @@ impl Shell {
                         self.ui.flash.preview = Some(world);
                         self.refresh_overlay();
                     }
-                    if (reaction.zoom - 1.0).abs() > 0.0001 {
+                    if let Some(factor) = zoom {
                         let anchor = self.zoom_anchor(pointer, rect, pixels_per_point, viewport);
-                        self.camera.zoom_at(anchor, viewport, reaction.zoom);
+                        self.camera.zoom_at(anchor, viewport, factor);
                     }
                 }
 

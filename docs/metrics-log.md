@@ -11313,3 +11313,25 @@ the arc as an `Arc` with its hint.
 
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build their boards in memory. Default tests 973; locale keys 2470.
+
+## 0.0.717 — One gesture, one effect
+
+The owner reported that a two-finger pan and a pinch jittered on the touchpad as
+if the movement were applied twice. `input::resolve` filled a pan and a zoom in
+the same `Reaction`, and the canvas applied both from it: the small scroll and
+the small drag a pinch reports beside it moved the board while the pinch scaled
+it, so one frame carried two movements. The 3D orbit had the same pair in its own
+form, taking the drag and the scroll of a frame as a turn and a scale.
+
+`Reaction` is `None | Pan | Zoom` now, one effect per frame, and the canvas
+matches it in one place: a pinch drops the drag and the scroll beside it, a
+two-finger scroll or a wheel notch pans once, and a drag pans only when nothing
+came with it. The 3D orbit shares `is_pinch` and follows the same order. The
+wheel keeps its meaning — the notch pans in both profiles and Control makes it a
+zoom, as the pointer table in the help window says. Tests hold the deltas of each
+combination and assert the single reaction: drag + scroll + pinch zooms only,
+drag + scroll pans only, a drag alone pans, a notch pans in each profile,
+Ctrl+wheel zooms in both, and a pinch beside a Control+wheel is not scaled twice.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+change is the gesture rule. Default tests 974; locale keys 2470.

@@ -131,13 +131,14 @@ pub enum ZoomAnchor {
 
 /// Which pointer the user is holding.
 ///
-/// The difference is real: a mouse wheel is a zoom, a two-finger touchpad
-/// scroll is a pan. Nothing in the event stream separates them reliably, so the
-/// user says which device they use and it is remembered.
+/// The difference is real: a wheel notch is a discrete step, a two-finger
+/// touchpad scroll is a continuous pan, and nothing in the event stream
+/// separates them reliably, so the user says which device they use and it is
+/// remembered.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InputProfile {
-    /// Wheel zooms, drag pans.
+    /// Wheel pans, Control+wheel zooms, drag pans.
     #[default]
     Mouse,
     /// Two-finger scroll pans, pinch zooms.
