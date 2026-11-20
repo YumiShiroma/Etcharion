@@ -2,6 +2,28 @@
 
 use crate::*;
 
+/// The hint a tool with no richer status line gives the status bar.
+///
+/// The armed commands — Cut, Draw trace, Add flash, Add polygon, Add text, Move,
+/// the origin and every `Pending` command — already compose their own lines with
+/// the data they carry. Select, Pan and Measure said only what was selected, so
+/// they read as an arm that had not taken. This maps the armed `ToolMode` and
+/// the number of things it has collected to one Fluent key and its arguments;
+/// `None` is the no-tool case and says nothing.
+pub(crate) fn stage_hint(
+    tool: Option<ToolMode>,
+    count: usize,
+) -> Option<(&'static str, Vec<(&'static str, String)>)> {
+    Some(match tool? {
+        // With picks on the board a click also takes one back out; the count
+        // itself sits on the selection line just before this one.
+        ToolMode::Select if count == 0 => ("select-armed", Vec::new()),
+        ToolMode::Select => ("select-armed-picked", Vec::new()),
+        ToolMode::Pan => ("pan-armed", Vec::new()),
+        ToolMode::Measure => ("measure-armed", vec![("count", count.to_string())]),
+    })
+}
+
 /// The kind of an object, with its D-code when it has one.
 fn object_note(kind: &str, aperture: u32) -> String {
     if aperture == 0 {
@@ -30,6 +52,7 @@ impl Shell {
             self.status_selection(ui);
             self.hover_hint(ui);
         });
+        self.stage_status(ui);
         if let Some(pending) = self.pending {
             ui.separator();
             let key = match pending {
@@ -137,6 +160,41 @@ impl Shell {
                 .truncate(),
             );
         }
+    }
+
+    /// The tool mode that owns the line, unless a richer armed tool already
+    /// speaks for the stage.
+    ///
+    /// A pending command, Move and every scene tool carry their own line; the
+    /// generic hint must not draw a second one beside them.
+    fn stage_tool(&self) -> Option<ToolMode> {
+        let spoken = self.pending.is_some()
+            || self.cursor.move_mode
+            || self.origins_ui.pending.is_some()
+            || self.ui.cut.armed
+            || self.trace_armed()
+            || self.polygon_armed()
+            || self.ui.flash.armed()
+            || self.ui.text.layer.is_some();
+        (!spoken).then_some(self.tool_mode)
+    }
+
+    /// Select, Pan and Measure name themselves before the first click.
+    fn stage_status(&self, ui: &mut egui::Ui) {
+        let count = if self.tool_mode == ToolMode::Measure {
+            self.measure.len()
+        } else {
+            self.selection_count()
+        };
+        let Some((key, args)) = stage_hint(self.stage_tool(), count) else {
+            return;
+        };
+        ui.separator();
+        ui.label(
+            egui::RichText::new(self.localizer.tr_args(key, &args))
+                .size(12.0)
+                .color(self.theme.accent()),
+        );
     }
 
     /// The armed trace tool: its layer, its points and its width.
@@ -256,5 +314,52 @@ mod tests {
     fn an_object_is_named_by_its_kind_and_code() {
         assert_eq!(object_note("площадка", 0), "площадка");
         assert_eq!(object_note("площадка", 12), "D12 · площадка");
+    }
+
+    #[test]
+    fn every_tool_and_the_no_tool_case_is_covered() {
+        for tool in [ToolMode::Select, ToolMode::Pan, ToolMode::Measure] {
+            let (key, _) = stage_hint(Some(tool), 0).expect("an armed tool names itself");
+            assert!(key.ends_with("-armed"), "{tool:?} answers with {key}");
+        }
+        assert!(stage_hint(None, 3).is_none(), "nothing armed says nothing");
+    }
+
+    #[test]
+    fn the_selection_count_picks_the_select_sentence() {
+        let (empty, args) = stage_hint(Some(ToolMode::Select), 0).expect("Select is armed");
+        assert_eq!(empty, "select-armed");
+        assert!(args.is_empty());
+
+        let (picked, _) = stage_hint(Some(ToolMode::Select), 2).expect("Select is armed");
+        assert_eq!(picked, "select-armed-picked");
+    }
+
+    #[test]
+    fn the_measure_hint_counts_the_points_it_holds() {
+        let (key, args) = stage_hint(Some(ToolMode::Measure), 1).expect("Measure is armed");
+        assert_eq!(key, "measure-armed");
+        assert_eq!(args, vec![("count", "1".to_owned())]);
+    }
+
+    #[test]
+    fn the_english_hints_say_what_the_click_does() {
+        let en = Localizer::new("en").expect("the test locale loads");
+        let text = |tool, count| {
+            let (key, args) = stage_hint(Some(tool), count).expect("the tool is armed");
+            en.tr_args(key, &args)
+        };
+        assert_eq!(
+            text(ToolMode::Select, 0),
+            "Select: click an object or drag a box · Esc clears the selection"
+        );
+        assert_eq!(
+            text(ToolMode::Pan, 0),
+            "Pan: drag to move the view · Esc leaves the tool"
+        );
+        assert_eq!(
+            text(ToolMode::Measure, 1),
+            "Measure: click two points, 1 picked · Esc leaves the tool"
+        );
     }
 }

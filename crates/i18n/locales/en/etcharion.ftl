@@ -441,6 +441,10 @@ status-warp-blocked = The compositor does not move the pointer
 status-confirm-right = right button or two-finger tap confirms
 status-cancel-esc = Esc cancels
 status-move-pick = Move: select objects or an area first
+select-armed = Select: click an object or drag a box · Esc clears the selection
+select-armed-picked = Select: click adds or removes, drag draws a box · Esc clears the selection
+pan-armed = Pan: drag to move the view · Esc leaves the tool
+measure-armed = Measure: click two points, { $count } picked · Esc leaves the tool
 status-history = History
 
 action-pour = Pour layer

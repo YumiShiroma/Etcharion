@@ -389,6 +389,14 @@ impl Shell {
             self.origins_ui.pending = None;
         } else if self.pending.is_some() {
             self.pending = None;
+        } else if self.tool_mode == ToolMode::Measure {
+            // The line promises that Esc leaves the tool; the pair goes with it
+            // so the next press does not measure from a stale point.
+            self.tool_mode = ToolMode::Select;
+            self.measure.clear();
+            self.ui.measure_ui.popup = false;
+        } else if self.tool_mode == ToolMode::Pan {
+            self.tool_mode = ToolMode::Select;
         } else if self.cursor.move_mode || self.cursor.move_from.is_some() {
             self.cancel_move();
         } else {

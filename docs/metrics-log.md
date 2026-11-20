@@ -11255,3 +11255,24 @@ actions with the full set.
 
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 change is the menu's structure, not a board. Default tests 958; locale keys 2430.
+
+## 0.0.714 — every stage tool names itself
+
+Selecting Select, Pan or Measure left the status line saying only what was
+selected, so the tool looked like it had not taken; Measure was the one that
+then consumed every canvas click. `stage_hint` now maps the armed `ToolMode` and
+the number it has collected to one Fluent key and its arguments, `None` for no
+tool, and the status panel draws it unless a richer armed line — a pending
+command, Move, Cut, the trace, polygon, text or flash tool, or an origin — is
+already speaking. Select names the click and the box, Pan names the drag, and
+Measure counts the points it holds; Esc now leaves the Pan and Measure tools,
+which is what their lines promise.
+
+The other stage commands already had hints and are unchanged. Net and Via take
+an existing selection rather than a stage click, so their `needs-selection`
+messages remain; Add line, stencil placement and panel placement do not exist as
+armed tools.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+change is the status line's text and one keyboard path. Default tests 962;
+locale keys 2438.
