@@ -285,6 +285,7 @@ fn every_contour_shape_reads_back_with_its_bounds() {
                 width: Nm::new(2_000_000),
                 height: Nm::new(1_000_000),
                 cut: Nm::new(300_000),
+                corner_radius: Nm::ZERO,
                 rotation: Deg::ZERO,
                 variant: HomePlateVariant::Plain,
             },

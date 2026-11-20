@@ -102,6 +102,7 @@ pub(super) fn stencil_choices(shell: &Shell) -> Vec<(String, ApertureShape)> {
                 width: nm(0.6),
                 height: nm(0.6),
                 cut: nm(0.2),
+                corner_radius: Nm::ZERO,
                 rotation: Deg::ZERO,
                 variant: HomePlateVariant::Inverted,
             },

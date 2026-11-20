@@ -20,6 +20,7 @@ impl Shell {
         self.editors.aperture_state.seeded = false;
         self.editors.aperture_state.outline_scale = 100.0;
         self.editors.aperture_state.cut_note = None;
+        self.editors.aperture_state.corner_note = None;
         if self.editors.aperture_state.library_path.is_empty() {
             self.editors.aperture_state.library_path = "apertures.json".to_owned();
         }
@@ -737,6 +738,7 @@ fn shape_icon(choice: ShapeChoice, outline: &[[f32; 2]]) -> Vec<Vec<[f32; 2]>> {
             width: nm(1.3),
             height: nm(1.0),
             cut: nm(0.3),
+            corner_radius: Nm::ZERO,
             rotation,
             variant: etcharion_model::HomePlateVariant::Plain,
         },

@@ -112,6 +112,56 @@ fn a_region_contour_keeps_its_arc() {
     assert_eq!(again.layer.region_arcs(0).len(), 1);
 }
 
+#[test]
+fn a_home_plate_keeps_its_rounded_corners_through_the_macro() {
+    let shape = ApertureShape::HomePlate {
+        width: Nm::new(2_000_000),
+        height: Nm::new(1_000_000),
+        cut: Nm::new(400_000),
+        corner_radius: Nm::new(300_000),
+        rotation: etcharion_model::Deg::ZERO,
+        variant: etcharion_model::HomePlateVariant::Plain,
+    };
+    let before = shape.outline().expect("a home plate has an outline");
+    let mut layer = layer_with(|layer| {
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: shape.clone(),
+            },
+        );
+    });
+    layer.add_object(
+        etcharion_model::ObjectKind::Flash,
+        10,
+        Nm::new(0),
+        &[Point::new(Nm::new(5_000_000), Nm::new(5_000_000))],
+        &[],
+    );
+    let text = gerber_text(&layer, "corner");
+    assert!(
+        text.contains("AM"),
+        "a home plate has no native aperture and goes out as a macro"
+    );
+    let parsed = crate::parse("corner.gbr", text.as_bytes()).expect("the macro parses");
+    let aperture = parsed.layer.apertures.get(&10).expect("aperture");
+    let after = aperture.shape.outline().expect("the macro has an outline");
+    assert_eq!(after.len(), before.len(), "one ring comes back");
+    assert_eq!(
+        after[0].len(),
+        before[0].len(),
+        "every sampled corner returns"
+    );
+    for (written, original) in after[0].iter().zip(&before[0]) {
+        assert!(
+            (written.x.get() - original.x.get()).abs() <= 1_000
+                && (written.y.get() - original.y.get()).abs() <= 1_000,
+            "{written:?} is within a micrometre of {original:?}"
+        );
+    }
+}
+
 fn layer_with(objects: impl FnOnce(&mut Layer)) -> Layer {
     let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
     objects(&mut layer);

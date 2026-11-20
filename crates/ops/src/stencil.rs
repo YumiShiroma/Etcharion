@@ -456,6 +456,7 @@ mod tests {
                 width: size,
                 height: size,
                 cut: Nm::new(200_000),
+                corner_radius: Nm::ZERO,
                 rotation: etcharion_model::Deg::ZERO,
                 variant: etcharion_model::HomePlateVariant::default(),
             },

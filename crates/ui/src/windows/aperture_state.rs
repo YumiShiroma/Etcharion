@@ -20,7 +20,7 @@ pub(crate) struct FieldMarks {
     pub(crate) vertices: bool,
     pub(crate) rotation: bool,
     pub(crate) outline: bool,
-    /// Corner style or mirroring of a rectangle.
+    /// Corner style or mirroring of a rectangle, or a home plate's cut.
     pub(crate) corner: bool,
 }
 
@@ -77,6 +77,8 @@ pub(crate) struct Loaded {
     pub(crate) columns: Option<u32>,
     pub(crate) rows: Option<u32>,
     pub(crate) cut: Option<f32>,
+    /// Radius of a home plate's outer corners, the field added after the cut.
+    pub(crate) corner_radius: Option<f32>,
 }
 
 impl Loaded {
@@ -174,12 +176,14 @@ impl Loaded {
                 width,
                 height,
                 cut,
+                corner_radius,
                 rotation,
                 ..
             } => {
                 loaded.width = Some(mm(*width));
                 loaded.height = Some(mm(*height));
                 loaded.cut = Some(mm(*cut));
+                loaded.corner_radius = Some(mm(*corner_radius));
                 loaded.rotation = Some(rotation.get() as f32);
             }
             ApertureShape::Outline { .. } => {}
@@ -220,6 +224,10 @@ pub(crate) struct ApertureState {
     pub(crate) cut_mm: f32,
     /// Why the cut was clamped, when the last edit moved it to a variant's limit.
     pub(crate) cut_note: Option<String>,
+    /// Radius of a home plate's outer corners, millimetres.
+    pub(crate) corner_radius_mm: f32,
+    /// Why the outer-corner radius was clamped, when the last edit moved it.
+    pub(crate) corner_note: Option<String>,
     /// Corner treatment of a plain rectangle.
     pub(crate) corner: etcharion_model::CornerStyle,
     /// Mirroring of a plain rectangle.

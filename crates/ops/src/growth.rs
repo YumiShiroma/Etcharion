@@ -63,17 +63,20 @@ pub(crate) fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShap
             rotation,
         } => grow_polygon(*diameter, *vertices, *rotation, offset_nm),
         // A home plate is a rectangle with one cut corner: the plate grows, the
-        // cut keeps its depth, which is what the paste needs at the pad's end.
+        // cut keeps its depth, and the outer corners keep their radius, which is
+        // what the paste needs at the pad's end.
         ApertureShape::HomePlate {
             width,
             height,
             cut,
+            corner_radius,
             rotation,
             variant,
         } => Some(ApertureShape::HomePlate {
             width: grown(*width)?,
             height: grown(*height)?,
             cut: *cut,
+            corner_radius: *corner_radius,
             rotation: *rotation,
             variant: *variant,
         }),

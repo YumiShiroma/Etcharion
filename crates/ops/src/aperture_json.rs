@@ -187,6 +187,7 @@ fn compound_to_json(shape: &ApertureShape) -> Option<Value> {
             width,
             height,
             cut,
+            corner_radius,
             rotation,
             variant,
         } => json!({
@@ -194,6 +195,8 @@ fn compound_to_json(shape: &ApertureShape) -> Option<Value> {
             "width": width.get(),
             "height": height.get(),
             "cut": cut.get(),
+            // Written since 0.0.725; a file from before reads it as zero.
+            "corner_radius": corner_radius.get(),
             "rotation": rotation.get(),
             "variant": plate_name(*variant),
         }),
@@ -272,6 +275,8 @@ pub(crate) fn shape_from_json(value: &Value) -> Option<ApertureShape> {
             width: number("width")?,
             height: number("height")?,
             cut: number("cut")?,
+            // Absent in a payload written before 0.0.725: those plates were flat.
+            corner_radius: number("corner_radius").unwrap_or(Nm::ZERO),
             rotation: Deg::new(angle("rotation")),
             variant: plate_from(value.get("variant").and_then(Value::as_str)),
         },
@@ -477,5 +482,27 @@ pub(crate) fn shape_from_payload(payload: &Value) -> Option<ApertureShape> {
             (points.len() >= 3).then_some(ApertureShape::Outline { points })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_old_home_plate_payload_reads_a_zero_corner_radius() {
+        let payload = json!({
+            "kind": "home_plate",
+            "width": 2_000_000,
+            "height": 1_000_000,
+            "cut": 300_000,
+            "rotation": 0.0,
+            "variant": "plain",
+        });
+        let shape = shape_from_json(&payload).expect("an old home plate still reads");
+        assert!(
+            matches!(shape, ApertureShape::HomePlate { corner_radius, .. } if corner_radius == Nm::ZERO),
+            "a payload written before 0.0.725 has square outer corners"
+        );
     }
 }

@@ -11498,3 +11498,29 @@ rotations of 0° and 90° keeps every ring simple, counter-clockwise and inside
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build the plates from their parameters. Default tests 1009; locale keys
 2472.
+
+## 0.0.725 — a home plate rounds the corners of its outer edge
+
+The home plate could shape only its cut edge; the two corners opposite the point
+or notch stayed square. `ApertureShape::HomePlate` now carries `corner_radius`,
+zero in every existing constructor and absent from an older JSON payload (the
+reader defaults it to zero), and the geometry rounds those two outer corners
+with the `CORNER_STEPS` sampling constant ADR 0004 freezes for a rounded
+rectangle, so the ring stays deterministic. `HomePlateVariant::corner_limit`
+states the rule: `2 * radius <= width - cut` keeps a corner clear of the cut and
+`2 * radius <= height` keeps the two rounded corners from meeting, so the
+smaller half wins. A zero radius returns the previous ring byte for byte.
+
+The editor puts `Corner` beside `Cut`, with the legal maximum for the current
+width, height and cut; the field clamps on load, on typing, on a size change and
+on a variant switch, and a localised reason names the value it moved to. A
+sweep over five variants, six cuts, three radii (zero, half, maximum), a square,
+a tall and a wide aperture at 0° and 90° keeps every ring simple,
+counter-clockwise and inside `width × height`. The Gerber writer already emits a
+home plate as its ring outline macro, not from its parameters, so the arcs ride
+through the file unchanged; a round trip asserts every point returns within a
+micrometre.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build the plates from their parameters. Default tests 1018; locale keys
+2476.

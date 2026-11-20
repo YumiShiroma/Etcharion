@@ -473,6 +473,7 @@ mod tests {
                 width: Nm::new(1_200_000),
                 height: Nm::new(900_000),
                 cut: Nm::new(300_000),
+                corner_radius: Nm::ZERO,
                 rotation: Deg::ZERO,
                 variant: HomePlateVariant::Radius,
             },

@@ -11,11 +11,19 @@ const HALF_HEIGHT: i64 = HEIGHT / 2;
 const MIDDLE: i64 = 300_000;
 const VARIANTS: [V; 5] = [V::Plain, V::Inverted, V::Flat, V::Radius, V::RadiusInverted];
 
-fn plate_sized(width: i64, height: i64, variant: V, cut: i64, rotation: f64) -> Vec<Point> {
+fn plate_with(
+    width: i64,
+    height: i64,
+    variant: V,
+    cut: i64,
+    corner_radius: i64,
+    rotation: f64,
+) -> Vec<Point> {
     ApertureShape::HomePlate {
         width: Nm::new(width),
         height: Nm::new(height),
         cut: Nm::new(cut),
+        corner_radius: Nm::new(corner_radius),
         rotation: Deg::new(rotation),
         variant,
     }
@@ -24,6 +32,10 @@ fn plate_sized(width: i64, height: i64, variant: V, cut: i64, rotation: f64) -> 
     .into_iter()
     .next()
     .expect("the outline is one ring")
+}
+
+fn plate_sized(width: i64, height: i64, variant: V, cut: i64, rotation: f64) -> Vec<Point> {
+    plate_with(width, height, variant, cut, 0, rotation)
 }
 
 fn plate(variant: V, cut: i64, rotation: f64) -> Vec<Point> {
@@ -203,27 +215,131 @@ fn the_limits_are_measured_against_the_body() {
 }
 
 #[test]
-fn every_variant_is_simple_over_the_cut_sweep() {
-    for (width, height) in [(1_000_000, 1_000_000), (850_000, 950_000)] {
+fn every_variant_is_simple_over_the_cut_and_corner_sweep() {
+    // The third size is wider than it is tall, so its corner limit comes from
+    // the height: the two rounded corners would otherwise meet each other.
+    for (width, height) in [
+        (1_000_000, 1_000_000),
+        (850_000, 950_000),
+        (1_200_000, 400_000),
+    ] {
+        let size = (Nm::new(width), Nm::new(height));
         for variant in VARIANTS {
             for cut in [0, 1, width / 4, width / 2, width - 1, width] {
-                for rotation in [0.0, 90.0] {
-                    let ring = plate_sized(width, height, variant, cut, rotation);
-                    let expected = if rotation == 0.0 {
-                        (width, height)
-                    } else {
-                        (height, width)
-                    };
-                    assert_eq!(
-                        bounds(&ring),
-                        expected,
-                        "{variant:?} cut {cut} at {width}×{height}, rotation {rotation}"
-                    );
-                    simple(&ring);
+                let legal_cut = variant.clamp_cut(Nm::new(cut), size.0, size.1);
+                let corner = variant.corner_limit(size.0, size.1, legal_cut).get();
+                for radius in [0, corner / 2, corner] {
+                    for rotation in [0.0, 90.0] {
+                        let ring = plate_with(width, height, variant, cut, radius, rotation);
+                        let expected = if rotation == 0.0 {
+                            (width, height)
+                        } else {
+                            (height, width)
+                        };
+                        assert_eq!(
+                            bounds(&ring),
+                            expected,
+                            "{variant:?} cut {cut} radius {radius} at {width}×{height}, rotation {rotation}"
+                        );
+                        simple(&ring);
+                    }
                 }
             }
         }
     }
+}
+
+#[test]
+fn a_rounded_corner_keeps_every_sample_at_the_radius() {
+    let width = 2_000_000;
+    let height = 1_000_000;
+    let cut = 400_000;
+    let radius = 300_000;
+    let ring = plate_with(width, height, V::Plain, cut, radius, 0.0);
+    let left = -width / 2;
+    let bottom = -height / 2;
+    // Both corner circles are tangent to the bottom, top and outer edges, so
+    // their sampled ends are exactly one radius from the centre.
+    for (centre_x, centre_y) in [
+        (left + radius, bottom + radius),
+        (left + radius, -bottom - radius),
+    ] {
+        let hits = ring
+            .iter()
+            .filter(|point| {
+                let dx = i128::from(point.x.get()) - i128::from(centre_x);
+                let dy = i128::from(point.y.get()) - i128::from(centre_y);
+                dx * dx + dy * dy == i128::from(radius) * i128::from(radius)
+            })
+            .count();
+        assert!(
+            hits >= 2,
+            "a corner arc has points {radius} nm from ({centre_x}, {centre_y})"
+        );
+    }
+    assert!(
+        !has(&ring, left, bottom),
+        "the square corner is gone from the ring"
+    );
+    simple(&ring);
+}
+
+#[test]
+fn a_zero_radius_is_todays_ring_exactly() {
+    let expected = vec![
+        Point::new(Nm::new(-HALF_WIDTH), Nm::new(-HALF_HEIGHT)),
+        Point::new(Nm::new(HALF_WIDTH - MIDDLE), Nm::new(-HALF_HEIGHT)),
+        Point::new(Nm::new(HALF_WIDTH), Nm::new(0)),
+        Point::new(Nm::new(HALF_WIDTH - MIDDLE), Nm::new(HALF_HEIGHT)),
+        Point::new(Nm::new(-HALF_WIDTH), Nm::new(HALF_HEIGHT)),
+    ];
+    assert_eq!(
+        plate_with(WIDTH, HEIGHT, V::Plain, MIDDLE, 0, 0.0),
+        expected
+    );
+    for variant in VARIANTS {
+        let limit = variant.cut_limit(Nm::new(WIDTH), Nm::new(HEIGHT)).get();
+        for cut in [0, limit / 2, limit] {
+            assert_eq!(
+                plate_with(WIDTH, HEIGHT, variant, cut, 0, 0.0),
+                plate_sized(WIDTH, HEIGHT, variant, cut, 0.0),
+                "{variant:?} cut {cut}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_corner_limit_keeps_the_arcs_clear_of_the_cut_and_each_other() {
+    let width = Nm::new(WIDTH);
+    let height = Nm::new(HEIGHT);
+    let cut = Nm::new(MIDDLE);
+    assert_eq!(
+        V::Plain.corner_limit(width, height, cut).get(),
+        (WIDTH - MIDDLE).min(HEIGHT) / 2
+    );
+    assert_eq!(
+        V::Plain
+            .corner_limit(Nm::new(WIDTH), Nm::new(400_000), cut)
+            .get(),
+        200_000
+    );
+    assert_eq!(
+        V::Plain
+            .clamp_corner_radius(Nm::new(900_000), width, height, cut)
+            .get(),
+        (WIDTH - MIDDLE).min(HEIGHT) / 2
+    );
+    assert_eq!(
+        V::Plain
+            .clamp_corner_radius(Nm::new(-5), width, height, cut)
+            .get(),
+        0
+    );
+    // The limit shrinks with the legal cut: a plate whose cut reaches the far
+    // edge has no room for a rounded outer corner.
+    let cut = V::Plain.clamp_cut(Nm::new(WIDTH), width, height);
+    assert_eq!(V::Plain.corner_limit(width, height, cut).get(), 0);
 }
 
 #[test]

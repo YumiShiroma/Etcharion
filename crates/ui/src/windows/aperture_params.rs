@@ -38,11 +38,68 @@ fn legal_cut(
     (clamped, (clamped - cut).abs() > 1e-6)
 }
 
+/// The largest outer-corner radius at these dimensions, in millimetres.
+fn corner_limit_mm(
+    width: f32,
+    height: f32,
+    cut: f32,
+    variant: etcharion_model::HomePlateVariant,
+) -> f32 {
+    variant
+        .corner_limit(
+            Nm::from_mm(f64::from(width.max(0.0))),
+            Nm::from_mm(f64::from(height.max(0.0))),
+            Nm::from_mm(f64::from(cut.max(0.0))),
+        )
+        .to_mm() as f32
+}
+
+/// The legal outer-corner radius at these dimensions, and whether it moved.
+fn legal_corner(
+    radius: f32,
+    width: f32,
+    height: f32,
+    cut: f32,
+    variant: etcharion_model::HomePlateVariant,
+) -> (f32, bool) {
+    let limit = corner_limit_mm(width, height, cut, variant);
+    let clamped = radius.clamp(0.0, limit);
+    (clamped, (clamped - radius).abs() > 1e-6)
+}
+
 impl Shell {
     /// The localised reason the cut moved to the variant's limit.
     fn cut_clamped_note(&self, value: f32) -> String {
         self.localizer
             .tr_args("aperture-cut-limit", &[("value", format!("{value:.3}"))])
+    }
+
+    /// The localised reason the outer-corner radius moved to its limit.
+    fn corner_clamped_note(&self, value: f32) -> String {
+        self.localizer
+            .tr_args("aperture-corner-limit", &[("value", format!("{value:.3}"))])
+    }
+
+    /// Pulls the corner radius back to its limit after a load, with a reason.
+    pub(crate) fn clamp_loaded_corner(&mut self) {
+        if self.editors.aperture_shape != ShapeChoice::HomePlate {
+            return;
+        }
+        let width = self.editors.aperture_width_mm;
+        let height = self.editors.aperture_height_mm;
+        let state = &self.editors.aperture_state;
+        let (radius, moved) = legal_corner(
+            state.corner_radius_mm,
+            width,
+            height,
+            state.cut_mm,
+            state.plate,
+        );
+        let note = moved.then(|| self.corner_clamped_note(radius));
+        self.editors.aperture_state.corner_radius_mm = radius;
+        if note.is_some() {
+            self.editors.aperture_state.corner_note = note;
+        }
     }
 
     /// Pulls the cut field back to the variant's limit, with a reason when it
@@ -251,6 +308,30 @@ impl Shell {
             }
         }
         self.clamp_plate_cut();
+        self.clamp_plate_corner();
+    }
+
+    /// Keeps the outer-corner radius legal after a size change.
+    fn clamp_plate_corner(&mut self) {
+        if self.editors.aperture_shape != ShapeChoice::HomePlate {
+            return;
+        }
+        let width = self.editors.aperture_width_mm;
+        let height = self.editors.aperture_height_mm;
+        let state = &self.editors.aperture_state;
+        let (radius, moved) = legal_corner(
+            state.corner_radius_mm,
+            width,
+            height,
+            state.cut_mm,
+            state.plate,
+        );
+        if !moved {
+            return;
+        }
+        let note = self.corner_clamped_note(radius);
+        self.editors.aperture_state.corner_radius_mm = radius;
+        self.editors.aperture_state.corner_note = Some(note);
     }
 
     /// Keeps the cut inside the chosen variant's limit after a size change.
@@ -438,41 +519,73 @@ impl Shell {
                 self.count_row(ui, &label, &mut rows, loaded.rows, 64);
                 self.editors.aperture_state.rows = rows;
             }
-            ShapeChoice::HomePlate => {
-                let label = self.localizer.tr("aperture-cut");
-                let (legal, clamped) = legal_cut(
-                    self.editors.aperture_state.cut_mm,
-                    self.editors.aperture_width_mm,
-                    self.editors.aperture_height_mm,
-                    self.editors.aperture_state.plate,
-                );
-                if clamped {
-                    self.editors.aperture_state.cut_mm = legal;
-                    self.editors.aperture_state.cut_note = Some(self.cut_clamped_note(legal));
-                }
-                let current = self.editors.aperture_state.cut_mm;
-                let mut cut = current;
-                // The row takes a typed value before the cut is clamped, so a
-                // number beyond the limit reaches `legal_cut` and shows why it
-                // moved instead of disappearing inside the widget's range.
-                self.length_row(ui, &label, &mut cut, loaded.cut, 0.0);
-                if cut != current {
-                    let (legal, clamped) = legal_cut(
-                        cut,
-                        self.editors.aperture_width_mm,
-                        self.editors.aperture_height_mm,
-                        self.editors.aperture_state.plate,
-                    );
-                    self.editors.aperture_state.cut_mm = legal;
-                    self.editors.aperture_state.cut_note =
-                        clamped.then(|| self.cut_clamped_note(legal));
-                }
-                if let Some(note) = self.editors.aperture_state.cut_note.clone() {
-                    ui.label(egui::RichText::new(note).size(9.0).color(self.theme.warn()));
-                }
-                self.plate_choice(ui);
-            }
+            ShapeChoice::HomePlate => self.home_plate_fields(ui),
             _ => {}
+        }
+    }
+
+    /// The cut and the outer-corner radius of a home plate, clamped as typed.
+    fn home_plate_fields(&mut self, ui: &mut egui::Ui) {
+        let loaded = self.editors.aperture_state.loaded;
+        let label = self.localizer.tr("aperture-cut");
+        let (legal, clamped) = legal_cut(
+            self.editors.aperture_state.cut_mm,
+            self.editors.aperture_width_mm,
+            self.editors.aperture_height_mm,
+            self.editors.aperture_state.plate,
+        );
+        if clamped {
+            self.editors.aperture_state.cut_mm = legal;
+            self.editors.aperture_state.cut_note = Some(self.cut_clamped_note(legal));
+        }
+        let current = self.editors.aperture_state.cut_mm;
+        let mut cut = current;
+        // The row takes a typed value before the cut is clamped, so a number
+        // beyond the limit reaches `legal_cut` and shows why it moved instead
+        // of disappearing inside the widget's range.
+        self.length_row(ui, &label, &mut cut, loaded.cut, 0.0);
+        if cut != current {
+            let (legal, clamped) = legal_cut(
+                cut,
+                self.editors.aperture_width_mm,
+                self.editors.aperture_height_mm,
+                self.editors.aperture_state.plate,
+            );
+            self.editors.aperture_state.cut_mm = legal;
+            self.editors.aperture_state.cut_note = clamped.then(|| self.cut_clamped_note(legal));
+        }
+        if let Some(note) = self.editors.aperture_state.cut_note.clone() {
+            ui.label(egui::RichText::new(note).size(9.0).color(self.theme.warn()));
+        }
+        // The corner limit is measured from the cut, so the cut is settled first.
+        self.corner_row(ui, loaded.corner_radius);
+        self.plate_choice(ui);
+    }
+
+    /// The outer-corner radius, clamped to the rule the model applies.
+    fn corner_row(&mut self, ui: &mut egui::Ui, loaded: Option<f32>) {
+        let width = self.editors.aperture_width_mm;
+        let height = self.editors.aperture_height_mm;
+        let cut = self.editors.aperture_state.cut_mm;
+        let plate = self.editors.aperture_state.plate;
+        let current = self.editors.aperture_state.corner_radius_mm;
+        let (legal, clamped) = legal_corner(current, width, height, cut, plate);
+        if clamped {
+            self.editors.aperture_state.corner_radius_mm = legal;
+            self.editors.aperture_state.corner_note = Some(self.corner_clamped_note(legal));
+        }
+        let current = self.editors.aperture_state.corner_radius_mm;
+        let mut radius = current;
+        let label = self.localizer.tr("aperture-outer-corner");
+        self.length_row(ui, &label, &mut radius, loaded, 0.0);
+        if radius != current {
+            let (legal, clamped) = legal_corner(radius, width, height, cut, plate);
+            self.editors.aperture_state.corner_radius_mm = legal;
+            self.editors.aperture_state.corner_note =
+                clamped.then(|| self.corner_clamped_note(legal));
+        }
+        if let Some(note) = self.editors.aperture_state.corner_note.clone() {
+            ui.label(egui::RichText::new(note).size(9.0).color(self.theme.warn()));
         }
     }
 
@@ -544,6 +657,7 @@ impl Shell {
         self.editors.aperture_state.plate = chosen;
         self.editors.aperture_state.cut_mm = cut;
         self.editors.aperture_state.cut_note = moved.then(|| self.cut_clamped_note(cut));
+        self.clamp_plate_corner();
     }
 
     /// A custom outline: scale, fit and one row per vertex.
@@ -741,5 +855,23 @@ mod tests {
         let (cut, moved) = legal_cut(1.4, 2.0, 1.0, V::Flat);
         assert!(moved, "the flat stops at the height");
         assert!((cut - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_corner_clamp_clears_the_cut_and_the_other_corner() {
+        // 2.0 wide, 1.0 tall, cut 0.4: the cut leaves 0.8 of width, but two
+        // corners in 1.0 of height meet at 0.5, so the height is the limit.
+        let limit = corner_limit_mm(2.0, 1.0, 0.4, V::Plain);
+        assert!((limit - 0.5).abs() < 1e-6);
+        let (radius, moved) = legal_corner(0.9, 2.0, 1.0, 0.4, V::Plain);
+        assert!(moved);
+        assert!((radius - 0.5).abs() < 1e-6);
+        // A tall plate is limited by the cut instead.
+        let limit = corner_limit_mm(1.0, 2.0, 0.4, V::Plain);
+        assert!((limit - 0.3).abs() < 1e-6);
+        // A cut at the width leaves no room at all; zero stays zero.
+        let (radius, moved) = legal_corner(0.0, 2.0, 1.0, 2.0, V::Plain);
+        assert_eq!(radius, 0.0);
+        assert!(!moved);
     }
 }

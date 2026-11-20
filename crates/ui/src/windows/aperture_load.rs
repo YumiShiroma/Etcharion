@@ -101,6 +101,7 @@ impl Shell {
                 width,
                 height,
                 cut,
+                corner_radius,
                 rotation,
                 variant,
             } => {
@@ -108,6 +109,7 @@ impl Shell {
                 self.editors.aperture_width_mm = mm(*width);
                 self.editors.aperture_height_mm = mm(*height);
                 self.editors.aperture_state.cut_mm = mm(*cut);
+                self.editors.aperture_state.corner_radius_mm = mm(*corner_radius);
                 self.editors.aperture_state.rotation = rotation.get() as f32;
                 self.editors.aperture_state.plate = *variant;
             }
@@ -120,6 +122,7 @@ impl Shell {
     pub(crate) fn load_aperture(&mut self, aperture: &Aperture) {
         self.editors.aperture_state.code = aperture.code;
         self.editors.aperture_state.cut_note = None;
+        self.editors.aperture_state.corner_note = None;
         // A file may still carry the separate "rounded rectangle" family; the
         // editor edits it as a rectangle with round corners, which draws the
         // same pad. The original is normalised the same way, so such an
@@ -219,8 +222,10 @@ impl Shell {
         }
         // A file can carry a cut its variant cannot draw; the field starts at
         // the limit and says why, rather than holding a number the preview
-        // silently shrinks.
+        // silently shrinks. The corner radius is clamped after the cut, because
+        // its own limit is measured from the legal cut.
         self.clamp_loaded_cut();
+        self.clamp_loaded_corner();
     }
 
     /// The shape the fields describe.
@@ -275,6 +280,7 @@ impl Shell {
                 width: nm(self.editors.aperture_width_mm),
                 height: nm(self.editors.aperture_height_mm),
                 cut: nm(self.editors.aperture_state.cut_mm),
+                corner_radius: nm(self.editors.aperture_state.corner_radius_mm),
                 rotation: Deg::new(f64::from(self.editors.aperture_state.rotation)),
                 variant: self.editors.aperture_state.plate,
             },
@@ -379,10 +385,27 @@ impl Shell {
                         },
                     );
             }
+            ApertureShape::HomePlate {
+                width,
+                height,
+                cut,
+                corner_radius,
+                rotation,
+                variant,
+            } => {
+                marks.width = near(mm(*width), self.editors.aperture_width_mm);
+                marks.height = near(mm(*height), self.editors.aperture_height_mm);
+                marks.rotation = near(rotation.get() as f32, self.editors.aperture_state.rotation);
+                marks.corner = near(mm(*cut), self.editors.aperture_state.cut_mm)
+                    || near(
+                        mm(*corner_radius),
+                        self.editors.aperture_state.corner_radius_mm,
+                    )
+                    || *variant != self.editors.aperture_state.plate;
+            }
             ApertureShape::Donut { .. }
             | ApertureShape::Thermal { .. }
             | ApertureShape::DPack { .. }
-            | ApertureShape::HomePlate { .. }
             | ApertureShape::Macro { .. }
             | ApertureShape::Unsupported => {}
         }
