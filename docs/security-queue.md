@@ -1,0 +1,52 @@
+# Robustness and security queue
+
+A file is untrusted input. Every reader in this program opens a file somebody
+else produced, and a project archive is a zip written by a machine that may be
+old, foreign or hostile. The rule: a bad file produces an error, never a panic,
+never a hang, never a write outside the destination the user chose.
+
+## Archives (`.etchio`, ODB++ jobs, icon packs)
+
+- [ ] **Path traversal.** An archive entry named `../../.bashrc` or an absolute
+      path must not be written outside the extraction directory. Check every
+      `zip`/`tar` extraction point; the entry name is validated against the
+      destination, and a rejected entry is an error that names it.
+- [ ] **Entry limits.** A cap on entry count, uncompressed size per entry and
+      total, and a decompression-ratio limit (a zip bomb), with a clear error.
+      The icon pack and the project archive both.
+- [ ] **Symlinks and duplicates.** A symlink entry is refused; a duplicated name
+      is a defined outcome (first or last wins, said in the docs), not a race.
+
+## JSON and text
+
+- [ ] **Depth and size limits.** `layout.json`, the aperture library, the
+      recipe, the DFM profile and its waivers, the settings written by hand:
+      a depth cap and a size cap before parsing, so a deep or huge document is
+      an error rather than a stack overflow or a minute of work.
+- [ ] **Numbers.** `NaN`, `±inf`, values beyond the `Nm` range and negative
+      sizes are rejected at the boundary, not clamped silently.
+- [ ] **Unknown keys** stay ignored (forward compatibility), but a known key with
+      the wrong type is an error naming the key.
+
+## Format readers
+
+- [ ] **Fuzz the rest.** `cargo-fuzz` covers `gerber` and `excellon` (per
+      `AGENTS.md`); add targets for `odbpp`, `ipc2581` and the project archive,
+      each with "no panic, no hang" as the property, 50 000 inputs in CI. A
+      crash becomes a test with the minimised input.
+- [ ] **Bounds before indexing.** A sweep for slicing and `as` casts on
+      file-supplied values: `data[a..b]`, `bytes[0]`, `x as u32` on a negative.
+      The pattern that fails is a panic inside a parser, which `unwrap` bans do
+      not catch.
+- [ ] **Limits that are honest.** Declared maximum counts (layers, objects,
+      points, symbols) documented per format; a file above them is refused with
+      its number, not truncated silently.
+
+## Process
+
+- [ ] **Adversarial fixtures** in the test suite: empty file, truncated header,
+      wrong unit, a coordinate at `i64::MIN`, a symbol with a negative size, a
+      zip with an absolute path, JSON nested a thousand deep. Each asserts an
+      `Err`, not a panic.
+- [ ] **`cargo audit`/`cargo deny`** already run in the gate; keep the advisory
+      ignore list to the four documented transitive entries.
