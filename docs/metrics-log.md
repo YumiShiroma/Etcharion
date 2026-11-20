@@ -11548,3 +11548,24 @@ macro round trip returns every point within a micrometre.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build the plates from their parameters. Default tests 1019; locale keys
 2476.
+
+## 0.0.727 — a rounded home plate previews without spikes
+
+The editor drew a rounded plate's fill as one `convex_polygon` per ear. epaint
+gives every path corner a miter normal whose length is `1 / sin²(θ/2)` before
+feathering it; an ear clipped from the rounded notch at 0.75 × 0.65 mm, cut
+0.26 mm, corner 0.176 mm, rotation -90° is a sliver with a near-zero angle, so
+that normal reached thousands of pixels and sheared the fill into long spikes
+outside the dashed `width × height`. The ring was not at fault: the
+reproduction asserts every point inside the plate's own box once turned back,
+consecutive points distinct, and no edge longer than the plate's diagonal. The
+fill is now one `egui::Mesh`, used as it is, while the outline keeps the
+stroke's antialiasing. Two arcs whose tangent offsets exactly fill an edge now
+both stay sharp, so the ring never repeats a vertex.
+
+The sweep now covers -90° and -45° beside 0° and 90° at every cut and radius,
+and the preview tests tessellate the fill to keep every vertex at the ring and
+check that no outline edge exceeds the diagonal.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build the plate from its parameters. Default tests 1019; locale keys 2476.

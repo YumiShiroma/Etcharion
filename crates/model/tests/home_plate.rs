@@ -75,20 +75,30 @@ fn inside(ring: &[Point], width: i64, height: i64) {
     }
 }
 
-/// In bounds always; a square ring fills the turned box exactly.
+/// Every point inside the plate's own box, whatever the turn.
+///
+/// The ring is turned back rather than compared with an axis-aligned box, so a
+/// diagonal rotation is checked in the frame the width and height belong to.
 fn check_box(ring: &[Point], width: i64, height: i64, rotation: f64, radius: i64) {
-    let (box_width, box_height) = if rotation == 0.0 {
-        (width, height)
-    } else {
-        (height, width)
-    };
-    inside(ring, box_width, box_height);
-    if radius == 0 {
-        assert_eq!(
-            bounds(ring),
-            (box_width, box_height),
-            "at rotation {rotation}"
+    let (sin, cos) = (-rotation).to_radians().sin_cos();
+    for point in ring {
+        let (x, y) = (point.x.get() as f64, point.y.get() as f64);
+        let (own_x, own_y) = (x * cos - y * sin, x * sin + y * cos);
+        assert!(
+            own_x.abs() <= width as f64 / 2.0 + 2.0 && own_y.abs() <= height as f64 / 2.0 + 2.0,
+            "{point:?} is outside {width}×{height} at rotation {rotation}"
         );
+    }
+    // The nails of an axis-aligned box are exact; a diagonal one is not.
+    let expected = match rotation {
+        0.0 => Some((width, height)),
+        90.0 | -90.0 => Some((height, width)),
+        _ => None,
+    };
+    if radius == 0
+        && let Some(expected) = expected
+    {
+        assert_eq!(bounds(ring), expected, "at rotation {rotation}");
     }
 }
 
@@ -259,7 +269,10 @@ fn every_variant_is_simple_over_the_cut_and_corner_sweep() {
             for cut in [0, 1, width / 4, width / 2, width - 1, width] {
                 let corner = variant.corner_limit(size.0, size.1).get();
                 for radius in [0, corner / 8, corner / 2, corner] {
-                    for rotation in [0.0, 90.0] {
+                    // Negative turns reach the direction the field allows but
+                    // the earlier sweep never tried: -90 swaps the sides and
+                    // -45 puts a tangent arc across a diagonal.
+                    for rotation in [0.0, 90.0, -45.0, -90.0] {
                         let ring = plate_with(width, height, variant, cut, radius, rotation);
                         check_box(&ring, width, height, rotation, radius);
                         simple(&ring);
@@ -383,6 +396,39 @@ fn a_radius_inverted_plate_rounds_all_four_vertices() {
         assert!(hits >= 2, "corner at ({centre_x}, {centre_y}) has an arc");
     }
     inside(&ring, width, height);
+    simple(&ring);
+}
+
+/// The exact preview that showed a stray edge: a rounded inverted notch at
+/// 0.75 × 0.65 mm, cut 0.26 mm, corner 0.176 mm, turned a quarter clockwise.
+#[test]
+fn a_rotated_radius_inverted_plate_stays_inside_its_own_box() {
+    let (width, height) = (750_000, 650_000);
+    let rotation = -90.0;
+    let ring = plate_with(width, height, V::RadiusInverted, 260_000, 176_000, rotation);
+    let (sin, cos) = (-rotation).to_radians().sin_cos();
+    for point in &ring {
+        let (x, y) = (point.x.get() as f64, point.y.get() as f64);
+        let (own_x, own_y) = (x * cos - y * sin, x * sin + y * cos);
+        assert!(
+            own_x.abs() <= width as f64 / 2.0 + 2.0 && own_y.abs() <= height as f64 / 2.0 + 2.0,
+            "{point:?} is outside {width}×{height} once turned back"
+        );
+    }
+    // A jump across the body would be longer than the plate's diagonal.
+    let diagonal = ((width * width + height * height) as f64).sqrt();
+    for index in 0..ring.len() {
+        let a = ring[index];
+        let b = ring[(index + 1) % ring.len()];
+        assert_ne!(a, b, "edge {index} repeats a point");
+        let length = (((b.x.get() - a.x.get()) as f64).powi(2)
+            + ((b.y.get() - a.y.get()) as f64).powi(2))
+        .sqrt();
+        assert!(
+            length <= diagonal,
+            "edge {index} is {length} nm, longer than the {diagonal} nm diagonal"
+        );
+    }
     simple(&ring);
 }
 

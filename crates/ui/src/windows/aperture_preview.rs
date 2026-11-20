@@ -73,15 +73,8 @@ impl Shell {
         for ring in &rings {
             let points = ring.iter().map(to_screen).collect::<Vec<_>>();
             drawn.extend(points.iter().copied());
-            if points.len() >= 3 {
-                for triangle in triangulate(&points) {
-                    painter.add(egui::Shape::convex_polygon(
-                        triangle.to_vec(),
-                        fill,
-                        egui::Stroke::NONE,
-                    ));
-                }
-                painter.add(egui::Shape::closed_line(points, stroke));
+            for shape in filled_ring(&points, fill, stroke) {
+                painter.add(shape);
             }
         }
         // A vertex the edit moved is marked, so a hand-drawn outline can be
@@ -360,6 +353,37 @@ pub(super) fn bounds_of(points: &[egui::Pos2]) -> egui::Rect {
     egui::Rect::from_min_max(min, max)
 }
 
+/// The fill and then the outline of one ring.
+///
+/// The fill is a single mesh, not a `convex_polygon` per ear. epaint builds a
+/// miter normal at every path vertex before feathering, and the length there is
+/// `1 / sin²(θ/2)` for a corner of angle θ. An ear clipped from a rounded notch
+/// can be a sliver with an almost straight angle, so its normal is enormous and
+/// the fill is sheared into spikes far beyond the plate. A mesh is used as it
+/// is, so only the ring's own points reach the screen; the outline still carries
+/// the stroke's antialiasing.
+pub(super) fn filled_ring(
+    points: &[egui::Pos2],
+    fill: egui::Color32,
+    stroke: egui::Stroke,
+) -> Vec<egui::Shape> {
+    let mut shapes = Vec::new();
+    if points.len() < 3 {
+        return shapes;
+    }
+    let mut mesh = egui::Mesh::default();
+    for triangle in triangulate(points) {
+        let base = mesh.vertices.len() as u32;
+        for point in triangle {
+            mesh.colored_vertex(point, fill);
+        }
+        mesh.add_triangle(base, base + 1, base + 2);
+    }
+    shapes.push(egui::Shape::mesh(mesh));
+    shapes.push(egui::Shape::closed_line(points.to_vec(), stroke));
+    shapes
+}
+
 /// Splits a ring into triangles by ear clipping.
 ///
 /// `egui::Shape::convex_polygon` closes across a notch, so a concave home plate
@@ -582,5 +606,106 @@ mod tests {
             .map(|triangle| triangle_area(*triangle))
             .sum();
         assert!((filled - signed_area(&ring).abs()).abs() < 0.01);
+    }
+
+    /// The screenshot's plate, in screen space: 0.75 × 0.65 mm, cut 0.26,
+    /// corner 0.176, turned a quarter clockwise, at the editor's scale.
+    fn rotated_plate() -> (Vec<egui::Pos2>, f32) {
+        use etcharion_model::{ApertureShape, Deg, HomePlateVariant, Nm};
+        let shape = ApertureShape::HomePlate {
+            width: Nm::new(750_000),
+            height: Nm::new(650_000),
+            cut: Nm::new(260_000),
+            corner_radius: Nm::new(176_000),
+            rotation: Deg::new(-90.0),
+            variant: HomePlateVariant::RadiusInverted,
+        };
+        let ring = shape
+            .outline()
+            .expect("a home plate has an outline")
+            .into_iter()
+            .next()
+            .expect("the outline is one ring");
+        let scale = 4.0e-4;
+        let points = ring
+            .iter()
+            .map(|point| {
+                egui::pos2(
+                    point.x.get() as f32 * scale,
+                    -(point.y.get() as f32) * scale,
+                )
+            })
+            .collect();
+        let diagonal = ((750_000f64.powi(2) + 650_000f64.powi(2)).sqrt() * f64::from(scale)) as f32;
+        (points, diagonal)
+    }
+
+    fn fill_shapes(points: &[egui::Pos2]) -> Vec<egui::Shape> {
+        filled_ring(
+            points,
+            egui::Color32::from_rgba_unmultiplied(251, 191, 36, 34),
+            egui::Stroke::new(1.5, egui::Color32::from_rgb(251, 191, 36)),
+        )
+    }
+
+    #[test]
+    fn a_rotated_home_plate_outline_has_no_edge_longer_than_its_diagonal() {
+        let (points, diagonal) = rotated_plate();
+        let shapes = fill_shapes(&points);
+        let outline = shapes
+            .iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Path(path) => Some(&path.points),
+                _ => None,
+            })
+            .expect("the ring keeps an outline");
+        assert_eq!(outline.len(), points.len(), "the outline is the ring");
+        for index in 0..outline.len() {
+            let a = outline[index];
+            let b = outline[(index + 1) % outline.len()];
+            assert_ne!(a, b, "edge {index} repeats a point");
+            let length = (b - a).length();
+            assert!(
+                length <= diagonal,
+                "edge {index} is {length} px, longer than the {diagonal} px diagonal"
+            );
+        }
+    }
+
+    /// The fill used to be one `convex_polygon` per ear. epaint feathers every
+    /// path vertex along a miter normal, and a sliver ear's near-zero angle made
+    /// that normal thousands of pixels long, painting the spikes in the report.
+    #[test]
+    fn a_sliver_ear_does_not_shear_the_fill_outside_the_ring() {
+        use egui::epaint::{ClippedShape, Primitive};
+        let (points, _) = rotated_plate();
+        // Room for the outline's half stroke and its one-pixel feather.
+        let bounds = bounds_of(&points).expand(4.0);
+        let clipped = fill_shapes(&points)
+            .into_iter()
+            .map(|shape| ClippedShape {
+                clip_rect: egui::Rect::EVERYTHING,
+                shape,
+            })
+            .collect();
+        // The tessellator wants a font atlas, so give it one frame first.
+        let context = egui::Context::default();
+        let mut output = context.run_ui(egui::RawInput::default(), |_| {});
+        output.textures_delta.clear();
+        let mut vertices = 0;
+        for primitive in context.tessellate(clipped, 1.0) {
+            let Primitive::Mesh(mesh) = primitive.primitive else {
+                continue;
+            };
+            for vertex in &mesh.vertices {
+                assert!(
+                    bounds.contains(vertex.pos),
+                    "the fill reached {:?}, far outside {bounds:?}",
+                    vertex.pos
+                );
+                vertices += 1;
+            }
+        }
+        assert!(vertices > 0, "the ring filled nothing");
     }
 }

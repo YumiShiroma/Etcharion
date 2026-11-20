@@ -87,7 +87,9 @@ fn round_corners(ring: Ring, radius: i64) -> Ring {
             continue;
         };
         let edge = distance(ring[index], ring[next]);
-        if left.tangent + right.tangent > edge {
+        // Equal tangents meet at one point; two arcs sharing a vertex would
+        // leave a repeated point in a ring that must stay simple.
+        if left.tangent + right.tangent >= edge {
             corners[index] = None;
             corners[next] = None;
         }
