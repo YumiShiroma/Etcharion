@@ -118,15 +118,6 @@ pub(crate) fn side_menu(
     response
 }
 
-/// The five CAM preparation stages, in workflow order.
-pub(crate) const STAGES: [(&str, Mode); 5] = [
-    ("stage-import", Mode::Cam),
-    ("stage-dfm", Mode::Dfm),
-    ("stage-etch", Mode::Cam),
-    ("stage-panel", Mode::Panelize),
-    ("stage-output", Mode::Cam),
-];
-
 /// Builds one row per board layer, with visibility taken from `visible`.
 pub(crate) fn layer_rows(board: &Board, visible: &[bool]) -> Vec<LayerRow> {
     board

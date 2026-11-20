@@ -705,6 +705,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.692 | **done** — a designator, name or angle commit writes one component through `SharedBoard::edit_component` and does not move the board revision, so the frame after leaving a cell extracts no connectivity (28 s debug on a 30 002-object board before, 0.4 µs after); rows are 24 points tall with the editor filling its cell and a 26-point band pitch, and the dock's search row is a full-width click target at the row height |
 | 0.0.698 | **done** — the first production cycle: a placement program written from this app matched every coordinate |
 | 0.0.700 | **done** — `Delete` is the only key that removes a selected object or part; the binding table carries `Delete` alone, the shortcut reference prints it alone, and `Backspace` stays with text fields |
+| 0.0.701 | **done** — `Tools → Stages` is gone: the submenu, its row builder, the stage icons and the state string it alone read are removed, and the five stage controls are reached where they already live, in Board, DFM, Panel, Stencil and CAM |
 
 ## Stages
 

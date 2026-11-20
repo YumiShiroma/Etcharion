@@ -103,7 +103,6 @@ datum-pick = Взять курсор
 datum-board-corner = Угол платы
 datum-apply = Применить
 menu-view = Вид
-menu-stages = Этапы
 menu-tools = Инструменты
 menu-help = Справка
 
@@ -1089,11 +1088,7 @@ toolbar-centred = По центру
 density-labels = Подписи
 density-icons = Значки
 action-reset-layout = Сбросить раскладку
-stage-import = Импорт
-stage-dfm = DFM
-stage-etch = Травление
 stage-panel = Панель
-stage-output = Вывод
 panel-objects = Объекты
 panel-history = История
 

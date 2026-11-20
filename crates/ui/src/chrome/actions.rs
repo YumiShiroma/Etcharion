@@ -101,40 +101,6 @@ impl Shell {
         }
     }
 
-    /// The live state of one preparation stage.
-    pub(crate) fn stage_state(&self, index: usize) -> String {
-        match index {
-            0 => format!("{}", self.layers.len()),
-            1 => match &self.dfm {
-                _ if self.frame.job == Some(JobKind::Dfm) => "…".to_owned(),
-                Some(report) => {
-                    let warnings = report.count(etcharion_dfm::Severity::Warning);
-                    if warnings > 0 {
-                        format!("{warnings}")
-                    } else {
-                        "OK".to_owned()
-                    }
-                }
-                None => "—".to_owned(),
-            },
-            // Etch has no tools: its state is the growth the window would
-            // apply, so the chip answers "what is in the plot" at a glance.
-            2 => etcharion_ops::film_growth(&self.board, &self.editors.film_spec)
-                .into_iter()
-                .map(|(_, growth)| growth)
-                .max()
-                .map_or_else(
-                    || "0µm".to_owned(),
-                    |growth| format!("{:.0}µm", growth as f64 / 1_000.0),
-                ),
-            3 => self.editors.panel_build.summary.map_or_else(
-                || "—".to_owned(),
-                |summary| format!("{}-up", summary.instances),
-            ),
-            _ => format!("{}", self.sources.len().max(1)),
-        }
-    }
-
     pub(crate) fn apply_library_item(&mut self) {
         if self.panel_read_only() {
             return;

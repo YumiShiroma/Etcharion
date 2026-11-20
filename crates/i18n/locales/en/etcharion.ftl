@@ -103,7 +103,6 @@ datum-pick = Use cursor
 datum-board-corner = Board corner
 datum-apply = Apply
 menu-view = View
-menu-stages = Stages
 menu-tools = Tools
 menu-help = Help
 
@@ -1089,11 +1088,7 @@ toolbar-centred = Centred
 density-labels = Labels
 density-icons = Icons
 action-reset-layout = Reset layout
-stage-import = Import
-stage-dfm = DFM
-stage-etch = Etch
 stage-panel = Panel
-stage-output = Output
 panel-objects = Objects
 panel-history = History
 

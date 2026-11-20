@@ -10992,3 +10992,17 @@ keyboard.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 binding test presses both keys through the pure resolver. Default tests 941;
 locale keys 2446.
+
+## 0.0.701 — the Tools menu stops repeating the stage controls
+
+`Tools → Stages` listed the five preparation stages with a live state and
+switched mode when a row was picked, but Board, DFM, Panel, Stencil and CAM
+already carry those controls. The submenu, its row builder, the stage icons and
+the `stage_state` string that only it read are removed, together with the
+`menu-stages` key in both locales. Nothing else used the stage table or the
+state string, so the menu opens on Measure and the stage surfaces are unchanged;
+`stage-panel`, the one stage key the inspector still reads, stays.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+change removes a menu path and leaves the mode tests untouched. Default tests
+941; locale keys 2436.

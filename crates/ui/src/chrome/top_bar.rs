@@ -341,32 +341,6 @@ impl Shell {
         }
     }
 
-    /// The five preparation stages, for a ribbon that no longer carries them.
-    ///
-    /// The stage a board is at is part of the CAM workflow - import, checks,
-    /// etch, panel, output - so it keeps a place even without a chip row.
-    fn stages_menu(&mut self, ui: &mut egui::Ui) {
-        let button = self.menu_sub(Some(Icon::Layers), self.localizer.tr("menu-stages"), None);
-        let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
-            for (index, (key, mode)) in widgets::STAGES.iter().enumerate() {
-                let state = self.stage_state(index);
-                let label = format!("{:02}  {}  {}", index + 1, self.localizer.tr(key), state);
-                if self
-                    .menu_item(ui, Some(stage_icon(index)), label, None)
-                    .clicked()
-                {
-                    self.set_mode(*mode);
-                    // Etch has no tools of its own: the step is the film
-                    // compensation, so opening it is what the row is for.
-                    if index == 2 {
-                        self.menus.show_film = true;
-                    }
-                    ui.close();
-                }
-            }
-        });
-    }
-
     fn tools_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(self.localizer.tr("menu-tools"), |ui| {
             self.tools_menu_body(ui)
@@ -426,8 +400,6 @@ impl Shell {
     /// reports.
     fn tools_menu_body(&mut self, ui: &mut egui::Ui) {
         {
-            self.stages_menu(ui);
-            ui.separator();
             // The paper spec's list, in its order. The tools that are not
             // built yet stay visible but disabled, with the reason on hover, so
             // the menu never silently lacks an entry.
@@ -536,16 +508,5 @@ impl Shell {
                 self.menus.show_film = true;
             }
         }
-    }
-}
-
-/// The icon a stage is known by, the same one its ribbon chip carried.
-fn stage_icon(index: usize) -> Icon {
-    match index {
-        0 => Icon::Import,
-        1 => Icon::Run,
-        2 => Icon::Film,
-        3 => Icon::Workspaces,
-        _ => Icon::Export,
     }
 }
