@@ -11472,3 +11472,29 @@ independent even-odd test, and a reversed ring gives the same fill.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 test builds the concave ring from its corners. Default tests 1007; locale keys
 2472.
+
+## 0.0.724 — a home plate clamps and rounds every cut
+
+The editor held a cut of 1.43 on a 0.85 × 0.95 plate in the Radius variant, so
+the ring ended in a wedge with a chord instead of a rounded point; Radius
+inverted held 3.38, and its wrap-around arc crossed the body and filled as
+shards. The cut now clamps on load, on typing, on a width or height edit and on
+a variant switch, always to `HomePlateVariant::cut_limit`, and a localised
+reason names the value it moved to. The outer bound is the width for every
+variant; the flat stops at the shorter side and the rounded notch at
+`min(width, height) - 1`, one nanometre short of the height where its tangent
+walls would lie on the top and bottom edges.
+
+The rounded point keeps a body rectangle of `width - cut` and adds a convex cap
+of radius `min(cut, height) / 2` against the right boundary, tangent to its two
+slanted edges; at `cut = width` the cap is the right half of the body. The
+rounded notch cuts the same cap into the edge: the circle sits at the cut depth
+and its left half is swept through `-π`, so the ring stays concave without
+crossing. A polygon check over all five variants, `cut` at zero, one nanometre,
+a quarter, half, `width - 1 nm` and the width, a square and a tall aperture and
+rotations of 0° and 90° keeps every ring simple, counter-clockwise and inside
+`width × height`.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build the plates from their parameters. Default tests 1009; locale keys
+2472.

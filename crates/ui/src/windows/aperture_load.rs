@@ -217,6 +217,10 @@ impl Shell {
             | ApertureShape::Macro { .. }
             | ApertureShape::Unsupported => {}
         }
+        // A file can carry a cut its variant cannot draw; the field starts at
+        // the limit and says why, rather than holding a number the preview
+        // silently shrinks.
+        self.clamp_loaded_cut();
     }
 
     /// The shape the fields describe.

@@ -39,6 +39,30 @@ fn legal_cut(
 }
 
 impl Shell {
+    /// The localised reason the cut moved to the variant's limit.
+    fn cut_clamped_note(&self, value: f32) -> String {
+        self.localizer
+            .tr_args("aperture-cut-limit", &[("value", format!("{value:.3}"))])
+    }
+
+    /// Pulls the cut field back to the variant's limit, with a reason when it
+    /// came in outside the range.
+    pub(crate) fn clamp_loaded_cut(&mut self) {
+        if self.editors.aperture_shape != ShapeChoice::HomePlate {
+            return;
+        }
+        let (cut, moved) = legal_cut(
+            self.editors.aperture_state.cut_mm,
+            self.editors.aperture_width_mm,
+            self.editors.aperture_height_mm,
+            self.editors.aperture_state.plate,
+        );
+        self.editors.aperture_state.cut_mm = cut;
+        if moved {
+            self.editors.aperture_state.cut_note = Some(self.cut_clamped_note(cut));
+        }
+    }
+
     /// The parameters the chosen shape takes, section by section.
     pub(crate) fn aperture_parameters(&mut self, ui: &mut egui::Ui) {
         if self.editors.aperture_shape == ShapeChoice::Outline {
@@ -416,30 +440,32 @@ impl Shell {
             }
             ShapeChoice::HomePlate => {
                 let label = self.localizer.tr("aperture-cut");
-                let limit = cut_limit_mm(
-                    self.editors.aperture_width_mm,
-                    self.editors.aperture_height_mm,
-                    self.editors.aperture_state.plate,
-                );
-                let (legal, moved) = legal_cut(
+                let (legal, clamped) = legal_cut(
                     self.editors.aperture_state.cut_mm,
                     self.editors.aperture_width_mm,
                     self.editors.aperture_height_mm,
                     self.editors.aperture_state.plate,
                 );
-                if moved {
-                    let note = self
-                        .localizer
-                        .tr_args("aperture-cut-limit", &[("value", format!("{legal:.3}"))]);
+                if clamped {
                     self.editors.aperture_state.cut_mm = legal;
-                    self.editors.aperture_state.cut_note = Some(note);
+                    self.editors.aperture_state.cut_note = Some(self.cut_clamped_note(legal));
                 }
                 let current = self.editors.aperture_state.cut_mm;
                 let mut cut = current;
-                self.length_row_bounded(ui, &label, &mut cut, loaded.cut, 0.0, limit);
+                // The row takes a typed value before the cut is clamped, so a
+                // number beyond the limit reaches `legal_cut` and shows why it
+                // moved instead of disappearing inside the widget's range.
+                self.length_row(ui, &label, &mut cut, loaded.cut, 0.0);
                 if cut != current {
-                    self.editors.aperture_state.cut_mm = cut;
-                    self.editors.aperture_state.cut_note = None;
+                    let (legal, clamped) = legal_cut(
+                        cut,
+                        self.editors.aperture_width_mm,
+                        self.editors.aperture_height_mm,
+                        self.editors.aperture_state.plate,
+                    );
+                    self.editors.aperture_state.cut_mm = legal;
+                    self.editors.aperture_state.cut_note =
+                        clamped.then(|| self.cut_clamped_note(legal));
                 }
                 if let Some(note) = self.editors.aperture_state.cut_note.clone() {
                     ui.label(egui::RichText::new(note).size(9.0).color(self.theme.warn()));
@@ -517,10 +543,7 @@ impl Shell {
         );
         self.editors.aperture_state.plate = chosen;
         self.editors.aperture_state.cut_mm = cut;
-        self.editors.aperture_state.cut_note = moved.then(|| {
-            self.localizer
-                .tr_args("aperture-cut-limit", &[("value", format!("{cut:.3}"))])
-        });
+        self.editors.aperture_state.cut_note = moved.then(|| self.cut_clamped_note(cut));
     }
 
     /// A custom outline: scale, fit and one row per vertex.
@@ -666,7 +689,47 @@ mod tests {
         assert!((limit(V::Flat) - 1.0).abs() < 1e-6);
         assert!((limit(V::Inverted) - 1.999_999).abs() < 1e-5);
         assert!((limit(V::Radius) - 2.0).abs() < 1e-6);
-        assert!((limit(V::RadiusInverted) - 1.999_999).abs() < 1e-5);
+        assert!((limit(V::RadiusInverted) - 0.999_999).abs() < 1e-5);
+    }
+
+    #[test]
+    fn the_clamp_holds_every_variant_over_the_cut_sweep() {
+        let variants = [V::Plain, V::Inverted, V::Flat, V::Radius, V::RadiusInverted];
+        for (width, height) in [(1.0f32, 1.0f32), (0.85, 0.95)] {
+            for variant in variants {
+                let limit = cut_limit_mm(width, height, variant);
+                for cut in [
+                    0.0,
+                    0.000_001,
+                    width / 4.0,
+                    width / 2.0,
+                    width - 0.000_001,
+                    width,
+                ] {
+                    let (clamped, moved) = legal_cut(cut, width, height, variant);
+                    assert!(
+                        (-1e-6..=limit + 1e-5).contains(&clamped),
+                        "{variant:?} cut {cut} clamped to {clamped} beyond {limit}"
+                    );
+                    assert_eq!(
+                        moved,
+                        (clamped - cut).abs() > 1e-6,
+                        "{variant:?} cut {cut} moved flag"
+                    );
+                    if cut > limit {
+                        assert!(
+                            (clamped - limit).abs() < 1e-5,
+                            "{variant:?} cut {cut} stops at {limit}, not {clamped}"
+                        );
+                    }
+                    let (again, _) = legal_cut(clamped, width, height, variant);
+                    assert!(
+                        (again - clamped).abs() < 1e-5,
+                        "{variant:?} clamped {clamped} moves again to {again}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

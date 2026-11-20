@@ -158,7 +158,9 @@ impl HomePlateVariant {
     /// A point may reach the far edge, so its limit is the width. A flat
     /// truncates the point by `cut`, so the flat cannot be taller than the
     /// plate. A notch stops one nanometre short of the far edge, where its two
-    /// halves would meet and the ring would stop being a simple polygon.
+    /// halves would meet and the ring would stop being a simple polygon; the
+    /// rounded notch also stops one nanometre short of the height, where the
+    /// cap's tangent walls would lie on the top and bottom edges.
     #[must_use]
     pub fn cut_limit(self, width: Nm, height: Nm) -> Nm {
         let width = width.get().max(1);
@@ -166,8 +168,20 @@ impl HomePlateVariant {
         match self {
             Self::Plain | Self::Radius => Nm::new(width),
             Self::Flat => Nm::new(width.min(height)),
-            Self::Inverted | Self::RadiusInverted => Nm::new((width - 1).max(0)),
+            Self::Inverted => Nm::new((width - 1).max(0)),
+            Self::RadiusInverted => Nm::new((width.min(height) - 1).max(0)),
         }
+    }
+
+    /// `cut` pulled into the range this variant accepts for `width` × `height`.
+    ///
+    /// The body is never wider than the plate, so no variant accepts a cut
+    /// below zero or beyond the width; a flat stops at the shorter side, the
+    /// notches a nanometre before the far edge, and the rounded notch a
+    /// nanometre before the shorter side.
+    #[must_use]
+    pub fn clamp_cut(self, cut: Nm, width: Nm, height: Nm) -> Nm {
+        Nm::new(cut.get().clamp(0, self.cut_limit(width, height).get()))
     }
 }
 

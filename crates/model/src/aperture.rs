@@ -273,7 +273,7 @@ fn home_plate_ring(
     let right = left + width_nm;
     let bottom = -(height_nm / 2);
     let top = bottom + height_nm;
-    let cut = cut.get().clamp(0, variant.cut_limit(width, height).get());
+    let cut = variant.clamp_cut(cut, width, height).get();
     let ring = if cut == 0 {
         home_plate_box(left, right, bottom, top)
     } else {
@@ -338,12 +338,13 @@ fn home_plate_flat(left: i64, right: i64, bottom: i64, top: i64, cut: i64) -> Ri
     ]
 }
 
-/// A point or notch whose deepest point is a circular arc of radius `cut / 2`.
+/// A point or notch whose deepest point is a circular cap.
 ///
-/// The arc touches the right boundary (`Radius`) or the notch's `cut` depth
-/// (`RadiusInverted`), so the box stays exactly `width × height`. The radius is
-/// capped at half the height, one nanometre less for the notch so its right
-/// corners stay turns of a simple ring.
+/// The cap radius is `min(cut, height) / 2`, centred on the centre line, so it
+/// is tangent to the two slanted edges. A point puts the circle against the
+/// right boundary and sweeps its right half, which is the right half of the
+/// body at `cut = width`. A notch puts the circle at the cut depth and sweeps
+/// its left half, so the ring is concave but never crosses itself.
 fn home_plate_rounded(
     left: i64,
     right: i64,
@@ -354,35 +355,17 @@ fn home_plate_rounded(
 ) -> Ring {
     let height = (top - bottom) as f64;
     let middle = (bottom + top) as f64 / 2.0;
-    let half_edge = height / 2.0;
-    // The notch keeps its radius one nanometre inside the edge: at exactly half
-    // the height the tangent lies on the bottom edge, and the right corner
-    // would no longer be a turn of a simple ring.
-    let ceiling = if inverted {
-        (half_edge - 1.0).max(0.5)
-    } else {
-        half_edge
-    };
-    let radius = ((cut as f64 / 2.0).min(ceiling)).max(0.5);
+    let radius = ((cut as f64).min(height) / 2.0).max(0.5);
+    // The point reaches the right boundary; the notch reaches the cut depth.
     let centre = if inverted {
         (right as f64 - cut as f64 + radius, middle)
     } else {
         (right as f64 - radius, middle)
     };
-    let (outer_bottom, outer_top) = if inverted {
-        ((right as f64, bottom as f64), (right as f64, top as f64))
-    } else {
-        (
-            ((right - cut) as f64, bottom as f64),
-            ((right - cut) as f64, top as f64),
-        )
-    };
-    let lower = tangent_towards(centre, radius, outer_bottom, !inverted);
-    let upper = tangent_towards(centre, radius, outer_top, !inverted);
-    let mut ring = vec![
-        plate_point(left, bottom),
-        plate_point(outer_bottom.0 as i64, outer_bottom.1 as i64),
-    ];
+    let body_x = if inverted { right } else { right - cut };
+    let lower = tangent_towards(centre, radius, (body_x as f64, bottom as f64), !inverted);
+    let upper = tangent_towards(centre, radius, (body_x as f64, top as f64), !inverted);
+    let mut ring = vec![plate_point(left, bottom), plate_point(body_x, bottom)];
     if inverted {
         // The notch's deepest point is on the far side: sweep through -π.
         let far = -std::f64::consts::PI;
@@ -397,7 +380,7 @@ fn home_plate_rounded(
         let mut tail = arc_between(centre, radius, 0.0, upper, 3);
         tail.remove(0);
         ring.extend(tail);
-        ring.push(plate_point(right - cut, top));
+        ring.push(plate_point(body_x, top));
     }
     ring.push(plate_point(left, top));
     ring

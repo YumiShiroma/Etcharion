@@ -11,10 +11,10 @@ const HALF_HEIGHT: i64 = HEIGHT / 2;
 const MIDDLE: i64 = 300_000;
 const VARIANTS: [V; 5] = [V::Plain, V::Inverted, V::Flat, V::Radius, V::RadiusInverted];
 
-fn plate(variant: V, cut: i64, rotation: f64) -> Vec<Point> {
+fn plate_sized(width: i64, height: i64, variant: V, cut: i64, rotation: f64) -> Vec<Point> {
     ApertureShape::HomePlate {
-        width: Nm::new(WIDTH),
-        height: Nm::new(HEIGHT),
+        width: Nm::new(width),
+        height: Nm::new(height),
         cut: Nm::new(cut),
         rotation: Deg::new(rotation),
         variant,
@@ -24,6 +24,10 @@ fn plate(variant: V, cut: i64, rotation: f64) -> Vec<Point> {
     .into_iter()
     .next()
     .expect("the outline is one ring")
+}
+
+fn plate(variant: V, cut: i64, rotation: f64) -> Vec<Point> {
+    plate_sized(WIDTH, HEIGHT, variant, cut, rotation)
 }
 
 fn has(ring: &[Point], x: i64, y: i64) -> bool {
@@ -184,8 +188,42 @@ fn the_limits_are_measured_against_the_body() {
     assert_eq!(V::Radius.cut_limit(width, height).get(), WIDTH);
     assert_eq!(V::Flat.cut_limit(width, height).get(), HEIGHT);
     assert_eq!(V::Inverted.cut_limit(width, height).get(), WIDTH - 1);
-    assert_eq!(V::RadiusInverted.cut_limit(width, height).get(), WIDTH - 1);
+    assert_eq!(V::RadiusInverted.cut_limit(width, height).get(), HEIGHT - 1);
     assert_eq!(plate(V::Plain, WIDTH * 2, 0.0), plate(V::Plain, WIDTH, 0.0));
+    assert_eq!(
+        V::Plain.clamp_cut(Nm::new(WIDTH * 2), width, height).get(),
+        WIDTH
+    );
+    assert_eq!(
+        V::RadiusInverted
+            .clamp_cut(Nm::new(WIDTH * 2), width, height)
+            .get(),
+        HEIGHT - 1
+    );
+}
+
+#[test]
+fn every_variant_is_simple_over_the_cut_sweep() {
+    for (width, height) in [(1_000_000, 1_000_000), (850_000, 950_000)] {
+        for variant in VARIANTS {
+            for cut in [0, 1, width / 4, width / 2, width - 1, width] {
+                for rotation in [0.0, 90.0] {
+                    let ring = plate_sized(width, height, variant, cut, rotation);
+                    let expected = if rotation == 0.0 {
+                        (width, height)
+                    } else {
+                        (height, width)
+                    };
+                    assert_eq!(
+                        bounds(&ring),
+                        expected,
+                        "{variant:?} cut {cut} at {width}×{height}, rotation {rotation}"
+                    );
+                    simple(&ring);
+                }
+            }
+        }
+    }
 }
 
 #[test]
