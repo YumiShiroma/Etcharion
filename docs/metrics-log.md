@@ -10979,3 +10979,16 @@ through a compositor.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests call `should_warp` for the startup sequence, the armed sequence and each
 refusal, so no viewport is needed. Default tests 941; locale keys 2446.
+
+## 0.0.700 — Delete deletes and Backspace belongs to text
+
+The delete binding named two keys, so a Backspace typed into a field outside a
+text editor could still remove a selected object or part. The row now names
+`Delete` alone; the resolver and the reference read the same table, so the menu
+hint and the shortcut window say `Delete` and nothing else. Backspace is left to
+the text fields, which already suppress every binding while they hold the
+keyboard.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+binding test presses both keys through the pure resolver. Default tests 941;
+locale keys 2446.

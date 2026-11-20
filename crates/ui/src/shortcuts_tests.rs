@@ -237,9 +237,9 @@ fn super_is_a_held_modifier_even_when_the_spec_names_none() {
 }
 
 #[test]
-fn delete_accepts_the_backspace_key() {
+fn delete_does_not_accept_the_backspace_key() {
     assert!(with(&[Key::Delete], Modifiers::default()).has(Shortcut::Delete));
-    assert!(with(&[Key::Backspace], Modifiers::default()).has(Shortcut::Delete));
+    assert!(!with(&[Key::Backspace], Modifiers::default()).has(Shortcut::Delete));
 }
 
 #[test]
@@ -410,7 +410,7 @@ fn a_menu_hint_is_read_from_the_table_and_the_overrides() {
     let plain = BTreeMap::new();
     assert_eq!(label(Shortcut::Undo, &plain), "Ctrl+Z");
     assert_eq!(label(Shortcut::MirrorY, &plain), "Shift+Ctrl+T");
-    assert_eq!(label(Shortcut::Delete, &plain), "Delete / Backspace");
+    assert_eq!(label(Shortcut::Delete, &plain), "Delete");
 
     let mut rebound = BTreeMap::new();
     rebound.insert("undo".to_owned(), "Ctrl+Shift+Z".to_owned());

@@ -247,7 +247,7 @@ pub(crate) const BINDINGS: &[Binding] = &[
         shortcut: Shortcut::Redo,
     },
     Binding {
-        keys: &["Delete", "Backspace"],
+        keys: &["Delete"],
         help: "help-delete",
         group: "shortcut-group-edit",
         shortcut: Shortcut::Delete,
