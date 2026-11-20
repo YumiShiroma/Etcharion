@@ -640,7 +640,6 @@ struct Shell {
     multi_selection: Vec<Hit>,
     measure: Vec<[f32; 2]>,
     tool_mode: ToolMode,
-    show_labels: bool,
     theme: Theme,
     /// The icon pack in force: bundled drawings with the user's copies on top.
     icons: icons::IconPack,
@@ -682,9 +681,6 @@ struct Shell {
     cursor: canvas::Cursor,
     overlay: paint::Overlay,
     units_mil: bool,
-    snap_grid: bool,
-    snap_object: bool,
-    snap_step_mm: f32,
     filters: Filters,
     orbit_yaw: f32,
     orbit_pitch: f32,
@@ -769,8 +765,14 @@ impl Shell {
         let visible = default_visibility(gpu.layers());
         let bounds = scene.bounds;
         let camera = camera::initial(gpu.bounds(), options.zoom);
-        let (layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
-        let (layout, localizer) = language::start(&mut board, options, localizer);
+        let (mut layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
+        let (mut layout, localizer) = language::start(&mut board, options, localizer);
+        // `--labels` asks for the labels on this run; once on, the layout keeps
+        // the choice like any other view switch.
+        if options.labels {
+            layout.show_labels = true;
+        }
+        crate::layer_row::apply_visibility(&mut layers, &layout.layer_visibility);
         // A bare launch opens on the empty scene with no board and no report to
         // explain it: the status line says what is missing.
         let saved = options
@@ -799,7 +801,6 @@ impl Shell {
             multi_selection: Vec::new(),
             measure: Vec::new(),
             tool_mode: ToolMode::Select,
-            show_labels: options.labels,
             theme: Theme::from_name(&layout.theme),
             icons: icons::IconPack::load(&cc.egui_ctx),
             layout: layout.clone(),
@@ -827,9 +828,6 @@ impl Shell {
             cursor: canvas::Cursor::default(),
             overlay: paint::Overlay::default(),
             units_mil: layout.units_mil,
-            snap_grid: true,
-            snap_object: true,
-            snap_step_mm: 1.0,
             filters: Filters::default(),
             orbit_yaw: -0.7,
             orbit_pitch: 0.9,

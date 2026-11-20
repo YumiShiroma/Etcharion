@@ -318,7 +318,7 @@ viewport {:.0} x {:.0}",
         let grid = self.board.origins.grid();
         let space = self.board.origins.space();
         let [r, g, b, a] = self.theme.accent_line().to_array();
-        let labels = if self.show_labels {
+        let labels = if self.layout.show_labels {
             self.label_anchors()
         } else {
             Vec::new()
@@ -328,7 +328,7 @@ viewport {:.0} x {:.0}",
             kind: match self.cursor.snap.map(|snap| snap.kind) {
                 Some(SnapKind::Vertex) => CursorKind::Vertex,
                 Some(SnapKind::Edge) => CursorKind::Edge,
-                None if self.snap_grid && self.snap_step_mm > 0.0 => CursorKind::Grid,
+                None if self.layout.snap_grid && self.layout.snap_step_mm > 0.0 => CursorKind::Grid,
                 None => CursorKind::Free,
             },
             colour: [
@@ -348,7 +348,7 @@ viewport {:.0} x {:.0}",
                 grid: GridSpec {
                     origin: [grid.x.get() as f32 / 1e6, grid.y.get() as f32 / 1e6],
                     space: [space.x.get() as f32 / 1e6, space.y.get() as f32 / 1e6],
-                    step: self.snap_step_mm,
+                    step: self.layout.snap_step_mm,
                     show: true,
                     pixels_per_point: self.editors.ppp,
                 },

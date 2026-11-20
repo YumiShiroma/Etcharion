@@ -376,7 +376,7 @@ impl Shell {
 
     pub(crate) fn tool_active(&self, tool: Tool) -> bool {
         match tool {
-            Tool::Labels => self.show_labels,
+            Tool::Labels => self.layout.show_labels,
             Tool::Dfm => self.frame.job == Some(JobKind::Dfm),
             Tool::ExtractNets => self.frame.job == Some(JobKind::Nets),
             Tool::Move => self.cursor.move_mode,

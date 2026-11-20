@@ -430,7 +430,7 @@ impl Shell {
             self.fit_window();
         }
         if keys.has(Shortcut::Labels) {
-            self.show_labels = !self.show_labels;
+            self.layout.show_labels = !self.layout.show_labels;
         }
         if keys.has(Shortcut::PartReferences) {
             self.layout.show_part_references = !self.layout.show_part_references;

@@ -40,7 +40,7 @@ impl Shell {
             Tool::Pour => self.pour(),
             Tool::Dfm => self.run_dfm(),
             Tool::Stackup => self.menus.show_stackup = true,
-            Tool::Labels => self.show_labels = !self.show_labels,
+            Tool::Labels => self.layout.show_labels = !self.layout.show_labels,
             Tool::Undo => {
                 if self.history.undo(&mut self.board).is_some() {
                     self.rebuild();

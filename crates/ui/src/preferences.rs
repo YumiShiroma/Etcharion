@@ -607,7 +607,10 @@ impl Shell {
         ui.strong(self.localizer.tr("prefs-view"));
         ui.separator();
         ui.checkbox(&mut self.layout.show_hud, self.localizer.tr("camera-hud"));
-        ui.checkbox(&mut self.show_labels, self.localizer.tr("action-labels"));
+        ui.checkbox(
+            &mut self.layout.show_labels,
+            self.localizer.tr("action-labels"),
+        );
         ui.horizontal(|ui| {
             ui.label(self.localizer.tr("zoom-anchor"));
             for (anchor, key) in [
@@ -805,7 +808,6 @@ impl Shell {
             let theme = self.theme;
             self.layout = Layout::default();
             self.theme = theme;
-            self.show_labels = false;
         }
     }
 

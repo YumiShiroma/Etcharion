@@ -106,7 +106,7 @@ impl Shell {
     /// signal than a grid line. The returned [`Snap`] names the object so the
     /// marker and the status bar can say what the cursor is attached to.
     pub(crate) fn snap_point(&self, world: [f32; 2]) -> (Option<Snap>, [f32; 2]) {
-        if self.snap_object {
+        if self.layout.snap_object {
             let tolerance_mm = 10.0 / self.camera.scale.max(0.000_1);
             let point = Point::new(
                 Nm::new((world[0] * 1e6) as i64),
@@ -132,14 +132,14 @@ impl Shell {
                 }
             }
         }
-        if self.snap_grid && self.snap_step_mm > 0.0 {
+        if self.layout.snap_grid && self.layout.snap_step_mm > 0.0 {
             let grid = self.board.origins.grid();
             return (
                 None,
                 snap_to_grid(
                     world,
                     [grid.x.get() as f32 / 1e6, grid.y.get() as f32 / 1e6],
-                    self.snap_step_mm,
+                    self.layout.snap_step_mm,
                 ),
             );
         }

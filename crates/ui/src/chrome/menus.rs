@@ -648,7 +648,7 @@ impl Shell {
             let mut changed = false;
             changed |= check(
                 ui,
-                &mut self.show_labels,
+                &mut self.layout.show_labels,
                 self.localizer.tr("action-labels"),
             )
             .changed();

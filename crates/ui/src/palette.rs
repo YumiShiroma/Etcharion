@@ -134,7 +134,9 @@ impl Shell {
             PaletteAction::Stackup => self.menus.show_stackup = true,
             PaletteAction::OpenFile => self.start_dialog(FileDialog::Open),
             PaletteAction::Save => self.save_project(),
-            PaletteAction::Labels => self.show_labels = !self.show_labels,
+            PaletteAction::Labels => {
+                self.layout.show_labels = !self.layout.show_labels;
+            }
             PaletteAction::Measure => {
                 self.tool_mode = if self.tool_mode == ToolMode::Measure {
                     ToolMode::Select

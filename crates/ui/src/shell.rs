@@ -33,6 +33,22 @@ impl Shell {
         self.filter.layers.resize(self.layers.len(), true);
     }
 
+    /// Applies the layer switches the layout remembers, by name.
+    ///
+    /// A row the file does not name keeps the switch its kind and the session
+    /// gave it, so a board with new layers opens on their defaults.
+    pub(crate) fn apply_layer_visibility(&mut self) {
+        layer_row::apply_visibility(&mut self.layers, &self.layout.layer_visibility);
+    }
+
+    /// Records every row's switch, by name, so the next start agrees.
+    ///
+    /// Only a switch the user made is recorded: DFM's temporary isolate and
+    /// its restore are a view of a finding, not a setting.
+    pub(crate) fn remember_layer_visibility(&mut self) {
+        self.layout.layer_visibility = layer_row::remember_visibility(&self.layers);
+    }
+
     /// Recomputes which net each object is on for the board in front.
     ///
     /// The frame calls this once, but a load, a document switch and a panel
@@ -695,6 +711,7 @@ impl Shell {
         if let Some(allowed) = self.filter.layers.get_mut(index) {
             *allowed = true;
         }
+        self.remember_layer_visibility();
         let name = self
             .board
             .layers

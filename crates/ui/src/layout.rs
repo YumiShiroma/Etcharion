@@ -240,6 +240,21 @@ pub struct Layout {
     /// Whether every part's designator is labelled on the board.
     #[serde(default)]
     pub show_part_references: bool,
+    /// Whether D-code labels are drawn over the flashes in view.
+    #[serde(default)]
+    pub show_labels: bool,
+    /// Whether the pointer snaps to grid lines.
+    #[serde(default = "yes")]
+    pub snap_grid: bool,
+    /// Whether the pointer snaps to object vertices and edges.
+    #[serde(default = "yes")]
+    pub snap_object: bool,
+    /// Grid snapping step, in millimetres. Zero or less snaps nowhere.
+    #[serde(default = "default_snap_step")]
+    pub snap_step_mm: f32,
+    /// Which layers are on, by name, as the user last left them.
+    #[serde(default)]
+    pub layer_visibility: std::collections::BTreeMap<String, bool>,
     /// Whether the swap chain waits for vertical blank.
     #[serde(default = "yes")]
     pub vsync: bool,
@@ -353,6 +368,11 @@ impl Default for Layout {
             show_pin_numbers: false,
             show_part_centroids: true,
             show_part_references: false,
+            show_labels: false,
+            snap_grid: true,
+            snap_object: true,
+            snap_step_mm: default_snap_step(),
+            layer_visibility: std::collections::BTreeMap::new(),
             vsync: true,
             panel_scene_limit: default_panel_scene_limit(),
             export_format: 0,
@@ -612,6 +632,11 @@ fn default_recent_count() -> usize {
     5
 }
 
+/// Serde default for the grid step: one millimetre, the fresh value.
+fn default_snap_step() -> f32 {
+    1.0
+}
+
 fn default_panel_scene_limit() -> usize {
     500_000
 }
@@ -650,324 +675,5 @@ mod base_tests {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_visible_rect_excludes_the_chrome() {
-        let layout = Layout::default();
-        let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
-        let visible = layout.visible_rect(screen);
-        assert_eq!(visible.min.x, 324.0);
-        assert_eq!(
-            visible.min.y,
-            CHROME_MARGIN + layout.topbar_h + CHROME_GAP + layout.toolbar_h + CHROME_GAP
-        );
-        assert_eq!(visible.max.x, 1600.0 - 360.0);
-        assert_eq!(visible.max.y, 900.0 - 12.0);
-    }
-
-    #[test]
-    fn a_mode_without_a_ribbon_gets_its_band_back() {
-        let layout = Layout::default();
-        let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
-        let without = layout.visible_rect_with(screen, false);
-        assert_eq!(without.min.y, CHROME_MARGIN + layout.topbar_h + CHROME_GAP);
-        assert_eq!(
-            layout.visible_rect(screen).min.y - without.min.y,
-            layout.toolbar_h + CHROME_GAP
-        );
-    }
-
-    #[test]
-    fn a_card_hangs_at_the_bottom_centre_of_the_stage() {
-        let stage = egui::Rect::from_min_max(egui::pos2(324.0, 100.0), egui::pos2(1240.0, 888.0));
-        let card = card_rect(stage, egui::vec2(260.0, 90.0), CARD_MARGIN);
-        assert_eq!(card.center().x, stage.center().x);
-        assert_eq!(card.max.y, stage.max.y - CARD_MARGIN);
-        assert!(card.min.y >= stage.min.y + CARD_MARGIN);
-        assert!(card.min.x >= stage.min.x && card.max.x <= stage.max.x);
-    }
-
-    #[test]
-    fn a_narrow_stage_keeps_the_card_inside() {
-        let stage = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(200.0, 400.0));
-        let card = card_rect(stage, egui::vec2(160.0, 60.0), CARD_MARGIN);
-        assert_eq!(card.min.x, stage.min.x + CARD_MARGIN);
-        assert!(card.max.x <= stage.max.x);
-    }
-
-    #[test]
-    fn a_card_taller_than_the_stage_stops_above_the_hint_line() {
-        let stage = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(800.0, 300.0));
-        let card = card_rect(stage, egui::vec2(260.0, 420.0), CARD_MARGIN);
-        assert_eq!(card.max.y, stage.max.y - CARD_MARGIN);
-        assert!(card.min.y < stage.min.y);
-    }
-
-    #[test]
-    fn a_collapsed_side_gives_its_space_back() {
-        let mut layout = Layout::default();
-        layout.left.collapsed = true;
-        let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
-        assert_eq!(layout.visible_rect(screen).min.x, 12.0);
-    }
-
-    #[test]
-    fn a_side_width_is_clamped_to_the_splitter_range() {
-        let mut side = Side {
-            width: 900.0,
-            ..Side::default()
-        };
-        assert_eq!(side.effective_width(), SIDE_MAX);
-        side.width = 10.0;
-        assert_eq!(side.effective_width(), SIDE_MIN);
-        side.collapsed = true;
-        assert_eq!(side.effective_width(), 0.0);
-    }
-
-    #[test]
-    fn an_oversized_side_leaves_the_stage_on_screen() {
-        let mut layout = Layout::default();
-        layout.right.width = 900.0;
-        let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
-        assert_eq!(
-            layout.visible_rect(screen).max.x,
-            1600.0 - (CHROME_MARGIN + SIDE_MAX + CHROME_GAP)
-        );
-    }
-
-    #[test]
-    fn a_layout_without_a_profile_is_a_mouse_layout() {
-        // Layouts saved before the input profiles existed must keep working.
-        let layout = Layout::default();
-        let mut json = serde_json::to_value(&layout).unwrap();
-        json.as_object_mut().unwrap().remove("input");
-        let back: Layout = serde_json::from_value(json).unwrap();
-        assert_eq!(back.input, InputProfile::Mouse);
-    }
-
-    #[test]
-    fn a_layout_without_a_selection_width_uses_one_and_a_half_pixels() {
-        let layout = Layout::default();
-        let mut json = serde_json::to_value(&layout).unwrap();
-        json.as_object_mut().unwrap().remove("selection_px");
-        let back: Layout = serde_json::from_value(json).unwrap();
-        assert!((back.selection_px - 1.5).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn the_units_a_user_chose_survive_a_restart() {
-        let layout = Layout {
-            units_mil: true,
-            ..Layout::default()
-        };
-        let json = serde_json::to_string(&layout).unwrap();
-        let back: Layout = serde_json::from_str(&json).unwrap();
-        assert!(back.units_mil);
-
-        // A layout written before the field existed reads in millimetres.
-        let mut json = serde_json::to_value(Layout::default()).unwrap();
-        json.as_object_mut().unwrap().remove("units_mil");
-        let old: Layout = serde_json::from_value(json).unwrap();
-        assert!(!old.units_mil);
-    }
-
-    #[test]
-    fn the_export_folder_a_user_used_survives_a_restart() {
-        let layout = Layout {
-            export_folder: "/tmp/gerbers".to_owned(),
-            ..Layout::default()
-        };
-        let json = serde_json::to_string(&layout).unwrap();
-        let back: Layout = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.export_folder, "/tmp/gerbers");
-
-        let mut json = serde_json::to_value(Layout::default()).unwrap();
-        json.as_object_mut().unwrap().remove("export_folder");
-        let old: Layout = serde_json::from_value(json).unwrap();
-        assert!(old.export_folder.is_empty());
-    }
-
-    #[test]
-    fn a_layout_without_vsync_keeps_vsync_on() {
-        let layout = Layout::default();
-        let mut json = serde_json::to_value(&layout).unwrap();
-        json.as_object_mut().unwrap().remove("vsync");
-        let back: Layout = serde_json::from_value(json).unwrap();
-        assert!(back.vsync);
-    }
-
-    #[test]
-    fn part_references_start_hidden_and_survive_a_restart() {
-        assert!(!Layout::default().show_part_references);
-
-        let layout = Layout {
-            show_part_references: true,
-            ..Layout::default()
-        };
-        let json = serde_json::to_string(&layout).unwrap();
-        let back: Layout = serde_json::from_str(&json).unwrap();
-        assert!(back.show_part_references);
-
-        // A layout written before the switch existed keeps labels off.
-        let mut json = serde_json::to_value(Layout::default()).unwrap();
-        json.as_object_mut().unwrap().remove("show_part_references");
-        let old: Layout = serde_json::from_value(json).unwrap();
-        assert!(!old.show_part_references);
-    }
-
-    #[test]
-    fn recent_paths_are_unique_newest_first_and_capped() {
-        let mut recent = Vec::new();
-        remember(&mut recent, "/a", 5);
-        remember(&mut recent, "/b", 5);
-        remember(&mut recent, "/a", 5);
-        assert_eq!(recent, vec!["/a".to_owned(), "/b".to_owned()]);
-        for index in 0..20 {
-            remember(&mut recent, &format!("/{index}"), 5);
-        }
-        assert_eq!(recent.len(), 5);
-        assert_eq!(recent[0], "/19");
-    }
-
-    #[test]
-    fn the_recent_limit_is_clamped_to_the_menu_range() {
-        let mut recent = Vec::new();
-        for index in 0..10 {
-            remember(&mut recent, &format!("/{index}"), 1);
-        }
-        assert_eq!(recent.len(), 3);
-        for index in 0..30 {
-            remember(&mut recent, &format!("/{index}"), 99);
-        }
-        assert_eq!(recent.len(), 20);
-    }
-
-    #[test]
-    fn a_layout_without_a_ratio_tolerance_uses_fifteen_percent() {
-        let layout = Layout::default();
-        let mut json = serde_json::to_value(&layout).unwrap();
-        json.as_object_mut()
-            .unwrap()
-            .remove("panel_ratio_tolerance");
-        let back: Layout = serde_json::from_value(json).unwrap();
-        assert!((back.panel_ratio_tolerance - 15.0).abs() < f64::EPSILON);
-    }
-
-    #[test]
-    fn the_stencil_target_survives_a_restart() {
-        let mut layout = Layout::default();
-        assert_eq!(
-            layout.stencil_target,
-            crate::documents::StencilTarget::Source
-        );
-        layout.stencil_target = crate::documents::StencilTarget::Panel;
-        let json = serde_json::to_string(&layout).unwrap();
-        let back: Layout = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.stencil_target, crate::documents::StencilTarget::Panel);
-    }
-
-    #[test]
-    fn the_language_survives_a_restart() {
-        let mut layout = Layout::default();
-        assert!(layout.language.is_empty(), "the command line seeds it");
-        layout.language = "ru".to_owned();
-        let json = serde_json::to_string(&layout).unwrap();
-        let back: Layout = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.language, "ru");
-    }
-
-    #[test]
-    fn layer_defaults_survive_a_round_trip() {
-        let mut layout = Layout::default();
-        let colours = etcharion_model::LayerColors {
-            flash: [1, 2, 3, 255],
-            draw: [4, 5, 6, 128],
-        };
-        layout
-            .layer_defaults
-            .insert("top_copper".to_owned(), colours);
-        let json = serde_json::to_string(&layout).unwrap();
-        let back: Layout = serde_json::from_str(&json).unwrap();
-        assert_eq!(
-            back.layer_defaults.get("top_copper").copied(),
-            Some(colours)
-        );
-    }
-
-    #[test]
-    fn a_layout_without_a_ui_scale_uses_the_native_size() {
-        let layout = Layout::default();
-        let mut json = serde_json::to_value(&layout).unwrap();
-        json.as_object_mut().unwrap().remove("ui_scale");
-        let back: Layout = serde_json::from_value(json).unwrap();
-        assert!((back.ui_scale - 1.0).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn coords_sits_on_the_hint_however_short_the_layer_list_is() {
-        let stage = egui::Rect::from_min_max(egui::pos2(12.0, 130.0), egui::pos2(312.0, 900.0));
-        let stack = left_stack(stage, CHROME_GAP, 88.0, 168.0);
-        assert_eq!(stack.status_y, 900.0 - 88.0);
-        assert_eq!(
-            stack.coords_y,
-            900.0 - 88.0 - CHROME_GAP - 168.0,
-            "Coords is anchored to the hint, not to the layer list"
-        );
-        assert_eq!(
-            stack.layers,
-            stack.coords_y - CHROME_GAP - stage.min.y,
-            "the list may use everything above Coords"
-        );
-    }
-
-    #[test]
-    fn a_short_stage_keeps_a_minimum_layer_list() {
-        let stage = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(300.0, 260.0));
-        let stack = left_stack(stage, CHROME_GAP, 88.0, 168.0);
-        assert!(stack.layers >= MIN_LAYER_LIST);
-        assert_eq!(stack.coords_y, MIN_LAYER_LIST + CHROME_GAP);
-    }
-
-    #[test]
-    fn the_layout_round_trips_through_json() {
-        let layout = Layout {
-            toolbar_width: ToolbarWidth::Centered,
-            density: Density::Icons,
-            input: InputProfile::Touchpad,
-            ..Layout::default()
-        };
-        let text = serde_json::to_string(&layout).unwrap();
-        let back: Layout = serde_json::from_str(&text).unwrap();
-        assert_eq!(back, layout);
-    }
-
-    #[test]
-    fn window_places_survive_a_restart() {
-        let mut layout = Layout::default();
-        assert!(layout.windows.is_empty(), "nothing has been moved yet");
-        layout
-            .windows
-            .insert("reports".to_owned(), [12.0, 40.0, 720.0, 520.0]);
-        let json = serde_json::to_string(&layout).unwrap();
-        let back: Layout = serde_json::from_str(&json).unwrap();
-        assert_eq!(
-            back.windows.get("reports").copied(),
-            Some([12.0, 40.0, 720.0, 520.0])
-        );
-        // A layout written before windows had places still loads.
-        let mut value = serde_json::to_value(Layout::default()).unwrap();
-        value.as_object_mut().unwrap().remove("windows");
-        let back: Layout = serde_json::from_value(value).unwrap();
-        assert!(back.windows.is_empty());
-    }
-
-    #[test]
-    fn a_layout_without_a_panel_cache_gets_the_default() {
-        let mut value = serde_json::to_value(Layout::default()).unwrap();
-        value.as_object_mut().unwrap().remove("panel_scene_limit");
-        let back: Layout = serde_json::from_value(value).unwrap();
-        assert_eq!(back.panel_scene_limit, 500_000);
-    }
-}
+#[path = "layout_tests.rs"]
+mod tests;

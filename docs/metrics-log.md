@@ -11220,3 +11220,24 @@ with the panels collapsed); at the owner's working zoom it is 33.65 → 28.09 ms
 The headless measurement of the same walk is 6.894 ms per frame before and
 0.00003 ms cached on a synthetic 38 060-object board in debug. Default tests
 952; locale keys 2424.
+
+## 0.0.712 — the view state and the snap mode survive a restart
+
+The switches that lived only in `Shell` were lost on exit: the D-code labels
+(`show_labels`), grid snapping, object snapping and the grid step. They now sit
+in `Layout` beside the Show-menu rows, with serde defaults so an old
+`layout.json` still loads, and the ribbon, shortcuts, palette, Preferences, the
+Coords card and the paint pass all read the same fields. Layer visibility is
+recorded by layer name in `layout.layer_visibility` on every switch the user
+makes and applied when the window opens and when a project is loaded; the DFM
+finding isolate and its restore are a view of a finding, not a setting, so they
+are not recorded. `--labels` still turns the D-codes on for the run, and the
+choice then persists like any other switch.
+
+Command: `target/debug/etcharion-app view tests/legacy/simple/input --frames 3`
+with an isolated `XDG_CONFIG_HOME`, plus `cargo test --workspace` (debug). A
+fresh config writes today's defaults — labels off, both snaps on at 1.000 mm.
+A layout with every switch flipped and `simple.ger` hidden reads them back on
+exit, and a screenshot of the window with that map shows an empty canvas while
+the same board with an empty map draws it. A file without the new keys falls
+back to those defaults. Default tests 956; locale keys 2424.

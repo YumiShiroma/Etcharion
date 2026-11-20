@@ -625,6 +625,7 @@ impl Shell {
                 crate::documents::resolve_target(self.layout.stencil_target, true);
         }
         self.rebuild_layers();
+        self.apply_layer_visibility();
         // The net answers name objects of the board that just went away, and a
         // fresh board starts at revision zero just like the old one did.
         self.refresh_nets();

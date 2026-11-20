@@ -279,6 +279,7 @@ impl Shell {
                         row.visible = false;
                     }
                     self.cursor.layer_solo = None;
+                    self.remember_layer_visibility();
                 }
                 if ui
                     .small_button(fonts::ICON_EYE)
@@ -289,6 +290,7 @@ impl Shell {
                         row.visible = true;
                     }
                     self.cursor.layer_solo = None;
+                    self.remember_layer_visibility();
                 }
                 ui.weak(egui::RichText::new(format!("{}", self.layers.len())).size(10.0));
                 self.help_link(ui, windows::HelpTopic::Cam);
@@ -344,6 +346,7 @@ impl Shell {
             row.visible = on;
         }
         self.cursor.layer_solo = restore;
+        self.remember_layer_visibility();
     }
 
     fn layer_row_editor(&mut self, ui: &mut egui::Ui, index: usize) -> egui::Rect {
@@ -395,6 +398,7 @@ impl Shell {
                 if crate::properties::visibility_toggle(ui, flash, visible) {
                     self.layers[index].visible = !self.layers[index].visible;
                     self.cursor.layer_solo = None;
+                    self.remember_layer_visibility();
                 }
                 ui.add_sized(
                     [layer_row::GRIP_WIDTH, 18.0],

@@ -86,7 +86,7 @@ impl Shell {
     fn coords_step(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         let step = self.localizer.tr("panel-grid-step");
-        ui.add_enabled_ui(self.snap_grid, |ui| {
+        ui.add_enabled_ui(self.layout.snap_grid, |ui| {
             egui::Frame::NONE
                 .fill(theme.field())
                 .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
@@ -108,9 +108,9 @@ impl Shell {
                             // carries a bare number - and it is that unit's
                             // number, not millimetres wearing another name.
                             let mut step = if self.units_mil {
-                                f64::from(self.snap_step_mm) * crate::MIL_PER_MM
+                                f64::from(self.layout.snap_step_mm) * crate::MIL_PER_MM
                             } else {
-                                f64::from(self.snap_step_mm)
+                                f64::from(self.layout.snap_step_mm)
                             };
                             let decimals = if self.units_mil { 2 } else { 4 };
                             if ui
@@ -130,7 +130,7 @@ impl Shell {
                                 } else {
                                     step
                                 };
-                                self.snap_step_mm = (mm as f32).max(0.000_1);
+                                self.layout.snap_step_mm = (mm as f32).max(0.000_1);
                             }
                         });
                     });
@@ -147,17 +147,17 @@ impl Shell {
         let grid_hint = self.localizer.tr("panel-snap-grid");
         let object_hint = self.localizer.tr("panel-snap-object");
         coords_row(ui, label, theme.text_tertiary(), |ui| {
-            if crate::widgets::toggle_chip(ui, theme, self.snap_grid, grid)
+            if crate::widgets::toggle_chip(ui, theme, self.layout.snap_grid, grid)
                 .on_hover_text(grid_hint)
                 .clicked()
             {
-                self.snap_grid = !self.snap_grid;
+                self.layout.snap_grid = !self.layout.snap_grid;
             }
-            if crate::widgets::toggle_chip(ui, theme, self.snap_object, object)
+            if crate::widgets::toggle_chip(ui, theme, self.layout.snap_object, object)
                 .on_hover_text(object_hint)
                 .clicked()
             {
-                self.snap_object = !self.snap_object;
+                self.layout.snap_object = !self.layout.snap_object;
             }
         });
     }

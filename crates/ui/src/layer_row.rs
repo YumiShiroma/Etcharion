@@ -176,8 +176,30 @@ pub(crate) fn double_click_visibility(
     }
 }
 
-/// The visibility flags the board pass, picking and snapping share.
+/// Applies the layer switches a saved layout remembers, by name.
 ///
+/// A row the file does not name keeps the switch its kind and the session
+/// gave it, so a board with new layers opens on their defaults.
+pub(crate) fn apply_visibility(
+    layers: &mut [LayerRow],
+    saved: &std::collections::BTreeMap<String, bool>,
+) {
+    for row in layers {
+        if let Some(visible) = saved.get(&row.name) {
+            row.visible = *visible;
+        }
+    }
+}
+
+/// Records every row's switch by name, for the layout to keep.
+pub(crate) fn remember_visibility(layers: &[LayerRow]) -> std::collections::BTreeMap<String, bool> {
+    layers
+        .iter()
+        .map(|row| (row.name.clone(), row.visible))
+        .collect()
+}
+
+/// The visibility flags the board pass, picking and snapping share.
 /// Stencil draws only its four layers, so the mask belongs here rather than in
 /// each caller.
 pub(crate) fn visible_flags(layers: &[LayerRow], mode: Mode) -> Vec<bool> {
@@ -191,6 +213,32 @@ pub(crate) fn visible_flags(layers: &[LayerRow], mode: Mode) -> Vec<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_saved_switch_applies_by_name_and_leaves_new_layers_alone() {
+        let top =
+            etcharion_model::Layer::new("Top", LayerKind::Copper, etcharion_model::LayerSide::Top);
+        let bottom = etcharion_model::Layer::new(
+            "Bottom",
+            LayerKind::Copper,
+            etcharion_model::LayerSide::Bottom,
+        );
+        let mut layers = vec![
+            LayerRow::for_layer(&top, true),
+            LayerRow::for_layer(&bottom, true),
+        ];
+        let saved = std::collections::BTreeMap::from([
+            ("Top".to_owned(), false),
+            ("a layer this board does not have".to_owned(), false),
+        ]);
+        apply_visibility(&mut layers, &saved);
+        assert!(!layers[0].visible);
+        assert!(layers[1].visible, "an unnamed row keeps its switch");
+
+        let recorded = remember_visibility(&layers);
+        assert_eq!(recorded.get("Top"), Some(&false));
+        assert_eq!(recorded.get("Bottom"), Some(&true));
+    }
 
     #[test]
     fn a_double_click_isolates_a_visible_layer_and_adds_a_hidden_one() {
