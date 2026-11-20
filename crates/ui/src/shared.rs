@@ -22,18 +22,33 @@ use etcharion_render::linear;
 /// The revision counts mutable accesses. A panel compares it with the revision
 /// it was built from, so an edit anywhere marks the panel stale without a deep
 /// comparison of two boards.
-pub(crate) struct SharedBoard(Arc<Board>, Option<Arc<Artwork>>, u64);
+///
+/// The component epoch counts the writes that touch only `components` — adds,
+/// removals, renames and angles — because those deliberately leave the revision
+/// alone. A cache that describes a part's frame reads both numbers.
+pub(crate) struct SharedBoard(Arc<Board>, Option<Arc<Artwork>>, u64, u64);
 
 impl SharedBoard {
     /// Wraps a board that no worker has seen yet.
     pub(crate) fn new(board: Board) -> Self {
-        Self(Arc::new(board), None, 0)
+        Self(Arc::new(board), None, 0, 0)
     }
 
     /// How many mutable accesses the board has seen.
     ///
     pub(crate) fn revision(&self) -> u64 {
         self.2
+    }
+
+    /// How many component-only edits the board has seen.
+    ///
+    /// Adding a quick part does not move [`revision`](Self::revision), by
+    /// design: no layer object changed, so the scene, the pick index and the
+    /// net answers still hold. The part overlay does change, so its frames key
+    /// on this counter beside the revision; a pad edit moves the revision and
+    /// is caught there.
+    pub(crate) fn components_epoch(&self) -> u64 {
+        self.3
     }
 
     /// A tag that tells this board from any other, stable while it lives.
@@ -71,14 +86,18 @@ impl SharedBoard {
     /// the aperture rows and the net answers all describe layers and their
     /// objects, and appending a part adds no object. Every one of those caches
     /// keys on [`revision`](Self::revision), so a component-only edit leaves it
-    /// where it was and no cache is thrown away. The parts overlay and the Parts
-    /// table read `board.components` directly and show the new row on the next
-    /// frame. Undo and redo go through `DerefMut` as before: a removal may be
-    /// the first step of a later geometry edit, and moving the revision then is
-    /// free.
+    /// where it was and no cache is thrown away. The part overlay builds its
+    /// frames from `board.components`, so the call also moves
+    /// [`components_epoch`](Self::components_epoch), which is the other half of
+    /// that cache's key; the Parts table reads the rows directly and shows the
+    /// new one on the next frame. Undo and redo go through `DerefMut` as
+    /// before: a removal may be the first step of a later geometry edit, and
+    /// moving the revision then is free.
     pub(crate) fn edit_components<T>(&mut self, edit: impl FnOnce(&mut Board) -> T) -> T {
         let board = Arc::make_mut(&mut self.0);
-        edit(board)
+        let answer = edit(board);
+        self.3 = self.3.wrapping_add(1);
+        answer
     }
 
     /// Applies an edit that touches one component and nothing else.

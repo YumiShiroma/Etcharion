@@ -11063,3 +11063,33 @@ Command: `cargo test --workspace` (debug, default features). No fixture: the
 stack-order tests build rows from empty typed layers; one covers both copper
 edges and both switches off, one the missing-edge fallback. Default tests 943;
 locale keys 2428.
+
+## 0.0.706 — the part overlay is culled and cached
+
+`parts_preview` walked all 212 components of `sample-HFv3` on every call, and
+each walk built a frame and asked the pick index for the pads under every pin:
+20.1 ms of debug work per call, which is a dropped frame at a 16.7 ms budget.
+The frames now live in `PartFrames`, keyed by `(identity, revision,
+components_epoch)`: the revision covers a pad edit, and the epoch is a new
+`SharedBoard` counter that moves on a component-only edit, where the revision
+stays put by design. A call on an unchanged board builds no frames and culls by
+centroid plus the frame radius against the camera's world box, capped at 400.
+Fit zoom still emits all 212 frames, high zoom only the 48 that reach the box.
+
+Command: `cargo test -p etcharion-ui working_project -- --ignored --nocapture`
+(debug, default features), a unit test that reads the working project at
+`/home/ann/Work/a-customer/sample-HFv3/project.etchio`, builds the
+pick index once and times `part_frame` + `push_part` per call against
+`PartFrames::refresh` + `visible` + `push_part`; 30 runs, median reported. The
+`Shell` cannot be built headless (it needs a `wgpu::RenderState`), so the overlay
+builder itself is not called: the numbers cover the same frame and line work it
+does. Components 212, all with a stored `outline`.
+
+| Call | Frames built | Emitted | Median |
+|---|---:|---:|---:|
+| before, fit and high zoom | 212 | 212 | 20.1 ms |
+| after, fit zoom, warm | 0 | 212 | 0.038 ms |
+| after, high zoom, warm | 0 | 48 | 0.012 ms |
+
+A cold cache fills once per edit (212 frames); panning and zooming then only
+compare. Default tests 946; locale keys 2428.

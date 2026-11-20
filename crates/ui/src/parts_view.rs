@@ -5,13 +5,123 @@
 //! instead of pixels. This module only turns the frame it returns into lines and
 //! a filled polygon.
 
-use etcharion_model::LayerSide;
+use etcharion_model::{Board, LayerSide};
+use etcharion_render::PickIndex;
 
 use crate::part_frame::{PartFrame, part_frame};
+use crate::shared::SharedBoard;
 use crate::*;
 
 /// Half the crosshair, millimetres.
 const CROSS: f64 = 0.6;
+
+/// How many part frames one overlay may draw.
+///
+/// This is the ceiling `view_labels.rs` puts on its labels: a dense board still
+/// answers in bounded time, and the cap only bites where frames would overlap
+/// into a wall anyway.
+const MAX_FRAMES: usize = 400;
+
+/// One part's frame and how far it reaches from its centroid.
+#[derive(Clone, Copy, Debug)]
+struct CachedPart {
+    frame: PartFrame,
+    radius: f32,
+}
+
+impl CachedPart {
+    /// Measures the frame once, so culling costs a comparison rather than two
+    /// square roots per part and frame.
+    fn of(frame: PartFrame) -> Self {
+        let mut radius = 0.0_f32;
+        for corner in frame.corners {
+            let dx = corner[0] - frame.centroid[0] as f32;
+            let dy = corner[1] - frame.centroid[1] as f32;
+            radius = radius.max(dx.hypot(dy));
+        }
+        Self { frame, radius }
+    }
+}
+
+/// The part frames of one board, rebuilt only when the board moves.
+///
+/// The key is `(identity, revision, components_epoch)`. The identity separates
+/// two boards alive at once, whose revisions both start at zero; the revision
+/// moves on any mutable access, so a pad edit under a pin invalidates the
+/// frames; the epoch moves on a component-only edit, which leaves the revision
+/// alone by design. Adding a quick part therefore rebuilds the frames, and
+/// panning over an unchanged board rebuilds none.
+#[derive(Default)]
+pub(crate) struct PartFrames {
+    /// What the cached frames describe.
+    key: Option<(usize, u64, u64)>,
+    /// One entry per board component, in board order.
+    parts: Vec<Option<CachedPart>>,
+    /// Frames built by the last [`refresh`](Self::refresh), for tests.
+    pub(crate) built: usize,
+}
+
+impl PartFrames {
+    /// Builds the frames when the key moved, and does nothing when it did not.
+    pub(crate) fn refresh(&mut self, board: &SharedBoard, index: Option<&PickIndex>) {
+        let key = (board.identity(), board.revision(), board.components_epoch());
+        self.built = 0;
+        if self.key == Some(key) {
+            return;
+        }
+        self.key = Some(key);
+        self.parts.clear();
+        self.parts.reserve(board.components.len());
+        for component in 0..board.components.len() {
+            let part = part_frame(board, component, index).map(CachedPart::of);
+            self.built += usize::from(part.is_some());
+            self.parts.push(part);
+        }
+    }
+
+    /// The frames whose centroid and radius reach a world box, in board order.
+    ///
+    /// A part whose centroid is farther than its own radius from the box is one
+    /// comparison and no frame work; the limit stops a dense cluster from
+    /// drawing more than [`MAX_FRAMES`] rectangles.
+    pub(crate) fn visible(
+        &self,
+        board: &Board,
+        min: [f32; 2],
+        max: [f32; 2],
+        top: bool,
+        bottom: bool,
+        limit: usize,
+    ) -> Vec<PartFrame> {
+        let mut frames = Vec::new();
+        for (component, cached) in board.components.iter().zip(&self.parts) {
+            if frames.len() >= limit {
+                break;
+            }
+            let side_visible = match component.side {
+                LayerSide::Bottom => bottom,
+                _ => top,
+            };
+            if !side_visible {
+                continue;
+            }
+            let Some(part) = cached else {
+                continue;
+            };
+            let x = part.frame.centroid[0] as f32;
+            let y = part.frame.centroid[1] as f32;
+            if x + part.radius < min[0]
+                || x - part.radius > max[0]
+                || y + part.radius < min[1]
+                || y - part.radius > max[1]
+            {
+                continue;
+            }
+            frames.push(part.frame);
+        }
+        frames
+    }
+}
 
 /// Appends the rectangle and the centre crosshair of one part.
 pub(crate) fn push_part(lines: &mut Vec<([f32; 2], [f32; 2])>, frame: &PartFrame) {
@@ -95,19 +205,146 @@ impl Shell {
         }
     }
 
-    /// Every part of the sides whose view layer is on.
-    pub(crate) fn parts_preview(&self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
-        for (index, component) in self.board.components.iter().enumerate() {
-            let visible = match component.side {
-                LayerSide::Bottom => self.layout.show_bottom_parts,
-                _ => self.layout.show_top_parts,
-            };
-            if !visible {
-                continue;
-            }
-            if let Some(frame) = part_frame(&self.board, index, Some(&self.index)) {
-                push_part(lines, &frame);
-            }
+    /// Every part of the sides whose view layer is on, culled to the viewport.
+    ///
+    /// The frames come from [`PartFrames`], so panning and zooming over an
+    /// unchanged board costs one comparison per component; the visible rect is
+    /// the canvas the camera already describes.
+    pub(crate) fn parts_preview(&mut self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
+        self.part_frames.refresh(&self.board, Some(&self.index));
+        let scale = self.camera.scale;
+        if scale <= 0.0 {
+            return;
         }
+        let half = [
+            self.frame.viewport[0] * 0.5 / scale,
+            self.frame.viewport[1] * 0.5 / scale,
+        ];
+        let centre = self.camera.centre;
+        let frames = self.part_frames.visible(
+            &self.board,
+            [centre[0] - half[0], centre[1] - half[1]],
+            [centre[0] + half[0], centre[1] + half[1]],
+            self.layout.show_top_parts,
+            self.layout.show_bottom_parts,
+            MAX_FRAMES,
+        );
+        for frame in &frames {
+            push_part(lines, frame);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{
+        Aperture, ApertureShape, Component, ComponentPin, CornerStyle, Deg, Layer, LayerKind,
+        Mirror, Nm, ObjectKind, Point,
+    };
+
+    /// A two-pin part centred on `x` millimetres.
+    fn part(reference: &str, x: f64) -> Component {
+        let mm = |value: f64| Nm::new((value * 1_000_000.0).round() as i64);
+        let mut component = Component::new(
+            reference,
+            "",
+            "",
+            LayerSide::Top,
+            Point::new(mm(x), Nm::ZERO),
+            Deg::ZERO,
+        );
+        component.pins = vec![
+            ComponentPin::new("1", Point::new(mm(x - 1.0), Nm::ZERO)),
+            ComponentPin::new("2", Point::new(mm(x + 1.0), Nm::ZERO)),
+        ];
+        component
+    }
+
+    /// A board with one part standing on two 1 mm square copper pads.
+    fn padded_board() -> SharedBoard {
+        let pad = |width: i64| Aperture {
+            code: 10,
+            shape: ApertureShape::Rectangle {
+                width: Nm::new(width),
+                height: Nm::new(width),
+                rotation: Deg::ZERO,
+                corner: CornerStyle::Square,
+                mirror: Mirror::None,
+                corner_size: Nm::ZERO,
+            },
+        };
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(10, pad(1_000_000));
+        for x in [-1_000_000, 1_000_000] {
+            let point = Point::new(Nm::new(x), Nm::ZERO);
+            layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point], &[]);
+        }
+        let mut board = Board::new();
+        board.layers.push(layer);
+        board.components.push(part("R1", 0.0));
+        SharedBoard::new(board)
+    }
+
+    #[test]
+    fn culling_keeps_only_the_parts_that_reach_the_viewport() {
+        let mut board = Board::new();
+        board.components.push(part("R1", 0.0));
+        board.components.push(part("R2", 500.0));
+        let shared = SharedBoard::new(board);
+        let mut frames = PartFrames::default();
+
+        frames.refresh(&shared, None);
+        let visible = frames.visible(&shared, [-5.0, -5.0], [5.0, 5.0], true, true, MAX_FRAMES);
+
+        assert_eq!(visible.len(), 1, "the far part is one comparison away");
+        assert_eq!(visible[0].centroid[0], 0.0);
+        assert_eq!(frames.built, 2, "a cold cache builds each frame once");
+    }
+
+    #[test]
+    fn the_frame_cap_holds() {
+        let mut board = Board::new();
+        for index in 0..3 {
+            board
+                .components
+                .push(part(&format!("R{index}"), index as f64));
+        }
+        let shared = SharedBoard::new(board);
+        let mut frames = PartFrames::default();
+
+        frames.refresh(&shared, None);
+        let visible = frames.visible(&shared, [-50.0, -50.0], [50.0, 50.0], true, true, 2);
+
+        assert_eq!(visible.len(), 2, "the cap, not the viewport, answers");
+    }
+
+    #[test]
+    fn the_cache_rebuilds_only_when_the_key_moves() {
+        let mut shared = padded_board();
+        let index = etcharion_render::PickIndex::build(&shared);
+        let mut frames = PartFrames::default();
+
+        frames.refresh(&shared, Some(&index));
+        assert_eq!(frames.built, 1, "the first call fills the cache");
+        frames.refresh(&shared, Some(&index));
+        assert_eq!(frames.built, 0, "an unchanged board builds nothing");
+
+        shared.edit_component(0, |component| component.reference = "R2".to_owned());
+        frames.refresh(&shared, Some(&index));
+        assert_eq!(frames.built, 1, "a component edit moves the epoch");
+
+        if let Some(aperture) = shared.layers[0].apertures.get_mut(&10) {
+            aperture.shape = ApertureShape::Rectangle {
+                width: Nm::new(2_000_000),
+                height: Nm::new(2_000_000),
+                rotation: Deg::ZERO,
+                corner: CornerStyle::Square,
+                mirror: Mirror::None,
+                corner_size: Nm::ZERO,
+            };
+        }
+        frames.refresh(&shared, Some(&index));
+        assert_eq!(frames.built, 1, "a pad edit moves the revision");
     }
 }

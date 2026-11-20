@@ -657,6 +657,8 @@ struct Shell {
     finding_groups: FindingGroups,
     /// The aperture rows of the data dock, kept until the board changes.
     aperture_rows: ApertureRows,
+    /// The part frames of the board, rebuilt when a component or pad moves.
+    part_frames: parts_view::PartFrames,
     saved: Option<String>,
     title: String,
     sources: Vec<etcharion_project::SourceFile>,
@@ -801,6 +803,7 @@ impl Shell {
             dfm: None,
             finding_groups: FindingGroups::default(),
             aperture_rows: ApertureRows::default(),
+            part_frames: parts_view::PartFrames::default(),
             saved,
             title: options.title.clone(),
             sources: options.sources.clone(),

@@ -350,3 +350,23 @@ pads and their traces became one piece of copper, as they should.
 | Model RSS | < 250 MiB | — | — |
 | Fit frame build | < 30 ms | — | — |
 | Pick latency | < 5 ms | — | — |
+
+## Part overlay, headless, 2026-11-21
+
+The overlay builder is a `Shell` method and `Shell` needs a `wgpu::RenderState`,
+so it is not callable without a window. This measures the work it does — build a
+part frame, then draw its four lines and crosshair into the overlay buffer — on
+the working project, `sample-HFv3`, 212 components, all with a stored outline.
+
+Command: `cargo test -p etcharion-ui working_project -- --ignored --nocapture`,
+debug build, 30 runs, median. Machine: Intel Core i5-6200U, 11 GiB, CachyOS.
+A debug figure is an upper bound.
+
+| Call | Frames built | Emitted | Median |
+|---|---:|---:|---:|
+| before, fit and high zoom | 212 | 212 | 20.1 ms |
+| after, fit zoom, warm cache | 0 | 212 | 0.038 ms |
+| after, high zoom, warm cache | 0 | 48 | 0.012 ms |
+
+The cache fills once per board edit; after that a pan or a zoom step is one
+comparison per component plus the lines of the parts that reach the viewport.
