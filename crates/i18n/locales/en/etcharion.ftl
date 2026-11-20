@@ -1131,9 +1131,6 @@ status-nothing-selected = Nothing selected
 action-more = More
 panel-uses = Uses
 
-panel-empty-cam = Click a pad, trace or region to inspect it
-panel-empty-dfm = Run DFM, then pick a finding
-panel-empty-stencil = Generate paste to see release metrics
 
 panel-filter = Filter job data…
 action-layer-add = Add a layer

@@ -1131,9 +1131,6 @@ status-nothing-selected = Нет выделения
 action-more = Ещё
 panel-uses = Использовано
 
-panel-empty-cam = Кликните площадку, проводник или заливку
-panel-empty-dfm = Запустите DFM и выберите находку
-panel-empty-stencil = Сгенерируйте пасту, чтобы увидеть показатели
 
 panel-filter = Фильтр слоёв…
 action-layer-add = Добавить слой

@@ -11033,3 +11033,17 @@ editor already does with a name and a pad set, so the button, the menu row, the
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 removed handler had no test and the editor's library test remains. Default tests
 941; locale keys 2432.
+
+## 0.0.704 — the empty inspector stops introducing itself
+
+With nothing selected, Info Selected opened with a framed `Nothing selected` card
+and a mode-specific hint, then repeated the object count that the footer already
+shows. The hero call and the `Objects` row are removed, so the panel opens on the
+layer, findings, netlist, parts, board and drawing summary in the same field
+table the selected object uses. The three mode hints and the object row go with
+the card; `panel-nothing` stays because the canvas and panel mode still use it.
+The selected-object summary is untouched.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+empty panel is field rows rather than a window, and the inspector has no
+screenshot test. Default tests 941; locale keys 2426.

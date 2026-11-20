@@ -396,33 +396,12 @@ impl Shell {
     /// What the inspector says when nothing is selected, in the same table the
     /// selected object uses.
     fn empty_inspector(&mut self, ui: &mut egui::Ui) {
-        let (title, hint) = match self.mode {
-            Mode::Dfm => (
-                self.localizer.tr("panel-nothing"),
-                self.localizer.tr("panel-empty-dfm"),
-            ),
-            Mode::Stencil => (
-                self.localizer.tr("panel-nothing"),
-                self.localizer.tr("panel-empty-stencil"),
-            ),
-            _ => (
-                self.localizer.tr("panel-nothing"),
-                self.localizer.tr("panel-empty-cam"),
-            ),
-        };
-        self.inspector_hero(ui, &title, &hint, &[]);
-        ui.add_space(8.0);
-
         // The same field table the selected object uses, so the panel reads
         // the same whether something is selected or not.
         let mut rows = vec![
             (
                 self.localizer.tr("panel-layers"),
                 format!("{}", self.layers.len()),
-            ),
-            (
-                self.localizer.tr("panel-objects"),
-                format!("{}", self.frame.objects),
             ),
             (
                 self.localizer.tr("tab-findings"),
