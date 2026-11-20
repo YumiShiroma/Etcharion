@@ -80,7 +80,7 @@ use etcharion_render::{
 };
 use files::Files;
 pub use layout::{Density, InputProfile, Layout, Mode, ToolbarWidth};
-use panels::{ApertureRows, FindingGroups};
+use panels::{ApertureRows, FindingCounts, FindingGroups};
 pub use part_frame::{PartFrame, part_frame};
 use recipe::{RecipeBook, StencilRecipe};
 use shell_state::{EditorState, FrameState, MenuState};
@@ -655,6 +655,8 @@ struct Shell {
     /// The folded findings of `dfm`, kept until the report, the filter or the
     /// search changes.
     finding_groups: FindingGroups,
+    /// The severity counts of `dfm`, walked once per report and waiver set.
+    finding_counts: FindingCounts,
     /// The aperture rows of the data dock, kept until the board changes.
     aperture_rows: ApertureRows,
     /// The part frames of the board, rebuilt when a component or pad moves.
@@ -806,6 +808,7 @@ impl Shell {
             nets: None,
             dfm: None,
             finding_groups: FindingGroups::default(),
+            finding_counts: FindingCounts::default(),
             aperture_rows: ApertureRows::default(),
             part_frames: parts_view::PartFrames::default(),
             drill_rows: panels::DrillRows::default(),

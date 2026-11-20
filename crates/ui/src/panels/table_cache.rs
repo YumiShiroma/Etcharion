@@ -113,6 +113,43 @@ impl ApertureRows {
     }
 }
 
+/// The three severity counts of one report, kept until the report changes.
+///
+/// `Report::count` walks every finding, and the DFM panel, its run button, the
+/// footer and the top-bar badge ask for two or three severities on every frame;
+/// with waivers present each call also builds a `BTreeSet` of the waived
+/// indices. The counts depend on the report and on its waivers, so the key is
+/// the shell's report epoch plus the number of waived findings. A waiver is only
+/// ever appended or cleared wholesale, so the length moves whenever the set
+/// does.
+#[derive(Default)]
+pub(crate) struct FindingCounts {
+    /// Report epoch and waived count the answer belongs to.
+    key: Option<(u64, usize)>,
+    /// Errors, warnings and infos, in that order.
+    counts: [usize; 3],
+    /// Walks run by the last call, for the cache test.
+    pub(crate) walked: usize,
+}
+
+impl FindingCounts {
+    /// The counts of this report, walked once per report change.
+    pub(crate) fn counts(&mut self, epoch: u64, report: &etcharion_dfm::Report) -> [usize; 3] {
+        let key = (epoch, report.waived_count());
+        self.walked = 0;
+        if self.key != Some(key) {
+            self.walked += 1;
+            self.counts = [
+                report.count(etcharion_dfm::Severity::Error),
+                report.count(etcharion_dfm::Severity::Warning),
+                report.count(etcharion_dfm::Severity::Info),
+            ];
+            self.key = Some(key);
+        }
+        self.counts
+    }
+}
+
 /// The checklist's folded findings, kept until their inputs change.
 #[derive(Default)]
 pub(crate) struct FindingGroups {
@@ -208,6 +245,91 @@ mod tests {
         assert!(!Arc::ptr_eq(&filtered, &searched), "a search rebuilds");
         // The rows themselves are the report's rules, not the search's matches.
         assert_eq!(searched[0].rule, "copper.spacing");
+    }
+
+    #[test]
+    fn the_severity_counts_are_walked_once_per_report_and_waiver_set() {
+        let report = report("copper.spacing");
+        let mut cache = FindingCounts::default();
+        assert_eq!(cache.counts(1, &report), [1, 0, 0]);
+        assert_eq!(cache.walked, 1, "the first call walks the findings");
+        assert_eq!(cache.counts(1, &report), [1, 0, 0]);
+        assert_eq!(cache.walked, 0, "the same report reuses the answer");
+        // A new report is a new walk even when its findings are identical.
+        assert_eq!(cache.counts(2, &report), [1, 0, 0]);
+        assert_eq!(cache.walked, 1, "a new epoch walks again");
+        // A waiver changes the counts; it is recorded by its index and the key
+        // moves with the number of waived findings.
+        let mut waived = report.clone();
+        waived.apply_waivers(&[etcharion_dfm::Waiver {
+            rule: "copper.spacing".to_owned(),
+            layer: None,
+            position_mm: None,
+            reason: None,
+        }]);
+        assert_eq!(cache.counts(2, &waived), [0, 0, 0]);
+        assert_eq!(cache.walked, 1, "the waiver set moved the key");
+        assert_eq!(cache.counts(2, &waived), [0, 0, 0]);
+        assert_eq!(cache.walked, 0);
+    }
+
+    /// The measurement behind `docs/metrics-log.md` 0.0.709.
+    #[test]
+    #[ignore]
+    fn five_thousand_findings_measure_the_counts() {
+        let findings = (0..5000)
+            .map(|index| Finding {
+                rule: "copper.spacing".to_owned(),
+                severity: if index % 3 == 0 {
+                    Severity::Error
+                } else {
+                    Severity::Warning
+                },
+                layer: "F.Cu".to_owned(),
+                count: 1,
+                measured_nm: 50_000,
+                limit_nm: 100_000,
+                position_nm: [index, 0],
+                message: "close pair".to_owned(),
+                sites: Vec::new(),
+            })
+            .collect();
+        let report = Report {
+            profile: "test".to_owned(),
+            findings,
+            waived: Vec::new(),
+        };
+        let mut samples = Vec::new();
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            let mut total = 0;
+            for _ in 0..6 {
+                total += report.count(Severity::Error);
+                total += report.count(Severity::Warning);
+            }
+            samples.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box(total);
+        }
+        samples.sort_by(f64::total_cmp);
+        println!("counts, 12 calls, linear: {:.3} ms", samples[5]);
+
+        let mut cache = FindingCounts::default();
+        let mut samples = Vec::new();
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            let mut total = 0;
+            for _ in 0..6 {
+                let [errors, warnings, _] = cache.counts(7, &report);
+                total += errors + warnings;
+            }
+            samples.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box(total);
+        }
+        samples.sort_by(f64::total_cmp);
+        println!(
+            "counts, 12 calls, cached: {:.5} ms, {} walked",
+            samples[5], cache.walked
+        );
     }
 
     /// One copper layer carrying a single circle flash on D10.

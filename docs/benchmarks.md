@@ -411,3 +411,22 @@ Command: `cargo test -p etcharion-ui three_hundred_holes -- --ignored
 The cache fills once per board edit or visibility change and holds at most 4096
 holes, so a long pan does not keep one entry per hole the board owns.
 
+## DFM counts, headless, 2026-11-21
+
+`Report::count` walks every finding, and four surfaces ask for two or three
+severities on every frame while a report is installed; with waivers each call
+also builds a set of the waived indices. The measurement is a synthetic report
+of 5000 findings, twelve calls as a frame makes them.
+
+Command: `cargo test -p etcharion-ui five_thousand_findings -- --ignored
+--nocapture`, debug build, 10 runs, median. Machine: Intel Core i5-6200U,
+11 GiB, CachyOS. A debug figure is an upper bound.
+
+| Call | Walks | Median |
+|---|---:|---:|
+| before, twelve `count` calls | 12 | 1.544 ms |
+| after, twelve cached reads | 0 | 0.00039 ms |
+
+The key is the report epoch and the waived count, so a new report, a waiver or
+a cleared waiver set rebuilds the three numbers.
+

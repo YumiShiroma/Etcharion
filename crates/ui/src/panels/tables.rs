@@ -549,14 +549,18 @@ impl Shell {
                 )
             }
             5 => match &self.dfm {
-                Some(report) => format!(
-                    "{} {} · {} {}",
-                    report.findings.len(),
-                    self.localizer
-                        .tr_count("unit-finding", report.findings.len() as i64),
-                    report.count(etcharion_dfm::Severity::Warning),
-                    self.localizer.tr("dfm-warn-short").to_lowercase()
-                ),
+                Some(report) => {
+                    let epoch = self.ui.dfm.report_epoch;
+                    let [_, warnings, _] = self.finding_counts.counts(epoch, report);
+                    format!(
+                        "{} {} · {} {}",
+                        report.findings.len(),
+                        self.localizer
+                            .tr_count("unit-finding", report.findings.len() as i64),
+                        warnings,
+                        self.localizer.tr("dfm-warn-short").to_lowercase()
+                    )
+                }
                 None => "—".to_owned(),
             },
             _ => format!(

@@ -98,10 +98,10 @@ impl Shell {
 
     /// The DFM chip: warning count when a report exists, a quiet label before.
     pub(crate) fn dfm_badge(&mut self, ui: &mut egui::Ui) {
+        let epoch = self.ui.dfm.report_epoch;
         let (label, colour, fill, line) = match &self.dfm {
             Some(report) => {
-                let warnings = report.count(etcharion_dfm::Severity::Warning);
-                let errors = report.count(etcharion_dfm::Severity::Error);
+                let [errors, warnings, _] = self.finding_counts.counts(epoch, report);
                 if errors > 0 {
                     (
                         format!("DFM · {errors} ERR"),

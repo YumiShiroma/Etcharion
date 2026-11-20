@@ -11116,7 +11116,7 @@ customer fixture: the drill file is synthetic. A debug figure is an upper bound.
 
 The footer reads the same cached rows, so a frame on the tab walks nothing.
 Rows, order, counts, plating and order are unchanged; a fresh board at revision
-zero is separated by the identity, and a test covers both. Default tests 948;
+zero is separated by the identity, and a test covers both. Default tests 947;
 locale keys 2428.
 
 ## 0.0.708 — the pad stack asks the index once per hole, not every frame
@@ -11143,5 +11143,29 @@ the board is synthetic. A debug figure is an upper bound.
 
 The rings, their order and the two-pass paint (rings, then holes) are unchanged;
 the shape is still the largest pad box under the hole. Tests cover a warm reuse,
-a hidden-layer change and a pad edit. Default tests 951; locale keys 2428.
+a hidden-layer change and a pad edit. Default tests 949; locale keys 2428.
+
+## 0.0.709 — the DFM counts walk the findings once per report
+
+`Report::count` scans every finding, and the DFM panel, its run button, the data
+dock's footer and the top-bar badge asked for two or three severities on every
+frame — seven walks, each building a `BTreeSet` of the waived indices when any
+waiver existed. `FindingCounts` keeps the three numbers keyed by the shell's
+report epoch plus the number of waived findings; a waiver is only appended or
+cleared wholesale, so the length moves whenever the set does. A synthetic report
+of 5000 findings measured 1.544 ms for twelve calls in debug; the cached answer
+is 0.00039 ms and walks nothing.
+
+Command: `cargo test -p etcharion-ui five_thousand_findings -- --ignored
+--nocapture` (debug, default features), 10 runs, median. No customer fixture:
+the report is synthetic. A debug figure is an upper bound.
+
+| Call | Walks | Median |
+|---|---:|---:|
+| before, twelve `count` calls | 12 | 1.544 ms |
+| after, twelve cached reads | 0 | 0.00039 ms |
+
+The counts are the same numbers the panel, the button, the footer and the badge
+printed; a new report, a filter change or a waiver rebuilds them. Tests cover
+the reuse, a new epoch and a waiver. Default tests 950; locale keys 2428.
 

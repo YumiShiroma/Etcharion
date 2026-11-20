@@ -133,11 +133,10 @@ impl Shell {
 
     /// The one primary action, with the last run's counts beside it.
     fn dfm_run_button(&mut self, ui: &mut egui::Ui) {
+        let epoch = self.ui.dfm.report_epoch;
         let counts = self.dfm.as_ref().map(|report| {
-            (
-                report.count(etcharion_dfm::Severity::Error),
-                report.count(etcharion_dfm::Severity::Warning),
-            )
+            let [errors, warnings, _] = self.finding_counts.counts(epoch, report);
+            (errors, warnings)
         });
         ui.add_space(8.0);
         ui.horizontal(|ui| {
@@ -338,14 +337,12 @@ impl Shell {
     /// read. The selected finding's card is pinned to the bottom, so choosing a
     /// row does not move the list under the pointer.
     pub(crate) fn dfm_checklist(&mut self, ui: &mut egui::Ui) {
-        let counts = self.dfm.as_ref().map(|report| {
-            (
-                report.count(etcharion_dfm::Severity::Error),
-                report.count(etcharion_dfm::Severity::Warning),
-                report.count(etcharion_dfm::Severity::Info),
-            )
-        });
-        let Some((errors, warnings, info)) = counts else {
+        let epoch = self.ui.dfm.report_epoch;
+        let counts = self
+            .dfm
+            .as_ref()
+            .map(|report| self.finding_counts.counts(epoch, report));
+        let Some([errors, warnings, info]) = counts else {
             ui.weak(self.localizer.tr("panel-run-dfm"));
             return;
         };

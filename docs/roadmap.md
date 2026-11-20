@@ -713,6 +713,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.706 | **done** — the part overlay stops rebuilding every frame: frames are cached by board identity, revision and a new `components_epoch` that a component-only edit moves, and culled to the camera's world box by centroid plus frame radius with a 400-frame cap; on `sample-HFv3` (212 parts) a frame goes from 212 frames and 20.1 ms per call to 0 frames built and 0.04 ms at fit zoom, 0.01 ms at high zoom |
 | 0.0.707 | **done** — the Drill tab stops walking the drill file twice per frame: `DrillRows` keeps the tool rows keyed by board identity and revision, so a redraw is a key comparison and an `Arc` clone; on a synthetic 100 000-hole file a call goes from 33.3 ms to below the 0.001 ms timer resolution, with the table and the footer sharing one build |
 | 0.0.708 | **done** — the pad stack stops asking the pick index about every hole on every frame: `PadOutlines` caches the rings per hole, keyed by board identity, revision and the visible-layer flags, so a redraw reads a map; on a synthetic board of 300 holes a cold pass of 18.8 ms becomes 0.11 ms warm, and the cache is capped at 4096 holes |
+| 0.0.709 | **done** — the DFM severity counts stop walking the findings on every frame: `FindingCounts` keeps the three numbers keyed by the report epoch and the number of waived findings, so the panel, the run button, the footer and the badge read a cached answer; on a synthetic report of 5000 findings twelve calls go from 1.544 ms to 0.00039 ms |
 
 ## Stages
 
