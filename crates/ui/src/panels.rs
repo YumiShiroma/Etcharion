@@ -22,4 +22,4 @@ pub(crate) use inspector::BoardSizes;
 pub(crate) use panel_mode::{PANEL_HEIGHT, PanelBuild, PanelSteps};
 pub(crate) use parts_table::PartSearch;
 pub(crate) use table_cache::{ApertureRows, FindingCounts, FindingGroups};
-pub(crate) use table_rows::search_row;
+pub(crate) use table_rows::{list_band, search_row};

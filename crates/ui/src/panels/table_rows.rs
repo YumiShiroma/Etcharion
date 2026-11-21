@@ -190,6 +190,25 @@ pub(crate) fn visible_rows(
     first..last
 }
 
+/// The rows a scroll viewport shows for a list whose pitch is not a table's.
+///
+/// The dock's tables assume [`row_pitch`]; the Parts window draws
+/// `selectable_label` rows of the theme's control height inside its own scroll
+/// area. Both want the same rule — build the band and the two spacers, never
+/// the whole list — so the rule lives here and `visible_rows` is called with
+/// the caller's pitch.
+pub(crate) fn list_band(ui: &egui::Ui, pitch: f32, rows: usize) -> Range<usize> {
+    let clip = ui.clip_rect();
+    visible_rows(
+        ui.cursor().top(),
+        clip.min.y,
+        clip.max.y,
+        pitch,
+        rows,
+        ROW_MARGIN,
+    )
+}
+
 /// The band's rows and the space the rows above and below it take.
 ///
 /// The two spacers keep the content as tall as the whole list, so the scroll

@@ -22,6 +22,11 @@ pub(crate) fn delete_part(
     board.edit_components(|board| etcharion_ops::delete_component(board, history, index))
 }
 
+/// The label of one placed part in the window's list.
+fn part_label(component: &etcharion_model::Component) -> String {
+    format!("{}  {}", component.reference, component.value)
+}
+
 impl Shell {
     /// Deletes the selected part, clears the selection and leaves layers alone.
     ///
@@ -105,15 +110,25 @@ impl Shell {
                 if self.board.components.is_empty() {
                     ui.weak(self.localizer.tr("panel-no-components"));
                 } else {
-                    for (index, component) in self.board.components.iter().enumerate() {
+                    // A list of every placed part is built as its visible band
+                    // and two spacers, like the dock's tables: a 10 000-part
+                    // board lays out the thirty rows a viewport shows instead
+                    // of all of them, and formats a label only for those.
+                    let rows = self.board.components.len();
+                    let pitch = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+                    let range = crate::panels::list_band(ui, pitch, rows);
+                    ui.add_space(range.start as f32 * pitch);
+                    for index in range.clone() {
+                        let component = &self.board.components[index];
                         let selected = self.editors.component_selection == Some(index);
-                        let label = format!("{}  {}", component.reference, component.value);
+                        let label = part_label(component);
                         if ui.selectable_label(selected, label).clicked() {
                             self.editors.component_selection = Some(index);
                             self.editors.selected_pin = None;
                             self.editors.library_selection = None;
                         }
                     }
+                    ui.add_space((rows - range.end) as f32 * pitch);
                 }
                 ui.separator();
                 let needle = widgets::library_search(ui, &self.localizer);
@@ -201,6 +216,87 @@ mod tests {
         let mut board = Board::new();
         board.push(layer);
         board
+    }
+
+    fn many_parts(count: usize) -> Vec<etcharion_model::Component> {
+        (0..count)
+            .map(|index| {
+                etcharion_model::Component::new(
+                    format!("R{index}"),
+                    "10k 1% resistor",
+                    "0603_R",
+                    etcharion_model::LayerSide::Top,
+                    etcharion_model::Point::ORIGIN,
+                    etcharion_model::Deg::ZERO,
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_long_parts_list_builds_only_the_rows_its_viewport_shows() {
+        let parts = many_parts(10_000);
+        let mut harness = egui_kittest::Harness::new_ui_state(
+            |ui, built: &mut usize| {
+                ui.set_clip_rect(egui::Rect::from_min_size(
+                    egui::pos2(0.0, 0.0),
+                    egui::vec2(520.0, 524.0),
+                ));
+                *built = crate::panels::list_band(ui, 20.0, parts.len()).len();
+            },
+            0usize,
+        );
+        harness.run();
+        let built = *harness.state();
+        assert!(
+            built <= 31,
+            "a 524-point viewport at a 20-point pitch builds its band, not {built} rows"
+        );
+        assert!(built >= 26, "the band covers the viewport, built {built}");
+    }
+
+    /// The measurement behind `docs/metrics-log.md` 0.0.765.
+    ///
+    /// A synthetic 10 000-part list: the label every row formatted per frame
+    /// before the band, against the band the 524-point viewport shows. Debug
+    /// figures are an upper bound; the test is ignored because the fixture is
+    /// synthetic and the timing is a benchmark, not an invariant.
+    #[test]
+    #[ignore]
+    fn a_large_parts_list_measures_its_labels() {
+        let parts = many_parts(10_000);
+        let mut samples = Vec::new();
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            let mut bytes = 0;
+            for component in &parts {
+                bytes += part_label(component).len();
+            }
+            samples.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box(bytes);
+        }
+        samples.sort_by(f64::total_cmp);
+        println!(
+            "all labels, 10k parts: median {:.3} ms, {} rows laid out",
+            samples[5],
+            parts.len()
+        );
+        let band = 30;
+        let mut samples = Vec::new();
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            let mut bytes = 0;
+            for component in &parts[..band] {
+                bytes += part_label(component).len();
+            }
+            samples.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box(bytes);
+        }
+        samples.sort_by(f64::total_cmp);
+        println!(
+            "band labels, {band} rows: median {:.5} ms, {band} rows laid out",
+            samples[5]
+        );
     }
 
     #[test]

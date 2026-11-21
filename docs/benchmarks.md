@@ -510,3 +510,23 @@ The names, their order and the rows they match are unchanged. The cache key is
 the board identity, revision and component epoch plus the lowercased needle, so
 a component edit, an undo and every keystroke rebuild exactly once; a pan does
 nothing. Tests cover the three searched names, the reuse and both edits.
+
+## Parts window rows, headless, 2026-11-21
+
+The Parts window laid out every placed component in one unvirtualized
+`ScrollArea` and formatted a `reference  value` label for each, every frame it
+was open.
+
+Command: `cargo test -p etcharion-ui a_large_parts_list_measures_its_labels --
+--ignored --nocapture`, debug build, 10 runs, median. A debug figure is an upper
+bound.
+
+| Call, 10 000 synthetic parts | Before | After |
+|---|---:|---:|
+| labels formatted per frame | 1.244 ms (10 000) | 0.00349 ms (30) |
+| rows laid out per frame | 10 000 | 29 |
+
+A 524-point body at a 20-point pitch shows 29 rows including the dock's
+two-row margin, which `panels::list_band` computes from the same
+`visible_rows` rule the tables use; the two spacers keep the scroll bar and
+offset describing all 10 000. Labels, order and selection are unchanged.

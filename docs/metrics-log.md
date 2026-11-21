@@ -12358,3 +12358,19 @@ epoch.
 Command: `cargo test -p etcharion-ui a_large_parts_table_measures_its_search --
 --ignored --nocapture` (debug, 10 runs, median) and `cargo xtask check`. Default
 tests 1182; locale keys 2536.
+
+## 0.0.765 — the Parts window builds its visible band, not every row
+
+The Parts window formatted `reference  value` for every component and laid out
+every row in one `ScrollArea` on every frame it was open. A synthetic 10 000-part
+list measured 1.244 ms of label formatting per frame and 10 000 laid-out rows.
+`panels::list_band` applies the dock's `visible_rows` rule to the window's own
+pitch, so the body builds 29 rows at a 524-point height with two spacers keeping
+the scroll extent. Labels for those 29 rows measure 0.00349 ms per frame.
+Labels, order and selection are unchanged; a kittest holds the band at a
+524-point viewport.
+
+Command: `cargo test -p etcharion-ui a_large_parts_list_measures_its_labels --
+--ignored --nocapture` (debug, 10 runs, median), `a_long_parts_list_builds_only_
+the_rows_its_viewport_shows`, and `cargo xtask check`. Default tests 1184;
+locale keys 2536.
