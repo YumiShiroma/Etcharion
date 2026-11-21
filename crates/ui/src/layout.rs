@@ -521,6 +521,26 @@ pub(crate) fn card_rect(stage: egui::Rect, size: egui::Vec2, margin: f32) -> egu
     egui::Rect::from_min_size(egui::pos2(x, inner.max.y - size.y), size)
 }
 
+/// Places a HUD of `size` at the top-left corner of the stage.
+///
+/// The stage already excludes the top bar, the ribbon and the tool-options
+/// strip, so its top edge is where the chrome stops and an overlay can start:
+/// anchoring to the window instead put the camera HUD under the strip when a
+/// tool was armed. The HUD keeps `margin` from the corner and is shrunk to the
+/// stage when the stage is smaller than it, so the whole box stays visible
+/// instead of hanging off an edge.
+pub(crate) fn hud_rect(stage: egui::Rect, size: egui::Vec2, margin: f32) -> egui::Rect {
+    let width = size.x.min((stage.width() - margin * 2.0).max(1.0));
+    let height = size.y.min((stage.height() - margin * 2.0).max(1.0));
+    let x =
+        (stage.min.x + margin).clamp(stage.min.x, (stage.max.x - margin - width).max(stage.min.x));
+    let y = (stage.min.y + margin).clamp(
+        stage.min.y,
+        (stage.max.y - margin - height).max(stage.min.y),
+    );
+    egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(width, height))
+}
+
 /// The left edge and width of a strip `cap` wide, centred on the screen.
 ///
 /// The strip is a fixed-size band, not a box around its row: a row that would

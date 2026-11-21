@@ -77,6 +77,33 @@ fn a_card_taller_than_the_stage_stops_above_the_hint_line() {
 }
 
 #[test]
+fn the_hud_hangs_at_the_stage_top_left() {
+    let stage = egui::Rect::from_min_max(egui::pos2(324.0, 118.0), egui::pos2(1240.0, 888.0));
+    let hud = hud_rect(stage, egui::vec2(330.0, 76.0), CHROME_GAP);
+    assert_eq!(hud.min, stage.min + egui::vec2(CHROME_GAP, CHROME_GAP));
+    assert_eq!(hud.size(), egui::vec2(330.0, 76.0));
+}
+
+#[test]
+fn a_stage_narrower_than_the_hud_keeps_it_inside() {
+    let stage = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(200.0, 400.0));
+    let hud = hud_rect(stage, egui::vec2(330.0, 76.0), CHROME_GAP);
+    assert!(hud.min.x >= stage.min.x && hud.max.x <= stage.max.x);
+    assert!(hud.width() < 330.0, "the box shrinks to the stage");
+}
+
+#[test]
+fn a_stage_shorter_than_the_hud_stops_above_the_bottom() {
+    let stage = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(800.0, 60.0));
+    let hud = hud_rect(stage, egui::vec2(330.0, 76.0), CHROME_GAP);
+    assert!(
+        hud.max.y <= stage.max.y,
+        "the hud does not cross the bottom"
+    );
+    assert!(hud.min.y >= stage.min.y);
+}
+
+#[test]
 fn a_collapsed_side_gives_its_space_back() {
     let mut layout = Layout::default();
     layout.left.collapsed = true;

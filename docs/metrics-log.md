@@ -11946,3 +11946,20 @@ change.
 Command: `cargo xtask check` (debug, default features). No fixture: the tests
 call `next_strip_width` with a previous tool and width, a measurement, a floor
 and a screen. Default tests 1118; locale keys 2522.
+
+## 0.0.747 — the camera HUD sits on the stage, not the window
+
+The HUD was placed at `rect.center().x - 165` and `rect.top() + 118` in screen
+space, so it was drawn at a fixed spot near the top of the canvas: once a tool
+armed the options strip, the strip's band covered it. `paint_hud` now takes the
+stage — `ShellFrame::fit_target`, the rectangle `Layout::visible_rect_with`
+returns — and asks `layout::hud_rect` for the box. That helper anchors a HUD of
+`HUD_SIZE` (330 x 76) at the stage's top-left plus `CHROME_GAP`, shrinks each
+dimension to the stage less both margins, and clamps the position so the whole
+box stays visible; the ribbon and the strip are already excluded from the stage,
+so no band height is counted twice. Three tests pin the normal corner, a stage
+narrower than the HUD and a stage shorter than it.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+call `hud_rect` with a stage, a size and the standard margin. Default tests
+1121; locale keys 2522.

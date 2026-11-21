@@ -156,7 +156,7 @@ impl Shell {
                 }
 
                 if self.layout.show_hud {
-                    self.paint_hud(&ui.painter_at(rect), rect);
+                    self.paint_hud(&ui.painter_at(rect), self.frame.fit_target);
                 }
                 if self.origins_ui.show {
                     self.datum_window(ui.ctx());

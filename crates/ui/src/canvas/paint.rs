@@ -8,6 +8,9 @@ use etcharion_render::{CursorKind, CursorMark, GridSpec, LabelAnchor, OverlayLin
 /// The colour selection boxes and measurement lines keep.
 const ACCENT: [f32; 4] = [1.0, 0.82, 0.18, 1.0];
 
+/// The camera HUD's box, wide enough for its three monospace lines.
+const HUD_SIZE: egui::Vec2 = egui::Vec2::new(330.0, 76.0);
+
 impl Shell {
     /// Paints the extruded board solid with a simple orbit camera.
     pub(crate) fn paint_3d(
@@ -293,13 +296,10 @@ impl Shell {
     }
 
     /// Camera numbers, for diagnosing a view that does not line up.
-    pub(super) fn paint_hud(&self, painter: &egui::Painter, rect: egui::Rect) {
+    pub(super) fn paint_hud(&self, painter: &egui::Painter, stage: egui::Rect) {
         let space = self.board.origins.space();
         let grid = self.board.origins.grid();
-        let hud = egui::Rect::from_min_size(
-            egui::pos2(rect.center().x - 165.0, rect.top() + 118.0),
-            egui::vec2(330.0, 76.0),
-        );
+        let hud = crate::layout::hud_rect(stage, HUD_SIZE, crate::layout::CHROME_GAP);
         painter.rect_filled(hud, 4.0, egui::Color32::from_black_alpha(200));
         painter.rect_stroke(
             hud,
