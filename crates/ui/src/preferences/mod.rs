@@ -234,6 +234,15 @@ pub(crate) fn preferences_open_rect(
     topic_window_rect(remembered, screen)
 }
 
+/// The rectangle Layout keeps for a topic window.
+///
+/// This is the target the window was meant to have, not the rect egui reported:
+/// the reported one carries frame and title chrome, so writing it back made the
+/// saved size drift away from the clamped target.
+pub(crate) fn saved_rect(target: egui::Rect) -> [f32; 4] {
+    [target.min.x, target.min.y, target.width(), target.height()]
+}
+
 /// The Preferences window: whether it is open, and which binding is recording.
 #[derive(Debug, Default)]
 pub(crate) struct PreferencesUi {
@@ -276,14 +285,28 @@ impl Shell {
         let shown = window.show(ctx, |ui| {
             self.preferences_contents(ui, pane_h, content_h);
         });
+        let mut keep = saved_rect(target);
         if let Some([x, y, width, height]) = window_rect(&shown) {
             let area = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(width, height));
             self.preferences.rect_force.observe(area, target, forcing);
+            // Once the target has settled, a larger or smaller reported rect is
+            // the user dragging the window; canonicalise that as the new target
+            // so a resize is remembered without ever saving egui's chrome.
             let outer = self.preferences.rect_force.outer_rect(area);
-            let saved = [outer.min.x, outer.min.y, outer.width(), outer.height()];
-            if self.layout.windows.get("preferences") != Some(&saved) {
-                self.layout.windows.insert("preferences".to_owned(), saved);
+            if !forcing
+                && self.preferences.rect_force.settled()
+                && ((outer.width() - target.width()).abs() > 2.0
+                    || (outer.height() - target.height()).abs() > 2.0)
+            {
+                let resized = preferences_open_rect(
+                    Some([outer.min.x, outer.min.y, outer.width(), outer.height()]),
+                    ctx.content_rect(),
+                );
+                keep = saved_rect(resized);
             }
+        }
+        if self.layout.windows.get("preferences") != Some(&keep) {
+            self.layout.windows.insert("preferences".to_owned(), keep);
         }
         self.preferences.open = open;
     }

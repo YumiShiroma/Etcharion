@@ -440,9 +440,25 @@ impl Shell {
             let area = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(width, height));
             self.ui.help.rect_force.observe(area, rect, forcing);
             let outer = self.ui.help.rect_force.outer_rect(area);
-            let saved = [outer.min.x, outer.min.y, outer.width(), outer.height()];
-            if self.layout.windows.get("help") != Some(&saved) {
-                self.layout.windows.insert("help".to_owned(), saved);
+            let mut keep = [rect.min.x, rect.min.y, rect.width(), rect.height()];
+            if !forcing
+                && self.ui.help.rect_force.settled()
+                && ((outer.width() - rect.width()).abs() > 2.0
+                    || (outer.height() - rect.height()).abs() > 2.0)
+            {
+                let resized = topic_window_rect(
+                    Some([outer.min.x, outer.min.y, outer.width(), outer.height()]),
+                    ctx.content_rect(),
+                );
+                keep = [
+                    resized.min.x,
+                    resized.min.y,
+                    resized.width(),
+                    resized.height(),
+                ];
+            }
+            if self.layout.windows.get("help") != Some(&keep) {
+                self.layout.windows.insert("help".to_owned(), keep);
             }
         }
         self.menus.show_help = open;

@@ -334,6 +334,17 @@ fn the_pane_height_follows_the_produced_window_size() {
 }
 
 #[test]
+fn a_forced_session_saves_the_target_rect() {
+    let monitor = screen(1920.0, 1080.0);
+    let target = preferences_open_rect(Some([0.0, 0.0, 1900.0, 990.0]), monitor);
+    let saved = saved_rect(target);
+    assert_eq!(saved[2], TOPIC_WINDOW_MAX[0]);
+    assert_eq!(saved[3], TOPIC_WINDOW_MAX[1]);
+    assert_eq!(saved[0], target.min.x);
+    assert_eq!(saved[1], target.min.y);
+}
+
+#[test]
 fn a_topic_switch_or_a_search_does_not_change_the_window_size() {
     let monitor = screen(1920.0, 1080.0);
     let mut layout = Layout::default();

@@ -101,6 +101,11 @@ impl RectForce {
             egui::vec2(shown.width(), shown.height() + self.chrome),
         )
     }
+
+    /// Whether the reported rect has matched the target since opening.
+    pub(crate) fn settled(&self) -> bool {
+        self.converged
+    }
 }
 
 /// The rectangle a topic window opens in.

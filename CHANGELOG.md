@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.755 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.756 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -122,6 +122,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ui:** give Preferences Help's window, list, search and page metrics
 - **ui:** force the computed rect on the frame Preferences and Help open
 - **ui:** converge the topic windows to their target rect across frames
+- **ui:** save the target rectangle of the topic windows, not egui's reported one
 - **ui:** split Preferences into six topics laid out like Help, with a search and a fixed row grid
 
 ### Maintenance

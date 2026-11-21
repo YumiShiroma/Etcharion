@@ -12166,3 +12166,19 @@ and a reopen.
 
 Command: `cargo xtask check` (debug, default features). No fixture. Default
 tests 1148; locale keys 2536.
+
+## 0.0.756 — the topic windows save their target rect
+
+`layout.json` held `windows.preferences = [427, 202, 931.19, 759]` while the
+window was meant to be 860 by 520. The rect egui reports after `show` is not the
+outer window: it carries frame and title chrome, so writing it back made the
+saved size drift away from the clamped target. Preferences and Help now write
+the clamped target from `preferences_open_rect` / `topic_window_rect` through
+`saved_rect`, and the reported rect is used only by the convergence check. When
+the target has settled and the reported outer size then differs by more than two
+points, that is a user resize, so the canonicalised new size is saved instead;
+a resize still survives a restart without ever storing egui's chrome.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the test
+takes an oversized forced-open rect, saves it, and asserts the stored value is
+the clamped target within one point. Default tests 1149; locale keys 2536.
