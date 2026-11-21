@@ -176,7 +176,10 @@ impl Shell {
         if self.cursor.move_from.is_none() && self.drag_select.is_none() {
             return;
         }
-        if ctx.input(|input| input.pointer.primary_down()) {
+        // The release frame is the gesture's own end: `drag_stopped` is read
+        // later in this same frame, by the move tool and the rubber band. Only
+        // a button that vanished without a release is an orphan.
+        if ctx.input(|input| input.pointer.primary_down() || input.pointer.primary_released()) {
             return;
         }
         if self.cursor.move_from.take().is_some() {

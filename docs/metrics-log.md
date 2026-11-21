@@ -11846,3 +11846,26 @@ A text field that owns the keyboard still keeps Delete and Backspace.
 Command: `cargo xtask check` (debug, default features). No fixture: the tests
 build a trace, a polygon and an arc across three layers, mark and delete them,
 and undo the step. Default tests 1097; locale keys 2500.
+
+## 0.0.742 — a rubber band feeds the waiting command
+
+The owner armed Delete, marked an object with a click and found that a box over
+three objects marked nothing. The picks were not lost in `select_area`: the band
+never reached it. Since `02d2799` the canvas dropped every gesture whose primary
+button was not down at the top of the frame, and egui reports a released button
+as no longer down on the very frame it delivers `drag_stopped`, so the release
+cleared `drag_select` before `select_drag` could read it; the same guard also
+swallowed the move tool's commit. `drop_orphan_drag` now lets the release frame
+through and still drops a button that vanished without one.
+
+A box drawn while a command waits now collects into that command instead of the
+plain selection: every object it caught whose kind `commands::accepts` allows
+joins the same `selection`/`multi_selection` pair the clicks fill, so the status
+line counts it and the right button applies the lot in one undo step; a box that
+catches nothing leaves the set and the status line alone. Ctrl+drag still adds,
+and a box under the plain Select tool still replaces the selection. The tests
+cover Delete over two traces and a polygon, Cut taking only the trace, an empty
+box, a second box without duplicates, and the plain box.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+build the box's hits and kinds in memory. Default tests 1102; locale keys 2500.

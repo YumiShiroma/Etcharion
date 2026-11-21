@@ -28,6 +28,53 @@ pub(crate) fn toggle_hit(primary: &mut Option<Hit>, multi: &mut Vec<Hit>, hit: H
     }
 }
 
+/// One object a rubber band found, with the kind its layer gives it.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BoxHit {
+    /// Layer and object index.
+    pub(crate) hit: Hit,
+    /// The kind the command table reads.
+    pub(crate) kind: ObjectKind,
+}
+
+/// Applies a completed rubber band to the shell's two selection slots.
+///
+/// With a command waiting, the band is another way to pick: only the kinds the
+/// command accepts join the set the clicks are filling, and a band that catches
+/// nothing leaves that set alone. Ctrl+drag outside a command adds the same
+/// way. Without either, the band replaces the selection with what it found, as
+/// it always has. Returns how many objects the box put in the slots.
+pub(crate) fn apply_boxed(
+    primary: &mut Option<Hit>,
+    multi: &mut Vec<Hit>,
+    found: impl IntoIterator<Item = BoxHit>,
+    command: Option<Pending>,
+    additive: bool,
+) -> usize {
+    if command.is_none() && !additive {
+        let hits: Vec<Hit> = found.into_iter().map(|found| found.hit).collect();
+        *primary = hits.first().copied();
+        *multi = hits;
+        return multi.len();
+    }
+    let mut added = 0;
+    for BoxHit { hit, kind } in found {
+        // A command only takes what it can apply to; the rest of the box is
+        // passed over rather than refusing the whole gesture.
+        if command.is_some_and(|command| !commands::accepts(command, kind)) {
+            continue;
+        }
+        if *primary == Some(hit) || multi.contains(&hit) {
+            continue;
+        }
+        if let Some(previous) = primary.replace(hit) {
+            multi.push(previous);
+        }
+        added += 1;
+    }
+    added
+}
+
 /// Whether the click that just happened asked to extend the selection.
 ///
 /// The modifiers are read from the press event itself: a synthetic pointer or
@@ -308,6 +355,11 @@ impl Shell {
     }
 
     /// Selects every visible object whose bounds intersect the rubber band.
+    ///
+    /// A band drawn while a command waits collects for that command: the hit
+    /// becomes part of the set the clicks are building, and the status line
+    /// counts it there. The pick index is dropped with the picks, so a click
+    /// after a box starts at the best object again.
     pub(crate) fn select_area(
         &mut self,
         from: egui::Pos2,
@@ -362,21 +414,25 @@ impl Shell {
         // mask layer that happens to come first in the board.
         hits.sort_by_key(|hit| self.index.rank(&self.board, *hit));
         self.pick_cycle = PickCycle::default();
-        if self.pending.is_some() || additive {
-            // A rubber band adds its area to what the command already holds;
-            // Ctrl+drag does the same outside a command.
-            for hit in hits {
-                if self.selection != Some(hit)
-                    && !self.multi_selection.contains(&hit)
-                    && let Some(previous) = self.selection.replace(hit)
-                {
-                    self.multi_selection.push(previous);
-                }
-            }
-        } else {
-            self.selection = hits.first().copied();
-            self.multi_selection = hits;
-        }
+        // The command decides which kinds may join, so the band carries the
+        // kind of every object it caught.
+        let found: Vec<BoxHit> = hits
+            .into_iter()
+            .filter_map(|hit| {
+                let object = self.board.layers.get(hit.layer)?.objects.get(hit.object)?;
+                Some(BoxHit {
+                    hit,
+                    kind: object.kind,
+                })
+            })
+            .collect();
+        apply_boxed(
+            &mut self.selection,
+            &mut self.multi_selection,
+            found,
+            self.pending,
+            additive,
+        );
         self.refresh_overlay();
     }
 }
@@ -384,6 +440,7 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::Picks;
 
     #[test]
     fn a_pick_set_grows_across_the_board_and_drops_on_a_second_click() {
@@ -423,5 +480,121 @@ mod tests {
         assert!(!filter.allows_aperture(167));
         assert!(filter.allows_aperture(168));
         assert!(filter.allows_aperture(0), "regions stay reachable");
+    }
+
+    fn boxed(layer: usize, object: usize, kind: ObjectKind) -> BoxHit {
+        BoxHit {
+            hit: Hit { layer, object },
+            kind,
+        }
+    }
+
+    fn count(primary: Option<Hit>, multi: Vec<Hit>) -> usize {
+        Picks::from_selection(primary, multi).count()
+    }
+
+    #[test]
+    fn a_box_with_delete_armed_collects_every_kind_it_caught() {
+        let found = vec![
+            boxed(0, 0, ObjectKind::Trace),
+            boxed(0, 1, ObjectKind::Trace),
+            boxed(1, 0, ObjectKind::Polygon),
+        ];
+        let (mut primary, mut multi) = (None, Vec::new());
+        let added = apply_boxed(
+            &mut primary,
+            &mut multi,
+            found,
+            Some(Pending::Delete),
+            false,
+        );
+        assert_eq!(added, 3, "the box put all three in the command's set");
+        let picks = Picks::from_selection(primary, multi);
+        assert_eq!(picks.count(), 3);
+        assert!(
+            picks.targets().contains(&(1, 0)),
+            "the polygon on the other layer is a mark too"
+        );
+    }
+
+    #[test]
+    fn a_box_with_cut_armed_takes_only_what_cut_can_cut() {
+        let found = vec![
+            boxed(0, 0, ObjectKind::Flash),
+            boxed(0, 1, ObjectKind::Trace),
+            boxed(1, 0, ObjectKind::Polygon),
+        ];
+        let (mut primary, mut multi) = (None, Vec::new());
+        let added = apply_boxed(&mut primary, &mut multi, found, Some(Pending::Cut), false);
+        assert_eq!(added, 1);
+        assert_eq!(
+            primary,
+            Some(Hit {
+                layer: 0,
+                object: 1
+            })
+        );
+        assert!(multi.is_empty(), "the pad and the polygon were passed over");
+    }
+
+    #[test]
+    fn a_box_that_catches_nothing_keeps_the_command_set() {
+        let marked = Hit {
+            layer: 2,
+            object: 5,
+        };
+        let (mut primary, mut multi) = (Some(marked), Vec::new());
+        let added = apply_boxed(
+            &mut primary,
+            &mut multi,
+            Vec::<BoxHit>::new(),
+            Some(Pending::Delete),
+            false,
+        );
+        assert_eq!(added, 0);
+        assert_eq!(primary, Some(marked));
+        assert!(multi.is_empty());
+    }
+
+    #[test]
+    fn a_second_box_joins_the_command_set_without_doubling() {
+        let first = boxed(0, 0, ObjectKind::Trace);
+        let (mut primary, mut multi) = (None, Vec::new());
+        apply_boxed(
+            &mut primary,
+            &mut multi,
+            vec![first],
+            Some(Pending::Delete),
+            false,
+        );
+        let added = apply_boxed(
+            &mut primary,
+            &mut multi,
+            vec![first, boxed(0, 1, ObjectKind::Trace)],
+            Some(Pending::Delete),
+            false,
+        );
+        assert_eq!(added, 1, "the object already in the set is not added twice");
+        assert_eq!(count(primary, multi), 2);
+    }
+
+    #[test]
+    fn a_box_without_a_command_still_replaces_the_selection() {
+        let found = vec![
+            boxed(0, 0, ObjectKind::Trace),
+            boxed(0, 1, ObjectKind::Trace),
+            boxed(1, 0, ObjectKind::Polygon),
+        ];
+        let (mut primary, mut multi) = (None, Vec::new());
+        let added = apply_boxed(&mut primary, &mut multi, found, None, false);
+        assert_eq!(added, 3);
+        assert_eq!(
+            primary,
+            Some(Hit {
+                layer: 0,
+                object: 0
+            })
+        );
+        assert_eq!(multi.len(), 3, "a plain box keeps the whole area");
     }
 }
