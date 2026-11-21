@@ -588,3 +588,21 @@ debug build, 10 runs, median, two copper layers with 4 000 codes each.
 asks for them only inside `CollapsingHeader::show`, so a collapsed header only
 scans the copper layers for emptiness. Rows, layer names, order and the
 override keys are unchanged.
+
+## Visible layer flags, headless, 2026-11-21
+
+The board pass, the pad stack and the label paths each ask for
+`layer_row::visible_flags`, which builds a fresh `Vec<bool>` of every layer.
+
+Command: `cargo test -p etcharion-ui eleven_visible_flags_measure_their_three_
+calls -- --ignored --nocapture`, debug build, 10 runs, median, 11 layers, three
+calls as a frame asks.
+
+| Call | Median |
+|---|---:|
+| three calls × 11 layers | 0.00248 ms |
+
+Measured and refused: 2.5 µs is 0.015% of a 16.7 ms frame, and a vector kept in
+the frame state would have to be invalidated on every row visibility write, mode
+switch and board load to save that. The allocation is real but below the cost of
+the invalidation it would need.

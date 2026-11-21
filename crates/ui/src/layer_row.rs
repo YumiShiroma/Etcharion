@@ -288,6 +288,46 @@ mod tests {
         assert_eq!(recorded.get("Bottom"), Some(&true));
     }
 
+    /// The measurement behind `docs/metrics-log.md` 0.0.769.
+    ///
+    /// The three paint paths ask `visible_flags` once each per frame; on the
+    /// working project that is three vectors of eleven flags. Debug figures are
+    /// an upper bound; the test is ignored because the timing is a benchmark,
+    /// not an invariant.
+    #[test]
+    #[ignore]
+    fn eleven_visible_flags_measure_their_three_calls() {
+        let layers = (0..11)
+            .map(|index| {
+                LayerRow::for_layer(
+                    &etcharion_model::Layer::new(
+                        format!("L{index}"),
+                        etcharion_model::LayerKind::Copper,
+                        etcharion_model::LayerSide::Top,
+                    ),
+                    true,
+                )
+            })
+            .collect::<Vec<_>>();
+        let mut samples = Vec::new();
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            let mut bits = 0;
+            for _ in 0..3 {
+                let flags = visible_flags(&layers, Mode::Cam);
+                bits += flags.len();
+                std::hint::black_box(flags);
+            }
+            samples.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box(bits);
+        }
+        samples.sort_by(f64::total_cmp);
+        println!(
+            "visible flags, 3 calls x 11 layers: median {:.5} ms",
+            samples[5]
+        );
+    }
+
     #[test]
     fn a_double_click_isolates_a_visible_layer_and_adds_a_hidden_one() {
         let all = [true, true, true];

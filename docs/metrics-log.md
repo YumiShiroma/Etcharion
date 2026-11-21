@@ -12421,3 +12421,19 @@ Command: `cargo test -p etcharion-ui
 a_wide_stencil_board_measures_its_override_list -- --ignored --nocapture`
 (debug, 10 runs, median) and `cargo xtask check`. Default tests 1188; locale
 keys 2536.
+
+## 0.0.769 — visible layer flags are cheap enough to leave uncached
+
+The board pass, the pad stack and the label paths each call
+`layer_row::visible_flags`, which builds a fresh `Vec<bool>` of every layer, so a
+frame makes three small allocations. On the working project's 11 layers the
+three calls measure 0.00248 ms per frame in debug, 0.015% of the 16.7 ms budget
+at 60 fps. Measured and refused: a vector kept in the frame state would need
+invalidation on every row visibility write, mode switch and board load, and the
+finding's cost is below that bookkeeping. The measurement stays as an ignored
+test so a larger layer stack can be re-timed.
+
+Command: `cargo test -p etcharion-ui
+eleven_visible_flags_measure_their_three_calls -- --ignored --nocapture`
+(debug, 10 runs, median) and `cargo xtask check`. Default tests 1189; locale
+keys 2536.
