@@ -93,6 +93,15 @@ pub(crate) struct RoundUi {
     pub(crate) aperture: Option<u32>,
 }
 
+impl RoundUi {
+    /// Adds one point while the gesture is still incomplete.
+    pub(crate) fn click(&mut self, world: [f32; 2]) {
+        if self.layer.is_some() && self.points.len() < self.kind.needed() {
+            self.points.push(world);
+        }
+    }
+}
+
 impl Default for RoundUi {
     fn default() -> Self {
         Self {
@@ -108,32 +117,30 @@ impl Default for RoundUi {
 impl Shell {
     /// Arms one of the round tools on the selection's layer, or the active one.
     pub(crate) fn arm_round(&mut self, kind: RoundKind) {
-        let layer = self
-            .selection
-            .map(|hit| hit.layer)
-            .or(self.active_layer)
-            .filter(|index| *index < self.board.layers.len());
-        let Some(layer) = layer else {
+        let tool = crate::tool_strip::StripTool::from_round(kind);
+        let Some(armed) = crate::draw::arm(
+            &self.board,
+            self.selection.map(|hit| hit.layer),
+            self.active_layer,
+            false,
+            tool.key(),
+            &self.layout,
+            self.ui.round.width_mm,
+        ) else {
             self.saved = Some(self.localizer.tr("round-needs-layer"));
             return;
         };
+        self.leave_trace();
         self.leave_polygon();
-        let tool = crate::tool_strip::StripTool::from_round(kind);
-        let width_mm = self
-            .layout
-            .tool_widths
-            .get(tool.key())
-            .copied()
-            .unwrap_or(self.ui.round.width_mm);
-        let aperture = self.layout.tool_apertures.get(tool.key()).copied();
+        self.pending = None;
+        self.cancel_move();
         self.ui.round = RoundUi {
             kind,
-            layer: Some(layer),
+            layer: Some(armed.layer),
             points: Vec::new(),
-            width_mm,
-            aperture,
+            width_mm: armed.width_mm,
+            aperture: armed.aperture,
         };
-        self.pending = None;
         self.tool_mode = ToolMode::Select;
         self.saved = Some(self.round_status());
         self.refresh_overlay();
@@ -159,9 +166,7 @@ impl Shell {
 
     /// A left click: adds one point of the gesture.
     pub(crate) fn round_click(&mut self, world: [f32; 2]) {
-        if self.ui.round.points.len() < self.ui.round.kind.needed() {
-            self.ui.round.points.push(world);
-        }
+        self.ui.round.click(world);
         self.saved = Some(self.round_status());
         self.refresh_overlay();
     }
@@ -184,57 +189,22 @@ impl Shell {
             return;
         };
         let kind = self.ui.round.kind;
-        let world = &self.ui.round.points;
-        let width = Nm::from_mm(f64::from(self.ui.round.width_mm));
+        let points = self.ui.round.points.clone();
+        let width_mm = self.ui.round.width_mm;
         let aperture = self.ui.round.aperture;
-        let centre = mm(world[0]);
-        let result = match kind {
-            RoundKind::Circle => {
-                let radius = distance_mm(world[0], world[1]);
-                if radius <= 0.0 {
-                    self.saved = Some(self.localizer.tr("round-degenerate"));
-                    return;
-                }
-                etcharion_ops::add_circle(
-                    &mut self.board,
-                    &mut self.history,
-                    layer,
-                    centre,
-                    Nm::from_mm(radius),
-                    width,
-                    aperture,
-                )
-            }
-            RoundKind::Ellipse => {
-                let radius_x = f64::from((world[1][0] - world[0][0]).abs());
-                let radius_y = f64::from((world[2][1] - world[0][1]).abs());
-                if radius_x <= 0.0 || radius_y <= 0.0 {
-                    self.saved = Some(self.localizer.tr("round-degenerate"));
-                    return;
-                }
-                etcharion_ops::add_ellipse(
-                    &mut self.board,
-                    &mut self.history,
-                    layer,
-                    centre,
-                    Nm::from_mm(radius_x),
-                    Nm::from_mm(radius_y),
-                    width,
-                    aperture,
-                )
-            }
-            RoundKind::Arc => etcharion_ops::add_arc(
-                &mut self.board,
-                &mut self.history,
-                layer,
-                mm(world[0]),
-                mm(world[1]),
-                mm(world[2]),
-                width,
-                aperture,
-            ),
-        };
+        let result = crate::draw::commit_round(
+            &mut self.board,
+            &mut self.history,
+            kind,
+            layer,
+            &points,
+            width_mm,
+            aperture,
+        );
         match result {
+            Err(etcharion_ops::EditError::InvalidShape) => {
+                self.saved = Some(self.localizer.tr("round-degenerate"));
+            }
             Ok(count) => {
                 let width_mm = self.ui.round.width_mm;
                 self.ui.round = RoundUi {

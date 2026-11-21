@@ -6,7 +6,6 @@
 //! the DFM focus buttons decide where the trace lands.
 
 use crate::*;
-use etcharion_model::{Nm, Point};
 
 /// The trace being drawn.
 pub(crate) struct TraceUi {
@@ -18,6 +17,15 @@ pub(crate) struct TraceUi {
     pub(crate) width_mm: f32,
     /// The aperture the width came from, when it came from one.
     pub(crate) aperture: Option<u32>,
+}
+
+impl TraceUi {
+    /// Adds one vertex, when the tool is armed.
+    pub(crate) fn click(&mut self, world: [f32; 2]) {
+        if self.layer.is_some() {
+            self.points.push(world);
+        }
+    }
 }
 
 impl Default for TraceUi {
@@ -34,39 +42,29 @@ impl Default for TraceUi {
 impl Shell {
     /// Arms the tool on the active or selected copper layer.
     pub(crate) fn arm_trace(&mut self) {
-        let copper = |index: usize| {
-            self.board
-                .layers
-                .get(index)
-                .is_some_and(|layer| layer.kind() == LayerKind::Copper)
-        };
-        let layer = self
-            .selection
-            .map(|hit| hit.layer)
-            .filter(|index| copper(*index))
-            .or(self.active_layer.filter(|index| copper(*index)))
-            .or_else(|| {
-                self.board
-                    .layers
-                    .iter()
-                    .position(|layer| layer.kind() == LayerKind::Copper)
-            });
-        let Some(layer) = layer else {
+        let tool = crate::tool_strip::StripTool::Trace;
+        let Some(armed) = crate::draw::arm(
+            &self.board,
+            self.selection.map(|hit| hit.layer),
+            self.active_layer,
+            true,
+            tool.key(),
+            &self.layout,
+            self.ui.trace.width_mm,
+        ) else {
             self.saved = Some(self.localizer.tr("trace-needs-layer"));
             return;
         };
+        // One draw tool at a time: the previous gesture must not keep the
+        // clicks the strip and the status line now describe.
+        self.leave_polygon();
+        self.leave_round();
         self.pending = None;
-        let tool = crate::tool_strip::StripTool::Trace;
-        self.ui.trace.width_mm = self
-            .layout
-            .tool_widths
-            .get(tool.key())
-            .copied()
-            .unwrap_or(self.ui.trace.width_mm);
-        self.ui.trace.aperture = self.layout.tool_apertures.get(tool.key()).copied();
-        self.ui.trace.layer = Some(layer);
+        self.ui.trace.width_mm = armed.width_mm;
+        self.ui.trace.aperture = armed.aperture;
+        self.ui.trace.layer = Some(armed.layer);
         self.ui.trace.points.clear();
-        self.active_layer = Some(layer);
+        self.active_layer = Some(armed.layer);
         self.tool_mode = ToolMode::Select;
         self.cancel_move();
         self.saved = Some(self.trace_status());
@@ -88,18 +86,9 @@ impl Shell {
         self.ui.trace.layer.is_some()
     }
 
-    /// One click while the tool is armed.
-    pub(crate) fn trace_gesture(&mut self, confirm: bool, world: [f32; 2]) {
-        if confirm {
-            self.finish_trace();
-        } else {
-            self.trace_click(world);
-        }
-    }
-
     /// A left click: one more vertex.
     pub(crate) fn trace_click(&mut self, world: [f32; 2]) {
-        self.ui.trace.points.push(world);
+        self.ui.trace.click(world);
         self.saved = Some(self.trace_status());
         self.refresh_overlay();
     }
@@ -116,28 +105,18 @@ impl Shell {
             self.saved = Some(self.localizer.tr("trace-needs-two"));
             return;
         }
-        let points = self
-            .ui
-            .trace
-            .points
-            .iter()
-            .map(|world| {
-                Point::new(
-                    Nm::new((world[0] * 1_000_000.0) as i64),
-                    Nm::new((world[1] * 1_000_000.0) as i64),
-                )
-            })
-            .collect::<Vec<_>>();
-        let width = Nm::from_mm(self.ui.trace.width_mm as f64);
+        let points = self.ui.trace.points.clone();
+        let width_mm = self.ui.trace.width_mm;
         let aperture = self.ui.trace.aperture;
-        match etcharion_ops::add_trace(
+        match crate::draw::commit_trace(
             &mut self.board,
             &mut self.history,
             layer,
             &points,
-            width,
+            width_mm,
             aperture,
         ) {
+            Ok(0) => self.saved = Some(self.localizer.tr("trace-needs-two")),
             Ok(_) => {
                 self.rebuild();
                 self.saved = Some(self.localizer.tr("trace-added"));

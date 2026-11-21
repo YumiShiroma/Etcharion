@@ -151,6 +151,11 @@ impl Shell {
         if self.panel_read_only() {
             return;
         }
+        // A command replaces a draw gesture: two owners of the next click would
+        // make the right button ambiguous.
+        self.leave_trace();
+        self.leave_polygon();
+        self.leave_round();
         self.cancel_move();
         self.tool_mode = ToolMode::Select;
         // The command comes before its objects: whatever was selected before
@@ -181,6 +186,9 @@ impl Shell {
             return;
         }
         self.pending = None;
+        self.leave_trace();
+        self.leave_polygon();
+        self.leave_round();
         self.clear_selection();
         self.cursor.move_mode = true;
         self.tool_mode = ToolMode::Select;
@@ -317,19 +325,9 @@ impl Shell {
         if self.panel_read_only() {
             return;
         }
-        let mut by_layer: std::collections::BTreeMap<usize, Vec<usize>> =
-            std::collections::BTreeMap::new();
-        for (layer, object) in self.selection_list() {
-            by_layer.entry(layer).or_default().push(object);
-        }
-        let mut changed = 0;
-        for (layer, objects) in by_layer {
-            if let Ok(count) =
-                etcharion_ops::draw_to_flash(&mut self.board, &mut self.history, layer, &objects)
-            {
-                changed += count;
-            }
-        }
+        let targets = self.selection_list();
+        let changed =
+            crate::draw::commit_flash(&mut self.board, &mut self.history, &targets).unwrap_or(0);
         if changed > 0 {
             self.selection = None;
             self.multi_selection.clear();

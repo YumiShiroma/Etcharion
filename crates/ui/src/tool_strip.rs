@@ -365,20 +365,17 @@ impl Shell {
     /// Loads the values the layout remembers into the tool state.
     pub(crate) fn adopt_tool_defaults(&mut self) {
         self.ui.polygon.mode = self.layout.polygon_mode;
-        if let Some(mm) = self.layout.tool_widths.get(StripTool::Trace.key()) {
-            self.ui.trace.width_mm = *mm;
-        }
-        if let Some(mm) = self
+        let trace = self.layout.tool_widths.get(StripTool::Trace.key()).copied();
+        self.ui.trace.width_mm = crate::draw::width_mm(trace, self.ui.trace.width_mm);
+        let polygon = self
             .layout
             .tool_widths
             .get(StripTool::Polygon(PolygonMode::Basic).key())
-        {
-            self.ui.polygon.width_mm = *mm;
-        }
+            .copied();
+        self.ui.polygon.width_mm = crate::draw::width_mm(polygon, self.ui.polygon.width_mm);
         let round = StripTool::from_round(self.ui.round.kind);
-        if let Some(mm) = self.layout.tool_widths.get(round.key()) {
-            self.ui.round.width_mm = *mm;
-        }
+        let round = self.layout.tool_widths.get(round.key()).copied();
+        self.ui.round.width_mm = crate::draw::width_mm(round, self.ui.round.width_mm);
         self.ui.trace.aperture = self
             .layout
             .tool_apertures

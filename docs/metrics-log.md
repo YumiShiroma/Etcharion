@@ -11805,3 +11805,22 @@ top-level row count.
 
 Command: `cargo xtask check` (debug, default features). No fixture: the change
 is the menu's shape, not a board. Default tests 1084; locale keys 2500.
+
+## 0.0.740 — every draw tool keeps its own clicks
+
+`8cf1c64` made every edit command arm a waiting `pending` set, and `214031e`
+armed the draw tools from the strip's remembered width and aperture. `Add
+polygon` did not clear that waiting command, so its right button ran the old
+command instead of closing the ring; the draw tools also never left each other
+armed, so a previous trace or arc kept the next clicks. The remembered aperture
+was trusted on any layer, where a code that layer does not own falls back to an
+unnumbered object, and a zero width from `layout.json` made a round trace
+invisible. A shared `draw` module now resolves the layer, clamps the width and
+drops a foreign D-code before arming, each tool leaves the others, a command
+leaves any armed draw tool, and the confirm reaches the draw gesture before a
+waiting command. The trace, polygon, arc and Draw to flash tests drive the same
+click collection and ops commit; the strip is kept, not reverted.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+build a copper layer, apertures and a layout in memory. Default tests 1089;
+locale keys 2500.

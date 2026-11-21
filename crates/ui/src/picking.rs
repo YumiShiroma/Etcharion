@@ -87,6 +87,14 @@ impl Shell {
         // the gesture that confirms a command is a button, not a click. A
         // touchpad tap moves the cursor a few points, which turns the release
         // into a drag and leaves no click at all.
+        //
+        // A draw tool comes first: its gesture owns both buttons, and a command
+        // that was waiting when the tool armed must not take its right button.
+        if confirm && self.draw_armed() {
+            self.confirm_draw();
+            self.cursor.confirm_release = !released;
+            return;
+        }
         if confirm
             && self.origins_ui.pending.is_none()
             && self.pending.is_some()
@@ -95,13 +103,6 @@ impl Shell {
             self.apply_pending();
             // A tap can deliver press and release in one frame; the flag only
             // matters when the release is still to come.
-            self.cursor.confirm_release = !released;
-            return;
-        }
-        // The right button finishes a trace on the press, like every other
-        // command: a touchpad tap must survive the drift of its release.
-        if confirm && self.trace_armed() {
-            self.finish_trace();
             self.cursor.confirm_release = !released;
             return;
         }
@@ -163,9 +164,12 @@ impl Shell {
     /// take the buttons before an object is picked; the order is the order the
     /// arms are checked in and must not change.
     fn tool_owns_click(&mut self, secondary: bool, raw: [f32; 2], world: [f32; 2]) -> bool {
-        // Left adds a vertex, right confirms the trace.
+        // Left adds a vertex; the right button confirmed the trace on its
+        // press, before this click was looked at.
         if self.trace_armed() {
-            self.trace_gesture(secondary, world);
+            if !secondary {
+                self.trace_click(world);
+            }
             return true;
         }
         // An armed Cut owns both buttons: the left click marks the cut
@@ -180,21 +184,17 @@ impl Shell {
             return true;
         }
         // An armed circle, ellipse or arc owns both buttons: left adds one
-        // point of the gesture, right confirms a complete one.
+        // point of the gesture, right confirmed a complete one on its press.
         if self.round_armed() {
-            if secondary {
-                self.finish_round();
-            } else {
+            if !secondary {
                 self.round_click(world);
             }
             return true;
         }
-        // An armed Add flash owns the left button: the click places a pad
-        // instead of picking one.
+        // An armed polygon owns both buttons: left adds a vertex or closes the
+        // ring, right confirmed it on its press.
         if self.polygon_armed() {
-            if secondary {
-                self.finish_polygon();
-            } else {
+            if !secondary {
                 // A click closes the ring when it lands on its first point.
                 let tolerance = 8.0 / self.camera.scale.max(1e-4);
                 self.polygon_click(world, tolerance);

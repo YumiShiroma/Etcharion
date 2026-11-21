@@ -22,6 +22,7 @@ mod chrome;
 mod commands;
 mod dfm_marks;
 mod documents;
+mod draw;
 mod draw_trace;
 mod files;
 mod fonts;

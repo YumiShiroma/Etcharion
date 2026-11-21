@@ -51,6 +51,23 @@ pub(crate) struct PolygonUi {
     pub(crate) aperture: Option<u32>,
 }
 
+impl PolygonUi {
+    /// Adds a vertex, or reports that the click closed the ring.
+    pub(crate) fn click(&mut self, world: [f32; 2], tolerance: f32) -> bool {
+        if self.layer.is_none() {
+            return false;
+        }
+        if self.points.len() >= 3
+            && let Some(first) = self.points.first()
+            && closes_ring(*first, world, tolerance)
+        {
+            return true;
+        }
+        self.points.push(world);
+        false
+    }
+}
+
 impl Default for PolygonUi {
     fn default() -> Self {
         Self {
@@ -73,30 +90,31 @@ pub(crate) fn closes_ring(first: [f32; 2], point: [f32; 2], tolerance: f32) -> b
 impl Shell {
     /// Arms the tool on the selection's layer, or the active one.
     pub(crate) fn arm_polygon(&mut self, mode: PolygonMode) {
-        let layer = self
-            .selection
-            .map(|hit| hit.layer)
-            .or(self.active_layer)
-            .filter(|index| *index < self.board.layers.len());
-        let Some(layer) = layer else {
+        let key = crate::tool_strip::StripTool::Polygon(mode).key();
+        let Some(armed) = crate::draw::arm(
+            &self.board,
+            self.selection.map(|hit| hit.layer),
+            self.active_layer,
+            false,
+            key,
+            &self.layout,
+            self.ui.polygon.width_mm,
+        ) else {
             self.saved = Some(self.localizer.tr("polygon-needs-layer"));
             return;
         };
+        // A polygon must not inherit the trace's or a round tool's clicks, and
+        // a command waiting for objects must not take its right button.
+        self.leave_trace();
         self.leave_round();
-        let aperture_key = crate::tool_strip::StripTool::Polygon(mode).key();
-        let width_mm = self
-            .layout
-            .tool_widths
-            .get(aperture_key)
-            .copied()
-            .unwrap_or(self.ui.polygon.width_mm);
-        let aperture = self.layout.tool_apertures.get(aperture_key).copied();
+        self.pending = None;
+        self.cancel_move();
         self.ui.polygon = PolygonUi {
-            layer: Some(layer),
+            layer: Some(armed.layer),
             mode,
             points: Vec::new(),
-            width_mm,
-            aperture,
+            width_mm: armed.width_mm,
+            aperture: armed.aperture,
         };
         self.tool_mode = ToolMode::Select;
         self.saved = Some(self.polygon_status());
@@ -123,14 +141,10 @@ impl Shell {
 
     /// A left click: adds a vertex or closes the shape.
     pub(crate) fn polygon_click(&mut self, world: [f32; 2], tolerance: f32) {
-        if self.ui.polygon.points.len() >= 3
-            && let Some(first) = self.ui.polygon.points.first()
-            && closes_ring(*first, world, tolerance)
-        {
+        if self.ui.polygon.click(world, tolerance) {
             self.place_polygon();
             return;
         }
-        self.ui.polygon.points.push(world);
         self.saved = Some(self.polygon_status());
         self.refresh_overlay();
     }
@@ -152,29 +166,19 @@ impl Shell {
         let Some(layer) = self.ui.polygon.layer else {
             return;
         };
-        let ring = ring_nm(&self.ui.polygon.points);
+        let ring = self.ui.polygon.points.clone();
         let mode = self.ui.polygon.mode;
+        let width_mm = self.ui.polygon.width_mm;
         let aperture = self.ui.polygon.aperture;
-        let result = match mode {
-            PolygonMode::Basic => etcharion_ops::add_regions(
-                &mut self.board,
-                &mut self.history,
-                layer,
-                &[(ring, Vec::new())],
-                "add polygon",
-            ),
-            PolygonMode::Contour => {
-                let width = Nm::from_mm(f64::from(self.ui.polygon.width_mm));
-                etcharion_ops::add_polygon(
-                    &mut self.board,
-                    &mut self.history,
-                    layer,
-                    &ring,
-                    width,
-                    aperture,
-                )
-            }
-        };
+        let result = crate::draw::commit_polygon(
+            &mut self.board,
+            &mut self.history,
+            layer,
+            mode,
+            &ring,
+            width_mm,
+            aperture,
+        );
         match result {
             Ok(count) => {
                 self.ui.polygon = PolygonUi::default();
@@ -225,6 +229,7 @@ impl Shell {
 }
 
 /// A ring in world millimetres as model points in nanometres.
+#[cfg(test)]
 fn ring_nm(ring: &[[f32; 2]]) -> Vec<Point> {
     ring.iter()
         .map(|[x, y]| Point::new(Nm::from_mm(f64::from(*x)), Nm::from_mm(f64::from(*y))))
