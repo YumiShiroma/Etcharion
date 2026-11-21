@@ -11669,3 +11669,18 @@ rectangle and home plate rings are unchanged.
 
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build the values in memory. Default tests 1056; locale keys 2476.
+
+## 0.0.733 — the shortcut reference reads as a table
+
+The reference was one run of rows: key text then help text, with no column and
+no plate, so the eye could not follow either. `shortcuts::reference` now builds
+one list of groups from `BINDINGS` in table order, and the window draws each
+group under a repeated heading with the action in a fixed left column and its
+keys on the right edge. Every key is a small monospace plate with the field fill
+and one-point border the chips use, so `Ctrl+P` and `Ctrl+K` read as two
+alternatives rather than one run of text. The window keeps its remembered
+rectangle, `Esc` close and key suppression while a field has focus.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build the table and the overrides in memory. Default tests 1058; locale
+keys 2476.

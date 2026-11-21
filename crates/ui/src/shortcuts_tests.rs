@@ -417,3 +417,49 @@ fn a_menu_hint_is_read_from_the_table_and_the_overrides() {
     assert_eq!(label(Shortcut::Undo, &rebound), "Ctrl+Shift+Z");
     assert_eq!(label(Shortcut::Redo, &rebound), "Ctrl+U");
 }
+
+#[test]
+fn the_reference_keeps_the_groups_of_the_table_in_order() {
+    let groups = reference(&BTreeMap::new());
+    let names: Vec<&str> = groups.iter().map(|group| group.group).collect();
+    assert_eq!(
+        names,
+        [
+            "shortcut-group-file",
+            "shortcut-group-view",
+            "shortcut-group-tools",
+            "shortcut-group-edit",
+            "shortcut-group-windows",
+        ]
+    );
+    let indexes: Vec<usize> = groups
+        .iter()
+        .flat_map(|group| group.rows.iter().map(|row| row.index))
+        .collect();
+    assert_eq!(indexes, (0..BINDINGS.len()).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_row_carries_the_effective_keys_of_its_action() {
+    let fit = BINDINGS
+        .iter()
+        .position(|binding| binding.shortcut == Shortcut::Fit)
+        .expect("the table binds Fit");
+    let mut overrides = BTreeMap::new();
+    overrides.insert(Shortcut::Fit.key().to_owned(), "G".to_owned());
+    let groups = reference(&overrides);
+    let row = groups
+        .iter()
+        .flat_map(|group| &group.rows)
+        .find(|row| row.index == fit)
+        .expect("Fit is in the reference");
+    assert_eq!(row.keys, ["G"]);
+
+    let plain = reference(&BTreeMap::new());
+    let row = plain
+        .iter()
+        .flat_map(|group| &group.rows)
+        .find(|row| row.index == fit)
+        .expect("Fit is in the reference");
+    assert_eq!(row.keys, ["F"]);
+}

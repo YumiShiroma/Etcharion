@@ -239,6 +239,58 @@ pub(crate) fn help_key(key: &'static str) -> &'static str {
         .map_or(key, |binding| binding.help)
 }
 
+/// One action of the reference, already resolved against the overrides.
+///
+/// The row keeps the index into [`BINDINGS`] rather than the binding itself, so
+/// a test can compare two lists without borrowing the table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ReferenceRow {
+    /// Index into [`BINDINGS`].
+    pub index: usize,
+    /// Keys in force now, one plate each.
+    pub keys: Vec<String>,
+}
+
+/// One group of the reference, in table order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ReferenceGroup {
+    /// Localisation key of the group heading.
+    pub group: &'static str,
+    /// The actions of this group that are shown.
+    pub rows: Vec<ReferenceRow>,
+}
+
+/// Splits a key text into the plates the reference draws.
+fn plates(text: &str) -> Vec<String> {
+    text.split('/')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Builds the grouped reference from the table and the overrides.
+///
+/// An override that names no action in the table is ignored: the table is the
+/// only list of what exists, and a stale key in the layout must not invent a row.
+pub(crate) fn reference(overrides: &BTreeMap<String, String>) -> Vec<ReferenceGroup> {
+    let mut groups: Vec<ReferenceGroup> = Vec::new();
+    for (index, binding) in BINDINGS.iter().enumerate() {
+        let row = ReferenceRow {
+            index,
+            keys: plates(&effective_text(binding, overrides)),
+        };
+        match groups.last_mut() {
+            Some(group) if group.group == binding.group => group.rows.push(row),
+            _ => groups.push(ReferenceGroup {
+                group: binding.group,
+                rows: vec![row],
+            }),
+        }
+    }
+    groups
+}
+
 /// Pairs of shortcuts that resolve to the same key spec.
 pub(crate) fn conflicts(overrides: &BTreeMap<String, String>) -> Vec<(&'static str, &'static str)> {
     let mut seen: std::collections::HashMap<KeySpec, &'static str> =
