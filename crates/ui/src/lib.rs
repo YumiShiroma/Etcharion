@@ -152,11 +152,11 @@ enum EditAction {
     Widen(i8),
 }
 
-/// The search fields of the two filter surfaces.
+/// The search fields of the filter surfaces.
 ///
 /// The layer panel narrows the stack; the data dock searches layers, apertures
-/// and parts. One struct keeps them out of the shell's field list, which is the
-/// file's last size pressure.
+/// and parts; the shortcut reference searches actions and keys. One struct keeps
+/// them out of the shell's field list, which is the file's last size pressure.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Filters {
     /// Filter typed in the layer panel.
@@ -165,6 +165,8 @@ pub(crate) struct Filters {
     pub table: String,
     /// Ask the dock's search field to take focus on the next frame.
     pub focus_table: bool,
+    /// Search field of the shortcut reference.
+    pub shortcuts: String,
 }
 
 /// What a click or a rubber band is allowed to pick.

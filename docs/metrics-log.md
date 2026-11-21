@@ -11684,3 +11684,18 @@ rectangle, `Esc` close and key suppression while a field has focus.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build the table and the overrides in memory. Default tests 1058; locale
 keys 2476.
+
+## 0.0.734 — the shortcut reference searches, shows defaults and resets
+
+The reference is now a working surface rather than a printed list. A search row
+built by the dock's own `search_row` filters by the localised action name and by
+either the current or the default key text. A rebound action shows its table
+keys muted beside the current plates, marks its name in the accent colour and
+carries a `↺` that removes only its override; a conflict turns both actions'
+plates to the warning colour and prints the partner's name under the action, and
+`Reset all` clears the map through the same code the Preferences table uses. A
+row whose override equals the default is not marked and offers no reset.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build the table and the overrides in memory. Default tests 1063; locale
+keys 2488.

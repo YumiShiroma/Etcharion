@@ -420,7 +420,7 @@ fn a_menu_hint_is_read_from_the_table_and_the_overrides() {
 
 #[test]
 fn the_reference_keeps_the_groups_of_the_table_in_order() {
-    let groups = reference(&BTreeMap::new());
+    let groups = reference("", &BTreeMap::new(), |help: &str| help.to_owned());
     let names: Vec<&str> = groups.iter().map(|group| group.group).collect();
     assert_eq!(
         names,
@@ -447,19 +447,102 @@ fn a_row_carries_the_effective_keys_of_its_action() {
         .expect("the table binds Fit");
     let mut overrides = BTreeMap::new();
     overrides.insert(Shortcut::Fit.key().to_owned(), "G".to_owned());
-    let groups = reference(&overrides);
+    let groups = reference("", &overrides, |help: &str| help.to_owned());
     let row = groups
         .iter()
         .flat_map(|group| &group.rows)
         .find(|row| row.index == fit)
         .expect("Fit is in the reference");
-    assert_eq!(row.keys, ["G"]);
+    assert_eq!(row.current, ["G"]);
+    assert_eq!(row.default, ["F"]);
+    assert!(row.rebound);
 
-    let plain = reference(&BTreeMap::new());
+    let plain = reference("", &BTreeMap::new(), |help: &str| help.to_owned());
     let row = plain
         .iter()
         .flat_map(|group| &group.rows)
         .find(|row| row.index == fit)
         .expect("Fit is in the reference");
-    assert_eq!(row.keys, ["F"]);
+    assert_eq!(row.current, ["F"]);
+    assert_eq!(row.default, ["F"]);
+    assert!(!row.rebound);
+}
+
+#[test]
+fn a_search_matches_the_action_name() {
+    let english = Localizer::new("en").expect("the English locale loads");
+    let groups = reference("save", &BTreeMap::new(), |help| english.tr(help));
+    let helps: Vec<&str> = groups
+        .iter()
+        .flat_map(|group| &group.rows)
+        .map(|row| BINDINGS[row.index].help)
+        .collect();
+    assert!(helps.contains(&"help-save"), "{helps:?}");
+    assert!(helps.contains(&"action-save-as"), "{helps:?}");
+    assert!(!helps.contains(&"help-rotate"), "{helps:?}");
+}
+
+#[test]
+fn a_search_matches_a_key_of_the_action() {
+    let shortcuts = BINDINGS
+        .iter()
+        .position(|binding| binding.shortcut == Shortcut::Shortcuts)
+        .expect("the table binds Shift+F1");
+    let groups = reference("shift+f1", &BTreeMap::new(), |help: &str| help.to_owned());
+    let indexes: Vec<usize> = groups
+        .iter()
+        .flat_map(|group| group.rows.iter().map(|row| row.index))
+        .collect();
+    assert_eq!(indexes, [shortcuts]);
+
+    let none = reference("no such chord", &BTreeMap::new(), |help: &str| {
+        help.to_owned()
+    });
+    assert!(none.is_empty());
+}
+
+#[test]
+fn a_duplicated_chord_marks_both_actions() {
+    let mut overrides = BTreeMap::new();
+    overrides.insert(Shortcut::Fit.key().to_owned(), "L".to_owned());
+    let groups = reference("", &overrides, |help: &str| help.to_owned());
+    let row = |shortcut: Shortcut| {
+        groups
+            .iter()
+            .flat_map(|group| &group.rows)
+            .find(|row| BINDINGS[row.index].shortcut == shortcut)
+            .expect("the action is in the reference")
+    };
+    assert_eq!(row(Shortcut::Fit).conflict, Some(Shortcut::Labels.key()));
+    assert_eq!(row(Shortcut::Labels).conflict, Some(Shortcut::Fit.key()));
+    assert_eq!(row(Shortcut::Fit).current, ["L"]);
+}
+
+#[test]
+fn an_override_that_names_no_action_is_ignored() {
+    let identity = |help: &str| help.to_owned();
+    let mut stale = BTreeMap::new();
+    stale.insert("no_such_action".to_owned(), "Q".to_owned());
+    assert_eq!(
+        reference("", &stale, identity),
+        reference("", &BTreeMap::new(), identity)
+    );
+}
+
+#[test]
+fn an_override_equal_to_the_default_is_not_a_change() {
+    let fit = BINDINGS
+        .iter()
+        .position(|binding| binding.shortcut == Shortcut::Fit)
+        .expect("the table binds Fit");
+    let mut overrides = BTreeMap::new();
+    overrides.insert(Shortcut::Fit.key().to_owned(), "F".to_owned());
+    let groups = reference("", &overrides, |help: &str| help.to_owned());
+    let row = groups
+        .iter()
+        .flat_map(|group| &group.rows)
+        .find(|row| row.index == fit)
+        .expect("Fit is in the reference");
+    assert_eq!(row.current, row.default);
+    assert!(!row.rebound);
 }

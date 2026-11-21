@@ -248,7 +248,13 @@ pub(crate) struct ReferenceRow {
     /// Index into [`BINDINGS`].
     pub index: usize,
     /// Keys in force now, one plate each.
-    pub keys: Vec<String>,
+    pub current: Vec<String>,
+    /// Keys from the table, one plate each.
+    pub default: Vec<String>,
+    /// Whether the current keys differ from the table.
+    pub rebound: bool,
+    /// Shortcut key of the other action on this chord, if any.
+    pub conflict: Option<&'static str>,
 }
 
 /// One group of the reference, in table order.
@@ -271,14 +277,35 @@ fn plates(text: &str) -> Vec<String> {
 
 /// Builds the grouped reference from the table and the overrides.
 ///
-/// An override that names no action in the table is ignored: the table is the
-/// only list of what exists, and a stale key in the layout must not invent a row.
-pub(crate) fn reference(overrides: &BTreeMap<String, String>) -> Vec<ReferenceGroup> {
+/// `query` matches the action name or one of its keys, case-insensitively. An
+/// override that names no action in the table is ignored: the table is the only
+/// list of what exists, and a stale key in the layout must not invent a row.
+pub(crate) fn reference(
+    query: &str,
+    overrides: &BTreeMap<String, String>,
+    name: impl Fn(&'static str) -> String,
+) -> Vec<ReferenceGroup> {
+    let needle = query.trim().to_lowercase();
+    let pairs = conflicts(overrides);
     let mut groups: Vec<ReferenceGroup> = Vec::new();
     for (index, binding) in BINDINGS.iter().enumerate() {
+        let default_text = binding.keys.join(" / ");
+        let current_text = effective_text(binding, overrides);
+        let action = name(binding.help);
+        let hit = needle.is_empty()
+            || action.to_lowercase().contains(&needle)
+            || current_text.to_lowercase().contains(&needle)
+            || default_text.to_lowercase().contains(&needle);
+        if !hit {
+            continue;
+        }
+        let key = binding.shortcut.key();
         let row = ReferenceRow {
             index,
-            keys: plates(&effective_text(binding, overrides)),
+            current: plates(&current_text),
+            default: plates(&default_text),
+            rebound: current_text != default_text,
+            conflict: conflict_partner(key, &pairs),
         };
         match groups.last_mut() {
             Some(group) if group.group == binding.group => group.rows.push(row),
@@ -289,6 +316,19 @@ pub(crate) fn reference(overrides: &BTreeMap<String, String>) -> Vec<ReferenceGr
         }
     }
     groups
+}
+
+/// The other action of the first pair that names `key`.
+fn conflict_partner(key: &str, pairs: &[(&'static str, &'static str)]) -> Option<&'static str> {
+    pairs.iter().find_map(|(first, second)| {
+        if *first == key {
+            Some(*second)
+        } else if *second == key {
+            Some(*first)
+        } else {
+            None
+        }
+    })
 }
 
 /// Pairs of shortcuts that resolve to the same key spec.
