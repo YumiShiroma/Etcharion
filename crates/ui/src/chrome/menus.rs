@@ -238,9 +238,7 @@ impl Shell {
                 )
                 .clicked()
             {
-                self.pending = None;
-                self.cursor.move_mode = true;
-                self.tool_mode = ToolMode::Select;
+                self.arm_move();
                 ui.close();
             }
             if self
@@ -253,7 +251,7 @@ impl Shell {
                 .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
-                self.copy_selected();
+                self.arm_command(Command::Copy);
                 ui.close();
             }
             if self
@@ -266,7 +264,7 @@ impl Shell {
                 .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
-                self.edit_selected(EditAction::Rotate(90.0), 0.0);
+                self.arm_command(Command::Rotate(90.0));
                 ui.close();
             }
             self.edit_mirror_menu(ui);
@@ -280,7 +278,7 @@ impl Shell {
                 .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
-                self.edit_selected(EditAction::Delete, 0.0);
+                self.arm_command(Command::Delete);
                 ui.close();
             }
             ui.separator();
@@ -313,7 +311,7 @@ impl Shell {
             .on_hover_text(self.localizer.tr("hint-tool-pick"))
             .clicked()
         {
-            self.edit_selected(EditAction::MirrorX, 0.0);
+            self.arm_command(Command::MirrorX);
             ui.close();
         }
         if self
@@ -326,7 +324,7 @@ impl Shell {
             .on_hover_text(self.localizer.tr("hint-tool-pick"))
             .clicked()
         {
-            self.edit_selected(EditAction::MirrorY, 0.0);
+            self.arm_command(Command::MirrorY);
             ui.close();
         }
     }

@@ -11744,3 +11744,27 @@ header.
 Command: `cargo xtask check` (debug, default features). No fixture: the tests
 build the table and the overrides in memory. Default tests 1071; locale keys
 2480.
+
+## 0.0.737 — the command arms before it reads the board
+
+Two commands still acted on whatever was highlighted when they were chosen:
+`Quick part` opened its dialog for the selected pad, and `Mirror` flipped it at
+once, which could move it off the board. The same shortcut existed in the
+ribbon, the Edit and Tools menus, the key table and the palette, because each
+entry reached `edit_selected` or `begin_quick_part` directly.
+
+All of them now name a `commands::Command` and pass through `commands::route`,
+which returns a waiting command and an empty `Picks` whatever the selection
+held. `arm_pending` drops the selection and `multi_selection` before it sets the
+command, so the first canvas click collects an object, a second click takes it
+back out, and the right button confirms the set. A wrong count or object kind is
+refused at the click with its reason: Connect needs two, Cut one trace or region,
+Via one pad, and Net at least one object. Net, Via and Cut therefore collect
+their object after arming instead of reading a prior selection; `Draw flash`,
+`Oversize` and `Align` no longer apply on the dialog's first click, and Move also
+drops the selection it would otherwise drag. Nudge and widen stay property-like
+keys that adjust the current collection and have no arm of their own.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+build commands, picks and refusals in memory. Default tests 1075; locale keys
+2480.

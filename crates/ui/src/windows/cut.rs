@@ -52,18 +52,28 @@ impl Default for CutUi {
 }
 
 impl Shell {
-    /// Opens the cut dialog for one selected trace, or arms the tool.
+    /// Opens the cut dialog for the one trace the operator collected.
     ///
-    /// A command comes before its object: with nothing cuttable selected the
-    /// tool waits, and the next click on a trace takes the cut point from the
-    /// pointer rather than from a number the user has to measure.
+    /// The Cut command arms first and collects its object with a click; this
+    /// runs on the confirming right button and never reads what was selected
+    /// before the command was chosen. A region is chosen now and takes its two
+    /// ends from the clicks that follow.
     pub(crate) fn open_cut_repair(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let hits = self.selected_hits();
-        if let [hit] = hits.as_slice()
-            && let Some(layer) = self.board.layers.get(hit.layer)
-            && let Some(object) = layer.objects.get(hit.object)
-            && object.kind == ObjectKind::Region
-        {
+        let [hit] = hits.as_slice() else {
+            self.saved = Some(self.localizer.tr("cut-needs-trace"));
+            return;
+        };
+        let Some(layer) = self.board.layers.get(hit.layer) else {
+            return;
+        };
+        let Some(object) = layer.objects.get(hit.object) else {
+            return;
+        };
+        if object.kind == ObjectKind::Region {
             // A region cut is a line: the region is chosen now, the line by the
             // two clicks that follow.
             self.ui.cut.layer = hit.layer;
@@ -76,31 +86,21 @@ impl Shell {
             self.refresh_overlay();
             return;
         }
-        if let [hit] = hits.as_slice()
-            && let Some(layer) = self.board.layers.get(hit.layer)
-            && let Some(object) = layer.objects.get(hit.object)
-            && matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc)
-        {
-            let length = Nm::new(polyline_length(layer.object_points(object))).to_mm();
-            if length > 0.0 {
-                self.ui.cut.layer = hit.layer;
-                self.ui.cut.object = hit.object;
-                self.ui.cut.length_mm = length as f32;
-                self.ui.cut.position_mm = (length / 2.0) as f32;
-                self.ui.cut.open = true;
-                self.ui.cut.armed = false;
-                self.refresh_overlay();
-                return;
-            }
+        if !matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
+            self.saved = Some(self.localizer.tr("cut-needs-trace"));
+            return;
         }
-        // Nothing cuttable is held: arm, and let the click choose both the
-        // trace and the point along it. A second press takes the tool back.
-        self.ui.cut.armed = !self.ui.cut.armed || self.ui.cut.open;
-        self.ui.cut.open = false;
-        if !self.ui.cut.armed {
-            self.ui.cut.region_ready = false;
-            self.ui.cut.pending = None;
+        let length = Nm::new(polyline_length(layer.object_points(object))).to_mm();
+        if length <= 0.0 {
+            self.saved = Some(self.localizer.tr("cut-needs-trace"));
+            return;
         }
+        self.ui.cut.layer = hit.layer;
+        self.ui.cut.object = hit.object;
+        self.ui.cut.length_mm = length as f32;
+        self.ui.cut.position_mm = (length / 2.0) as f32;
+        self.ui.cut.open = true;
+        self.ui.cut.armed = false;
         self.refresh_overlay();
     }
 

@@ -55,9 +55,22 @@ impl Default for OversizeUi {
 }
 
 impl Shell {
+    /// Opens the numbers, then collects the objects they apply to.
+    ///
+    /// Opening the window is choosing the command: whatever was selected before
+    /// belongs to the previous task, so it goes before the first field is read.
+    pub(crate) fn open_oversize(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
+        self.pending = None;
+        self.cancel_move();
+        self.clear_selection();
+        self.ui.oversize.open = true;
+    }
+
     pub(crate) fn oversize_window(&mut self, ctx: &egui::Context) {
         let mut open = self.ui.oversize.open;
-        let mut apply = false;
         let mut cancel = false;
         window_above_chrome(self.localizer.tr("oversize-title"))
             .open(&mut open)
@@ -88,33 +101,20 @@ impl Shell {
                         .size(11.0)
                         .color(self.theme.text_tertiary()),
                 );
-                // With nothing picked the button arms the tool instead
-                // of applying: the numbers stay, the picks come next,
-                // the right button confirms.
-                let picking = self.selection_count() == 0;
-                let label = if picking {
-                    self.localizer.tr("action-pick-objects")
-                } else {
-                    self.localizer.tr("action-apply")
-                };
+                // The button always arms the tool: the numbers stay, the picks
+                // come next, the right button confirms. Applying on the first
+                // click would make a set from several places impossible.
+                let label = self.localizer.tr("action-pick-objects");
                 let (primary, cancelled) =
                     crate::widgets::dialog_footer(ui, &self.theme, &self.localizer, &label, 112.0);
                 if primary {
-                    if picking {
-                        self.arm_pending(Pending::Oversize);
-                        cancel = true;
-                    } else {
-                        apply = true;
-                    }
+                    self.arm_command(Command::Oversize);
+                    cancel = true;
                 }
                 if cancelled {
                     cancel = true;
                 }
             });
-        if apply {
-            self.apply_oversize();
-            cancel = true;
-        }
         self.ui.oversize.open = open && !cancel;
     }
 

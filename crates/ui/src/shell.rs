@@ -153,11 +153,37 @@ impl Shell {
         }
         self.cancel_move();
         self.tool_mode = ToolMode::Select;
+        // The command comes before its objects: whatever was selected before
+        // the command was chosen belongs to the previous task, not this one.
+        // The route is the one decision every entry point shares, and it hands
+        // back an empty collection by construction.
+        let route = commands::route(command.into(), self.picks());
+        debug_assert_eq!(route.pending, command);
+        self.clear_selection();
+        let (primary, multi) = route.picks.into_selection();
+        self.selection = primary;
+        self.multi_selection = multi;
         if command == Pending::Align {
             self.ui.align.reference_object = None;
             self.ui.align.source_object = None;
         }
         self.pending = Some(command);
+    }
+
+    /// Routes a command from any entry point through the one arming decision.
+    pub(crate) fn arm_command(&mut self, command: Command) {
+        self.arm_pending(command.pending());
+    }
+
+    /// Arms the move tool: its objects are picked or boxed after the tool.
+    pub(crate) fn arm_move(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
+        self.pending = None;
+        self.clear_selection();
+        self.cursor.move_mode = true;
+        self.tool_mode = ToolMode::Select;
     }
 
     /// Runs the command that was waiting for its objects.
@@ -174,7 +200,8 @@ impl Shell {
             self.saved = Some(self.localizer.tr("align-pick-more"));
             return;
         }
-        if self.selection_list().is_empty() && command != Pending::Align {
+        if let Some(key) = commands::refusal(command, self.selection_count()) {
+            self.saved = Some(self.localizer.tr(key));
             return;
         }
         self.pending = None;
@@ -189,21 +216,24 @@ impl Shell {
             Pending::Align => self.apply_align(),
             Pending::QuickPart => self.begin_quick_part(),
             Pending::Connect => self.open_connect_repair(),
+            Pending::Net => self.open_net_repair(),
+            Pending::Via => self.open_via_repair(),
+            Pending::Cut => self.open_cut_repair(),
         }
     }
 
-    /// How many objects the selection holds, primary included.
+    /// How many objects the collection holds, primary included.
     pub(crate) fn selection_count(&self) -> usize {
-        self.multi_selection
-            .len()
-            .max(usize::from(self.selection.is_some()))
+        self.picks().count()
     }
 
-    /// Applies an edit command to the whole selection, as one undo step.
+    /// Applies an edit command to the collected objects, as one undo step.
     ///
-    /// Commands follow the same order as the tools: the command is chosen
-    /// first and then acts on whatever the selection holds, so a rubber band
-    /// over several layers rotates, mirrors or deletes as one object.
+    /// This is the apply step, not an entry point: only [`Self::apply_pending`]
+    /// calls it, after the operator has picked the objects and confirmed them.
+    /// Nudge and widen are the exceptions — they adjust whatever the operator
+    /// has already collected, like a property field, and have no arm of their
+    /// own.
     pub(crate) fn edit_selected(&mut self, action: EditAction, amount: f32) {
         if self.panel_read_only() {
             return;
@@ -336,34 +366,9 @@ impl Shell {
         }
     }
 
-    /// Pours the selected layer, or the first visible copper layer.
-    pub(crate) fn pour(&mut self) {
-        if self.panel_read_only() {
-            return;
-        }
-        let target = self.selection.map(|hit| hit.layer).or_else(|| {
-            self.layers
-                .iter()
-                .position(|layer| layer.kind() == LayerKind::Copper && layer.visible)
-        });
-        let Some(layer) = target else {
-            return;
-        };
-        if etcharion_ops::pour_layer(&mut self.board, &mut self.history, layer).is_ok() {
-            self.selection = None;
-            self.rebuild();
-        }
-    }
-
     /// The current selection, primary first and without duplicates.
     pub(crate) fn selected_hits(&self) -> Vec<Hit> {
-        let mut hits = self.multi_selection.clone();
-        if let Some(hit) = self.selection
-            && !hits.contains(&hit)
-        {
-            hits.push(hit);
-        }
-        hits
+        self.picks().hits()
     }
 
     /// Findings that pass the checklist's filter and search, in report order.

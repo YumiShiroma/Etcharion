@@ -19,6 +19,7 @@ mod browser;
 mod camera;
 mod canvas;
 mod chrome;
+mod commands;
 mod dfm_marks;
 mod documents;
 mod draw_trace;
@@ -76,6 +77,7 @@ mod widgets;
 mod windows;
 mod workspace;
 use camera::CameraController;
+pub(crate) use commands::{Command, Picks};
 use etcharion_ops::History;
 use etcharion_render::{
     BoardBuffers, BoardGpu, Camera, GpuPreference, Hit, PickIndex, Scene, default_visibility,
@@ -276,6 +278,12 @@ pub(crate) enum Pending {
     QuickPart,
     /// Collect exactly two objects and connect them with a trace.
     Connect,
+    /// Name the net of the picked objects.
+    Net,
+    /// Place a through via at the picked pad.
+    Via,
+    /// Cut exactly one picked trace or region.
+    Cut,
 }
 
 /// Which aperture shape the editor builds.

@@ -329,11 +329,7 @@ impl Shell {
             .on_hover_text(self.localizer.tr("hint-tool-pick"))
             .clicked()
         {
-            if self.selection_count() == 0 {
-                self.arm_pending(Pending::DrawFlash);
-            } else {
-                self.draw_selection_to_flash();
-            }
+            self.arm_command(Command::DrawFlash);
         }
         // The one tool that draws copper by hand. Its toolbar lives in the DFM
         // mode, so the menu is where it is reachable from every stage of CAM.
@@ -364,7 +360,7 @@ impl Shell {
             .on_hover_text(self.localizer.tr("hint-tool-pick"))
             .clicked()
         {
-            self.ui.oversize.open = true;
+            self.open_oversize();
         }
         if self
             .menu_item(
@@ -474,11 +470,7 @@ impl Shell {
                 .on_hover_text(self.localizer.tr("quick-hint"))
                 .clicked()
             {
-                if self.selection_count() == 0 {
-                    self.arm_pending(Pending::QuickPart);
-                } else {
-                    self.begin_quick_part();
-                }
+                self.arm_command(Command::QuickPart);
             }
             if self
                 .menu_item(

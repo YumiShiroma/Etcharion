@@ -103,14 +103,10 @@ impl Shell {
             RibbonAction::Import => self.start_dialog(FileDialog::Import),
             RibbonAction::Undo => self.run_tool(Tool::Undo),
             RibbonAction::Redo => self.run_tool(Tool::Redo),
-            RibbonAction::Move => {
-                self.pending = None;
-                self.cursor.move_mode = true;
-                self.tool_mode = ToolMode::Select;
-            }
-            RibbonAction::Copy => self.copy_selected(),
-            RibbonAction::Rotate => self.edit_selected(EditAction::Rotate(90.0), 0.0),
-            RibbonAction::Delete => self.edit_selected(EditAction::Delete, 0.0),
+            RibbonAction::Move => self.arm_move(),
+            RibbonAction::Copy => self.arm_command(Command::Copy),
+            RibbonAction::Rotate => self.arm_command(Command::Rotate(90.0)),
+            RibbonAction::Delete => self.arm_command(Command::Delete),
             RibbonAction::Measure => {
                 self.tool_mode = if self.tool_mode == ToolMode::Measure {
                     ToolMode::Select
@@ -119,14 +115,8 @@ impl Shell {
                 };
             }
             RibbonAction::Align => self.open_align(),
-            RibbonAction::Oversize => self.ui.oversize.open = true,
-            RibbonAction::QuickPart => {
-                if self.selection_count() == 0 {
-                    self.arm_pending(Pending::QuickPart);
-                } else {
-                    self.begin_quick_part();
-                }
-            }
+            RibbonAction::Oversize => self.open_oversize(),
+            RibbonAction::QuickPart => self.arm_command(Command::QuickPart),
             RibbonAction::Report => self.open_reports(),
             RibbonAction::Origins | RibbonAction::Mirror => {}
         }
@@ -365,11 +355,8 @@ impl Shell {
             Tool::Undo => self.history.depth() > 0,
             Tool::Redo => self.history.redo_depth() > 0,
             Tool::Apply => self.editors.library_selection.is_some(),
-            Tool::Delete | Tool::Net | Tool::Via => {
-                self.selection.is_some() || !self.multi_selection.is_empty()
-            }
-            Tool::Connect => true,
-            Tool::Cut | Tool::DrawTrace => true,
+            // A command that needs objects is not disabled without them: it
+            // arms and collects them click by click, like every other command.
             _ => true,
         }
     }
@@ -380,7 +367,11 @@ impl Shell {
             Tool::Dfm => self.frame.job == Some(JobKind::Dfm),
             Tool::ExtractNets => self.frame.job == Some(JobKind::Nets),
             Tool::Move => self.cursor.move_mode,
-            Tool::Cut => self.ui.cut.armed || self.ui.cut.open,
+            Tool::Cut => {
+                self.pending == Some(Pending::Cut) || self.ui.cut.armed || self.ui.cut.open
+            }
+            Tool::Net => self.pending == Some(Pending::Net),
+            Tool::Via => self.pending == Some(Pending::Via),
             Tool::Connect => self.pending == Some(Pending::Connect),
             Tool::DrawTrace => self.trace_armed(),
             _ => false,

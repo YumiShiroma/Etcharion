@@ -234,17 +234,19 @@ impl Shell {
             // click on one takes it back out. Alignment is the exception: its
             // two picks are ordered, one per layer.
             if let Some(hit) = picked {
-                // A quick part is built from pads: anything else is refused
-                // with the reason instead of joining the pin set.
-                if self.pending == Some(Pending::QuickPart)
-                    && !self
+                // A command that asks for one kind of object refuses the
+                // others as they are clicked, so the set never holds something
+                // the command cannot apply to.
+                if let Some(command) = self.pending
+                    && let Some(kind) = self
                         .board
                         .layers
                         .get(hit.layer)
                         .and_then(|row| row.objects.get(hit.object))
-                        .is_some_and(|object| object.kind == ObjectKind::Flash)
+                        .map(|object| object.kind)
+                    && !commands::accepts(command, kind)
                 {
-                    self.saved = Some(self.localizer.tr("quick-needs-flash"));
+                    self.saved = Some(self.localizer.tr(commands::refusal_key(command)));
                     return;
                 }
                 if self.pending == Some(Pending::Align) {

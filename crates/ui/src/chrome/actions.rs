@@ -30,6 +30,36 @@ impl Tool {
 }
 
 impl Shell {
+    /// Pours the active copper layer, or the first visible one.
+    ///
+    /// The target is a layer, not a selection: a pour covers the whole layer,
+    /// so a stale pick must not decide which one it writes.
+    pub(crate) fn pour(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
+        let visible = self.visible_flags();
+        let copper = |index: usize| {
+            self.board
+                .layers
+                .get(index)
+                .is_some_and(|layer| layer.kind() == LayerKind::Copper)
+                && visible.get(index).copied().unwrap_or(true)
+        };
+        let target = self
+            .active_layer
+            .filter(|index| copper(*index))
+            .or_else(|| (0..self.board.layers.len()).find(|index| copper(*index)));
+        let Some(layer) = target else {
+            return;
+        };
+        if etcharion_ops::pour_layer(&mut self.board, &mut self.history, layer).is_ok() {
+            self.selection = None;
+            self.multi_selection.clear();
+            self.rebuild();
+        }
+    }
+
     pub(crate) fn run_tool(&mut self, tool: Tool) {
         if tool.edits_board() && self.panel_read_only() {
             return;
@@ -68,25 +98,12 @@ impl Shell {
             Tool::GeneratePaste => self.build_paste(),
             Tool::SaveRecipe => self.save_stencil_recipe(),
             Tool::ExtractNets => self.extract_nets(),
-            Tool::Move => {
-                self.pending = None;
-                self.cursor.move_mode = true;
-                self.tool_mode = ToolMode::Select;
-            }
-            Tool::Delete => self.edit_selected(EditAction::Delete, 0.0),
-            Tool::Net => self.open_net_repair(),
-            Tool::Via => self.open_via_repair(),
-            Tool::Connect => {
-                if self.selected_hits().len() == 2 {
-                    self.open_connect_repair();
-                } else {
-                    // Two objects, one command: arm the pick set and let the
-                    // right button confirm it like every other command.
-                    self.pending = Some(Pending::Connect);
-                    self.saved = Some(self.localizer.tr("connect-two"));
-                }
-            }
-            Tool::Cut => self.open_cut_repair(),
+            Tool::Move => self.arm_move(),
+            Tool::Delete => self.arm_command(Command::Delete),
+            Tool::Net => self.arm_command(Command::Net),
+            Tool::Via => self.arm_command(Command::Via),
+            Tool::Connect => self.arm_command(Command::Connect),
+            Tool::Cut => self.arm_command(Command::Cut),
             Tool::Checklist => {
                 self.layout.right.collapsed = false;
                 self.focus_find();

@@ -9,6 +9,11 @@ use super::*;
 use etcharion_model::{LayerKind, LayerSide};
 
 impl Shell {
+    /// The current collection in the shape the command code and tests use.
+    pub(crate) fn picks(&self) -> Picks {
+        Picks::from_selection(self.selection, self.multi_selection.clone())
+    }
+
     /// Layer and object index of the current selection.
     pub(crate) fn selection_targets(&self) -> Option<(usize, usize)> {
         self.selection.map(|hit| (hit.layer, hit.object))
@@ -19,27 +24,19 @@ impl Shell {
     /// Multi-selection can span layers, so commands that move geometry take the
     /// list rather than a single layer.
     pub(crate) fn selection_list(&self) -> Vec<(usize, usize)> {
-        let mut hits = self.multi_selection.clone();
-        if let Some(hit) = self.selection
-            && !hits.contains(&hit)
-        {
-            hits.push(hit);
-        }
-        hits.into_iter()
-            .filter(|hit| {
-                self.board.layers.get(hit.layer).is_some_and(|layer| {
-                    let code = layer
-                        .objects
-                        .get(hit.object)
-                        .map_or(0, |object| object.aperture);
-                    self.filter.allows_layer(hit.layer, layer.kind())
+        self.picks()
+            .targets()
+            .into_iter()
+            .filter(|(layer_index, object)| {
+                self.board.layers.get(*layer_index).is_some_and(|layer| {
+                    let code = layer.objects.get(*object).map_or(0, |item| item.aperture);
+                    self.filter.allows_layer(*layer_index, layer.kind())
                         && self.filter.allows_aperture(code)
                         && self
                             .filter
-                            .allows_net(self.net_cache.net_of(hit.layer, hit.object))
+                            .allows_net(self.net_cache.net_of(*layer_index, *object))
                 })
             })
-            .map(|hit| (hit.layer, hit.object))
             .collect()
     }
 

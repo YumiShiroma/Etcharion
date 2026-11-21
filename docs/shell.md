@@ -52,8 +52,11 @@ the tool group, and CAM keeps its preparation ribbon after it.
 
 One order holds for every command and every tool: the command is chosen first,
 the objects are picked second, the right button confirms. No Tools entry asks for
-a selection before it exists — an entry with nothing picked arms the tool
-instead, and the same entry with objects already picked runs at once.
+a selection before it exists, and an entry with objects already picked does not
+run at once either: choosing it drops that selection, arms the command, and
+waits for the objects the operator picks next. Net, Via and Cut are commands like
+the rest — they collect what they need from clicks instead of reading whatever
+was highlighted before them.
 
 While a tool waits for objects:
 

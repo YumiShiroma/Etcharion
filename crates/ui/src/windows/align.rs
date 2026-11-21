@@ -28,6 +28,11 @@ impl Shell {
             self.saved = Some(self.localizer.tr("align-needs-two"));
             return;
         }
+        // Choosing the command drops what was selected before it; the two
+        // objects are picked after the layers are chosen.
+        self.pending = None;
+        self.cancel_move();
+        self.clear_selection();
         let reference = self
             .active_layer
             .filter(|index| *index < self.board.layers.len())
@@ -122,7 +127,7 @@ impl Shell {
                 && self.ui.align.reference != self.ui.align.source
             {
                 self.ui.align.open = false;
-                self.arm_pending(Pending::Align);
+                self.arm_command(Command::Align);
                 self.saved = Some(self.align_prompt());
             } else {
                 self.saved = Some(self.localizer.tr("align-same-layer"));

@@ -66,6 +66,9 @@ impl Shell {
                 Pending::Align => "action-align",
                 Pending::QuickPart => "action-quick-part",
                 Pending::Connect => "action-connect",
+                Pending::Net => "action-net",
+                Pending::Via => "action-via",
+                Pending::Cut => "action-cut",
             };
             // The armed command names itself, then says how many objects it
             // already holds and how the set is finished. Picks may be spread

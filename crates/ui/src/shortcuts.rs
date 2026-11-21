@@ -646,7 +646,7 @@ impl Shell {
             if self.editors.component_selection.is_some() {
                 self.delete_selected_part();
             } else {
-                self.edit_selected(EditAction::Delete, 0.0);
+                self.arm_command(Command::Delete);
             }
         }
         self.apply_selection_shortcuts(keys);
@@ -657,16 +657,16 @@ impl Shell {
             self.cycle_selection(false);
         }
         if keys.has(Shortcut::RotateClockwise) {
-            self.edit_selected(EditAction::Rotate(90.0), 0.0);
+            self.arm_command(Command::Rotate(90.0));
         }
         if keys.has(Shortcut::RotateAnticlockwise) {
-            self.edit_selected(EditAction::Rotate(-90.0), 0.0);
+            self.arm_command(Command::Rotate(-90.0));
         }
         if keys.has(Shortcut::MirrorX) {
-            self.edit_selected(EditAction::MirrorX, 0.0);
+            self.arm_command(Command::MirrorX);
         }
         if keys.has(Shortcut::MirrorY) {
-            self.edit_selected(EditAction::MirrorY, 0.0);
+            self.arm_command(Command::MirrorY);
         }
         // While a finding is located, the left and right arrows walk the list
         // instead of nudging: the board is a report at that point, not a drawing.
@@ -715,12 +715,10 @@ impl Shell {
             self.open_aperture_editor();
         }
         if keys.has(Shortcut::Move) {
-            self.pending = None;
-            self.cursor.move_mode = true;
-            self.tool_mode = ToolMode::Select;
+            self.arm_move();
         }
         if keys.has(Shortcut::Copy) {
-            self.copy_selected();
+            self.arm_command(Command::Copy);
         }
         if keys.has(Shortcut::Find) {
             self.focus_find();
