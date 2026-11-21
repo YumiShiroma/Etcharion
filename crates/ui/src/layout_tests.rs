@@ -20,11 +20,33 @@ fn the_visible_rect_excludes_the_chrome() {
 fn a_mode_without_a_ribbon_gets_its_band_back() {
     let layout = Layout::default();
     let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
-    let without = layout.visible_rect_with(screen, false);
+    let without = layout.visible_rect_with(screen, false, false);
     assert_eq!(without.min.y, CHROME_MARGIN + layout.topbar_h + CHROME_GAP);
     assert_eq!(
         layout.visible_rect(screen).min.y - without.min.y,
         layout.toolbar_h + CHROME_GAP
+    );
+}
+
+#[test]
+fn the_tool_strip_band_appears_only_with_a_tool_and_keeps_the_stage_put() {
+    let layout = Layout::default();
+    let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
+    let bare = layout.visible_rect(screen);
+    assert_eq!(layout.visible_rect_with(screen, true, false), bare);
+    assert_eq!(layout.strip_band(false), 0.0);
+    assert_eq!(layout.strip_band(true), layout.strip_h + CHROME_GAP);
+
+    let armed = layout.visible_rect_with(screen, true, true);
+    assert_eq!(
+        armed.height(),
+        bare.height() - layout.strip_h - CHROME_GAP,
+        "arming a tool reserves the strip's band instead of drawing over the board"
+    );
+    // A mode with no ribbon has no strip above it either.
+    assert_eq!(
+        layout.visible_rect_with(screen, false, true),
+        layout.visible_rect_with(screen, false, false)
     );
 }
 
@@ -381,6 +403,40 @@ fn the_layout_round_trips_through_json() {
     let text = serde_json::to_string(&layout).unwrap();
     let back: Layout = serde_json::from_str(&text).unwrap();
     assert_eq!(back, layout);
+}
+
+#[test]
+fn per_tool_strip_values_survive_a_restart() {
+    let mut layout = Layout::default();
+    layout.tool_widths.insert("trace".to_owned(), 0.35);
+    layout.tool_widths.insert("polygon".to_owned(), 0.15);
+    layout.tool_apertures.insert("trace".to_owned(), 12);
+    layout.polygon_mode = crate::polygon::PolygonMode::Contour;
+    layout.width_presets = [0.35, 0.2];
+    let text = serde_json::to_string(&layout).unwrap();
+    let back: Layout = serde_json::from_str(&text).unwrap();
+    assert_eq!(back, layout);
+    assert_eq!(back.tool_widths.get("trace"), Some(&0.35));
+    assert_eq!(back.tool_apertures.get("trace"), Some(&12));
+    assert_eq!(back.polygon_mode, crate::polygon::PolygonMode::Contour);
+
+    // A layout written before the strip existed opens on the fresh values.
+    let mut value = serde_json::to_value(Layout::default()).unwrap();
+    for key in [
+        "strip_h",
+        "tool_widths",
+        "tool_apertures",
+        "width_presets",
+        "polygon_mode",
+    ] {
+        value.as_object_mut().unwrap().remove(key);
+    }
+    let old: Layout = serde_json::from_value(value).unwrap();
+    assert!(old.tool_widths.is_empty());
+    assert!(old.tool_apertures.is_empty());
+    assert_eq!(old.polygon_mode, crate::polygon::PolygonMode::Basic);
+    assert_eq!(old.width_presets, [0.2, 0.25]);
+    assert!((old.strip_h - 36.0).abs() < f32::EPSILON);
 }
 
 #[test]

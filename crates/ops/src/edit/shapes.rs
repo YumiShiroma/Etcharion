@@ -66,6 +66,7 @@ pub fn add_trace(
     layer_index: usize,
     points: &[Point],
     width: Nm,
+    aperture: Option<u32>,
 ) -> Result<usize, EditError> {
     let layer = board
         .layers
@@ -74,9 +75,13 @@ pub fn add_trace(
     if points.len() < 2 {
         return Ok(0);
     }
+    // A trace drawn with a pad's aperture keeps that D-code: the file then
+    // reads the stroke exactly like the pad's own copper. A code the layer does
+    // not own falls back to a circle of the chosen width.
+    let chosen = aperture.filter(|code| layer.apertures.contains_key(code));
     let base_len = layer.objects.len();
     let layer = &mut board.layers[layer_index];
-    let code = trace_aperture(layer, width);
+    let code = chosen.unwrap_or_else(|| trace_aperture(layer, width));
     let object = layer.add_object(ObjectKind::Trace, code, width, points, &[]);
     history.push(Commit {
         label: "add trace".to_owned(),
@@ -136,6 +141,7 @@ pub fn add_polygon(
     layer_index: usize,
     ring: &[Point],
     width: Nm,
+    aperture: Option<u32>,
 ) -> Result<usize, EditError> {
     let layer = board
         .layers
@@ -144,9 +150,12 @@ pub fn add_polygon(
     if ring.len() < 3 {
         return Ok(0);
     }
+    let code = aperture
+        .filter(|code| layer.apertures.contains_key(code))
+        .unwrap_or(0);
     let base_len = layer.objects.len();
     let layer = &mut board.layers[layer_index];
-    let object = layer.add_object(ObjectKind::Polygon, 0, width, ring, &[]);
+    let object = layer.add_object(ObjectKind::Polygon, code, width, ring, &[]);
     history.push(Commit {
         label: "add polygon".to_owned(),
         base_len: vec![(layer_index, base_len)],
@@ -179,6 +188,7 @@ pub fn add_circle(
     centre: Point,
     radius: Nm,
     width: Nm,
+    aperture: Option<u32>,
 ) -> Result<usize, EditError> {
     if radius.get() <= 0 {
         return Err(EditError::InvalidShape);
@@ -190,6 +200,7 @@ pub fn add_circle(
         layer_index,
         &ring,
         width,
+        aperture,
         Stroked {
             kind: ObjectKind::Polygon,
             arc: None,
@@ -208,6 +219,7 @@ pub fn add_circle(
 ///
 /// Returns [`EditError::NoLayer`] when the layer is missing and
 /// [`EditError::InvalidShape`] when either radius is not positive.
+#[allow(clippy::too_many_arguments)]
 pub fn add_ellipse(
     board: &mut Board,
     history: &mut History,
@@ -216,6 +228,7 @@ pub fn add_ellipse(
     radius_x: Nm,
     radius_y: Nm,
     width: Nm,
+    aperture: Option<u32>,
 ) -> Result<usize, EditError> {
     if radius_x.get() <= 0 || radius_y.get() <= 0 {
         return Err(EditError::InvalidShape);
@@ -227,6 +240,7 @@ pub fn add_ellipse(
         layer_index,
         &ring,
         width,
+        aperture,
         Stroked {
             kind: ObjectKind::Polygon,
             arc: None,
@@ -246,6 +260,7 @@ pub fn add_ellipse(
 ///
 /// Returns [`EditError::NoLayer`] when the layer is missing and
 /// [`EditError::InvalidShape`] when the points are coincident or collinear.
+#[allow(clippy::too_many_arguments)]
 pub fn add_arc(
     board: &mut Board,
     history: &mut History,
@@ -254,6 +269,7 @@ pub fn add_arc(
     end: Point,
     through: Point,
     width: Nm,
+    aperture: Option<u32>,
 ) -> Result<usize, EditError> {
     let (points, spec) = etcharion_model::arc_geometry::through(start, end, through)
         .ok_or(EditError::InvalidShape)?;
@@ -263,6 +279,7 @@ pub fn add_arc(
         layer_index,
         &points,
         width,
+        aperture,
         Stroked {
             kind: ObjectKind::Arc,
             arc: Some(spec),
@@ -284,15 +301,16 @@ struct Stroked<'a> {
 
 /// Appends a stroked object and records the one commit that undoes it.
 ///
-/// The object carries no D-code, like a contour polygon: the writer allocates a
-/// round aperture from the width when it emits the file, so the layer's aperture
-/// table is not changed by a drawing.
+/// The object carries the chosen D-code when the layer has it, or none: the
+/// writer allocates a round aperture from the width for an unnumbered drawing,
+/// so a contour does not add an aperture to the table it did not ask for.
 fn append_stroked(
     board: &mut Board,
     history: &mut History,
     layer_index: usize,
     points: &[Point],
     width: Nm,
+    aperture: Option<u32>,
     stroked: Stroked<'_>,
 ) -> Result<usize, EditError> {
     let layer = board
@@ -302,9 +320,12 @@ fn append_stroked(
     if points.len() < 2 {
         return Ok(0);
     }
+    let code = aperture
+        .filter(|code| layer.apertures.contains_key(code))
+        .unwrap_or(0);
     let base_len = layer.objects.len();
     let layer = &mut board.layers[layer_index];
-    let mut object = layer.add_object(stroked.kind, 0, width, points, &[]);
+    let mut object = layer.add_object(stroked.kind, code, width, points, &[]);
     if let Some(spec) = stroked.arc {
         let index = layer.objects.len() - 1;
         layer.set_arc(index, Some(spec));

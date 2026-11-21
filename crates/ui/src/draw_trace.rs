@@ -16,6 +16,8 @@ pub(crate) struct TraceUi {
     pub(crate) points: Vec<[f32; 2]>,
     /// Stroke width in millimetres.
     pub(crate) width_mm: f32,
+    /// The aperture the width came from, when it came from one.
+    pub(crate) aperture: Option<u32>,
 }
 
 impl Default for TraceUi {
@@ -24,6 +26,7 @@ impl Default for TraceUi {
             layer: None,
             points: Vec::new(),
             width_mm: 0.25,
+            aperture: None,
         }
     }
 }
@@ -53,6 +56,14 @@ impl Shell {
             return;
         };
         self.pending = None;
+        let tool = crate::tool_strip::StripTool::Trace;
+        self.ui.trace.width_mm = self
+            .layout
+            .tool_widths
+            .get(tool.key())
+            .copied()
+            .unwrap_or(self.ui.trace.width_mm);
+        self.ui.trace.aperture = self.layout.tool_apertures.get(tool.key()).copied();
         self.ui.trace.layer = Some(layer);
         self.ui.trace.points.clear();
         self.active_layer = Some(layer);
@@ -118,7 +129,15 @@ impl Shell {
             })
             .collect::<Vec<_>>();
         let width = Nm::from_mm(self.ui.trace.width_mm as f64);
-        match etcharion_ops::add_trace(&mut self.board, &mut self.history, layer, &points, width) {
+        let aperture = self.ui.trace.aperture;
+        match etcharion_ops::add_trace(
+            &mut self.board,
+            &mut self.history,
+            layer,
+            &points,
+            width,
+            aperture,
+        ) {
             Ok(_) => {
                 self.rebuild();
                 self.saved = Some(self.localizer.tr("trace-added"));

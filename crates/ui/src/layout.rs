@@ -296,6 +296,24 @@ pub struct Layout {
     /// Ribbon entries the user switched off.
     #[serde(default)]
     pub ribbon_hidden: Vec<String>,
+    /// Height of the tool-options strip that appears under the ribbon while a
+    /// draw or measure tool is armed.
+    #[serde(default = "default_strip_height")]
+    pub strip_h: f32,
+    /// The width each draw tool last used, in millimetres, keyed by the tool's
+    /// stable name so the next session opens with the same strip.
+    #[serde(default)]
+    pub tool_widths: std::collections::BTreeMap<String, f32>,
+    /// The aperture each draw tool took its width from, by tool name. Absent
+    /// means the tool draws at its own width.
+    #[serde(default)]
+    pub tool_apertures: std::collections::BTreeMap<String, u32>,
+    /// The two widths the strip offers as presets, newest first, in millimetres.
+    #[serde(default = "default_width_presets")]
+    pub width_presets: [f32; 2],
+    /// The polygon tool's flow: basic or contour.
+    #[serde(default)]
+    pub(crate) polygon_mode: crate::polygon::PolygonMode,
     /// The folder the last export went to; empty starts beside the project.
     #[serde(default)]
     pub export_folder: String,
@@ -398,6 +416,11 @@ impl Default for Layout {
             units_mil: false,
             ribbon_order: Vec::new(),
             ribbon_hidden: Vec::new(),
+            strip_h: default_strip_height(),
+            tool_widths: std::collections::BTreeMap::new(),
+            tool_apertures: std::collections::BTreeMap::new(),
+            width_presets: default_width_presets(),
+            polygon_mode: crate::polygon::PolygonMode::default(),
             export_folder: String::new(),
             project_folder: String::new(),
             ui_scale: default_ui_scale(),
@@ -605,16 +628,34 @@ impl Layout {
     }
 
     /// The rectangle left for the canvas by the chrome, in points.
+    ///
+    /// No tool is armed on a fresh frame, so the tool-options strip owns no
+    /// band here.
     #[must_use]
     pub fn visible_rect(&self, screen: egui::Rect) -> egui::Rect {
-        self.visible_rect_with(screen, true)
+        self.visible_rect_with(screen, true, false)
     }
 
-    /// The stage, with or without the tool ribbon under the top bar.
+    /// Height the tool-options strip adds under the ribbon, or nothing.
+    ///
+    /// The stage and [`Self::visible_rect_with`] read this one rule, so the
+    /// board is fitted to the same rectangle the chrome leaves. A strip that
+    /// only appeared in the drawing would make the canvas resize the moment a
+    /// tool was armed.
+    #[must_use]
+    pub fn strip_band(&self, strip: bool) -> f32 {
+        if strip {
+            self.strip_h + CHROME_GAP
+        } else {
+            0.0
+        }
+    }
+
+    /// The stage, with or without the tool ribbon and its options strip.
     ///
     /// A mode whose work lives in its own panel - the panel assembly - owns no
     /// ribbon, and an empty band above the board would only push it down.
-    pub fn visible_rect_with(&self, screen: egui::Rect, toolbar: bool) -> egui::Rect {
+    pub fn visible_rect_with(&self, screen: egui::Rect, toolbar: bool, strip: bool) -> egui::Rect {
         let left = CHROME_MARGIN
             + if self.left.collapsed {
                 0.0
@@ -634,7 +675,8 @@ impl Layout {
                 self.toolbar_h + CHROME_GAP
             } else {
                 0.0
-            };
+            }
+            + self.strip_band(toolbar && strip);
         let bottom = CHROME_MARGIN;
 
         egui::Rect::from_min_max(
@@ -710,6 +752,16 @@ fn parts_colours() -> etcharion_model::LayerColors {
 
 fn default_panel_ratio_tolerance() -> f64 {
     15.0
+}
+
+/// Height of the tool-options strip: one row of fields inside the panel frame.
+fn default_strip_height() -> f32 {
+    36.0
+}
+
+/// The widths a fresh strip offers: the two the draw tools start with.
+fn default_width_presets() -> [f32; 2] {
+    [0.2, 0.25]
 }
 
 fn yes() -> bool {

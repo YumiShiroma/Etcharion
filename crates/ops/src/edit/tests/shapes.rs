@@ -14,7 +14,7 @@ fn an_added_polygon_keeps_its_ring_and_width() {
         Point::new(Nm::new(1_000_000), Nm::new(1_000_000)),
         Point::new(Nm::new(0), Nm::new(1_000_000)),
     ];
-    let count = add_polygon(&mut board, &mut history, 0, &ring, Nm::new(200_000)).unwrap();
+    let count = add_polygon(&mut board, &mut history, 0, &ring, Nm::new(200_000), None).unwrap();
     assert_eq!(count, 1);
     let object = board.layers[0].objects[1];
     assert_eq!(object.kind, ObjectKind::Polygon);
@@ -38,7 +38,7 @@ fn an_added_trace_is_one_commit_and_one_undo() {
         Point::new(Nm::new(1_000_000), Nm::new(0)),
         Point::new(Nm::new(0), Nm::new(0)),
     ];
-    let count = add_trace(&mut board, &mut history, 0, &points, Nm::new(200_000)).unwrap();
+    let count = add_trace(&mut board, &mut history, 0, &points, Nm::new(200_000), None).unwrap();
     assert_eq!(count, 1);
     let object = board.layers[0].objects[1];
     assert_eq!(object.kind, ObjectKind::Trace);
@@ -65,9 +65,9 @@ fn a_trace_reuses_a_circle_of_its_width_and_adds_another_for_a_new_one() {
         Point::new(Nm::new(1_000_000), Nm::new(0)),
     ];
     let base = board.layers[0].objects.len();
-    add_trace(&mut board, &mut history, 0, &points, Nm::new(200_000)).unwrap();
-    add_trace(&mut board, &mut history, 0, &points, Nm::new(200_000)).unwrap();
-    add_trace(&mut board, &mut history, 0, &points, Nm::new(300_000)).unwrap();
+    add_trace(&mut board, &mut history, 0, &points, Nm::new(200_000), None).unwrap();
+    add_trace(&mut board, &mut history, 0, &points, Nm::new(200_000), None).unwrap();
+    add_trace(&mut board, &mut history, 0, &points, Nm::new(300_000), None).unwrap();
     let codes = board.layers[0]
         .objects
         .iter()
@@ -211,7 +211,8 @@ fn an_added_circle_is_a_polygon_with_the_frozen_sampling() {
             0,
             centre,
             Nm::new(1_000_000),
-            width
+            width,
+            None
         )
         .unwrap(),
         1
@@ -248,6 +249,7 @@ fn an_added_ellipse_samples_the_long_axis_more_densely() {
         Nm::new(2_000_000),
         Nm::new(1_000_000),
         Nm::new(120_000),
+        None,
     )
     .unwrap();
     let object = board.layers[0].objects[1];
@@ -277,7 +279,17 @@ fn an_added_arc_keeps_its_hint_and_undo_removes_it() {
     let end = Point::new(Nm::new(2_000_000), Nm::new(4_000_000));
     let through = Point::new(Nm::new(2_707_107), Nm::new(3_707_107));
     let width = Nm::new(100_000);
-    add_arc(&mut board, &mut history, 0, start, end, through, width).unwrap();
+    add_arc(
+        &mut board,
+        &mut history,
+        0,
+        start,
+        end,
+        through,
+        width,
+        None,
+    )
+    .unwrap();
     let object = board.layers[0].objects[1];
     assert_eq!(object.kind, ObjectKind::Arc);
     assert_eq!(object.width, width);
@@ -314,7 +326,8 @@ fn a_degenerate_round_shape_is_refused() {
             0,
             Point::ORIGIN,
             Nm::ZERO,
-            Nm::new(100_000)
+            Nm::new(100_000),
+            None
         ),
         Err(EditError::InvalidShape)
     ));
@@ -326,7 +339,8 @@ fn a_degenerate_round_shape_is_refused() {
             Point::ORIGIN,
             Point::new(Nm::new(1_000_000), Nm::ZERO),
             Point::new(Nm::new(2_000_000), Nm::ZERO),
-            Nm::new(100_000)
+            Nm::new(100_000),
+            None
         ),
         Err(EditError::InvalidShape)
     ));

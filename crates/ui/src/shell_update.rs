@@ -28,7 +28,8 @@ impl eframe::App for Shell {
         let screen = ctx.content_rect();
         let pixels_per_point = ctx.pixels_per_point();
         let layout = self.layout.clone();
-        let visible = layout.visible_rect_with(screen, self.mode != Mode::Panelize);
+        let strip = self.strip_visible();
+        let visible = layout.visible_rect_with(screen, self.mode != Mode::Panelize, strip);
         self.frame.fit_target = visible;
         self.editors.ppp = pixels_per_point;
         if self.frame.last_screen != Some(screen) {
@@ -152,8 +153,12 @@ impl Shell {
         let outer = layout::CHROME_MARGIN;
         let gap = layout::CHROME_GAP;
         // The panel assembly works from its own panel and owns no ribbon, so
-        // the board starts right under the top bar in that mode.
+        // the board starts right under the top bar in that mode. The options
+        // strip is part of the ribbon's band: it is counted here and reserved
+        // by `Layout::visible_rect_with`, so arming a tool does not resize the
+        // board.
         let toolbar = self.mode != Mode::Panelize;
+        let strip = toolbar && self.strip_visible();
         let stage = egui::Rect::from_min_max(
             egui::pos2(
                 screen.min.x + outer,
@@ -161,7 +166,8 @@ impl Shell {
                     + outer
                     + layout.topbar_h
                     + gap
-                    + if toolbar { layout.toolbar_h + gap } else { 0.0 },
+                    + if toolbar { layout.toolbar_h + gap } else { 0.0 }
+                    + layout.strip_band(strip),
             ),
             egui::pos2(screen.max.x - outer, screen.max.y - outer),
         );
@@ -171,6 +177,9 @@ impl Shell {
         self.draw_topbar(ctx, screen, layout);
         if toolbar {
             self.draw_toolbar(ctx, screen, layout);
+        }
+        if strip {
+            self.draw_tool_strip(ctx, screen, layout);
         }
         self.draw_left_stack(ctx, stage, left_width, layout);
         self.draw_right_stack(ctx, screen, stage, right_width, layout);
@@ -296,6 +305,7 @@ impl Shell {
             }
         };
         let toolbar_width = measured.min(cap).max(1.0);
+        self.ui.toolbar_w = toolbar_width;
         let centered = true;
         let toolbar_x = if centered {
             screen.min.x + (screen.width() - toolbar_width) * 0.5
@@ -314,6 +324,32 @@ impl Shell {
                 panel_frame.show(ui, |ui| {
                     ui.set_min_width((toolbar_width - 16.0).max(1.0));
                     self.toolbar(ui);
+                });
+            });
+    }
+
+    /// The tool-options strip, in the band the stage already reserved.
+    ///
+    /// Its width follows the ribbon's cap and it is centred the same way, so
+    /// the two read as one chrome block. The height is the layout's, not the
+    /// row's: the stage was fitted before this frame drew it.
+    fn draw_tool_strip(&mut self, ctx: &egui::Context, screen: egui::Rect, layout: &Layout) {
+        let outer = layout::CHROME_MARGIN;
+        let gap = layout::CHROME_GAP;
+        let cap = (screen.width() - outer * 2.0).clamp(1.0, 980.0);
+        let cap = self.ui.toolbar_w.clamp(1.0, cap);
+        let x = screen.min.x + (screen.width() - cap) * 0.5;
+        let y = screen.min.y + outer + layout.topbar_h + gap + layout.toolbar_h + gap;
+        let frame = self.strip_frame();
+        egui::Area::new(egui::Id::new("tool-strip"))
+            .fixed_pos(egui::pos2(x, y))
+            .order(egui::Order::Middle)
+            .show(ctx, |ui| {
+                ui.set_width(cap);
+                ui.set_height(layout.strip_h);
+                frame.show(ui, |ui| {
+                    ui.set_min_width((cap - 24.0).max(1.0));
+                    self.tool_strip(ui);
                 });
             });
     }

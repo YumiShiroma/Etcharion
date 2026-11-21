@@ -70,6 +70,7 @@ mod shortcuts;
 mod stack_order;
 mod text_outline;
 mod theme;
+mod tool_strip;
 mod view;
 mod view_labels;
 mod waiver_book;
@@ -608,6 +609,9 @@ struct ShellUi {
     dfm_toolbar_w: f32,
     /// The same row with its primary icons and a More menu, for a narrow window.
     dfm_toolbar_narrow_w: f32,
+    /// Width the ribbon drew this frame, so the options strip under it shares
+    /// the same block instead of measuring the tools a second time.
+    toolbar_w: f32,
     /// Waivers saved beside the layout, grouped by board.
     waiver_book: waiver_book::WaiverBook,
     /// The trace being drawn click by click.
@@ -797,7 +801,7 @@ impl Shell {
             .then(|| localizer.tr("status-no-board").to_owned());
         let buffers = Some(gpu.buffers());
         let render_state = Self::install_gpu(render_state, gpu);
-        Ok(Self {
+        let mut shell = Self {
             localizer,
             open,
             active_layer: None,
@@ -872,7 +876,9 @@ impl Shell {
                 panel_spec: layout.panel_spec.clone(),
                 ..EditorState::default()
             },
-        })
+        };
+        shell.adopt_tool_defaults();
+        Ok(shell)
     }
 }
 

@@ -11768,3 +11768,25 @@ keys that adjust the current collection and have no arm of their own.
 Command: `cargo xtask check` (debug, default features). No fixture: the tests
 build commands, picks and refusals in memory. Default tests 1075; locale keys
 2480.
+
+## 0.0.738 — the tool options leave the menu for a strip
+
+The Tools menu carried settings that read as commands: a bare `Width 0.20 mm`
+row, a Polygon submenu with a width field and a basic/contour list, and a width
+field before the round tools. They are now a tool-options strip under the
+ribbon, shown only while a draw or measure tool is armed and gone otherwise.
+The strip holds the layer's apertures as a picker with shape glyph and size, a
+width field in the current unit with its implied shape and two recent-width
+presets, the polygon flow with its segment count, and the arc's three-point
+gesture; the tool's name sits on it, while the click hint stays in the status
+line. `Layout::strip_band` adds the strip's height to the stage the way the
+ribbon's band is added, so `visible_rect_with` and the stage agree and arming a
+tool does not resize the canvas. Widths per tool, the chosen aperture per tool,
+the polygon flow and the presets round-trip through `layout.json`; a chosen
+aperture copies its width and the trace keeps its D-code. The polygon segment
+count is a readout of the ring, not a setting: this build has no segment-count
+control to persist.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+build apertures, layers and layouts in memory. Default tests 1082; locale keys
+2500.

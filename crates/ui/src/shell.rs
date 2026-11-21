@@ -919,6 +919,11 @@ impl Shell {
         self.panel_frame()
             .inner_margin(egui::Margin::symmetric(16, 0))
     }
+    /// The tool-options strip: the panel surface with short vertical padding.
+    pub(crate) fn strip_frame(&self) -> egui::Frame {
+        self.panel_frame()
+            .inner_margin(egui::Margin::symmetric(12, 3))
+    }
     /// The keys a row prints for an action, empty when the action has none.
     pub(crate) fn shortcut_hint(&self, shortcut: crate::shortcuts::Shortcut) -> Option<String> {
         let text = crate::shortcuts::label(shortcut, &self.layout.shortcut_overrides);

@@ -48,6 +48,30 @@ Tools come before actions: Select, Pan and Measure are armed in the toolbar, the
 the click on the canvas does what the tool says. The contextual actions follow
 the tool group, and CAM keeps its preparation ribbon after it.
 
+### The tool-options strip
+
+A setting is not a command, so the Tools menu lists only what can be started:
+`Add polygon` is one row with no width field and no basic/contour submenu, and
+`Draw trace`, `Add circle`, `Add ellipse` and `Add arc` are rows like the rest.
+While a draw or measure tool is armed, a strip under the ribbon carries what
+that tool owns.
+
+- **Aperture** picks one of the codes the layer already has, with its shape
+  glyph and size; choosing one copies its width and shape, and a trace keeps
+  that D-code, so a line can reuse a pad's aperture.
+- **Width** is a field in the current unit (mm or mils) with a step, the shape
+  the line will take, and the two most recent widths as one-click presets.
+- **Polygon** has its basic/contour flow and the segment count of the ring;
+  **arc** names its three-point gesture.
+
+The strip is not a hint: the tool's name sits on it, while the click order and
+the right-button confirmation stay in the status line. No tool armed means no
+strip and no band: `Layout::strip_band` adds the strip's height to the stage the
+same way the ribbon's is added, so the board is fitted to one rectangle and
+arming a tool does not move the canvas. The widths, the chosen aperture per
+tool, the polygon flow and the presets are kept in `layout.json`, so the next
+session opens with the same strip.
+
 ### Tool, then objects, then the right button
 
 One order holds for every command and every tool: the command is chosen first,

@@ -245,53 +245,27 @@ impl Shell {
         {
             self.arm_text_tool();
         }
-        // The dropdown the specification asks for: basic or contour.
+        // Add polygon: one command. Basic or contour is the tool's chosen flow,
+        // set in the options strip under the ribbon, not a menu row - a setting
+        // that looks like a command is read as one.
+        if ui
+            .add_enabled(
+                placement::available(self.mode),
+                self.menu_button(
+                    ui.ctx(),
+                    Some(Icon::Polygon),
+                    self.localizer.tr("action-add-polygon"),
+                    None,
+                ),
+            )
+            .on_hover_text(self.localizer.tr("polygon-hint"))
+            .clicked()
+        {
+            self.arm_polygon(self.ui.polygon.mode);
+        }
+        // The round tools sit beside the polygon; their width is a setting of
+        // the strip, where the armed tool's options live.
         ui.add_enabled_ui(placement::available(self.mode), |ui| {
-            let button = self.menu_sub(
-                ui.ctx(),
-                Some(Icon::Polygon),
-                self.localizer.tr("action-add-polygon"),
-                None,
-            );
-            let (response, _) =
-                egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
-                    // The width is chosen before drawing: the contour frame
-                    // needs it, and the menu is where the tool is chosen.
-                    ui.horizontal(|ui| {
-                        ui.label(self.localizer.tr("polygon-width"));
-                        ui.add(
-                            egui::DragValue::new(&mut self.ui.polygon.width_mm)
-                                .speed(0.01)
-                                .range(0.05..=5.0)
-                                .max_decimals(3)
-                                .suffix(" mm"),
-                        );
-                    });
-                    ui.separator();
-                    for mode in [
-                        crate::polygon::PolygonMode::Basic,
-                        crate::polygon::PolygonMode::Contour,
-                    ] {
-                        if ui.button(self.localizer.tr(mode.key())).clicked() {
-                            self.arm_polygon(mode);
-                            ui.close();
-                        }
-                    }
-                });
-            response.on_hover_text(self.localizer.tr("polygon-hint"));
-        });
-        // The round tools sit beside the polygon, with one width they all use.
-        ui.add_enabled_ui(placement::available(self.mode), |ui| {
-            ui.horizontal(|ui| {
-                ui.label(self.localizer.tr("polygon-width"));
-                ui.add(
-                    egui::DragValue::new(&mut self.ui.round.width_mm)
-                        .speed(0.01)
-                        .range(0.05..=5.0)
-                        .max_decimals(3)
-                        .suffix(" mm"),
-                );
-            });
             for kind in [
                 crate::round::RoundKind::Circle,
                 crate::round::RoundKind::Ellipse,

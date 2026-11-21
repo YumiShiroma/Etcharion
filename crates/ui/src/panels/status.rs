@@ -214,37 +214,24 @@ impl Shell {
         );
     }
 
-    /// The armed trace tool: its layer, its points and its width.
+    /// The armed trace tool: its layer and its points.
+    ///
+    /// The width is a setting of the options strip, not a field in the hint:
+    /// the status line says what the next click does.
     fn trace_status_line(&mut self, ui: &mut egui::Ui) {
         if !self.trace_armed() {
             return;
         }
         ui.separator();
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(format!(
-                    "{}: {}",
-                    self.localizer.tr("action-draw-trace"),
-                    self.trace_status()
-                ))
-                .size(12.0)
-                .color(self.theme.accent_strong()),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(
-                    egui::DragValue::new(&mut self.ui.trace.width_mm)
-                        .speed(0.01)
-                        .range(0.05..=5.0)
-                        .max_decimals(3)
-                        .suffix(" mm"),
-                );
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("status-trace-width"))
-                        .size(10.0)
-                        .color(self.theme.text_tertiary()),
-                );
-            });
-        });
+        ui.label(
+            egui::RichText::new(format!(
+                "{}: {}",
+                self.localizer.tr("action-draw-trace"),
+                self.trace_status()
+            ))
+            .size(12.0)
+            .color(self.theme.accent_strong()),
+        );
         ui.label(
             egui::RichText::new(format!(
                 "{} · {}",

@@ -89,6 +89,8 @@ pub(crate) struct RoundUi {
     /// Stroke width of the contour, millimetres. Chosen before drawing and
     /// remembered between runs.
     pub(crate) width_mm: f32,
+    /// The aperture the width came from, when it came from one.
+    pub(crate) aperture: Option<u32>,
 }
 
 impl Default for RoundUi {
@@ -98,6 +100,7 @@ impl Default for RoundUi {
             layer: None,
             points: Vec::new(),
             width_mm: 0.2,
+            aperture: None,
         }
     }
 }
@@ -115,12 +118,20 @@ impl Shell {
             return;
         };
         self.leave_polygon();
-        let width_mm = self.ui.round.width_mm;
+        let tool = crate::tool_strip::StripTool::from_round(kind);
+        let width_mm = self
+            .layout
+            .tool_widths
+            .get(tool.key())
+            .copied()
+            .unwrap_or(self.ui.round.width_mm);
+        let aperture = self.layout.tool_apertures.get(tool.key()).copied();
         self.ui.round = RoundUi {
             kind,
             layer: Some(layer),
             points: Vec::new(),
             width_mm,
+            aperture,
         };
         self.pending = None;
         self.tool_mode = ToolMode::Select;
@@ -175,6 +186,7 @@ impl Shell {
         let kind = self.ui.round.kind;
         let world = &self.ui.round.points;
         let width = Nm::from_mm(f64::from(self.ui.round.width_mm));
+        let aperture = self.ui.round.aperture;
         let centre = mm(world[0]);
         let result = match kind {
             RoundKind::Circle => {
@@ -190,6 +202,7 @@ impl Shell {
                     centre,
                     Nm::from_mm(radius),
                     width,
+                    aperture,
                 )
             }
             RoundKind::Ellipse => {
@@ -207,6 +220,7 @@ impl Shell {
                     Nm::from_mm(radius_x),
                     Nm::from_mm(radius_y),
                     width,
+                    aperture,
                 )
             }
             RoundKind::Arc => etcharion_ops::add_arc(
@@ -217,6 +231,7 @@ impl Shell {
                 mm(world[1]),
                 mm(world[2]),
                 width,
+                aperture,
             ),
         };
         match result {

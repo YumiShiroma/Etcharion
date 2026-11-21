@@ -8,7 +8,8 @@
 use crate::*;
 
 /// Which drawing flow the tool follows.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum PolygonMode {
     /// A filled ring.
     #[default]
@@ -25,6 +26,14 @@ impl PolygonMode {
             Self::Contour => "polygon-contour",
         }
     }
+
+    /// Translation key for the strip's short chip.
+    pub(crate) fn chip_key(self) -> &'static str {
+        match self {
+            Self::Basic => "strip-polygon-basic",
+            Self::Contour => "strip-polygon-contour",
+        }
+    }
 }
 
 /// The polygon tool's state: its layer, its mode and the ring being drawn.
@@ -38,6 +47,8 @@ pub(crate) struct PolygonUi {
     /// Stroke width of a contour frame, millimetres. Chosen before drawing and
     /// remembered between runs.
     pub(crate) width_mm: f32,
+    /// The aperture the width came from, when it came from one.
+    pub(crate) aperture: Option<u32>,
 }
 
 impl Default for PolygonUi {
@@ -47,6 +58,7 @@ impl Default for PolygonUi {
             mode: PolygonMode::default(),
             points: Vec::new(),
             width_mm: 0.2,
+            aperture: None,
         }
     }
 }
@@ -71,12 +83,20 @@ impl Shell {
             return;
         };
         self.leave_round();
-        let width_mm = self.ui.polygon.width_mm;
+        let aperture_key = crate::tool_strip::StripTool::Polygon(mode).key();
+        let width_mm = self
+            .layout
+            .tool_widths
+            .get(aperture_key)
+            .copied()
+            .unwrap_or(self.ui.polygon.width_mm);
+        let aperture = self.layout.tool_apertures.get(aperture_key).copied();
         self.ui.polygon = PolygonUi {
             layer: Some(layer),
             mode,
             points: Vec::new(),
             width_mm,
+            aperture,
         };
         self.tool_mode = ToolMode::Select;
         self.saved = Some(self.polygon_status());
@@ -134,6 +154,7 @@ impl Shell {
         };
         let ring = ring_nm(&self.ui.polygon.points);
         let mode = self.ui.polygon.mode;
+        let aperture = self.ui.polygon.aperture;
         let result = match mode {
             PolygonMode::Basic => etcharion_ops::add_regions(
                 &mut self.board,
@@ -144,7 +165,14 @@ impl Shell {
             ),
             PolygonMode::Contour => {
                 let width = Nm::from_mm(f64::from(self.ui.polygon.width_mm));
-                etcharion_ops::add_polygon(&mut self.board, &mut self.history, layer, &ring, width)
+                etcharion_ops::add_polygon(
+                    &mut self.board,
+                    &mut self.history,
+                    layer,
+                    &ring,
+                    width,
+                    aperture,
+                )
             }
         };
         match result {

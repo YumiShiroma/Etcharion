@@ -175,6 +175,7 @@ impl Shell {
                 self.ui.connect.layer,
                 &points,
                 width,
+                None,
             ) {
                 Ok(_) => {
                     self.rebuild();
