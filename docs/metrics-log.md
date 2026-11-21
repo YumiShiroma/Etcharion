@@ -11790,3 +11790,18 @@ control to persist.
 Command: `cargo xtask check` (debug, default features). No fixture: the tests
 build apertures, layers and layouts in memory. Default tests 1082; locale keys
 2500.
+
+## 0.0.739 — the View menu folds its long groups
+
+The View menu listed all four groups inline, so the popup ran from the ribbon
+width down to the input profile. Chrome, Annotations and Camera now open from
+one submenu row each, using the `SubMenuButton` path the Origins and Mirror
+entries use inside a menu: the list opens to the side and stays open while the
+pointer crosses into it. Parts keeps its two switches inline, where both checked
+states stay visible and neither switch costs a second click; the top level is
+three submenu rows plus those two rows. Every group keeps its rows, order,
+marks and shortcuts, and the list tests now check each group's actions and the
+top-level row count.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the change
+is the menu's shape, not a board. Default tests 1084; locale keys 2500.

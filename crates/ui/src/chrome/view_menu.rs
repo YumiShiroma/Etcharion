@@ -53,6 +53,8 @@ pub(super) enum ViewRow {
 /// One titled run of rows, drawn between two separators.
 pub(super) struct ViewGroup {
     pub key: &'static str,
+    /// Whether the run opens from a top-level row instead of listing its rows.
+    pub folded: bool,
     pub rows: &'static [ViewRow],
 }
 
@@ -60,6 +62,7 @@ pub(super) struct ViewGroup {
 pub(super) const VIEW_MENU: [ViewGroup; 4] = [
     ViewGroup {
         key: "view-group-chrome",
+        folded: true,
         rows: &[
             ViewRow::Caption("view-toolbar"),
             ViewRow::Action(ViewAction::ToolbarFull),
@@ -81,6 +84,7 @@ pub(super) const VIEW_MENU: [ViewGroup; 4] = [
     },
     ViewGroup {
         key: "view-group-annotations",
+        folded: true,
         rows: &[
             // The reference's order: D-codes first, then the rest.
             ViewRow::Action(ViewAction::Labels),
@@ -93,6 +97,8 @@ pub(super) const VIEW_MENU: [ViewGroup; 4] = [
     },
     ViewGroup {
         key: "view-group-parts",
+        // Two rows: a submenu would cost a click and hide both checked states.
+        folded: false,
         rows: &[
             ViewRow::Action(ViewAction::TopParts),
             ViewRow::Action(ViewAction::BottomParts),
@@ -100,6 +106,7 @@ pub(super) const VIEW_MENU: [ViewGroup; 4] = [
     },
     ViewGroup {
         key: "view-group-camera",
+        folded: true,
         rows: &[
             ViewRow::Action(ViewAction::View3d),
             ViewRow::Caption("zoom-anchor"),
@@ -146,24 +153,53 @@ impl Shell {
         ui.menu_button(self.localizer.tr("menu-view"), |ui| self.view_menu_body(ui));
     }
 
-    /// Draws the list, with a separator and a header between two groups.
+    /// Draws the list: a submenu row for a folded group, the rows themselves
+    /// for one short enough to keep inline.
     fn view_menu_body(&mut self, ui: &mut egui::Ui) {
+        let mut previous_inline = false;
         for (index, group) in VIEW_MENU.iter().enumerate() {
-            if index > 0 {
-                ui.separator();
-            }
-            let title = self.localizer.tr(group.key);
-            ui.label(
-                egui::RichText::new(title)
-                    .small()
-                    .strong()
-                    .color(self.theme.text_tertiary()),
-            );
-            for row in group.rows {
-                match row {
-                    ViewRow::Caption(key) => self.view_caption(ui, key),
-                    ViewRow::Action(action) => self.view_action(ui, *action),
+            if group.folded {
+                if previous_inline {
+                    ui.separator();
                 }
+                self.view_submenu(ui, group);
+                previous_inline = false;
+            } else {
+                if index > 0 {
+                    ui.separator();
+                }
+                self.view_group(ui, group);
+                previous_inline = true;
+            }
+        }
+    }
+
+    /// One group behind a top-level row, opened to the side.
+    fn view_submenu(&mut self, ui: &mut egui::Ui, group: &'static ViewGroup) {
+        let title = self.localizer.tr(group.key);
+        let button = self.menu_sub(ui.ctx(), None, title, None);
+        let _ = egui::containers::menu::SubMenuButton::from_button(button)
+            .ui(ui, |ui| self.view_rows(ui, group.rows));
+    }
+
+    /// One group listed in place, under its header.
+    fn view_group(&mut self, ui: &mut egui::Ui, group: &'static ViewGroup) {
+        let title = self.localizer.tr(group.key);
+        ui.label(
+            egui::RichText::new(title)
+                .small()
+                .strong()
+                .color(self.theme.text_tertiary()),
+        );
+        self.view_rows(ui, group.rows);
+    }
+
+    /// The rows of one group, in their listed order.
+    fn view_rows(&mut self, ui: &mut egui::Ui, rows: &'static [ViewRow]) {
+        for row in rows {
+            match row {
+                ViewRow::Caption(key) => self.view_caption(ui, key),
+                ViewRow::Action(action) => self.view_action(ui, *action),
             }
         }
     }
@@ -373,6 +409,17 @@ mod tests {
             .collect()
     }
 
+    fn group_actions(group: &ViewGroup) -> Vec<ViewAction> {
+        group
+            .rows
+            .iter()
+            .filter_map(|row| match row {
+                ViewRow::Action(action) => Some(*action),
+                ViewRow::Caption(_) => None,
+            })
+            .collect()
+    }
+
     #[test]
     fn the_view_menu_keeps_every_action_and_adds_none() {
         let mut listed = actions();
@@ -414,6 +461,55 @@ mod tests {
     }
 
     #[test]
+    fn the_view_menu_keeps_each_groups_actions_in_order() {
+        let groups: Vec<Vec<ViewAction>> = VIEW_MENU.iter().map(group_actions).collect();
+        assert_eq!(
+            groups[0],
+            vec![
+                ViewAction::ToolbarFull,
+                ViewAction::ToolbarLeft,
+                ViewAction::ToolbarCentred,
+                ViewAction::DensityLabels,
+                ViewAction::DensityIcons,
+                ViewAction::DensityCompact,
+                ViewAction::Hud,
+                ViewAction::Vsync,
+                ViewAction::CompositingOver,
+                ViewAction::CompositingUnder,
+                ViewAction::Stackup,
+                ViewAction::Workspaces,
+                ViewAction::ResetLayout,
+            ]
+        );
+        assert_eq!(
+            groups[1],
+            vec![
+                ViewAction::Labels,
+                ViewAction::NetNames,
+                ViewAction::PinNumbers,
+                ViewAction::PartReferences,
+                ViewAction::Centroids,
+                ViewAction::Padstack,
+            ]
+        );
+        assert_eq!(
+            groups[2],
+            vec![ViewAction::TopParts, ViewAction::BottomParts]
+        );
+        assert_eq!(
+            groups[3],
+            vec![
+                ViewAction::View3d,
+                ViewAction::ZoomAnchorCursor,
+                ViewAction::ZoomAnchorCentre,
+                ViewAction::ZoomAnchorOrigin,
+                ViewAction::InputMouse,
+                ViewAction::InputTouchpad,
+            ]
+        );
+    }
+
+    #[test]
     fn the_view_menu_has_four_titled_groups() {
         let mut keys = std::collections::BTreeSet::new();
         for group in VIEW_MENU {
@@ -425,5 +521,34 @@ mod tests {
             assert!(keys.insert(group.key), "two groups share a header key");
         }
         assert_eq!(VIEW_MENU.len(), 4);
+    }
+
+    #[test]
+    fn the_view_menu_folds_the_long_groups_and_keeps_parts_inline() {
+        let folded: Vec<&str> = VIEW_MENU
+            .iter()
+            .filter(|group| group.folded)
+            .map(|group| group.key)
+            .collect();
+        assert_eq!(
+            folded,
+            [
+                "view-group-chrome",
+                "view-group-annotations",
+                "view-group-camera"
+            ]
+        );
+        let inline: Vec<&str> = VIEW_MENU
+            .iter()
+            .filter(|group| !group.folded)
+            .map(|group| group.key)
+            .collect();
+        assert_eq!(inline, ["view-group-parts"]);
+        // A folded group is one top-level row; an inline one shows its rows.
+        let top_level: usize = VIEW_MENU
+            .iter()
+            .map(|group| if group.folded { 1 } else { group.rows.len() })
+            .sum();
+        assert_eq!(top_level, 5);
     }
 }
