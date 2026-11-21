@@ -12404,3 +12404,20 @@ Command: `cargo test -p etcharion-ui
 a_wide_aperture_layer_measures_its_code_lookups -- --ignored --nocapture`
 (debug, 10 runs, median) and `cargo xtask check`. Default tests 1187; locale
 keys 2536.
+
+## 0.0.768 — the Stencil override list is built per board, and only when open
+
+The Stencil panel collected `(layer index, code, cloned layer name)` for every
+copper aperture on every frame, even while the header was collapsed: two copper
+layers with 4 000 codes each measured 1.752 ms and 8 000 name clones per frame.
+`StencilApertures` keeps the rows keyed by board identity and revision and is
+asked only inside `CollapsingHeader::show`, so a collapsed header builds
+nothing beyond a scan of the copper layers for emptiness. A warm redraw measures
+0.00005 ms and builds zero rows; the cold build is 1.492 ms once per board edit.
+Rows, layer names, order and the override keys are unchanged; a test covers the
+reuse and a removed code.
+
+Command: `cargo test -p etcharion-ui
+a_wide_stencil_board_measures_its_override_list -- --ignored --nocapture`
+(debug, 10 runs, median) and `cargo xtask check`. Default tests 1188; locale
+keys 2536.

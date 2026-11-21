@@ -568,3 +568,23 @@ once.
 from, so the row is counted once in `for_layer` and the row build queries it.
 The remaining 15 ms is the 4 000 localized shape names, built once per board
 edit; the rows, labels, counts and order are unchanged.
+
+## Stencil override list, headless, 2026-11-21
+
+The Stencil panel collected `(layer index, code, cloned layer name)` for every
+copper aperture on every frame, even while the override header was collapsed.
+
+Command: `cargo test -p etcharion-ui
+a_wide_stencil_board_measures_its_override_list -- --ignored --nocapture`,
+debug build, 10 runs, median, two copper layers with 4 000 codes each.
+
+| Call, 2 × 4 000 codes | Median |
+|---|---:|
+| before, rebuilt per frame, collapsed or not | 1.752 ms, 8 000 name clones |
+| cold, once per board | 1.492 ms |
+| after, a redraw and a collapsed header | 0.00005 ms, 0 built |
+
+`StencilApertures` keys the rows by board identity and revision, and the body
+asks for them only inside `CollapsingHeader::show`, so a collapsed header only
+scans the copper layers for emptiness. Rows, layer names, order and the
+override keys are unchanged.

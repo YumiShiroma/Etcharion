@@ -19,6 +19,7 @@ mod tables;
 
 pub(crate) use drill::{DrillRows, DrillUi};
 pub(crate) use inspector::BoardSizes;
+pub(crate) use modes::StencilApertures;
 pub(crate) use panel_mode::{PANEL_HEIGHT, PanelBuild, PanelSteps};
 pub(crate) use parts_table::PartSearch;
 pub(crate) use table_cache::{ApertureRows, FindingCounts, FindingGroups};

@@ -88,7 +88,7 @@ use etcharion_render::{
 };
 use files::Files;
 pub use layout::{Density, InputProfile, Layout, Mode, ToolbarWidth};
-use panels::{ApertureRows, FindingCounts, FindingGroups, PartSearch};
+use panels::{ApertureRows, FindingCounts, FindingGroups, PartSearch, StencilApertures};
 pub use part_frame::{PartFrame, part_frame};
 use recipe::{RecipeBook, StencilRecipe};
 use shell_state::{EditorState, FrameState, MenuState};
@@ -686,6 +686,8 @@ struct Shell {
     aperture_rows: ApertureRows,
     /// The searchable spelling of every component, kept per board.
     part_search: PartSearch,
+    /// The Stencil panel's per-aperture override rows, kept per board.
+    stencil_apertures: StencilApertures,
     /// The board and drawing sizes of the empty inspector, measured per board.
     board_sizes: panels::BoardSizes,
     /// The part frames of the board, rebuilt when a component or pad moves.
@@ -842,6 +844,7 @@ impl Shell {
             finding_counts: FindingCounts::default(),
             aperture_rows: ApertureRows::default(),
             part_search: PartSearch::default(),
+            stencil_apertures: StencilApertures::default(),
             board_sizes: panels::BoardSizes::default(),
             part_frames: parts_view::PartFrames::default(),
             drill_rows: panels::DrillRows::default(),
