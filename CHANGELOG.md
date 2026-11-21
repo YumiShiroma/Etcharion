@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.749 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.750 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -117,6 +117,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **schema:** describe every report, not just three
 - **parsers:** two panics on malformed numbers
 - **ui:** follow the tool-options strip's width in one frame, with a two-point hysteresis
+- **ui:** split Preferences into six topics laid out like Help, with a search and a fixed row grid
 
 ### Maintenance
 

@@ -554,6 +554,36 @@ fn a_layout_without_a_panel_cache_gets_the_default() {
 }
 
 #[test]
+fn the_preferences_topic_survives_a_restart_and_clamps_to_the_list() {
+    let layout = Layout {
+        preferences_topic: 4,
+        ..Layout::default()
+    };
+    let back: Layout = serde_json::from_str(&serde_json::to_string(&layout).unwrap()).unwrap();
+    assert_eq!(back.preferences_topic, 4);
+
+    // A layout written before topic pages existed opens on the first one.
+    let mut value = serde_json::to_value(Layout::default()).unwrap();
+    value.as_object_mut().unwrap().remove("preferences_topic");
+    let old: Layout = serde_json::from_value(value).unwrap();
+    assert_eq!(old.preferences_topic, 0);
+
+    // A file naming a page this build no longer has keeps the last page.
+    let path = std::env::temp_dir().join(format!("etcharion-topic-{}.json", std::process::id()));
+    let future = Layout {
+        preferences_topic: 99,
+        ..Layout::default()
+    };
+    std::fs::write(&path, serde_json::to_string(&future).unwrap()).unwrap();
+    let loaded = Layout::load_from(Some(&path));
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(
+        loaded.preferences_topic,
+        crate::preferences::PrefTopic::ALL.len() - 1
+    );
+}
+
+#[test]
 fn a_missing_layout_file_keeps_the_defaults() {
     let missing = std::env::temp_dir().join(format!(
         "etcharion-layout-missing-{}.json",

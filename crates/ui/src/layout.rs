@@ -342,6 +342,12 @@ pub struct Layout {
     /// Interface language; empty follows the command line.
     #[serde(default)]
     pub(crate) language: String,
+    /// The Preferences topic in front, as an index into `PrefTopic::ALL`.
+    ///
+    /// A topic may be appended but never reordered: the index is the saved
+    /// identity of the page a person last read.
+    #[serde(default)]
+    pub(crate) preferences_topic: usize,
     /// How far a panel may stray from 3:2 before the result warns, in percent.
     #[serde(default = "default_panel_ratio_tolerance")]
     pub(crate) panel_ratio_tolerance: f64,
@@ -441,6 +447,7 @@ impl Default for Layout {
             layer_defaults: std::collections::BTreeMap::new(),
             stencil_target: crate::documents::StencilTarget::default(),
             language: String::new(),
+            preferences_topic: 0,
             panel_ratio_tolerance: default_panel_ratio_tolerance(),
             layer_types: true,
             layer_colours: true,
@@ -652,17 +659,22 @@ impl Layout {
         let recent = layout.recent_count.clamp(3, 20);
         let scale = layout.ui_scale.clamp(0.8, 1.4);
         let ratio = layout.panel_ratio_tolerance.clamp(0.0, 100.0);
+        let topic = layout
+            .preferences_topic
+            .min(crate::preferences::PrefTopic::ALL.len() - 1);
         if left != layout.left.width
             || right != layout.right.width
             || recent != layout.recent_count
             || scale != layout.ui_scale
             || ratio != layout.panel_ratio_tolerance
+            || topic != layout.preferences_topic
         {
             layout.left.width = left;
             layout.right.width = right;
             layout.recent_count = recent;
             layout.ui_scale = scale;
             layout.panel_ratio_tolerance = ratio;
+            layout.preferences_topic = topic;
             layout.save();
         }
         layout

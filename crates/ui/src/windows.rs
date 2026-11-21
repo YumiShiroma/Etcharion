@@ -62,6 +62,7 @@ mod help_diagram;
 mod palette;
 mod shortcuts;
 mod stackup;
+pub(crate) mod topic_window;
 mod workspaces;
 
 #[cfg(test)]

@@ -12002,3 +12002,39 @@ difference, the tool change and the clamp.
 Command: `cargo xtask check` (debug, default features). No fixture: the tests
 call `next_strip_width` with a previous tool and width, a measurement, a floor
 and a screen. Default tests 1127; locale keys 2522.
+
+## 0.0.750 — Preferences becomes six topics, laid out like Help
+
+The window was one column of unrelated groups: language and theme above layer
+colour sets, performance above icons, recent files wedged between them. It is
+now a topic list on the left and a page on the right, through
+`windows/topic_window.rs`: Help and Preferences share the 170-point list, the
+11.5-point topic button with its selected treatment, the 8.5-point muted group
+label and the self-scrolling pane, so the two windows have one geometry and one
+padding. Help keeps its topics, groups and page content unchanged.
+
+`PrefTopic` holds six themes a person would look for: Appearance (language,
+theme, interface scale, layer colours, icon pack), Interface (toolbar placement,
+density, HUD, D-code labels), Editing (pointer profile, zoom anchor, selection
+frame, shortcuts), Tools (the ribbon), Files (recent count, project folder) and
+Performance (V-Sync, panel cache). A setting that fits two topics is put where
+it is looked for: the selection frame is under Editing because it is the stroke
+an edit draws, and the shortcut table beside the pointer profile because both
+answer how an edit is driven. The chosen page is saved by index in
+`layout.preferences_topic`, so a topic may be appended but never reordered; an
+index from a newer build clamps to the last page.
+
+Each setting stays one 24-point row with a fixed 148-point label column and the
+control column after it, grouped only by spacing and a small sub-heading where a
+page is long. The search under the title filters the topic list by a topic name
+or any label in its table, case-insensitively, and highlights the matching rows
+inside the page, so `v-sync`, `ribbon` or `файлы` finds its setting without
+knowing the list. The window stays resizable and keeps its rectangle in
+`layout.windows`; the layout reset stays in the footer.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+walk the topic table for duplicate and orphan keys, compare the flattened set
+against the list the old window drew, check that every page still draws its own
+keys, pin the saved topic order, query the search by topic name and by label in
+both languages, and reload a layout whose topic index is out of range. Default
+tests 1139; locale keys 2534.

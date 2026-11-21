@@ -5,6 +5,9 @@
 //! topic carries a small diagram drawn with the same painter as the board, so
 //! the picture cannot go stale the way a screenshot does.
 
+use crate::windows::topic_window::{
+    topic_button, topic_group_label, topic_list_column, topic_pane,
+};
 use crate::*;
 
 /// One help page.
@@ -407,22 +410,11 @@ impl Shell {
                 self.ui.help.topic = matches[0];
             }
             ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(170.0);
-                    egui::ScrollArea::vertical()
-                        .id_salt("help-topics")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            topic_list(ui, &mut self.ui.help.topic, &matches, &self.localizer);
-                        });
+                topic_list_column(ui, "help-topics", |ui| {
+                    topic_list(ui, &mut self.ui.help.topic, &matches, &self.localizer);
                 });
                 ui.separator();
-                ui.vertical(|ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("help-body")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| self.help_body(ui));
-                });
+                topic_pane(ui, "help-body", |ui| self.help_body(ui));
             });
         });
         if let Some(rect) = window_rect(&shown)
@@ -533,25 +525,10 @@ fn topic_list(
                 ui.add_space(6.0);
             }
             group = choice.group();
-            ui.label(
-                egui::RichText::new(localizer.tr(group).to_uppercase())
-                    .size(8.5)
-                    .color(egui::Color32::from_gray(120)),
-            );
+            topic_group_label(ui, &localizer.tr(group));
         }
         let selected = *topic == choice;
-        // A button sized to its label starts on the same edge as the group
-        // heading above it; a fixed width would centre the text instead.
-        if ui
-            .add(
-                egui::Button::selectable(
-                    selected,
-                    egui::RichText::new(localizer.tr(choice.title())).size(11.5),
-                )
-                .min_size(egui::vec2(0.0, 22.0)),
-            )
-            .clicked()
-        {
+        if topic_button(ui, selected, &localizer.tr(choice.title())) {
             *topic = choice;
         }
     }

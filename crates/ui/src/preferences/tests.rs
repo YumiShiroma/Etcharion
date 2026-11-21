@@ -1,0 +1,255 @@
+//! The topic table, the search and the keys the window still reaches.
+
+use std::collections::BTreeSet;
+
+use super::*;
+
+/// Every label the one-column window drew, in the order it drew them.
+///
+/// This is the anti-regression list: a redesign may move a setting, but it may
+/// not drop one, and it may not invent one that was never there.
+const KEYS_BEFORE: &[&str] = &[
+    "prefs-appearance",
+    "prefs-language",
+    "prefs-theme",
+    "theme-dark",
+    "theme-midnight",
+    "theme-light",
+    "prefs-density",
+    "density-labels",
+    "density-icons",
+    "density-compact",
+    "prefs-toolbar",
+    "toolbar-full",
+    "toolbar-left",
+    "toolbar-centred",
+    "prefs-ribbon",
+    "prefs-ribbon-hint",
+    "prefs-ribbon-reset",
+    "prefs-common",
+    "prefs-recent-count",
+    "prefs-recent-count-hint",
+    "prefs-project-folder",
+    "prefs-project-folder-default",
+    "prefs-project-folder-hint",
+    "prefs-typography",
+    "prefs-ui-scale",
+    "prefs-ui-scale-down",
+    "prefs-ui-scale-up",
+    "prefs-ui-scale-reset",
+    "prefs-ui-scale-hint",
+    "prefs-layer-colours",
+    "prefs-layer-colours-hint",
+    "prefs-layer-colours-list",
+    "prefs-layer-colours-reset",
+    "prefs-layer-colours-reset-hint",
+    "prefs-layer-colours-reset-one",
+    "prefs-layer-colours-apply",
+    "prefs-layer-colours-apply-hint",
+    "layer-flash-colour",
+    "layer-draw-colour",
+    "colour-slot-top-copper",
+    "colour-slot-bottom-copper",
+    "colour-slot-inner-copper",
+    "colour-slot-solder-mask",
+    "colour-slot-silkscreen",
+    "colour-slot-paste",
+    "colour-slot-drill",
+    "colour-slot-outline",
+    "colour-slot-mechanical",
+    "colour-slot-other",
+    "prefs-shortcuts",
+    "prefs-shortcuts-conflict",
+    "prefs-shortcuts-reset",
+    "help-shortcuts",
+    "prefs-shortcuts-hint",
+    "prefs-shortcuts-list",
+    "prefs-shortcuts-press",
+    "prefs-shortcuts-invalid",
+    "prefs-shortcuts-default",
+    "prefs-shortcuts-reset-one",
+    "prefs-view",
+    "camera-hud",
+    "action-labels",
+    "zoom-anchor",
+    "zoom-anchor-cursor",
+    "zoom-anchor-centre",
+    "zoom-anchor-origin",
+    "prefs-selection-width",
+    "prefs-selection-width-hint",
+    "prefs-input",
+    "input-mouse",
+    "input-touchpad",
+    "prefs-performance",
+    "view-vsync",
+    "view-vsync-hint",
+    "prefs-panel-cache",
+    "prefs-panel-cache-hint",
+    "prefs-icons",
+    "prefs-icons-hint",
+    "prefs-icons-no-folder",
+    "prefs-icons-none",
+    "prefs-icons-active",
+    "prefs-icons-remove",
+    "prefs-icons-path-hint",
+    "prefs-icons-import",
+    "prefs-icons-replaced",
+];
+
+fn en() -> Localizer {
+    Localizer::new("en").unwrap()
+}
+
+#[test]
+fn a_preference_key_belongs_to_exactly_one_topic() {
+    let mut seen = BTreeSet::new();
+    for topic in PrefTopic::ALL {
+        for key in topic.keys() {
+            assert!(
+                seen.insert(*key),
+                "`{key}` is listed in more than one topic"
+            );
+        }
+    }
+    for topic in PrefTopic::ALL {
+        assert!(!topic.keys().is_empty(), "{topic:?} has no settings");
+    }
+}
+
+#[test]
+fn the_window_offers_exactly_the_settings_it_offered_before() {
+    let before = KEYS_BEFORE.iter().copied().collect::<BTreeSet<_>>();
+    let after = PrefTopic::ALL
+        .iter()
+        .flat_map(|topic| topic.keys().iter().copied())
+        .collect::<BTreeSet<_>>();
+    assert_eq!(after, before, "a preference key was dropped or invented");
+}
+
+/// The saved topic is an index, so the order is a contract.
+#[test]
+fn the_topic_order_is_stable() {
+    let keys = PrefTopic::ALL
+        .iter()
+        .map(|topic| topic.title_key())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        keys,
+        [
+            "prefs-appearance",
+            "prefs-topic-interface",
+            "prefs-topic-editing",
+            "prefs-topic-tools",
+            "prefs-topic-files",
+            "prefs-performance",
+        ]
+    );
+}
+
+/// Each page still draws the settings its table claims, except the title the
+/// content pane draws for it.
+#[test]
+fn every_setting_is_still_drawn_by_its_topic() {
+    for (topic, body) in [
+        (PrefTopic::Appearance, include_str!("appearance.rs")),
+        (PrefTopic::Interface, include_str!("interface.rs")),
+        (PrefTopic::Editing, include_str!("editing.rs")),
+        (PrefTopic::Tools, include_str!("tools.rs")),
+        (PrefTopic::Files, include_str!("files.rs")),
+        (PrefTopic::Performance, include_str!("performance.rs")),
+    ] {
+        for key in topic.keys() {
+            if *key == topic.title_key() {
+                continue;
+            }
+            assert!(
+                body.contains(&format!("\"{key}\"")),
+                "{topic:?} no longer draws `{key}`"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_empty_search_lists_every_topic() {
+    assert_eq!(matching_topics(&en(), "   "), PrefTopic::ALL.to_vec());
+}
+
+#[test]
+fn a_topic_name_finds_its_page() {
+    for (topic, query) in [
+        (PrefTopic::Appearance, "appearance"),
+        (PrefTopic::Editing, "editing"),
+        (PrefTopic::Tools, "tools"),
+        (PrefTopic::Files, "files"),
+        (PrefTopic::Performance, "performance"),
+    ] {
+        assert_eq!(
+            matching_topics(&en(), query),
+            vec![topic],
+            "{query} should find {topic:?}"
+        );
+    }
+    // "Interface scale" is a setting on the Appearance page, so the word is
+    // honestly found on both pages.
+    assert_eq!(
+        matching_topics(&en(), "interface"),
+        vec![PrefTopic::Appearance, PrefTopic::Interface]
+    );
+}
+
+#[test]
+fn the_search_ignores_case_and_surrounding_space() {
+    assert_eq!(matching_topics(&en(), "  TOOLS "), vec![PrefTopic::Tools]);
+}
+
+#[test]
+fn a_label_finds_the_topic_that_owns_it() {
+    for (query, topic) in [
+        ("ribbon", PrefTopic::Tools),
+        ("v-sync", PrefTopic::Performance),
+        ("recent", PrefTopic::Files),
+        ("shortcut", PrefTopic::Editing),
+        ("pack", PrefTopic::Appearance),
+        ("layer colours", PrefTopic::Appearance),
+        ("zoom anchor", PrefTopic::Editing),
+    ] {
+        assert_eq!(
+            matching_topics(&en(), query),
+            vec![topic],
+            "{query} should find {topic:?}"
+        );
+    }
+}
+
+#[test]
+fn a_russian_label_finds_the_topic_that_owns_it() {
+    let ru = Localizer::new("ru").unwrap();
+    assert_eq!(matching_topics(&ru, "файлы"), vec![PrefTopic::Files]);
+    assert_eq!(matching_topics(&ru, "состав ленты"), vec![PrefTopic::Tools]);
+}
+
+#[test]
+fn nonsense_finds_no_topic() {
+    assert!(matching_topics(&en(), "qqqq").is_empty());
+}
+
+#[test]
+fn every_topic_name_exists_in_both_languages() {
+    for locale in ["en", "ru"] {
+        let localizer = Localizer::new(locale).unwrap();
+        for topic in PrefTopic::ALL {
+            assert!(
+                !localizer.tr(topic.title_key()).starts_with('⟦'),
+                "{locale}: {} is missing",
+                topic.title_key()
+            );
+        }
+        for key in ["prefs-search", "prefs-no-match"] {
+            assert!(
+                !localizer.tr(key).starts_with('⟦'),
+                "{locale}: {key} is missing"
+            );
+        }
+    }
+}
