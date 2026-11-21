@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.773 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.774 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -128,6 +128,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ui:** save the target rectangle of the topic windows, not egui's reported one
 - **ui:** open Reports, Shortcuts, Datum and Quick part at one stable size
 - **ui:** one ribbon arrangement for every mode, edited once and shared by CAM, DFM, Panel and Stencil
+- **ui:** keep the grid step editable with grid snapping off
 - **ui:** arm the pointer warp only on a real press, not a held launch button
 - **ui:** split Preferences into six topics laid out like Help, with a search and a fixed row grid
 

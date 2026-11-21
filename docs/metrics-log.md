@@ -12546,3 +12546,17 @@ Command: `cargo test -p etcharion-ui panels::inspector` and `cargo xtask check`
 (debug, default features). No fixture. Three drawn frames → revision 0 and no
 bump site; one pin edit → `components_epoch` +1 and revision unchanged. Default
 tests 1203; locale keys 2538.
+
+## 0.0.774 — The grid step stays editable with snapping off
+
+The `Grid step` field sat inside `add_enabled_ui(self.layout.snap_grid)`, so
+turning grid snapping off greyed the spacing out and the operator could not
+change it. The spacing is a property of the grid, not of the snap mode: the card
+draws the grid at that spacing whatever a click does, so the field is live in
+every snap state and a change still writes `layout.snap_step_mm`, which the next
+frame's grid reads. The field and its unit arithmetic moved out of the shell into
+`coords::grid_step_field` and `step_in_mm`, and a KitTest draws both Snap chips
+in all four states and asserts the step's `SpinButton` is enabled in each.
+
+Command: `cargo test -p etcharion-ui panels::coords` and `cargo xtask check`
+(debug, default features). No fixture. Default tests 1205; locale keys 2538.

@@ -12,6 +12,75 @@ const LABEL_W: f32 = 44.0;
 /// The narrowest card that holds the readout and the step on one line.
 const STEP_ROW_MIN: f32 = 372.0;
 
+/// A typed grid step as the millimetres the snap code works in.
+///
+/// The field shows the unit the card's header chose; the grid is spaced in
+/// millimetres, and it keeps its own floor so a typed zero cannot collapse the
+/// grid to nothing.
+fn step_in_mm(typed: f64, mils: bool) -> f32 {
+    let mm = if mils {
+        typed / crate::MIL_PER_MM
+    } else {
+        typed
+    };
+    (mm as f32).max(0.000_1)
+}
+
+/// The grid step as a field: the label, then the figure in the chosen unit.
+///
+/// The step is a property of the grid, not of the snap mode. Turning snapping
+/// off changes what a click does, not the spacing the grid is drawn at, so the
+/// field is always live and editing it re-spaces the grid at once. `None` means
+/// nobody touched the figure this frame.
+pub(crate) fn grid_step_field(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    label: &str,
+    step_mm: f32,
+    mils: bool,
+) -> Option<f32> {
+    let mut typed = if mils {
+        f64::from(step_mm) * crate::MIL_PER_MM
+    } else {
+        f64::from(step_mm)
+    };
+    let mut chosen = None;
+    egui::Frame::NONE
+        .fill(theme.field())
+        .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
+        .corner_radius(egui::CornerRadius::same(4))
+        .inner_margin(egui::Margin::symmetric(7, 3))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(label)
+                        .size(12.0)
+                        .color(theme.text_tertiary()),
+                );
+                ui.scope(|ui| {
+                    ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
+                    ui.style_mut()
+                        .text_styles
+                        .insert(egui::TextStyle::Monospace, egui::FontId::monospace(13.0));
+                    // The field's range is in the unit shown; the millimetres
+                    // are what the snap code keeps.
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut typed)
+                                .speed(if mils { 0.01 } else { 0.001 })
+                                .range(0.000_1..=99_999.999_9)
+                                .max_decimals(if mils { 2 } else { 4 }),
+                        )
+                        .changed()
+                    {
+                        chosen = Some(step_in_mm(typed, mils));
+                    }
+                });
+            });
+        });
+    chosen
+}
+
 /// One row of the card: the quiet label, then the control.
 fn coords_row(
     ui: &mut egui::Ui,
@@ -81,61 +150,20 @@ impl Shell {
 
     /// The grid step, beside the coordinates it moves.
     ///
-    /// It belongs to grid snapping: with the grid off it changes nothing, and a
-    /// value that cannot act should not look live.
+    /// The spacing belongs to the grid, so the field is editable with grid
+    /// snapping off: the Snap chips below decide what a click does, not how far
+    /// apart the grid's lines are drawn.
     fn coords_step(&mut self, ui: &mut egui::Ui) {
-        let theme = self.theme;
-        let step = self.localizer.tr("panel-grid-step");
-        ui.add_enabled_ui(self.layout.snap_grid, |ui| {
-            egui::Frame::NONE
-                .fill(theme.field())
-                .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
-                .corner_radius(egui::CornerRadius::same(4))
-                .inner_margin(egui::Margin::symmetric(7, 3))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            egui::RichText::new(step)
-                                .size(12.0)
-                                .color(theme.text_tertiary()),
-                        );
-                        ui.scope(|ui| {
-                            ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
-                            ui.style_mut()
-                                .text_styles
-                                .insert(egui::TextStyle::Monospace, egui::FontId::monospace(13.0));
-                            // The unit is chosen on the header, so the field
-                            // carries a bare number - and it is that unit's
-                            // number, not millimetres wearing another name.
-                            let mut step = if self.units_mil {
-                                f64::from(self.layout.snap_step_mm) * crate::MIL_PER_MM
-                            } else {
-                                f64::from(self.layout.snap_step_mm)
-                            };
-                            let decimals = if self.units_mil { 2 } else { 4 };
-                            if ui
-                                .add(
-                                    egui::DragValue::new(&mut step)
-                                        .speed(if self.units_mil { 0.01 } else { 0.001 })
-                                        .range(0.000_1..=99_999.999_9)
-                                        .max_decimals(decimals),
-                                )
-                                .changed()
-                            {
-                                // The field's range is in the unit shown; the
-                                // snap code works in millimetres and keeps its
-                                // own floor.
-                                let mm = if self.units_mil {
-                                    step / crate::MIL_PER_MM
-                                } else {
-                                    step
-                                };
-                                self.layout.snap_step_mm = (mm as f32).max(0.000_1);
-                            }
-                        });
-                    });
-                });
-        });
+        let label = self.localizer.tr("panel-grid-step");
+        if let Some(mm) = grid_step_field(
+            ui,
+            self.theme,
+            &label,
+            self.layout.snap_step_mm,
+            self.units_mil,
+        ) {
+            self.layout.snap_step_mm = mm;
+        }
     }
 
     /// Grid and object snapping.
@@ -197,5 +225,67 @@ impl Shell {
                 );
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    /// The card's state for the step test: the two snap toggles and the step.
+    #[derive(Default)]
+    struct StepProbe {
+        snap_grid: bool,
+        snap_object: bool,
+        step_mm: f32,
+    }
+
+    #[test]
+    fn a_typed_step_is_millimetres_whatever_unit_is_shown() {
+        assert!((step_in_mm(1000.0, true) - 25.4).abs() < 1e-6);
+        assert!((step_in_mm(2.5, false) - 2.5).abs() < f32::EPSILON);
+        assert_eq!(step_in_mm(0.0, false), 0.000_1);
+    }
+
+    #[test]
+    fn the_grid_step_stays_editable_with_both_snap_toggles_off() {
+        for (grid, object) in [(false, false), (true, false), (false, true), (true, true)] {
+            let probe = StepProbe {
+                snap_grid: grid,
+                snap_object: object,
+                step_mm: 1.0,
+            };
+            let mut harness = egui_kittest::Harness::new_ui_state(
+                |ui, probe: &mut StepProbe| {
+                    crate::Theme::Dark.apply(ui.ctx());
+                    // The two chips the step used to hang on, drawn in the
+                    // state each case names. Neither click may reach the field.
+                    if crate::widgets::toggle_chip(ui, crate::Theme::Dark, probe.snap_grid, "Grid")
+                        .clicked()
+                    {
+                        probe.snap_grid = !probe.snap_grid;
+                    }
+                    if crate::widgets::toggle_chip(
+                        ui,
+                        crate::Theme::Dark,
+                        probe.snap_object,
+                        "Object",
+                    )
+                    .clicked()
+                    {
+                        probe.snap_object = !probe.snap_object;
+                    }
+                    grid_step_field(ui, crate::Theme::Dark, "Grid step", probe.step_mm, false);
+                },
+                probe,
+            );
+            harness.run();
+            let field = harness.get_by_role(egui::accesskit::Role::SpinButton);
+            assert!(
+                !field.accesskit_node().is_disabled(),
+                "snap grid {grid}, object {object}: the step field was disabled"
+            );
+        }
     }
 }
