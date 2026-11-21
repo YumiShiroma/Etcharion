@@ -12318,3 +12318,26 @@ Command: `cargo xtask check` (debug, default features), plus
 `cargo +nightly fuzz build` and one seed run per new target. No fixture in the
 default suite changes: the fuzz crate is not a workspace member. Default tests
 1172; locale keys 2536.
+
+## 0.0.763 — every limit is written down, with the path that enforces it
+
+`docs/formats/limits.md` lists the declared maximum per format, the error above
+it and the function or constant that decides: the 1 MiB and 64-level JSON caps,
+Gerber's 4 096 polygon and macro vertices, 32 expression levels, 256 nodes and
+1 000 × 1 000 with 10 000 total repeat copies, Excellon's nine-digit
+`;FILE_FORMAT=` field and 1 024 repeat hits, ODB++'s 4 096 entries, 256 MiB an
+entry, 1 GiB in total, 200:1 ratio and bounded symbol index and sides, the
+project archive's same caps plus its manifest, version and missing-member
+outcomes, and IPC-2581's stated absence of a count cap with the reason. Each of
+the five format documents links to it.
+
+Writing it down found one clamp that was not an error: an Excellon `R#` above
+1 024 was quietly cut to 1 024. `repeat_line` now returns
+`ExcellonError::Limit` with the stated count and `MAX_REPEAT_HITS`, and
+`a_repeat_above_the_limit_is_an_error_not_a_clamp` fails on the old behaviour.
+The rest of the page describes code that was already there; no reader was
+loosened, and the document says where a lenient reader skips a construct instead
+of refusing the file, so the two cases cannot be confused.
+
+Command: `cargo xtask check` (debug, default features). Fixture: the repeat test
+above. Default tests 1173; locale keys 2536.

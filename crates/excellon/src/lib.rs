@@ -34,6 +34,12 @@ const NM_PER_INCH: i64 = 25_400_000;
 /// Most digits each side of a declared `;FILE_FORMAT=` may have.
 const MAX_FORMAT_DIGITS: u32 = 9;
 
+/// Most hits one `R#` repeat line may add.
+///
+/// A drill file writes a row of evenly spaced holes this way; a hundred is a
+/// long row and a thousand is already beyond anything a real export states.
+pub(crate) const MAX_REPEAT_HITS: u64 = 1_024;
+
 /// Counters for one parsed drill file.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DrillStats {
@@ -70,6 +76,16 @@ pub enum ExcellonError {
         file: String,
         /// The field as the file wrote it.
         format: String,
+    },
+    /// A repeat line asks for more hits than the reader accepts.
+    #[error("`{file}` asks for {value} repeat hits; the limit is {max}")]
+    Limit {
+        /// File that asked.
+        file: String,
+        /// The count the file states.
+        value: u64,
+        /// Largest accepted count.
+        max: u64,
     },
 }
 
@@ -161,13 +177,14 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
         }
 
         if repeat_line(
+            name,
             line,
             current_tool,
             tool_diameter,
             last,
             &mut layer,
             &mut stats,
-        ) {
+        )? {
             continue;
         }
 
@@ -361,26 +378,36 @@ fn slot_line(
 /// `R#` repeats the last hit, which is how a file writes a row of evenly spaced
 /// holes without stating each one.
 fn repeat_line(
+    file: &str,
     line: &str,
     tool: u32,
     diameter: Nm,
     at: Point,
     layer: &mut Layer,
     stats: &mut DrillStats,
-) -> bool {
+) -> Result<bool, ExcellonError> {
     let Some(count) = line.strip_prefix('R').filter(|rest| {
         !rest.is_empty() && rest.chars().all(|character| character.is_ascii_digit())
     }) else {
-        return false;
+        return Ok(false);
     };
-    // A stray number must not fill memory.
-    let count = count.parse::<usize>().unwrap_or(2).min(1024);
+    // A stray number must not fill memory, and a repeat above the declared
+    // maximum is refused rather than quietly clamped.
+    let count = count.parse::<u128>().unwrap_or(u128::MAX);
+    if count > u128::from(MAX_REPEAT_HITS) {
+        return Err(ExcellonError::Limit {
+            file: file.to_owned(),
+            value: u64::try_from(count).unwrap_or(u64::MAX),
+            max: MAX_REPEAT_HITS,
+        });
+    }
+    let count = count as usize;
     if tool != 0 && diameter != Nm::ZERO {
         for _ in 0..count {
             push_hit(layer, tool, diameter, at, stats);
         }
     }
-    true
+    Ok(true)
 }
 
 /// Registers the tool's aperture and adds one hit.
@@ -491,6 +518,16 @@ G00X1.0Y0.0\nM15\nG03X0.0Y1.0I-1000J0\nM16\nM30\n";
             .map(|object| parsed.layer.object_points(object)[0])
             .collect::<Vec<_>>();
         assert!(points.windows(2).all(|pair| pair[0] == pair[1]));
+    }
+
+    #[test]
+    fn a_repeat_above_the_limit_is_an_error_not_a_clamp() {
+        let text = "M48\nMETRIC,TZ\nT1C0.500\n%\nT1\nX1.0Y1.0\nR4294967296\nM30\n";
+        let error = parse("repeat.drl", text.as_bytes()).expect_err("refused");
+        assert!(
+            matches!(error, ExcellonError::Limit { value, max, .. } if value == 4_294_967_296 && max == MAX_REPEAT_HITS),
+            "{error}"
+        );
     }
 
     #[test]

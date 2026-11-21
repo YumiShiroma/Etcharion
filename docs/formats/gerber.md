@@ -1,5 +1,7 @@
 # Gerber
 
+Declared limits and what happens above them: [limits.md](limits.md).
+
 The rules every reader follows — units, layers, placement, pads, text, drill, mask,
 pours and the report — are on [import-conventions.md](import-conventions.md). (RS-274X, X2, X3)
 

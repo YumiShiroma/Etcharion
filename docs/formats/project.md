@@ -4,6 +4,8 @@ A project archive is a ZIP containing `project.json` plus the fabrication
 sources. The manifest lists every member; geometry is re-read from those members,
 exactly as the reference loader does.
 
+Declared limits and what happens above them: [limits.md](limits.md).
+
 ## Decision for 0.0.x
 
 **Read v6, write v6, with an optional geometry copy (ADR 0006).**

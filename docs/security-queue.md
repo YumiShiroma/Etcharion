@@ -44,9 +44,13 @@ never a hang, never a write outside the destination the user chose.
       not catch. The slices were already guarded by a found index or a checked
       length; the failures were `i64` arithmetic on file coordinates and counts
       that became allocations, and both now saturate or refuse (0.0.760).
-- [ ] **Limits that are honest.** Declared maximum counts (layers, objects,
+- [x] **Limits that are honest.** Declared maximum counts (layers, objects,
       points, symbols) documented per format; a file above them is refused with
-      its number, not truncated silently.
+      its number, not truncated silently. `docs/formats/limits.md` records every
+      cap and the path that enforces it (0.0.763); IPC-2581 has no count cap
+      because its iterative event loop keeps work linear, and that is stated
+      there. An Excellon `R#` above 1 024 was still clamped and is now an
+      `ExcellonError::Limit`.
 
 ## Process
 

@@ -1,5 +1,7 @@
 # ODB++
 
+Declared limits and what happens above them: [limits.md](limits.md).
+
 ## Read
 
 Implemented in `crates/odbpp`.

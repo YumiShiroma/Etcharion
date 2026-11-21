@@ -26,6 +26,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **agents:** conformance replaced the oracle, and the rules say how
 - **agents:** 0.1.0 waits for an explicit owner command
 - **agents:** record the snapshot exception
+- **formats:** declare the limits every reader enforces, with their code paths
 
 ### Features
 
@@ -117,6 +118,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **schema:** describe every report, not just three
 - **parsers:** two panics on malformed numbers
 - **parsers:** saturate hostile coordinates and refuse counts above the declared limits
+- **excellon:** refuse an `R#` repeat above 1 024 instead of clamping it
 - **ui:** follow the tool-options strip's width in one frame, with a two-point hysteresis
 - **ui:** open Preferences at a fixed size and scroll each page in a fixed viewport
 - **ui:** clamp a remembered Preferences rectangle to 900 by 720 and centre it

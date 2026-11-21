@@ -1,5 +1,7 @@
 # Excellon
 
+Declared limits and what happens above them: [limits.md](limits.md).
+
 ## Read
 
 - Header with units, format, zero suppression and tool definitions.
