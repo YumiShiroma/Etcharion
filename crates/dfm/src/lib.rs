@@ -104,6 +104,37 @@ pub struct Waiver {
     pub reason: Option<String>,
 }
 
+impl Waiver {
+    /// Checks the position a constructor cannot: it must be finite and fit the
+    /// nanometre range the finding positions use.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DfmError::Invalid`] naming the coordinate and its value.
+    pub fn validate(&self) -> Result<(), DfmError> {
+        let Some([x, y]) = self.position_mm else {
+            return Ok(());
+        };
+        for (key, value) in [("position_mm[0]", x), ("position_mm[1]", y)] {
+            if !value.is_finite() {
+                return Err(DfmError::Invalid {
+                    key,
+                    value: format!("{value}"),
+                    reason: "a position must be a finite number",
+                });
+            }
+            if !Nm::mm_fits(value) {
+                return Err(DfmError::Invalid {
+                    key,
+                    value: format!("{value}"),
+                    reason: "the coordinate is outside the nanometre range",
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
 /// A finding that matched a waiver.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct WaivedFinding {
@@ -254,6 +285,16 @@ pub enum DfmError {
     /// The profile could not be parsed.
     #[error("cannot read the profile: {0}")]
     Profile(String),
+    /// A limit or waiver value is outside the range its rule can use.
+    #[error("`{key}` is {value}: {reason}")]
+    Invalid {
+        /// The field or key involved.
+        key: &'static str,
+        /// The value as the document spelled it.
+        value: String,
+        /// Why it cannot be used.
+        reason: &'static str,
+    },
 }
 
 /// Object to net id, keyed by layer and object index.

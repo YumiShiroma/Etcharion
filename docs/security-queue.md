@@ -25,7 +25,7 @@ never a hang, never a write outside the destination the user chose.
       recipe, the DFM profile and its waivers, the settings written by hand:
       a depth cap and a size cap before parsing, so a deep or huge document is
       an error rather than a stack overflow or a minute of work.
-- [ ] **Numbers.** `NaN`, `±inf`, values beyond the `Nm` range and negative
+- [x] **Numbers.** `NaN`, `±inf`, values beyond the `Nm` range and negative
       sizes are rejected at the boundary, not clamped silently.
 - [ ] **Unknown keys** stay ignored (forward compatibility), but a known key with
       the wrong type is an error naming the key.

@@ -15,6 +15,43 @@ fn profile() -> Profile {
     Profile::built_in("jlcpcb").unwrap()
 }
 
+#[test]
+fn a_nan_waiver_position_is_refused_with_its_key() {
+    let waiver = Waiver {
+        rule: "copper.spacing".to_owned(),
+        layer: None,
+        position_mm: Some([f64::NAN, 1.0]),
+        reason: None,
+    };
+    let error = waiver.validate().expect_err("NaN");
+    let text = error.to_string();
+    assert!(text.contains("position_mm[0]"), "{text}");
+    assert!(text.contains("NaN"), "{text}");
+}
+
+#[test]
+fn a_waiver_position_beyond_the_nanometre_range_is_refused() {
+    let waiver = Waiver {
+        rule: "copper.spacing".to_owned(),
+        layer: None,
+        position_mm: Some([1.0e13, 0.0]),
+        reason: None,
+    };
+    let error = waiver.validate().expect_err("out of range");
+    assert!(error.to_string().contains("position_mm[0]"), "{error}");
+}
+
+#[test]
+fn an_ordinary_waiver_position_passes() {
+    let waiver = Waiver {
+        rule: "copper.spacing".to_owned(),
+        layer: Some("F.Cu".to_owned()),
+        position_mm: Some([12.5, -3.25]),
+        reason: None,
+    };
+    waiver.validate().expect("a real position");
+}
+
 fn close_pair() -> Board {
     let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
     layer.add_object(

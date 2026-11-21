@@ -39,6 +39,32 @@ pub(crate) struct RecipeBook {
     pub(crate) recipes: Vec<StencilRecipe>,
 }
 
+impl StencilRecipe {
+    /// Checks the millimetre values a constructor cannot: each must fit the
+    /// nanometre range, though a negative expansion is legal and shrinks.
+    fn validate(&self) -> Result<(), String> {
+        for (key, value) in [
+            ("expansion_mm", self.expansion_mm),
+            ("thickness_mm", self.thickness_mm),
+        ] {
+            if etcharion_model::Nm::from_mm_checked(f64::from(value)).is_none() {
+                return Err(format!(
+                    "recipe `{key}` is {value} mm, outside the nanometre range"
+                ));
+            }
+        }
+        for entry in &self.overrides {
+            if etcharion_model::Nm::from_mm_checked(f64::from(entry.expansion_mm)).is_none() {
+                return Err(format!(
+                    "recipe override `{}` expansion is {} mm, outside the nanometre range",
+                    entry.layer, entry.expansion_mm
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 impl RecipeBook {
     /// Reads the book, falling back to empty.
     #[must_use]
@@ -51,7 +77,13 @@ impl RecipeBook {
         let Some(path) = path else {
             return Self::default();
         };
-        etcharion_model::json::read(path).unwrap_or_default()
+        let Ok(book) = etcharion_model::json::read::<Self>(path) else {
+            return Self::default();
+        };
+        if book.recipes.iter().any(|recipe| recipe.validate().is_err()) {
+            return Self::default();
+        }
+        book
     }
 
     /// Writes the book, ignoring failures.
@@ -144,5 +176,17 @@ mod tests {
         ));
         let book = RecipeBook::load_from(Some(&missing));
         assert!(book.recipes.is_empty());
+    }
+
+    #[test]
+    fn an_infinite_expansion_is_refused_with_its_key() {
+        let recipe = StencilRecipe {
+            name: "bad".to_owned(),
+            expansion_mm: f32::INFINITY,
+            thickness_mm: 0.1,
+            overrides: Vec::new(),
+        };
+        let error = recipe.validate().expect_err("infinite");
+        assert!(error.contains("expansion_mm"), "{error}");
     }
 }

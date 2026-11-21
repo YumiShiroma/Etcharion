@@ -420,3 +420,27 @@ fn a_missing_layout_file_keeps_the_defaults() {
     let layout = Layout::load_from(Some(&missing));
     assert_eq!(layout, Layout::default());
 }
+
+#[test]
+fn a_two_mebibyte_settings_file_is_refused_by_size() {
+    let text = " ".repeat(2 * 1024 * 1024);
+    let error = Layout::from_json(&text).expect_err("too large");
+    assert!(error.contains("limit"), "{error}");
+}
+
+#[test]
+fn a_coordinate_beyond_the_nanometre_range_is_an_error() {
+    let mut value = serde_json::to_value(Layout::default()).unwrap();
+    value["origin_mm"] = serde_json::json!([1.0e13, 0.0]);
+    let text = serde_json::to_string(&value).unwrap();
+    let error = Layout::from_json(&text).expect_err("out of range");
+    assert!(error.contains("origin_mm[0]"), "{error}");
+    assert!(error.contains("10000000000000"), "{error}");
+}
+
+#[test]
+fn a_valid_layout_document_loads() {
+    let layout = Layout::default();
+    let text = serde_json::to_string(&layout).unwrap();
+    assert_eq!(Layout::from_json(&text).unwrap(), layout);
+}

@@ -557,10 +557,35 @@ impl Layout {
 
     /// Parses the layout from the saved document.
     ///
-    /// The document is checked by the shared JSON reader before `serde_json`
-    /// sees it.
+    /// The document is checked by the shared JSON reader and then by
+    /// [`Self::validate`]; a bad value is refused instead of being clamped.
     fn from_json(text: &str) -> Result<Self, String> {
-        etcharion_model::json::from_str(text).map_err(|error| error.to_string())
+        let layout: Self =
+            etcharion_model::json::from_str(text).map_err(|error| error.to_string())?;
+        layout.validate()?;
+        Ok(layout)
+    }
+
+    /// Checks the settings a constructor cannot: the stored origin is a
+    /// coordinate, so it must fit the nanometre range.
+    ///
+    /// Widths, scales and counts keep their documented clamps; this guard is
+    /// only for values that would otherwise become a saturated `Nm`.
+    fn validate(&self) -> Result<(), String> {
+        for (index, value) in self.origin_mm.iter().enumerate() {
+            if etcharion_model::Nm::from_mm_checked(f64::from(*value)).is_some() {
+                continue;
+            }
+            let key = if index == 0 {
+                "origin_mm[0]"
+            } else {
+                "origin_mm[1]"
+            };
+            return Err(format!(
+                "layout `{key}` is {value} mm, outside the nanometre range"
+            ));
+        }
+        Ok(())
     }
 
     /// Writes the layout, ignoring failures.

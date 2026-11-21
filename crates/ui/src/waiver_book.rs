@@ -38,7 +38,16 @@ impl WaiverBook {
         let Some(path) = path else {
             return Self::default();
         };
-        etcharion_model::json::read(path).unwrap_or_default()
+        let Ok(book) = etcharion_model::json::read::<Self>(path) else {
+            return Self::default();
+        };
+        let valid = book
+            .boards
+            .values()
+            .chain(book.signatures.values())
+            .flatten()
+            .all(|waiver| waiver.validate().is_ok());
+        if valid { book } else { Self::default() }
     }
 
     /// Waivers for one board, adopting an old name-keyed entry if that is all

@@ -11655,3 +11655,17 @@ CLI library import all use it; no product code calls `serde_json::from_str` or
 
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build the documents in memory. Default tests 1043; locale keys 2476.
+
+## 0.0.732 — a parsed value must still be usable
+
+Semantic checks now run after every parse that a constructor cannot reach. A
+DFM profile rejects a negative length naming the key and the value, while zero
+stays legal because it means the check is switched off; a waiver rejects a
+`NaN` or out-of-range position; the layout rejects an origin outside the
+nanometre range instead of letting `as i64` saturate it; a stencil recipe
+rejects a non-finite millimetre value; and an aperture library rejects a
+negative size in a payload. The documented radius clamps in the rounded
+rectangle and home plate rings are unchanged.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build the values in memory. Default tests 1056; locale keys 2476.

@@ -78,6 +78,11 @@ pub(super) fn parse_aperture_items(text: &str) -> Result<Vec<LibraryItem>, Apert
         if !seen.insert(item.id.as_str()) {
             return Err(ApertureFileError(format!("`{}` appears twice", item.id)));
         }
+        if let Some(shape) = super::aperture_shape_of(item) {
+            shape
+                .validate()
+                .map_err(|error| ApertureFileError(format!("`{}`: {error}", item.id)))?;
+        }
     }
     Ok(items)
 }

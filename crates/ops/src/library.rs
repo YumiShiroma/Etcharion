@@ -623,6 +623,26 @@ mod tests {
     }
 
     #[test]
+    fn a_negative_aperture_size_is_refused_with_its_key() {
+        let item = json!({
+            "id": "aperture/custom/bad",
+            "kind": "aperture",
+            "name": "Bad",
+            "version": 1,
+            "tags": [],
+            "payload": {"shape": "circle", "parameters": [-1_000_000]},
+        });
+        let document = json!({
+            "format": "etcharion-library",
+            "version": 1,
+            "items": [item],
+        });
+        let error = parse_aperture_items(&document.to_string()).unwrap_err();
+        assert!(error.0.contains("diameter"), "{}", error.0);
+        assert!(error.0.contains("-1000000"), "{}", error.0);
+    }
+
+    #[test]
     fn the_bare_list_written_before_the_marker_still_reads() {
         let items = json!([{
             "id": "aperture/custom/one",

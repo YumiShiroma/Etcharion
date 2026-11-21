@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 use crate::geometry::{BBox, Point};
 #[cfg(test)]
@@ -340,6 +341,19 @@ pub enum ApertureShape {
 pub const CIRCLE_SEGMENTS: usize = 64;
 /// Points used per rounded corner, including both ends.
 pub const CORNER_STEPS: usize = 9;
+
+/// A length in an aperture definition that cannot be used as a size.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum ApertureError {
+    /// A size or thickness was negative.
+    #[error("aperture `{key}` is {value} nm; a length cannot be negative")]
+    Negative {
+        /// Field involved.
+        key: &'static str,
+        /// Value as the document spelled it, in nanometres.
+        value: i64,
+    },
+}
 
 impl ApertureShape {
     /// Returns the stroke width this aperture implies for a draw.

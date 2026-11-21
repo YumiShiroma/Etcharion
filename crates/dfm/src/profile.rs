@@ -114,6 +114,74 @@ impl Profile {
         profile
     }
 
+    /// Checks the limits a constructor cannot: no length may be negative and
+    /// the aspect ratio must be finite.
+    ///
+    /// Zero is legal everywhere: a zero limit means the rule is switched off,
+    /// which is how the shipped profiles disable a check they do not quote.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DfmError::Invalid`] naming the key and the value.
+    pub fn validate(&self) -> Result<(), DfmError> {
+        let lengths = [
+            ("trace_width_nm", self.trace_width_nm),
+            ("copper_to_edge_nm", self.copper_to_edge_nm),
+            ("spacing_nm", self.spacing_nm),
+            ("drill_min_nm", self.drill_min_nm),
+            ("drill_max_nm", self.drill_max_nm),
+            ("annular_nm", self.annular_nm),
+            ("mask_expansion_min_nm", self.mask_expansion_min_nm),
+            ("mask_expansion_max_nm", self.mask_expansion_max_nm),
+            ("silkscreen_width_nm", self.silkscreen_width_nm),
+            ("silkscreen_clearance_nm", self.silkscreen_clearance_nm),
+            ("mask_web_nm", self.mask_web_nm),
+            ("mask_trace_clearance_nm", self.mask_trace_clearance_nm),
+            ("paste_wall_nm", self.paste_wall_nm),
+            ("hole_spacing_nm", self.hole_spacing_nm),
+            ("board_min_nm[0]", self.board_min_nm[0]),
+            ("board_min_nm[1]", self.board_min_nm[1]),
+            ("board_max_nm[0]", self.board_max_nm[0]),
+            ("board_max_nm[1]", self.board_max_nm[1]),
+        ];
+        for (key, value) in lengths {
+            if value < 0 {
+                return Err(DfmError::Invalid {
+                    key,
+                    value: value.to_string(),
+                    reason: "a length cannot be negative",
+                });
+            }
+        }
+        let optional_lengths = [
+            ("trace_width_multilayer_nm", self.trace_width_multilayer_nm),
+            ("spacing_multilayer_nm", self.spacing_multilayer_nm),
+            ("drill_min_nm_multilayer", self.drill_min_nm_multilayer),
+            ("microvia_min_nm", self.microvia_min_nm),
+            ("microvia_max_nm", self.microvia_max_nm),
+            ("annular_multilayer_nm", self.annular_multilayer_nm),
+        ];
+        for (key, value) in optional_lengths {
+            if let Some(value) = value
+                && value < 0
+            {
+                return Err(DfmError::Invalid {
+                    key,
+                    value: value.to_string(),
+                    reason: "a length cannot be negative",
+                });
+            }
+        }
+        if !self.aspect_max.is_finite() || self.aspect_max < 0.0 {
+            return Err(DfmError::Invalid {
+                key: "aspect_max",
+                value: self.aspect_max.to_string(),
+                reason: "an aspect ratio must be finite and not negative",
+            });
+        }
+        Ok(())
+    }
+
     /// Loads a built-in profile by identifier.
     ///
     /// # Errors
@@ -125,7 +193,10 @@ impl Profile {
             "rezonit" => REZONIT,
             other => return Err(DfmError::UnknownProfile(other.to_owned())),
         };
-        etcharion_model::json::from_str(text).map_err(|error| DfmError::Profile(error.to_string()))
+        let profile: Self = etcharion_model::json::from_str(text)
+            .map_err(|error| DfmError::Profile(error.to_string()))?;
+        profile.validate()?;
+        Ok(profile)
     }
 
     /// Lists the built-in profiles.
@@ -147,5 +218,29 @@ mod tests {
         assert_eq!(back.id, profile.id);
         assert_eq!(back.trace_width_nm, profile.trace_width_nm);
         assert_eq!(back.drill_max_nm, profile.drill_max_nm);
+    }
+
+    #[test]
+    fn a_negative_limit_is_refused_with_its_key_and_value() {
+        let mut profile = Profile::built_in("jlcpcb").expect("built-in");
+        profile.trace_width_nm = -5;
+        let error = profile.validate().expect_err("a negative width");
+        let text = error.to_string();
+        assert!(text.contains("trace_width_nm"), "{text}");
+        assert!(text.contains("-5"), "{text}");
+    }
+
+    #[test]
+    fn a_zero_limit_still_means_the_check_is_off() {
+        let mut profile = Profile::built_in("jlcpcb").expect("built-in");
+        profile.mask_expansion_min_nm = 0;
+        profile.validate().expect("zero is legal");
+    }
+
+    #[test]
+    fn both_shipped_profiles_pass_their_own_checks() {
+        for id in Profile::available() {
+            Profile::built_in(id).expect("a shipped profile is valid");
+        }
     }
 }

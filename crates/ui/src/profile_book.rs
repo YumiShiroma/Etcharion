@@ -26,7 +26,17 @@ impl ProfileBook {
         let Some(path) = path else {
             return Self::default();
         };
-        etcharion_model::json::read(path).unwrap_or_default()
+        let Ok(book) = etcharion_model::json::read::<Self>(path) else {
+            return Self::default();
+        };
+        if book
+            .profiles
+            .iter()
+            .any(|profile| profile.validate().is_err())
+        {
+            return Self::default();
+        }
+        book
     }
 
     /// Writes the book, ignoring failures for the same reason as the layout.

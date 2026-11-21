@@ -11,6 +11,107 @@ use crate::{Layer, MacroShape, Nm, Point, Ring};
 mod home_plate;
 
 impl ApertureShape {
+    /// Checks the lengths a constructor cannot: none of them may be negative.
+    ///
+    /// Radii above their own limit keep the documented clamp in
+    /// [`rounded_rectangle_ring`] and the home-plate helpers, so they are not
+    /// rejected here. Outline and polygon points are coordinates, not sizes,
+    /// and may be negative.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ApertureError::Negative`] naming the field and its value.
+    pub fn validate(&self) -> Result<(), crate::ApertureError> {
+        let mut lengths: Vec<(&'static str, Nm)> = Vec::new();
+        match self {
+            Self::Circle { diameter } => lengths.push(("diameter", *diameter)),
+            Self::Rectangle {
+                width,
+                height,
+                corner_size,
+                ..
+            } => lengths.extend([
+                ("width", *width),
+                ("height", *height),
+                ("corner_size", *corner_size),
+            ]),
+            Self::RoundedRectangle {
+                width,
+                height,
+                radius,
+                ..
+            } => lengths.extend([("width", *width), ("height", *height), ("radius", *radius)]),
+            Self::Obround { width, height, .. } => {
+                lengths.extend([("width", *width), ("height", *height)]);
+            }
+            Self::Polygon { diameter, .. } => lengths.push(("diameter", *diameter)),
+            Self::Outline { .. } | Self::Unsupported => {}
+            Self::Macro { shapes } => {
+                for shape in shapes {
+                    match shape {
+                        MacroShape::Circle { diameter, .. } => {
+                            lengths.push(("diameter", *diameter));
+                        }
+                        MacroShape::Rectangle { width, height, .. } => {
+                            lengths.extend([("width", *width), ("height", *height)]);
+                        }
+                        MacroShape::Polygon { .. } => {}
+                    }
+                }
+            }
+            Self::Donut {
+                width,
+                height,
+                thickness,
+                ..
+            } => lengths.extend([
+                ("width", *width),
+                ("height", *height),
+                ("thickness", *thickness),
+            ]),
+            Self::Thermal {
+                outer, inner, gap, ..
+            } => {
+                lengths.extend([("outer", *outer), ("inner", *inner), ("gap", *gap)]);
+            }
+            Self::DPack {
+                width,
+                height,
+                gap_x,
+                gap_y,
+                corner,
+                ..
+            } => lengths.extend([
+                ("width", *width),
+                ("height", *height),
+                ("gap_x", *gap_x),
+                ("gap_y", *gap_y),
+                ("corner", *corner),
+            ]),
+            Self::HomePlate {
+                width,
+                height,
+                cut,
+                corner_radius,
+                ..
+            } => lengths.extend([
+                ("width", *width),
+                ("height", *height),
+                ("cut", *cut),
+                ("corner_radius", *corner_radius),
+            ]),
+        }
+        for (key, value) in lengths {
+            if value.get() < 0 {
+                return Err(crate::ApertureError::Negative {
+                    key,
+                    value: value.get(),
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// Reduces the shape to closed rings.
     ///
     /// Returns `None` for an unsupported shape. The sampling constants are
@@ -794,6 +895,31 @@ mod tests {
 
     fn point(x: i64, y: i64) -> Point {
         Point::new(Nm::new(x), Nm::new(y))
+    }
+
+    #[test]
+    fn a_negative_aperture_size_is_refused_with_its_key() {
+        let shape = ApertureShape::RoundedRectangle {
+            width: Nm::new(1_000_000),
+            height: Nm::new(800_000),
+            radius: Nm::new(-5),
+            rotation: crate::Deg::ZERO,
+        };
+        let error = shape.validate().expect_err("a negative radius");
+        let text = error.to_string();
+        assert!(text.contains("radius"), "{text}");
+        assert!(text.contains("-5"), "{text}");
+    }
+
+    #[test]
+    fn a_radius_above_half_the_side_keeps_its_documented_clamp() {
+        let shape = ApertureShape::RoundedRectangle {
+            width: Nm::new(1_000_000),
+            height: Nm::new(800_000),
+            radius: Nm::new(900_000),
+            rotation: crate::Deg::ZERO,
+        };
+        shape.validate().expect("the clamp is documented");
     }
 
     #[test]

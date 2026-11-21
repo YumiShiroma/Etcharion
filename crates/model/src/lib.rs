@@ -32,8 +32,8 @@ pub mod stroke_font;
 pub mod units;
 
 pub use board::{
-    Aperture, ApertureShape, Board, CIRCLE_SEGMENTS, CornerStyle, HomePlateVariant, Layer,
-    LayerKind, LayerSide, MacroShape, Mirror, ObjectKind, ObjectSpec, Polarity, Ring,
+    Aperture, ApertureError, ApertureShape, Board, CIRCLE_SEGMENTS, CornerStyle, HomePlateVariant,
+    Layer, LayerKind, LayerSide, MacroShape, Mirror, ObjectKind, ObjectSpec, Polarity, Ring,
     alloc_aperture, order_for_render,
 };
 pub use component::{Component, ComponentPin};
