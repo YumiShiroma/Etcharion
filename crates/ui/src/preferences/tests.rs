@@ -272,10 +272,27 @@ fn a_remembered_rect_inside_the_bounds_is_kept_as_is() {
 }
 
 #[test]
-fn the_rect_is_forced_on_open_and_dropped_after_one_frame() {
+fn the_force_repeats_while_the_reported_rect_mismatches() {
+    let monitor = screen(1920.0, 1080.0);
+    let target = preferences_open_rect(None, monitor);
+    let tall = egui::Rect::from_min_size(target.min, egui::vec2(target.width(), 1037.0));
     let mut force = RectForce::default();
+
     assert!(force.step(true), "the opening frame is forced");
-    assert!(!force.step(true), "the next frame drags normally");
+    force.observe(tall, target, true);
+    assert!(force.step(true), "a stuck tall rect is forced again");
+    let inner = egui::Rect::from_min_size(
+        target.min,
+        egui::vec2(target.width(), target.height() - 32.0),
+    );
+    force.observe(inner, target, true);
+    assert!(!force.step(true), "once it matches, dragging is not fought");
+    force.observe(
+        egui::Rect::from_min_size(target.min, egui::vec2(900.0, 668.0)),
+        target,
+        false,
+    );
+    assert!(!force.step(true), "a later user resize stays");
     assert!(!force.step(false), "a closed frame forces nothing");
     assert!(force.step(true), "reopening forces again");
 }
@@ -311,9 +328,9 @@ fn a_remembered_rect_below_the_minimum_is_clamped_and_centred() {
 fn the_pane_height_follows_the_produced_window_size() {
     let monitor = screen(1920.0, 1080.0);
     let rect = preferences_open_rect(Some([0.0, 0.0, 1900.0, 990.0]), monitor);
-    assert_eq!(topic_pane_height(rect.size()), TOPIC_WINDOW_MAX[1] - 140.0);
+    assert_eq!(topic_pane_height(rect.size()), TOPIC_WINDOW_MAX[1] - 160.0);
     let inside = preferences_open_rect(Some([40.0, 60.0, 700.0, 560.0]), monitor);
-    assert_eq!(topic_pane_height(inside.size()), 560.0 - 140.0);
+    assert_eq!(topic_pane_height(inside.size()), 560.0 - 160.0);
 }
 
 #[test]

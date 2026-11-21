@@ -26,8 +26,9 @@ mod tests;
 
 use super::*;
 use crate::windows::topic_window::{
-    RectForce, TOPIC_WINDOW_MIN, TopicRow, topic_list_column, topic_page_heading, topic_pane,
-    topic_pane_height, topic_rows, topic_search, topic_subheading, topic_window_rect,
+    RectForce, TOPIC_WINDOW_MIN, TopicRow, topic_content_height, topic_list_column,
+    topic_page_heading, topic_pane, topic_pane_height, topic_rows, topic_search, topic_subheading,
+    topic_window_rect,
 };
 
 /// The topic page a setting belongs to, in the order of the list.
@@ -260,28 +261,37 @@ impl Shell {
         }
         let mut open = self.preferences.open;
         let forcing = self.preferences.rect_force.step(open);
-        let rect = preferences_open_rect(size_input(&self.layout), ctx.content_rect());
-        let pane_h = topic_pane_height(rect.size());
+        let target = preferences_open_rect(size_input(&self.layout), ctx.content_rect());
+        let pane_h = topic_pane_height(target.size());
+        let content_h = topic_content_height(target.size());
         let mut window = window_above_chrome(self.localizer.tr("prefs-title"))
             .id(egui::Id::new(("floating-window", "preferences")))
             .resizable(true)
-            .default_rect(rect)
+            .default_rect(target)
             .min_size(TOPIC_WINDOW_MIN)
             .open(&mut open);
         if forcing {
-            window = window.fixed_pos(rect.min).fixed_size(rect.size());
+            window = window.fixed_pos(target.min).fixed_size(target.size());
         }
-        let shown = window.show(ctx, |ui| self.preferences_contents(ui, pane_h));
-        if let Some(rect) = window_rect(&shown)
-            && self.layout.windows.get("preferences") != Some(&rect)
-        {
-            self.layout.windows.insert("preferences".to_owned(), rect);
+        let shown = window.show(ctx, |ui| {
+            self.preferences_contents(ui, pane_h, content_h);
+        });
+        if let Some([x, y, width, height]) = window_rect(&shown) {
+            let area = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(width, height));
+            self.preferences.rect_force.observe(area, target, forcing);
+            let outer = self.preferences.rect_force.outer_rect(area);
+            let saved = [outer.min.x, outer.min.y, outer.width(), outer.height()];
+            if self.layout.windows.get("preferences") != Some(&saved) {
+                self.layout.windows.insert("preferences".to_owned(), saved);
+            }
         }
         self.preferences.open = open;
     }
 
     /// The search row, Help's two columns and the footer.
-    fn preferences_contents(&mut self, ui: &mut egui::Ui, pane_h: f32) {
+    fn preferences_contents(&mut self, ui: &mut egui::Ui, pane_h: f32, content_h: f32) {
+        ui.set_min_height(content_h);
+        ui.set_max_height(content_h);
         let hint = self.localizer.tr("help-search");
         ui.horizontal(|ui| topic_search(ui, &mut self.preferences.query, &hint));
         ui.add_space(6.0);

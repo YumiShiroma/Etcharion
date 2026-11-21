@@ -12139,3 +12139,30 @@ Command: `cargo xtask check` (debug, default features). No fixture: the tests
 pin the forced-open rect from a 1900 by 990 save, the near-default snap, the
 clamped minimum and the small-screen case, and step `RectForce` through open,
 second frame, closed and reopen. Default tests 1147; locale keys 2536.
+
+## 0.0.755 — the topic windows converge to their target rect
+
+Forcing the rect only on the opening frame was not enough: egui restores the
+window rectangle from its own memory by `Id` on every later frame, so the tall
+frame came back and the layout wrote it down again. `RectForce` now compares the
+rect egui reported after `show` with the target and keeps forcing while either
+side differs by more than two points; the forced frame overwrites egui's state,
+and once the outer size matches, the force stops so a user resize is not fought.
+The reported rect excludes the title bar, so a forced frame teaches that chrome
+height and every comparison and the saved rectangle add it back; the layout now
+stores the outer rect, not the title-less one.
+
+The content is bounded too: before the columns both windows set `min_height` and
+`max_height` to `topic_content_height`, the scrolling viewport plus its fixed
+rows, so `auto_shrink([false, false])` fills a box the window cannot outgrow.
+The header of the window is reserved separately, making the content strictly
+smaller than the target. Help uses the same force and the same bound.
+
+A kittest probe starts with a 900-point tall default as if egui's memory held
+it, runs three frames through the shared rule, and asserts the outer height is
+520 within two points; before the convergence it stayed tall. The pure tests
+also step the force through a stuck tall rect, a converged frame, a user resize
+and a reopen.
+
+Command: `cargo xtask check` (debug, default features). No fixture. Default
+tests 1148; locale keys 2536.

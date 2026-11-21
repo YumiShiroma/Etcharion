@@ -6,8 +6,9 @@
 //! the picture cannot go stale the way a screenshot does.
 
 use crate::windows::topic_window::{
-    RectForce, TOPIC_WINDOW_MIN, TopicRow, topic_list_column, topic_page_heading, topic_pane,
-    topic_pane_height, topic_rows, topic_search, topic_subheading, topic_window_rect,
+    RectForce, TOPIC_WINDOW_MIN, TopicRow, topic_content_height, topic_list_column,
+    topic_page_heading, topic_pane, topic_pane_height, topic_rows, topic_search, topic_subheading,
+    topic_window_rect,
 };
 use crate::*;
 
@@ -385,6 +386,7 @@ impl Shell {
             .filter(|rect| (rect[2] - 720.0).abs() > 1.0 || (rect[3] - 560.0).abs() > 1.0);
         let rect = topic_window_rect(remembered, ctx.content_rect());
         let pane_h = topic_pane_height(rect.size());
+        let content_h = topic_content_height(rect.size());
         let hint = self.localizer.tr("help-search");
         let mut window = window_above_chrome(self.localizer.tr("action-help"))
             .id(egui::Id::new(("floating-window", "help")))
@@ -396,6 +398,8 @@ impl Shell {
             window = window.fixed_pos(rect.min).fixed_size(rect.size());
         }
         let shown = window.show(ctx, |ui| {
+            ui.set_min_height(content_h);
+            ui.set_max_height(content_h);
             ui.horizontal(|ui| {
                 topic_search(ui, &mut self.ui.help.query, &hint);
                 // The switch lives here too: a page read in the other
@@ -432,10 +436,14 @@ impl Shell {
                 topic_pane(ui, "help-body", pane_h, |ui| self.help_body(ui));
             });
         });
-        if let Some(rect) = window_rect(&shown)
-            && self.layout.windows.get("help") != Some(&rect)
-        {
-            self.layout.windows.insert("help".to_owned(), rect);
+        if let Some([x, y, width, height]) = window_rect(&shown) {
+            let area = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(width, height));
+            self.ui.help.rect_force.observe(area, rect, forcing);
+            let outer = self.ui.help.rect_force.outer_rect(area);
+            let saved = [outer.min.x, outer.min.y, outer.width(), outer.height()];
+            if self.layout.windows.get("help") != Some(&saved) {
+                self.layout.windows.insert("help".to_owned(), saved);
+            }
         }
         self.menus.show_help = open;
     }

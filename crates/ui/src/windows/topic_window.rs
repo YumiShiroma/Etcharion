@@ -22,31 +22,84 @@ pub(crate) const TOPIC_WINDOW_MAX: [f32; 2] = [900.0, 720.0];
 /// Two windows opened one after the other must line up: a few points of drift
 /// from an older save would otherwise leave their panes at different heights.
 const SIZE_SNAP: f32 = 8.0;
-/// Height the window spends outside the two scrolling columns.
+/// Height the window chrome adds outside the content.
 ///
-/// The title bar, frame, search row and footer are fixed parts of the window;
-/// reserving a little more than they need means the content never asks the
-/// window to grow, so a topic switch or a search cannot resize it.
-const PANE_RESERVE: f32 = 140.0;
+/// A little more than the title bar and frame need, so the bounded content can
+/// never ask the window to grow past its target.
+const WINDOW_CHROME: f32 = 80.0;
+/// Height the content spends outside the two scrolling columns.
+///
+/// The search row and footer are fixed parts of the content; reserving a little
+/// more than they need keeps the bounded box stable when a topic or a search
+/// changes the rows.
+const PANE_RESERVE: f32 = 80.0;
 
 /// Tracks the open transition of a topic window.
 ///
 /// egui restores a window rectangle from its own memory by `Id`, and
 /// `default_rect` only applies when no stored state exists. The window is
-/// therefore forced to the computed rect on the frame it opens and left alone
-/// afterwards, so resizing works normally from the next frame.
+/// therefore forced to the computed rect while the rect egui reported differs
+/// from the target; the forced frame overwrites that memory, and once the
+/// reported rect matches the target the force stops so dragging works.
 #[derive(Debug, Default)]
 pub(crate) struct RectForce {
     /// Whether the window was open last frame.
     was_open: bool,
+    /// Whether the reported rect differed on the previous frame.
+    force_next: bool,
+    /// Whether the reported rect has matched the target since opening.
+    converged: bool,
+    /// Height of the title bar: the reported rect excludes it.
+    chrome: f32,
 }
 
 impl RectForce {
-    /// Whether this frame is the first of an opening.
+    /// Whether this frame must force the target rect.
     pub(crate) fn step(&mut self, open: bool) -> bool {
-        let forcing = open && !self.was_open;
-        self.was_open = open;
+        if !open {
+            self.was_open = false;
+            self.force_next = false;
+            self.converged = false;
+            return false;
+        }
+        let forcing = !self.was_open || (!self.converged && self.force_next);
+        self.was_open = true;
+        self.force_next = false;
         forcing
+    }
+
+    /// Records the rect egui reported after the frame was shown.
+    ///
+    /// The reported rect excludes the title bar, so a forced frame teaches the
+    /// chrome height and every comparison adds it back. A mismatch of more
+    /// than two points schedules another forced frame; once the outer height
+    /// matches, the user owns the size and a later resize is not fought.
+    pub(crate) fn observe(&mut self, shown: egui::Rect, target: egui::Rect, forced: bool) {
+        if forced {
+            let learned = target.height() - shown.height();
+            if learned > 0.0 && learned <= 120.0 {
+                self.chrome = learned;
+            }
+        }
+        if self.converged {
+            return;
+        }
+        let outer_height = shown.height() + self.chrome;
+        let off = (shown.width() - target.width()).abs() > 2.0
+            || (outer_height - target.height()).abs() > 2.0;
+        if off {
+            self.force_next = true;
+        } else {
+            self.converged = true;
+        }
+    }
+
+    /// The outer rectangle: the reported one with the title bar added back.
+    pub(crate) fn outer_rect(&self, shown: egui::Rect) -> egui::Rect {
+        egui::Rect::from_min_size(
+            shown.min,
+            egui::vec2(shown.width(), shown.height() + self.chrome),
+        )
     }
 }
 
@@ -99,7 +152,12 @@ fn clamp_side(value: f32, min: f32, max: f32, screen: f32) -> f32 {
 
 /// The fixed viewport both columns scroll in.
 pub(crate) fn topic_pane_height(size: egui::Vec2) -> f32 {
-    (size.y - PANE_RESERVE).max(120.0)
+    (size.y - WINDOW_CHROME - PANE_RESERVE).max(120.0)
+}
+
+/// The bounded content height: the scrolling viewport plus its fixed rows.
+pub(crate) fn topic_content_height(size: egui::Vec2) -> f32 {
+    topic_pane_height(size) + PANE_RESERVE
 }
 
 /// The search field, the same width and height in both windows.
@@ -211,4 +269,69 @@ fn column_scroll(ui: &mut egui::Ui, id: &str, height: f32, add: impl FnOnce(&mut
         .max_height(height)
         .auto_shrink([false, false])
         .show(ui, add);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One frame of a probe window that starts tall, as egui's memory does.
+    struct Probe {
+        force: RectForce,
+        seen: Option<egui::Rect>,
+    }
+
+    fn probe(ui: &mut egui::Ui, state: &mut Probe) {
+        let target = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(860.0, 520.0));
+        let tall = egui::Rect::from_min_size(target.min, egui::vec2(860.0, 900.0));
+        let mut open = true;
+        let mut window = egui::Window::new("topic-window-probe")
+            .id(egui::Id::new("topic-window-probe"))
+            .resizable(true)
+            .default_rect(tall);
+        let forced = state.force.step(open);
+        if forced {
+            window = window.fixed_pos(target.min).fixed_size(target.size());
+        }
+        let shown = window.open(&mut open).show(ui.ctx(), |ui| {
+            let content = topic_content_height(target.size());
+            ui.set_min_height(content);
+            ui.set_max_height(content);
+            ui.allocate_space(egui::vec2(10.0, 10.0));
+        });
+        if let Some(inner) = shown {
+            let rect = inner.response.rect;
+            state.seen = Some(rect);
+            state.force.observe(rect, target, forced);
+        }
+    }
+
+    #[test]
+    fn a_tall_remembered_window_converges_to_the_target_height() {
+        // Start as if the window had been open: the tall default is what
+        // egui's own memory reports, and only the repeated force can replace it.
+        let probe_state = Probe {
+            force: RectForce {
+                was_open: true,
+                force_next: false,
+                converged: false,
+                chrome: 0.0,
+            },
+            seen: None,
+        };
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size([1000.0, 1000.0])
+            .build_ui_state(probe, probe_state);
+        for _ in 0..3 {
+            harness.run();
+        }
+        let rect = harness.state().seen.expect("the probe window was shown");
+        let outer = harness.state().force.outer_rect(rect);
+        assert!(
+            (outer.height() - 520.0).abs() <= 2.0,
+            "the window stayed at {} points tall",
+            outer.height()
+        );
+        assert!((rect.width() - 860.0).abs() <= 2.0);
+    }
 }
