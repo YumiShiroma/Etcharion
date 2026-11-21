@@ -12268,3 +12268,28 @@ thousand-deep macro expression; an Excellon `1:99` format, a 39-digit
 coordinate and a routed arc at the limits; an ODB++ pad at symbol `u32::MAX`, an
 arc at the limits and a `1e30` polygon; an IPC-2581 arc at the limits; and a
 model box spanning the whole `i64` range. Default tests 1165; locale keys 2536.
+
+## 0.0.761 — every reader is handed the file designed to break it
+
+The adversarial fixtures now sit with the reader that owns them. Gerber gets an
+empty file (`GerberError::Empty`), a header that never closes (read leniently,
+as this parser documents), a flash at `i64::MIN` (kept, the point is
+representable) and an inch file whose point is 25.4 times the millimetre one.
+Excellon gets an empty file, a header cut before its `%` terminator, a body of
+coordinates with no unit declaration (`ExcellonError::NoUnits`) and a hit at
+`i64::MIN`. ODB++ gets a symbol with a negative side: `symbols::dimension`
+refuses a non-finite or negative dimension, so `r-100`, `rect-100x200` and a
+negative `xr` radius are unknown symbols and their pads are counted, not drawn
+with a negative diameter. The project archive gets an empty file, a valid
+archive cut in half and a manifest nested a thousand deep; the first two are
+`ProjectError::Archive`, the last is `ProjectError::Manifest` from the depth pass
+in `model::json`, which is also pinned at a thousand levels on its own. A zip
+with an absolute entry was already refused and remains covered.
+
+Two of these are deliberately `Ok`: Gerber and Excellon are lenient by contract
+and skip a truncated command rather than fail the file, so the test asserts the
+`Result` and the surviving geometry instead of an error. Everything that has a
+reason to refuse asserts `Err`, and nothing panics.
+
+Command: `cargo xtask check` (debug, default features). Fixtures: the seven new
+tests above. Default tests 1172; locale keys 2536.

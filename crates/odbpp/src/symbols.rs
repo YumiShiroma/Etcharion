@@ -17,11 +17,20 @@ fn symbol_nm(value: f64) -> Nm {
     Nm::new((value * 1_000.0).round() as i64)
 }
 
+/// A symbol dimension: finite and not negative.
+///
+/// A pad cannot have a negative side; a file that writes one is naming a shape
+/// the reader does not know, so the symbol becomes `None` and the pad is
+/// counted, never drawn as a negative-size aperture.
+fn dimension(value: f64) -> Option<Nm> {
+    (value.is_finite() && value >= 0.0).then(|| symbol_nm(value))
+}
+
 fn split_pair(text: &str) -> Option<(Nm, Nm)> {
     let (width, height) = text.split_once('x')?;
     Some((
-        symbol_nm(width.parse().ok()?),
-        symbol_nm(height.parse().ok()?),
+        dimension(width.parse().ok()?)?,
+        dimension(height.parse().ok()?)?,
     ))
 }
 
@@ -71,13 +80,12 @@ pub(crate) fn parse_symbol(text: &str) -> Option<ApertureShape> {
 /// `rectWxH` or `rectWxHxrR`: the third field is a corner radius.
 fn rectangle(rest: &str) -> Option<ApertureShape> {
     let mut fields = rest.split('x');
-    let width = symbol_nm(fields.next()?.parse().ok()?);
-    let height = symbol_nm(fields.next()?.parse().ok()?);
-    let radius = fields
-        .next()
-        .and_then(|field| field.strip_prefix('r'))
-        .and_then(|value| value.parse::<f64>().ok())
-        .map_or(Nm::ZERO, symbol_nm);
+    let width = dimension(fields.next()?.parse().ok()?)?;
+    let height = dimension(fields.next()?.parse().ok()?)?;
+    let radius = match fields.next() {
+        Some(field) => dimension(field.strip_prefix('r')?.parse().ok()?)?,
+        None => Nm::ZERO,
+    };
     if radius == Nm::ZERO {
         return Some(ApertureShape::Rectangle {
             width,
@@ -97,7 +105,7 @@ fn rectangle(rest: &str) -> Option<ApertureShape> {
 }
 
 fn square(rest: &str) -> Option<ApertureShape> {
-    let side = symbol_nm(rest.parse().ok()?);
+    let side = dimension(rest.parse().ok()?)?;
     Some(ApertureShape::Rectangle {
         width: side,
         height: side,
@@ -110,7 +118,7 @@ fn square(rest: &str) -> Option<ApertureShape> {
 
 fn circle(rest: &str) -> Option<ApertureShape> {
     Some(ApertureShape::Circle {
-        diameter: symbol_nm(rest.parse().ok()?),
+        diameter: dimension(rest.parse().ok()?)?,
     })
 }
 
@@ -126,7 +134,7 @@ fn ellipse(rest: &str) -> Option<ApertureShape> {
 /// `p<diameter>x<sides>x<rotation>`.
 fn polygon(rest: &str) -> Option<ApertureShape> {
     let mut parts = rest.split('x');
-    let diameter = parts.next()?.parse::<f64>().ok()?;
+    let diameter = dimension(parts.next()?.parse::<f64>().ok()?)?;
     let sides = parts.next()?.parse::<f64>().ok()?;
     // A file can spell a count that no pad has; refusing it here keeps a
     // degenerate symbol out of the layer instead of building a ring of four
@@ -139,7 +147,7 @@ fn polygon(rest: &str) -> Option<ApertureShape> {
         .and_then(|value| value.parse::<f64>().ok())
         .unwrap_or(0.0);
     Some(ApertureShape::Polygon {
-        diameter: symbol_nm(diameter),
+        diameter,
         vertices: sides as u32,
         rotation: etcharion_model::Deg::new(rotation),
     })
@@ -148,8 +156,8 @@ fn polygon(rest: &str) -> Option<ApertureShape> {
 /// `oct<w>x<h>x<r>`: the first two fields give its diameter.
 fn octagon(rest: &str) -> Option<ApertureShape> {
     let mut fields = rest.split('x');
-    let width = symbol_nm(fields.next()?.parse().ok()?);
-    let height = symbol_nm(fields.next()?.parse().ok()?);
+    let width = dimension(fields.next()?.parse().ok()?)?;
+    let height = dimension(fields.next()?.parse().ok()?)?;
     Some(ApertureShape::Polygon {
         diameter: width.max(height),
         vertices: 8,
@@ -173,16 +181,16 @@ fn donut(rest: &str) -> Option<ApertureShape> {
 /// becomes an angle at the outer rim, which is what the model stores.
 fn thermal(rest: &str) -> Option<ApertureShape> {
     let mut fields = rest.split('x');
-    let outer = symbol_nm(fields.next()?.parse().ok()?);
-    let inner = symbol_nm(fields.next()?.parse().ok()?);
-    let gap = fields
-        .next()
-        .and_then(|value| value.parse::<f64>().ok())
-        .map_or(Nm::ZERO, symbol_nm);
-    let spoke = fields
-        .next()
-        .and_then(|value| value.parse::<f64>().ok())
-        .map(symbol_nm);
+    let outer = dimension(fields.next()?.parse().ok()?)?;
+    let inner = dimension(fields.next()?.parse().ok()?)?;
+    let gap = match fields.next() {
+        Some(value) => dimension(value.parse().ok()?)?,
+        None => Nm::ZERO,
+    };
+    let spoke = match fields.next() {
+        Some(value) => Some(dimension(value.parse().ok()?)?),
+        None => None,
+    };
     if outer <= inner {
         return None;
     }

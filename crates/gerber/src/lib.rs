@@ -590,6 +590,37 @@ X9223372036854775807Y0D02*\nX1D01*\nM02*\n";
     }
 
     #[test]
+    fn adversarial_files_return_a_result_and_never_panic() {
+        // The four fixtures the security queue names, with the reader that owns
+        // them. An empty file is the one Gerber refuses outright; the rest are
+        // malformed or extreme and must still come back as a `Result`.
+        assert!(matches!(
+            parse("empty.gbr", b""),
+            Err(GerberError::Empty(_))
+        ));
+
+        // A header that never closes: the extended command runs to the end and
+        // the file is read leniently, which is this parser's documented rule.
+        let truncated = b"%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.1*%\n%FSLAX46";
+        assert!(parse("truncated.gbr", truncated).is_ok());
+
+        // A coordinate at `i64::MIN` is representable, so it is kept; it must
+        // not overflow anything downstream.
+        let minimum = b"%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.1*%\nD10*\n\
+X-9223372036854775808Y0D03*\nM02*\n";
+        let parsed = parse("minimum.gbr", minimum).expect("parsed");
+        let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!(point.x.get(), i64::MIN);
+
+        // An inch declaration with inch-sized numbers is a valid file; the
+        // point is 25.4 times the millimetre one.
+        let inch = b"%FSLAX46Y46*%\n%MOIN*%\n%ADD10C,0.1*%\nD10*\nX1000000Y0D03*\nM02*\n";
+        let parsed = parse("inch.gbr", inch).expect("parsed");
+        let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!(point.x.get(), 25_400_000);
+    }
+
+    #[test]
     fn gerber_extensions_are_recognised() {
         assert!(is_gerber("a.gtl"));
         assert!(is_gerber("a.GM1"));

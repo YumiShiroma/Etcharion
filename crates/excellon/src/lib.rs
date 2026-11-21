@@ -708,6 +708,35 @@ G00X9223372036854.775807Y0\nM15\nG03X0Y0I-9223372036854.775807J0\nM16\nM30\n";
     }
 
     #[test]
+    fn adversarial_files_return_a_result_and_never_panic() {
+        // The fixtures the security queue names, with the reader that owns
+        // them: an empty file, a header cut before its terminator, coordinates
+        // before any unit declaration, and a coordinate at `i64::MIN`.
+        assert!(matches!(
+            parse("empty.drl", b""),
+            Err(ExcellonError::Empty(_))
+        ));
+
+        let truncated = b"M48\nMETRIC\nT1C0.5\n";
+        let parsed = parse("truncated.drl", truncated).expect("parsed");
+        assert_eq!(parsed.stats.hits, 0, "no body after a cut header");
+
+        // A coordinate with no `METRIC`/`INCH` line is refused by name.
+        let unitless = b"M48\n%\nT1\nX1.0Y2.0\nM30\n";
+        assert!(matches!(
+            parse("wrong-units.drl", unitless),
+            Err(ExcellonError::NoUnits(_))
+        ));
+
+        // `i64::MIN` is representable and must survive the route and the hit.
+        let minimum = "M48\nMETRIC,TZ\nT1C0.500\n%\nT1\n\
+X-9223372036854.775808Y0\nM30\n";
+        let parsed = parse("minimum.drl", minimum.as_bytes()).expect("parsed");
+        let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!(point.x.get(), i64::MIN);
+    }
+
+    #[test]
     fn drill_names_are_recognised() {
         assert!(is_excellon("board.drl"));
         assert!(is_excellon("board-PTH.xln"));

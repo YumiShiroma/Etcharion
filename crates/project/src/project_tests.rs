@@ -542,3 +542,41 @@ fn a_symlink_entry_is_refused() {
     assert!(matches!(error, ProjectError::Archive(_)));
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
+
+#[test]
+fn an_empty_file_is_refused_not_a_panic() {
+    let dir = std::env::temp_dir().join(format!("etcharion-project-empty-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("empty.etchio");
+    std::fs::write(&path, b"").unwrap();
+    let error = read(&path).unwrap_err();
+    assert!(matches!(error, ProjectError::Archive(_)), "{error}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_truncated_archive_is_refused_not_a_panic() {
+    let dir = std::env::temp_dir().join(format!("etcharion-project-cut-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("cut.etchio");
+    let sources = sample();
+    let board = parse_sources(&sources);
+    write_board(&path, "cut", &sources, &board).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    std::fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
+    let error = read(&path).unwrap_err();
+    assert!(matches!(error, ProjectError::Archive(_)), "{error}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_manifest_nested_a_thousand_deep_is_refused_not_a_parse_panic() {
+    let manifest = format!("{}null{}", "[".repeat(1000), "]".repeat(1000));
+    let path = zip_path("nested", &[(MANIFEST, manifest.as_bytes(), 0)]);
+    let error = read(&path).unwrap_err();
+    assert!(error.to_string().contains("nests deeper"), "{error}");
+    assert!(matches!(error, ProjectError::Manifest(_)));
+    let _ = std::fs::remove_dir_all(path.parent().unwrap());
+}

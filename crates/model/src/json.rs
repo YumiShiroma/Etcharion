@@ -195,6 +195,15 @@ mod tests {
     }
 
     #[test]
+    fn a_document_nested_a_thousand_deep_is_refused_without_recursing() {
+        // The adversarial fixture the security queue names: serde_json would
+        // recurse until the stack ran out, so the depth pass stops first.
+        let text = format!("{}{}", "[".repeat(1000), "]".repeat(1000));
+        let error = from_str::<serde_json::Value>(&text).expect_err("too deep");
+        assert!(matches!(error, JsonError::TooDeep { .. }), "{error}");
+    }
+
+    #[test]
     fn a_valid_document_still_loads() {
         let text = r#"{"name": "shop", "size": -12}"#;
         let settings: Settings = from_str(text).expect("valid");

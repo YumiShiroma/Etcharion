@@ -48,9 +48,11 @@ never a hang, never a write outside the destination the user chose.
 
 ## Process
 
-- [ ] **Adversarial fixtures** in the test suite: empty file, truncated header,
+- [x] **Adversarial fixtures** in the test suite: empty file, truncated header,
       wrong unit, a coordinate at `i64::MIN`, a symbol with a negative size, a
       zip with an absolute path, JSON nested a thousand deep. Each asserts an
-      `Err`, not a panic.
+      `Err`, not a panic. The fixtures live with their reader (0.0.761); the two
+      lenient format readers return `Ok` for a truncated header by contract, so
+      those cases assert the `Result` and the surviving geometry.
 - [ ] **`cargo audit`/`cargo deny`** already run in the gate; keep the advisory
       ignore list to the four documented transitive entries.

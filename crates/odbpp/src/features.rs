@@ -582,6 +582,28 @@ ECHAR\n";
     }
 
     #[test]
+    fn a_symbol_with_a_negative_size_is_unknown() {
+        // A negative pad side is not a shape this reader can draw, and drawing
+        // it would put a negative diameter into the layer. The symbol is
+        // refused, so the pad is counted as unknown like any foreign family.
+        for symbol in ["r-100", "rect-100x200", "e100x-200", "rect100x200xr-5"] {
+            assert!(
+                crate::symbols::parse_symbol(symbol).is_none(),
+                "{symbol} was accepted"
+            );
+        }
+        let mut layer = Layer::new(
+            "pads",
+            etcharion_model::LayerKind::Copper,
+            etcharion_model::LayerSide::Top,
+        );
+        let text = "UNITS=MM\n$1 r-100\nP 0 0 1 P 0 0\n";
+        let stats = parse_features_with_font(text, &mut layer, None);
+        assert_eq!(stats.pads, 0);
+        assert_eq!(stats.unknown, 1);
+        assert!(layer.objects.is_empty());
+    }
+    #[test]
     fn an_arc_feature_becomes_a_stroked_arc() {
         let mut layer = Layer::new(
             "arcs",

@@ -167,6 +167,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **conformance:** the multilayer column, proved by geometry
 - **conformance:** the last three fabricator limits
 - **fuzz:** gerber and excellon targets in CI
+- **readers:** adversarial fixtures for empty, truncated, wrong-unit and extreme inputs
 - budgets, property checks and allocation guards
 - **ui:** three opt-in widget snapshots
 
