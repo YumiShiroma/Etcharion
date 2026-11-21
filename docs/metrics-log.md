@@ -12038,3 +12038,28 @@ against the list the old window drew, check that every page still draws its own
 keys, pin the saved topic order, query the search by topic name and by label in
 both languages, and reload a layout whose topic index is out of range. Default
 tests 1139; locale keys 2534.
+
+## 0.0.751 — Preferences opens at a fixed size
+
+The new topic window was still sized by its content: the two columns filled
+`ui.available_height()`, so the first frame measured the screen, the window grew
+to almost full height, and switching a topic or typing in the search re-laid it
+out, which read as an animation. The window now sets its own outer size with
+`default_size([620, 520])`, `min_size([520, 360])` and `resizable(true)`, and a
+remembered rectangle still wins. `preferences_window_size` is the pure rule:
+the saved width and height, never below the minimum and never past the screen,
+or the default when no rectangle is saved. The selected topic and the search are
+not inputs, so they cannot change the size.
+
+Inside, the topic list and the settings pane each scroll in a fixed viewport
+height computed from that outer size (`preferences_pane_height`), not from the
+window's available height. The page keeps its 24-point rows top-aligned and
+scrolls when the topic changes or a search highlights rows, so the frame never
+stretches or shrinks. Help uses the same column helpers with no fixed height and
+keeps the size it had; only Preferences gained the explicit size.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+pin the default size, a remembered size kept and clamped to the screen in both
+directions including a screen smaller than the minimum, and a topic switch plus
+a search change that leave both the size and the pane height alone. Default
+tests 1142; locale keys 2534.

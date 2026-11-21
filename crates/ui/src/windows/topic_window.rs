@@ -35,23 +35,44 @@ pub(crate) fn topic_group_label(ui: &mut egui::Ui, text: &str) {
 /// The left column: a fixed-width topic list that scrolls on its own.
 ///
 /// Called inside the caller's `ui.horizontal_top`, before the separator and
-/// [`topic_pane`], so both windows open the same geometry.
-pub(crate) fn topic_list_column(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui)) {
+/// [`topic_pane`], so both windows open the same geometry. `height` fixes the
+/// viewport for a window with a real size; `None` keeps Help's current
+/// content-sized column.
+pub(crate) fn topic_list_column(
+    ui: &mut egui::Ui,
+    id: &str,
+    height: Option<f32>,
+    add: impl FnOnce(&mut egui::Ui),
+) {
     ui.vertical(|ui| {
         ui.set_width(TOPIC_WIDTH);
-        egui::ScrollArea::vertical()
-            .id_salt(id)
-            .auto_shrink([false, false])
-            .show(ui, add);
+        column_scroll(ui, id, height, add);
     });
 }
 
 /// The right column: the page, scrolling on its own under the same padding.
-pub(crate) fn topic_pane(ui: &mut egui::Ui, id: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui.vertical(|ui| {
-        egui::ScrollArea::vertical()
-            .id_salt(id)
-            .auto_shrink([false, false])
-            .show(ui, add);
-    });
+pub(crate) fn topic_pane(
+    ui: &mut egui::Ui,
+    id: &str,
+    height: Option<f32>,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    ui.vertical(|ui| column_scroll(ui, id, height, add));
+}
+
+/// One column's scroll area, with or without a fixed viewport height.
+fn column_scroll(
+    ui: &mut egui::Ui,
+    id: &str,
+    height: Option<f32>,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    let area = egui::ScrollArea::vertical()
+        .id_salt(id)
+        .auto_shrink([false, false]);
+    let area = match height {
+        Some(height) => area.max_height(height),
+        None => area,
+    };
+    area.show(ui, add);
 }

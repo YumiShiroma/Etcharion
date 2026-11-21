@@ -234,6 +234,65 @@ fn nonsense_finds_no_topic() {
     assert!(matching_topics(&en(), "qqqq").is_empty());
 }
 
+fn screen(width: f32, height: f32) -> egui::Rect {
+    egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(width, height))
+}
+
+#[test]
+fn a_window_with_no_remembered_rect_gets_the_default_size() {
+    assert_eq!(
+        preferences_window_size(None, screen(1920.0, 1080.0)),
+        egui::vec2(PREFERENCES_SIZE[0], PREFERENCES_SIZE[1])
+    );
+}
+
+#[test]
+fn a_remembered_window_size_is_kept_and_clamped_to_the_screen() {
+    let monitor = screen(1920.0, 1080.0);
+    assert_eq!(
+        preferences_window_size(Some([40.0, 40.0, 700.0, 560.0]), monitor),
+        egui::vec2(700.0, 560.0)
+    );
+    assert_eq!(
+        preferences_window_size(Some([40.0, 40.0, 300.0, 200.0]), monitor),
+        egui::vec2(PREFERENCES_MIN[0], PREFERENCES_MIN[1])
+    );
+    assert_eq!(
+        preferences_window_size(Some([0.0, 0.0, 5000.0, 5000.0]), monitor),
+        egui::vec2(1920.0, 1080.0)
+    );
+    // A screen smaller than the minimum still wins over it.
+    assert_eq!(
+        preferences_window_size(Some([0.0, 0.0, 700.0, 560.0]), screen(400.0, 300.0)),
+        egui::vec2(400.0, 300.0)
+    );
+}
+
+#[test]
+fn a_topic_switch_or_a_search_does_not_change_the_window_size() {
+    let monitor = screen(1920.0, 1080.0);
+    let mut layout = Layout::default();
+    layout
+        .windows
+        .insert("preferences".to_owned(), [40.0, 40.0, 700.0, 560.0]);
+    let mut ui = PreferencesUi {
+        query: "ribbon".to_owned(),
+        ..PreferencesUi::default()
+    };
+    let before = preferences_window_size(size_input(&layout), monitor);
+    let pane_before = preferences_pane_height(before);
+
+    ui.query = "v-sync".to_owned();
+    layout.preferences_topic = 4;
+
+    assert_eq!(ui.query, "v-sync");
+    assert_eq!(
+        preferences_window_size(size_input(&layout), monitor),
+        before
+    );
+    assert_eq!(preferences_pane_height(before), pane_before);
+}
+
 #[test]
 fn every_topic_name_exists_in_both_languages() {
     for locale in ["en", "ru"] {

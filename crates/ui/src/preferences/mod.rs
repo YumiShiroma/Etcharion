@@ -204,8 +204,44 @@ pub(crate) fn matching_topics(localizer: &Localizer, query: &str) -> Vec<PrefTop
 pub(super) const ROW_H: f32 = 24.0;
 /// Width of the fixed label column.
 pub(super) const LABEL_W: f32 = 148.0;
-/// Height the footer keeps under the two columns.
-const FOOTER_H: f32 = 38.0;
+/// Default outer size of the window, before it is moved or resized.
+pub(crate) const PREFERENCES_SIZE: [f32; 2] = [620.0, 520.0];
+/// Smallest outer size the window may be dragged to.
+pub(crate) const PREFERENCES_MIN: [f32; 2] = [520.0, 360.0];
+/// Height the window spends outside the two scrolling columns.
+///
+/// The title bar, frame, search row and footer are fixed parts of the window;
+/// reserving a little more than they need means the content never asks the
+/// window to grow, so a topic switch or a search cannot resize it.
+const PANE_RESERVE: f32 = 140.0;
+
+/// Outer size for the Preferences window.
+///
+/// The remembered rectangle wins when there is one; both sides are clamped to
+/// the screen and never below [`PREFERENCES_MIN`]. Nothing about the selected
+/// topic or the search enters this rule, so only the rectangle can change the
+/// size.
+pub(crate) fn preferences_window_size(
+    remembered: Option<[f32; 4]>,
+    screen: egui::Rect,
+) -> egui::Vec2 {
+    let width = remembered.map_or(PREFERENCES_SIZE[0], |rect| rect[2]);
+    let height = remembered.map_or(PREFERENCES_SIZE[1], |rect| rect[3]);
+    egui::vec2(
+        width.max(PREFERENCES_MIN[0]).min(screen.width()),
+        height.max(PREFERENCES_MIN[1]).min(screen.height()),
+    )
+}
+
+/// The fixed viewport both columns scroll in.
+pub(crate) fn preferences_pane_height(size: egui::Vec2) -> f32 {
+    (size.y - PANE_RESERVE).max(120.0)
+}
+
+/// The state the size is read from: only the saved window rectangle.
+pub(crate) fn size_input(layout: &Layout) -> Option<[f32; 4]> {
+    layout.windows.get("preferences").copied()
+}
 
 /// The Preferences window: whether it is open, and which binding is recording.
 #[derive(Debug, Default)]
@@ -230,14 +266,20 @@ impl Shell {
             return;
         }
         let mut open = self.preferences.open;
-        let window = floating_window(
-            self.layout.windows.get("preferences").copied(),
-            "preferences",
-            self.localizer.tr("prefs-title"),
-            [720.0, 620.0],
-        );
-        let shown = window.open(&mut open).min_width(560.0).show(ctx, |ui| {
-            self.preferences_contents(ui);
+        let remembered = size_input(&self.layout);
+        let size = preferences_window_size(remembered, ctx.content_rect());
+        let window = window_above_chrome(self.localizer.tr("prefs-title"))
+            .id(egui::Id::new(("floating-window", "preferences")))
+            .resizable(true)
+            .default_size(size)
+            .min_size(PREFERENCES_MIN)
+            .open(&mut open);
+        let window = match remembered {
+            Some([x, y, ..]) => window.default_pos(egui::pos2(x, y)),
+            None => window,
+        };
+        let shown = window.show(ctx, |ui| {
+            self.preferences_contents(ui, preferences_pane_height(size));
         });
         if let Some(rect) = window_rect(&shown)
             && self.layout.windows.get("preferences") != Some(&rect)
@@ -248,7 +290,7 @@ impl Shell {
     }
 
     /// The search row, Help's two columns and the footer.
-    fn preferences_contents(&mut self, ui: &mut egui::Ui) {
+    fn preferences_contents(&mut self, ui: &mut egui::Ui, pane_h: f32) {
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.preferences.query)
@@ -271,16 +313,13 @@ impl Shell {
         } else {
             matches[0]
         };
-        let height = (ui.available_height() - FOOTER_H).max(120.0);
-        ui.allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
-            ui.horizontal_top(|ui| {
-                topic_list_column(ui, "preferences-topics", |ui| {
-                    self.preferences_topics(ui, &matches, shown);
-                });
-                ui.separator();
-                topic_pane(ui, "preferences-body", |ui| {
-                    self.preferences_body(ui, shown);
-                });
+        ui.horizontal_top(|ui| {
+            topic_list_column(ui, "preferences-topics", Some(pane_h), |ui| {
+                self.preferences_topics(ui, &matches, shown);
+            });
+            ui.separator();
+            topic_pane(ui, "preferences-body", Some(pane_h), |ui| {
+                self.preferences_body(ui, shown);
             });
         });
         self.preferences_footer(ui);

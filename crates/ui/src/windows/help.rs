@@ -410,11 +410,11 @@ impl Shell {
                 self.ui.help.topic = matches[0];
             }
             ui.horizontal_top(|ui| {
-                topic_list_column(ui, "help-topics", |ui| {
+                topic_list_column(ui, "help-topics", None, |ui| {
                     topic_list(ui, &mut self.ui.help.topic, &matches, &self.localizer);
                 });
                 ui.separator();
-                topic_pane(ui, "help-body", |ui| self.help_body(ui));
+                topic_pane(ui, "help-body", None, |ui| self.help_body(ui));
             });
         });
         if let Some(rect) = window_rect(&shown)
