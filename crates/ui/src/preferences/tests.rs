@@ -4,7 +4,9 @@ use std::collections::BTreeSet;
 
 use super::*;
 use crate::icons::{Icon, IconPack};
-use crate::windows::topic_window::{RectForce, TOPIC_WINDOW_MAX, TOPIC_WINDOW_SIZE};
+use crate::windows::topic_window::{
+    RectForce, TOPIC_WINDOW, TOPIC_WINDOW_MAX, TOPIC_WINDOW_SIZE, keep_window_rect,
+};
 
 use super::icon_grid::{IconState, cells as icon_cells, pack_count, visible as visible_icons};
 
@@ -335,29 +337,41 @@ fn a_remembered_rect_inside_the_bounds_is_kept_as_is() {
 }
 
 #[test]
-fn the_force_repeats_while_the_reported_rect_mismatches() {
+fn the_force_stops_after_two_frames_and_a_resize_stays() {
     let monitor = screen(1920.0, 1080.0);
     let target = preferences_open_rect(None, monitor);
-    let tall = egui::Rect::from_min_size(target.min, egui::vec2(target.width(), 1037.0));
     let mut force = RectForce::default();
 
-    assert!(force.step(true), "the opening frame is forced");
-    force.observe(tall, target, true);
-    assert!(force.step(true), "a stuck tall rect is forced again");
-    let inner = egui::Rect::from_min_size(
-        target.min,
-        egui::vec2(target.width(), target.height() - 32.0),
+    assert!(
+        force.step(true, target),
+        "the first opening frame is forced"
     );
-    force.observe(inner, target, true);
-    assert!(!force.step(true), "once it matches, dragging is not fought");
-    force.observe(
-        egui::Rect::from_min_size(target.min, egui::vec2(900.0, 668.0)),
+    assert!(
+        force.step(true, target),
+        "the second opening frame is forced"
+    );
+    assert!(!force.step(true, target), "two frames are the whole force");
+    // A dragged edge after those frames is a new target, not a fight.
+    let dragged = [
+        target.min.x,
+        target.min.y,
+        target.width() + 40.0,
+        target.height() + 30.0,
+    ];
+    let keep = keep_window_rect(
+        &mut force,
+        TOPIC_WINDOW,
+        Some(dragged),
         target,
         false,
+        monitor,
     );
-    assert!(!force.step(true), "a later user resize stays");
-    assert!(!force.step(false), "a closed frame forces nothing");
-    assert!(force.step(true), "reopening forces again");
+    assert_eq!(keep, dragged, "the user resize was overwritten");
+    let next = preferences_open_rect(Some(keep), monitor);
+    assert!(!force.step(true, next), "the kept size is fought");
+    assert!(!force.step(false, target), "a closed frame forces nothing");
+    assert!(force.step(true, target), "reopening forces again");
+    assert!(force.step(true, target));
 }
 
 #[test]
@@ -400,7 +414,7 @@ fn the_pane_height_follows_the_produced_window_size() {
 fn a_forced_session_saves_the_target_rect() {
     let monitor = screen(1920.0, 1080.0);
     let target = preferences_open_rect(Some([0.0, 0.0, 1900.0, 990.0]), monitor);
-    let saved = saved_rect(target);
+    let saved = TOPIC_WINDOW.saved(target);
     assert_eq!(saved[2], TOPIC_WINDOW_MAX[0]);
     assert_eq!(saved[3], TOPIC_WINDOW_MAX[1]);
     assert_eq!(saved[0], target.min.x);

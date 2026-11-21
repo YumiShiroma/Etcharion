@@ -147,9 +147,9 @@ impl Shell {
         let mut open = self.ui.quick.open;
         let mut apply = false;
         let mut cancel = false;
-        let forcing = self.ui.quick.rect_force.step(open);
         let screen = ctx.content_rect();
         let target = QUICK_WINDOW.open_rect(self.layout.windows.get("quick").copied(), screen);
+        let forcing = self.ui.quick.rect_force.step(open, target);
         let quiet = self.theme.text_tertiary();
         let window = sized_window(
             self.localizer.tr("action-quick-part"),
@@ -264,9 +264,9 @@ impl Shell {
         let mut open = true;
         let mut close = false;
         let taken = self.ui.quick.reference.clone();
-        let forcing = self.ui.quick.rect_force.step(open);
         let screen = ctx.content_rect();
         let target = QUICK_WINDOW.open_rect(self.layout.windows.get("quick").copied(), screen);
+        let forcing = self.ui.quick.rect_force.step(open, target);
         let window = sized_window(
             self.localizer.tr("action-quick-part"),
             "quick",

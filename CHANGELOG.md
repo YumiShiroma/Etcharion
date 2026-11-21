@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.782 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.783 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -137,6 +137,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ui:** keep the Coords rows and the hint inside a narrow left stack
 - **ui:** arm the pointer warp only on a real press, not a held launch button
 - **ui:** split Preferences into six topics laid out like Help, with a search and a fixed row grid
+- **ui:** force every floating window for two frames instead of chasing a rect that can never match
 
 ### Maintenance
 

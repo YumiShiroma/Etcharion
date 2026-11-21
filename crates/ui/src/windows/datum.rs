@@ -21,9 +21,9 @@ impl Shell {
     /// Datum: give one point explicit coordinates and move the space origin.
     pub(crate) fn datum_window(&mut self, ctx: &egui::Context) {
         let mut open = self.origins_ui.show;
-        let forcing = self.origins_ui.rect_force.step(open);
         let screen = ctx.content_rect();
         let target = DATUM_WINDOW.open_rect(self.layout.windows.get("datum").copied(), screen);
+        let forcing = self.origins_ui.rect_force.step(open, target);
         let window = sized_window(
             self.localizer.tr("origin-datum"),
             "datum",

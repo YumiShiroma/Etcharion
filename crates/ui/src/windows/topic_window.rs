@@ -9,7 +9,7 @@
 
 use crate::*;
 
-pub(crate) use super::stable_window::RectForce;
+pub(crate) use super::stable_window::{RectForce, keep_window_rect};
 
 /// The shared rule behind the topic size: a default, a minimum and a maximum.
 pub(crate) const TOPIC_WINDOW: super::stable_window::WindowSize =
@@ -182,11 +182,11 @@ mod tests {
         let target = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(860.0, 520.0));
         let tall = egui::Rect::from_min_size(target.min, egui::vec2(860.0, 900.0));
         let mut open = true;
+        let forced = state.force.step(open, target);
         let mut window = egui::Window::new("topic-window-probe")
             .id(egui::Id::new("topic-window-probe"))
             .resizable(true)
             .default_rect(tall);
-        let forced = state.force.step(open);
         if forced {
             window = window.fixed_pos(target.min).fixed_size(target.size());
         }
@@ -199,31 +199,35 @@ mod tests {
         if let Some(inner) = shown {
             let rect = inner.response.rect;
             state.seen = Some(rect);
-            state.force.observe(rect, target, forced);
+            let _ = keep_window_rect(
+                &mut state.force,
+                TOPIC_WINDOW,
+                Some([rect.min.x, rect.min.y, rect.width(), rect.height()]),
+                target,
+                forced,
+                ui.ctx().content_rect(),
+            );
         }
     }
 
     #[test]
-    fn a_tall_remembered_window_converges_to_the_target_height() {
-        // Start as if the window had been open: the tall default is what
-        // egui's own memory reports, and only the repeated force can replace it.
+    fn a_tall_remembered_window_reaches_the_target_height_in_two_frames() {
         let probe_state = Probe {
-            force: RectForce {
-                was_open: true,
-                force_next: false,
-                converged: false,
-                chrome: 0.0,
-            },
+            force: RectForce::default(),
             seen: None,
         };
         let mut harness = egui_kittest::Harness::builder()
             .with_size([1000.0, 1000.0])
             .build_ui_state(probe, probe_state);
-        for _ in 0..3 {
+        for _ in 0..4 {
             harness.run();
         }
         let rect = harness.state().seen.expect("the probe window was shown");
         let outer = harness.state().force.outer_rect(rect);
+        assert!(
+            harness.state().force.settled(),
+            "the forced frames never ended"
+        );
         assert!(
             (outer.height() - 520.0).abs() <= 2.0,
             "the window stayed at {} points tall",

@@ -26,6 +26,21 @@ const WINDOW_FRAME: f32 = 24.0;
 /// Two windows opened one after the other must line up: a few points of drift
 /// from an older save would otherwise leave their panes at different heights.
 const SIZE_SNAP: f32 = 8.0;
+/// Frames the target rect is forced when a window opens or its target moves.
+///
+/// The first frame replaces the rectangle egui restores from its own memory by
+/// `Id`; the second shows the frame that replacement produced. Forcing any
+/// longer is what locked the size: the rect egui reports carries the title bar,
+/// so it could never equal the target and the comparison never converged.
+const FORCED_FRAMES: u8 = 2;
+/// How far the outer rect may sit from the target and still be rounding.
+///
+/// Past this the difference is either the user dragging an edge or egui
+/// ignoring the forced size; both are recorded, neither is fought.
+const RECT_TOLERANCE: f32 = 2.0;
+/// A title bar taller than this is not a measurement but a frame egui sized
+/// itself, so its height is not learned as chrome.
+const MAX_CHROME: f32 = 120.0;
 
 /// A window's stable size: what it opens at, and the smallest and largest frame
 /// a remembered rectangle or a drag may reach.
@@ -56,64 +71,91 @@ impl WindowSize {
     }
 }
 
-/// Tracks the open transition of a window with a forced size.
+/// Tracks the open transition and the forced frames of a window with a target.
 ///
 /// egui restores a window rectangle from its own memory by `Id`, and
 /// `default_rect` only applies when no stored state exists. The window is
-/// therefore forced to the computed rect while the rect egui reported differs
-/// from the target; the forced frame overwrites that memory, and once the
-/// reported rect matches the target the force stops so dragging works.
+/// therefore forced for [`FORCED_FRAMES`] frames after it opens or its target
+/// moves, and then the user owns the size. The rect egui reports is only read
+/// to learn the title-bar chrome and, once the force is over, to record a size
+/// that differs from the target instead of forcing it again.
 #[derive(Debug, Default)]
 pub(crate) struct RectForce {
     /// Whether the window was open last frame.
-    pub(crate) was_open: bool,
-    /// Whether the reported rect differed on the previous frame.
-    pub(crate) force_next: bool,
-    /// Whether the reported rect has matched the target since opening.
-    pub(crate) converged: bool,
+    was_open: bool,
+    /// Forced frames left in this open.
+    frames_left: u8,
+    /// The target the current open was started with.
+    target: Option<egui::Rect>,
+    /// The outer rect recorded when the target was not what was shown.
+    kept: Option<egui::Rect>,
     /// Height of the title bar: the reported rect excludes it.
-    pub(crate) chrome: f32,
+    chrome: f32,
 }
 
 impl RectForce {
     /// Whether this frame must force the target rect.
-    pub(crate) fn step(&mut self, open: bool) -> bool {
+    ///
+    /// A window that opens, or whose target moves, starts [`FORCED_FRAMES`]
+    /// forced frames; after them nothing is forced until the next opening or
+    /// target change, so a drag is not overwritten every frame.
+    pub(crate) fn step(&mut self, open: bool, target: egui::Rect) -> bool {
         if !open {
             self.was_open = false;
-            self.force_next = false;
-            self.converged = false;
+            self.frames_left = 0;
+            self.target = None;
+            self.kept = None;
             return false;
         }
-        let forcing = !self.was_open || (!self.converged && self.force_next);
+        let reopened = !self.was_open;
+        let moved = self
+            .target
+            .is_some_and(|applied| !same_rect(applied, target));
+        if reopened || moved {
+            self.frames_left = FORCED_FRAMES;
+            self.kept = None;
+        }
         self.was_open = true;
-        self.force_next = false;
+        self.target = Some(target);
+        let forcing = self.frames_left > 0;
+        self.frames_left = self.frames_left.saturating_sub(1);
         forcing
     }
 
-    /// Records the rect egui reported after the frame was shown.
+    /// Reads the rect egui reported and returns the outer rect Layout keeps.
     ///
-    /// The reported rect excludes the title bar, so a forced frame teaches the
-    /// chrome height and every comparison adds it back. A mismatch of more
-    /// than two points schedules another forced frame; once the outer height
-    /// matches, the user owns the size and a later resize is not fought.
-    pub(crate) fn observe(&mut self, shown: egui::Rect, target: egui::Rect, forced: bool) {
+    /// While the forced frames run, the comparison decides nothing: a frame
+    /// that differs is the next forced frame's job. Once they are over the
+    /// comparison is a measurement, not a fight. A window that ignored the
+    /// forced size — or a user who dragged an edge — is recorded once as the
+    /// actual outer rect, so the next open starts from there and the force
+    /// does not run forever.
+    fn observe(
+        &mut self,
+        shown: egui::Rect,
+        target: egui::Rect,
+        forced: bool,
+    ) -> Option<egui::Rect> {
         if forced {
             let learned = target.height() - shown.height();
-            if learned > 0.0 && learned <= 120.0 {
+            if learned > 0.0 && learned <= MAX_CHROME {
                 self.chrome = learned;
             }
         }
-        if self.converged {
-            return;
+        let outer = self.outer_rect(shown);
+        let off = (outer.width() - target.width()).abs() > RECT_TOLERANCE
+            || (outer.height() - target.height()).abs() > RECT_TOLERANCE;
+        if !off {
+            self.kept = None;
+            return None;
         }
-        let outer_height = shown.height() + self.chrome;
-        let off = (shown.width() - target.width()).abs() > 2.0
-            || (outer_height - target.height()).abs() > 2.0;
-        if off {
-            self.force_next = true;
-        } else {
-            self.converged = true;
+        if forced {
+            return None;
         }
+        if self.kept.is_none() {
+            self.kept = Some(outer);
+        }
+        self.kept
     }
 
     /// The outer rectangle: the reported one with the title bar added back.
@@ -124,10 +166,27 @@ impl RectForce {
         )
     }
 
-    /// Whether the reported rect has matched the target since opening.
+    /// Whether the forced frames are over for the current open.
+    ///
+    /// Only the tests need to look: the windows ask [`RectForce::step`] instead.
+    #[cfg(test)]
     pub(crate) fn settled(&self) -> bool {
-        self.converged
+        self.was_open && self.frames_left == 0
     }
+
+    /// Takes the rect just recorded as the target, so the write-back is not
+    /// mistaken for an outside target change on the next frame.
+    fn adopt_target(&mut self, target: egui::Rect) {
+        self.target = Some(target);
+    }
+}
+
+/// Whether two window rects are the same within [`RECT_TOLERANCE`].
+fn same_rect(a: egui::Rect, b: egui::Rect) -> bool {
+    (a.min.x - b.min.x).abs() <= RECT_TOLERANCE
+        && (a.min.y - b.min.y).abs() <= RECT_TOLERANCE
+        && (a.max.x - b.max.x).abs() <= RECT_TOLERANCE
+        && (a.max.y - b.max.y).abs() <= RECT_TOLERANCE
 }
 
 /// The rectangle a window opens in.
@@ -216,11 +275,12 @@ pub(crate) fn bound_content(ui: &mut egui::Ui, target: egui::Rect) -> f32 {
 
 /// Reads the rect egui reported and returns what Layout keeps for the window.
 ///
-/// The saved rect is the target, never the reported one: egui's rect carries the
-/// frame and the title bar, so writing it back made the saved size drift. Once
-/// the target has settled, a larger or smaller reported rect is the user
-/// dragging an edge; that rect is clamped and snapped like a remembered one, so
-/// a resize is kept without egui's chrome.
+/// The saved rect is normally the target, never the reported one: egui's rect
+/// carries the frame and the title bar, so writing it back made the saved size
+/// drift. After the forced frames, a reported rect that still differs from the
+/// target is no longer fought: it is the user dragging an edge or egui ignoring
+/// the forced size, and the actual outer rect is clamped and snapped like a
+/// remembered one and recorded once, so the next open starts from there.
 pub(crate) fn keep_window_rect(
     force: &mut RectForce,
     size: WindowSize,
@@ -229,25 +289,19 @@ pub(crate) fn keep_window_rect(
     forcing: bool,
     screen: egui::Rect,
 ) -> [f32; 4] {
-    let keep = size.saved(target);
     let Some([x, y, width, height]) = reported else {
-        return keep;
+        return size.saved(target);
     };
     let area = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(width, height));
-    force.observe(area, target, forcing);
-    let outer = force.outer_rect(area);
-    if !forcing
-        && force.settled()
-        && ((outer.width() - target.width()).abs() > 2.0
-            || (outer.height() - target.height()).abs() > 2.0)
-    {
-        let resized = size.open_rect(
-            Some([outer.min.x, outer.min.y, outer.width(), outer.height()]),
-            screen,
-        );
-        return size.saved(resized);
-    }
-    keep
+    let Some(actual) = force.observe(area, target, forcing) else {
+        return size.saved(target);
+    };
+    let resized = size.open_rect(
+        Some([actual.min.x, actual.min.y, actual.width(), actual.height()]),
+        screen,
+    );
+    force.adopt_target(resized);
+    size.saved(resized)
 }
 
 #[cfg(test)]
@@ -302,10 +356,10 @@ mod tests {
     fn forced_probe(ui: &mut egui::Ui, state: &mut Forced) {
         let target = state.size.open_rect(None, ui.ctx().content_rect());
         // The tall frame egui's own memory would report after a session on a
-        // bigger screen; only the repeated force can replace it.
+        // bigger screen; the forced frames are what replace it.
         let tall = egui::Rect::from_min_size(target.min, egui::vec2(target.width(), 900.0));
         let mut open = true;
-        let forcing = state.force.step(open);
+        let forcing = state.force.step(open, target);
         let window = sized_window("forced-probe", "forced", state.size, target, forcing)
             .default_rect(tall)
             .open(&mut open);
@@ -313,7 +367,7 @@ mod tests {
             let content = bound_content(ui, target);
             ui.add_space((content - 40.0).max(20.0));
         });
-        let keep = keep_window_rect(
+        let _ = keep_window_rect(
             &mut state.force,
             state.size,
             window_rect(&shown),
@@ -321,7 +375,6 @@ mod tests {
             forcing,
             ui.ctx().content_rect(),
         );
-        let _ = keep;
         state.seen = shown.map(|inner| inner.response.rect);
     }
 
@@ -333,32 +386,164 @@ mod tests {
                 forced_probe,
                 Forced {
                     size: probe(),
-                    // As if the window was open last frame at the tall rect.
-                    force: RectForce {
-                        was_open: true,
-                        force_next: false,
-                        converged: false,
-                        chrome: 0.0,
-                    },
+                    force: RectForce::default(),
                     seen: None,
                 },
             );
-        for _ in 0..3 {
+        for _ in 0..4 {
             harness.run();
         }
         let state = harness.state();
         let rect = state.seen.expect("the probe window was shown");
         let outer = state.force.outer_rect(rect);
-        assert!(
-            state.force.settled(),
-            "the force never converged to the target"
-        );
+        assert!(state.force.settled(), "the forced frames never ended");
         assert!(
             (outer.height() - 540.0).abs() <= 2.0,
             "the frame stayed at {} points tall",
             outer.height()
         );
         assert!((rect.width() - 470.0).abs() <= 2.0);
+    }
+
+    /// The saved rect of a target, as Layout would hold it.
+    fn saved(rect: egui::Rect) -> [f32; 4] {
+        [rect.min.x, rect.min.y, rect.width(), rect.height()]
+    }
+
+    #[test]
+    fn opening_forces_exactly_two_frames() {
+        let target = probe().open_rect(None, screen());
+        let mut force = RectForce::default();
+        assert!(
+            force.step(true, target),
+            "the first opening frame is forced"
+        );
+        assert!(
+            force.step(true, target),
+            "the second opening frame is forced"
+        );
+        assert!(!force.step(true, target), "the third frame is the user's");
+        assert!(force.settled(), "the forced frames ended");
+    }
+
+    #[test]
+    fn a_user_resize_after_the_forced_frames_is_not_overwritten() {
+        let size = probe();
+        let target = size.open_rect(None, screen());
+        let mut force = RectForce::default();
+        assert!(force.step(true, target));
+        assert!(force.step(true, target));
+        // The user drags the bottom-right edge further than the tolerance.
+        let dragged = egui::Rect::from_min_size(target.min, target.size() + egui::vec2(60.0, 40.0));
+        assert!(!force.step(true, target), "a drag re-armed the force");
+        let keep = keep_window_rect(
+            &mut force,
+            size,
+            Some(saved(dragged)),
+            target,
+            false,
+            screen(),
+        );
+        assert_eq!(keep, saved(dragged), "the drag was overwritten");
+        // The next frame's target comes from the layout, as in the app.
+        let next = size.open_rect(Some(keep), screen());
+        assert!(!force.step(true, next), "the kept size is fought");
+        assert_eq!(
+            keep_window_rect(
+                &mut force,
+                size,
+                Some(saved(dragged)),
+                next,
+                false,
+                screen()
+            ),
+            saved(dragged)
+        );
+    }
+
+    #[test]
+    fn reopening_forces_again() {
+        let target = probe().open_rect(None, screen());
+        let mut force = RectForce::default();
+        assert!(force.step(true, target));
+        assert!(force.step(true, target));
+        assert!(!force.step(true, target));
+        assert!(!force.step(false, target), "a closed frame forces nothing");
+        assert!(force.step(true, target), "reopening forces again");
+        assert!(force.step(true, target));
+        assert!(!force.step(true, target));
+    }
+
+    #[test]
+    fn a_changed_target_rearms_the_force() {
+        let target = probe().open_rect(None, screen());
+        let mut force = RectForce::default();
+        assert!(force.step(true, target));
+        assert!(force.step(true, target));
+        assert!(!force.step(true, target));
+        let moved = egui::Rect::from_min_size(target.min + egui::vec2(20.0, 30.0), target.size());
+        assert!(force.step(true, moved), "a moved target is not fought");
+        assert!(force.step(true, moved));
+        assert!(!force.step(true, moved));
+    }
+
+    #[test]
+    fn a_forced_size_egui_ignores_is_recorded_as_the_actual_rect() {
+        let size = probe();
+        let target = size.open_rect(None, screen());
+        let mut force = RectForce::default();
+        // egui ignores the fixed size and shows a frame forty points taller.
+        let ignored = egui::Rect::from_min_size(target.min, target.size() + egui::vec2(0.0, 40.0));
+        assert!(force.step(true, target));
+        assert_eq!(
+            keep_window_rect(
+                &mut force,
+                size,
+                Some(saved(ignored)),
+                target,
+                true,
+                screen()
+            ),
+            saved(target),
+            "a forced frame keeps the target"
+        );
+        assert!(force.step(true, target));
+        assert_eq!(
+            keep_window_rect(
+                &mut force,
+                size,
+                Some(saved(ignored)),
+                target,
+                true,
+                screen()
+            ),
+            saved(target)
+        );
+        // The force is over: the actual rect is recorded once, not fought.
+        assert!(!force.step(true, target));
+        let keep = keep_window_rect(
+            &mut force,
+            size,
+            Some(saved(ignored)),
+            target,
+            false,
+            screen(),
+        );
+        assert_eq!(keep, saved(ignored), "the actual rect was not recorded");
+        // The next open starts from it instead of showing the target again.
+        let next = size.open_rect(Some(keep), screen());
+        assert!(!force.step(true, next));
+        assert_eq!(
+            keep_window_rect(
+                &mut force,
+                size,
+                Some(saved(ignored)),
+                next,
+                false,
+                screen()
+            ),
+            saved(ignored)
+        );
     }
 
     #[test]

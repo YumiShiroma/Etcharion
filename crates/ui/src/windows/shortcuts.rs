@@ -28,10 +28,10 @@ impl Shell {
         // search row.
         let first_frame = !self.menus.shortcuts_shown;
         self.menus.shortcuts_shown = true;
-        let forcing = self.menus.shortcuts_rect_force.step(open);
         let screen = ctx.content_rect();
         let target =
             SHORTCUTS_WINDOW.open_rect(self.layout.windows.get("shortcuts").copied(), screen);
+        let forcing = self.menus.shortcuts_rect_force.step(open, target);
         let window = sized_window(
             self.localizer.tr("help-shortcuts"),
             "shortcuts",

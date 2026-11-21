@@ -12756,3 +12756,28 @@ round-trips through the layout JSON while a file without the field opens on CAM.
 
 Command: `cargo test -p etcharion-ui preferences` and `cargo xtask check`
 (debug, default features). No fixture. Default tests 1243; locale keys 2604.
+
+## 0.0.783 — Floating windows are forced for two frames, then the user owns the size
+
+Preferences, Help, Reports, Shortcuts, Datum and Quick part could not be
+dragged: `RectForce` compared the rect egui reported — which carries the title
+bar and the frame — with the outer target, so the comparison never held and
+`fixed_pos`/`fixed_size` were applied every frame. The rule is now a count, not
+a comparison: `FORCED_FRAMES = 2` after a window opens or its target moves, and
+then nothing is forced until the next opening or target change. The clamped and
+snapped target is still what Layout saves, so a drag is kept. If the actual
+outer rect still differs from the target by more than two points after those
+frames — egui ignored the forced size — it is recorded once as the actual rect
+instead of being fought, so the next open starts from there. All six windows
+now share `keep_window_rect`, including Help and Preferences, whose own copy of
+the resize branch and the `saved_rect` helper are gone.
+
+Tests pin the state machine: opening forces exactly two frames, a user resize
+after them is recorded rather than overwritten, reopening forces again, a moved
+target forces again, and an ignored forced size is recorded as the actual rect
+the next open starts from. The topic-window kittest still reaches its target
+inside the forced frames, and the Preferences test that expected the old
+non-converging loop is replaced.
+
+Command: `cargo test -p etcharion-ui windows` and `cargo xtask check`
+(debug, default features). No fixture. Default tests 1248; locale keys 2604.

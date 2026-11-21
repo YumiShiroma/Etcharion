@@ -6,9 +6,9 @@
 //! the picture cannot go stale the way a screenshot does.
 
 use crate::windows::topic_window::{
-    RectForce, TOPIC_WINDOW_MIN, TopicRow, topic_content_height, topic_list_column,
-    topic_page_heading, topic_pane, topic_pane_height, topic_rows, topic_search, topic_subheading,
-    topic_window_rect,
+    RectForce, TOPIC_WINDOW, TOPIC_WINDOW_MIN, TopicRow, keep_window_rect, topic_content_height,
+    topic_list_column, topic_page_heading, topic_pane, topic_pane_height, topic_rows, topic_search,
+    topic_subheading, topic_window_rect,
 };
 use crate::*;
 
@@ -374,7 +374,6 @@ impl Shell {
     /// The help window: topics on the left, the walkthrough on the right.
     pub(crate) fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.menus.show_help;
-        let forcing = self.ui.help.rect_force.step(open);
         // The shared default is wider than the old Help default; a save that
         // still carries the old 720 by 560 frame moves to the new one so the
         // two topic windows open at the same size. Any other resize stands.
@@ -385,6 +384,7 @@ impl Shell {
             .copied()
             .filter(|rect| (rect[2] - 720.0).abs() > 1.0 || (rect[3] - 560.0).abs() > 1.0);
         let rect = topic_window_rect(remembered, ctx.content_rect());
+        let forcing = self.ui.help.rect_force.step(open, rect);
         let pane_h = topic_pane_height(rect.size());
         let content_h = topic_content_height(rect.size());
         let hint = self.localizer.tr("help-search");
@@ -436,30 +436,16 @@ impl Shell {
                 topic_pane(ui, "help-body", pane_h, |ui| self.help_body(ui));
             });
         });
-        if let Some([x, y, width, height]) = window_rect(&shown) {
-            let area = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(width, height));
-            self.ui.help.rect_force.observe(area, rect, forcing);
-            let outer = self.ui.help.rect_force.outer_rect(area);
-            let mut keep = [rect.min.x, rect.min.y, rect.width(), rect.height()];
-            if !forcing
-                && self.ui.help.rect_force.settled()
-                && ((outer.width() - rect.width()).abs() > 2.0
-                    || (outer.height() - rect.height()).abs() > 2.0)
-            {
-                let resized = topic_window_rect(
-                    Some([outer.min.x, outer.min.y, outer.width(), outer.height()]),
-                    ctx.content_rect(),
-                );
-                keep = [
-                    resized.min.x,
-                    resized.min.y,
-                    resized.width(),
-                    resized.height(),
-                ];
-            }
-            if self.layout.windows.get("help") != Some(&keep) {
-                self.layout.windows.insert("help".to_owned(), keep);
-            }
+        let keep = keep_window_rect(
+            &mut self.ui.help.rect_force,
+            TOPIC_WINDOW,
+            window_rect(&shown),
+            rect,
+            forcing,
+            ctx.content_rect(),
+        );
+        if self.layout.windows.get("help") != Some(&keep) {
+            self.layout.windows.insert("help".to_owned(), keep);
         }
         self.menus.show_help = open;
     }

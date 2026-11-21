@@ -30,8 +30,8 @@ mod tests;
 
 use super::*;
 use crate::windows::topic_window::{
-    RectForce, TOPIC_WINDOW_MIN, topic_content_height, topic_pane_height, topic_subheading,
-    topic_window_rect,
+    RectForce, TOPIC_WINDOW, TOPIC_WINDOW_MIN, keep_window_rect, topic_content_height,
+    topic_pane_height, topic_subheading, topic_window_rect,
 };
 
 /// The topic page a setting belongs to, in the order of the list.
@@ -276,15 +276,6 @@ pub(crate) fn preferences_open_rect(
     topic_window_rect(remembered, screen)
 }
 
-/// The rectangle Layout keeps for a topic window.
-///
-/// This is the target the window was meant to have, not the rect egui reported:
-/// the reported one carries frame and title chrome, so writing it back made the
-/// saved size drift away from the clamped target.
-pub(crate) fn saved_rect(target: egui::Rect) -> [f32; 4] {
-    [target.min.x, target.min.y, target.width(), target.height()]
-}
-
 /// The Preferences window: whether it is open, and which binding is recording.
 #[derive(Debug, Default)]
 pub(crate) struct PreferencesUi {
@@ -315,17 +306,17 @@ pub(crate) struct PreferencesUi {
 impl Shell {
     /// Draws the window while `show_preferences` is set.
     pub(crate) fn preferences_window(&mut self, ctx: &egui::Context) {
+        let target = preferences_open_rect(size_input(&self.layout), ctx.content_rect());
         if !self.preferences.open {
             self.preferences.capture = None;
-            self.preferences.rect_force.step(false);
+            self.preferences.rect_force.step(false, target);
             return;
         }
         let mut open = self.preferences.open;
-        let forcing = self.preferences.rect_force.step(open);
+        let forcing = self.preferences.rect_force.step(open, target);
         if forcing {
             self.preferences.cards_closed = false;
         }
-        let target = preferences_open_rect(size_input(&self.layout), ctx.content_rect());
         let pane_h = topic_pane_height(target.size());
         let content_h = topic_content_height(target.size());
         let mut window = window_above_chrome(self.localizer.tr("prefs-title"))
@@ -340,26 +331,14 @@ impl Shell {
         let shown = window.show(ctx, |ui| {
             self.preferences_contents(ui, pane_h, content_h);
         });
-        let mut keep = saved_rect(target);
-        if let Some([x, y, width, height]) = window_rect(&shown) {
-            let area = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(width, height));
-            self.preferences.rect_force.observe(area, target, forcing);
-            // Once the target has settled, a larger or smaller reported rect is
-            // the user dragging the window; canonicalise that as the new target
-            // so a resize is remembered without ever saving egui's chrome.
-            let outer = self.preferences.rect_force.outer_rect(area);
-            if !forcing
-                && self.preferences.rect_force.settled()
-                && ((outer.width() - target.width()).abs() > 2.0
-                    || (outer.height() - target.height()).abs() > 2.0)
-            {
-                let resized = preferences_open_rect(
-                    Some([outer.min.x, outer.min.y, outer.width(), outer.height()]),
-                    ctx.content_rect(),
-                );
-                keep = saved_rect(resized);
-            }
-        }
+        let keep = keep_window_rect(
+            &mut self.preferences.rect_force,
+            TOPIC_WINDOW,
+            window_rect(&shown),
+            target,
+            forcing,
+            ctx.content_rect(),
+        );
         if self.layout.windows.get("preferences") != Some(&keep) {
             self.layout.windows.insert("preferences".to_owned(), keep);
         }

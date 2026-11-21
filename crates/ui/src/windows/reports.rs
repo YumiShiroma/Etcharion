@@ -267,9 +267,9 @@ impl Shell {
     /// The window: tabs, scope, the table and the footer.
     pub(crate) fn reports_window(&mut self, ctx: &egui::Context) {
         let mut open = self.ui.reports.open;
-        let forcing = self.ui.reports.rect_force.step(open);
         let screen = ctx.content_rect();
         let target = REPORTS_WINDOW.open_rect(self.layout.windows.get("reports").copied(), screen);
+        let forcing = self.ui.reports.rect_force.step(open, target);
         let quiet = self.theme.text_tertiary();
         let window = sized_window(
             self.localizer.tr("action-reports"),
