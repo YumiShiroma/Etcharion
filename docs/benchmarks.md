@@ -530,3 +530,20 @@ A 524-point body at a 20-point pitch shows 29 rows including the dock's
 two-row margin, which `panels::list_band` computes from the same
 `visible_rows` rule the tables use; the two spacers keep the scroll bar and
 offset describing all 10 000. Labels, order and selection are unchanged.
+
+## Board labels borrow their text, headless, 2026-11-21
+
+`pin_labels` and `part_references` cloned every pin number, net name and part
+reference they returned, up to both 400-label caps, on every frame at label
+zoom.
+
+Command: `cargo test -p etcharion-ui a_full_label_cap_measures_its_clones --
+--ignored --nocapture`, debug build, 10 runs, median, both caps full.
+
+| Call, 400 pin labels and 400 references | Before | After |
+|---|---:|---:|
+| one frame of both walks | 0.356 ms, 800 clones | 0.070 ms, 0 clones |
+
+`PinLabel` and `PartLabel` now hold `&str` borrowed from the board's pin and
+component strings; positions, the cap, the net/pin split and the draw order are
+unchanged, and a test pins each pointer to the board's own string.

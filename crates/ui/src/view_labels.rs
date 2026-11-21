@@ -36,23 +36,30 @@ const STACK_ZOOM: f32 = 10.0;
 const MAX_CACHED_HOLES: usize = 4096;
 
 /// A pin number or a net name that belongs on the board.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct PinLabel {
+///
+/// The text borrows the board's own pin and net strings: the label lives for
+/// one frame, the strings for as long as the board, and copying up to
+/// [`MAX_LABELS`] of each per frame measured 800 allocations on a full cap.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PinLabel<'a> {
     /// Where the pin is, in world millimetres.
     pub(crate) at: [f32; 2],
-    /// The text.
-    pub(crate) text: String,
+    /// The text, borrowed from the pin.
+    pub(crate) text: &'a str,
     /// Whether it is a net name rather than a pin number.
     pub(crate) net: bool,
 }
 
 /// A part designator that belongs on the board.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct PartLabel {
+///
+/// Like [`PinLabel`], the text borrows the component's designator rather than
+/// copying it once per frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PartLabel<'a> {
     /// The part's centroid, in world millimetres.
     pub(crate) at: [f32; 2],
-    /// Its reference designator.
-    pub(crate) text: String,
+    /// Its reference designator, borrowed from the component.
+    pub(crate) text: &'a str,
 }
 
 /// Every visible part whose centroid is inside a world box, capped.
@@ -69,7 +76,7 @@ pub(crate) fn part_references(
     limit: usize,
     top: bool,
     bottom: bool,
-) -> Vec<PartLabel> {
+) -> Vec<PartLabel<'_>> {
     let mut labels = Vec::new();
     for component in &board.components {
         if labels.len() >= limit {
@@ -90,7 +97,7 @@ pub(crate) fn part_references(
         }
         labels.push(PartLabel {
             at: [x, y],
-            text: component.reference.clone(),
+            text: &component.reference,
         });
     }
     labels
@@ -107,7 +114,7 @@ pub(crate) fn pin_labels(
     min: [f32; 2],
     max: [f32; 2],
     limit: usize,
-) -> Vec<PinLabel> {
+) -> Vec<PinLabel<'_>> {
     let mut labels = Vec::new();
     for component in &board.components {
         for pin in &component.pins {
@@ -119,7 +126,7 @@ pub(crate) fn pin_labels(
             if !pin.number.is_empty() {
                 labels.push(PinLabel {
                     at: [x, y],
-                    text: pin.number.clone(),
+                    text: &pin.number,
                     net: false,
                 });
             }
@@ -128,7 +135,7 @@ pub(crate) fn pin_labels(
             {
                 labels.push(PinLabel {
                     at: [x, y],
-                    text: net.clone(),
+                    text: net,
                     net: true,
                 });
             }
@@ -216,7 +223,7 @@ impl Shell {
             plate(
                 painter,
                 at + offset,
-                &label.text,
+                label.text,
                 self.theme.text(),
                 if pin { 12.0 } else { 9.5 },
             );
@@ -249,7 +256,7 @@ impl Shell {
             if !rect.contains(at) {
                 continue;
             }
-            plate(painter, at, &label.text, self.theme.text(), 12.0);
+            plate(painter, at, label.text, self.theme.text(), 12.0);
         }
     }
 
@@ -512,27 +519,55 @@ mod tests {
 
     #[test]
     fn labels_keep_the_pins_inside_the_box_and_skip_an_empty_net() {
-        let labels = pin_labels(&board(), [8.0, 8.0], [12.0, 12.0], 100);
+        let board = board();
+        let labels = pin_labels(&board, [8.0, 8.0], [12.0, 12.0], 100);
         assert_eq!(labels.len(), 3, "two pin numbers and one net");
         assert!(labels.iter().any(|label| label.text == "GND" && label.net));
         assert!(labels.iter().any(|label| label.text == "2" && !label.net));
     }
 
     #[test]
+    fn a_label_borrows_the_pins_own_text() {
+        let board = board();
+        let labels = pin_labels(&board, [8.0, 8.0], [12.0, 12.0], 100);
+        let number = labels.iter().find(|label| !label.net).expect("a pin");
+        assert_eq!(
+            number.text.as_ptr(),
+            board.components[0].pins[0].number.as_ptr(),
+            "the label points at the pin's string, not a copy"
+        );
+        let net = labels.iter().find(|label| label.net).expect("a net");
+        assert_eq!(
+            net.text.as_ptr(),
+            board.components[0].pins[0].net.as_ref().unwrap().as_ptr(),
+            "the net label points at the pin's net"
+        );
+        let parts = part_references(&board, [0.0, 0.0], [20.0, 20.0], 100, true, true);
+        assert_eq!(
+            parts[0].text.as_ptr(),
+            board.components[0].reference.as_ptr(),
+            "the reference points at the component's string"
+        );
+    }
+
+    #[test]
     fn pins_outside_the_view_are_not_labelled() {
-        let labels = pin_labels(&board(), [0.0, 0.0], [5.0, 5.0], 100);
+        let board = board();
+        let labels = pin_labels(&board, [0.0, 0.0], [5.0, 5.0], 100);
         assert!(labels.is_empty());
     }
 
     #[test]
     fn the_cap_stops_a_dense_board_flooding_the_view() {
-        let labels = pin_labels(&board(), [8.0, 8.0], [12.0, 12.0], 2);
+        let board = board();
+        let labels = pin_labels(&board, [8.0, 8.0], [12.0, 12.0], 2);
         assert_eq!(labels.len(), 2);
     }
 
     #[test]
     fn a_part_reference_sits_on_the_middle_of_its_pads() {
-        let labels = part_references(&board(), [0.0, 0.0], [20.0, 20.0], 100, true, true);
+        let board = board();
+        let labels = part_references(&board, [0.0, 0.0], [20.0, 20.0], 100, true, true);
         assert_eq!(labels.len(), 1);
         assert_eq!(labels[0].text, "U1");
         assert_eq!(labels[0].at, [10.0, 9.0], "the two pins average to 10, 9");
@@ -675,7 +710,48 @@ mod tests {
         assert_eq!(cache.built, 1, "the revision moved, so the answer did");
     }
 
-    /// The measurement behind `docs/metrics-log.md` 0.0.708.
+    /// The measurement behind `docs/metrics-log.md` 0.0.766.
+    ///
+    /// A board with enough labelled pins and parts to fill both caps: the two
+    /// label walks with their per-label string clones. Debug figures are an
+    /// upper bound; the test is ignored because the fixture is synthetic and
+    /// the timing is a benchmark, not an invariant.
+    #[test]
+    #[ignore]
+    fn a_full_label_cap_measures_its_clones() {
+        let mut board = Board::new();
+        for index in 0..400 {
+            let x = Nm::new(index * 2_000_000);
+            let mut component = Component::new(
+                format!("R{index}"),
+                "10k",
+                "0603",
+                etcharion_model::LayerSide::Top,
+                Point::new(x, Nm::ZERO),
+                Deg::ZERO,
+            );
+            let mut pin = ComponentPin::new(format!("{index}"), Point::new(x, Nm::ZERO));
+            pin.net = Some(format!("N{index}"));
+            component.pins.push(pin);
+            board.components.push(component);
+        }
+        let (min, max) = ([0.0, 0.0], [1000.0, 10.0]);
+        let mut samples = Vec::new();
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            let pins = pin_labels(&board, min, max, MAX_LABELS);
+            let parts = part_references(&board, min, max, MAX_LABELS, true, true);
+            samples.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box((pins, parts));
+        }
+        samples.sort_by(f64::total_cmp);
+        println!(
+            "{} pin labels and {} references: median {:.3} ms",
+            MAX_LABELS, MAX_LABELS, samples[5]
+        );
+    }
+
+    /// The measurement behind `docs/metrics-log.md` 0.0.708.    /// The measurement behind `docs/metrics-log.md` 0.0.708.
     #[test]
     #[ignore]
     fn three_hundred_holes_measure_the_pad_stack_lookups() {

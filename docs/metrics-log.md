@@ -12374,3 +12374,17 @@ Command: `cargo test -p etcharion-ui a_large_parts_list_measures_its_labels --
 --ignored --nocapture` (debug, 10 runs, median), `a_long_parts_list_builds_only_
 the_rows_its_viewport_shows`, and `cargo xtask check`. Default tests 1184;
 locale keys 2536.
+
+## 0.0.766 — board labels borrow their text instead of copying it
+
+`pin_labels` and `part_references` returned owned `String` texts, so a frame at
+label zoom with both caps full cloned up to 800 pin numbers, net names and part
+references. A synthetic board filling both caps measured 0.356 ms per frame for
+the two walks. `PinLabel` and `PartLabel` now carry `&str` borrowed from the
+board, and the same walks measure 0.070 ms with no clone. Positions, the cap,
+the pin/net split and the draw order are unchanged; a test pins each label's
+pointer to the board's own string.
+
+Command: `cargo test -p etcharion-ui a_full_label_cap_measures_its_clones --
+--ignored --nocapture` (debug, 10 runs, median) and `cargo xtask check`. Default
+tests 1186; locale keys 2536.
