@@ -547,3 +547,24 @@ Command: `cargo test -p etcharion-ui a_full_label_cap_measures_its_clones --
 `PinLabel` and `PartLabel` now hold `&str` borrowed from the board's pin and
 component strings; positions, the cap, the net/pin split and the draw order are
 unchanged, and a test pins each pointer to the board's own string.
+
+## Aperture row code lookup, headless, 2026-11-21
+
+`ApertureRows::rows` found each code's use count by scanning the layer row's
+whole aperture list inside the code loop: quadratic in a layer's D-codes,
+whenever the rows were rebuilt.
+
+Command: `cargo test -p etcharion-ui
+a_wide_aperture_layer_measures_its_code_lookups -- --ignored --nocapture`,
+debug build, 10 cold builds, median, one layer with 4 000 D-codes each used
+once.
+
+| Call, 4 000 codes | Median |
+|---|---:|
+| before, linear scan per code | 76.933 ms |
+| after, map query per code | 15.481 ms |
+
+`LayerRow::apertures` is now the `BTreeMap<u32, usize>` it was already built
+from, so the row is counted once in `for_layer` and the row build queries it.
+The remaining 15 ms is the 4 000 localized shape names, built once per board
+edit; the rows, labels, counts and order are unchanged.

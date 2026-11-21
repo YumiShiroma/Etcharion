@@ -770,6 +770,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.764 | **done** — the Parts search stops reformatting every component on every frame: `PartSearch` keeps the lowercased `reference value footprint` spells and the matching rows keyed by board identity, revision, component epoch and the lowercased needle, so a redraw is an `Arc` clone and a component edit, an undo or a keystroke rebuilds once; on a synthetic 10 000-part board the walk goes from 4.503 ms per frame to 0.00007 ms warm, with the cold build at 5.196 ms |
 | 0.0.765 | **done** — the Parts window virtualizes its list: `panels::list_band` applies the dock's `visible_rows` rule to the window's own row pitch and the body draws that band with two spacers, so a 10 000-part board lays out 29 rows and formats 29 labels instead of 10 000, going from 1.244 ms of labels per frame to 0.00349 ms with labels, order and selection unchanged |
 | 0.0.766 | **done** — board labels stop copying their text: `PinLabel` and `PartLabel` carry `&str` borrowed from the board's pins and components, so a frame with both 400-label caps full measures 0.070 ms instead of 0.356 ms and makes no string clone, with positions, cap, pin/net split and draw order unchanged |
+| 0.0.767 | **done** — the aperture row build stops scanning a layer's aperture list per code: `LayerRow::apertures` is the `BTreeMap<u32, usize>` `for_layer` already counts, so one layer with 4 000 D-codes builds in 15.481 ms instead of 76.933 ms, with rows, labels, counts and order unchanged |
 
 ## Stages
 

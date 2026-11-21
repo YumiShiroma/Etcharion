@@ -126,7 +126,9 @@ pub(crate) struct LayerRow {
     pub(crate) ty_lower: String,
     pub(crate) visible: bool,
     pub(crate) objects: usize,
-    pub(crate) apertures: Vec<(u32, usize)>,
+    /// Objects per D-code, so a lookup is a map query rather than a scan of
+    /// the row's whole aperture list.
+    pub(crate) apertures: std::collections::BTreeMap<u32, usize>,
 }
 
 impl LayerRow {
@@ -147,7 +149,7 @@ impl LayerRow {
             ty: layer.ty,
             visible,
             objects: layer.len(),
-            apertures: counts.into_iter().collect(),
+            apertures: counts,
         }
     }
 }

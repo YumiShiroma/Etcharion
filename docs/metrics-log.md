@@ -12388,3 +12388,19 @@ pointer to the board's own string.
 Command: `cargo test -p etcharion-ui a_full_label_cap_measures_its_clones --
 --ignored --nocapture` (debug, 10 runs, median) and `cargo xtask check`. Default
 tests 1186; locale keys 2536.
+
+## 0.0.767 — the aperture row build looks its codes up in a map
+
+`ApertureRows::rows` scanned the layer row's whole aperture list for every code
+in the layer, so a layer with many D-codes paid a quadratic lookup each time the
+rows were rebuilt. One layer with 4 000 codes, each used once, measured 76.933
+ms per cold build in debug. `LayerRow::apertures` now keeps the
+`BTreeMap<u32, usize>` that `for_layer` already counted, and the build queries
+it: 15.481 ms cold. The rest is the 4 000 localized shape names, once per board
+edit. Rows, labels, use counts, layer counts and order are unchanged; the
+existing aperture-row test still pins the counts and the language key.
+
+Command: `cargo test -p etcharion-ui
+a_wide_aperture_layer_measures_its_code_lookups -- --ignored --nocapture`
+(debug, 10 runs, median) and `cargo xtask check`. Default tests 1187; locale
+keys 2536.

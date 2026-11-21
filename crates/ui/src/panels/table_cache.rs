@@ -75,15 +75,14 @@ impl ApertureRows {
         let mut codes: std::collections::BTreeMap<u32, ApertureRow> =
             std::collections::BTreeMap::new();
         for (index, layer) in board.layers.iter().enumerate() {
+            // The layer row already keeps objects per code. A linear scan of
+            // its aperture list inside this loop was quadratic in the layer's
+            // D-codes: 76.9 ms for 4 000 codes in debug.
+            let counts = layers.get(index).map(|row| &row.apertures);
             for (code, aperture) in &layer.apertures {
-                let uses = layers
-                    .get(index)
-                    .and_then(|row| {
-                        row.apertures
-                            .iter()
-                            .find(|(used, _)| used == code)
-                            .map(|(_, count)| *count)
-                    })
+                let uses = counts
+                    .and_then(|counts| counts.get(code))
+                    .copied()
                     .unwrap_or(0);
                 let entry = codes.entry(*code).or_insert_with(|| {
                     let name = crate::object_info::aperture_name(localizer, &aperture.shape);
@@ -349,6 +348,46 @@ mod tests {
         let mut board = Board::new();
         board.push(layer);
         board
+    }
+
+    /// The measurement behind `docs/metrics-log.md` 0.0.767.
+    ///
+    /// One layer with every D-code used once: the row build finds each code's
+    /// use count in the layer row. Debug figures are an upper bound; the test
+    /// is ignored because the fixture is synthetic and the timing is a
+    /// benchmark, not an invariant.
+    #[test]
+    #[ignore]
+    fn a_wide_aperture_layer_measures_its_code_lookups() {
+        let mut layer =
+            etcharion_model::Layer::new("F.CU", LayerKind::Copper, etcharion_model::LayerSide::Top);
+        for code in 1..=4_000u32 {
+            layer.apertures.insert(
+                code,
+                etcharion_model::Aperture {
+                    code,
+                    shape: etcharion_model::ApertureShape::Circle {
+                        diameter: Nm::new(1_000_000),
+                    },
+                },
+            );
+            layer.add_object(ObjectKind::Flash, code, Nm::ZERO, &[Point::ORIGIN], &[]);
+        }
+        let mut board = Board::new();
+        board.push(layer);
+        let shared = SharedBoard::new(board);
+        let rows = crate::widgets::layer_rows(&shared, &[true]);
+        let en = Localizer::new("en").expect("the test locale loads");
+        let mut samples = Vec::new();
+        for _ in 0..10 {
+            let mut cache = ApertureRows::default();
+            let start = std::time::Instant::now();
+            let built = cache.rows(&shared, &rows, "en", &en);
+            samples.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box(built);
+        }
+        samples.sort_by(f64::total_cmp);
+        println!("aperture rows, 4000 codes: median {:.3} ms", samples[5]);
     }
 
     #[test]
