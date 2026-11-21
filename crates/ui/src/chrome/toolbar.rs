@@ -94,7 +94,6 @@ impl Shell {
     fn open_ribbon_preferences(&mut self) {
         self.preferences.open = true;
         self.preferences.query.clear();
-        self.preferences.ribbon_mode = self.mode;
         self.preferences.cards_closed = false;
         self.layout.preferences_topic = PrefTopic::ALL
             .iter()

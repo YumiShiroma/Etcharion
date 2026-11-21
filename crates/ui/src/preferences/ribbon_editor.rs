@@ -79,21 +79,20 @@ impl Shell {
     /// One tab per mode, with the size of its list.
     fn ribbon_tabs(&mut self, ui: &mut egui::Ui) {
         let mut picked = None;
+        let current = self.layout.preferences_ribbon_mode;
         ui.horizontal(|ui| {
             for mode in Mode::ALL {
                 let label = self.localizer.tr(mode.short_key());
                 let count = ribbon::order(&self.layout, mode).len();
                 let text = format!("{label} · {count}");
-                if ui
-                    .selectable_label(self.preferences.ribbon_mode == mode, text)
-                    .clicked()
-                {
+                if ui.selectable_label(current == mode, text).clicked() {
                     picked = Some(mode);
                 }
             }
         });
-        if let Some(mode) = picked {
-            self.preferences.ribbon_mode = mode;
+        if let Some(mode) = picked
+            && select_mode(&mut self.layout.preferences_ribbon_mode, mode)
+        {
             self.preferences.ribbon_drag = None;
             self.preferences.ribbon_drop = None;
         }
@@ -101,7 +100,7 @@ impl Shell {
 
     /// The catalogue: a search, then every command grouped as the factory does.
     fn ribbon_catalogue(&mut self, ui: &mut egui::Ui, height: f32) {
-        let mode = self.preferences.ribbon_mode;
+        let mode = self.layout.preferences_ribbon_mode;
         let query = self.preferences.ribbon_query.trim().to_lowercase();
         let listed = ribbon::order(&self.layout, mode);
         ui.horizontal(|ui| {
@@ -272,7 +271,7 @@ impl Shell {
 
     /// The active mode's list, top to bottom.
     fn ribbon_order(&mut self, ui: &mut egui::Ui, height: f32) {
-        let mode = self.preferences.ribbon_mode;
+        let mode = self.layout.preferences_ribbon_mode;
         let actions = ribbon::order(&self.layout, mode);
         let label = self.localizer.tr(mode.short_key());
         ui.horizontal(|ui| {
@@ -484,6 +483,18 @@ impl Shell {
             self.preferences.ribbon_drop = None;
         }
     }
+}
+
+/// Switches the editor to `clicked`, reporting whether it changed.
+///
+/// Selecting the mode already in front is a no-op, so a click on the active
+/// chip cannot discard a drag or mark the preferences dirty.
+pub(super) fn select_mode(current: &mut Mode, clicked: Mode) -> bool {
+    if *current == clicked {
+        return false;
+    }
+    *current = clicked;
+    true
 }
 
 /// The commands whose name or stable key contains `query`, in factory order.

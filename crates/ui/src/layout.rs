@@ -374,6 +374,12 @@ pub struct Layout {
     /// identity of the page a person last read.
     #[serde(default)]
     pub(crate) preferences_topic: usize,
+    /// The mode whose ribbon the Preferences editor is showing.
+    ///
+    /// Stored beside the other preferences so the editor reopens on the mode
+    /// the user last chose rather than on the workspace's current mode.
+    #[serde(default)]
+    pub(crate) preferences_ribbon_mode: Mode,
     /// How far a panel may stray from 3:2 before the result warns, in percent.
     #[serde(default = "default_panel_ratio_tolerance")]
     pub(crate) panel_ratio_tolerance: f64,
@@ -475,6 +481,7 @@ impl Default for Layout {
             stencil_target: crate::documents::StencilTarget::default(),
             language: String::new(),
             preferences_topic: 0,
+            preferences_ribbon_mode: Mode::Cam,
             panel_ratio_tolerance: default_panel_ratio_tolerance(),
             layer_types: true,
             layer_colours: true,

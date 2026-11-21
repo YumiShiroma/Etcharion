@@ -628,3 +628,57 @@ fn the_last_rows_remove_button_is_not_under_the_bar() {
         remove.right()
     );
 }
+
+#[test]
+fn choosing_a_mode_selects_its_own_stored_list() {
+    use super::ribbon_editor::select_mode;
+    use crate::ribbon::{self, RibbonAction};
+
+    let mut layout = Layout::default();
+    layout.ribbons.insert(
+        Mode::Dfm,
+        RibbonArrangement {
+            order: vec!["save".to_owned(), "new".to_owned()],
+            hidden: Vec::new(),
+        },
+    );
+    assert_eq!(layout.preferences_ribbon_mode, Mode::Cam);
+
+    assert!(
+        select_mode(&mut layout.preferences_ribbon_mode, Mode::Dfm),
+        "clicking DFM selects it"
+    );
+    assert_eq!(layout.preferences_ribbon_mode, Mode::Dfm);
+    assert_eq!(
+        ribbon::order(&layout, layout.preferences_ribbon_mode),
+        vec![RibbonAction::Save, RibbonAction::New],
+        "the right pane reads Layout.ribbons[DFM]"
+    );
+
+    let before = ribbon::order(&layout, Mode::Dfm);
+    assert!(
+        !select_mode(&mut layout.preferences_ribbon_mode, Mode::Dfm),
+        "clicking the active mode changes nothing"
+    );
+    assert_eq!(ribbon::order(&layout, Mode::Dfm), before);
+}
+
+#[test]
+fn the_ribbon_mode_survives_a_restart_and_defaults_to_cam() {
+    let layout = Layout {
+        preferences_ribbon_mode: Mode::Dfm,
+        ..Layout::default()
+    };
+    let text = serde_json::to_string(&layout).unwrap();
+    let back: Layout = serde_json::from_str(&text).unwrap();
+    assert_eq!(back.preferences_ribbon_mode, Mode::Dfm);
+
+    // A layout written before the editor remembered its mode opens on CAM.
+    let mut value = serde_json::to_value(Layout::default()).unwrap();
+    value
+        .as_object_mut()
+        .unwrap()
+        .remove("preferences_ribbon_mode");
+    let old: Layout = serde_json::from_value(value).unwrap();
+    assert_eq!(old.preferences_ribbon_mode, Mode::Cam);
+}

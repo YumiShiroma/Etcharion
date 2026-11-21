@@ -300,8 +300,6 @@ pub(crate) struct PreferencesUi {
     pub(crate) capture: Option<usize>,
     /// What the topic list and the row highlights are filtered by.
     pub(crate) query: String,
-    /// Ribbon mode the editor is showing.
-    pub(crate) ribbon_mode: Mode,
     /// What the ribbon catalogue is filtered by.
     pub(crate) ribbon_query: String,
     /// The ribbon row being dragged, if any.
@@ -325,7 +323,6 @@ impl Shell {
         let mut open = self.preferences.open;
         let forcing = self.preferences.rect_force.step(open);
         if forcing {
-            self.preferences.ribbon_mode = self.mode;
             self.preferences.cards_closed = false;
         }
         let target = preferences_open_rect(size_input(&self.layout), ctx.content_rect());

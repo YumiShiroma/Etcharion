@@ -12735,3 +12735,24 @@ inside the reserved content while the bar is on screen.
 
 Command: `cargo test -p etcharion-ui preferences` and `cargo xtask check`
 (debug, default features). No fixture. Default tests 1241; locale keys 2604.
+
+## 0.0.782 — The ribbon editor's mode chips switch, and the choice stays
+
+Preferences → Tools kept CAM selected whatever chip was clicked. The window's
+`RectForce` never settles because its bounded content reports a width eight
+points wider than the target, so the forced branch ran on every frame and
+re-seeded the editor's mode from the workspace's current mode; a chip wrote the
+new mode and the next frame put CAM back. The mode now lives in
+`layout.preferences_ribbon_mode`, beside the other preferences, with a serde
+default of CAM. A pure `select_mode` writes it and reports whether anything
+changed, so the right pane, its changed markers and the chip all read the same
+stored value, and the choice survives closing the window and a restart. The
+catalogue, list, add and duplicate refusal, up/down, remove, grip and counters
+are unchanged.
+
+Tests pin that selecting DFM makes the right pane read `Layout.ribbons[DFM]`,
+that a click on the active mode changes nothing, and that the stored value
+round-trips through the layout JSON while a file without the field opens on CAM.
+
+Command: `cargo test -p etcharion-ui preferences` and `cargo xtask check`
+(debug, default features). No fixture. Default tests 1243; locale keys 2604.
