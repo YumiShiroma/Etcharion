@@ -330,20 +330,44 @@ impl Shell {
 
     /// The tool-options strip, in the band the stage already reserved.
     ///
-    /// Its width is the row's own content width, clamped to the screen and to
-    /// the layout's minimum, and it is centred on the screen. The height is the
-    /// layout's, not the row's: the stage was fitted before this frame drew it.
+    /// Its width is the row's own measured content width, clamped to the screen
+    /// and to the layout's minimum, and it is centred on the screen. The
+    /// estimate from `needed_width` is only the floor for a tool's first frame;
+    /// after that the row is measured and the result is damped. The height is
+    /// the layout's, not the row's: the stage was fitted before this frame drew
+    /// it.
     fn draw_tool_strip(&mut self, ctx: &egui::Context, screen: egui::Rect, layout: &Layout) {
         let outer = layout::CHROME_MARGIN;
         let gap = layout::CHROME_GAP;
-        let needed = self
-            .armed_strip_tool()
-            .map_or(0.0, crate::tool_strip::needed_width);
-        let max_width = (screen.width() - outer * 2.0).max(1.0);
-        let width = needed.max(layout.strip_min_w).min(max_width);
+        let tool = self.armed_strip_tool();
+        let estimate = tool.map_or(0.0, crate::tool_strip::needed_width);
+        let previous = match (tool, self.ui.strip_measured_tool) {
+            (Some(tool), Some(prev)) if prev == tool => Some((prev, self.ui.strip_applied_w)),
+            _ => None,
+        };
+        // The character estimate is a floor only while a tool has no
+        // measurement of its own; afterwards the measured row rules.
+        let floor = if previous.is_some() {
+            layout.strip_min_w
+        } else {
+            layout.strip_min_w.max(estimate)
+        };
+        let width = match tool {
+            Some(tool) => layout::next_strip_width(
+                previous,
+                tool,
+                self.ui.strip_measured_w,
+                floor,
+                screen.width(),
+                outer,
+            ),
+            None => floor,
+        };
         let (x, width) = layout::strip_span(screen, width, outer);
         let y = screen.min.y + outer + layout.topbar_h + gap + layout.toolbar_h + gap;
         let frame = self.strip_frame();
+        let padding = crate::tool_strip::STRIP_PADDING;
+        let mut row_w = 0.0_f32;
         egui::Area::new(egui::Id::new("tool-strip"))
             .fixed_pos(egui::pos2(x, y))
             .order(egui::Order::Middle)
@@ -354,16 +378,24 @@ impl Shell {
                     // The row is a fixed band, so a row wider than the ribbon
                     // scrolls inside it instead of widening the area and
                     // shifting its centre right.
-                    ui.set_width((width - 24.0).max(1.0));
+                    ui.set_width((width - padding).max(1.0));
                     egui::ScrollArea::horizontal()
                         .auto_shrink(false)
                         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                         .show(ui, |ui| {
-                            ui.set_min_width((width - 24.0).max(1.0));
                             self.tool_strip(ui);
+                            // The row's own width, before the scroll area's
+                            // min width pads it out to the band.
+                            row_w = ui.min_rect().width();
+                            ui.set_min_width((width - padding).max(1.0));
                         });
                 });
             });
+        if let Some(tool) = tool {
+            self.ui.strip_measured_w = row_w + padding;
+            self.ui.strip_applied_w = width;
+            self.ui.strip_measured_tool = Some(tool);
+        }
     }
 
     /// The mode panel and the status panel on the left.

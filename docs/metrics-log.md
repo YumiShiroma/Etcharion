@@ -11927,3 +11927,22 @@ Command: `cargo xtask check` (debug, default features). No fixture: the tests
 build each tool's width from its item helpers and pass the result to
 `strip_span` with a wide and a narrow screen. Default tests 1114; locale keys
 2522.
+
+## 0.0.746 — the tool-options strip is measured, not estimated
+
+`needed_width` approximates localised labels by character count, so the flash
+row could still scroll at a DPI where the estimate came up short. `draw_tool_strip`
+now draws the row as before, reads the scroll content's own `min_rect` width
+before the band pads it out, adds the frame's `STRIP_PADDING`, and stores the
+result with the tool in `ShellUi::strip_measured_w`. The next frame feeds that
+measurement, the last applied width and the tool to `layout::next_strip_width`:
+a new tool starts at `max(strip_min_w, needed_width(tool))`, a wider measurement
+wins at once, a drop shrinks by at most `STRIP_SHRINK_STEP` (2 points) a frame,
+and the result is clamped to the screen less both margins. `strip_span` still
+centres it, and a screen narrower than the content keeps the hidden bar. Five
+tests pin the first frame, growth, the damped drop, the clamp and the tool
+change.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+call `next_strip_width` with a previous tool and width, a measurement, a floor
+and a screen. Default tests 1118; locale keys 2522.

@@ -550,3 +550,69 @@ fn a_valid_layout_document_loads() {
     let text = serde_json::to_string(&layout).unwrap();
     assert_eq!(Layout::from_json(&text).unwrap(), layout);
 }
+
+/// Width tests use a point of slack: only whole-point arithmetic is expected.
+fn near(actual: f32, expected: f32) {
+    assert!(
+        (actual - expected).abs() < 0.5,
+        "expected {expected}, got {actual}"
+    );
+}
+
+#[test]
+fn a_strip_starts_at_its_floor_and_grows_to_the_measurement() {
+    use crate::tool_strip::StripTool;
+    let tool = StripTool::Trace;
+    // The first frame of a tool has no measurement: the estimate floor wins
+    // even when a stale measurement is passed alongside it.
+    near(
+        next_strip_width(None, tool, 900.0, 613.0, 1600.0, 12.0),
+        613.0,
+    );
+    // A row that measures wider than the floor widens the band in one frame.
+    near(
+        next_strip_width(Some((tool, 613.0)), tool, 700.0, 360.0, 1600.0, 12.0),
+        700.0,
+    );
+}
+
+#[test]
+fn a_sudden_measurement_drop_is_damped() {
+    use crate::tool_strip::StripTool;
+    let tool = StripTool::Flash;
+    let first = next_strip_width(Some((tool, 910.0)), tool, 500.0, 360.0, 1600.0, 12.0);
+    near(first, 908.0);
+    // Fed back, the drop continues by the same step instead of jumping.
+    let second = next_strip_width(Some((tool, first)), tool, 500.0, 360.0, 1600.0, 12.0);
+    near(second, 906.0);
+}
+
+#[test]
+fn the_strip_width_holds_the_screen_and_the_floor() {
+    use crate::tool_strip::StripTool;
+    let tool = StripTool::Polygon(crate::polygon::PolygonMode::Basic);
+    // The screen less both margins is the ceiling, even for a wide row.
+    near(
+        next_strip_width(Some((tool, 1800.0)), tool, 1800.0, 360.0, 800.0, 12.0),
+        776.0,
+    );
+    // A floor wider than the screen still loses to the margins.
+    near(next_strip_width(None, tool, 0.0, 900.0, 400.0, 12.0), 376.0);
+}
+
+#[test]
+fn another_tool_resets_the_strip_to_its_estimate() {
+    use crate::tool_strip::StripTool;
+    // The previous pair names the tool, so a different one means the reset.
+    near(
+        next_strip_width(
+            Some((StripTool::Flash, 910.0)),
+            StripTool::Trace,
+            910.0,
+            613.0,
+            1600.0,
+            12.0,
+        ),
+        613.0,
+    );
+}

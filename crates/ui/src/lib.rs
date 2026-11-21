@@ -612,6 +612,12 @@ struct ShellUi {
     /// Width the ribbon drew this frame, so the options strip under it shares
     /// the same block instead of measuring the tools a second time.
     toolbar_w: f32,
+    /// The strip row's measured width, frame padding included, last frame.
+    strip_measured_w: f32,
+    /// The area width the strip drew last frame, after clamping and damping.
+    strip_applied_w: f32,
+    /// The tool the two widths belong to; a change resets them.
+    strip_measured_tool: Option<crate::tool_strip::StripTool>,
     /// Waivers saved beside the layout, grouped by board.
     waiver_book: waiver_book::WaiverBook,
     /// The trace being drawn click by click.

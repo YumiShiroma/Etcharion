@@ -117,7 +117,7 @@ pub(crate) fn strip_for(
 }
 
 /// Room the panel frame spends on both sides of the row, in points.
-const STRIP_PADDING: f32 = 24.0;
+pub(crate) const STRIP_PADDING: f32 = 24.0;
 /// Point sizes the strip draws its text at.
 const NAME_SIZE: f32 = 11.5;
 const LABEL_SIZE: f32 = 10.0;

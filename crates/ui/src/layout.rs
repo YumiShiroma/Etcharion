@@ -532,6 +532,37 @@ pub(crate) fn strip_span(screen: egui::Rect, cap: f32, margin: f32) -> (f32, f32
     (screen.center().x - width * 0.5, width)
 }
 
+/// Most a strip may shrink in one frame when its row measures smaller.
+pub(crate) const STRIP_SHRINK_STEP: f32 = 2.0;
+
+/// The width the strip's area takes next frame.
+///
+/// `previous` is the tool and the width drawn last frame, `measured` is the
+/// row's own width this frame with the frame's padding included, and `floor`
+/// is the smallest area the shell allows. The first frame of a tool - no
+/// previous pair, or a pair belonging to another tool - starts at `floor`,
+/// which the shell builds from the character estimate. Afterwards a growing
+/// row wins at once, while a shrinking one is held to `STRIP_SHRINK_STEP` a
+/// frame so a row that toggles between layouts cannot oscillate. The result
+/// stays between one point and the screen less both margins.
+pub(crate) fn next_strip_width(
+    previous: Option<(crate::tool_strip::StripTool, f32)>,
+    tool: crate::tool_strip::StripTool,
+    measured: f32,
+    floor: f32,
+    screen_w: f32,
+    margin: f32,
+) -> f32 {
+    let cap = (screen_w - margin * 2.0).max(1.0);
+    let width = match previous {
+        Some((prev_tool, prev_w)) if prev_tool == tool && prev_w > 0.0 => {
+            measured.max(prev_w - STRIP_SHRINK_STEP).max(floor)
+        }
+        _ => floor,
+    };
+    width.clamp(1.0, cap)
+}
+
 pub(crate) fn remember(recent: &mut Vec<String>, path: &str, limit: usize) {
     recent.retain(|entry| entry != path);
     recent.insert(0, path.to_owned());
