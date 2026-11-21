@@ -561,6 +561,8 @@ impl Shell {
         // The old fit belongs to the old board: the zoom label reads the new
         // scale against it until the fit below runs.
         self.frame.fit_scale = 0.0;
+        // The load's own hitch is not a frame time for the HUD's median.
+        self.frame.frame_times.clear();
         self.frame.drawn_instances = gpu.drawn_instances();
         // The scene is the shell's now: a colour change repaints it instead of
         // rebuilding the board, and a scene left over from the previous project

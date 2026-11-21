@@ -51,7 +51,40 @@ pub(crate) struct FrameState {
     pub(crate) exit_after: Option<u32>,
 }
 
+/// How many recent frame times the camera HUD's median reads.
+pub(crate) const HUD_FRAME_SAMPLES: usize = 60;
+
+/// The median of `times`, sorting them in place, or `None` under three samples.
+///
+/// An even count averages the two middle samples, so the result is the middle
+/// of the sorted list rather than whichever of the pair happens to sort last.
+pub(crate) fn median_duration(times: &mut [Duration]) -> Option<Duration> {
+    if times.len() < 3 {
+        return None;
+    }
+    times.sort_unstable();
+    let middle = times.len() / 2;
+    Some(if times.len().is_multiple_of(2) {
+        (times[middle - 1] + times[middle]) / 2
+    } else {
+        times[middle]
+    })
+}
+
 impl FrameState {
+    /// The median of the most recent [`HUD_FRAME_SAMPLES`] frame times.
+    ///
+    /// The samples are copied to a fixed buffer before the sort, so the HUD
+    /// reads the deque without changing the order the exit summary prints from.
+    pub(crate) fn frame_median(&self) -> Option<Duration> {
+        let mut samples = [Duration::ZERO; HUD_FRAME_SAMPLES];
+        let count = self.frame_times.len().min(HUD_FRAME_SAMPLES);
+        for (slot, time) in samples.iter_mut().zip(self.frame_times.iter().rev()) {
+            *slot = *time;
+        }
+        median_duration(&mut samples[..count])
+    }
+
     /// The counters reported by a freshly built board.
     pub(crate) fn measured(
         adapter: String,
@@ -97,6 +130,34 @@ impl Default for FrameState {
             job_rx: None,
             exit_after: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ms(value: u64) -> Duration {
+        Duration::from_millis(value)
+    }
+
+    #[test]
+    fn an_odd_count_takes_the_middle_of_an_unsorted_list() {
+        let mut times = [ms(5), ms(1), ms(3), ms(2), ms(4)];
+        assert_eq!(median_duration(&mut times), Some(ms(3)));
+    }
+
+    #[test]
+    fn an_even_count_averages_the_two_middle_samples() {
+        let mut times = [ms(40), ms(10), ms(30), ms(20)];
+        assert_eq!(median_duration(&mut times), Some(ms(25)));
+    }
+
+    #[test]
+    fn fewer_than_three_samples_have_no_median() {
+        assert_eq!(median_duration(&mut []), None);
+        assert_eq!(median_duration(&mut [ms(7)]), None);
+        assert_eq!(median_duration(&mut [ms(9), ms(3)]), None);
     }
 }
 

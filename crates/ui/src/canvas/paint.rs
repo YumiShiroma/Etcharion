@@ -8,9 +8,6 @@ use etcharion_render::{CursorKind, CursorMark, GridSpec, LabelAnchor, OverlayLin
 /// The colour selection boxes and measurement lines keep.
 const ACCENT: [f32; 4] = [1.0, 0.82, 0.18, 1.0];
 
-/// The camera HUD's box, wide enough for its three monospace lines.
-const HUD_SIZE: egui::Vec2 = egui::Vec2::new(330.0, 76.0);
-
 impl Shell {
     /// Paints the extruded board solid with a simple orbit camera.
     pub(crate) fn paint_3d(
@@ -299,7 +296,8 @@ impl Shell {
     pub(super) fn paint_hud(&self, painter: &egui::Painter, stage: egui::Rect) {
         let space = self.board.origins.space();
         let grid = self.board.origins.grid();
-        let hud = crate::layout::hud_rect(stage, HUD_SIZE, crate::layout::CHROME_GAP);
+        let hud =
+            crate::layout::hud_rect(stage, crate::layout::HUD_SIZE, crate::layout::CHROME_GAP);
         painter.rect_filled(hud, 4.0, egui::Color32::from_black_alpha(200));
         painter.rect_stroke(
             hud,
@@ -307,10 +305,21 @@ impl Shell {
             egui::Stroke::new(1.0, self.theme.panel_stroke()),
             egui::StrokeKind::Inside,
         );
+        // The median is read while the HUD paints, once per frame; the line
+        // never asks for a repaint of its own.
+        let frame_line = match self.frame.frame_median() {
+            Some(median) => {
+                let millis = median.as_secs_f64() * 1_000.0;
+                let fps = if millis > 0.0 { 1_000.0 / millis } else { 0.0 };
+                format!("frame {millis:.1} ms ({fps:.0} fps)")
+            }
+            None => "frame —".to_owned(),
+        };
         let text = format!(
             "camera {:.3}, {:.3}  scale {:.4}  ppp {:.2}
 origin {:.3}, {:.3}  grid {:.3}, {:.3}
-viewport {:.0} x {:.0}",
+viewport {:.0} x {:.0}
+{}",
             self.camera.centre[0],
             self.camera.centre[1],
             self.camera.scale,
@@ -321,6 +330,7 @@ viewport {:.0} x {:.0}",
             grid.y.get() as f32 / 1e6,
             self.frame.viewport[0],
             self.frame.viewport[1],
+            frame_line,
         );
         painter.text(
             hud.left_top() + egui::vec2(8.0, 6.0),

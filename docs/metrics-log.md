@@ -11963,3 +11963,22 @@ narrower than the HUD and a stage shorter than it.
 Command: `cargo xtask check` (debug, default features). No fixture: the tests
 call `hud_rect` with a stage, a size and the standard margin. Default tests
 1121; locale keys 2522.
+
+## 0.0.748 — the camera HUD reports the frame time
+
+The HUD carried the camera, the origin, the grid and the viewport but not the
+number the owner reads first when a view feels slow. `paint_hud` now draws a
+fourth line, `frame 12.4 ms (81 fps)`, from `FrameState::frame_median`: the
+median of the last 60 entries of the existing `frame_times` deque, taken from a
+fixed buffer so the sort allocates nothing and leaves the deque in the order the
+exit summary prints from, with an even count averaging its two middle samples
+and fps as `1000 / median`. Fewer than three samples — at startup and after a
+load clears the deque — print `frame —`. The line is recomputed as the HUD
+paints, once per frame, and asks for no repaint of its own. `layout::HUD_SIZE`
+grows by one 12-point line to 330 by 88, the three `hud_rect` tests read the
+constant, and a fourth pins the growth.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+call `median_duration` with an odd unsorted list, an even list and lists shorter
+than three, then compare two `hud_rect` heights. Default tests 1125; locale keys
+2522.

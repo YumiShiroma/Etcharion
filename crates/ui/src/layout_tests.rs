@@ -79,28 +79,37 @@ fn a_card_taller_than_the_stage_stops_above_the_hint_line() {
 #[test]
 fn the_hud_hangs_at_the_stage_top_left() {
     let stage = egui::Rect::from_min_max(egui::pos2(324.0, 118.0), egui::pos2(1240.0, 888.0));
-    let hud = hud_rect(stage, egui::vec2(330.0, 76.0), CHROME_GAP);
+    let hud = hud_rect(stage, HUD_SIZE, CHROME_GAP);
     assert_eq!(hud.min, stage.min + egui::vec2(CHROME_GAP, CHROME_GAP));
-    assert_eq!(hud.size(), egui::vec2(330.0, 76.0));
+    assert_eq!(hud.size(), HUD_SIZE);
 }
 
 #[test]
 fn a_stage_narrower_than_the_hud_keeps_it_inside() {
     let stage = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(200.0, 400.0));
-    let hud = hud_rect(stage, egui::vec2(330.0, 76.0), CHROME_GAP);
+    let hud = hud_rect(stage, HUD_SIZE, CHROME_GAP);
     assert!(hud.min.x >= stage.min.x && hud.max.x <= stage.max.x);
-    assert!(hud.width() < 330.0, "the box shrinks to the stage");
+    assert!(hud.width() < HUD_SIZE.x, "the box shrinks to the stage");
 }
 
 #[test]
 fn a_stage_shorter_than_the_hud_stops_above_the_bottom() {
     let stage = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(800.0, 60.0));
-    let hud = hud_rect(stage, egui::vec2(330.0, 76.0), CHROME_GAP);
+    let hud = hud_rect(stage, HUD_SIZE, CHROME_GAP);
     assert!(
         hud.max.y <= stage.max.y,
         "the hud does not cross the bottom"
     );
     assert!(hud.min.y >= stage.min.y);
+}
+
+#[test]
+fn the_frame_line_grows_the_hud_by_one_text_line() {
+    let stage = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
+    let four = hud_rect(stage, HUD_SIZE, CHROME_GAP);
+    let three = hud_rect(stage, HUD_SIZE - egui::vec2(0.0, HUD_LINE), CHROME_GAP);
+    assert_eq!(four.height() - three.height(), HUD_LINE);
+    assert_eq!(HUD_SIZE.y, 88.0);
 }
 
 #[test]

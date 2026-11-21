@@ -521,6 +521,12 @@ pub(crate) fn card_rect(stage: egui::Rect, size: egui::Vec2, margin: f32) -> egu
     egui::Rect::from_min_size(egui::pos2(x, inner.max.y - size.y), size)
 }
 
+/// One line of monospace text at the HUD's ten-point size.
+pub(crate) const HUD_LINE: f32 = 12.0;
+
+/// The camera HUD's box, wide enough for its four monospace lines.
+pub(crate) const HUD_SIZE: egui::Vec2 = egui::Vec2::new(330.0, 76.0 + HUD_LINE);
+
 /// Places a HUD of `size` at the top-left corner of the stage.
 ///
 /// The stage already excludes the top bar, the ribbon and the tool-options
