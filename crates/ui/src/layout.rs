@@ -516,6 +516,17 @@ pub(crate) fn card_rect(stage: egui::Rect, size: egui::Vec2, margin: f32) -> egu
     egui::Rect::from_min_size(egui::pos2(x, inner.max.y - size.y), size)
 }
 
+/// The left edge and width of a strip `cap` wide, centred on the screen.
+///
+/// The strip is a fixed-size band, not a box around its row: a row that would
+/// be wider than the ribbon must not push the band right, so the width is the
+/// cap itself. A screen too narrow for the cap plus a margin on both sides
+/// keeps the margin and gives the strip what is left.
+pub(crate) fn strip_span(screen: egui::Rect, cap: f32, margin: f32) -> (f32, f32) {
+    let width = cap.clamp(1.0, (screen.width() - margin * 2.0).max(1.0));
+    (screen.center().x - width * 0.5, width)
+}
+
 pub(crate) fn remember(recent: &mut Vec<String>, path: &str, limit: usize) {
     recent.retain(|entry| entry != path);
     recent.insert(0, path.to_owned());

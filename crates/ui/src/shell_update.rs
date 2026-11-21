@@ -338,18 +338,27 @@ impl Shell {
         let gap = layout::CHROME_GAP;
         let cap = (screen.width() - outer * 2.0).clamp(1.0, 980.0);
         let cap = self.ui.toolbar_w.clamp(1.0, cap);
-        let x = screen.min.x + (screen.width() - cap) * 0.5;
+        let (x, width) = layout::strip_span(screen, cap, outer);
         let y = screen.min.y + outer + layout.topbar_h + gap + layout.toolbar_h + gap;
         let frame = self.strip_frame();
         egui::Area::new(egui::Id::new("tool-strip"))
             .fixed_pos(egui::pos2(x, y))
             .order(egui::Order::Middle)
             .show(ctx, |ui| {
-                ui.set_width(cap);
+                ui.set_width(width);
                 ui.set_height(layout.strip_h);
                 frame.show(ui, |ui| {
-                    ui.set_min_width((cap - 24.0).max(1.0));
-                    self.tool_strip(ui);
+                    // The row is a fixed band, so a row wider than the ribbon
+                    // scrolls inside it instead of widening the area and
+                    // shifting its centre right.
+                    ui.set_width((width - 24.0).max(1.0));
+                    egui::ScrollArea::horizontal()
+                        .auto_shrink(false)
+                        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                        .show(ui, |ui| {
+                            ui.set_min_width((width - 24.0).max(1.0));
+                            self.tool_strip(ui);
+                        });
                 });
             });
     }

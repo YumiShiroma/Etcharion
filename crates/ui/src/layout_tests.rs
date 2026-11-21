@@ -109,6 +109,37 @@ fn an_oversized_side_leaves_the_stage_on_screen() {
 }
 
 #[test]
+fn the_tool_strip_is_the_cap_wide_and_centred() {
+    let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
+    let (x, width) = strip_span(screen, 695.0, CHROME_MARGIN);
+    assert_eq!(width, 695.0);
+    assert_eq!(x, screen.center().x - 695.0 / 2.0);
+    assert_eq!(x + width - screen.center().x, width / 2.0);
+}
+
+#[test]
+fn a_screen_narrower_than_the_strip_keeps_the_margin() {
+    let screen = egui::Rect::from_min_max(egui::pos2(20.0, 0.0), egui::pos2(520.0, 400.0));
+    let (x, width) = strip_span(screen, 695.0, CHROME_MARGIN);
+    assert_eq!(width, screen.width() - CHROME_MARGIN * 2.0);
+    assert_eq!(x, screen.min.x + CHROME_MARGIN);
+    assert_eq!(x + width, screen.max.x - CHROME_MARGIN);
+}
+
+#[test]
+fn the_strip_width_is_the_cap_to_the_point() {
+    let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
+    for cap in [1.0, 333.25, 979.5] {
+        let (x, width) = strip_span(screen, cap, CHROME_MARGIN);
+        assert_eq!(
+            width, cap,
+            "the area is the cap, not its row's measured width"
+        );
+        assert_eq!(x, screen.center().x - cap / 2.0);
+    }
+}
+
+#[test]
 fn a_layout_without_a_profile_is_a_mouse_layout() {
     // Layouts saved before the input profiles existed must keep working.
     let layout = Layout::default();

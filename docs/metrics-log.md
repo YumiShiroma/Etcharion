@@ -11889,3 +11889,22 @@ height.
 Command: `cargo xtask check` (debug, default features). No fixture: the tests
 build a layer with two apertures, choose one, allocate past 10, switch layers
 and round-trip the layout. Default tests 1108; locale keys 2522.
+
+## 0.0.744 — the tool-options strip is a fixed band
+
+The strip under the ribbon was drawn as a floating box around its row, so a row
+wider than the ribbon grew the area to the right: in the owner's screenshot the
+ribbon was 695 points and the strip 850, sharing a left edge but not a centre.
+`draw_tool_strip` now takes its x and width from `layout::strip_span(screen,
+cap, margin)`, a pure function: the width is the cap itself, the x is
+`screen.center().x - width / 2`, and a screen narrower than the cap plus two
+margins gives the margin back and clamps the strip between them. The row lives
+in a horizontal `ScrollArea` with its bar hidden, so it scrolls inside the band
+instead of widening it; the frame fills the band, `set_width` and `set_min_width`
+agree with it, and the height and the stage's reserved band are the ones they
+were. Three tests pin the wide case to the point, the narrow clamp and the cap
+width for fractional caps.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+call `strip_span` with a screen, a cap and a margin. Default tests 1111; locale
+keys 2522.
