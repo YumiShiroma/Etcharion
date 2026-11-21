@@ -16,8 +16,35 @@ use crate::ribbon::{self, RibbonAction};
 const ROW: f32 = 24.0;
 /// Gap between the two panes.
 const GAP: f32 = 1.0;
-/// The pane split: the catalogue gets a little less than the ribbon.
-const CATALOGUE_SHARE: f32 = 0.47;
+/// How far an action stays inside a bar that has to float over the rows.
+pub(super) const OVERLAY_CLEARANCE: f32 = 4.0;
+
+/// The two panes of a given width, split equally.
+///
+/// `ribbon-v1` draws the catalogue and the mode list as two equal columns. A
+/// narrow window still gets two non-overlapping panes, so neither may claim a
+/// minimum wider than its share.
+pub(super) fn pane_widths(available: f32) -> (f32, f32) {
+    let pane = ((available - GAP) / 2.0).max(0.0);
+    (pane, pane)
+}
+
+/// The width a pane gives its rows, and the inset its actions keep.
+///
+/// Both panes reserve the bar the way the aperture rail does, so a floating
+/// handle never sits over a remove cross or an arrow. When the pane is too
+/// narrow for even a few points of content the bar has to overlay it; the rows
+/// then use the full width but their actions stop `OVERLAY_CLEARANCE` before
+/// the bar starts.
+pub(super) fn pane_fit(available: f32, scroll: &egui::style::ScrollStyle) -> (f32, f32) {
+    let content = crate::widgets::scroll_content_width(available, scroll);
+    if content >= OVERLAY_CLEARANCE {
+        (content, 0.0)
+    } else {
+        let inset = crate::widgets::scroll_bar_width(scroll) + OVERLAY_CLEARANCE;
+        (available.max(0.0), inset)
+    }
+}
 
 impl Shell {
     /// The two panes, the mode tabs and the search.
@@ -29,8 +56,7 @@ impl Shell {
         ui.add_space(4.0);
         let height = ui.available_height().max(220.0);
         let width = ui.available_width();
-        let left = ((width - GAP) * CATALOGUE_SHARE).max(160.0);
-        let right = (width - GAP - left).max(160.0);
+        let (left, right) = pane_widths(width);
         ui.horizontal_top(|ui| {
             ui.allocate_ui_with_layout(
                 egui::vec2(left, height),
@@ -126,6 +152,9 @@ impl Shell {
                     .max_height(body)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
+                        let (content, action_inset) =
+                            pane_fit(ui.available_width(), &ui.spacing().scroll);
+                        ui.set_width(content);
                         let mut group = "";
                         for action in matches {
                             if action.group() != group {
@@ -137,15 +166,28 @@ impl Shell {
                                         .color(self.theme.text_tertiary()),
                                 );
                             }
-                            self.catalogue_row(ui, mode, action, listed.contains(&action));
+                            self.catalogue_row(
+                                ui,
+                                mode,
+                                action,
+                                listed.contains(&action),
+                                action_inset,
+                            );
                         }
                     });
             });
     }
 
     /// One catalogue row: icon, name, key, and whether the mode has it.
-    fn catalogue_row(&mut self, ui: &mut egui::Ui, mode: Mode, action: RibbonAction, listed: bool) {
-        let width = (ui.available_width() - 4.0).max(80.0);
+    fn catalogue_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        mode: Mode,
+        action: RibbonAction,
+        listed: bool,
+        action_inset: f32,
+    ) {
+        let width = ui.available_width();
         let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, ROW));
         let response = ui.interact(
             rect,
@@ -187,6 +229,7 @@ impl Shell {
                 }
                 ui.add(egui::Label::new(name).truncate().selectable(false));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_space(action_inset);
                     let arrow = if listed {
                         "✓"
                     } else {
@@ -275,7 +318,6 @@ impl Shell {
         );
         ui.add_space(4.0);
         let body = (height - 58.0).max(80.0);
-        let accent = self.theme.accent();
         egui::Frame::NONE
             .fill(self.theme.row_alt())
             .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
@@ -295,6 +337,9 @@ impl Shell {
                     .max_height(body)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
+                        let (content, action_inset) =
+                            pane_fit(ui.available_width(), &ui.spacing().scroll);
+                        ui.set_width(content);
                         let mut rows: Vec<(RibbonAction, egui::Rect)> = Vec::new();
                         for (index, action) in actions.iter().copied().enumerate() {
                             let rect = self.ribbon_order_row(
@@ -303,7 +348,7 @@ impl Shell {
                                 action,
                                 index,
                                 actions.len(),
-                                accent,
+                                action_inset,
                             );
                             rows.push((action, rect));
                         }
@@ -320,9 +365,10 @@ impl Shell {
         action: RibbonAction,
         index: usize,
         len: usize,
-        accent: egui::Color32,
+        action_inset: f32,
     ) -> egui::Rect {
-        let width = (ui.available_width() - 4.0).max(88.0);
+        let accent = self.theme.accent();
+        let width = ui.available_width();
         let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, ROW));
         let applies = action.applies(mode);
         let changed = ribbon::changed(&self.layout, mode, action);
@@ -380,6 +426,7 @@ impl Shell {
                     .on_hover_text(self.localizer.tr("prefs-ribbon-not-applicable"));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_space(action_inset);
                     if changed {
                         ui.label(egui::RichText::new("•").size(10.0).color(accent))
                             .on_hover_text(self.localizer.tr("prefs-ribbon-changed"));

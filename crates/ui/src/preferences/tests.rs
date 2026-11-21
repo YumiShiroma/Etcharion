@@ -538,3 +538,93 @@ fn the_window_body_and_cards_are_painted_from_the_theme() {
         assert_eq!(cards::card_line(theme), theme.panel_stroke());
     }
 }
+
+#[test]
+fn the_ribbon_panes_reserve_the_scrollbar_width() {
+    use super::ribbon_editor::{OVERLAY_CLEARANCE, pane_fit, pane_widths};
+
+    let mut floating = egui::style::ScrollStyle::floating();
+    floating.bar_width = 6.0;
+    floating.bar_inner_margin = 4.0;
+    let (content, inset) = pane_fit(400.0, &floating);
+    assert!((content - (400.0 - floating.bar_width - floating.bar_inner_margin)).abs() < 1e-6);
+    assert_eq!(inset, 0.0);
+
+    // A solid bar already takes its own width out of the content.
+    let solid = egui::style::ScrollStyle::solid();
+    let (content, inset) = pane_fit(400.0, &solid);
+    assert!((content - (400.0 - solid.allocated_width())).abs() < 1e-6);
+    assert_eq!(inset, 0.0);
+
+    // Too narrow to reserve the bar: it overlays, and the actions keep the
+    // overlay clearance plus the bar's own width.
+    let (content, inset) = pane_fit(floating.bar_width + floating.bar_inner_margin, &floating);
+    assert_eq!(content, floating.bar_width + floating.bar_inner_margin);
+    assert!(
+        (inset - (floating.bar_width + floating.bar_inner_margin + OVERLAY_CLEARANCE)).abs() < 1e-6
+    );
+
+    // Equal panes, and a narrow window still leaves them side by side.
+    for available in [400.0, 120.0, 40.0] {
+        let (left, right) = pane_widths(available);
+        assert_eq!(left, right, "the panes are equal at {available}");
+        assert!(
+            left + right <= available,
+            "the panes overlap at {available}"
+        );
+    }
+}
+
+#[test]
+fn the_last_rows_remove_button_is_not_under_the_bar() {
+    use super::ribbon_editor::pane_fit;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    const ROW: f32 = 24.0;
+    const PANE: f32 = 240.0;
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(PANE, 200.0))
+        .build_ui(|ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("ribbon-order")
+                .max_height(140.0)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    let (content, inset) = pane_fit(ui.available_width(), &ui.spacing().scroll);
+                    ui.set_width(content);
+                    for row in 0..3 {
+                        let width = ui.available_width();
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(width, ROW),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
+                                ui.label(format!("row {row}"));
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.add_space(inset);
+                                        ui.add(egui::Button::new("x").frame(false));
+                                    },
+                                );
+                            },
+                        );
+                    }
+                    // Overflow the pane while the last row stays visible.
+                    ui.add_space(140.0);
+                });
+        });
+    harness.run();
+    let remove = harness
+        .get_all_by_label("x")
+        .last()
+        .expect("the last row has a remove button")
+        .rect();
+    let scroll = harness.ctx.style_of(egui::Theme::Dark).spacing.scroll;
+    let bar_left = PANE - crate::widgets::scroll_bar_width(&scroll);
+    assert!(
+        remove.right() <= bar_left + 1e-3,
+        "the remove button ends at {} but the bar starts at {bar_left}",
+        remove.right()
+    );
+}

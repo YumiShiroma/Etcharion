@@ -58,6 +58,27 @@ pub(crate) fn window_rect<R>(shown: &Option<egui::InnerResponse<R>>) -> Option<[
     Some([rect.min.x, rect.min.y, rect.width(), rect.height()])
 }
 
+/// The width a scroll area keeps for its bar.
+///
+/// A floating bar is painted over the content, so its width and inner margin
+/// have to come out of the content; a solid bar already allocates its own
+/// width, which `ScrollStyle::allocated_width` reports.
+pub(crate) fn scroll_bar_width(scroll: &egui::style::ScrollStyle) -> f32 {
+    if scroll.floating {
+        scroll.bar_width + scroll.bar_inner_margin
+    } else {
+        scroll.allocated_width()
+    }
+}
+
+/// The width a scroll area's content may use once the bar is kept clear.
+///
+/// A width below the bar clamps to zero rather than going negative, which egui
+/// would read as unbounded.
+pub(crate) fn scroll_content_width(available: f32, scroll: &egui::style::ScrollStyle) -> f32 {
+    (available - scroll_bar_width(scroll)).max(0.0)
+}
+
 /// The gap between a button and the side list it opens, in points.
 const SIDE_MENU_GAP: f32 = 5.0;
 

@@ -12715,3 +12715,23 @@ than a panic.
 
 Command: `cargo test -p etcharion-ui preferences` and `cargo xtask check`
 (debug, default features). No fixture. Default tests 1239; locale keys 2604.
+
+## 0.0.781 — The ribbon editor keeps its actions clear of the scrollbar
+
+Preferences → Tools drew each pane's floating scrollbar over the rows, so the
+remove cross and the up/down arrows sat under the handle and the command text
+was clipped. Both panes now set their content width to the available width minus
+the bar before drawing a row, through the same `widgets::scroll_content_width`
+the aperture rail uses: the bar plus inner margin when floating, and
+`allocated_width` when solid. The catalogue and the mode list are equal halves
+of the window, so a narrow window still shows both without overlapping; when
+there is no room left for even four points of content the bar overlays and the
+row actions stop four points before it. Rows use the reserved width as their
+right edge, so the cross, the arrows and the key label stay inside it.
+
+Tests pin the floating, solid and narrow arithmetic, equal non-overlapping
+panes down to 40 points, and a kittest that puts the last row's remove button
+inside the reserved content while the bar is on screen.
+
+Command: `cargo test -p etcharion-ui preferences` and `cargo xtask check`
+(debug, default features). No fixture. Default tests 1241; locale keys 2604.
