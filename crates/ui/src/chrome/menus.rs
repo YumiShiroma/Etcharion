@@ -19,6 +19,7 @@ pub(super) const ROW_GAP: f32 = 7.0;
 /// or not an item carries a picture. The image follows the button's own colour,
 /// so a disabled row greys its icon with its text.
 fn item_button(
+    ctx: &egui::Context,
     icons: &icons::IconPack,
     icon: Option<Icon>,
     label: String,
@@ -27,7 +28,7 @@ fn item_button(
     let side = egui::vec2(ROW_ICON, ROW_ICON);
     let id = egui::Id::new(("menu-row", label.as_str(), shortcut));
     let icon_atom = match icon {
-        Some(icon) => egui::Atom::from(icons.image(icon).fit_to_exact_size(side)),
+        Some(icon) => egui::Atom::from(icons.image(ctx, icon).fit_to_exact_size(side)),
         // An item without a picture keeps the column: the labels still line up.
         None => egui::Atom::custom(id.with("icon"), side),
     };
@@ -74,17 +75,18 @@ impl Shell {
         label: String,
         shortcut: Option<&str>,
     ) -> egui::Response {
-        ui.add(self.menu_button(icon, label, shortcut))
+        ui.add(self.menu_button(ui.ctx(), icon, label, shortcut))
     }
 
     /// The button of a plain row, for a caller that has to add a condition.
     pub(super) fn menu_button(
         &self,
+        ctx: &egui::Context,
         icon: Option<Icon>,
         label: String,
         shortcut: Option<&str>,
     ) -> egui::Button<'static> {
-        item_button(&self.icons, icon, label, shortcut)
+        item_button(ctx, &self.icons, icon, label, shortcut)
     }
 
     /// The row a submenu opens from.
@@ -96,11 +98,12 @@ impl Shell {
     /// behind the row.
     pub(super) fn menu_sub(
         &self,
+        ctx: &egui::Context,
         icon: Option<Icon>,
         label: String,
         shortcut: Option<&str>,
     ) -> egui::Button<'static> {
-        self.menu_button(icon, label, shortcut)
+        self.menu_button(ctx, icon, label, shortcut)
             .right_text(crate::fonts::ICON_CHEVRON_RIGHT)
     }
 }
@@ -125,7 +128,12 @@ impl Shell {
 
     /// The Origins menu: arm one origin, or open the datum dialog.
     pub(crate) fn origins_menu(&mut self, ui: &mut egui::Ui) {
-        let button = self.menu_sub(Some(Icon::Origins), self.localizer.tr("menu-origins"), None);
+        let button = self.menu_sub(
+            ui.ctx(),
+            Some(Icon::Origins),
+            self.localizer.tr("menu-origins"),
+            None,
+        );
         let _ = egui::containers::menu::SubMenuButton::from_button(button)
             .ui(ui, |ui| self.origins_items(ui));
     }
@@ -283,7 +291,12 @@ impl Shell {
 
     /// The Edit menu's Mirror submenu: the two axes.
     fn edit_mirror_menu(&mut self, ui: &mut egui::Ui) {
-        let button = self.menu_sub(Some(Icon::Mirror), self.localizer.tr("action-mirror"), None);
+        let button = self.menu_sub(
+            ui.ctx(),
+            Some(Icon::Mirror),
+            self.localizer.tr("action-mirror"),
+            None,
+        );
         let _ = egui::containers::menu::SubMenuButton::from_button(button)
             .ui(ui, |ui| self.mirror_items(ui));
     }
@@ -429,10 +442,13 @@ impl Shell {
         if recent.is_empty() {
             // Nothing to list. A row that opens an empty box looks broken; a
             // row out of reach says the same thing without the click.
-            ui.add_enabled(false, self.menu_button(Some(Icon::Recent), label, None));
+            ui.add_enabled(
+                false,
+                self.menu_button(ui.ctx(), Some(Icon::Recent), label, None),
+            );
             return;
         }
-        let button = self.menu_sub(Some(Icon::Recent), label, None);
+        let button = self.menu_sub(ui.ctx(), Some(Icon::Recent), label, None);
         let _ = egui::containers::menu::SubMenuButton::from_button(button).ui(ui, |ui| {
             for path in &recent {
                 let name = path.file_name().map_or_else(

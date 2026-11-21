@@ -145,7 +145,7 @@ impl Shell {
         let label = self.localizer.tr(key);
         let image = self
             .icons
-            .image(icon)
+            .image(ui.ctx(), icon)
             .fit_to_exact_size(egui::vec2(17.0, 17.0))
             .tint(theme.text_secondary());
         let button = egui::Button::image(image)
@@ -479,7 +479,7 @@ fn icon_button(
         theme.text_secondary()
     };
     let image = icons
-        .image(icon)
+        .image(ui.ctx(), icon)
         .fit_to_exact_size(egui::vec2(17.0, 17.0))
         .tint(tint);
     let button = egui::Button::image(image)

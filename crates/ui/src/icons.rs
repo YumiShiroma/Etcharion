@@ -2,17 +2,19 @@
 //!
 //! Every icon the interface draws is an SVG file on a 24 × 24 canvas with a
 //! white stroke; the widgets tint it with the theme, so one file serves both
-//! palettes. The files are compiled into the binary, and a user can drop a file
-//! with the same name into the icons folder kept beside the layout, which is
-//! drawn instead - no rebuild, no plugin, just a file.
-//!
-//! The folder is read when the window opens and whenever the Preferences page
-//! asks it to; a file that appears while the program runs needs that Reload.
+//! palettes. The files are compiled into the binary, and a user can replace
+//! them with a pack: one `.zip` holding `manifest.json` and one
+//! `icons/<key>.svg` per icon, imported from Preferences and kept beside the
+//! layout. The pack is read at startup and whenever it is imported or removed;
+//! the built-in drawings stay in the binary, so a missing, old or broken pack
+//! never leaves a blank toolbar.
 //!
 //! The pack is deliberately flat and named by what an icon *means*, not by the
-//! window that first used it: `fit` is the same icon on every toolbar.
+//! window that first used it: `fit` is the same icon on every toolbar. The
+//! format is `docs/icons.md`.
 
-use std::collections::BTreeMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -20,6 +22,22 @@ use eframe::egui;
 
 /// A file larger than this is not an icon; it is a mistake worth reporting.
 const MAX_ICON_BYTES: u64 = 256 * 1024;
+
+/// The manifest at the root of a pack.
+const MANIFEST: &str = "manifest.json";
+
+/// The directory the manifest's drawings live in.
+const ICON_DIR: &str = "icons/";
+
+/// The only manifest version this build reads.
+const VERSION: u64 = 1;
+
+/// Side of the square each pack drawing is rasterised to.
+///
+/// The largest use is a 24-point toolbar glyph at one-and-a-half scale; 96
+/// leaves room for a high-DPI screen while keeping the whole pack to a few
+/// hundred kilobytes of texture.
+const RASTER: u32 = 96;
 
 /// Declares the pack: one line per icon, and the four lists that have to agree
 /// about it - the enum, the order, the file name and the bundled bytes - are
@@ -127,238 +145,373 @@ pack! {
 pub(crate) enum Source {
     /// The file compiled into the binary.
     Bundled,
-    /// A file the user put in the icons folder.
-    Custom,
+    /// A drawing the active pack carries.
+    Pack,
 }
 
-/// The icons in force: the bundled set, with the user's files on top.
+/// The name and version a pack's manifest reports.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PackInfo {
+    /// The name the manifest gives the pack.
+    pub(crate) name: String,
+    /// The manifest version this build read.
+    pub(crate) version: u64,
+}
+
+/// The icons in force: the bundled set, with the active pack's drawings on top.
 pub(crate) struct IconPack {
-    /// Files found in the icons folder, by icon name.
-    custom: Drawings,
-    /// Files that carry an icon's name but cannot be drawn, and why.
-    broken: Refusals,
-    /// The URI each icon is drawn under, rebuilt when the folder is read.
-    uris: BTreeMap<&'static str, String>,
-    /// Where those files live; `None` when the platform has no config folder.
-    folder: Option<PathBuf>,
-    /// Bumped on every read, so a texture drawn from the old bytes is dropped.
-    generation: u64,
+    /// Rasterised drawings, by icon name.
+    icons: BTreeMap<&'static str, Arc<egui::ColorImage>>,
+    /// Keys the pack carries but cannot draw, and why.
+    broken: BTreeMap<&'static str, String>,
+    /// Textures made from `icons`, built on first use and dropped on refresh.
+    textures: RefCell<BTreeMap<&'static str, egui::TextureHandle>>,
+    /// What the manifest says, when a pack is in force.
+    info: Option<PackInfo>,
+    /// Why the pack as a whole was not read, when it was not.
+    error: Option<String>,
+    /// The archive a pack would live in; `None` when there is no config folder.
+    archive: Option<PathBuf>,
 }
 
 impl IconPack {
-    /// Reads the icons folder and builds the pack.
-    ///
-    /// A missing or unreadable folder is not an error: the bundled set is the
-    /// pack, and the folder is where a user's copies would go.
-    pub(crate) fn load(ctx: &egui::Context) -> Self {
-        let mut pack = Self::at(crate::layout::icons_dir());
-        pack.refresh(Some(ctx));
-        pack
+    /// Reads the pack kept in the config folder, if there is one.
+    pub(crate) fn load() -> Self {
+        Self::at(crate::layout::icons_zip())
     }
 
-    /// A pack over one folder, without a context to forget images in.
+    /// A pack over one archive, without an egui context.
     ///
     /// This is the seam the tests use: nothing here touches the real config
     /// folder or an egui context.
-    pub(crate) fn at(folder: Option<PathBuf>) -> Self {
+    pub(crate) fn at(archive: Option<PathBuf>) -> Self {
         let mut pack = Self {
-            custom: BTreeMap::new(),
+            icons: BTreeMap::new(),
             broken: BTreeMap::new(),
-            uris: BTreeMap::new(),
-            folder,
-            generation: 0,
+            textures: RefCell::new(BTreeMap::new()),
+            info: None,
+            error: None,
+            archive,
         };
-        pack.refresh(None);
+        pack.refresh();
         pack
     }
 
-    /// Re-reads the icons folder, dropping the textures of the old read.
-    pub(crate) fn reload(&mut self, ctx: &egui::Context) {
-        self.refresh(Some(ctx));
-    }
-
-    /// Reads the folder into a fresh map and swaps it in only if the read
+    /// Reads the archive into fresh maps and swaps them in only if the read
     /// worked: a transient failure must not wipe the user's icons from the
     /// picture.
     ///
-    /// The URIs are rebuilt even when there is no folder at all - a machine
-    /// with no config directory still draws the bundled pack, and an empty map
-    /// of names would leave every icon without a URI, which is how the first
-    /// version of this drew warning triangles instead of pictures.
-    fn refresh(&mut self, ctx: Option<&egui::Context>) {
-        if let Some(read) = self.folder.as_deref().and_then(read_folder) {
-            self.custom = read.0;
-            self.broken = read.1;
-        }
-        if let Some(ctx) = ctx {
-            for uri in self.uris.values() {
-                ctx.forget_image(uri);
+    /// A pack that is absent is the ordinary case; a pack that is present but
+    /// cannot be read falls back to the built-in drawings with the reason kept
+    /// for Preferences.
+    fn refresh(&mut self) {
+        self.textures.get_mut().clear();
+        self.icons.clear();
+        self.broken.clear();
+        self.info = None;
+        self.error = None;
+        let Some(path) = self.archive.clone() else {
+            return;
+        };
+        match std::fs::metadata(&path) {
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+            Err(error) => {
+                self.error = Some(format!("cannot read {}: {error}", path.display()));
+                return;
             }
         }
-        self.generation = self.generation.wrapping_add(1);
-        self.uris = Icon::ALL
-            .iter()
-            .map(|icon| {
-                (
-                    icon.name(),
-                    format!(
-                        "bytes://etcharion/icons/{}/{}.svg",
-                        icon.name(),
-                        self.generation
-                    ),
-                )
-            })
-            .collect();
+        match read_pack(&path) {
+            Ok(loaded) => {
+                self.icons = loaded.icons;
+                self.broken = loaded.broken;
+                self.info = Some(loaded.info);
+            }
+            Err(error) => self.error = Some(format!("{}: {error}", path.display())),
+        }
     }
 
-    /// The folder a user's copies are read from.
-    pub(crate) fn folder(&self) -> Option<&Path> {
-        self.folder.as_deref()
+    /// The archive the pack is read from.
+    pub(crate) fn archive(&self) -> Option<&Path> {
+        self.archive.as_deref()
+    }
+
+    /// The active pack's name and version, when one is in force.
+    pub(crate) fn info(&self) -> Option<&PackInfo> {
+        self.info.as_ref()
+    }
+
+    /// Why the pack was not read, when it was not.
+    pub(crate) fn error(&self) -> Option<&str> {
+        self.error.as_deref()
     }
 
     /// Where the icon in force comes from.
     pub(crate) fn source(&self, icon: Icon) -> Source {
-        if self.custom.contains_key(icon.name()) {
-            Source::Custom
+        if self.icons.contains_key(icon.name()) {
+            Source::Pack
         } else {
             Source::Bundled
         }
     }
 
-    /// Why a file with this icon's name is not drawn, when one was refused.
-    pub(crate) fn broken(&self, icon: Icon) -> Option<&'static str> {
-        self.broken.get(icon.name()).copied()
+    /// Why a drawing with this icon's key is not used, when one was refused.
+    pub(crate) fn broken(&self, icon: Icon) -> Option<&str> {
+        self.broken.get(icon.name()).map(String::as_str)
     }
 
-    /// How many icons the user has replaced.
+    /// How many icons the pack replaces.
     pub(crate) fn custom_count(&self) -> usize {
-        self.custom.len()
+        self.icons.len()
     }
 
     /// The icon as an image, ready to tint and size.
-    pub(crate) fn image(&self, icon: Icon) -> egui::Image<'static> {
-        // The URI carries the generation: egui caches a rasterised texture by
-        // URI, so a reload has to look like a different file or the old drawing
-        // would stay on screen. The URI and the bytes themselves are made once
-        // per read, so a menu drawn every frame costs a clone and nothing else.
-        let uri = self
-            .uris
-            .get(icon.name())
-            .cloned()
-            .unwrap_or_else(|| format!("bytes://etcharion/icons/{}.svg", icon.name()));
-        let bytes = match self.custom.get(icon.name()) {
-            Some(bytes) => egui::load::Bytes::Shared(bytes.clone()),
-            None => egui::load::Bytes::Static(icon.bundled()),
-        };
-        egui::Image::new(egui::ImageSource::Bytes {
-            uri: std::borrow::Cow::Owned(uri),
-            bytes,
-        })
+    pub(crate) fn image(&self, ctx: &egui::Context, icon: Icon) -> egui::Image<'static> {
+        match self.icons.get(icon.name()) {
+            Some(drawing) => {
+                let texture = self.texture(ctx, icon, drawing);
+                egui::Image::from_texture(egui::load::SizedTexture::new(
+                    texture,
+                    egui::vec2(RASTER as f32, RASTER as f32),
+                ))
+            }
+            None => egui::Image::new(egui::ImageSource::Bytes {
+                uri: std::borrow::Cow::Owned(format!(
+                    "bytes://etcharion/icons/{}.svg",
+                    icon.name()
+                )),
+                bytes: egui::load::Bytes::Static(icon.bundled()),
+            }),
+        }
     }
 
-    /// Writes the bundled drawing into the icons folder for editing.
+    /// The texture for a pack drawing, made once per read and kept until the
+    /// next refresh.
+    fn texture(
+        &self,
+        ctx: &egui::Context,
+        icon: Icon,
+        drawing: &Arc<egui::ColorImage>,
+    ) -> egui::TextureId {
+        let mut textures = self.textures.borrow_mut();
+        if let Some(handle) = textures.get(icon.name()) {
+            return handle.id();
+        }
+        let handle = ctx.load_texture(
+            format!("etcharion/pack/{}/{}.svg", icon.name(), icon.name()),
+            Arc::clone(drawing),
+            egui::TextureOptions::LINEAR,
+        );
+        let id = handle.id();
+        textures.insert(icon.name(), handle);
+        id
+    }
+
+    /// Installs `source` as the pack, replacing every icon at once.
     ///
-    /// Never replaces a file: a copy already there is the user's work, and the
-    /// caller is told so. Returns the file that now exists.
-    pub(crate) fn save_copy(&self, icon: Icon) -> std::io::Result<PathBuf> {
-        let folder = self
-            .folder
-            .clone()
-            .ok_or_else(|| std::io::Error::other("no config folder"))?;
-        std::fs::create_dir_all(&folder)?;
-        let path = folder.join(format!("{}.svg", icon.name()));
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)?;
-        std::io::Write::write_all(&mut file, icon.bundled())?;
-        Ok(path)
+    /// The source is read and every drawing it names is rasterised before the
+    /// installed file is touched, so a refused archive leaves the previous pack
+    /// in force. The installed file is written beside the old one and renamed
+    /// over it, which is one atomic replacement.
+    ///
+    /// # Errors
+    ///
+    /// Returns the reason when the source cannot be read, is refused by the
+    /// archive rules, names a drawing that cannot be parsed (the key is in the
+    /// message), or cannot be installed.
+    pub(crate) fn import(&mut self, source: &Path) -> Result<(), String> {
+        let loaded = read_pack(source)?;
+        if let Some((key, why)) = loaded.broken.iter().next() {
+            return Err(format!("`{key}` refused: {why}"));
+        }
+        let Some(target) = self.archive.clone() else {
+            return Err("no config folder on this system".to_owned());
+        };
+        let parent = target
+            .parent()
+            .ok_or_else(|| format!("{} has no folder", target.display()))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
+        let staged = target.with_extension("zip.import");
+        std::fs::copy(source, &staged)
+            .map_err(|error| format!("cannot stage {}: {error}", source.display()))?;
+        if let Err(error) = std::fs::rename(&staged, &target) {
+            let _ = std::fs::remove_file(&staged);
+            return Err(format!("cannot replace {}: {error}", target.display()));
+        }
+        self.refresh();
+        match self.error.clone() {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
     }
 
-    /// Removes the user's copy, so the bundled drawing comes back.
-    pub(crate) fn reset(&mut self, icon: Icon, ctx: &egui::Context) -> std::io::Result<bool> {
-        let Some(folder) = self.folder.clone() else {
+    /// Removes the installed pack, so every built-in drawing comes back.
+    ///
+    /// The icons are swapped in the same frame, and the textures are dropped
+    /// with the map, so no restart is needed.
+    ///
+    /// # Errors
+    ///
+    /// Returns the I/O error when the file exists and cannot be removed.
+    pub(crate) fn remove(&mut self) -> Result<bool, String> {
+        let Some(path) = self.archive.clone() else {
             return Ok(false);
         };
-        let path = folder.join(format!("{}.svg", icon.name()));
         let removed = match std::fs::remove_file(&path) {
             Ok(()) => true,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
-            Err(error) => return Err(error),
+            Err(error) => return Err(format!("cannot remove {}: {error}", path.display())),
         };
-        // Either way the folder is read again: a file that vanished while the
-        // window was open must stop being drawn.
-        self.refresh(Some(ctx));
+        self.refresh();
         Ok(removed)
     }
 }
 
-/// The drawings a folder holds, by icon name.
-type Drawings = BTreeMap<&'static str, Arc<[u8]>>;
+/// A pack read from disk, before it is swapped into [`IconPack`].
+#[derive(Debug)]
+struct Loaded {
+    /// What the manifest says.
+    info: PackInfo,
+    /// The drawings that parsed.
+    icons: BTreeMap<&'static str, Arc<egui::ColorImage>>,
+    /// Keys the manifest names but no drawing could be made for.
+    broken: BTreeMap<&'static str, String>,
+}
 
-/// Why the files of a folder are not drawn, by icon name.
-type Refusals = BTreeMap<&'static str, &'static str>;
+/// The manifest of a pack. Unknown fields are ignored.
+#[derive(serde::Deserialize)]
+struct Manifest {
+    /// The pack's name, shown in Preferences.
+    #[serde(default)]
+    name: String,
+    /// The format version.
+    #[serde(default)]
+    version: u64,
+    /// The keys the pack carries; absent means "the drawings that are there".
+    #[serde(default)]
+    keys: Option<Vec<String>>,
+}
 
-/// The files in one folder, or `None` when the folder cannot be read.
+/// Reads one archive through the project entry policy.
 ///
-/// A missing folder is the ordinary case, not an error: it is where a user's
-/// copies would go.
-fn read_folder(folder: &Path) -> Option<(Drawings, Refusals)> {
-    let entries = std::fs::read_dir(folder).ok()?;
-    let mut custom = BTreeMap::new();
-    let mut broken = BTreeMap::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
-        {
-            continue;
-        }
-        let Some(icon) = named_icon(&path) else {
-            // A file for an icon this build does not have is left alone: it
-            // may belong to a newer version, and deleting it would lose the
-            // user's work.
+/// The zip reader is the project's [`etcharion_project::Archive`], so the entry
+/// count, byte, ratio and name limits of the archive guard apply here too; this
+/// module adds only the icon-sized cap and the SVG parse.
+fn read_pack(path: &Path) -> Result<Loaded, String> {
+    let file = std::fs::File::open(path)
+        .map_err(|error| format!("cannot open {}: {error}", path.display()))?;
+    let mut archive = etcharion_project::Archive::open(file).map_err(|error| error.to_string())?;
+    let manifest = archive
+        .read(MANIFEST)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| format!("{MANIFEST} is absent"))?;
+    let manifest: Manifest = etcharion_model::json::from_slice(&manifest)
+        .map_err(|error| format!("{MANIFEST}: {error}"))?;
+    if manifest.name.trim().is_empty() {
+        return Err(format!("{MANIFEST} has no name"));
+    }
+    if manifest.version != VERSION {
+        return Err(format!(
+            "pack version {} is not version {VERSION}",
+            manifest.version
+        ));
+    }
+    let keys: BTreeSet<String> = match manifest.keys {
+        Some(keys) => keys.into_iter().collect(),
+        None => archive
+            .names()
+            .filter_map(member_key)
+            .map(str::to_owned)
+            .collect(),
+    };
+    let mut loaded = Loaded {
+        info: PackInfo {
+            name: manifest.name,
+            version: manifest.version,
+        },
+        icons: BTreeMap::new(),
+        broken: BTreeMap::new(),
+    };
+    for key in keys {
+        let Some(icon) = Icon::ALL
+            .iter()
+            .copied()
+            .find(|icon| icon.name() == key.as_str())
+        else {
+            // A key this build does not have may belong to a newer version;
+            // it is ignored so the built-in set still draws.
             continue;
         };
-        match usable(&path) {
-            Ok(bytes) => {
-                custom.insert(icon.name(), bytes);
+        let member = format!("{ICON_DIR}{key}.svg");
+        let Some(bytes) = archive.read(&member).map_err(|error| error.to_string())? else {
+            loaded
+                .broken
+                .insert(icon.name(), format!("`{key}`: the pack has no {member}"));
+            continue;
+        };
+        if bytes.len() as u64 > MAX_ICON_BYTES {
+            loaded.broken.insert(
+                icon.name(),
+                format!("`{key}`: {member} is larger than {MAX_ICON_BYTES} bytes"),
+            );
+            continue;
+        }
+        match rasterise(&bytes) {
+            Ok(drawing) => {
+                loaded.icons.insert(icon.name(), Arc::new(drawing));
             }
-            Err(reason) => {
-                broken.insert(icon.name(), reason);
+            Err(error) => {
+                loaded
+                    .broken
+                    .insert(icon.name(), format!("`{key}`: {error}"));
             }
         }
     }
-    Some((custom, broken))
+    Ok(loaded)
 }
 
-/// The icon a file is named after, if this build has one.
-fn named_icon(path: &Path) -> Option<Icon> {
-    let stem = path.file_stem()?.to_str()?;
-    Icon::ALL.iter().copied().find(|icon| icon.name() == stem)
+/// The icon key of an archive member, when it is `icons/<key>.svg`.
+fn member_key(name: &str) -> Option<&str> {
+    let rest = name.strip_prefix(ICON_DIR)?;
+    let key = rest.strip_suffix(".svg")?;
+    if key.is_empty() || key.contains('/') || key.contains('\\') {
+        None
+    } else {
+        Some(key)
+    }
 }
 
-/// The bytes of a file that can be drawn, or the reason it cannot.
-fn usable(path: &Path) -> Result<Arc<[u8]>, &'static str> {
-    let meta = std::fs::metadata(path).map_err(|_| "prefs-icons-broken")?;
-    if meta.len() == 0 {
-        return Err("prefs-icons-empty");
+/// Parses and draws one SVG into a square raster.
+///
+/// The drawing is scaled to fit the square and centred, so a pack may use any
+/// canvas size and still line up with the built-in 24 × 24 set.
+fn rasterise(bytes: &[u8]) -> Result<egui::ColorImage, String> {
+    let tree = resvg::usvg::Tree::from_data(bytes, &resvg::usvg::Options::default())
+        .map_err(|error| error.to_string())?;
+    let size = tree.size();
+    if !(size.width() > 0.0 && size.height() > 0.0) {
+        return Err("the drawing has no size".to_owned());
     }
-    if meta.len() > MAX_ICON_BYTES {
-        return Err("prefs-icons-too-big");
-    }
-    let bytes = std::fs::read(path).map_err(|_| "prefs-icons-broken")?;
-    if !bytes.windows(4).any(|window| window == b"<svg") {
-        return Err("prefs-icons-not-svg");
-    }
-    Ok(Arc::from(bytes))
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(RASTER, RASTER)
+        .ok_or_else(|| "cannot allocate the drawing".to_owned())?;
+    let square = RASTER as f32;
+    let scale = (square / size.width()).min(square / size.height());
+    let transform = resvg::tiny_skia::Transform::from_scale(scale, scale).post_translate(
+        (square - size.width() * scale) / 2.0,
+        (square - size.height() * scale) / 2.0,
+    );
+    resvg::render(&tree, transform, &mut pixmap.as_mut());
+    Ok(egui::ColorImage::from_rgba_premultiplied(
+        [RASTER as usize, RASTER as usize],
+        pixmap.data(),
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Cursor, Write as _};
 
     /// A folder of this test's own; the name keeps parallel tests apart.
     fn scratch(name: &str) -> PathBuf {
@@ -367,6 +520,33 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("a scratch folder");
         dir
+    }
+
+    /// Writes one archive of `entries` and returns its path.
+    fn pack(name: &str, entries: &[(&str, Vec<u8>)]) -> PathBuf {
+        let path = scratch(name).join("icons.zip");
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            for (member, data) in entries {
+                writer.start_file(*member, options).expect("a member");
+                writer.write_all(data).expect("the bytes");
+            }
+            writer.finish().expect("a finished archive");
+        }
+        std::fs::write(&path, cursor.into_inner()).expect("the archive file");
+        path
+    }
+
+    /// A drawing with enough of a shape for the rasteriser.
+    fn svg() -> &'static [u8] {
+        br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect x="2" y="2" width="20" height="20" fill="#fff"/></svg>"##
+    }
+
+    fn manifest(text: &str) -> Vec<u8> {
+        text.as_bytes().to_vec()
     }
 
     #[test]
@@ -388,17 +568,130 @@ mod tests {
     }
 
     #[test]
-    fn a_pack_with_no_folder_still_names_its_icons() {
-        // The regression this guards: an empty name map left every icon with no
-        // URI, and egui drew a warning triangle for all of them.
-        let pack = IconPack::at(None);
-        for icon in Icon::ALL {
-            let uri = pack
-                .uris
-                .get(icon.name())
-                .unwrap_or_else(|| panic!("{} has no uri", icon.name()));
-            assert!(uri.ends_with(".svg"), "{uri}");
-        }
+    fn a_pack_with_two_icons_loads_and_reports_its_name() {
+        let path = pack(
+            "two",
+            &[
+                (
+                    "manifest.json",
+                    manifest(r#"{"name":"Shop Pack","version":1,"keys":["fit","run"]}"#),
+                ),
+                ("icons/fit.svg", svg().to_vec()),
+                ("icons/run.svg", svg().to_vec()),
+            ],
+        );
+        let pack = IconPack::at(Some(path));
+        let info = pack.info().expect("a pack in force");
+        assert_eq!(info.name, "Shop Pack");
+        assert_eq!(info.version, 1);
+        assert_eq!(pack.error(), None);
+        assert_eq!(pack.custom_count(), 2);
+        assert_eq!(pack.source(Icon::Fit), Source::Pack);
+        assert_eq!(pack.source(Icon::Run), Source::Pack);
+        assert_eq!(pack.broken(Icon::Fit), None);
+    }
+
+    #[test]
+    fn an_unknown_key_falls_back_to_the_built_in_icon() {
+        let path = pack(
+            "unknown",
+            &[
+                (
+                    "manifest.json",
+                    manifest(r#"{"name":"Partial","version":1,"keys":["fit","nope"]}"#),
+                ),
+                ("icons/fit.svg", svg().to_vec()),
+                ("icons/nope.svg", svg().to_vec()),
+            ],
+        );
+        let pack = IconPack::at(Some(path));
+        assert_eq!(pack.custom_count(), 1);
+        assert_eq!(pack.source(Icon::Fit), Source::Pack);
+        // Every icon the pack does not name keeps its bundled drawing.
+        assert_eq!(pack.source(Icon::Run), Source::Bundled);
+        assert_eq!(pack.broken(Icon::Run), None);
+    }
+
+    #[test]
+    fn a_malformed_drawing_is_refused_with_its_key() {
+        let path = pack(
+            "malformed",
+            &[
+                (
+                    "manifest.json",
+                    manifest(r#"{"name":"Bad","version":1,"keys":["fit","run"]}"#),
+                ),
+                ("icons/fit.svg", b"not an svg".to_vec()),
+                ("icons/run.svg", svg().to_vec()),
+            ],
+        );
+        let pack = IconPack::at(Some(path.clone()));
+        assert_eq!(pack.source(Icon::Fit), Source::Bundled);
+        let reason = pack.broken(Icon::Fit).expect("a reported key");
+        assert!(reason.contains("`fit`"), "{reason}");
+        assert_eq!(pack.source(Icon::Run), Source::Pack);
+        // Importing the same archive is refused, and the message names the key.
+        let mut empty = IconPack::at(Some(scratch("malformed-target").join("icons.zip")));
+        let error = empty.import(&path).expect_err("a refused import");
+        assert!(error.contains("`fit`"), "{error}");
+        assert_eq!(empty.source(Icon::Fit), Source::Bundled);
+    }
+
+    #[test]
+    fn an_entry_that_leaves_the_root_is_refused_with_its_name() {
+        let path = pack(
+            "traversal",
+            &[
+                (
+                    "manifest.json",
+                    manifest(r#"{"name":"Escape","version":1}"#),
+                ),
+                ("../evil.svg", svg().to_vec()),
+            ],
+        );
+        let error = read_pack(&path).expect_err("a refused archive");
+        assert!(error.contains("../evil.svg"), "{error}");
+        let pack = IconPack::at(Some(path));
+        assert_eq!(pack.source(Icon::Fit), Source::Bundled);
+    }
+
+    #[test]
+    fn a_manifest_without_keys_uses_the_drawings_that_are_there() {
+        let path = pack(
+            "no-keys",
+            &[
+                ("manifest.json", manifest(r#"{"name":"Bare","version":1}"#)),
+                ("icons/fit.svg", svg().to_vec()),
+                ("icons/run.svg", svg().to_vec()),
+                ("icons/extra.svg", svg().to_vec()),
+            ],
+        );
+        let pack = IconPack::at(Some(path));
+        assert_eq!(pack.custom_count(), 2);
+        assert_eq!(pack.source(Icon::Fit), Source::Pack);
+        assert_eq!(pack.source(Icon::Run), Source::Pack);
+        assert_eq!(pack.info().map(|info| info.name.as_str()), Some("Bare"));
+    }
+
+    #[test]
+    fn removing_the_pack_brings_the_built_ins_back() {
+        let source = pack(
+            "remove-source",
+            &[
+                (
+                    "manifest.json",
+                    manifest(r#"{"name":"Short Lived","version":1,"keys":["fit"]}"#),
+                ),
+                ("icons/fit.svg", svg().to_vec()),
+            ],
+        );
+        let mut pack = IconPack::at(Some(scratch("remove").join("icons.zip")));
+        pack.import(&source).expect("an imported pack");
+        assert_eq!(pack.source(Icon::Fit), Source::Pack);
+        assert!(pack.remove().expect("a removal"));
+        assert_eq!(pack.source(Icon::Fit), Source::Bundled);
+        assert_eq!(pack.info(), None);
+        assert!(!pack.remove().expect("a second removal finds nothing"));
     }
 
     #[test]
@@ -407,7 +700,7 @@ mod tests {
         crate::fonts::install(&ctx);
         let pack = IconPack::at(None);
         match pack
-            .image(Icon::Fit)
+            .image(&ctx, Icon::Fit)
             .load_for_size(&ctx, egui::vec2(16.0, 16.0))
         {
             Ok(_) => {}
@@ -416,52 +709,29 @@ mod tests {
     }
 
     #[test]
-    fn a_file_with_an_icon_name_becomes_custom() {
-        let dir = scratch("custom");
-        std::fs::write(dir.join("fit.svg"), "<svg></svg>").expect("a drawing");
-        let pack = IconPack::at(Some(dir.clone()));
-        assert_eq!(pack.source(Icon::Fit), Source::Custom);
-        assert_eq!(pack.custom_count(), 1);
-        assert_eq!(pack.broken(Icon::Fit), None);
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn a_file_that_cannot_be_drawn_is_reported_and_not_used() {
-        let dir = scratch("refused");
-        std::fs::write(dir.join("fit.svg"), "").expect("an empty file");
-        std::fs::write(dir.join("run.svg"), "not an icon").expect("a text file");
-        std::fs::write(dir.join("nope.svg"), "<svg></svg>").expect("an unknown icon");
-        let pack = IconPack::at(Some(dir.clone()));
-        assert_eq!(pack.source(Icon::Fit), Source::Bundled);
-        assert_eq!(pack.broken(Icon::Fit), Some("prefs-icons-empty"));
-        assert_eq!(pack.broken(Icon::Run), Some("prefs-icons-not-svg"));
-        assert_eq!(pack.custom_count(), 0);
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn save_copy_never_replaces_a_file() {
-        let dir = scratch("copy");
-        let pack = IconPack::at(Some(dir.clone()));
-        assert!(pack.save_copy(Icon::Fit).is_ok());
-        let error = pack.save_copy(Icon::Fit).expect_err("the second copy");
-        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn reset_brings_the_bundled_drawing_back() {
-        let dir = scratch("reset");
-        std::fs::write(dir.join("fit.svg"), "<svg></svg>").expect("a drawing");
-        let mut pack = IconPack::at(Some(dir.clone()));
-        assert_eq!(pack.source(Icon::Fit), Source::Custom);
+    fn a_pack_drawing_makes_one_texture() {
+        let path = pack(
+            "texture",
+            &[
+                (
+                    "manifest.json",
+                    manifest(r#"{"name":"One","version":1,"keys":["fit"]}"#),
+                ),
+                ("icons/fit.svg", svg().to_vec()),
+            ],
+        );
         let ctx = egui::Context::default();
-        assert!(pack.reset(Icon::Fit, &ctx).expect("a reset"));
-        assert_eq!(pack.source(Icon::Fit), Source::Bundled);
-        // A second reset finds nothing to remove and still tells the truth.
-        assert!(!pack.reset(Icon::Fit, &ctx).expect("a second reset"));
-        assert_eq!(pack.source(Icon::Fit), Source::Bundled);
-        let _ = std::fs::remove_dir_all(dir);
+        crate::fonts::install(&ctx);
+        let pack = IconPack::at(Some(path));
+        let first = pack.image(&ctx, Icon::Fit);
+        let _second = pack.image(&ctx, Icon::Fit);
+        assert_eq!(pack.textures.borrow().len(), 1);
+        match first.load_for_size(&ctx, egui::vec2(16.0, 16.0)) {
+            Ok(egui::load::TexturePoll::Ready { texture }) => {
+                assert_eq!(texture.size, egui::vec2(RASTER as f32, RASTER as f32));
+            }
+            Ok(egui::load::TexturePoll::Pending { .. }) => panic!("the pack icon is pending"),
+            Err(error) => panic!("the pack icon does not load: {error:?}"),
+        }
     }
 }

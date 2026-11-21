@@ -93,6 +93,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ui:** open, save and remember the boards the shell has seen
 - **dfm:** report the same outcome as the reference engine
 - **dfm:** measure clearance edge to edge, not box to box
+- **ui:** import the icon pack as one archive, with built-ins as fallback
+- **project:** expose the guarded zip reader for non-project archives
 
 ### Fixes
 

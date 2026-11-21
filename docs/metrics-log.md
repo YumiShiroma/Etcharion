@@ -11699,3 +11699,23 @@ row whose override equals the default is not marked and offers no reset.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build the table and the overrides in memory. Default tests 1063; locale
 keys 2488.
+
+## 0.0.735 — the icon pack is one archive
+
+The per-icon folder is gone. A pack is now `icons.zip` in the config directory:
+`manifest.json` at the root with `name`, `version` and an optional `keys` list,
+plus one `icons/<key>.svg` per key. The archive is read through the project's
+entry guard (`etcharion_project::Archive`), so a `../` member, a symlink, an
+over-long or over-ratio entry is refused with the entry named under the same
+4 096-entry, 256 MiB/entry, 1 GiB and 200:1 budgets as 0.0.719, and there is no
+second unzip. `resvg` parses each drawing once and rasterises it to a 96 × 96
+texture that is cached until the pack changes; a malformed drawing, a missing
+member or a key this build does not have leaves the built-in icon in place and
+reports the key. The manifest may omit `keys`, in which case the drawings
+present are used; members it does not name are ignored. Preferences shows the
+pack's name and version and imports or removes it; the replacement is staged,
+validated and renamed over the old file, and the cache is rebuilt in the same
+frame, so neither replacing nor removing needs a restart.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build the archives in memory. Default tests 1068; locale keys 2480.

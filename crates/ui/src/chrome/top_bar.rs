@@ -219,6 +219,7 @@ impl Shell {
             .add_enabled(
                 placement::available(self.mode),
                 self.menu_button(
+                    ui.ctx(),
                     Some(Icon::Flash),
                     self.localizer.tr("action-add-flash"),
                     None,
@@ -232,7 +233,12 @@ impl Shell {
         if ui
             .add_enabled(
                 placement::available(self.mode),
-                self.menu_button(Some(Icon::Text), self.localizer.tr("action-add-text"), None),
+                self.menu_button(
+                    ui.ctx(),
+                    Some(Icon::Text),
+                    self.localizer.tr("action-add-text"),
+                    None,
+                ),
             )
             .on_hover_text(self.localizer.tr("text-hint"))
             .clicked()
@@ -242,6 +248,7 @@ impl Shell {
         // The dropdown the specification asks for: basic or contour.
         ui.add_enabled_ui(placement::available(self.mode), |ui| {
             let button = self.menu_sub(
+                ui.ctx(),
                 Some(Icon::Polygon),
                 self.localizer.tr("action-add-polygon"),
                 None,
@@ -292,6 +299,7 @@ impl Shell {
             ] {
                 if ui
                     .add(self.menu_button(
+                        ui.ctx(),
                         Some(kind.icon()),
                         self.localizer.tr(kind.label_key()),
                         None,
@@ -335,6 +343,7 @@ impl Shell {
             .add_enabled(
                 self.mode != Mode::Stencil,
                 self.menu_button(
+                    ui.ctx(),
                     Some(Icon::Trace),
                     self.localizer.tr("action-draw-trace"),
                     None,
@@ -436,7 +445,12 @@ impl Shell {
             if ui
                 .add_enabled(
                     windows::measure_available(self.mode),
-                    self.menu_button(Some(Icon::Ruler), self.localizer.tr("panel-measure"), None),
+                    self.menu_button(
+                        ui.ctx(),
+                        Some(Icon::Ruler),
+                        self.localizer.tr("panel-measure"),
+                        None,
+                    ),
                 )
                 .clicked()
             {

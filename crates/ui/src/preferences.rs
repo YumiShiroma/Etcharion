@@ -4,7 +4,7 @@
 //! layout is saved at the end of the frame when it differs from the last saved
 //! copy, so a preference needs no Apply button.
 
-use std::path::Path;
+use std::path::PathBuf;
 
 use super::*;
 use crate::layout::ZoomAnchor;
@@ -29,45 +29,14 @@ fn colour_slot_key(slot: etcharion_model::ColourSlot) -> &'static str {
 /// The Preferences window: whether it is open, and which binding is recording.
 #[derive(Debug, Default)]
 pub(crate) struct PreferencesUi {
-    /// An icon whose Reset is waiting for the second click.
-    pub(crate) icons_reset: Option<icons::Icon>,
+    /// The path typed into the icon pack Import row.
+    pub(crate) icons_import: String,
     /// Why the last icons action failed, in words.
     pub(crate) icons_error: Option<String>,
     /// Whether the window is drawn.
     pub(crate) open: bool,
     /// Index into `shortcuts::BINDINGS` waiting for a key press.
     pub(crate) capture: Option<usize>,
-}
-
-/// Opens a folder in whatever file manager the session has.
-///
-/// `xdg-open` is the usual one; `gio` is on every GTK machine even where
-/// `xdg-utils` is missing. Spawning without waiting leaves no zombie and no
-/// inherited handles, and a failure is returned rather than swallowed: a button
-/// that does nothing is worse than one that says why.
-fn open_in_file_manager(path: &Path) -> Result<(), String> {
-    use std::process::{Command, Stdio};
-    let mut last = None;
-    for program in ["xdg-open", "gio"] {
-        let mut command = Command::new(program);
-        if program == "gio" {
-            command.arg("open");
-        }
-        match command
-            .arg(path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-        {
-            Ok(_) => return Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                last = Some(error.to_string());
-            }
-            Err(error) => return Err(format!("{program}: {error}")),
-        }
-    }
-    Err(last.unwrap_or_else(|| "no file manager found".to_owned()))
 }
 
 impl Shell {
@@ -674,44 +643,65 @@ impl Shell {
         self.prefs_hint(ui, "prefs-panel-cache-hint");
     }
 
-    /// The icon pack: where the drawings live and which ones are the user's.
+    /// The icon pack: the archive in force, Import and Remove.
+    ///
+    /// The pack is replaced as a whole, so this section has no per-icon edit:
+    /// the grid below only shows what the pack carries and why a key was
+    /// refused.
     fn preferences_icons(&mut self, ui: &mut egui::Ui) {
         ui.strong(self.localizer.tr("prefs-icons"));
         ui.separator();
         self.prefs_hint(ui, "prefs-icons-hint");
-        let folder = self.icons.folder().map(Path::to_path_buf);
+        let archive = self.icons.archive().map(std::path::Path::to_path_buf);
+        let Some(archive) = archive else {
+            ui.label(self.localizer.tr("prefs-icons-no-folder"));
+            return;
+        };
         ui.horizontal(|ui| {
-            match folder.as_deref() {
-                Some(path) => {
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(path.display().to_string())
-                                .size(9.0)
-                                .color(self.theme.text_tertiary()),
-                        )
-                        .truncate(),
-                    );
+            match self.icons.info() {
+                Some(info) => {
+                    ui.label(self.localizer.tr_args(
+                        "prefs-icons-active",
+                        &[
+                            ("name", info.name.clone()),
+                            ("version", info.version.to_string()),
+                        ],
+                    ));
                 }
                 None => {
-                    ui.label(self.localizer.tr("prefs-icons-no-folder"));
+                    ui.label(self.localizer.tr("prefs-icons-none"));
                 }
             }
-            if ui
-                .add_enabled(
-                    folder.is_some(),
-                    egui::Button::new(self.localizer.tr("prefs-icons-open")),
-                )
-                .clicked()
-                && let Some(path) = folder.as_deref()
-            {
-                let _ = std::fs::create_dir_all(path);
-                self.preferences.icons_error = open_in_file_manager(path).err();
-            }
-            if ui.button(self.localizer.tr("prefs-icons-reload")).clicked() {
-                self.icons.reload(ui.ctx());
+            if archive.exists() && ui.button(self.localizer.tr("prefs-icons-remove")).clicked() {
+                match self.icons.remove() {
+                    Ok(_) => self.preferences.icons_error = None,
+                    Err(error) => self.preferences.icons_error = Some(error),
+                }
             }
         });
-        if let Some(error) = self.preferences.icons_error.clone() {
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.preferences.icons_import)
+                    .hint_text(self.localizer.tr("prefs-icons-path-hint"))
+                    .desired_width(260.0),
+            );
+            if ui.button(self.localizer.tr("prefs-icons-import")).clicked() {
+                let source = PathBuf::from(self.preferences.icons_import.trim());
+                match self.icons.import(&source) {
+                    Ok(()) => {
+                        self.preferences.icons_error = None;
+                        self.preferences.icons_import.clear();
+                    }
+                    Err(error) => self.preferences.icons_error = Some(error),
+                }
+            }
+        });
+        let error = self
+            .preferences
+            .icons_error
+            .clone()
+            .or_else(|| self.icons.error().map(str::to_owned));
+        if let Some(error) = error {
             ui.label(
                 egui::RichText::new(error)
                     .size(9.0)
@@ -731,15 +721,15 @@ impl Shell {
         );
         ui.add_space(2.0);
         egui::Grid::new("icons-grid")
-            .num_columns(3)
+            .num_columns(2)
             .spacing([8.0, 4.0])
             .show(ui, |ui| {
                 for icon in icons::Icon::ALL.iter().copied() {
-                    let custom = self.icons.source(icon) == icons::Source::Custom;
+                    let custom = self.icons.source(icon) == icons::Source::Pack;
                     let broken = self.icons.broken(icon);
                     ui.add(
                         self.icons
-                            .image(icon)
+                            .image(ui.ctx(), icon)
                             .fit_to_exact_size(egui::vec2(18.0, 18.0))
                             .tint(if custom {
                                 self.theme.accent_strong()
@@ -752,50 +742,16 @@ impl Shell {
                     ui.vertical(|ui| {
                         ui.label(egui::RichText::new(icon.name()).size(10.0));
                         if let Some(reason) = broken {
-                            self.prefs_hint(ui, reason);
+                            ui.label(
+                                egui::RichText::new(reason)
+                                    .size(9.0)
+                                    .color(self.theme.danger()),
+                            );
                         }
                     });
-                    self.icon_action(ui, icon, custom || broken.is_some());
                     ui.end_row();
                 }
             });
-    }
-
-    /// The button beside an icon: edit a copy, or take the user's file away in
-    /// two steps.
-    fn icon_action(&mut self, ui: &mut egui::Ui, icon: icons::Icon, owned: bool) {
-        if !owned {
-            if ui.button(self.localizer.tr("prefs-icons-edit")).clicked() {
-                match self.icons.save_copy(icon) {
-                    Ok(_) => {
-                        self.preferences.icons_error = None;
-                        self.icons.reload(ui.ctx());
-                    }
-                    Err(error) => self.preferences.icons_error = Some(error.to_string()),
-                }
-            }
-            return;
-        }
-        if self.preferences.icons_reset != Some(icon) {
-            if ui.button(self.localizer.tr("prefs-icons-reset")).clicked() {
-                self.preferences.icons_reset = Some(icon);
-            }
-            return;
-        }
-        // A file the user owns goes away only on the second click: it is their
-        // drawing, and this program has no other copy.
-        ui.horizontal(|ui| {
-            if ui.button(self.localizer.tr("prefs-icons-really")).clicked() {
-                match self.icons.reset(icon, ui.ctx()) {
-                    Ok(_) => self.preferences.icons_error = None,
-                    Err(error) => self.preferences.icons_error = Some(error.to_string()),
-                }
-                self.preferences.icons_reset = None;
-            }
-            if ui.button(self.localizer.tr("cancel")).clicked() {
-                self.preferences.icons_reset = None;
-            }
-        });
     }
 
     fn preferences_footer(&mut self, ui: &mut egui::Ui) {

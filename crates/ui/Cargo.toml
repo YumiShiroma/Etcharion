@@ -18,6 +18,9 @@ etcharion-render = { workspace = true }
 etcharion-i18n = { workspace = true }
 eframe = "0.36"
 egui_extras = { version = "0.36", features = ["svg"] }
+# The same resvg egui_extras's SVG loader uses, called directly so a malformed
+# pack drawing is an error naming its key at load time rather than a blank image.
+resvg = { version = "0.45.1", default-features = false }
 ab_glyph = "0.2"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
@@ -33,3 +36,4 @@ snapshots = ["egui_kittest/snapshot", "egui_kittest/wgpu"]
 
 [dev-dependencies]
 egui_kittest = "0.36"
+zip = "9.1.3"

@@ -649,7 +649,7 @@ struct Shell {
     measure: Vec<[f32; 2]>,
     tool_mode: ToolMode,
     theme: Theme,
-    /// The icon pack in force: bundled drawings with the user's copies on top.
+    /// The icon pack in force: bundled drawings with the imported pack on top.
     icons: icons::IconPack,
     layout: Layout,
     mode: Mode,
@@ -810,7 +810,7 @@ impl Shell {
             measure: Vec::new(),
             tool_mode: ToolMode::Select,
             theme: Theme::from_name(&layout.theme),
-            icons: icons::IconPack::load(&cc.egui_ctx),
+            icons: icons::IconPack::load(),
             layout: layout.clone(),
             mode: layout.mode,
             view3d: false,

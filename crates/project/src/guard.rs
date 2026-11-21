@@ -49,6 +49,48 @@ pub(crate) struct Guard {
     consumed: u64,
 }
 
+/// A ZIP read through the entry policy, for callers outside the project format.
+///
+/// The icon pack is not a project, but it is a zip from a user and deserves the
+/// same refusal rules. Rather than a second unzip with its own caps, this wraps
+/// the same [`Guard`] the project reader uses, so the entry count, byte budgets,
+/// ratio and name rules cannot drift apart.
+pub struct Archive<R: Read + Seek> {
+    inner: zip::ZipArchive<R>,
+    guard: Guard,
+}
+
+impl<R: Read + Seek> Archive<R> {
+    /// Opens the archive and checks every entry name and type.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProjectError::Archive`] when the zip is broken, holds more than
+    /// [`MAX_ENTRIES`] entries, or names an entry that is a symlink, absolute or
+    /// outside the archive root.
+    pub fn open(reader: R) -> Result<Self, ProjectError> {
+        let mut inner = zip::ZipArchive::new(reader)
+            .map_err(|error| ProjectError::Archive(error.to_string()))?;
+        let guard = Guard::new(&mut inner)?;
+        Ok(Self { inner, guard })
+    }
+
+    /// Every member name that survived the entry checks, in name order.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.guard.last.keys().map(String::as_str)
+    }
+
+    /// Reads one member, or `None` when the archive has no entry of that name.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProjectError::Archive`] when the member exceeds a limit or its
+    /// bytes do not match the size it declares.
+    pub fn read(&mut self, name: &str) -> Result<Option<Vec<u8>>, ProjectError> {
+        self.guard.read(&mut self.inner, name)
+    }
+}
+
 impl Guard {
     /// Checks every entry's name and type, and records the last of each name.
     ///

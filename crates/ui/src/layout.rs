@@ -672,9 +672,9 @@ pub(crate) fn base_of(xdg: Option<PathBuf>, home: Option<PathBuf>) -> Option<Pat
     }
 }
 
-/// The folder a user's icons are read from, beside the layout.
-pub(crate) fn icons_dir() -> Option<PathBuf> {
-    Some(config_base()?.join("etcharion").join("icons"))
+/// The archive a user's icon pack is read from, beside the layout.
+pub(crate) fn icons_zip() -> Option<PathBuf> {
+    Some(config_base()?.join("etcharion").join("icons.zip"))
 }
 
 pub(crate) fn config_path() -> Option<PathBuf> {

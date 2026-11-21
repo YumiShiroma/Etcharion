@@ -1653,8 +1653,10 @@ dependencies = [
  "etcharion-ops",
  "etcharion-project",
  "etcharion-render",
+ "resvg",
  "serde",
  "serde_json",
+ "zip",
 ]
 
 [[package]]
