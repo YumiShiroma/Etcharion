@@ -43,7 +43,7 @@ fn aperture_document(items: &[LibraryItem]) -> Result<String, ApertureFileError>
 /// file that says it is something else must not be half-imported, and two items
 /// with one id have no order to merge in.
 pub(super) fn parse_aperture_items(text: &str) -> Result<Vec<LibraryItem>, ApertureFileError> {
-    let value = serde_json::from_str::<Value>(text)
+    let value = etcharion_model::json::from_str::<Value>(text)
         .map_err(|error| ApertureFileError(error.to_string()))?;
     let items = if value.is_array() {
         serde_json::from_value::<Vec<LibraryItem>>(value)
@@ -313,8 +313,8 @@ pub fn import_apertures_file(
     history: &mut History,
     path: &str,
 ) -> Result<usize, ApertureFileError> {
-    let text =
-        std::fs::read_to_string(path).map_err(|error| ApertureFileError(error.to_string()))?;
+    let text = etcharion_model::json::read_text(std::path::Path::new(path))
+        .map_err(|error| ApertureFileError(error.to_string()))?;
     let items = parse_aperture_items(&text)?;
     Ok(import_library_report(board, history, items).total())
 }

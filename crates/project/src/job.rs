@@ -98,8 +98,9 @@ pub enum JobError {
 ///
 /// Returns [`JobError`] when the file cannot be read or parsed.
 pub fn read_recipe(path: &Path) -> Result<Recipe, JobError> {
-    let text = std::fs::read_to_string(path).map_err(|error| JobError::Read(error.to_string()))?;
-    serde_json::from_str(&text).map_err(|error| JobError::Parse(error.to_string()))
+    let text = etcharion_model::json::read_text(path)
+        .map_err(|error| JobError::Read(error.to_string()))?;
+    etcharion_model::json::from_str(&text).map_err(|error| JobError::Parse(error.to_string()))
 }
 
 /// Runs a recipe, stopping at the first failure.

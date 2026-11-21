@@ -260,7 +260,7 @@ fn each_job(path: &Path, strings: &Path, out: &Path, only: Option<&str>) -> i32 
 fn merge_job(files: &[PathBuf]) -> i32 {
     let mut merged: BTreeMap<char, Glyph> = BTreeMap::new();
     for file in files {
-        let Ok(text) = std::fs::read_to_string(file) else {
+        let Ok(text) = etcharion_model::json::read_text(file) else {
             eprintln!("cannot read {}", file.display());
             return 1;
         };
@@ -292,15 +292,15 @@ fn known_names(path: Option<&std::path::Path>) -> Result<Vec<char>, String> {
     let Some(path) = path else {
         return Ok(Vec::new());
     };
-    let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let text = etcharion_model::json::read_text(path).map_err(|error| error.to_string())?;
     Ok(read_json(&text)?.into_keys().collect())
 }
 
 /// Reads the strings and boxes to look for, as JSON.
 fn read_wanted(path: &Path, face: Option<&str>) -> Result<Vec<Wanted>, String> {
-    let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let text = etcharion_model::json::read_text(path).map_err(|error| error.to_string())?;
     let value: serde_json::Value =
-        serde_json::from_str(&text).map_err(|error| format!("strings: {error}"))?;
+        etcharion_model::json::from_str(&text).map_err(|error| format!("strings: {error}"))?;
     let items = value
         .as_array()
         .ok_or_else(|| "strings: expected a list".to_owned())?;

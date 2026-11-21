@@ -89,10 +89,10 @@ fn library_import(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let text = match std::fs::read_to_string(&paths[1]) {
+    let text = match etcharion_model::json::read_text(std::path::Path::new(&paths[1])) {
         Ok(text) => text,
         Err(error) => {
-            eprintln!("library import: cannot read {}: {error}", paths[1]);
+            eprintln!("library import: {error}");
             return 1;
         }
     };

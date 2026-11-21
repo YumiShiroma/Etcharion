@@ -56,6 +56,29 @@ impl Nm {
         Self((um * NM_PER_UM as f64).round() as i64)
     }
 
+    /// Converts millimetres to nanometres, or `None` when the value is not
+    /// finite or does not fit the `i64` nanometre range.
+    ///
+    /// Use this at a file boundary: [`Self::from_mm`] saturates because a
+    /// parser may have already accepted an absurd value, while a setting that
+    /// came from a document should be refused and named instead.
+    #[must_use]
+    pub fn from_mm_checked(mm: f64) -> Option<Self> {
+        let nm = mm * NM_PER_MM as f64;
+        let max = i64::MAX as f64;
+        if nm.is_finite() && (-max..=max).contains(&nm) {
+            Some(Self(nm.round() as i64))
+        } else {
+            None
+        }
+    }
+
+    /// True when a millimetre value fits the nanometre range.
+    #[must_use]
+    pub fn mm_fits(mm: f64) -> bool {
+        Self::from_mm_checked(mm).is_some()
+    }
+
     /// Converts to millimetres. Display and geometry boundaries only.
     #[must_use]
     pub fn to_mm(self) -> f64 {

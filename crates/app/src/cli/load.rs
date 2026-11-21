@@ -701,10 +701,10 @@ pub(crate) fn source_files(path: &std::path::Path) -> Result<Vec<PathBuf>, Strin
 }
 
 pub(crate) fn read_waivers(path: &std::path::Path) -> Result<Vec<etcharion_dfm::Waiver>, String> {
-    let text = std::fs::read_to_string(path)
+    let text = etcharion_model::json::read_text(path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let value: serde_json::Value =
-        serde_json::from_str(&text).map_err(|error| format!("invalid waivers: {error}"))?;
+    let value: serde_json::Value = etcharion_model::json::from_str(&text)
+        .map_err(|error| format!("invalid waivers: {error}"))?;
     let array = value
         .as_array()
         .cloned()

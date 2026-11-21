@@ -34,13 +34,15 @@ impl WorkspaceBook {
     /// Reads the book, falling back to empty for a missing or broken file.
     #[must_use]
     pub(crate) fn load() -> Self {
-        let Some(path) = path() else {
+        Self::load_from(path().as_deref())
+    }
+
+    /// Reads the book at `path`, or empty when it is absent or refused.
+    fn load_from(path: Option<&std::path::Path>) -> Self {
+        let Some(path) = path else {
             return Self::default();
         };
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        etcharion_model::json::read(path).unwrap_or_default()
     }
 
     /// Writes the book, ignoring failures for the same reason as the layout.
@@ -116,5 +118,15 @@ mod tests {
         let text = serde_json::to_string(&book).unwrap();
         let back: WorkspaceBook = serde_json::from_str(&text).unwrap();
         assert_eq!(back, book);
+    }
+
+    #[test]
+    fn a_missing_book_stays_empty() {
+        let missing = std::env::temp_dir().join(format!(
+            "etcharion-workspaces-missing-{}.json",
+            std::process::id()
+        ));
+        let book = WorkspaceBook::load_from(Some(&missing));
+        assert!(book.workspaces.is_empty());
     }
 }

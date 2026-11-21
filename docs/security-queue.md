@@ -21,7 +21,7 @@ never a hang, never a write outside the destination the user chose.
 
 ## JSON and text
 
-- [ ] **Depth and size limits.** `layout.json`, the aperture library, the
+- [x] **Depth and size limits.** `layout.json`, the aperture library, the
       recipe, the DFM profile and its waivers, the settings written by hand:
       a depth cap and a size cap before parsing, so a deep or huge document is
       an error rather than a stack overflow or a minute of work.

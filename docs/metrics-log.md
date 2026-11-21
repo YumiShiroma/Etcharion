@@ -11640,3 +11640,18 @@ the overlays never enter a Gerber or ODB++ job.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build the stack and lay out the rows themselves. Default tests 1033;
 locale keys 2476.
+
+## 0.0.731 — one bounded reader for every JSON document
+
+Every `serde_json` entry point in a reader now goes through
+`etcharion_model::json`. It checks the file size before the read and the
+nesting depth before the parse: a document above 1 MiB is refused by its byte
+count, and a document with more than 64 `{`/`[` levels outside string literals
+is refused without recursing on it. The layout, the four layout-side books, the
+aperture library, the built-in and custom DFM profiles, the waiver list, the
+automation recipe, the project manifest and side-car, the glyph tables and the
+CLI library import all use it; no product code calls `serde_json::from_str` or
+`from_slice` directly any more.
+
+Command: `cargo test --workspace` (debug, default features). No fixture: the
+tests build the documents in memory. Default tests 1043; locale keys 2476.

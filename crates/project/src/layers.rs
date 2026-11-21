@@ -37,7 +37,7 @@ pub(crate) fn restore(bytes: Option<&[u8]>, board: &mut Board) {
     let Some(bytes) = bytes else {
         return;
     };
-    let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
+    let Ok(value) = etcharion_model::json::from_slice::<Value>(bytes) else {
         return;
     };
     let Some(entries) = value.get("layers").and_then(Value::as_array) else {

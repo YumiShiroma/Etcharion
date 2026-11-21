@@ -511,12 +511,21 @@ impl Layout {
     /// Reads the layout, falling back to defaults for a missing or broken file.
     #[must_use]
     pub fn load() -> Self {
-        let Some(path) = config_path() else {
+        Self::load_from(config_path().as_deref())
+    }
+
+    /// Reads the layout at `path`, or the defaults when it is absent or
+    /// refused.
+    fn load_from(path: Option<&std::path::Path>) -> Self {
+        let Some(path) = path else {
             return Self::default();
         };
-        let mut layout = std::fs::read_to_string(path)
+        if !path.exists() {
+            return Self::default();
+        }
+        let mut layout = etcharion_model::json::read_text(path)
             .ok()
-            .and_then(|text| serde_json::from_str::<Self>(&text).ok())
+            .and_then(|text| Self::from_json(&text).ok())
             .unwrap_or_default();
         if layout.version < LAYOUT_VERSION {
             layout = Self::default();
@@ -544,6 +553,14 @@ impl Layout {
             layout.save();
         }
         layout
+    }
+
+    /// Parses the layout from the saved document.
+    ///
+    /// The document is checked by the shared JSON reader before `serde_json`
+    /// sees it.
+    fn from_json(text: &str) -> Result<Self, String> {
+        etcharion_model::json::from_str(text).map_err(|error| error.to_string())
     }
 
     /// Writes the layout, ignoring failures.

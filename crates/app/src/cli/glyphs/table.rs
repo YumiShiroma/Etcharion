@@ -71,7 +71,8 @@ fn quote(character: char) -> String {
 
 /// Reads back a measured table.
 pub(super) fn read_json(text: &str) -> Result<BTreeMap<char, Glyph>, String> {
-    let value: serde_json::Value = serde_json::from_str(text).map_err(|error| error.to_string())?;
+    let value: serde_json::Value =
+        etcharion_model::json::from_str(text).map_err(|error| error.to_string())?;
     let object = value
         .as_object()
         .ok_or_else(|| "expected a table".to_owned())?;

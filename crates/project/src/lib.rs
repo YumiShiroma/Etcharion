@@ -330,7 +330,7 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
     let manifest_bytes = guard
         .read(&mut archive, MANIFEST)?
         .ok_or_else(|| ProjectError::Manifest("the manifest is absent".to_owned()))?;
-    let manifest = serde_json::from_slice::<Value>(&manifest_bytes)
+    let manifest = etcharion_model::json::from_slice::<Value>(&manifest_bytes)
         .map_err(|error| ProjectError::Manifest(error.to_string()))?;
 
     if manifest.get("format").and_then(Value::as_str) != Some(FORMAT) {

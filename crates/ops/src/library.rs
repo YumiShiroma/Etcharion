@@ -354,8 +354,8 @@ pub fn import_apertures_from(
     if is_archive(path) {
         import_apertures_zip(board, history, path)
     } else {
-        let text =
-            std::fs::read_to_string(path).map_err(|error| ApertureFileError(error.to_string()))?;
+        let text = etcharion_model::json::read_text(std::path::Path::new(path))
+            .map_err(|error| ApertureFileError(error.to_string()))?;
         let items = parse_aperture_items(&text)?;
         Ok(import_library_report(board, history, items))
     }

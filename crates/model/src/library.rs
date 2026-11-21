@@ -159,7 +159,7 @@ impl Library {
     /// unsupported version or a duplicate id.
     pub fn from_package(text: &str) -> Result<Self, LibraryError> {
         let document: Value =
-            serde_json::from_str(text).map_err(|error| LibraryError::Json(error.to_string()))?;
+            crate::json::from_str(text).map_err(|error| LibraryError::Json(error.to_string()))?;
         match document.get("format").and_then(Value::as_str) {
             Some(LIBRARY_FORMAT) => {}
             other => {

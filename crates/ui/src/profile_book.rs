@@ -18,13 +18,15 @@ impl ProfileBook {
     /// Reads the book, falling back to empty for a missing or broken file.
     #[must_use]
     pub(crate) fn load() -> Self {
-        let Some(path) = path() else {
+        Self::load_from(path().as_deref())
+    }
+
+    /// Reads the book at `path`, or empty when it is absent or refused.
+    fn load_from(path: Option<&std::path::Path>) -> Self {
+        let Some(path) = path else {
             return Self::default();
         };
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        etcharion_model::json::read(path).unwrap_or_default()
     }
 
     /// Writes the book, ignoring failures for the same reason as the layout.
@@ -118,5 +120,15 @@ mod tests {
         book.record(profile("custom-1"));
         book.record(profile("custom-2"));
         assert_eq!(book.next_id(), "custom-3");
+    }
+
+    #[test]
+    fn a_missing_book_is_empty() {
+        let missing = std::env::temp_dir().join(format!(
+            "etcharion-profiles-missing-{}.json",
+            std::process::id()
+        ));
+        let book = ProfileBook::load_from(Some(&missing));
+        assert!(book.profiles.is_empty());
     }
 }

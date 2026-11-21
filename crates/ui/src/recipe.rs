@@ -43,13 +43,15 @@ impl RecipeBook {
     /// Reads the book, falling back to empty.
     #[must_use]
     pub(crate) fn load() -> Self {
-        let Some(path) = path() else {
+        Self::load_from(path().as_deref())
+    }
+
+    /// Reads the book at `path`, or empty when it is absent or refused.
+    fn load_from(path: Option<&std::path::Path>) -> Self {
+        let Some(path) = path else {
             return Self::default();
         };
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        etcharion_model::json::read(path).unwrap_or_default()
     }
 
     /// Writes the book, ignoring failures.
@@ -132,5 +134,15 @@ mod tests {
         });
         assert_eq!(book.recipes.len(), 1);
         assert_eq!(book.recipes[0].expansion_mm, 0.0);
+    }
+
+    #[test]
+    fn a_missing_book_is_empty() {
+        let missing = std::env::temp_dir().join(format!(
+            "etcharion-recipes-missing-{}.json",
+            std::process::id()
+        ));
+        let book = RecipeBook::load_from(Some(&missing));
+        assert!(book.recipes.is_empty());
     }
 }

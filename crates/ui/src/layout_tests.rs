@@ -410,3 +410,13 @@ fn a_layout_without_a_panel_cache_gets_the_default() {
     let back: Layout = serde_json::from_value(value).unwrap();
     assert_eq!(back.panel_scene_limit, 500_000);
 }
+
+#[test]
+fn a_missing_layout_file_keeps_the_defaults() {
+    let missing = std::env::temp_dir().join(format!(
+        "etcharion-layout-missing-{}.json",
+        std::process::id()
+    ));
+    let layout = Layout::load_from(Some(&missing));
+    assert_eq!(layout, Layout::default());
+}

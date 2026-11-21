@@ -125,7 +125,7 @@ impl Profile {
             "rezonit" => REZONIT,
             other => return Err(DfmError::UnknownProfile(other.to_owned())),
         };
-        serde_json::from_str(text).map_err(|error| DfmError::Profile(error.to_string()))
+        etcharion_model::json::from_str(text).map_err(|error| DfmError::Profile(error.to_string()))
     }
 
     /// Lists the built-in profiles.

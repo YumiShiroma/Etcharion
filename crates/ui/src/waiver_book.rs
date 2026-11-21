@@ -30,13 +30,15 @@ impl WaiverBook {
     /// Reads the book, falling back to empty for a missing or broken file.
     #[must_use]
     pub(crate) fn load() -> Self {
-        let Some(path) = path() else {
+        Self::load_from(path().as_deref())
+    }
+
+    /// Reads the book at `path`, or empty when it is absent or refused.
+    fn load_from(path: Option<&std::path::Path>) -> Self {
+        let Some(path) = path else {
             return Self::default();
         };
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        etcharion_model::json::read(path).unwrap_or_default()
     }
 
     /// Waivers for one board, adopting an old name-keyed entry if that is all
@@ -210,5 +212,15 @@ mod tests {
             .insert("video".to_owned(), vec![waiver("copper.spacing", None)]);
         book.forget(&signature, "video");
         assert!(book.resolve(&signature, "video").is_empty());
+    }
+
+    #[test]
+    fn a_missing_book_is_empty() {
+        let missing = std::env::temp_dir().join(format!(
+            "etcharion-waivers-missing-{}.json",
+            std::process::id()
+        ));
+        let book = WaiverBook::load_from(Some(&missing));
+        assert!(book.signatures.is_empty() && book.boards.is_empty());
     }
 }
