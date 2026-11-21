@@ -89,6 +89,21 @@ pub struct Stackup {
     pub layers: Vec<StackupLayer>,
 }
 
+/// A stackup row arranged against the board's copper list.
+///
+/// `source` is the index of the row in the stored stackup, or `None` when the
+/// row was derived because the board has a copper layer the stackup does not
+/// mention. `added` marks that derivation for the window.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StackupRow {
+    /// The row itself, with any position-based dielectric name applied.
+    pub row: StackupLayer,
+    /// Index of the stored row this came from.
+    pub source: Option<usize>,
+    /// Whether the row was derived rather than stored.
+    pub added: bool,
+}
+
 /// A problem with the stackup.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StackupIssue {
@@ -170,12 +185,33 @@ impl Stackup {
 
     /// Builds a plausible stackup from the copper layers present.
     ///
-    /// Copper rows follow the physical order of the board: top side, inner
-    /// layers by index, bottom side. A dielectric row is inserted between every
-    /// pair, because a board with copper touching copper is not a stackup.
+    /// Copper rows follow the board's layer list, which is the authoritative
+    /// top-to-bottom order. A dielectric row is inserted between every pair,
+    /// because a board with copper touching copper is not a stackup.
     #[must_use]
     pub fn auto_build(board: &Board) -> Self {
-        let mut copper: Vec<(usize, &str)> = board
+        Self {
+            layers: Stackup::default()
+                .arranged(board)
+                .into_iter()
+                .map(|row| row.row)
+                .collect(),
+        }
+    }
+
+    /// Arranges the stored rows against the board's copper list.
+    ///
+    /// The board's layer list decides the order: a copper layer the stored
+    /// stackup mentions keeps its material, thickness and electrical values,
+    /// and one it does not mention gets a default copper row marked `added`.
+    /// A dielectric goes between every neighbouring pair. A stored dielectric
+    /// before the first copper row or after the last one stays there as a
+    /// cover layer; the rest are consumed in stored order. Every dielectric is
+    /// named from its position in the arranged stack, not from its stored
+    /// index.
+    #[must_use]
+    pub fn arranged(&self, board: &Board) -> Vec<StackupRow> {
+        let copper: Vec<(usize, &str)> = board
             .layers
             .iter()
             .enumerate()
@@ -183,32 +219,116 @@ impl Stackup {
             .map(|(index, layer)| (index, layer.name.as_str()))
             .collect();
 
-        copper.sort_by_key(|(_, name)| {
-            let lower = name.to_ascii_lowercase();
-            let side = if lower.contains("-f_") || lower.contains("f.cu") || lower.contains("top") {
-                0
-            } else if lower.contains("-b_") || lower.contains("b.cu") || lower.contains("bottom") {
-                2
-            } else {
-                1
-            };
-            (side, lower.clone())
-        });
-
-        let mut stackup = Stackup::default();
-        for (position, (index, name)) in copper.iter().enumerate() {
-            if position > 0 {
-                stackup.layers.push(StackupLayer::dielectric(
-                    format!("Prepreg {position}"),
-                    200_000,
-                    "FR-4",
-                ));
+        let mut linked: Vec<Option<usize>> = vec![None; board.layers.len()];
+        for (index, row) in self.layers.iter().enumerate() {
+            if row.kind == StackupKind::Copper
+                && let Some(layer) = row.layer_index
+                && layer < linked.len()
+                && linked[layer].is_none()
+            {
+                linked[layer] = Some(index);
             }
-            stackup
-                .layers
-                .push(StackupLayer::copper(*name, *index, 35_000));
         }
-        stackup
+
+        let first_copper = self
+            .layers
+            .iter()
+            .position(|row| row.kind == StackupKind::Copper);
+        let last_copper = self
+            .layers
+            .iter()
+            .rposition(|row| row.kind == StackupKind::Copper);
+        let top_cover = first_copper.and_then(|first| {
+            self.layers[..first]
+                .iter()
+                .position(|row| row.kind == StackupKind::Dielectric)
+        });
+        let bottom_cover = last_copper.and_then(|last| {
+            self.layers[last + 1..]
+                .iter()
+                .rposition(|row| row.kind == StackupKind::Dielectric)
+                .map(|index| last + 1 + index)
+        });
+        let mut pool: Vec<usize> = self
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(index, row)| {
+                row.kind == StackupKind::Dielectric
+                    && Some(*index) != top_cover
+                    && Some(*index) != bottom_cover
+            })
+            .map(|(index, _)| index)
+            .collect();
+
+        let last_copper_row = self
+            .layers
+            .iter()
+            .rev()
+            .find(|row| row.kind == StackupKind::Copper);
+        let last_dielectric_row = self
+            .layers
+            .iter()
+            .rev()
+            .find(|row| row.kind == StackupKind::Dielectric);
+
+        let mut rows = Vec::new();
+        let mut dielectric = 0usize;
+        let mut push_dielectric = |rows: &mut Vec<StackupRow>, source: Option<usize>| {
+            dielectric += 1;
+            let (mut row, added) = match source {
+                Some(index) => (self.layers[index].clone(), false),
+                None => match last_dielectric_row {
+                    Some(row) => (row.clone(), true),
+                    None => (StackupLayer::dielectric("", 200_000, "FR-4"), true),
+                },
+            };
+            row.kind = StackupKind::Dielectric;
+            row.layer_index = None;
+            row.name = format!("Prepreg {dielectric}");
+            rows.push(StackupRow { row, source, added });
+        };
+
+        if let Some(index) = top_cover {
+            push_dielectric(&mut rows, Some(index));
+        }
+        for (position, (layer_index, name)) in copper.iter().enumerate() {
+            let (row, source, added) = match linked[*layer_index] {
+                Some(index) => (self.layers[index].clone(), Some(index), false),
+                None => {
+                    let mut row = last_copper_row
+                        .cloned()
+                        .unwrap_or_else(|| StackupLayer::copper(*name, *layer_index, 35_000));
+                    row.name = (*name).to_owned();
+                    row.kind = StackupKind::Copper;
+                    row.layer_index = Some(*layer_index);
+                    (row, None, true)
+                }
+            };
+            rows.push(StackupRow { row, source, added });
+            if position + 1 < copper.len() {
+                let source = if pool.is_empty() {
+                    None
+                } else {
+                    Some(pool.remove(0))
+                };
+                push_dielectric(&mut rows, source);
+            }
+        }
+        if let Some(index) = bottom_cover {
+            push_dielectric(&mut rows, Some(index));
+        }
+        rows
+    }
+
+    /// Total thickness of the arranged stack for a board.
+    #[must_use]
+    pub fn arranged_total(&self, board: &Board) -> Nm {
+        let mut total = 0i64;
+        for row in self.arranged(board) {
+            total += row.row.thickness_nm.max(0);
+        }
+        Nm::new(total)
     }
 
     /// Number of copper rows.
@@ -316,6 +436,110 @@ mod tests {
                 .iter()
                 .any(|issue| matches!(issue, StackupIssue::Link { .. }))
         );
+    }
+
+    fn four_layer_board() -> Board {
+        let mut board = Board::new();
+        for (name, side) in [
+            ("top", LayerSide::Top),
+            ("int1", LayerSide::Inner),
+            ("int2", LayerSide::Inner),
+            ("bot", LayerSide::Bottom),
+        ] {
+            board.push(Layer::new(name, LayerKind::Copper, side));
+        }
+        board
+    }
+
+    fn kinds(rows: &[StackupRow]) -> Vec<StackupKind> {
+        rows.iter().map(|row| row.row.kind).collect()
+    }
+
+    #[test]
+    fn arranged_follows_the_board_and_numbers_dielectrics_by_position() {
+        let board = four_layer_board();
+        let mut stackup = Stackup::default();
+        stackup
+            .layers
+            .push(StackupLayer::dielectric("Core", 100_000, "FR-4"));
+        stackup
+            .layers
+            .push(StackupLayer::dielectric("Core", 150_000, "FR-4"));
+
+        let rows = stackup.arranged(&board);
+        assert_eq!(
+            kinds(&rows),
+            vec![
+                StackupKind::Copper,
+                StackupKind::Dielectric,
+                StackupKind::Copper,
+                StackupKind::Dielectric,
+                StackupKind::Copper,
+                StackupKind::Dielectric,
+                StackupKind::Copper,
+            ]
+        );
+        let names: Vec<_> = rows
+            .iter()
+            .filter(|row| row.row.kind == StackupKind::Dielectric)
+            .map(|row| row.row.name.as_str())
+            .collect();
+        assert_eq!(names, ["Prepreg 1", "Prepreg 2", "Prepreg 3"]);
+        assert_eq!(
+            rows.iter()
+                .filter(|row| row.row.kind == StackupKind::Copper)
+                .map(|row| row.row.layer_index)
+                .collect::<Vec<_>>(),
+            [Some(0), Some(1), Some(2), Some(3)]
+        );
+    }
+
+    #[test]
+    fn a_missing_copper_row_is_added_with_the_last_used_values() {
+        let board = four_layer_board();
+        let mut stackup = Stackup::default();
+        stackup.layers.push(StackupLayer {
+            thickness_nm: 70_000,
+            material: "2 oz".to_owned(),
+            ..StackupLayer::copper("int1", 1, 70_000)
+        });
+
+        let rows = stackup.arranged(&board);
+        let top = &rows[0];
+        assert!(top.added);
+        assert_eq!(top.row.thickness_nm, 70_000);
+        assert_eq!(top.row.material, "2 oz");
+        assert!(!rows[2].added, "int1 keeps its stored row");
+    }
+
+    #[test]
+    fn an_asymmetric_board_keeps_its_one_cover_dielectric() {
+        let mut board = Board::new();
+        board.push(Layer::new("top", LayerKind::Copper, LayerSide::Top));
+        let mut stackup = Stackup::default();
+        stackup
+            .layers
+            .push(StackupLayer::dielectric("Core", 100_000, "FR-4"));
+        stackup.layers.push(StackupLayer::copper("top", 0, 35_000));
+
+        let rows = stackup.arranged(&board);
+        assert_eq!(
+            kinds(&rows),
+            vec![StackupKind::Dielectric, StackupKind::Copper]
+        );
+        assert_eq!(rows[0].row.name, "Prepreg 1");
+    }
+
+    #[test]
+    fn arranged_total_is_the_sum_of_its_rows() {
+        let board = four_layer_board();
+        let mut stackup = Stackup::default();
+        stackup
+            .layers
+            .push(StackupLayer::dielectric("Core", 100_000, "FR-4"));
+        let rows = stackup.arranged(&board);
+        let sum: i64 = rows.iter().map(|row| row.row.thickness_nm).sum();
+        assert_eq!(stackup.arranged_total(&board).get(), sum);
     }
 
     #[test]

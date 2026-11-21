@@ -12581,3 +12581,32 @@ Command: `cargo test -p etcharion-ui panels::` and `cargo xtask check` (debug,
 default features). No fixture. Tests pin the row-derived card minimum, the slot
 squeeze at that floor, the narrow card height and the band's one- and two-line
 heights. Default tests 1209; locale keys 2538.
+
+## 0.0.776 — The stackup follows the board's layer list
+
+The Stackup window showed the stored rows, and an imported stackup can store its
+dielectrics in any order: a four-layer board with `top, int1, int2, bot` was
+drawn as `Cu top, Prepreg 1, Prepreg 2, Cu bot, Prepreg 3, Cu int1, Prepreg 4,
+Cu int2`. The stored order was also what `Rebuild from board` produced, because
+`Stackup::auto_build` sorted the copper by name side instead of reading the
+board's layer list.
+
+`Stackup::arranged` now derives the window's order from that list: `top |
+Prepreg 1 | int1 | Prepreg 2 | int2 | Prepreg 3 | bot` for the example. A
+stored copper row keeps its material, thickness and electrical values, and a
+copper layer the stackup does not mention gets a default row from the last-used
+copper values, marked added in the grid. Stored dielectrics between the copper
+are consumed in order, one cover dielectric survives above the top or below the
+bottom when the stored stackup has one, and every dielectric is renamed from
+its position, not its stored index. `auto_build` is now the same derivation
+from an empty stackup, so Rebuild from board produces the same order.
+
+The window header carries the total, the copper count and a
+`consistent`/`inconsistent` chip whose hover names the first validation
+mismatch; the rows use fixed kind, name, thickness, material and action columns,
+and the preview scales to the window's width under its own small caption.
+
+Command: `cargo test -p etcharion-model stackup` and `cargo test -p etcharion-ui
+stackup`, then `cargo xtask check` (debug, default features). No fixture: the
+order, missing-copper default, asymmetric cover and chip reason tests build
+their own four-layer boards. Default tests 1216; locale keys 2544.

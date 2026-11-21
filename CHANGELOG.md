@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.775 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.776 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -100,6 +100,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **ui:** order the stackup by the board's layer list and number its dielectrics by position
 - **ui:** keep the inspector width fixed and make snapping explicit
 - **ui:** exaggerate preview thickness
 - **ui:** contain panel bodies and anchor the grid in world space

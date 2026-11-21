@@ -22,6 +22,16 @@ const ROWS_HEIGHT: f32 = 220.0;
 /// Height of the preview diagram, in points.
 const PREVIEW_HEIGHT: f32 = 240.0;
 
+/// Column widths, shared by the caption and every row so the grid's x
+/// positions do not move with the text inside a cell.
+const KIND_WIDTH: f32 = 42.0;
+const NAME_WIDTH: f32 = 138.0;
+const THICKNESS_WIDTH: f32 = 94.0;
+const MATERIAL_WIDTH: f32 = 100.0;
+const ACTION_WIDTH: f32 = 22.0;
+const COLUMN_GAP: f32 = 8.0;
+const ROW_HEIGHT: f32 = 20.0;
+
 /// Slabs the preview builds at most.
 ///
 /// A stackup is two rows per copper layer at most, so a real board never comes
@@ -78,14 +88,21 @@ pub(crate) struct StackupView {
     copper_label: String,
     /// The line a consistent stackup shows.
     clean_label: String,
+    /// The chip's words and its hover reason.
+    consistent_label: String,
+    inconsistent_label: String,
+    /// Whether the arranged stack validates, and the first reason when not.
+    consistent: bool,
+    reason: Option<String>,
     /// The diagram's caption.
     preview_label: String,
     /// Copper layers and their names, for the link lists.
     copper: Vec<(usize, String)>,
     /// One validation line per problem.
     issues: Vec<String>,
-    /// The editable rows, so a field's text lives across frames.
-    rows: Vec<StackupLayer>,
+    /// The editable rows, arranged against the board, so a field's text lives
+    /// across frames and its stored source stays known.
+    rows: Vec<etcharion_model::StackupRow>,
     /// The diagram's slabs.
     slabs: Vec<Slab>,
     /// Board width, height and the exaggerated side wall, in millimetres.
@@ -133,13 +150,9 @@ impl StackupView {
             localizer.tr("stackup-thickness"),
             localizer.tr("stackup-material"),
         ];
-        self.total_label = format!("{:.3} mm", stackup.total_thickness().to_mm());
-        self.copper_label = format!(
-            "{} {}",
-            stackup.copper_count(),
-            localizer.tr("stackup-copper")
-        );
         self.clean_label = localizer.tr("stackup-clean");
+        self.consistent_label = localizer.tr("stackup-consistent");
+        self.inconsistent_label = localizer.tr("stackup-inconsistent");
         self.preview_label = localizer.tr("stackup-preview");
         self.copper = board
             .layers
@@ -148,21 +161,37 @@ impl StackupView {
             .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
             .map(|(index, layer)| (index, layer.name.clone()))
             .collect();
-        self.issues = stackup
+
+        // The window shows the board's order, not the stored order. The
+        // stored rows are the material and thickness source; every label,
+        // total, issue and slab below reads the arranged stack.
+        let rows = stackup.arranged(board);
+        let arranged = etcharion_model::Stackup {
+            layers: rows.iter().map(|row| row.row.clone()).collect(),
+        };
+        self.total_label = format!("{:.3} mm", arranged.total_thickness().to_mm());
+        self.copper_label = format!(
+            "{} {}",
+            arranged.copper_count(),
+            localizer.tr("stackup-copper")
+        );
+        self.issues = arranged
             .validate(board)
             .iter()
             .map(|issue| issue_line(issue, localizer))
             .collect();
-        self.rows = stackup.layers.clone();
+        self.consistent = self.issues.is_empty();
+        self.reason = self.issues.first().cloned();
+        self.rows = rows;
 
         let width = (bounds[2] - bounds[0]).max(0.1) as f64;
         let height = (bounds[3] - bounds[1]).max(0.1) as f64;
-        let total = Nm::new(stackup.total_thickness().get().max(1)).to_mm();
+        let total = Nm::new(arranged.total_thickness().get().max(1)).to_mm();
         // The side wall is exaggerated, otherwise a 1.6 mm board on a
         // 200 mm panel is a line.
         let vertical = (height * 0.6).max(total * 12.0);
         self.drawn = [width as f32, height as f32, vertical as f32];
-        self.slabs = preview_slabs(stackup, board, width, height, vertical);
+        self.slabs = preview_slabs(&arranged, board, width, height, vertical);
 
         self.language.clear();
         self.language.push_str(language);
@@ -287,51 +316,53 @@ fn issue_line(issue: &etcharion_model::StackupIssue, localizer: &Localizer) -> S
     }
 }
 
-/// One change a row's widget reported, applied after the grid has drawn.
+/// One row's edited draft, applied after the grid has drawn.
 ///
 /// The widget writes into the cached draft, so the field keeps its text between
 /// frames; the same value goes to the board through `edit_stackup`, which is
-/// what keeps the revision still.
-enum RowEdit {
-    Name { index: usize, name: String },
-    Material { index: usize, material: String },
-    Thickness { index: usize, nm: i64 },
-    Link { index: usize, layer: Option<usize> },
+/// what keeps the revision still. A row derived for a missing copper layer has
+/// no stored source, so its first edit appends it to the stackup.
+struct RowUpdate {
+    source: Option<usize>,
+    row: StackupLayer,
 }
 
-impl RowEdit {
+impl RowUpdate {
     /// Writes the change into the board's stackup.
     fn apply(self, stackup: &mut etcharion_model::Stackup) {
-        match self {
-            Self::Name { index, name } => {
-                if let Some(row) = stackup.layers.get_mut(index) {
-                    row.name = name;
-                }
-            }
-            Self::Material { index, material } => {
-                if let Some(row) = stackup.layers.get_mut(index) {
-                    row.material = material;
-                }
-            }
-            Self::Thickness { index, nm } => {
-                if let Some(row) = stackup.layers.get_mut(index) {
-                    row.thickness_nm = nm;
-                }
-            }
-            Self::Link { index, layer } => {
-                if let Some(row) = stackup.layers.get_mut(index) {
-                    row.layer_index = layer;
-                }
-            }
+        match self.source {
+            Some(index) if index < stackup.layers.len() => stackup.layers[index] = self.row,
+            _ => stackup.layers.push(self.row),
         }
     }
 }
 
-/// Total thickness, copper count and the rebuild button.
+/// Total thickness, copper count, the consistency chip and the rebuild button.
 fn header(ui: &mut egui::Ui, board: &mut SharedBoard, view: &StackupView, localizer: &Localizer) {
     ui.horizontal(|ui| {
         ui.strong(view.total_label.as_str());
         ui.weak(view.copper_label.as_str());
+        let (text, colour) = if view.consistent {
+            (
+                view.consistent_label.as_str(),
+                egui::Color32::from_rgb(0x48, 0xd5, 0x97),
+            )
+        } else {
+            (
+                view.inconsistent_label.as_str(),
+                egui::Color32::from_rgb(0xf6, 0xc4, 0x53),
+            )
+        };
+        let chip = egui::Frame::NONE
+            .fill(colour.gamma_multiply(0.16))
+            .corner_radius(4.0)
+            .inner_margin(egui::Margin::symmetric(6, 2));
+        let response = chip.show(ui, |ui| {
+            ui.label(egui::RichText::new(text).size(9.5).color(colour));
+        });
+        if let Some(reason) = &view.reason {
+            response.response.on_hover_text(reason);
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.button(localizer.tr("action-rebuild")).clicked() {
                 let rebuilt = etcharion_model::Stackup::auto_build(board);
@@ -341,28 +372,48 @@ fn header(ui: &mut egui::Ui, board: &mut SharedBoard, view: &StackupView, locali
     });
 }
 
+/// One column of the grid, at a fixed x and width.
+fn column(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, ROW_HEIGHT),
+        egui::Layout::left_to_right(egui::Align::Center),
+        add,
+    );
+    ui.add_space(COLUMN_GAP);
+}
+
 /// One editable row per stackup layer.
-fn rows(ui: &mut egui::Ui, view: &mut StackupView, board: &mut SharedBoard) {
+fn rows(ui: &mut egui::Ui, view: &mut StackupView, board: &mut SharedBoard, localizer: &Localizer) {
     let mut edits = Vec::new();
     let mut remove = None;
     egui::ScrollArea::vertical()
         .id_salt("stackup-scroll")
         .max_height(ROWS_HEIGHT)
         .show(ui, |ui| {
-            egui::Grid::new("stackup-edit")
-                .num_columns(5)
-                .striped(true)
-                .spacing([8.0, 4.0])
-                .show(ui, |ui| {
-                    for caption in &view.headers {
-                        ui.label(egui::RichText::new(caption).size(9.5));
-                    }
-                    ui.label("");
-                    ui.end_row();
-                    for (index, row) in view.rows.iter_mut().enumerate() {
-                        row_edit(ui, index, row, &view.copper, &mut edits, &mut remove);
+            ui.horizontal(|ui| {
+                column(ui, KIND_WIDTH, |ui| {
+                    ui.label(egui::RichText::new(&view.headers[0]).size(9.5));
+                });
+                column(ui, NAME_WIDTH, |ui| {
+                    ui.label(egui::RichText::new(&view.headers[1]).size(9.5));
+                });
+                column(ui, THICKNESS_WIDTH, |ui| {
+                    ui.label(egui::RichText::new(&view.headers[2]).size(9.5));
+                });
+                column(ui, MATERIAL_WIDTH, |ui| {
+                    ui.label(egui::RichText::new(&view.headers[3]).size(9.5));
+                });
+            });
+            for (index, row) in view.rows.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    if row_edit(ui, index, row, &view.copper, &mut remove, localizer) {
+                        edits.push(RowUpdate {
+                            source: row.source,
+                            row: row.row.clone(),
+                        });
                     }
                 });
+            }
         });
     if edits.is_empty() && remove.is_none() {
         return;
@@ -383,74 +434,83 @@ fn rows(ui: &mut egui::Ui, view: &mut StackupView, board: &mut SharedBoard) {
 fn row_edit(
     ui: &mut egui::Ui,
     index: usize,
-    row: &mut StackupLayer,
+    view_row: &mut etcharion_model::StackupRow,
     copper: &[(usize, String)],
-    edits: &mut Vec<RowEdit>,
     remove: &mut Option<usize>,
-) {
+    localizer: &Localizer,
+) -> bool {
+    let mut changed = false;
+    let row = &mut view_row.row;
     let copper_row = row.kind == etcharion_model::StackupKind::Copper;
-    ui.label(if copper_row { "Cu" } else { "FR-4" });
-
-    if copper_row {
-        let selected = row
-            .layer_index
-            .and_then(|layer| copper.iter().find(|(i, _)| *i == layer))
-            .map_or("—", |(_, name)| name.as_str());
-        let before = row.layer_index;
-        egui::ComboBox::from_id_salt(("stackup-layer", index))
-            .selected_text(egui::RichText::new(selected).size(10.5))
-            .width(118.0)
-            .show_ui(ui, |ui| {
-                for (layer_index, name) in copper {
-                    ui.selectable_value(&mut row.layer_index, Some(*layer_index), name);
-                }
-            });
-        if row.layer_index != before {
-            edits.push(RowEdit::Link {
-                index,
-                layer: row.layer_index,
-            });
+    column(ui, KIND_WIDTH, |ui| {
+        let text = if copper_row { "Cu" } else { "FR-4" };
+        let label = if view_row.added {
+            ui.label(egui::RichText::new(format!("{text} *")).size(10.5))
+        } else {
+            ui.label(egui::RichText::new(text).size(10.5))
+        };
+        if view_row.added {
+            label.on_hover_text(localizer.tr("stackup-added"));
         }
-    } else if ui
-        .add(egui::TextEdit::singleline(&mut row.name).desired_width(118.0))
-        .changed()
-    {
-        edits.push(RowEdit::Name {
-            index,
-            name: row.name.clone(),
-        });
-    }
+    });
 
-    let mut mm = Nm::new(row.thickness_nm).to_mm();
-    if ui
-        .add(
-            egui::DragValue::new(&mut mm)
-                .speed(0.005)
-                .range(0.01..=10.0)
-                .suffix(" mm"),
-        )
-        .changed()
-    {
-        let nm = Nm::from_mm(mm).get();
-        if nm != row.thickness_nm {
-            row.thickness_nm = nm;
-            edits.push(RowEdit::Thickness { index, nm });
+    column(ui, NAME_WIDTH, |ui| {
+        if copper_row {
+            let selected = row
+                .layer_index
+                .and_then(|layer| copper.iter().find(|(i, _)| *i == layer))
+                .map_or("—", |(_, name)| name.as_str());
+            let before = row.layer_index;
+            egui::ComboBox::from_id_salt(("stackup-layer", index))
+                .selected_text(egui::RichText::new(selected).size(10.5))
+                .width(NAME_WIDTH - 4.0)
+                .show_ui(ui, |ui| {
+                    for (layer_index, name) in copper {
+                        ui.selectable_value(&mut row.layer_index, Some(*layer_index), name);
+                    }
+                });
+            changed |= row.layer_index != before;
+        } else {
+            changed |= ui
+                .add(egui::TextEdit::singleline(&mut row.name).desired_width(NAME_WIDTH - 4.0))
+                .changed();
         }
-    }
+    });
 
-    if ui
-        .add(egui::TextEdit::singleline(&mut row.material).desired_width(84.0))
-        .changed()
-    {
-        edits.push(RowEdit::Material {
-            index,
-            material: row.material.clone(),
-        });
-    }
-    if ui.small_button(fonts::ICON_MINUS).clicked() {
-        *remove = Some(index);
-    }
-    ui.end_row();
+    column(ui, THICKNESS_WIDTH, |ui| {
+        let mut mm = Nm::new(row.thickness_nm).to_mm();
+        if ui
+            .add(
+                egui::DragValue::new(&mut mm)
+                    .speed(0.005)
+                    .range(0.01..=10.0)
+                    .suffix(" mm"),
+            )
+            .changed()
+        {
+            let nm = Nm::from_mm(mm).get();
+            if nm != row.thickness_nm {
+                row.thickness_nm = nm;
+                changed = true;
+            }
+        }
+    });
+
+    column(ui, MATERIAL_WIDTH, |ui| {
+        changed |= ui
+            .add(egui::TextEdit::singleline(&mut row.material).desired_width(MATERIAL_WIDTH - 4.0))
+            .changed();
+    });
+
+    column(ui, ACTION_WIDTH, |ui| {
+        let action = ui
+            .small_button(fonts::ICON_MINUS)
+            .on_hover_text(localizer.tr("action-delete"));
+        if action.clicked() {
+            *remove = view_row.source;
+        }
+    });
+    changed
 }
 
 /// Add copper or dielectric rows.
@@ -507,19 +567,26 @@ fn issues(ui: &mut egui::Ui, view: &StackupView) {
 fn preview(ui: &mut egui::Ui, view: &StackupView) {
     ui.label(
         egui::RichText::new(view.preview_label.as_str())
-            .size(9.5)
+            .size(9.0)
             .color(egui::Color32::from_gray(140)),
     );
-    ui.separator();
 
+    let available = ui.available_width();
+    let [width, height, vertical] = view.drawn;
+    let horizontal = width + height * 0.5;
+    let vertical_extent = height * 0.9 + vertical;
+    // The diagram takes the window's width; its height follows that scale so a
+    // narrow window does not leave the preview swimming in empty space.
+    let by_width = (available - 16.0).max(40.0) / horizontal;
+    let natural = vertical_extent * by_width + 18.0;
     let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), PREVIEW_HEIGHT),
+        egui::vec2(available, natural.clamp(120.0, PREVIEW_HEIGHT)),
         egui::Sense::hover(),
     );
     let painter = ui.painter_at(rect);
-    let [width, height, vertical] = view.drawn;
-    let scale = (rect.width() * 0.55 / (width + height * 0.5))
-        .min(rect.height() * 0.7 / (height * 0.9 + vertical));
+    let scale = by_width
+        .min((rect.height() - 18.0).max(20.0) / vertical_extent)
+        .max(0.001);
     let centre = rect.center();
     let screen =
         |point: [f32; 2]| egui::pos2(centre.x + point[0] * scale, centre.y + point[1] * scale);
@@ -570,7 +637,7 @@ impl Shell {
         let shown = window.open(&mut open).show(ctx, |ui| {
             header(ui, board, view, localizer);
             ui.separator();
-            rows(ui, view, board);
+            rows(ui, view, board, localizer);
             actions(ui, view, board, localizer);
             issues(ui, view);
             ui.separator();
@@ -672,18 +739,95 @@ mod tests {
         }
     }
 
+    fn ordered_board() -> Board {
+        let mut board = Board::new();
+        for (name, side) in [
+            ("top", etcharion_model::LayerSide::Top),
+            ("int1", etcharion_model::LayerSide::Inner),
+            ("int2", etcharion_model::LayerSide::Inner),
+            ("bot", etcharion_model::LayerSide::Bottom),
+        ] {
+            board.push(etcharion_model::Layer::new(name, LayerKind::Copper, side));
+        }
+        board
+    }
+
+    #[test]
+    fn rows_follow_the_board_and_number_dielectrics_by_position() {
+        let mut board = ordered_board();
+        board.stackup = etcharion_model::Stackup {
+            layers: vec![
+                StackupLayer::dielectric("Core", 100_000, "FR-4"),
+                StackupLayer::dielectric("Core", 150_000, "FR-4"),
+            ],
+        };
+        let board = SharedBoard::new(board);
+        let localizer = locale();
+        let mut view = StackupView::default();
+        view.refresh(&board, BOUNDS, &localizer, "en");
+
+        let kinds: Vec<_> = view.rows.iter().map(|row| row.row.kind).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                etcharion_model::StackupKind::Copper,
+                etcharion_model::StackupKind::Dielectric,
+                etcharion_model::StackupKind::Copper,
+                etcharion_model::StackupKind::Dielectric,
+                etcharion_model::StackupKind::Copper,
+                etcharion_model::StackupKind::Dielectric,
+                etcharion_model::StackupKind::Copper,
+            ]
+        );
+        let names: Vec<_> = view
+            .rows
+            .iter()
+            .filter(|row| row.row.kind == etcharion_model::StackupKind::Dielectric)
+            .map(|row| row.row.name.as_str())
+            .collect();
+        assert_eq!(names, ["Prepreg 1", "Prepreg 2", "Prepreg 3"]);
+        let sum: i64 = view.rows.iter().map(|row| row.row.thickness_nm).sum();
+        assert_eq!(view.total_label, format!("{:.3} mm", Nm::new(sum).to_mm()));
+    }
+
+    #[test]
+    fn a_copper_layer_missing_from_the_stackup_is_added() {
+        let mut board = ordered_board();
+        board.stackup.layers = vec![StackupLayer {
+            thickness_nm: 70_000,
+            material: "2 oz".to_owned(),
+            ..StackupLayer::copper("int1", 1, 70_000)
+        }];
+        let board = SharedBoard::new(board);
+        let localizer = locale();
+        let mut view = StackupView::default();
+        view.refresh(&board, BOUNDS, &localizer, "en");
+
+        assert!(view.rows[0].added);
+        assert_eq!(view.rows[0].row.material, "2 oz");
+        assert_eq!(view.rows[0].row.thickness_nm, 70_000);
+        assert!(!view.rows[2].added, "the stored int1 row is not added");
+    }
+
+    #[test]
+    fn the_chip_reason_names_the_first_mismatch() {
+        let mut board = board(2);
+        board.stackup.layers[1].thickness_nm = 0;
+        let board = SharedBoard::new(board);
+        let localizer = locale();
+        let mut view = StackupView::default();
+        view.refresh(&board, BOUNDS, &localizer, "en");
+
+        assert!(!view.consistent);
+        let reason = view.reason.as_deref().unwrap_or_default();
+        assert!(reason.contains("Prepreg 1"), "the reason is {reason}");
+    }
+
     #[test]
     fn a_malformed_stackup_stops_at_the_preview_cap() {
-        let mut board = SharedBoard::new(board(2));
-        board.edit_stackup(|stackup| {
-            for index in 0..4_000 {
-                stackup.layers.push(StackupLayer::dielectric(
-                    format!("Prepreg {index}"),
-                    200_000,
-                    "FR-4",
-                ));
-            }
-        });
+        // A board longer than the slab cap still draws a bounded diagram,
+        // whatever the stored stackup says.
+        let board = SharedBoard::new(board(150));
         let mut view = StackupView::default();
         view.refresh(&board, BOUNDS, &locale(), "en");
         assert_eq!(view.slabs.len(), MAX_SLABS, "the diagram is bounded");
@@ -720,7 +864,7 @@ mod tests {
                     .refresh(&probe.board, probe.bounds, &probe.localizer, "en");
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     header(ui, &mut probe.board, &probe.view, &probe.localizer);
-                    rows(ui, &mut probe.view, &mut probe.board);
+                    rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
                     actions(ui, &probe.view, &mut probe.board, &probe.localizer);
                     issues(ui, &probe.view);
                     preview(ui, &probe.view);
@@ -751,7 +895,7 @@ mod tests {
                     .open(&mut probe.open)
                     .show(ui.ctx(), |ui| {
                         header(ui, &mut probe.board, &probe.view, &probe.localizer);
-                        rows(ui, &mut probe.view, &mut probe.board);
+                        rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
                         preview(ui, &probe.view);
                     });
             },
@@ -793,7 +937,7 @@ mod tests {
                     ctx,
                     |ui| {
                         header(ui, &mut probe.board, &probe.view, &probe.localizer);
-                        rows(ui, &mut probe.view, &mut probe.board);
+                        rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
                         actions(ui, &probe.view, &mut probe.board, &probe.localizer);
                         issues(ui, &probe.view);
                         preview(ui, &probe.view);
