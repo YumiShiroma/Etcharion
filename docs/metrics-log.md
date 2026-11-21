@@ -11719,3 +11719,28 @@ frame, so neither replacing nor removing needs a restart.
 
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 tests build the archives in memory. Default tests 1068; locale keys 2480.
+
+## 0.0.736 — the shortcut reference is a real two-column table
+
+The list was a centred label and a right-hanging key run, so short and long
+actions met no common edge, rows were loose, and the groups were separated by
+space rather than a heading. `shortcuts::RowColumns` now computes both edges
+from the row width: the action text starts at 10 points in every row, the key
+column is 140 points wide and ends 6 points from the right, and the action
+column takes what is left. `shortcuts::table_lines` flattens the groups into
+drawn lines and puts a header in front of each, so File has one like View and
+Tools; the header is a 30-point line in the tertiary colour over a rule. An
+action row is 28 points: the name and its conflict note share the left column,
+the reset keeps a 20-point slot at its right end, and the current plates sit on
+the key column's right edge with a rebound row's table keys muted to their left,
+so neither note, default nor reset moves an edge. Search and reset stay above
+the single scroll area, and the first drawn frame resets a remembered scroll
+offset so the list opens on the File header. `cargo xtask check` passes; a
+kittest draws the real English table at 470 points and asserts that `FILE` sits
+above `New project` and that `New project` and `Pan tool` start at one x, while
+builder tests pin the column edges, the 140-point key width and the first
+header.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+build the table and the overrides in memory. Default tests 1071; locale keys
+2480.

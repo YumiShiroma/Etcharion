@@ -440,6 +440,41 @@ fn the_reference_keeps_the_groups_of_the_table_in_order() {
 }
 
 #[test]
+fn every_row_starts_the_action_at_one_x_and_ends_the_keys_at_one_x() {
+    let narrow = RowColumns::for_width(360.0);
+    let wide = RowColumns::for_width(900.0);
+    assert!((narrow.action_x - wide.action_x).abs() < 1e-3);
+    assert!((narrow.keys_width - KEY_COLUMN_WIDTH).abs() < 1e-3);
+    assert!((wide.keys_width - KEY_COLUMN_WIDTH).abs() < 1e-3);
+    assert!((wide.keys_right - (900.0 - 6.0)).abs() < 1e-3);
+    assert!(narrow.action_right < narrow.keys_left);
+    assert!(narrow.keys_left < narrow.keys_right);
+}
+
+#[test]
+fn the_table_starts_with_the_first_groups_header() {
+    let identity = |help: &str| help.to_owned();
+    let groups = reference("", &BTreeMap::new(), identity);
+    let lines = table_lines(&groups);
+    assert_eq!(
+        lines.first(),
+        Some(&TableLine::Header("shortcut-group-file"))
+    );
+    for group in &groups {
+        let at = lines
+            .iter()
+            .position(|line| *line == TableLine::Header(group.group))
+            .expect("every shown group has a header");
+        assert_eq!(lines[at + 1], TableLine::Row(&group.rows[0]));
+    }
+    let headers = lines
+        .iter()
+        .filter(|line| matches!(line, TableLine::Header(_)))
+        .count();
+    assert_eq!(headers, groups.len());
+}
+
+#[test]
 fn a_row_carries_the_effective_keys_of_its_action() {
     let fit = BINDINGS
         .iter()

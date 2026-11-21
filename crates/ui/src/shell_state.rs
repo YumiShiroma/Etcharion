@@ -113,6 +113,9 @@ pub(crate) struct MenuState {
     pub(crate) show_about: bool,
     pub(crate) show_help: bool,
     pub(crate) show_shortcuts: bool,
+    /// Whether the shortcut window was drawn last frame, so a fresh opening
+    /// can put the table back at its first row.
+    pub(crate) shortcuts_shown: bool,
     pub(crate) show_workspaces: bool,
     /// The command palette, its query and the highlighted entry.
     pub(crate) palette_open: bool,

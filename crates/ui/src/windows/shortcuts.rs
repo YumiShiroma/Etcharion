@@ -2,16 +2,23 @@
 //!
 //! The table is `shortcuts::BINDINGS`, the same table the resolver is tested
 //! against, so the reference cannot drift from the keys that actually work.
+//! Rows are laid out on [`shortcuts::RowColumns`]: the action starts at one x
+//! and the keys end at one x, whatever the action's text or the window's width.
 
 use crate::*;
 
-/// The width the action column may take before the keys get the rest.
-const ACTION_WIDTH: f32 = 220.0;
+/// The slot a rebound row's reset takes at the right end of the action column.
+const RESET_WIDTH: f32 = 20.0;
 
 impl Shell {
     /// `Shift+F1`: every binding, grouped, searchable and generated from the table.
     pub(crate) fn shortcuts_window(&mut self, ctx: &egui::Context) {
         let mut open = self.menus.show_shortcuts;
+        // The first drawn frame opens the list at the top: a remembered offset
+        // from an earlier look would hide the first group's header under the
+        // search row.
+        let first_frame = !self.menus.shortcuts_shown;
+        self.menus.shortcuts_shown = true;
         let window = floating_window(
             self.layout.windows.get("shortcuts").copied(),
             "shortcuts",
@@ -31,7 +38,7 @@ impl Shell {
                 &self.layout.shortcut_overrides,
                 |help| self.localizer.tr(help),
             );
-            let reset = self.shortcut_groups(ui, &groups);
+            let reset = self.shortcut_groups(ui, &groups, first_frame);
             if reset_all {
                 self.layout.shortcut_overrides.clear();
             } else if let Some(index) = reset
@@ -47,66 +54,100 @@ impl Shell {
         {
             self.layout.windows.insert("shortcuts".to_owned(), rect);
         }
+        if !open {
+            self.menus.shortcuts_shown = false;
+        }
         self.menus.show_shortcuts = open;
     }
 
-    /// Draws the filtered groups and reports the row whose reset was clicked.
+    /// Draws the filtered table and reports the row whose reset was clicked.
     fn shortcut_groups(
         &self,
         ui: &mut egui::Ui,
         groups: &[shortcuts::ReferenceGroup],
+        top: bool,
     ) -> Option<usize> {
         let mut reset = None;
-        egui::ScrollArea::vertical()
+        let mut area = egui::ScrollArea::vertical()
             .id_salt("shortcut-scroll")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                if groups.is_empty() {
-                    ui.add_space(8.0);
-                    ui.label(
-                        egui::RichText::new(self.localizer.tr("shortcut-no-match"))
-                            .size(10.5)
-                            .color(self.theme.text_tertiary()),
-                    );
-                    return;
-                }
-                for group in groups {
-                    shortcut_group_header(ui, self.theme, &self.localizer, group.group);
-                    for row in &group.rows {
+            .auto_shrink([false, false]);
+        if top {
+            area = area.vertical_scroll_offset(0.0);
+        }
+        area.show(ui, |ui| {
+            if groups.is_empty() {
+                ui.add_space(8.0);
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("shortcut-no-match"))
+                        .size(10.5)
+                        .color(self.theme.text_tertiary()),
+                );
+                return;
+            }
+            for line in shortcuts::table_lines(groups) {
+                match line {
+                    shortcuts::TableLine::Header(group) => {
+                        shortcut_group_header(ui, self.theme, &self.localizer, group);
+                    }
+                    shortcuts::TableLine::Row(row) => {
                         if shortcut_row(ui, self.theme, &self.localizer, row) {
                             reset = Some(row.index);
                         }
                     }
                 }
-            });
+            }
+        });
         reset
     }
 }
 
-/// The repeated heading of one group: name, then a rule.
+/// A child UI over an absolute rectangle, in the layout the column needs.
+fn cell(ui: &mut egui::Ui, rect: egui::Rect, layout: egui::Layout) -> egui::Ui {
+    ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout))
+}
+
+/// The heading of one group: its name, then a rule under the whole row.
 fn shortcut_group_header(
     ui: &mut egui::Ui,
     theme: Theme,
     localizer: &Localizer,
     group: &'static str,
 ) {
-    ui.add_space(8.0);
-    ui.label(
+    let width = ui.available_width();
+    let columns = shortcuts::RowColumns::for_width(width);
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(width, shortcuts::HEADER_HEIGHT),
+        egui::Sense::hover(),
+    );
+    let heading = egui::Rect::from_min_max(
+        egui::pos2(rect.left() + columns.action_x, rect.top()),
+        egui::pos2(rect.left() + columns.action_right, rect.bottom()),
+    );
+    let mut name = cell(
+        ui,
+        heading,
+        egui::Layout::left_to_right(egui::Align::Center),
+    );
+    name.add(egui::Label::new(
         egui::RichText::new(localizer.tr(group).to_uppercase())
             .size(9.0)
             .strong()
             .color(theme.text_tertiary()),
+    ));
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        egui::Stroke::new(1.0, theme.panel_stroke()),
     );
-    ui.separator();
 }
 
 /// One action and the keys that run it.
 ///
-/// The action takes the left column and the keys hang on the right edge, one
-/// plate per alternative, so two rows with different key lengths still end on
-/// the same line. A rebound row prints its default beside the current keys and
-/// carries its own reset; a conflict turns the current keys to the warning
-/// colour and names the other action below the name.
+/// The action and the conflict note share the left column, so a two-line row
+/// does not move its neighbour. The keys sit in their fixed column with the
+/// current plates on its right edge; a rebound row puts its table keys muted
+/// beside them, to the left, so the plate edges still line up. The reset keeps
+/// its own slot at the end of the action column.
 fn shortcut_row(
     ui: &mut egui::Ui,
     theme: Theme,
@@ -116,6 +157,13 @@ fn shortcut_row(
     let Some(binding) = shortcuts::BINDINGS.get(row.index) else {
         return false;
     };
+    let width = ui.available_width();
+    let columns = shortcuts::RowColumns::for_width(width);
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(width, shortcuts::ROW_HEIGHT),
+        egui::Sense::hover(),
+    );
+    let left = rect.left();
     let colour = if row.conflict.is_some() {
         theme.warn()
     } else {
@@ -128,55 +176,99 @@ fn shortcut_row(
     } else {
         theme.text()
     };
-    let mut reset = false;
-    ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            let name = egui::RichText::new(localizer.tr(binding.help))
+
+    let reset_left = left + columns.action_right - RESET_WIDTH;
+    let text_rect = egui::Rect::from_min_max(
+        egui::pos2(left + columns.action_x, rect.top()),
+        egui::pos2(reset_left - 2.0, rect.bottom()),
+    );
+    let mut text = cell(ui, text_rect, egui::Layout::top_down(egui::Align::Min));
+    text.add_space(2.0);
+    text.add(
+        egui::Label::new(
+            egui::RichText::new(localizer.tr(binding.help))
                 .size(10.5)
-                .color(name_colour);
-            ui.add_sized([ACTION_WIDTH, 18.0], egui::Label::new(name).truncate());
-            if let Some(partner) = row.conflict {
-                ui.label(
-                    egui::RichText::new(format!(
-                        "{}: {}",
-                        localizer.tr("shortcut-conflict"),
-                        localizer.tr(shortcuts::help_key(partner))
-                    ))
-                    .size(9.0)
-                    .color(theme.warn()),
-                );
-            }
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if row.rebound {
-                reset = ui
-                    .small_button("↺")
-                    .on_hover_text(localizer.tr("shortcut-reset-one"))
-                    .clicked();
-                ui.add_space(4.0);
-            }
-            for key in row.current.iter().rev() {
-                key_plate(ui, theme, key, colour);
-                ui.add_space(3.0);
-            }
-            if row.rebound {
-                ui.add_space(4.0);
-                let default = format!(
+                .color(name_colour),
+        )
+        .truncate(),
+    )
+    .on_hover_text(localizer.tr(binding.help));
+    if let Some(partner) = row.conflict {
+        text.add(
+            egui::Label::new(
+                egui::RichText::new(format!(
                     "{}: {}",
-                    localizer.tr("shortcut-default"),
-                    row.default.join(" / ")
-                );
-                ui.label(
-                    egui::RichText::new(default)
-                        .monospace()
-                        .size(9.0)
-                        .color(theme.text_tertiary()),
-                );
-            }
-        });
-    });
-    ui.add_space(2.0);
+                    localizer.tr("shortcut-conflict"),
+                    localizer.tr(shortcuts::help_key(partner))
+                ))
+                .size(9.0)
+                .color(theme.warn()),
+            )
+            .truncate(),
+        );
+    }
+
+    let mut reset = false;
+    if row.rebound {
+        let slot = egui::Rect::from_min_size(
+            egui::pos2(reset_left, rect.top()),
+            egui::vec2(RESET_WIDTH, shortcuts::ROW_HEIGHT),
+        );
+        let mut button = cell(
+            ui,
+            slot,
+            egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+        );
+        reset = button
+            .small_button("↺")
+            .on_hover_text(localizer.tr("shortcut-reset-one"))
+            .clicked();
+    }
+
+    shortcut_keys(ui, theme, localizer, row, &columns, rect, colour);
     reset
+}
+
+/// The key column: current plates on its right edge, defaults muted to their left.
+fn shortcut_keys(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    localizer: &Localizer,
+    row: &shortcuts::ReferenceRow,
+    columns: &shortcuts::RowColumns,
+    row_rect: egui::Rect,
+    colour: egui::Color32,
+) {
+    let keys_rect = egui::Rect::from_min_max(
+        egui::pos2(row_rect.left() + columns.keys_left, row_rect.top() + 2.0),
+        egui::pos2(
+            row_rect.left() + columns.keys_right,
+            row_rect.bottom() - 2.0,
+        ),
+    );
+    let mut keys = cell(
+        ui,
+        keys_rect,
+        egui::Layout::right_to_left(egui::Align::Center),
+    );
+    keys.set_clip_rect(keys_rect.intersect(ui.clip_rect()));
+    keys.spacing_mut().item_spacing.x = 3.0;
+    for key in row.current.iter().rev() {
+        key_plate(&mut keys, theme, key, colour);
+    }
+    if row.rebound {
+        keys.add_space(2.0);
+        keys.add(
+            egui::Label::new(
+                egui::RichText::new(row.default.join(" / "))
+                    .monospace()
+                    .size(9.0)
+                    .color(theme.text_tertiary()),
+            )
+            .truncate(),
+        )
+        .on_hover_text(localizer.tr("shortcut-default"));
+    }
 }
 
 /// A key in its own plate, the small chip the rest of the chrome uses.
@@ -195,4 +287,50 @@ fn key_plate(ui: &mut egui::Ui, theme: Theme, text: &str, colour: egui::Color32)
     );
     ui.painter()
         .galley(rect.min + egui::vec2(4.5, 2.0), galley, colour);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    #[test]
+    fn the_drawn_table_keeps_one_action_edge_and_shows_the_first_header() {
+        let localizer = Localizer::new("en").unwrap();
+        let mut harness = Harness::builder().with_size([470.0, 700.0]).build_ui_state(
+            |ui, _: &mut ()| {
+                let theme = Theme::Dark;
+                theme.apply(ui.ctx());
+                let groups = shortcuts::reference("", &std::collections::BTreeMap::new(), |help| {
+                    localizer.tr(help)
+                });
+                for line in shortcuts::table_lines(&groups) {
+                    match line {
+                        shortcuts::TableLine::Header(group) => {
+                            shortcut_group_header(ui, theme, &localizer, group);
+                        }
+                        shortcuts::TableLine::Row(row) => {
+                            shortcut_row(ui, theme, &localizer, row);
+                        }
+                    }
+                }
+            },
+            (),
+        );
+        harness.run();
+        let file = harness.get_by_label("FILE").rect();
+        let new = harness.get_by_label("New project").rect();
+        let pan = harness.get_by_label("Pan tool").rect();
+        assert!(
+            file.max.y <= new.min.y,
+            "the first group's header is not above its first row"
+        );
+        assert!(
+            (new.min.x - pan.min.x).abs() < 0.5,
+            "action text moved: {} vs {}",
+            new.min.x,
+            pan.min.x
+        );
+    }
 }

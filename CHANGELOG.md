@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.734 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.736 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -95,6 +95,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **dfm:** measure clearance edge to edge, not box to box
 - **ui:** import the icon pack as one archive, with built-ins as fallback
 - **project:** expose the guarded zip reader for non-project archives
+- **ui:** lay the shortcut reference out as a fixed two-column table with every group header
 
 ### Fixes
 

@@ -266,6 +266,83 @@ pub(crate) struct ReferenceGroup {
     pub rows: Vec<ReferenceRow>,
 }
 
+/// The fixed width of the key column, in points.
+pub(crate) const KEY_COLUMN_WIDTH: f32 = 140.0;
+
+/// The height of one action row, in points.
+pub(crate) const ROW_HEIGHT: f32 = 28.0;
+
+/// The height of a group header row, in points.
+pub(crate) const HEADER_HEIGHT: f32 = 30.0;
+
+/// The left inset of the action column, in points.
+const TABLE_LEFT: f32 = 10.0;
+
+/// The right inset of the key column, in points.
+const TABLE_RIGHT: f32 = 6.0;
+
+/// The clearance between the action text and the key column.
+const COLUMN_GAP: f32 = 12.0;
+
+/// The edges of the two columns of a row, measured from its left edge.
+///
+/// The key column has one width at every window size, and the action text starts
+/// at one x in every row. The window's width only decides how much of the action
+/// column is available; it never moves either edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RowColumns {
+    /// Where the action text starts.
+    pub action_x: f32,
+    /// Where the action text has to stop.
+    pub action_right: f32,
+    /// Where the fixed key column starts.
+    pub keys_left: f32,
+    /// Where the fixed key column ends.
+    pub keys_right: f32,
+    /// The key column's width: always [`KEY_COLUMN_WIDTH`].
+    pub keys_width: f32,
+}
+
+impl RowColumns {
+    /// Computes the columns of a row `width` points wide.
+    #[must_use]
+    pub(crate) fn for_width(width: f32) -> Self {
+        let minimum = TABLE_LEFT + KEY_COLUMN_WIDTH + COLUMN_GAP + TABLE_RIGHT;
+        let keys_right = width.max(minimum) - TABLE_RIGHT;
+        let keys_left = keys_right - KEY_COLUMN_WIDTH;
+        Self {
+            action_x: TABLE_LEFT,
+            action_right: keys_left - COLUMN_GAP,
+            keys_left,
+            keys_right,
+            keys_width: KEY_COLUMN_WIDTH,
+        }
+    }
+}
+
+/// One line of the reference table, in draw order.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TableLine<'a> {
+    /// The heading of a group.
+    Header(&'static str),
+    /// One action and its keys.
+    Row(&'a ReferenceRow),
+}
+
+/// Flattens the groups into the lines the window draws.
+///
+/// The header is a line of the list, not space above it: the first group gets
+/// one too, and a filtered group still says what it is.
+#[must_use]
+pub(crate) fn table_lines(groups: &[ReferenceGroup]) -> Vec<TableLine<'_>> {
+    let mut lines = Vec::with_capacity(groups.len() * 2);
+    for group in groups {
+        lines.push(TableLine::Header(group.group));
+        lines.extend(group.rows.iter().map(TableLine::Row));
+    }
+    lines
+}
+
 /// Splits a key text into the plates the reference draws.
 fn plates(text: &str) -> Vec<String> {
     text.split('/')
@@ -429,6 +506,7 @@ impl Shell {
         self.menus.palette_open = false;
         self.menus.show_help = false;
         self.menus.show_shortcuts = false;
+        self.menus.shortcuts_shown = false;
         self.menus.show_workspaces = false;
         self.editors.aperture_state.editor_open = false;
         self.editors.aperture_state.manager_open = false;
