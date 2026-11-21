@@ -27,19 +27,20 @@ impl Shell {
             // stayed a thumbnail until the window was resized.
             return;
         }
-        if target.width() <= 1.0 || target.height() <= 1.0 {
-            self.camera
-                .set(Camera::fit(self.frame.bounds, self.frame.viewport));
+        // The canvas is the content rectangle: the panels, the ribbon and the
+        // strip are painted over it, not laid out beside it.
+        let Some(canvas) = self.frame.last_screen else {
+            return;
+        };
+        // A stage that is a placeholder rather than a rectangle fits the whole
+        // window, as it always did.
+        let target = if target.width() <= 1.0 || target.height() <= 1.0 {
+            canvas
         } else {
-            // Scale to the stage between the panels, but centre on the canvas:
-            // a shifted camera centre was the one place where the grid, the
-            // markers and the board could disagree.
-            let viewport = [
-                target.width() * self.editors.ppp,
-                target.height() * self.editors.ppp,
-            ];
-            self.camera.set(Camera::fit(self.frame.bounds, viewport));
-        }
+            target
+        };
+        let (centre, scale) = camera_after_fit(self.frame.bounds, canvas, target, self.editors.ppp);
+        self.camera.set(Camera { centre, scale });
         self.frame.fit_scale = self.camera.scale;
     }
 
@@ -48,8 +49,11 @@ impl Shell {
         if !fit_ready(self.frame.bounds, self.frame.fit_target) {
             return;
         }
-        self.camera
-            .set(Camera::fit(self.frame.bounds, self.frame.viewport));
+        let Some(canvas) = self.frame.last_screen else {
+            return;
+        };
+        let (centre, scale) = camera_after_fit(self.frame.bounds, canvas, canvas, self.editors.ppp);
+        self.camera.set(Camera { centre, scale });
     }
 
     pub(crate) fn visible_flags(&self) -> Vec<bool> {
@@ -212,6 +216,37 @@ fn confirm_gesture(ui: &egui::Ui, over_canvas: bool) -> (bool, bool) {
 /// The smallest stage a fit is allowed to work from, in points.
 const MIN_STAGE: (f32, f32) = (240.0, 160.0);
 
+/// The camera a fit produces, in world millimetres and pixels per millimetre.
+///
+/// The scale comes from the target, but the transform is drawn around the
+/// canvas centre, and the stage between the panels is not centred on it. A fit
+/// that only sets the scale leaves the board where the canvas centre puts it,
+/// which is why part of it slid under the ribbon and the side panels. The
+/// centre therefore carries that canvas-to-target offset, in world
+/// millimetres, with the y axis flipped the way `Camera::screen_to_world`
+/// reads it.
+#[must_use]
+pub(crate) fn camera_after_fit(
+    bounds: [f32; 4],
+    canvas: egui::Rect,
+    target: egui::Rect,
+    ppp: f32,
+) -> ([f32; 2], f32) {
+    let viewport = [target.width() * ppp, target.height() * ppp];
+    let fitted = Camera::fit(bounds, viewport);
+    // `Camera::scale` is pixels per millimetre and the rectangles are in
+    // points, so the offset lands in world millimetres through points per mm.
+    let points_per_mm = fitted.scale / ppp.max(0.01);
+    let delta = canvas.center() - target.center();
+    (
+        [
+            fitted.centre[0] + delta.x / points_per_mm,
+            fitted.centre[1] - delta.y / points_per_mm,
+        ],
+        fitted.scale,
+    )
+}
+
 /// Whether the board and the stage are both measurable.
 ///
 /// A window's first frames can arrive before the compositor has sized it, and a
@@ -226,11 +261,23 @@ pub(crate) fn fit_ready(bounds: [f32; 4], target: egui::Rect) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::fit_ready;
+    use super::{camera_after_fit, fit_ready};
     use eframe::egui;
+    use etcharion_render::Camera;
 
     fn stage(width: f32, height: f32) -> egui::Rect {
         egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(width, height))
+    }
+
+    /// Where a world point lands, in points, for a camera and a canvas.
+    ///
+    /// Mirrors the transform the grid, the markers and the board share: the
+    /// canvas centre, the camera centre in millimetres, and the y flip.
+    fn screen(centre: [f32; 2], scale: f32, canvas: egui::Rect, world: [f32; 2]) -> egui::Pos2 {
+        egui::pos2(
+            canvas.center().x + (world[0] - centre[0]) * scale,
+            canvas.center().y - (world[1] - centre[1]) * scale,
+        )
     }
 
     #[test]
@@ -250,5 +297,67 @@ mod tests {
     #[test]
     fn an_inverted_box_is_not_fitted() {
         assert!(!fit_ready([10.0, 10.0, 0.0, 0.0], stage(900.0, 600.0)));
+    }
+
+    #[test]
+    fn a_fit_lands_in_the_stage_and_not_on_the_canvas() {
+        let bounds = [0.0, 0.0, 100.0, 50.0];
+        let canvas = stage(640.0, 400.0);
+        // The stage the ribbon and the left panel leave: inset 60 points on
+        // the left and 100 on the top, so its centre is right and below the
+        // canvas centre.
+        let target = egui::Rect::from_min_max(canvas.min + egui::vec2(60.0, 100.0), canvas.max);
+        let (centre, scale) = camera_after_fit(bounds, canvas, target, 1.0);
+
+        // The fitted scale keeps the board's rotation-free box in the stage.
+        let corners = [
+            screen(centre, scale, canvas, [bounds[0], bounds[1]]),
+            screen(centre, scale, canvas, [bounds[2], bounds[1]]),
+            screen(centre, scale, canvas, [bounds[0], bounds[3]]),
+            screen(centre, scale, canvas, [bounds[2], bounds[3]]),
+        ];
+        for corner in corners {
+            assert!(
+                target.contains(corner),
+                "{corner:?} is not inside the stage {target:?}"
+            );
+        }
+        // The fit leaves an eight per cent margin, so the board fills the
+        // stage up to it rather than sliding under the chrome: the gaps on
+        // two opposite edges are equal and as small as the margin allows.
+        let left = corners[0].x - target.min.x;
+        let right = target.max.x - corners[1].x;
+        assert!(
+            (left - right).abs() < 0.01,
+            "centred: {left} against {right}"
+        );
+        assert!(
+            left <= 0.05 * target.width(),
+            "the left gap {left} is the fit margin, not the panel"
+        );
+
+        // The same fit around the canvas centre puts the board under the top
+        // bar, which is the defect this shift removes.
+        let unfitted = Camera::fit(bounds, [target.width(), target.height()]);
+        let top_left = screen(
+            unfitted.centre,
+            unfitted.scale,
+            canvas,
+            [bounds[0], bounds[3]],
+        );
+        assert!(
+            !target.contains(top_left),
+            "{top_left:?} already fits; the test proves nothing"
+        );
+    }
+
+    #[test]
+    fn a_fit_on_the_whole_canvas_is_the_plain_fit() {
+        let bounds = [3.0, 7.0, 120.0, 60.0];
+        let canvas = stage(900.0, 600.0);
+        let plain = Camera::fit(bounds, [900.0 * 2.0, 600.0 * 2.0]);
+        let (centre, scale) = camera_after_fit(bounds, canvas, canvas, 2.0);
+        assert_eq!(centre, plain.centre);
+        assert_eq!(scale, plain.scale);
     }
 }

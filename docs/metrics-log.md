@@ -12213,3 +12213,23 @@ was removed after the run.
 Command: `cargo xtask check` (debug, default features). No fixture: the new test
 holds a press from before the warm-up and past it, and the existing `should_warp`
 cases still gate the send. Default tests 1150; locale keys 2536.
+
+## 0.0.759 — a fit lands in the stage, not on the canvas centre
+
+The camera draws around the canvas centre, but `fit` took its scale from the
+stage and left the centre at the bounds centre, so the board was centred in the
+canvas and the difference to the stage — the top bar, a wider left panel — was
+enough to slide a corner under the chrome: `F` looked like it fitted the window
+rather than the free area. Fit now keeps the stage's scale and shifts the centre
+by the canvas-to-stage offset in world millimetres, with the y axis flipped the
+way `screen_to_world` reads it, so the fitted box sits in the free area up to
+the fit's own 8 per cent margin. `fit_window` passes the window rectangle as
+both canvas and target, which is the plain fit it always was. The grid, the
+markers and the wgpu board share that camera, so they follow unchanged.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the pure
+`camera_after_fit` maps a 100 by 50 mm board into a stage inset 60 points on the
+left and 100 on the top, asserts every corner is inside the stage with equal
+left and right gaps, and shows that the unshifted camera would put the top-left
+corner under the top bar; a second test pins target == canvas to `Camera::fit`
+exactly. Default tests 1152; locale keys 2536.
