@@ -26,7 +26,7 @@ mod tests;
 
 use super::*;
 use crate::windows::topic_window::{
-    TOPIC_WINDOW_MIN, TopicRow, topic_list_column, topic_page_heading, topic_pane,
+    RectForce, TOPIC_WINDOW_MIN, TopicRow, topic_list_column, topic_page_heading, topic_pane,
     topic_pane_height, topic_rows, topic_search, topic_subheading, topic_window_rect,
 };
 
@@ -220,6 +220,19 @@ pub(crate) fn size_input(layout: &Layout) -> Option<[f32; 4]> {
     layout.windows.get("preferences").copied()
 }
 
+/// The rectangle Preferences opens in.
+///
+/// The shared topic-window rule already clamps to [`TOPIC_WINDOW_MIN`],
+/// [`TOPIC_WINDOW_MAX`] and the screen and snaps a near-default size to the
+/// default; this named entry point is what the forced first frame uses so a
+/// rect restored by egui's own memory cannot come back.
+pub(crate) fn preferences_open_rect(
+    remembered: Option<[f32; 4]>,
+    screen: egui::Rect,
+) -> egui::Rect {
+    topic_window_rect(remembered, screen)
+}
+
 /// The Preferences window: whether it is open, and which binding is recording.
 #[derive(Debug, Default)]
 pub(crate) struct PreferencesUi {
@@ -233,6 +246,8 @@ pub(crate) struct PreferencesUi {
     pub(crate) capture: Option<usize>,
     /// What the topic list and the row highlights are filtered by.
     pub(crate) query: String,
+    /// Forces the computed rect on the frame the window opens.
+    pub(crate) rect_force: RectForce,
 }
 
 impl Shell {
@@ -240,18 +255,23 @@ impl Shell {
     pub(crate) fn preferences_window(&mut self, ctx: &egui::Context) {
         if !self.preferences.open {
             self.preferences.capture = None;
+            self.preferences.rect_force.step(false);
             return;
         }
         let mut open = self.preferences.open;
-        let rect = topic_window_rect(size_input(&self.layout), ctx.content_rect());
+        let forcing = self.preferences.rect_force.step(open);
+        let rect = preferences_open_rect(size_input(&self.layout), ctx.content_rect());
         let pane_h = topic_pane_height(rect.size());
-        let shown = window_above_chrome(self.localizer.tr("prefs-title"))
+        let mut window = window_above_chrome(self.localizer.tr("prefs-title"))
             .id(egui::Id::new(("floating-window", "preferences")))
             .resizable(true)
             .default_rect(rect)
             .min_size(TOPIC_WINDOW_MIN)
-            .open(&mut open)
-            .show(ctx, |ui| self.preferences_contents(ui, pane_h));
+            .open(&mut open);
+        if forcing {
+            window = window.fixed_pos(rect.min).fixed_size(rect.size());
+        }
+        let shown = window.show(ctx, |ui| self.preferences_contents(ui, pane_h));
         if let Some(rect) = window_rect(&shown)
             && self.layout.windows.get("preferences") != Some(&rect)
         {

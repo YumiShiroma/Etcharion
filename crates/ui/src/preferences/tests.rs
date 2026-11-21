@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::windows::topic_window::{TOPIC_WINDOW_MAX, TOPIC_WINDOW_SIZE};
+use crate::windows::topic_window::{RectForce, TOPIC_WINDOW_MAX, TOPIC_WINDOW_SIZE};
 
 /// Every label the one-column window drew, in the order it drew them.
 ///
@@ -242,7 +242,7 @@ fn screen(width: f32, height: f32) -> egui::Rect {
 #[test]
 fn a_window_with_no_remembered_rect_starts_at_the_default_size_centred() {
     let monitor = screen(1920.0, 1080.0);
-    let rect = topic_window_rect(None, monitor);
+    let rect = preferences_open_rect(None, monitor);
     assert_eq!(
         rect.size(),
         egui::vec2(TOPIC_WINDOW_SIZE[0], TOPIC_WINDOW_SIZE[1])
@@ -253,7 +253,7 @@ fn a_window_with_no_remembered_rect_starts_at_the_default_size_centred() {
 #[test]
 fn an_oversized_remembered_rect_is_clamped_and_centred() {
     let monitor = screen(1920.0, 1080.0);
-    let rect = topic_window_rect(Some([0.0, 0.0, 1900.0, 990.0]), monitor);
+    let rect = preferences_open_rect(Some([0.0, 0.0, 1900.0, 990.0]), monitor);
     assert_eq!(
         rect.size(),
         egui::vec2(TOPIC_WINDOW_MAX[0], TOPIC_WINDOW_MAX[1])
@@ -264,7 +264,7 @@ fn an_oversized_remembered_rect_is_clamped_and_centred() {
 #[test]
 fn a_remembered_rect_inside_the_bounds_is_kept_as_is() {
     let monitor = screen(1920.0, 1080.0);
-    let rect = topic_window_rect(Some([40.0, 60.0, 700.0, 560.0]), monitor);
+    let rect = preferences_open_rect(Some([40.0, 60.0, 700.0, 560.0]), monitor);
     assert_eq!(
         rect,
         egui::Rect::from_min_size(egui::pos2(40.0, 60.0), egui::vec2(700.0, 560.0))
@@ -272,9 +272,18 @@ fn a_remembered_rect_inside_the_bounds_is_kept_as_is() {
 }
 
 #[test]
+fn the_rect_is_forced_on_open_and_dropped_after_one_frame() {
+    let mut force = RectForce::default();
+    assert!(force.step(true), "the opening frame is forced");
+    assert!(!force.step(true), "the next frame drags normally");
+    assert!(!force.step(false), "a closed frame forces nothing");
+    assert!(force.step(true), "reopening forces again");
+}
+
+#[test]
 fn a_size_within_a_few_points_of_the_default_becomes_the_default_and_centres() {
     let monitor = screen(1920.0, 1080.0);
-    let rect = topic_window_rect(Some([10.0, 20.0, 856.0, 516.0]), monitor);
+    let rect = preferences_open_rect(Some([10.0, 20.0, 856.0, 516.0]), monitor);
     assert_eq!(
         rect.size(),
         egui::vec2(TOPIC_WINDOW_SIZE[0], TOPIC_WINDOW_SIZE[1])
@@ -285,7 +294,7 @@ fn a_size_within_a_few_points_of_the_default_becomes_the_default_and_centres() {
 #[test]
 fn a_remembered_rect_below_the_minimum_is_clamped_and_centred() {
     let monitor = screen(1920.0, 1080.0);
-    let rect = topic_window_rect(Some([40.0, 60.0, 300.0, 200.0]), monitor);
+    let rect = preferences_open_rect(Some([40.0, 60.0, 300.0, 200.0]), monitor);
     assert_eq!(
         rect.size(),
         egui::vec2(TOPIC_WINDOW_MIN[0], TOPIC_WINDOW_MIN[1])
@@ -293,7 +302,7 @@ fn a_remembered_rect_below_the_minimum_is_clamped_and_centred() {
     assert_eq!(rect.center(), monitor.center());
     // A screen smaller than the minimum still wins over it.
     let small = screen(400.0, 300.0);
-    let rect = topic_window_rect(Some([0.0, 0.0, 700.0, 560.0]), small);
+    let rect = preferences_open_rect(Some([0.0, 0.0, 700.0, 560.0]), small);
     assert_eq!(rect.size(), egui::vec2(400.0, 300.0));
     assert_eq!(rect.center(), small.center());
 }
@@ -301,9 +310,9 @@ fn a_remembered_rect_below_the_minimum_is_clamped_and_centred() {
 #[test]
 fn the_pane_height_follows_the_produced_window_size() {
     let monitor = screen(1920.0, 1080.0);
-    let rect = topic_window_rect(Some([0.0, 0.0, 1900.0, 990.0]), monitor);
+    let rect = preferences_open_rect(Some([0.0, 0.0, 1900.0, 990.0]), monitor);
     assert_eq!(topic_pane_height(rect.size()), TOPIC_WINDOW_MAX[1] - 140.0);
-    let inside = topic_window_rect(Some([40.0, 60.0, 700.0, 560.0]), monitor);
+    let inside = preferences_open_rect(Some([40.0, 60.0, 700.0, 560.0]), monitor);
     assert_eq!(topic_pane_height(inside.size()), 560.0 - 140.0);
 }
 
@@ -318,14 +327,14 @@ fn a_topic_switch_or_a_search_does_not_change_the_window_size() {
         query: "ribbon".to_owned(),
         ..PreferencesUi::default()
     };
-    let before = topic_window_rect(size_input(&layout), monitor);
+    let before = preferences_open_rect(size_input(&layout), monitor);
     let pane_before = topic_pane_height(before.size());
 
     ui.query = "v-sync".to_owned();
     layout.preferences_topic = 4;
 
     assert_eq!(ui.query, "v-sync");
-    assert_eq!(topic_window_rect(size_input(&layout), monitor), before);
+    assert_eq!(preferences_open_rect(size_input(&layout), monitor), before);
     assert_eq!(topic_pane_height(before.size()), pane_before);
 }
 

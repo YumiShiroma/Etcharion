@@ -12116,3 +12116,26 @@ Command: `cargo xtask check` (debug, default features). No fixture: the tests
 pin the shared 860 by 520 default, the near-default snap and centring, the
 clamped cases, the pane height from the produced size, the topic order and
 every topic caption in both languages. Default tests 1146; locale keys 2536.
+
+## 0.0.754 — the topic windows force their rect on open
+
+The rect rule was right but the window still opened at 1037 points tall,
+because egui restores a window rectangle from its own memory by `Id` and
+`default_rect` only applies when no stored state exists; the old content-sized
+frame had been written back into `layout.json` by our own save. Preferences and
+Help now compute their opening rect, and on the frame `open` goes from false to
+true they call `.fixed_pos(rect.min)` and `.fixed_size(rect.size())`, then drop
+the forcing so the next frame is resizable and movable as before. The size
+given to `fixed_size` is the shared `topic_window_rect` result, so it is clamped
+to `520 × 360` … `900 × 720` and the screen and snaps a near-default size to
+`860 × 520`; a bad rectangle from egui's memory therefore cannot return.
+
+`RectForce` keeps the one-frame transition, and the layout still writes the
+rectangle the window ended the frame at — the clamped one. Preferences opens at
+`preferences_open_rect`, a named entry point over the shared rule; Help uses the
+same rule and the same force.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+pin the forced-open rect from a 1900 by 990 save, the near-default snap, the
+clamped minimum and the small-screen case, and step `RectForce` through open,
+second frame, closed and reopen. Default tests 1147; locale keys 2536.

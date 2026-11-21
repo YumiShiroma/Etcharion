@@ -6,7 +6,7 @@
 //! the picture cannot go stale the way a screenshot does.
 
 use crate::windows::topic_window::{
-    TOPIC_WINDOW_MIN, TopicRow, topic_list_column, topic_page_heading, topic_pane,
+    RectForce, TOPIC_WINDOW_MIN, TopicRow, topic_list_column, topic_page_heading, topic_pane,
     topic_pane_height, topic_rows, topic_search, topic_subheading, topic_window_rect,
 };
 use crate::*;
@@ -340,13 +340,15 @@ pub(crate) enum Diagram {
     Note,
 }
 
-/// Help window state: the search and the open topic.
+/// Help window state: the search, the open topic and the rect force.
 #[derive(Default)]
 pub(crate) struct HelpUi {
     /// What the search field holds.
     pub(crate) query: String,
     /// The page on screen.
     pub(crate) topic: HelpTopic,
+    /// Forces the computed rect on the frame the window opens.
+    pub(crate) rect_force: RectForce,
 }
 
 impl Shell {
@@ -371,6 +373,7 @@ impl Shell {
     /// The help window: topics on the left, the walkthrough on the right.
     pub(crate) fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.menus.show_help;
+        let forcing = self.ui.help.rect_force.step(open);
         // The shared default is wider than the old Help default; a save that
         // still carries the old 720 by 560 frame moves to the new one so the
         // two topic windows open at the same size. Any other resize stands.
@@ -383,49 +386,52 @@ impl Shell {
         let rect = topic_window_rect(remembered, ctx.content_rect());
         let pane_h = topic_pane_height(rect.size());
         let hint = self.localizer.tr("help-search");
-        let shown = window_above_chrome(self.localizer.tr("action-help"))
+        let mut window = window_above_chrome(self.localizer.tr("action-help"))
             .id(egui::Id::new(("floating-window", "help")))
             .resizable(true)
             .default_rect(rect)
             .min_size(TOPIC_WINDOW_MIN)
-            .open(&mut open)
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    topic_search(ui, &mut self.ui.help.query, &hint);
-                    // The switch lives here too: a page read in the other
-                    // language is one click away, not a trip to Preferences.
-                    if let Some(chosen) = language::language_chips(ui, &self.layout.language) {
-                        self.set_language(chosen);
+            .open(&mut open);
+        if forcing {
+            window = window.fixed_pos(rect.min).fixed_size(rect.size());
+        }
+        let shown = window.show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                topic_search(ui, &mut self.ui.help.query, &hint);
+                // The switch lives here too: a page read in the other
+                // language is one click away, not a trip to Preferences.
+                if let Some(chosen) = language::language_chips(ui, &self.layout.language) {
+                    self.set_language(chosen);
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .button(format!("{}  Shift+F1", self.localizer.tr("help-shortcuts")))
+                        .clicked()
+                    {
+                        self.menus.show_help = false;
+                        self.menus.show_shortcuts = true;
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .button(format!("{}  Shift+F1", self.localizer.tr("help-shortcuts")))
-                            .clicked()
-                        {
-                            self.menus.show_help = false;
-                            self.menus.show_shortcuts = true;
-                        }
-                    });
-                });
-                ui.add_space(6.0);
-                let matches = self.help_matches();
-                if matches.is_empty() {
-                    ui.weak(self.localizer.tr("help-no-match"));
-                    return;
-                }
-                // The topic on screen has to be one of the matches, or the
-                // right column would show a page the list no longer offers.
-                if !matches.contains(&self.ui.help.topic) {
-                    self.ui.help.topic = matches[0];
-                }
-                ui.horizontal_top(|ui| {
-                    topic_list_column(ui, "help-topics", pane_h, |ui| {
-                        topic_list(ui, &mut self.ui.help.topic, &matches, &self.localizer);
-                    });
-                    ui.separator();
-                    topic_pane(ui, "help-body", pane_h, |ui| self.help_body(ui));
                 });
             });
+            ui.add_space(6.0);
+            let matches = self.help_matches();
+            if matches.is_empty() {
+                ui.weak(self.localizer.tr("help-no-match"));
+                return;
+            }
+            // The topic on screen has to be one of the matches, or the
+            // right column would show a page the list no longer offers.
+            if !matches.contains(&self.ui.help.topic) {
+                self.ui.help.topic = matches[0];
+            }
+            ui.horizontal_top(|ui| {
+                topic_list_column(ui, "help-topics", pane_h, |ui| {
+                    topic_list(ui, &mut self.ui.help.topic, &matches, &self.localizer);
+                });
+                ui.separator();
+                topic_pane(ui, "help-body", pane_h, |ui| self.help_body(ui));
+            });
+        });
         if let Some(rect) = window_rect(&shown)
             && self.layout.windows.get("help") != Some(&rect)
         {

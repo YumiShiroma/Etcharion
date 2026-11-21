@@ -29,6 +29,27 @@ const SIZE_SNAP: f32 = 8.0;
 /// window to grow, so a topic switch or a search cannot resize it.
 const PANE_RESERVE: f32 = 140.0;
 
+/// Tracks the open transition of a topic window.
+///
+/// egui restores a window rectangle from its own memory by `Id`, and
+/// `default_rect` only applies when no stored state exists. The window is
+/// therefore forced to the computed rect on the frame it opens and left alone
+/// afterwards, so resizing works normally from the next frame.
+#[derive(Debug, Default)]
+pub(crate) struct RectForce {
+    /// Whether the window was open last frame.
+    was_open: bool,
+}
+
+impl RectForce {
+    /// Whether this frame is the first of an opening.
+    pub(crate) fn step(&mut self, open: bool) -> bool {
+        let forcing = open && !self.was_open;
+        self.was_open = open;
+        forcing
+    }
+}
+
 /// The rectangle a topic window opens in.
 ///
 /// A remembered rectangle is kept when both sides already lie inside the
