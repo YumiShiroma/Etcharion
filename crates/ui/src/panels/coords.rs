@@ -3,6 +3,11 @@
 //! One design in every mode: the units sit on the card's own header line, the
 //! two coordinates share a row with the grid step that moves them, and zoom and
 //! snapping follow. The label column is fixed so the rows line up.
+//!
+//! The card is content-sized in both directions: [`card_min_width`] is the
+//! narrowest it draws its rows in, [`card_min_height`] the height they take at
+//! a given width, so a stack dragged narrow squeezes the coordinate slots
+//! instead of letting one row paint over the next.
 
 use crate::*;
 
@@ -11,6 +16,108 @@ const LABEL_W: f32 = 44.0;
 
 /// The narrowest card that holds the readout and the step on one line.
 const STEP_ROW_MIN: f32 = 372.0;
+
+/// The card frame's inner margin on both sides, in points.
+pub(crate) const CARD_PAD: f32 = 16.0;
+
+/// The readout frame's inner margin on both sides.
+const READOUT_PAD: f32 = 16.0;
+
+/// One axis letter and the space it keeps before its field.
+const AXIS_LETTER_W: f32 = 15.0;
+
+/// The gap between the X and Y fields.
+const AXIS_GAP: f32 = 10.0;
+
+/// The widest a coordinate slot gets before the row's spare width is ignored.
+pub(crate) const AXIS_SLOT_MAX: f32 = 82.0;
+
+/// The narrowest a coordinate slot gets; below this the figure is clipped.
+pub(crate) const AXIS_SLOT_MIN: f32 = 64.0;
+
+/// Narrowest chip a snap or unit toggle is counted at.
+const CHIP_MIN_W: f32 = 36.0;
+
+/// Narrowest slider track the zoom row keeps.
+const ZOOM_TRACK_MIN: f32 = 60.0;
+
+/// Room the zoom percentage keeps at the end of its row.
+const ZOOM_PERCENT_W: f32 = 38.0;
+
+/// Room the grid-step caption keeps beside its field.
+const STEP_LABEL_W: f32 = 64.0;
+
+/// Narrowest grid-step field.
+const STEP_FIELD_MIN: f32 = 48.0;
+
+/// The grid-step frame's inner margin on both sides.
+const STEP_PAD: f32 = 14.0;
+
+/// The vertical gap the card keeps between its rows.
+const ROW_GAP: f32 = 4.0;
+
+/// The header: its title row and the rule under it.
+const HEADER_H: f32 = 26.0;
+
+/// The readout row: two fields and the frame around them.
+const READOUT_H: f32 = 28.0;
+
+/// The grid step on a line of its own.
+const STEP_H: f32 = 24.0;
+
+/// A row of chips or a slider.
+const CONTROL_H: f32 = 22.0;
+
+/// The width one coordinate slot gets in a card `available` points wide.
+///
+/// The two figures share what the letters, the gap and both frames leave. A
+/// card with the room gives each its comfortable slot; a narrower one squeezes
+/// them evenly, and the field clips its own figure at the slot edge instead of
+/// painting over the other axis.
+pub(crate) fn axis_slot(available: f32) -> f32 {
+    let free = available - READOUT_PAD - 2.0 * AXIS_LETTER_W - AXIS_GAP;
+    (free * 0.5).clamp(AXIS_SLOT_MIN, AXIS_SLOT_MAX)
+}
+
+/// The narrowest width each of the card's rows can take, in points.
+///
+/// One entry per row: the header with its unit chips, the readout, the snap
+/// chips, the zoom slider and the grid step. A caption that outgrows its column
+/// is clipped by its own label, so these are the widths the row keeps even at
+/// the narrowest stack.
+fn row_min_widths() -> [f32; 5] {
+    [
+        // The title may clip, but the two unit chips keep their boxes.
+        2.0 * CHIP_MIN_W + ROW_GAP,
+        READOUT_PAD + 2.0 * (AXIS_LETTER_W + AXIS_SLOT_MIN) + AXIS_GAP,
+        LABEL_W + 2.0 * (CHIP_MIN_W + ROW_GAP),
+        LABEL_W + ROW_GAP + ZOOM_TRACK_MIN + ZOOM_PERCENT_W,
+        STEP_PAD + STEP_LABEL_W + ROW_GAP + STEP_FIELD_MIN,
+    ]
+}
+
+/// The narrowest card that draws every row without overlap, frame included.
+pub(crate) fn card_min_width() -> f32 {
+    card_min_width_of(&row_min_widths())
+}
+
+/// [`card_min_width`] for a given set of row widths.
+fn card_min_width_of(rows: &[f32; 5]) -> f32 {
+    CARD_PAD + rows.iter().copied().fold(0.0, f32::max)
+}
+
+/// The height the card's rows take at `width`, frame included, in points.
+///
+/// A card narrower than [`STEP_ROW_MIN`] gives the grid step its own line, so
+/// the band that holds the card has one more row to pay for; a band shorter
+/// than this clipped the bottom of the card.
+pub(crate) fn card_min_height(width: f32) -> f32 {
+    if width >= STEP_ROW_MIN {
+        CARD_PAD + HEADER_H + READOUT_H + 2.0 * CONTROL_H + 3.0 * ROW_GAP
+    } else {
+        CARD_PAD + HEADER_H + READOUT_H + STEP_H + 2.0 * CONTROL_H + 4.0 * ROW_GAP
+    }
+}
 
 /// A typed grid step as the millimetres the snap code works in.
 ///
@@ -89,9 +196,11 @@ fn coords_row(
     content: impl FnOnce(&mut egui::Ui),
 ) {
     ui.horizontal(|ui| {
+        // A caption that outgrows the column ellipsises instead of wrapping
+        // into the next row.
         ui.add_sized(
             [LABEL_W, 18.0],
-            egui::Label::new(egui::RichText::new(label).size(9.0).color(colour)),
+            egui::Label::new(egui::RichText::new(label).size(9.0).color(colour)).truncate(),
         );
         content(ui);
     });
@@ -99,6 +208,9 @@ fn coords_row(
 
 impl Shell {
     pub(crate) fn coords_panel(&mut self, ui: &mut egui::Ui) {
+        // The rows decide the floor: below this the fields would overlap, so the
+        // card asks for its own width and the coordinate slots take the rest.
+        ui.set_min_width(card_min_width() - CARD_PAD);
         self.coords_header(ui);
         // The step belongs to the figures: both are values the pointer is read
         // and moved in, so they share a line. On a card dragged narrow there is
@@ -126,10 +238,13 @@ impl Shell {
     fn coords_header(&mut self, ui: &mut egui::Ui) {
         let theme = self.theme;
         ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("panel-coords").to_uppercase())
-                    .size(10.5)
-                    .color(theme.text_tertiary()),
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(self.localizer.tr("panel-coords").to_uppercase())
+                        .size(10.5)
+                        .color(theme.text_tertiary()),
+                )
+                .truncate(),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // Right to left: "mil" goes in first, so the pair reads mm | mil.
@@ -239,6 +354,47 @@ mod tests {
         snap_grid: bool,
         snap_object: bool,
         step_mm: f32,
+    }
+
+    #[test]
+    fn the_widest_row_sets_the_card_minimum() {
+        let rows = row_min_widths();
+        let widest = rows.iter().copied().fold(0.0, f32::max);
+        assert_eq!(card_min_width(), CARD_PAD + widest);
+        assert_eq!(
+            widest, rows[1],
+            "the readout is the row that decides the card's floor"
+        );
+        // The narrowest stack the splitter allows still holds every row.
+        assert!(
+            card_min_width() <= crate::layout::SIDE_MIN,
+            "the card asks for {} but a stack cannot be narrower than {}",
+            card_min_width(),
+            crate::layout::SIDE_MIN
+        );
+    }
+
+    #[test]
+    fn a_narrow_card_squeezes_the_slots_instead_of_widening() {
+        assert_eq!(axis_slot(400.0), AXIS_SLOT_MAX);
+        assert_eq!(
+            axis_slot(card_min_width() - CARD_PAD),
+            AXIS_SLOT_MIN,
+            "the slots reach their own floor exactly when the card reaches its"
+        );
+        assert_eq!(axis_slot(120.0), AXIS_SLOT_MIN);
+        assert_eq!(axis_slot(240.0), AXIS_SLOT_MAX);
+    }
+
+    #[test]
+    fn a_narrow_card_pays_for_the_step_row() {
+        let narrow = card_min_height(crate::layout::SIDE_MIN);
+        let wide = card_min_height(STEP_ROW_MIN);
+        assert_eq!(narrow - wide, STEP_H + ROW_GAP);
+        assert!(
+            narrow <= 168.0,
+            "the default band holds the narrow card: {narrow}"
+        );
     }
 
     #[test]

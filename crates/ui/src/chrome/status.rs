@@ -6,9 +6,17 @@ use etcharion_render::SnapKind;
 
 /// One axis of the readout: the letter and its editable figure.
 ///
-/// Returns whether the field changed and whether it holds the keyboard, so the
-/// caller can keep the readout out of a field that is being typed in.
-fn axis_readout(ui: &mut egui::Ui, letter: &str, value: &mut f32, theme: Theme) -> (bool, bool) {
+/// `slot` is the width the card can give the figure; the field shrinks with it
+/// rather than running over the next axis, and clips a figure that still does
+/// not fit. Returns whether the field changed and whether it holds the
+/// keyboard, so the caller can keep the readout out of a field being typed in.
+fn axis_readout(
+    ui: &mut egui::Ui,
+    letter: &str,
+    value: &mut f32,
+    theme: Theme,
+    slot: f32,
+) -> (bool, bool) {
     ui.label(
         egui::RichText::new(letter)
             .size(10.0)
@@ -24,7 +32,7 @@ fn axis_readout(ui: &mut egui::Ui, letter: &str, value: &mut f32, theme: Theme) 
         // 9.9999/10.0000 boundary, and a box that hugs its content would
         // breathe with it while the pointer moves.
         let response = ui.add_sized(
-            [82.0, 20.0],
+            [slot, 20.0],
             egui::DragValue::new(value)
                 .speed(0.01)
                 .max_decimals(4)
@@ -69,6 +77,9 @@ impl Shell {
         // The card's tooltip does not depend on the two fields, so it is built
         // once for the card instead of again inside the row that draws it.
         let goto_hint = self.localizer.tr("panel-goto-hint");
+        // Two figures and their letters share the card; a narrowed stack
+        // squeezes the slots instead of the boxed figures running together.
+        let slot = crate::panels::axis_slot(ui.available_width());
         egui::Frame::NONE
             .fill(theme.field())
             .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
@@ -81,12 +92,12 @@ impl Shell {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     let (x_changed, x_focused) =
-                        axis_readout(ui, "X", &mut self.cursor.goto_x, theme);
+                        axis_readout(ui, "X", &mut self.cursor.goto_x, theme, slot);
                     changed |= x_changed;
                     focused |= x_focused;
                     ui.add_space(10.0);
                     let (y_changed, y_focused) =
-                        axis_readout(ui, "Y", &mut self.cursor.goto_y, theme);
+                        axis_readout(ui, "Y", &mut self.cursor.goto_y, theme, slot);
                     changed |= y_changed;
                     focused |= y_focused;
                 });

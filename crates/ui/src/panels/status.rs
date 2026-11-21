@@ -2,6 +2,33 @@
 
 use crate::*;
 
+/// One wrapped line of hint text at 12 points, with its leading.
+pub(crate) const HINT_LINE_H: f32 = 16.0;
+
+/// The padding the hint band keeps above and below its rows, in points.
+pub(crate) const HINT_PAD: f32 = 8.0;
+
+/// Lines the armed hint may wrap to before the band clamps and scrolls.
+pub(crate) const HINT_MAX_LINES: usize = 2;
+
+/// The rows the band keeps besides the hint: the selection line above and the
+/// confirm line under an armed command.
+const HINT_SIDE_ROWS: usize = 2;
+
+/// The gaps between the band's rows.
+const HINT_ROW_GAPS: f32 = 8.0;
+
+/// Height the hint band needs when the armed hint wraps to `lines` lines.
+///
+/// The band pads itself above and below, so the last line never sits on the
+/// panel's bottom edge however narrow the stack is dragged; a hint longer than
+/// [`HINT_MAX_LINES`] is clamped and the band scrolls rather than grows over
+/// the card above it.
+pub(crate) fn hint_band_height(lines: usize) -> f32 {
+    let lines = lines.clamp(1, HINT_MAX_LINES);
+    HINT_PAD * 2.0 + HINT_LINE_H * (lines + HINT_SIDE_ROWS) as f32 + HINT_ROW_GAPS
+}
+
 /// The hint a tool with no richer status line gives the status bar.
 ///
 /// The armed commands — Cut, Draw trace, Add flash, Add polygon, Add text, Move,
@@ -313,6 +340,23 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_hint_band_grows_by_one_line_at_the_narrowest_width() {
+        let one = hint_band_height(1);
+        let two = hint_band_height(HINT_MAX_LINES);
+        assert_eq!(two - one, HINT_LINE_H, "a second line costs one line");
+        assert_eq!(
+            hint_band_height(5),
+            two,
+            "a longer hint clamps and scrolls instead of growing the band"
+        );
+        // Selection, hint, confirm and the padding both ways, all inside a
+        // band that the narrowest stack can still afford.
+        assert_eq!(two, HINT_PAD * 2.0 + HINT_LINE_H * 4.0 + HINT_ROW_GAPS);
+        assert!(two > 2.0 * HINT_PAD, "the band keeps its padding");
+        assert!(one < two);
+    }
 
     #[test]
     fn an_object_is_named_by_its_kind_and_code() {

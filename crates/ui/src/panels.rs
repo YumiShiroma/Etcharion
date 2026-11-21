@@ -17,10 +17,12 @@ mod table_cache;
 mod table_rows;
 mod tables;
 
+pub(crate) use coords::{axis_slot, card_min_height};
 pub(crate) use drill::{DrillRows, DrillUi};
 pub(crate) use inspector::BoardSizes;
 pub(crate) use modes::StencilApertures;
 pub(crate) use panel_mode::{PANEL_HEIGHT, PanelBuild, PanelSteps};
 pub(crate) use parts_table::PartSearch;
+pub(crate) use status::{HINT_MAX_LINES, hint_band_height};
 pub(crate) use table_cache::{ApertureRows, FindingCounts, FindingGroups};
 pub(crate) use table_rows::{list_band, search_row};

@@ -12560,3 +12560,24 @@ in all four states and asserts the step's `SpinButton` is enabled in each.
 
 Command: `cargo test -p etcharion-ui panels::coords` and `cargo xtask check`
 (debug, default features). No fixture. Default tests 1205; locale keys 2538.
+
+## 0.0.775 — A narrow Coords card keeps its rows, and the hint its padding
+
+Dragging the left stack to its 240-point floor left the card's rows fighting for
+one line and the hint block sitting on the bottom edge of its band. The card is
+content-sized now: `coords::card_min_width` derives its floor from the five rows
+(`row_min_widths`), the readout gives each figure what the row leaves through
+`axis_slot` — 82 points when there is room, 64 at the card's floor — so a figure
+clips at its slot edge instead of running over the other axis, and
+`coords::card_min_height` pays for the extra grid-step line a narrow card needs.
+The hint band is `status::hint_band_height(2)`: two wrapped lines, the selection
+and confirm rows and eight points of padding above and below, so the last line
+stays off the panel's bottom edge at the narrowest width, and a longer hint
+clamps and scrolls instead of growing over the card. The measured floors are a
+200-point card (184 of rows plus the 16-point frame) and a 154-point narrow card
+against 126 wide; the band is 88 points, down from a fixed 98.
+
+Command: `cargo test -p etcharion-ui panels::` and `cargo xtask check` (debug,
+default features). No fixture. Tests pin the row-derived card minimum, the slot
+squeeze at that floor, the narrow card height and the band's one- and two-line
+heights. Default tests 1209; locale keys 2538.
