@@ -97,6 +97,10 @@ impl Shell {
         // written before the field is drawn, so a figure nobody touched cannot
         // report a change of its own.
         if changed {
+            // A coordinate typed or dragged here is the command the warp exists
+            // for; arming it explicitly keeps a keyboard edit working without
+            // letting a startup click arm anything.
+            self.cursor.warp_armed = true;
             let world = [
                 self.cursor.goto_x / scale + space[0],
                 self.cursor.goto_y / scale + space[1],

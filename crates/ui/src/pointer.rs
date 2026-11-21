@@ -100,6 +100,24 @@ pub(crate) fn is_interface_layer(order: egui::Order) -> bool {
     order != egui::Order::Background
 }
 
+/// Whether this frame carries a real gesture that may arm a warp.
+///
+/// Only a press that arrives in this frame, or a wheel notch, counts. A button
+/// already down when the window maps came from the launcher, not from a gesture
+/// in this window; `PointerState::any_down` is true for it and would arm a warp
+/// before the owner has touched anything. The warm-up frames are also the
+/// compositor's, so an arriving press there is not a gesture either.
+#[must_use]
+pub(crate) fn arms_warp(events: &[egui::Event], frame_index: u64) -> bool {
+    frame_index >= WARP_WARMUP_FRAMES
+        && events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::PointerButton { pressed: true, .. } | egui::Event::MouseWheel { .. }
+            )
+        })
+}
+
 /// Whether a requested pointer warp may be issued.
 ///
 /// All of these have to hold: a gesture armed it since the last load, a warp is
@@ -181,6 +199,22 @@ mod tests {
             );
         }
         assert!(!should_warp(false, true, true, true, false, 10_000));
+    }
+
+    #[test]
+    fn a_button_held_at_startup_does_not_arm_a_warp() {
+        let press = egui::Event::PointerButton {
+            pos: egui::pos2(5.0, 5.0),
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::default(),
+        };
+        assert!(!arms_warp(&[], WARP_WARMUP_FRAMES));
+        assert!(
+            !arms_warp(std::slice::from_ref(&press), 0),
+            "a launch click is not a gesture"
+        );
+        assert!(arms_warp(&[press], WARP_WARMUP_FRAMES));
     }
 
     #[test]

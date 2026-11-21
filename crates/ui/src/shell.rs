@@ -420,13 +420,7 @@ impl Shell {
     /// inside it, and arming on that would arm the warp before the owner has
     /// touched anything.
     pub(crate) fn note_pointer_gesture(&mut self, ctx: &egui::Context) {
-        let gesture = ctx.input(|input| {
-            input.pointer.any_down()
-                || input
-                    .events
-                    .iter()
-                    .any(|event| matches!(event, egui::Event::MouseWheel { .. }))
-        });
+        let gesture = ctx.input(|input| pointer::arms_warp(&input.events, self.frame.frames));
         self.cursor.warp_armed |= gesture;
     }
 
@@ -538,7 +532,7 @@ impl Shell {
         let point = view.screen(world);
         self.cursor.world = Some(world);
         self.cursor.snap = None;
-        self.cursor.warp_pending = Some([point.x, point.y]);
+        self.cursor.warp_pending = self.cursor.warp_armed.then_some([point.x, point.y]);
     }
 
     /// Focuses one finding: its layer alone, the camera on the spot, and the

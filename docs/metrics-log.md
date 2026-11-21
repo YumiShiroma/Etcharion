@@ -12182,3 +12182,24 @@ a resize still survives a restart without ever storing egui's chrome.
 Command: `cargo xtask check` (debug, default features). No fixture: the test
 takes an oversized forced-open rect, saves it, and asserts the stored value is
 the clamped target within one point. Default tests 1149; locale keys 2536.
+
+## 0.0.757 — the pointer warp arms on a real press only
+
+The startup jump came back through `note_pointer_gesture`: it armed on
+`PointerState::any_down`, which is already true when the button that launched
+the programme is still held while the window maps, and it armed on the first
+frames that belong to the compositor. A temporary env-gated trace of every
+request showed no `goto` in a clean run, so the pending request was a coordinate
+commit; once such a frame appeared, the launcher's held button had already armed
+the warp.
+
+`pointer::arms_warp` now counts only a `PointerButton` press event or a wheel
+notch, and only after the three warm-up frames; `note_pointer_gesture` reads it
+and no longer reads `any_down`. A coordinate field that really changes arms the
+warp explicitly, and `goto` only leaves a pending request when the warp is
+armed, so a startup or load-time coordinate change cannot send one. The trace
+was removed after the run.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the new test
+holds a press from before the warm-up and past it, and the existing `should_warp`
+cases still gate the send. Default tests 1150; locale keys 2536.
