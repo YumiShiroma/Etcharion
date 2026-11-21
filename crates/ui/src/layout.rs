@@ -755,8 +755,9 @@ impl Layout {
 
     /// The stage, with or without the tool ribbon and its options strip.
     ///
-    /// A mode whose work lives in its own panel - the panel assembly - owns no
-    /// ribbon, and an empty band above the board would only push it down.
+    /// The argument exists for a caller that wants the board's own rectangle
+    /// without a band; every mode now draws the shared ribbon, so the default
+    /// path passes `true`.
     pub fn visible_rect_with(&self, screen: egui::Rect, toolbar: bool, strip: bool) -> egui::Rect {
         let left = CHROME_MARGIN
             + if self.left.collapsed {

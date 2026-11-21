@@ -412,7 +412,7 @@ enum Tool {
     DrawTrace,
 }
 impl Tool {
-    fn key(self) -> &'static str {
+    const fn key(self) -> &'static str {
         match self {
             Self::Fit => "action-fit",
             Self::FitWindow => "action-fit-window",

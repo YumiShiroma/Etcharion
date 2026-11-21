@@ -12465,3 +12465,24 @@ probe starts from a 900-point frame and reaches 540 within two points in three
 frames, a longer page and the form/warning switch keep the same reported rect,
 and a table asserts each window's default, minimum and maximum against the code.
 Default tests 1188; locale keys 2536.
+
+## 0.0.771 — The ribbon is one arrangement for every mode
+
+The stored order and hidden set lived in `layout.json`, but only the CAM row
+read them: DFM, Stencil and Panel drew fixed lists, so Preferences -> Tools
+looked like a CAM setting and changed nothing in the other three. `ribbon.rs`
+now holds one `RibbonAction` list spanning the union of the modes' commands,
+with a stable key, label, icon, shortcut, group and tool channel, and
+`actions_for(layout, mode)` is the single function every row calls: it applies
+the stored order, drops the hidden entries and skips a command the mode cannot
+run without touching either stored list. The old CAM names keep their meaning
+and the newer entries are appended, so the value was already global and needs
+no migration. Panel mode draws the shared row too, a right-click on any ribbon
+offers Customise ribbon… (Preferences -> Tools) and Reset, and Preferences
+lists the union of every mode. Tests pin a shared order and hidden set across
+all four modes, a skipped command that stays in the arrangement, a hidden entry
+through a mode switch and a JSON restart, and the Preferences list against the
+union.
+
+Command: `cargo xtask check` (debug, default features). No fixture. Default
+tests 1194; locale keys 2538.

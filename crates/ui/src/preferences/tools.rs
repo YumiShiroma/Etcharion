@@ -1,14 +1,15 @@
-//! Tools: the CAM ribbon's contents and order.
+//! Tools: the ribbon's contents and order, one arrangement for every mode.
 //!
 //! The ribbon is the only setting here: it decides which tool entries the band
-//! above the stage carries and in what order, and it applies to every mode. The
-//! arrangement is edited in this one place, not from the ribbon itself.
+//! above the stage carries and in what order, for CAM, DFM, Panel and Stencil
+//! alike. The arrangement is edited in this one place, not from the ribbon
+//! itself, and a mode that lacks a command leaves its row out when it draws.
 
 use super::{row, subheading};
 use crate::*;
 
 impl Shell {
-    /// The CAM ribbon: which entries it holds and in what order.
+    /// The ribbon: which entries it holds and in what order, for every mode.
     pub(super) fn preferences_ribbon(&mut self, ui: &mut egui::Ui) {
         use crate::ribbon;
         let (title, _) = self.pref_label("prefs-ribbon");
@@ -19,11 +20,7 @@ impl Shell {
         for (index, action) in rows.iter().enumerate() {
             let label = self.localizer.tr(action.label_key());
             let marker = self.pref_marker(&label);
-            let mut on = !self
-                .layout
-                .ribbon_hidden
-                .iter()
-                .any(|key| key == action.key());
+            let mut on = !ribbon::hidden(&self.layout, *action);
             row(ui, &label, marker, |ui| {
                 if ui.add(egui::Checkbox::without_text(&mut on)).changed() {
                     if on {
@@ -64,12 +61,10 @@ impl Shell {
             self.layout.ribbon_order = order.iter().map(|action| action.key().to_owned()).collect();
             self.layout.save();
         }
-        let customised =
-            !self.layout.ribbon_hidden.is_empty() || !self.layout.ribbon_order.is_empty();
-        if customised && ui.button(self.localizer.tr("prefs-ribbon-reset")).clicked() {
-            self.layout.ribbon_order.clear();
-            self.layout.ribbon_hidden.clear();
-            self.layout.save();
+        if ribbon::is_customised(&self.layout)
+            && ui.button(self.localizer.tr("prefs-ribbon-reset")).clicked()
+        {
+            ribbon::reset(&mut self.layout);
         }
     }
 }

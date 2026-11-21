@@ -850,3 +850,4 @@ Python implementation. Its scope maps onto the stages above:
 | 8H editors | 0.0.11 |
 | 8I automation | 0.0.12 |
 | 8U interface | 0.0.13 |
+| 0.0.771 | **done** — the ribbon is one arrangement for every mode: `ribbon::RibbonAction` is the union of CAM, DFM, Panel and Stencil commands with one stored `ribbon_order` and `ribbon_hidden`, `ribbon::actions_for(layout, mode)` is the one function each row calls and it skips a command the mode lacks without changing the stored lists, Preferences -> Tools edits the union, a ribbon right-click opens that page or resets both lists, Panel mode draws the shared row again, and tests pin the shared order, the skipped command, a hidden entry through a mode switch and a JSON restart, and the Preferences list against the union |
