@@ -468,6 +468,7 @@ fn per_tool_strip_values_survive_a_restart() {
     let mut value = serde_json::to_value(Layout::default()).unwrap();
     for key in [
         "strip_h",
+        "strip_min_w",
         "tool_widths",
         "tool_apertures",
         "width_presets",
@@ -483,6 +484,7 @@ fn per_tool_strip_values_survive_a_restart() {
     assert_eq!(old.polygon_mode, crate::polygon::PolygonMode::Basic);
     assert_eq!(old.width_presets, [0.2, 0.25]);
     assert!((old.strip_h - 36.0).abs() < f32::EPSILON);
+    assert!((old.strip_min_w - 360.0).abs() < f32::EPSILON);
     assert!(old.flash_code.is_none());
     assert_eq!(old.flash_draft, crate::tool_strip::FlashDraft::default());
 }

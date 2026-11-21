@@ -300,6 +300,10 @@ pub struct Layout {
     /// draw or measure tool is armed.
     #[serde(default = "default_strip_height")]
     pub strip_h: f32,
+    /// Narrowest the tool-options strip is drawn, in points, so a short row
+    /// still reads as a band under the ribbon rather than a small box.
+    #[serde(default = "default_strip_min_width")]
+    pub strip_min_w: f32,
     /// The width each draw tool last used, in millimetres, keyed by the tool's
     /// stable name so the next session opens with the same strip.
     #[serde(default)]
@@ -423,6 +427,7 @@ impl Default for Layout {
             ribbon_order: Vec::new(),
             ribbon_hidden: Vec::new(),
             strip_h: default_strip_height(),
+            strip_min_w: default_strip_min_width(),
             tool_widths: std::collections::BTreeMap::new(),
             tool_apertures: std::collections::BTreeMap::new(),
             flash_code: None,
@@ -776,6 +781,11 @@ fn default_panel_ratio_tolerance() -> f64 {
 /// Height of the tool-options strip: one row of fields inside the panel frame.
 fn default_strip_height() -> f32 {
     36.0
+}
+
+/// Narrowest the tool-options strip is drawn: the measure tool's short row.
+fn default_strip_min_width() -> f32 {
+    360.0
 }
 
 /// The widths a fresh strip offers: the two the draw tools start with.

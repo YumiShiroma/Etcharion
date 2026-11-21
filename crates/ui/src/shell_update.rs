@@ -330,15 +330,18 @@ impl Shell {
 
     /// The tool-options strip, in the band the stage already reserved.
     ///
-    /// Its width follows the ribbon's cap and it is centred the same way, so
-    /// the two read as one chrome block. The height is the layout's, not the
-    /// row's: the stage was fitted before this frame drew it.
+    /// Its width is the row's own content width, clamped to the screen and to
+    /// the layout's minimum, and it is centred on the screen. The height is the
+    /// layout's, not the row's: the stage was fitted before this frame drew it.
     fn draw_tool_strip(&mut self, ctx: &egui::Context, screen: egui::Rect, layout: &Layout) {
         let outer = layout::CHROME_MARGIN;
         let gap = layout::CHROME_GAP;
-        let cap = (screen.width() - outer * 2.0).clamp(1.0, 980.0);
-        let cap = self.ui.toolbar_w.clamp(1.0, cap);
-        let (x, width) = layout::strip_span(screen, cap, outer);
+        let needed = self
+            .armed_strip_tool()
+            .map_or(0.0, crate::tool_strip::needed_width);
+        let max_width = (screen.width() - outer * 2.0).max(1.0);
+        let width = needed.max(layout.strip_min_w).min(max_width);
+        let (x, width) = layout::strip_span(screen, width, outer);
         let y = screen.min.y + outer + layout.topbar_h + gap + layout.toolbar_h + gap;
         let frame = self.strip_frame();
         egui::Area::new(egui::Id::new("tool-strip"))

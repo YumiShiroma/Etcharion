@@ -116,6 +116,120 @@ pub(crate) fn strip_for(
     measure.then_some(StripTool::Measure)
 }
 
+/// Room the panel frame spends on both sides of the row, in points.
+const STRIP_PADDING: f32 = 24.0;
+/// Point sizes the strip draws its text at.
+const NAME_SIZE: f32 = 11.5;
+const LABEL_SIZE: f32 = 10.0;
+const CHIP_SIZE: f32 = 10.5;
+const BUTTON_SIZE: f32 = 9.5;
+/// Horizontal padding a chip or a button adds around its text.
+const BUTTON_PAD: f32 = 12.0;
+/// A proportional glyph's average advance, as a fraction of its point size.
+const ADVANCE: f32 = 0.6;
+/// Space egui puts between two items in a horizontal row.
+const ITEM_GAP: f32 = 8.0;
+/// Width the aperture picker's combo asks for.
+const PICKER_W: f32 = 150.0;
+/// Width a size or width drag field takes, its suffix included.
+const DRAG_W: f32 = 60.0;
+/// Width of the shape glyph beside the width field.
+const GLYPH_W: f32 = 12.0;
+/// Width of a vertical separator between the name and the settings.
+const SEPARATOR_W: f32 = 6.0;
+
+/// Estimated advance width of `chars` at `size` points.
+fn text_width(chars: usize, size: f32) -> f32 {
+    chars as f32 * size * ADVANCE
+}
+
+/// A chip or a button: its text plus the frame's horizontal padding.
+fn button_width(chars: usize, size: f32) -> f32 {
+    text_width(chars, size) + BUTTON_PAD
+}
+
+/// How many characters the tool's name takes in the languages we ship.
+const fn name_chars(tool: StripTool) -> usize {
+    match tool {
+        StripTool::Measure => 7,
+        StripTool::Trace => 10,
+        StripTool::Polygon(_) => 11,
+        StripTool::Circle => 10,
+        StripTool::Ellipse => 11,
+        StripTool::Arc => 7,
+        StripTool::Flash => 9,
+    }
+}
+
+/// The picker's label, its combo and the space after it.
+fn picker_width() -> f32 {
+    text_width(8, LABEL_SIZE) + ITEM_GAP + PICKER_W + ITEM_GAP + 6.0
+}
+
+/// The width label, its field, the shape it implies and the two presets.
+fn width_field_width() -> f32 {
+    text_width(5, LABEL_SIZE)
+        + ITEM_GAP
+        + DRAG_W
+        + ITEM_GAP
+        + GLYPH_W
+        + ITEM_GAP
+        + text_width(11, LABEL_SIZE)
+        + ITEM_GAP
+        + button_width(4, BUTTON_SIZE)
+        + ITEM_GAP
+        + button_width(4, BUTTON_SIZE)
+}
+
+/// The polygon flow chips and the segment count.
+fn polygon_row_width() -> f32 {
+    6.0 + ITEM_GAP
+        + button_width(5, CHIP_SIZE)
+        + ITEM_GAP
+        + button_width(7, CHIP_SIZE)
+        + ITEM_GAP
+        + text_width(13, LABEL_SIZE)
+}
+
+/// The flash row: the picker, four shape chips, two size fields and the add
+/// button. The tallest shape reads a height, so both fields are reserved even
+/// when the current one is a circle.
+fn flash_row_width() -> f32 {
+    let mut total = picker_width() + text_width(5, LABEL_SIZE);
+    for chars in [6, 9, 7, 7] {
+        total += ITEM_GAP + button_width(chars, CHIP_SIZE);
+    }
+    total += ITEM_GAP + text_width(5, LABEL_SIZE) + ITEM_GAP + DRAG_W;
+    total += ITEM_GAP + text_width(5, LABEL_SIZE) + ITEM_GAP + DRAG_W;
+    total + ITEM_GAP + button_width(10, BUTTON_SIZE)
+}
+
+/// The width the strip's row needs for `tool`, including the frame's padding.
+///
+/// A pure estimate: the row is built from localised labels that no test can
+/// measure without a `Ui`, so each length is approximated by its character
+/// count at the size it is drawn at. The result is a little generous, which is
+/// what keeps the row unscrolled when a tool is armed.
+pub(crate) fn needed_width(tool: StripTool) -> f32 {
+    let body = match tool {
+        StripTool::Measure => 0.0,
+        StripTool::Trace | StripTool::Circle | StripTool::Ellipse => {
+            picker_width() + width_field_width()
+        }
+        StripTool::Polygon(_) => picker_width() + width_field_width() + polygon_row_width(),
+        StripTool::Arc => {
+            picker_width() + width_field_width() + ITEM_GAP + text_width(18, CHIP_SIZE)
+        }
+        StripTool::Flash => flash_row_width(),
+    };
+    text_width(name_chars(tool), NAME_SIZE)
+        + ITEM_GAP
+        + SEPARATOR_W
+        + ITEM_GAP
+        + body
+        + STRIP_PADDING
+}
+
 /// The shape a line is drawn with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DrawShape {
@@ -834,145 +948,5 @@ fn glyph(ui: &mut egui::Ui, shape: DrawShape, theme: Theme, side: f32) -> egui::
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use etcharion_model::{ApertureShape, Deg, Nm};
-
-    #[test]
-    fn the_strip_appears_only_for_the_armed_tool() {
-        assert_eq!(strip_for(false, false, None, None, false), None);
-        assert_eq!(
-            strip_for(true, false, None, None, false),
-            Some(StripTool::Measure)
-        );
-        assert_eq!(
-            strip_for(false, true, None, None, false),
-            Some(StripTool::Trace)
-        );
-        assert_eq!(
-            strip_for(false, false, None, None, true),
-            Some(StripTool::Flash)
-        );
-        assert_eq!(
-            strip_for(false, false, Some(PolygonMode::Contour), None, false),
-            Some(StripTool::Polygon(PolygonMode::Contour))
-        );
-        for kind in [RoundKind::Circle, RoundKind::Ellipse, RoundKind::Arc] {
-            assert_eq!(
-                strip_for(false, false, None, Some(kind), false),
-                Some(StripTool::from_round(kind))
-            );
-        }
-    }
-
-    #[test]
-    fn the_polygon_flow_shares_one_width_and_aperture() {
-        let basic = StripTool::Polygon(PolygonMode::Basic);
-        let contour = StripTool::Polygon(PolygonMode::Contour);
-        assert_eq!(basic.key(), contour.key());
-        assert_ne!(basic, contour);
-    }
-
-    #[test]
-    fn a_chosen_aperture_sets_the_width_and_the_shape() {
-        let round = Aperture {
-            code: 12,
-            shape: ApertureShape::Circle {
-                diameter: Nm::new(500_000),
-            },
-        };
-        let choice = ApertureChoice::of(&round);
-        assert_eq!(choice.code, 12);
-        assert_eq!(choice.shape, DrawShape::Round);
-        assert!((choice.line_width_mm - 0.5).abs() < 1e-6);
-
-        let plate = Aperture {
-            code: 13,
-            shape: ApertureShape::Rectangle {
-                width: Nm::new(1_600_000),
-                height: Nm::new(800_000),
-                rotation: Deg::ZERO,
-                corner: etcharion_model::CornerStyle::Square,
-                mirror: etcharion_model::Mirror::default(),
-                corner_size: Nm::ZERO,
-            },
-        };
-        let choice = ApertureChoice::of(&plate);
-        assert_eq!(choice.shape, DrawShape::Rectangular);
-        assert!((choice.line_width_mm - plate.shape.stroke_width().to_mm() as f32).abs() < 1e-5);
-    }
-
-    #[test]
-    fn an_aperture_without_a_size_is_not_offered() {
-        let mut layer = Layer::default();
-        layer.apertures.insert(
-            10,
-            Aperture {
-                code: 10,
-                shape: ApertureShape::Unsupported,
-            },
-        );
-        assert!(aperture_choices(&layer).is_empty());
-    }
-
-    #[test]
-    fn the_picker_prints_one_size_for_a_round_aperture() {
-        let choice = ApertureChoice::of(&Aperture {
-            code: 10,
-            shape: ApertureShape::Circle {
-                diameter: Nm::new(500_000),
-            },
-        });
-        assert_eq!(choice.size_text(false), "D10 · 0.50 mm");
-    }
-
-    #[test]
-    fn the_flash_draft_builds_each_offered_shape() {
-        let circle = FlashDraft {
-            shape: FlashShape::Circle,
-            width_mm: 1.5,
-            height_mm: 0.8,
-        };
-        assert!(matches!(
-            circle.aperture_shape(),
-            ApertureShape::Circle { diameter } if diameter == Nm::new(1_500_000)
-        ));
-        let plate = FlashDraft {
-            shape: FlashShape::Rectangle,
-            width_mm: 1.6,
-            height_mm: 0.8,
-        };
-        assert!(matches!(
-            plate.aperture_shape(),
-            ApertureShape::Rectangle { width, height, .. }
-                if width == Nm::new(1_600_000) && height == Nm::new(800_000)
-        ));
-        let stadium = FlashDraft {
-            shape: FlashShape::Obround,
-            ..circle
-        };
-        assert!(matches!(
-            stadium.aperture_shape(),
-            ApertureShape::Obround { width, .. } if width == Nm::new(1_500_000)
-        ));
-        let polygon = FlashDraft {
-            shape: FlashShape::Polygon,
-            ..circle
-        };
-        assert!(matches!(
-            polygon.aperture_shape(),
-            ApertureShape::Polygon { vertices: 8, .. }
-        ));
-    }
-
-    #[test]
-    fn a_zero_draft_size_is_made_usable_before_it_reaches_the_layer() {
-        let draft = FlashDraft {
-            width_mm: 0.0,
-            height_mm: f32::NAN,
-            ..FlashDraft::default()
-        };
-        let shape = draft.aperture_shape();
-        assert_eq!(shape.stroke_width(), Nm::new(50_000));
-    }
-}
+#[path = "tool_strip_tests.rs"]
+mod tests;

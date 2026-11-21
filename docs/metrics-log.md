@@ -11908,3 +11908,22 @@ width for fractional caps.
 Command: `cargo xtask check` (debug, default features). No fixture: the tests
 call `strip_span` with a screen, a cap and a margin. Default tests 1111; locale
 keys 2522.
+
+## 0.0.745 — the tool-options strip is as wide as its row
+
+The strip was fixed to the ribbon's cap, so the flash row's shape chips, size
+fields and `Add to layer` were clipped at 695 points and the hidden scrollbar
+was the only way to reach them. `tool_strip::needed_width` now estimates the
+row a tool draws — its name, the aperture picker, each shape chip, the size
+fields, the buttons and the standard gaps — and `draw_tool_strip` takes
+`needed_width(tool).max(layout.strip_min_w).min(screen.width() - 2 * margin)`
+before `strip_span` centres it. The row is therefore not scrolled when it fits,
+and the hidden bar remains only when the screen is narrower than the content.
+Measured estimates: measure 94 (clamped to the 360 minimum), trace and circle
+613, ellipse 620, arc 713, polygon 827, flash 910 points. The height, the band
+and the contents are unchanged.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+build each tool's width from its item helpers and pass the result to
+`strip_span` with a wide and a narrow screen. Default tests 1114; locale keys
+2522.
