@@ -87,7 +87,7 @@ use etcharion_render::{
     layer_colour, linear,
 };
 use files::Files;
-pub use layout::{Density, InputProfile, Layout, Mode, ToolbarWidth};
+pub use layout::{Density, InputProfile, Layout, Mode, RibbonArrangement, ToolbarWidth};
 use panels::{ApertureRows, FindingCounts, FindingGroups, PartSearch, StencilApertures};
 pub use part_frame::{PartFrame, part_frame};
 use recipe::{RecipeBook, StencilRecipe};

@@ -18,6 +18,7 @@ mod editing;
 mod files;
 mod interface;
 mod performance;
+mod ribbon_editor;
 mod tools;
 
 #[cfg(test)]
@@ -256,6 +257,16 @@ pub(crate) struct PreferencesUi {
     pub(crate) capture: Option<usize>,
     /// What the topic list and the row highlights are filtered by.
     pub(crate) query: String,
+    /// Ribbon mode the editor is showing.
+    pub(crate) ribbon_mode: Mode,
+    /// What the ribbon catalogue is filtered by.
+    pub(crate) ribbon_query: String,
+    /// The ribbon row being dragged, if any.
+    pub(crate) ribbon_drag: Option<ribbon::RibbonAction>,
+    /// Where a dragged ribbon row would land.
+    pub(crate) ribbon_drop: Option<usize>,
+    /// Whether the open topic card is folded away.
+    pub(crate) cards_closed: bool,
     /// Forces the computed rect on the frame the window opens.
     pub(crate) rect_force: RectForce,
 }
@@ -270,6 +281,10 @@ impl Shell {
         }
         let mut open = self.preferences.open;
         let forcing = self.preferences.rect_force.step(open);
+        if forcing {
+            self.preferences.ribbon_mode = self.mode;
+            self.preferences.cards_closed = false;
+        }
         let target = preferences_open_rect(size_input(&self.layout), ctx.content_rect());
         let pane_h = topic_pane_height(target.size());
         let content_h = topic_content_height(target.size());

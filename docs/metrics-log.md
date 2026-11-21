@@ -12610,3 +12610,26 @@ Command: `cargo test -p etcharion-model stackup` and `cargo test -p etcharion-ui
 stackup`, then `cargo xtask check` (debug, default features). No fixture: the
 order, missing-copper default, asymmetric cover and chip reason tests build
 their own four-layer boards. Default tests 1216; locale keys 2544.
+
+## 0.0.778 — Each mode keeps its own ribbon, edited on two panes
+
+`layout.json` held one `ribbon_order` and one `ribbon_hidden` for all four modes,
+so a command added to CAM joined DFM, Panel and Stencil as well. The layout now
+carries `ribbons`, a map keyed by mode with an ordered list and a hidden set per
+entry; an absent entry falls back to that mode's factory list, and an older
+single pair is copied into every mode once on load (the old fields are read but
+not written again). `ribbon::add`, `remove`, `move_entry`, `move_to`,
+`reset_mode` and `changed` edit one mode only, and `actions_for` still drops an
+entry that does not apply at draw time without touching the stored list.
+
+Preferences → Tools is the two panes of `design/settings/ribbon-v1.html`: the
+catalogue of all 40 commands with a name/key search on the left and the active
+mode's 24-point list on the right, under CAM · DFM · Panel · Stencil tabs. A
+double click or the arrow appends; the grip, arrows and cross reorder and
+remove; a gold dot marks a row whose place differs from the factory order, and
+a command the mode cannot run stays listed in muted italics with a "skipped"
+note. Tests pin per-mode isolation, the one-time migration, the refused
+duplicate, a mode's list as a subset of the catalogue, and the changed marker.
+
+Command: `cargo test -p etcharion-ui ribbon` and `cargo xtask check` (debug,
+default features). No fixture. Default tests 1232; locale keys 2576.

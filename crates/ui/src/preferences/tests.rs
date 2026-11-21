@@ -159,6 +159,11 @@ fn every_setting_is_still_drawn_by_its_topic() {
         (PrefTopic::Files, include_str!("files.rs")),
         (PrefTopic::Performance, include_str!("performance.rs")),
     ] {
+        let body = if topic == PrefTopic::Tools {
+            concat!(include_str!("tools.rs"), include_str!("ribbon_editor.rs"))
+        } else {
+            body
+        };
         for key in topic.keys() {
             if *key == topic.title_key() {
                 continue;

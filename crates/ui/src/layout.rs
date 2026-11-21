@@ -26,7 +26,9 @@ pub(crate) const SIDE_MAX: f32 = 560.0;
 const LAYOUT_VERSION: u32 = 1;
 
 /// Which workspace the application is in.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(
+    Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
     /// Layer review, editing, pours and film placement.
@@ -182,6 +184,21 @@ impl Side {
     }
 }
 
+/// One mode's ribbon: its entries in order, and the ones it has switched off.
+///
+/// The order is the mode's whole list, not a correction on top of the factory
+/// list: removing a command leaves the mode without it, and adding one appends
+/// it. A name the build no longer knows is ignored when the list is read.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RibbonArrangement {
+    /// The mode's entries, top to bottom.
+    #[serde(default)]
+    pub order: Vec<String>,
+    /// Entries the mode has removed but may put back.
+    #[serde(default)]
+    pub hidden: Vec<String>,
+}
+
 /// The whole layout.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Layout {
@@ -290,11 +307,20 @@ pub struct Layout {
     /// Read the figures in mils rather than millimetres.
     #[serde(default)]
     pub units_mil: bool,
-    /// The CAM ribbon's order; empty keeps the default one.
+    /// Each mode's ribbon, keyed by mode.
+    ///
+    /// A mode with no entry falls back to its factory list, so an older file
+    /// that never had one still draws. The map is written by the ribbon editor.
     #[serde(default)]
+    pub ribbons: std::collections::BTreeMap<Mode, RibbonArrangement>,
+    /// The order every mode shared before they got their own.
+    ///
+    /// Read once from an older file and migrated into every mode's `ribbons`
+    /// entry; never written again.
+    #[serde(default, skip_serializing)]
     pub ribbon_order: Vec<String>,
-    /// Ribbon entries the user switched off.
-    #[serde(default)]
+    /// The shared hidden set that went with [`Self::ribbon_order`].
+    #[serde(default, skip_serializing)]
     pub ribbon_hidden: Vec<String>,
     /// Height of the tool-options strip that appears under the ribbon while a
     /// draw or measure tool is armed.
@@ -430,6 +456,7 @@ impl Default for Layout {
             recent: Vec::new(),
             recent_count: default_recent_count(),
             units_mil: false,
+            ribbons: std::collections::BTreeMap::new(),
             ribbon_order: Vec::new(),
             ribbon_hidden: Vec::new(),
             strip_h: default_strip_height(),
@@ -651,6 +678,10 @@ impl Layout {
             layout = Self::default();
             layout.save();
         }
+        // A ribbon saved before the modes got their own arrangement held one
+        // list for all four. Copy it into each mode once; the old fields are
+        // not written back.
+        let migrated = crate::ribbon::migrate(&mut layout);
         // A stack written by an older build can be wider than the splitter
         // allows; left alone it would push the inspector off the canvas and
         // leave the checklist wider than its column. Fix the file once.
@@ -668,6 +699,7 @@ impl Layout {
             || scale != layout.ui_scale
             || ratio != layout.panel_ratio_tolerance
             || topic != layout.preferences_topic
+            || migrated
         {
             layout.left.width = left;
             layout.right.width = right;
