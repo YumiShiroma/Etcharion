@@ -33,7 +33,38 @@ pub enum GerberError {
     /// The input had no bytes.
     #[error("`{0}` is empty")]
     Empty(String),
+    /// A count in the file is above the limit this reader enforces.
+    #[error("`{file}` asks for {value} {what}; the limit is {max}")]
+    Limit {
+        /// File that asked.
+        file: String,
+        /// What was counted.
+        what: &'static str,
+        /// The count the file states.
+        value: u64,
+        /// The largest count the reader accepts.
+        max: u64,
+    },
 }
+
+/// Most vertices one polygon aperture or one macro polygon may have.
+///
+/// The Gerber standard's own polygon aperture tops out in the low tens; a
+/// macro outline is a pad, not a fill. 4 096 is far above either while keeping
+/// a ring's allocation and its boolean union bounded.
+pub(crate) const MAX_POLYGON_VERTICES: u64 = 4_096;
+
+/// Most copies one step-and-repeat axis may ask for.
+pub(crate) const MAX_REPEAT_AXIS: u32 = 1_000;
+
+/// Most copies one step-and-repeat block may make in total.
+pub(crate) const MAX_REPEAT_COPIES: u64 = 10_000;
+
+/// Deepest nested arithmetic expression in an aperture macro.
+pub(crate) const MAX_EXPR_DEPTH: usize = 32;
+
+/// Most operator nodes one aperture-macro expression may build.
+pub(crate) const MAX_EXPR_NODES: usize = 256;
 
 /// The inner copper layer number of a `.g1`..`.g32` file name.
 ///
@@ -483,6 +514,79 @@ X0Y0D03*\nX1000000Y0D03*\nX2000000Y0D03*\n\
         for object in &attributed {
             assert_eq!(object.attributes, attributed[0].attributes);
         }
+    }
+
+    #[test]
+    fn an_arc_and_an_incremental_step_at_the_coordinate_limits_do_not_panic() {
+        // Found by the panic sweep. A file may state i64::MAX twice; the hint's
+        // centre and the steady position both added them and aborted a debug
+        // build. The file is still read, with the arithmetic saturated.
+        let arc = b"%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.1*%\nG01*\n\
+X9223372036854775807Y0D02*\nG03X0Y0I9223372036854775807J0D01*\nM02*\n";
+        let parsed = parse("limit-arc.gbr", arc).expect("parsed");
+        assert_eq!(parsed.stats.arcs, 1);
+
+        let step = b"%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.1*%\nG91*\n\
+X9223372036854775807Y0D02*\nX1D01*\nM02*\n";
+        let parsed = parse("limit-step.gbr", step).expect("parsed");
+        assert_eq!(parsed.stats.draws, 1);
+    }
+
+    #[test]
+    fn an_image_offset_at_the_coordinate_limit_does_not_panic() {
+        // `%OF` takes a decimal distance, so this reaches i64::MAX without a
+        // long digit run; the flash must move to the saturated corner.
+        let text = b"%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.1*%\n\
+%OFA9223372036854.775807B0*%\nX1Y1D03*\nM02*\n";
+        let parsed = parse("limit-offset.gbr", text).expect("parsed");
+        let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!(point.x.get(), i64::MAX);
+    }
+
+    #[test]
+    fn a_count_above_a_declared_maximum_is_an_error() {
+        // A repeat of 4 000 000 000 copies would loop until the process died.
+        let repeat = b"%FSLAX36Y36*%\n%MOMM*%\n%SRX4000000000Y1I1J0*%\n%SR*%\nM02*\n";
+        let error = parse("repeat.gbr", repeat).expect_err("refused");
+        assert!(
+            matches!(error, GerberError::Limit { what, .. } if what == "step-and-repeat copies"),
+            "{error}"
+        );
+
+        // A polygon pad with a count from a float would allocate a ring of
+        // usize::MAX points when drawn.
+        let polygon = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10P,1.0X1e30*%\nD10*\nM02*\n";
+        let error = parse("polygon.gbr", polygon).expect_err("refused");
+        assert!(
+            matches!(error, GerberError::Limit { what, .. } if what == "polygon vertices"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_macro_count_or_expression_above_the_limit_is_an_error() {
+        // The first primitive asks for 1e44 vertices; the old `as usize`
+        // saturated and `Vec::with_capacity` aborted on capacity overflow.
+        let count = b"%FSLAX36Y36*%\n%MOMM*%\n%AMXX*4,1,$1,0,0,1,1*%\n\
+%ADD10XX,1e44*%\nD10*\nX0Y0D03*\nM02*\n";
+        let error = parse("macro-count.gbr", count).expect_err("refused");
+        assert!(
+            matches!(error, GerberError::Limit { what, .. } if what == "macro polygon vertices"),
+            "{error}"
+        );
+
+        // A thousand opening parentheses would recurse the expression parser
+        // until the stack ran out.
+        let deep = format!(
+            "%FSLAX36Y36*%\n%MOMM*%\n%AMXX*1,1,{}1{}*%\n%ADD10XX*%\nD10*\nM02*\n",
+            "(".repeat(1000),
+            ")".repeat(1000)
+        );
+        let error = parse("macro-deep.gbr", deep.as_bytes()).expect_err("refused");
+        assert!(
+            matches!(error, GerberError::Limit { what, .. } if what.starts_with("macro expression")),
+            "{error}"
+        );
     }
 
     #[test]

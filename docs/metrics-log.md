@@ -12233,3 +12233,38 @@ left and 100 on the top, asserts every corner is inside the stage with equal
 left and right gaps, and shows that the unshifted camera would put the top-left
 corner under the top bar; a second test pins target == canvas to `Camera::fit`
 exactly. Default tests 1152; locale keys 2536.
+
+## 0.0.760 — a hostile coordinate saturates, a hostile count is refused
+
+The panic sweep read every slice and every `as` cast in the six reader crates
+for a value the file supplies. Slicing itself held: the remaining `&x[a..b]`
+all come from a `position` that was just found, or from a length that was just
+checked. Arithmetic did not. A Gerber arc centre added two coordinates at
+`i64::MAX`; an incremental step, an `%OF` offset, a block replay and a
+step-and-repeat shift did the same at the other end. An Excellon route added a
+centre to an offset, and an `i64::MIN` point subtracted from an `i64::MAX` one
+inside the shared arc sampler, which IPC-2581 and ODB++ reach as well.
+`BBox::width`/`height` subtracted `i64::MIN` from `i64::MAX` while ODB++ was
+measuring a pad. All of those now saturate: the geometry is unusable, the file
+is still read, and no debug build aborts.
+
+The counts were worse because they become allocations. A macro `$1` of `1e44`
+went through `as usize`, saturated, and `Vec::with_capacity` aborted with
+"capacity overflow"; a polygon macro looped toward four billion points. Gerber
+macros now cap a polygon at 4 096 vertices and an expression at 32 levels and
+256 nodes, a `P` aperture at 4 096 vertices, and a step-and-repeat at 1 000 an
+axis and 10 000 copies; going over is `GerberError::Limit` naming the count and
+the cap. An Excellon `;FILE_FORMAT=1:99` reached `10i128.pow(99)` and a width
+field added to `u32::MAX`; each side is now at most nine digits and
+`ExcellonError::Format` names the field, while an over-wide coordinate is
+dropped on `checked_mul`. An ODB++ symbol index at `u32::MAX` wrapped its
+D-code, and a polygon symbol could ask for four billion sides; both are now
+bounded, the pad counted as skipped or the symbol as unknown.
+
+Command: `cargo xtask check` (debug, default features). Fixtures are unit tests
+that fail before the change: a Gerber arc and step at `i64::MAX`, an offset at
+the limit, an absurd repeat and polygon, a 1e44 macro vertex count and a
+thousand-deep macro expression; an Excellon `1:99` format, a 39-digit
+coordinate and a routed arc at the limits; an ODB++ pad at symbol `u32::MAX`, an
+arc at the limits and a `1e30` polygon; an IPC-2581 arc at the limits; and a
+model box spanning the whole `i64` range. Default tests 1165; locale keys 2536.

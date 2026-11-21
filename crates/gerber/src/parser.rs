@@ -107,11 +107,18 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, GerberError> {
     }
     let mut parser = Parser::new(name, bytes);
     parser.run();
+    if let Some(error) = parser.limit.take() {
+        return Err(error);
+    }
     Ok(parser.finish())
 }
 
 pub(crate) struct Parser<'a> {
     bytes: &'a [u8],
+    /// The name the error names; `%LN*%` may change the layer's own name.
+    name: String,
+    /// The first limit the file broke, reported after the lenient pass.
+    pub(crate) limit: Option<GerberError>,
     index: usize,
     format: Format,
     scale: i64,
@@ -157,6 +164,8 @@ impl<'a> Parser<'a> {
         let (kind, side) = crate::classify(name);
         Self {
             bytes,
+            name: name.to_owned(),
+            limit: None,
             index: 0,
             format: Format::default(),
             scale: NM_PER_MM,
@@ -200,6 +209,22 @@ impl<'a> Parser<'a> {
         Parsed {
             layer: self.layer,
             stats: self.stats,
+        }
+    }
+
+    /// Records the first count that is above a declared maximum.
+    ///
+    /// The pass continues so that the rest of the file is still read, but
+    /// [`crate::parse`] turns the record into an error: a file above a limit is
+    /// refused, not silently truncated.
+    pub(super) fn refuse(&mut self, what: &'static str, value: u64, max: u64) {
+        if self.limit.is_none() {
+            self.limit = Some(GerberError::Limit {
+                file: self.name.clone(),
+                what,
+                value,
+                max,
+            });
         }
     }
 
@@ -325,9 +350,11 @@ impl<'a> Parser<'a> {
 ///
 /// The sampler and the hint must agree on it, so both call this.
 fn arc_centre(x1: i64, y1: i64, i_offset: Option<i64>, j_offset: Option<i64>) -> Point {
+    // Two coordinates at the `i64` limits are a hostile file, not a board; the
+    // centre saturates so the hint is wrong rather than the process dead.
     Point::new(
-        Nm::new(x1 + i_offset.unwrap_or(0)),
-        Nm::new(y1 + j_offset.unwrap_or(0)),
+        Nm::new(x1.saturating_add(i_offset.unwrap_or(0))),
+        Nm::new(y1.saturating_add(j_offset.unwrap_or(0))),
     )
 }
 

@@ -24,6 +24,16 @@ pub struct Primitive {
 pub struct MacroDef {
     /// Primitives in definition order.
     pub primitives: Vec<Primitive>,
+    /// The expression budget the file broke while this macro was read, if any.
+    limit: Option<Limit>,
+}
+
+/// A count above a declared maximum.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Limit {
+    pub(crate) what: &'static str,
+    pub(crate) value: u64,
+    pub(crate) max: u64,
 }
 
 /// A macro arithmetic expression.
@@ -84,6 +94,7 @@ pub fn parse_macro(body: &[u8]) -> MacroDef {
             .filter(|byte| !matches!(byte, b'\r' | b'\n')),
     );
     let mut primitives = Vec::new();
+    let mut limit = None;
     for line in joined.split(|&byte| byte == b'*').skip(1) {
         let line = trim(line);
         if line.is_empty() || line.first() == Some(&b'0') {
@@ -104,13 +115,27 @@ pub fn parse_macro(body: &[u8]) -> MacroDef {
         let Some((exposure, params)) = rest.split_first() else {
             continue;
         };
+        let (exposure, mut broken) = parse_expr(exposure);
+        let params = params
+            .iter()
+            .map(|field| {
+                let (expr, field_limit) = parse_expr(field);
+                if broken.is_none() {
+                    broken = field_limit;
+                }
+                expr
+            })
+            .collect();
+        if limit.is_none() {
+            limit = broken;
+        }
         primitives.push(Primitive {
             code,
-            exposure: parse_expr(exposure),
-            params: params.iter().map(|field| parse_expr(field)).collect(),
+            exposure,
+            params,
         });
     }
-    MacroDef { primitives }
+    MacroDef { primitives, limit }
 }
 
 /// Evaluates a macro into shapes relative to the flash origin.
@@ -119,6 +144,20 @@ pub fn parse_macro(body: &[u8]) -> MacroDef {
 /// `scale` converts a file unit into nanometres. Angles stay in degrees.
 #[must_use]
 pub fn evaluate(def: &MacroDef, params: &[f64], scale: i64) -> Vec<MacroShape> {
+    // The unchecked form keeps the old signature for callers that already
+    // bounded their macro; a limit yields no shapes rather than a panic.
+    evaluate_checked(def, params, scale).unwrap_or_default()
+}
+
+/// Evaluates a macro, refusing a count above the reader's maximum.
+pub(crate) fn evaluate_checked(
+    def: &MacroDef,
+    params: &[f64],
+    scale: i64,
+) -> Result<Vec<MacroShape>, Limit> {
+    if let Some(limit) = def.limit {
+        return Err(limit);
+    }
     let mut shapes = Vec::new();
 
     for primitive in &def.primitives {
@@ -145,7 +184,7 @@ pub fn evaluate(def: &MacroDef, params: &[f64], scale: i64) -> Vec<MacroShape> {
                 });
             }
             4 => {
-                let count = value(0).max(0.0) as usize;
+                let count = macro_count(value(0))?;
                 if count < 3 {
                     continue;
                 }
@@ -167,7 +206,7 @@ pub fn evaluate(def: &MacroDef, params: &[f64], scale: i64) -> Vec<MacroShape> {
                 shapes.push(MacroShape::Polygon { points });
             }
             5 => {
-                let count = value(0).max(0.0) as usize;
+                let count = macro_count(value(0))?;
                 let rotation = value(4);
                 shapes.push(MacroShape::Polygon {
                     points: regular_polygon(
@@ -210,7 +249,24 @@ pub fn evaluate(def: &MacroDef, params: &[f64], scale: i64) -> Vec<MacroShape> {
         }
     }
 
-    shapes
+    Ok(shapes)
+}
+
+/// A polygon vertex count, refused above [`crate::MAX_POLYGON_VERTICES`].
+fn macro_count(value: f64) -> Result<usize, Limit> {
+    let count = value.max(0.0);
+    if !count.is_finite() || count > crate::MAX_POLYGON_VERTICES as f64 {
+        return Err(Limit {
+            what: "macro polygon vertices",
+            value: if count.is_finite() {
+                count as u64
+            } else {
+                u64::MAX
+            },
+            max: crate::MAX_POLYGON_VERTICES,
+        });
+    }
+    Ok(count as usize)
 }
 
 /// Turns a point around the macro origin, in degrees.
@@ -287,34 +343,44 @@ fn parse_u32(raw: &[u8]) -> Option<u32> {
     std::str::from_utf8(raw).ok()?.trim().parse().ok()
 }
 
-fn parse_expr(raw: &[u8]) -> Expr {
+fn parse_expr(raw: &[u8]) -> (Expr, Option<Limit>) {
     let mut parser = ExprParser {
         bytes: raw,
         index: 0,
+        depth: 0,
+        nodes: 0,
+        limit: None,
     };
-    parser.expression()
+    let expr = parser.expression();
+    (expr, parser.limit)
 }
 
 struct ExprParser<'a> {
     bytes: &'a [u8],
     index: usize,
+    depth: usize,
+    nodes: usize,
+    limit: Option<Limit>,
 }
 
 impl ExprParser<'_> {
     fn expression(&mut self) -> Expr {
         let mut left = self.term();
         loop {
+            if self.limit.is_some() {
+                return left;
+            }
             self.skip_space();
             match self.peek() {
                 Some(b'+') => {
                     self.index += 1;
                     let right = self.term();
-                    left = Expr::Add(Box::new(left), Box::new(right));
+                    left = self.node(Expr::Add(Box::new(left), Box::new(right)));
                 }
                 Some(b'-') => {
                     self.index += 1;
                     let right = self.term();
-                    left = Expr::Sub(Box::new(left), Box::new(right));
+                    left = self.node(Expr::Sub(Box::new(left), Box::new(right)));
                 }
                 _ => return left,
             }
@@ -324,18 +390,21 @@ impl ExprParser<'_> {
     fn term(&mut self) -> Expr {
         let mut left = self.factor();
         loop {
+            if self.limit.is_some() {
+                return left;
+            }
             self.skip_space();
             match self.peek() {
                 // Gerber writes multiplication as `x`, and exporters also use `*`.
                 Some(b'x' | b'X' | b'*') => {
                     self.index += 1;
                     let right = self.factor();
-                    left = Expr::Mul(Box::new(left), Box::new(right));
+                    left = self.node(Expr::Mul(Box::new(left), Box::new(right)));
                 }
                 Some(b'/') => {
                     self.index += 1;
                     let right = self.factor();
-                    left = Expr::Div(Box::new(left), Box::new(right));
+                    left = self.node(Expr::Div(Box::new(left), Box::new(right)));
                 }
                 _ => return left,
             }
@@ -346,17 +415,39 @@ impl ExprParser<'_> {
         self.skip_space();
         match self.peek() {
             Some(b'-') => {
+                if self.depth >= crate::MAX_EXPR_DEPTH {
+                    self.refuse("macro expression depth", crate::MAX_EXPR_DEPTH);
+                    self.index += 1;
+                    return Expr::Number(0.0);
+                }
+                self.depth += 1;
                 self.index += 1;
                 let inner = self.factor();
-                Expr::Sub(Box::new(Expr::Number(0.0)), Box::new(inner))
+                self.depth -= 1;
+                self.node(Expr::Sub(Box::new(Expr::Number(0.0)), Box::new(inner)))
             }
             Some(b'+') => {
+                if self.depth >= crate::MAX_EXPR_DEPTH {
+                    self.refuse("macro expression depth", crate::MAX_EXPR_DEPTH);
+                    self.index += 1;
+                    return Expr::Number(0.0);
+                }
+                self.depth += 1;
                 self.index += 1;
-                self.factor()
+                let inner = self.factor();
+                self.depth -= 1;
+                inner
             }
             Some(b'(') => {
+                if self.depth >= crate::MAX_EXPR_DEPTH {
+                    self.refuse("macro expression depth", crate::MAX_EXPR_DEPTH);
+                    self.index += 1;
+                    return Expr::Number(0.0);
+                }
+                self.depth += 1;
                 self.index += 1;
                 let inner = self.expression();
+                self.depth -= 1;
                 self.skip_space();
                 if self.peek() == Some(b')') {
                     self.index += 1;
@@ -383,6 +474,27 @@ impl ExprParser<'_> {
                 let text = std::str::from_utf8(&self.bytes[start..self.index]).unwrap_or("0");
                 Expr::Number(text.parse().unwrap_or(0.0))
             }
+        }
+    }
+
+    /// Counts one operator node; past the budget it stops building the tree so
+    /// that evaluation cannot recurse further than the budget allows.
+    fn node(&mut self, expr: Expr) -> Expr {
+        self.nodes += 1;
+        if self.nodes > crate::MAX_EXPR_NODES {
+            self.refuse("macro expression nodes", crate::MAX_EXPR_NODES);
+            return Expr::Number(0.0);
+        }
+        expr
+    }
+
+    fn refuse(&mut self, what: &'static str, max: usize) {
+        if self.limit.is_none() {
+            self.limit = Some(Limit {
+                what,
+                value: (self.depth + 1).max(self.nodes) as u64,
+                max: max as u64,
+            });
         }
     }
 
@@ -426,19 +538,19 @@ mod tests {
 
     #[test]
     fn expressions_respect_precedence() {
-        let expr = parse_expr(b"$1+$2x3");
+        let expr = parse_expr(b"$1+$2x3").0;
         assert_eq!(expr.eval(&[1.0, 2.0]), 7.0);
 
-        let expr = parse_expr(b"($1+$2)x2");
+        let expr = parse_expr(b"($1+$2)x2").0;
         assert_eq!(expr.eval(&[1.0, 2.0]), 6.0);
 
-        let expr = parse_expr(b"-1.5");
+        let expr = parse_expr(b"-1.5").0;
         assert_eq!(expr.eval(&[]), -1.5);
     }
 
     #[test]
     fn division_by_zero_is_not_a_panic() {
-        assert_eq!(parse_expr(b"1/0").eval(&[]), 0.0);
+        assert_eq!(parse_expr(b"1/0").0.eval(&[]), 0.0);
     }
 
     #[test]

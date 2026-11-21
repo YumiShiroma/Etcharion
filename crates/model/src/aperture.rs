@@ -44,7 +44,17 @@ impl ApertureShape {
             Self::Obround { width, height, .. } => {
                 lengths.extend([("width", *width), ("height", *height)]);
             }
-            Self::Polygon { diameter, .. } => lengths.push(("diameter", *diameter)),
+            Self::Polygon {
+                diameter, vertices, ..
+            } => {
+                if *vertices > crate::MAX_APERTURE_VERTICES {
+                    return Err(crate::ApertureError::Vertices {
+                        count: *vertices,
+                        limit: crate::MAX_APERTURE_VERTICES,
+                    });
+                }
+                lengths.push(("diameter", *diameter));
+            }
             Self::Outline { .. } | Self::Unsupported => {}
             Self::Macro { shapes } => {
                 for shape in shapes {
@@ -162,7 +172,7 @@ impl ApertureShape {
             } => Some(vec![circle_ring(
                 *diameter,
                 rotation.get(),
-                (*vertices).max(3) as usize,
+                (*vertices).clamp(3, crate::MAX_APERTURE_VERTICES) as usize,
             )]),
             Self::Donut { .. }
             | Self::Thermal { .. }

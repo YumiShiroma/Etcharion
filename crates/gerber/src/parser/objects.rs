@@ -16,6 +16,14 @@ impl<'a> Parser<'a> {
         }
         let across = command::integer(body, b'X').unwrap_or(1).max(1);
         let down = command::integer(body, b'Y').unwrap_or(1).max(1);
+        let copies = u64::from(across) * u64::from(down);
+        if across > crate::MAX_REPEAT_AXIS
+            || down > crate::MAX_REPEAT_AXIS
+            || copies > crate::MAX_REPEAT_COPIES
+        {
+            self.refuse("step-and-repeat copies", copies, crate::MAX_REPEAT_COPIES);
+            return;
+        }
         let step_x = command::measure(body, b'I', self.format, self.scale).unwrap_or(0);
         let step_y = command::measure(body, b'J', self.format, self.scale).unwrap_or(0);
         self.repeat = Some(crate::transform::Repeat {
@@ -197,7 +205,7 @@ impl<'a> Parser<'a> {
         let step = |value: Option<i64>, from: i64| {
             value.map_or(from, |value| {
                 if self.incremental {
-                    from + value
+                    from.saturating_add(value)
                 } else {
                     value
                 }

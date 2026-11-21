@@ -31,6 +31,9 @@ const NM_PER_MM: i64 = 1_000_000;
 /// Nanometres in one inch.
 const NM_PER_INCH: i64 = 25_400_000;
 
+/// Most digits each side of a declared `;FILE_FORMAT=` may have.
+const MAX_FORMAT_DIGITS: u32 = 9;
+
 /// Counters for one parsed drill file.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DrillStats {
@@ -60,6 +63,14 @@ pub enum ExcellonError {
     /// No units were declared before the first coordinate.
     #[error("`{0}` declares no units before its first coordinate")]
     NoUnits(String),
+    /// The `;FILE_FORMAT=` field names a coordinate width this reader refuses.
+    #[error("`{file}` declares the coordinate format `{format}`; each side is at most 9 digits")]
+    Format {
+        /// File that declared it.
+        file: String,
+        /// The field as the file wrote it.
+        format: String,
+    },
 }
 
 /// Reports whether a file name looks like an Excellon drill or mill file.
@@ -88,14 +99,6 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
     }
 
     let text = String::from_utf8_lossy(bytes);
-    let mut header = Header {
-        scale: NM_PER_MM,
-        decimals: 3,
-        width: None,
-        trailing: false,
-        declared: false,
-    };
-
     let mut tools: BTreeMap<u32, Nm> = BTreeMap::new();
     let mut tool_info: BTreeMap<u32, DrillTool> = BTreeMap::new();
     let file_kind = file_drill_kind(name);
@@ -105,14 +108,14 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
     };
     let mut default_plating = Plating::Unknown;
     let mut lines = text.lines();
-    parse_header(
+    let mut header = read_header(
+        name,
         &mut lines,
-        &mut header,
         &mut tools,
         &mut tool_info,
         &mut pending_tool,
         &mut default_plating,
-    );
+    )?;
 
     let mut current_tool = 0u32;
     let mut last = Point::new(Nm::ZERO, Nm::ZERO); // one axis may be repeated
@@ -203,6 +206,40 @@ pub fn parse(name: &str, bytes: &[u8]) -> Result<Parsed, ExcellonError> {
     Ok(Parsed { layer, stats })
 }
 
+/// Reads the header and refuses a coordinate format above the digit limit.
+fn read_header<'a>(
+    name: &str,
+    lines: &mut std::str::Lines<'a>,
+    tools: &mut BTreeMap<u32, Nm>,
+    tool_info: &mut BTreeMap<u32, DrillTool>,
+    pending: &mut DrillTool,
+    default_plating: &mut Plating,
+) -> Result<Header, ExcellonError> {
+    let mut header = Header {
+        scale: NM_PER_MM,
+        decimals: 3,
+        width: None,
+        trailing: false,
+        declared: false,
+        invalid: None,
+    };
+    parse_header(
+        lines,
+        &mut header,
+        tools,
+        tool_info,
+        pending,
+        default_plating,
+    );
+    if let Some(format) = header.invalid.take() {
+        return Err(ExcellonError::Format {
+            file: name.to_owned(),
+            format,
+        });
+    }
+    Ok(header)
+}
+
 /// Handles one routed-slot line; true when the line was consumed.
 ///
 /// `G00` positions the tool, `M15` lowers it, `G01` drags it and `M16` lifts
@@ -261,8 +298,18 @@ fn routing_line(
                 .and_then(|at| coordinate(coordinate_field(&line[at + 1..]), header))
         };
         let centre = Point::new(
-            Nm::new(start.x.get() + offset('I').unwrap_or(Nm::ZERO).get()),
-            Nm::new(start.y.get() + offset('J').unwrap_or(Nm::ZERO).get()),
+            Nm::new(
+                start
+                    .x
+                    .get()
+                    .saturating_add(offset('I').unwrap_or(Nm::ZERO).get()),
+            ),
+            Nm::new(
+                start
+                    .y
+                    .get()
+                    .saturating_add(offset('J').unwrap_or(Nm::ZERO).get()),
+            ),
         );
         let points =
             etcharion_model::arc_geometry::sample(centre, start, point, line.starts_with("G02"));
@@ -622,6 +669,42 @@ M30\n";
             parse("b.drl", sample.as_bytes()),
             Err(ExcellonError::NoUnits(_))
         ));
+    }
+
+    #[test]
+    fn a_coordinate_format_above_the_digit_limit_is_an_error() {
+        // Found by the panic sweep: `1:99` reached `10i128.pow(99)` and the
+        // addition of a second huge field overflowed a debug build.
+        for format in ["1:99", "4294967295:4294967295", "4000000000:3"] {
+            let text = format!("M48\n;FILE_FORMAT={format}\nMETRIC\nT1C1.000\n%\nT1\nX1Y1\nM30\n");
+            let error = parse("format.drl", text.as_bytes()).expect_err("refused");
+            assert!(
+                matches!(error, ExcellonError::Format { .. }),
+                "{format}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_coordinate_too_wide_for_the_arithmetic_is_skipped_not_a_panic() {
+        // A 39-digit integer still parses as `i128`; multiplying it by the
+        // nanometre scale overflowed. The axis is dropped, the file is read.
+        let text = "M48\nMETRIC,TZ\nT1C1.000\n%\nT1\n\
+X170141183460469231731687303715884105727Y1\nM30\n";
+        let parsed = parse("wide.drl", text.as_bytes()).expect("parsed");
+        assert_eq!(parsed.stats.hits, 1);
+        let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!(point.x, Nm::ZERO, "the unrepresentable axis is the origin");
+    }
+
+    #[test]
+    fn a_routed_arc_at_the_coordinate_limits_does_not_panic() {
+        // The centre is the start plus the I/J offset; both at i64::MAX
+        // overflowed when added.
+        let text = "M48\nMETRIC,TZ\nT1C0.500\n%\nT1\n\
+G00X9223372036854.775807Y0\nM15\nG03X0Y0I-9223372036854.775807J0\nM16\nM30\n";
+        let parsed = parse("limit-arc.drl", text.as_bytes()).expect("parsed");
+        assert!(parsed.stats.slots > 0);
     }
 
     #[test]

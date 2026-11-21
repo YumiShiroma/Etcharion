@@ -337,6 +337,13 @@ pub enum ApertureShape {
     Unsupported,
 }
 
+/// Most vertices a polygon aperture may name.
+///
+/// The aperture families that carry a vertex count — a Gerber `P` aperture and
+/// an ODB++ symbol — top out in the low tens; 4 096 is a defensive ceiling over
+/// a count that a file can spell and a ring that has to be sampled.
+pub const MAX_APERTURE_VERTICES: u32 = 4_096;
+
 /// Points used to approximate a full circle.
 pub const CIRCLE_SEGMENTS: usize = 64;
 /// Points used per rounded corner, including both ends.
@@ -352,6 +359,14 @@ pub enum ApertureError {
         key: &'static str,
         /// Value as the document spelled it, in nanometres.
         value: i64,
+    },
+    /// A polygon names more vertices than an aperture may sample.
+    #[error("aperture polygon has {count} vertices; the limit is {limit}")]
+    Vertices {
+        /// Count the document stated.
+        count: u32,
+        /// Largest accepted count.
+        limit: u32,
     },
 }
 

@@ -177,7 +177,12 @@ fn pad<'a>(
         stats.unknown += 1;
         return;
     };
-    let code = 10 + aperture;
+    // A symbol index a whole `u32` away from the reader's base would wrap the
+    // D-code in a debug build; the feature is skipped and counted instead.
+    let Some(code) = aperture.checked_add(10) else {
+        stats.skipped += 1;
+        return;
+    };
     layer.apertures.entry(code).or_insert_with(|| Aperture {
         code,
         shape: shape.clone(),
@@ -217,7 +222,10 @@ fn line_feature<'a>(
         ApertureShape::Rectangle { height, .. } | ApertureShape::Obround { height, .. } => *height,
         _ => Nm::new(100_000),
     };
-    let code = 10 + aperture;
+    let Some(code) = aperture.checked_add(10) else {
+        stats.skipped += 1;
+        return;
+    };
     layer.apertures.entry(code).or_insert_with(|| Aperture {
         code,
         shape: shape.clone(),
@@ -270,7 +278,10 @@ fn arc_feature<'a>(
         ApertureShape::Rectangle { height, .. } | ApertureShape::Obround { height, .. } => *height,
         _ => Nm::new(100_000),
     };
-    let code = 10 + aperture;
+    let Some(code) = aperture.checked_add(10) else {
+        stats.skipped += 1;
+        return;
+    };
     layer.apertures.entry(code).or_insert_with(|| Aperture {
         code,
         shape: shape.clone(),
@@ -361,8 +372,14 @@ fn text_feature<'a>(
         let turn = |point: Point| {
             let (px, py) = (point.x.get() as f64, point.y.get() as f64);
             Point::new(
-                Nm::new(at.x.get() + (px * cos - py * sin).round() as i64),
-                Nm::new(at.y.get() + (px * sin + py * cos).round() as i64),
+                Nm::new(
+                    at.x.get()
+                        .saturating_add((px * cos - py * sin).round() as i64),
+                ),
+                Nm::new(
+                    at.y.get()
+                        .saturating_add((px * sin + py * cos).round() as i64),
+                ),
             )
         };
         layer.add_object_with_polarity(
@@ -522,6 +539,46 @@ ECHAR\n";
         let first = layer.object_points(&layer.objects[0]);
         // The text starts at the point the record names.
         assert!(first[0].x.get() >= 10_000_000 && first[0].y.get() >= 19_000_000);
+    }
+
+    #[test]
+    fn a_symbol_index_at_the_u32_limit_is_skipped_not_a_panic() {
+        // The D-code is the file's symbol index plus ten; `u32::MAX + 10`
+        // aborted a debug build. The feature is counted as skipped instead.
+        let mut layer = Layer::new(
+            "pads",
+            etcharion_model::LayerKind::Copper,
+            etcharion_model::LayerSide::Top,
+        );
+        let text = "UNITS=MM\n$4294967295 r100\nP 0 0 4294967295 P 0 0\n";
+        let stats = parse_features_with_font(text, &mut layer, None);
+        assert_eq!(stats.pads, 0);
+        assert_eq!(stats.skipped, 1);
+        assert!(layer.objects.is_empty());
+    }
+
+    #[test]
+    fn an_arc_at_the_coordinate_limits_does_not_panic() {
+        // The sampler subtracts the centre from the ends; a job that puts them
+        // at opposite `i64` limits must produce a polyline, not an abort.
+        let mut layer = Layer::new(
+            "arcs",
+            etcharion_model::LayerKind::Copper,
+            etcharion_model::LayerSide::Top,
+        );
+        let text = "UNITS=MM\n$1 r100\nA 1e300 0 0 1e300 -1e300 0 1 P 0\n";
+        let stats = parse_features_with_font(text, &mut layer, None);
+        assert_eq!(stats.arcs, 1);
+        assert!(!layer.objects.is_empty());
+    }
+
+    #[test]
+    fn a_polygon_symbol_count_above_the_limit_is_unknown() {
+        // A symbol is optional, so an absurd count makes it unknown rather
+        // than a ring of four billion points when the pad is drawn.
+        assert!(crate::symbols::parse_symbol("p1000x1e30x0").is_none());
+        assert!(crate::symbols::parse_symbol("p1000x4294967295x0").is_none());
+        assert!(crate::symbols::parse_symbol("p1000x6x0").is_some());
     }
 
     #[test]

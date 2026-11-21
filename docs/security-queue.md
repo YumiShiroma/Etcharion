@@ -36,10 +36,12 @@ never a hang, never a write outside the destination the user chose.
       `AGENTS.md`); add targets for `odbpp`, `ipc2581` and the project archive,
       each with "no panic, no hang" as the property, 50 000 inputs in CI. A
       crash becomes a test with the minimised input.
-- [ ] **Bounds before indexing.** A sweep for slicing and `as` casts on
+- [x] **Bounds before indexing.** A sweep for slicing and `as` casts on
       file-supplied values: `data[a..b]`, `bytes[0]`, `x as u32` on a negative.
       The pattern that fails is a panic inside a parser, which `unwrap` bans do
-      not catch.
+      not catch. The slices were already guarded by a found index or a checked
+      length; the failures were `i64` arithmetic on file coordinates and counts
+      that became allocations, and both now saturate or refuse (0.0.760).
 - [ ] **Limits that are honest.** Declared maximum counts (layers, objects,
       points, symbols) documented per format; a file above them is refused with
       its number, not truncated silently.

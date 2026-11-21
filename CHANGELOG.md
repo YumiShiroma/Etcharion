@@ -116,6 +116,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **conformance:** make the gate fail when it cannot see
 - **schema:** describe every report, not just three
 - **parsers:** two panics on malformed numbers
+- **parsers:** saturate hostile coordinates and refuse counts above the declared limits
 - **ui:** follow the tool-options strip's width in one frame, with a two-point hysteresis
 - **ui:** open Preferences at a fixed size and scroll each page in a fixed viewport
 - **ui:** clamp a remembered Preferences rectangle to 900 by 720 and centre it

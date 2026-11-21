@@ -498,6 +498,27 @@ mod component_tests {
     }
 
     #[test]
+    fn an_arc_at_the_coordinate_limits_does_not_panic() {
+        // A document may put the ends and the centre at opposite `i64` limits;
+        // the sampler's subtraction overflowed a debug build.
+        let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C">
+  <Content>
+    <CadHeader units="MILLIMETER"/>
+    <Layer name="top_copper" layerFunction="CONDUCTOR" side="TOP"/>
+    <Step name="board">
+      <LayerFeature layerRef="top_copper">
+        <Arc startX="1e300" startY="0" endX="0" endY="1e300" centerX="-1e300" centerY="0"/>
+      </LayerFeature>
+    </Step>
+  </Content>
+</IPC-2581>"#;
+        let parsed = parse(text).expect("parsed");
+        assert_eq!(parsed.stats.traces, 1);
+        assert!(parsed.board.layers[0].objects[0].len > 1);
+    }
+
+    #[test]
     fn an_attribute_key_ignores_a_namespace_prefix() {
         assert!(key_is("units", "units"));
         assert!(key_is("ipc:units", "units"));

@@ -120,8 +120,8 @@ fn shifted(ring: &[Point], by: Point) -> Vec<Point> {
     ring.iter()
         .map(|point| {
             Point::new(
-                Nm::new(point.x.get() + by.x.get()),
-                Nm::new(point.y.get() + by.y.get()),
+                Nm::new(point.x.get().saturating_add(by.x.get())),
+                Nm::new(point.y.get().saturating_add(by.y.get())),
             )
         })
         .collect()

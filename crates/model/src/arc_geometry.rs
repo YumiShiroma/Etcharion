@@ -24,8 +24,8 @@ const ARC_MIN_STEPS: usize = 2;
 pub fn sample(centre: Point, from: Point, to: Point, clockwise: bool) -> Vec<Point> {
     let offset = |point: Point| {
         (
-            (point.x.get() - centre.x.get()) as f64,
-            (point.y.get() - centre.y.get()) as f64,
+            point.x.get().saturating_sub(centre.x.get()) as f64,
+            point.y.get().saturating_sub(centre.y.get()) as f64,
         )
     };
     let (sx, sy) = offset(from);
@@ -51,8 +51,18 @@ pub fn sample(centre: Point, from: Point, to: Point, clockwise: bool) -> Vec<Poi
         .map(|step| {
             let angle = start + direction * sweep * step as f64 / steps as f64;
             Point::new(
-                Nm::new(centre.x.get() + (radius * angle.cos()).round() as i64),
-                Nm::new(centre.y.get() + (radius * angle.sin()).round() as i64),
+                Nm::new(
+                    centre
+                        .x
+                        .get()
+                        .saturating_add((radius * angle.cos()).round() as i64),
+                ),
+                Nm::new(
+                    centre
+                        .y
+                        .get()
+                        .saturating_add((radius * angle.sin()).round() as i64),
+                ),
             )
         })
         .collect()
@@ -171,6 +181,27 @@ mod tests {
         .expect("three points on a circle");
         assert!(spec.clockwise, "the long way round turns CW");
         assert!(major.iter().any(|p| p.x.get() < 0 && p.y.get() < 0));
+    }
+
+    #[test]
+    fn extreme_coordinates_are_sampled_without_overflow() {
+        // Found by the panic sweep: an IPC-2581 or ODB++ arc may name a centre
+        // and an end at opposite `i64` limits, and subtracting them overflowed
+        // a debug build.
+        let points = sample(
+            point(i64::MIN, 0),
+            point(i64::MAX, 0),
+            point(0, i64::MAX),
+            false,
+        );
+        assert!(points.len() >= 2);
+        let far = sample(
+            point(0, 0),
+            point(i64::MIN, i64::MIN),
+            point(i64::MAX, i64::MAX),
+            true,
+        );
+        assert!(far.len() >= 2);
     }
 
     #[test]

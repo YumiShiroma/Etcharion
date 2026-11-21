@@ -114,8 +114,8 @@ impl<'a> Parser<'a> {
                 .iter()
                 .map(|at| {
                     Point::new(
-                        Nm::new(at.x.get() + point.x.get()),
-                        Nm::new(at.y.get() + point.y.get()),
+                        Nm::new(at.x.get().saturating_add(point.x.get())),
+                        Nm::new(at.y.get().saturating_add(point.y.get())),
                     )
                 })
                 .collect::<Vec<_>>();
@@ -126,8 +126,8 @@ impl<'a> Parser<'a> {
                     ring.iter()
                         .map(|at| {
                             Point::new(
-                                Nm::new(at.x.get() + point.x.get()),
-                                Nm::new(at.y.get() + point.y.get()),
+                                Nm::new(at.x.get().saturating_add(point.x.get())),
+                                Nm::new(at.y.get().saturating_add(point.y.get())),
                             )
                         })
                         .collect::<Vec<_>>()

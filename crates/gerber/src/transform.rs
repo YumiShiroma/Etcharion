@@ -92,8 +92,8 @@ impl Transform {
             y = -y;
         }
         Point::new(
-            Nm::new(x.round() as i64 + self.offset_x),
-            Nm::new(y.round() as i64 + self.offset_y),
+            Nm::new((x.round() as i64).saturating_add(self.offset_x)),
+            Nm::new((y.round() as i64).saturating_add(self.offset_y)),
         )
     }
 
@@ -255,8 +255,8 @@ impl Repeat {
                     continue;
                 }
                 let shift = (
-                    self.step_x.get() * i64::from(column),
-                    self.step_y.get() * i64::from(row),
+                    self.step_x.get().saturating_mul(i64::from(column)),
+                    self.step_y.get().saturating_mul(i64::from(row)),
                 );
                 for item in &block {
                     item.add_to(layer, shift);
@@ -283,8 +283,8 @@ impl Copy {
     fn add_to(&self, layer: &mut Layer, shift: (i64, i64)) {
         let moved = |point: &Point| {
             Point::new(
-                Nm::new(point.x.get() + shift.0),
-                Nm::new(point.y.get() + shift.1),
+                Nm::new(point.x.get().saturating_add(shift.0)),
+                Nm::new(point.y.get().saturating_add(shift.1)),
             )
         };
         let points = self.points.iter().map(moved).collect::<Vec<_>>();

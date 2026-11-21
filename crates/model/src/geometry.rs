@@ -108,13 +108,15 @@ impl BBox {
     /// Returns the width along x.
     #[must_use]
     pub fn width(&self) -> Nm {
-        self.max.x - self.min.x
+        // A file may place two objects an `i64` apart; saturating keeps the
+        // span reportable instead of panicking while a layer is measured.
+        Nm::new(self.max.x.get().saturating_sub(self.min.x.get()))
     }
 
     /// Returns the height along y.
     #[must_use]
     pub fn height(&self) -> Nm {
-        self.max.y - self.min.y
+        Nm::new(self.max.y.get().saturating_sub(self.min.y.get()))
     }
 
     /// Returns the centre.
@@ -158,8 +160,14 @@ impl BBox {
     /// enough to invert the box.
     pub fn grown(&self, by: Nm) -> Result<Self, GeometryError> {
         Self::new(
-            Point::new(self.min.x - by, self.min.y - by),
-            Point::new(self.max.x + by, self.max.y + by),
+            Point::new(
+                Nm::new(self.min.x.get().saturating_sub(by.get())),
+                Nm::new(self.min.y.get().saturating_sub(by.get())),
+            ),
+            Point::new(
+                Nm::new(self.max.x.get().saturating_add(by.get())),
+                Nm::new(self.max.y.get().saturating_add(by.get())),
+            ),
         )
     }
 }
@@ -274,6 +282,24 @@ mod tests {
         let g = a.grown(Nm::new(5)).unwrap();
         assert_eq!(g.min(), point(-5, -5));
         assert_eq!(g.max(), point(15, 15));
+    }
+
+    #[test]
+    fn a_span_of_the_whole_i64_range_saturates_instead_of_panicking() {
+        // A hostile file can put one object at i64::MIN and another at i64::MAX.
+        // The difference is one more than i64 can hold; measuring the layer
+        // must saturate rather than abort the reader.
+        let a = BBox::new(
+            Point::new(Nm::new(i64::MIN), Nm::new(i64::MIN)),
+            Point::new(Nm::new(i64::MAX), Nm::new(i64::MAX)),
+        )
+        .expect("an ordered box");
+        assert_eq!(a.width(), Nm::new(i64::MAX));
+        assert_eq!(a.height(), Nm::new(i64::MAX));
+        // Growing it by a stroke keeps the same saturated corners.
+        let grown = a.grown(Nm::new(i64::MAX)).expect("still ordered");
+        assert_eq!(grown.min().x, Nm::new(i64::MIN));
+        assert_eq!(grown.max().x, Nm::new(i64::MAX));
     }
 
     #[test]

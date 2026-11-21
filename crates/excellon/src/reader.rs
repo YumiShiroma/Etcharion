@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use etcharion_model::{DrillKind, DrillTool, HoleKind, Layer, Nm, Plating, Point};
 
-use super::{NM_PER_INCH, NM_PER_MM};
+use super::{MAX_FORMAT_DIGITS, NM_PER_INCH, NM_PER_MM};
 
 /// Reads the header lines up to the `%`/`M95` terminator.
 pub(super) fn parse_header(
@@ -65,6 +65,8 @@ pub(super) struct Header {
     /// `LZ`: leading zeros are written, so the missing ones are trailing.
     pub(super) trailing: bool,
     pub(super) declared: bool,
+    /// A `;FILE_FORMAT=` the reader refuses, kept so `parse` can name it.
+    pub(super) invalid: Option<String>,
 }
 
 /// Reads one header line; returns true when the header ended.
@@ -137,10 +139,19 @@ fn header_comment(comment: &str, header: &mut Header) {
     let Some((integer, decimal)) = rest.split_once(':') else {
         return;
     };
-    if let (Ok(integer), Ok(decimal)) =
-        (integer.trim().parse::<u32>(), decimal.trim().parse::<u32>())
-    {
-        header.width = Some(integer + decimal);
+    let (Ok(integer), Ok(decimal)) = (integer.trim().parse::<u32>(), decimal.trim().parse::<u32>())
+    else {
+        return;
+    };
+    // A width is read as a string length and an exponent before it becomes
+    // nanometres; nine digits a side is already past any drill file and keeps
+    // both bounded. A field above it is refused by `parse`, not truncated.
+    if integer > MAX_FORMAT_DIGITS || decimal > MAX_FORMAT_DIGITS {
+        header.invalid = Some(format!("{integer}:{decimal}"));
+        return;
+    }
+    if let Some(width) = integer.checked_add(decimal) {
+        header.width = Some(width);
         header.decimals = decimal;
     }
 }
@@ -300,8 +311,8 @@ pub(super) fn coordinate(raw: &str, header: &Header) -> Option<Nm> {
     }
     let value: i128 = padded.parse().ok()?;
     let value = if negative { -value } else { value };
-    let denominator = 10i128.pow(decimals);
-    let numerator = value * i128::from(scale);
+    let denominator = 10i128.checked_pow(decimals)?;
+    let numerator = value.checked_mul(i128::from(scale))?;
     let rounded = if numerator >= 0 {
         (numerator + denominator / 2) / denominator
     } else {

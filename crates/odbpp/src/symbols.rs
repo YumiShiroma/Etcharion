@@ -5,7 +5,7 @@
 //! Every family the format defines is read here; a symbol this code does not
 //! know stays `None` and the reader counts it rather than guessing a shape.
 
-use etcharion_model::{ApertureShape, Nm};
+use etcharion_model::{ApertureShape, MAX_APERTURE_VERTICES, Nm};
 
 /// Converts a symbol dimension to nanometres.
 ///
@@ -128,6 +128,12 @@ fn polygon(rest: &str) -> Option<ApertureShape> {
     let mut parts = rest.split('x');
     let diameter = parts.next()?.parse::<f64>().ok()?;
     let sides = parts.next()?.parse::<f64>().ok()?;
+    // A file can spell a count that no pad has; refusing it here keeps a
+    // degenerate symbol out of the layer instead of building a ring of four
+    // billion points when it is drawn.
+    if !(3.0..=f64::from(MAX_APERTURE_VERTICES)).contains(&sides) {
+        return None;
+    }
     let rotation = parts
         .next()
         .and_then(|value| value.parse::<f64>().ok())

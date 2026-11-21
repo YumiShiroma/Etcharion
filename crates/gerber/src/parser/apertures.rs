@@ -56,6 +56,58 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `%ADD10P,<diameter>X<vertices>X<rotation>*%`, with the vertex count
+    /// refused above the declared maximum.
+    fn polygon_aperture(&mut self, raw: &[&[u8]]) -> ApertureShape {
+        let vertices = raw
+            .get(1)
+            .and_then(|field| parse_f64(field))
+            .map_or(0, |value| value.max(0.0) as u32);
+        if u64::from(vertices) > crate::MAX_POLYGON_VERTICES {
+            self.refuse(
+                "polygon vertices",
+                u64::from(vertices),
+                crate::MAX_POLYGON_VERTICES,
+            );
+            return ApertureShape::Unsupported;
+        }
+        ApertureShape::Polygon {
+            diameter: length(raw, 0, self.scale),
+            vertices,
+            rotation: Deg::new(raw.get(2).and_then(|field| parse_f64(field)).unwrap_or(0.0)),
+        }
+    }
+
+    /// `%ADD10<name>,<params>*%` for a macro the file defined, folded to one
+    /// outline when its parts make exactly that.
+    fn macro_aperture(&mut self, name: &str, raw: &[u8]) -> ApertureShape {
+        let Some(definition) = self.macros.get(name).cloned() else {
+            self.stats.unknown_macros += 1;
+            return ApertureShape::Unsupported;
+        };
+        let params = split_params(raw)
+            .iter()
+            .map(|field| parse_f64(field).unwrap_or(0.0))
+            .collect::<Vec<_>>();
+        match aperture_macro::evaluate_checked(&definition, &params, self.scale) {
+            Ok(shapes) => {
+                let folded = crate::macro_outline::normalize(name, &params, self.scale, &shapes)
+                    .or_else(|| {
+                        let folded = crate::macro_outline::outline(&shapes);
+                        if folded.is_some() {
+                            self.stats.macro_outlines += 1;
+                        }
+                        folded
+                    });
+                folded.unwrap_or(ApertureShape::Macro { shapes })
+            }
+            Err(limit) => {
+                self.refuse(limit.what, limit.value, limit.max);
+                ApertureShape::Unsupported
+            }
+        }
+    }
+
     pub(super) fn parse_macro(&mut self, content: &[u8]) {
         let body = &content[2..];
         let name_end = body
@@ -107,43 +159,13 @@ impl<'a> Parser<'a> {
                     height: length(&raw, 1, self.scale),
                     rotation: etcharion_model::Deg::ZERO,
                 },
-                b'P' => ApertureShape::Polygon {
-                    diameter: length(&raw, 0, self.scale),
-                    vertices: raw
-                        .get(1)
-                        .and_then(|field| parse_f64(field))
-                        .map_or(0, |value| value.max(0.0) as u32),
-                    rotation: Deg::new(
-                        raw.get(2).and_then(|field| parse_f64(field)).unwrap_or(0.0),
-                    ),
-                },
+                b'P' => self.polygon_aperture(&raw),
                 _ => ApertureShape::Unsupported,
             }
         } else {
             let macro_name = String::from_utf8_lossy(name).trim().to_owned();
-            match self.macros.get(&macro_name) {
-                Some(definition) => {
-                    let params = split_params(&content[index.min(content.len())..])
-                        .iter()
-                        .map(|field| parse_f64(field).unwrap_or(0.0))
-                        .collect::<Vec<_>>();
-                    let shapes = aperture_macro::evaluate(definition, &params, self.scale);
-                    let folded =
-                        crate::macro_outline::normalize(&macro_name, &params, self.scale, &shapes)
-                            .or_else(|| {
-                                let folded = crate::macro_outline::outline(&shapes);
-                                if folded.is_some() {
-                                    self.stats.macro_outlines += 1;
-                                }
-                                folded
-                            });
-                    folded.unwrap_or(ApertureShape::Macro { shapes })
-                }
-                None => {
-                    self.stats.unknown_macros += 1;
-                    ApertureShape::Unsupported
-                }
-            }
+            let raw = &content[index.min(content.len())..];
+            self.macro_aperture(&macro_name, raw)
         };
 
         self.apertures.insert(code, Aperture { code, shape });
