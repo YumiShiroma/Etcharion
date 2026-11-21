@@ -333,7 +333,8 @@ impl Shell {
     /// Its width is the row's own measured content width, clamped to the screen
     /// and to the layout's minimum, and it is centred on the screen. The
     /// estimate from `needed_width` is only the floor for a tool's first frame;
-    /// after that the row is measured and the result is damped. The height is
+    /// after that the row is measured and the band follows it at once, holding
+    /// its width only against sub-two-point jitter. The height is
     /// the layout's, not the row's: the stage was fitted before this frame drew
     /// it.
     fn draw_tool_strip(&mut self, ctx: &egui::Context, screen: egui::Rect, layout: &Layout) {

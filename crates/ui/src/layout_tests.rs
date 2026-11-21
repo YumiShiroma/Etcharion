@@ -613,14 +613,41 @@ fn a_strip_starts_at_its_floor_and_grows_to_the_measurement() {
 }
 
 #[test]
-fn a_sudden_measurement_drop_is_damped() {
+fn a_large_shrink_applies_in_one_step() {
     use crate::tool_strip::StripTool;
     let tool = StripTool::Flash;
-    let first = next_strip_width(Some((tool, 910.0)), tool, 500.0, 360.0, 1600.0, 12.0);
-    near(first, 908.0);
-    // Fed back, the drop continues by the same step instead of jumping.
-    let second = next_strip_width(Some((tool, first)), tool, 500.0, 360.0, 1600.0, 12.0);
-    near(second, 906.0);
+    // 910 to 500 is not a transition: the row measured smaller, so the band is
+    // 500 wide on the very next frame.
+    near(
+        next_strip_width(Some((tool, 910.0)), tool, 500.0, 360.0, 1600.0, 12.0),
+        500.0,
+    );
+}
+
+#[test]
+fn a_large_growth_applies_in_one_step() {
+    use crate::tool_strip::StripTool;
+    let tool = StripTool::Polygon(crate::polygon::PolygonMode::Basic);
+    near(
+        next_strip_width(Some((tool, 360.0)), tool, 827.0, 360.0, 1600.0, 12.0),
+        827.0,
+    );
+}
+
+#[test]
+fn a_one_point_difference_keeps_the_previous_width() {
+    use crate::tool_strip::StripTool;
+    let tool = StripTool::Flash;
+    // A relayout can move the measurement by a fraction of a point; the band
+    // holds its width below the hysteresis instead of flickering.
+    near(
+        next_strip_width(Some((tool, 910.0)), tool, 909.0, 360.0, 1600.0, 12.0),
+        910.0,
+    );
+    near(
+        next_strip_width(Some((tool, 910.0)), tool, 912.0, 360.0, 1600.0, 12.0),
+        910.0,
+    );
 }
 
 #[test]

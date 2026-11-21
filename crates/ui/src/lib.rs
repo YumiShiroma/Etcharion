@@ -614,7 +614,7 @@ struct ShellUi {
     toolbar_w: f32,
     /// The strip row's measured width, frame padding included, last frame.
     strip_measured_w: f32,
-    /// The area width the strip drew last frame, after clamping and damping.
+    /// The area width the strip drew last frame, after clamping and hysteresis.
     strip_applied_w: f32,
     /// The tool the two widths belong to; a change resets them.
     strip_measured_tool: Option<crate::tool_strip::StripTool>,

@@ -11982,3 +11982,23 @@ Command: `cargo xtask check` (debug, default features). No fixture: the tests
 call `median_duration` with an odd unsorted list, an even list and lists shorter
 than three, then compare two `hud_rect` heights. Default tests 1125; locale keys
 2522.
+
+## 0.0.749 — the tool-options strip follows its row in one frame
+
+`next_strip_width` capped a shrink at `STRIP_SHRINK_STEP` (2 points) a frame, so
+the owner saw the strip animate its width: the flash row (910 points) took about
+40 frames to reach the polygon row (827) and hundreds to reach the measure row
+(360). The step is gone. A measurement that differs from the drawn width by more
+than `STRIP_HYSTERESIS` (2 points) is applied whole in either direction, and a
+smaller difference keeps the drawn width so a relayout that moves the row by a
+fraction of a point cannot flicker the band. A tool change still starts from
+`max(strip_min_w, needed_width(tool))` with no transition, and the result stays
+clamped to one point and to the screen less both margins. Neither the strip's
+area nor its frame uses `ctx.animate_*` or `animate_bool`, and the strip asks for
+no repaint of its own: the applied width converges in the frame that measures it.
+Five tests pin the one-step shrink, the one-step growth, the ignored one-point
+difference, the tool change and the clamp.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+call `next_strip_width` with a previous tool and width, a measurement, a floor
+and a screen. Default tests 1127; locale keys 2522.
