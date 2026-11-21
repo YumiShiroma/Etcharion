@@ -168,6 +168,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **conformance:** the last three fabricator limits
 - **fuzz:** gerber and excellon targets in CI
 - **readers:** adversarial fixtures for empty, truncated, wrong-unit and extreme inputs
+- **fuzz:** ODB++, IPC-2581 and project-archive targets
 - budgets, property checks and allocation guards
 - **ui:** three opt-in widget snapshots
 

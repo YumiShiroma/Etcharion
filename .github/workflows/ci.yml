@@ -137,11 +137,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@cargo-fuzz
       - name: Prepare the working corpus
-        run: mkdir -p target/fuzz-corpus/gerber target/fuzz-corpus/excellon
+        run: >-
+          mkdir -p target/fuzz-corpus/gerber target/fuzz-corpus/excellon
+          target/fuzz-corpus/odbpp target/fuzz-corpus/ipc2581 target/fuzz-corpus/project
       - name: Gerber must not panic
         run: cargo +nightly fuzz run gerber target/fuzz-corpus/gerber fuzz/seeds/gerber -- -runs=50000
       - name: Excellon must not panic
         run: cargo +nightly fuzz run excellon target/fuzz-corpus/excellon fuzz/seeds/excellon -- -runs=50000
+      - name: ODB++ must not panic
+        run: cargo +nightly fuzz run odbpp target/fuzz-corpus/odbpp fuzz/seeds/odbpp -- -runs=50000
+      - name: IPC-2581 must not panic
+        run: cargo +nightly fuzz run ipc2581 target/fuzz-corpus/ipc2581 fuzz/seeds/ipc2581 -- -runs=50000
+      - name: Project archive must not panic
+        run: cargo +nightly fuzz run project target/fuzz-corpus/project fuzz/seeds/project -- -runs=50000
 
   bench:
     runs-on: ubuntu-latest

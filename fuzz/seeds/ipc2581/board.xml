@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+    <CadHeader units="MILLIMETER"/>
+    <CadData>
+      <Layer name="top_copper" layerFunction="CONDUCTOR" side="TOP"/>
+      <Step name="board">
+        <DictionaryStandard units="MILLIMETER">
+          <EntryStandard id="c1"><Circle diameter="1.0"/></EntryStandard>
+        </DictionaryStandard>
+        <LayerFeature layerRef="top_copper">
+          <Pad><StandardPrimitiveRef id="c1"/><Location x="1" y="1"/></Pad>
+        </LayerFeature>
+      </Step>
+    </CadData>
+  </Content>
+</IPC-2581>

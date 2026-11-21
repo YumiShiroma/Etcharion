@@ -11,6 +11,9 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 etcharion-gerber = { path = "../crates/gerber" }
 etcharion-excellon = { path = "../crates/excellon" }
+etcharion-odbpp = { path = "../crates/odbpp" }
+etcharion-ipc2581 = { path = "../crates/ipc2581" }
+etcharion-project = { path = "../crates/project" }
 
 [[bin]]
 name = "gerber"
@@ -22,6 +25,27 @@ bench = false
 [[bin]]
 name = "excellon"
 path = "fuzz_targets/excellon.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "odbpp"
+path = "fuzz_targets/odbpp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ipc2581"
+path = "fuzz_targets/ipc2581.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "project"
+path = "fuzz_targets/project.rs"
 test = false
 doc = false
 bench = false

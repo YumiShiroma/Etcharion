@@ -12293,3 +12293,28 @@ reason to refuse asserts `Err`, and nothing panics.
 
 Command: `cargo xtask check` (debug, default features). Fixtures: the seven new
 tests above. Default tests 1172; locale keys 2536.
+
+## 0.0.762 — every reader the gate does not fuzz now has a target
+
+The `gerber` and `excellon` targets were the only ones. `ipc2581` calls
+`etcharion_ipc2581::parse` on the lossy UTF-8 text directly. `odbpp` and
+`project` take a path, so their targets write the input to one scratch file in
+the system temporary directory per process and remove it afterwards: the name
+carries the process id, so parallel workers do not share it, and the ODB++
+reader's own extraction directory already does the same. All five have the same
+property, "untrusted bytes produce a `Result`, never a panic, an abort or a
+hang". Each new target was built with `cargo +nightly fuzz build` and run
+against its committed seed for 100 runs; the ODB++ target does a thousand runs
+in about a second once the corpus is warm.
+
+The crate stays outside the workspace and `cargo xtask check` does not build it:
+there is no fuzz step in `xtask` to extend, so the wiring stays in the existing
+`fuzz` CI job. That job prepares the three working corpus directories and adds
+one 50 000-run step per target, next to the two it already had. The seeds are a
+minimal IPC-2581 document, a minimal ODB++ job zip and a minimal project
+archive, each small enough to commit.
+
+Command: `cargo xtask check` (debug, default features), plus
+`cargo +nightly fuzz build` and one seed run per new target. No fixture in the
+default suite changes: the fuzz crate is not a workspace member. Default tests
+1172; locale keys 2536.

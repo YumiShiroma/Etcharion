@@ -32,10 +32,12 @@ never a hang, never a write outside the destination the user chose.
 
 ## Format readers
 
-- [ ] **Fuzz the rest.** `cargo-fuzz` covers `gerber` and `excellon` (per
+- [x] **Fuzz the rest.** `cargo-fuzz` covers `gerber` and `excellon` (per
       `AGENTS.md`); add targets for `odbpp`, `ipc2581` and the project archive,
       each with "no panic, no hang" as the property, 50 000 inputs in CI. A
-      crash becomes a test with the minimised input.
+      crash becomes a test with the minimised input. All five targets exist
+      (0.0.762); the path-based two use a per-process scratch file, and the
+      existing `fuzz` job runs each target, because `xtask` has no fuzz step.
 - [x] **Bounds before indexing.** A sweep for slicing and `as` casts on
       file-supplied values: `data[a..b]`, `bytes[0]`, `x as u32` on a negative.
       The pattern that fails is a panic inside a parser, which `unwrap` bans do
