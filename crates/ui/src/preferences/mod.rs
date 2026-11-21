@@ -208,6 +208,8 @@ pub(super) const LABEL_W: f32 = 148.0;
 pub(crate) const PREFERENCES_SIZE: [f32; 2] = [620.0, 520.0];
 /// Smallest outer size the window may be dragged to.
 pub(crate) const PREFERENCES_MIN: [f32; 2] = [520.0, 360.0];
+/// Largest outer size a remembered rectangle may restore.
+pub(crate) const PREFERENCES_MAX: [f32; 2] = [900.0, 720.0];
 /// Height the window spends outside the two scrolling columns.
 ///
 /// The title bar, frame, search row and footer are fixed parts of the window;
@@ -215,22 +217,49 @@ pub(crate) const PREFERENCES_MIN: [f32; 2] = [520.0, 360.0];
 /// window to grow, so a topic switch or a search cannot resize it.
 const PANE_RESERVE: f32 = 140.0;
 
-/// Outer size for the Preferences window.
+/// The rectangle the Preferences window opens in.
 ///
-/// The remembered rectangle wins when there is one; both sides are clamped to
-/// the screen and never below [`PREFERENCES_MIN`]. Nothing about the selected
-/// topic or the search enters this rule, so only the rectangle can change the
-/// size.
-pub(crate) fn preferences_window_size(
+/// A remembered rectangle is kept when both sides are already inside
+/// [`PREFERENCES_MIN`]..[`PREFERENCES_MAX`] and the screen. If either side has
+/// to be clamped — an old save from the content-sized window, for instance —
+/// the size is clamped and the window is centred, because the saved top-left
+/// belonged to a frame of a different size. With nothing remembered the
+/// default size is centred. Nothing about the selected topic or the search is
+/// an input here.
+pub(crate) fn preferences_window_rect(
     remembered: Option<[f32; 4]>,
     screen: egui::Rect,
-) -> egui::Vec2 {
-    let width = remembered.map_or(PREFERENCES_SIZE[0], |rect| rect[2]);
-    let height = remembered.map_or(PREFERENCES_SIZE[1], |rect| rect[3]);
-    egui::vec2(
-        width.max(PREFERENCES_MIN[0]).min(screen.width()),
-        height.max(PREFERENCES_MIN[1]).min(screen.height()),
-    )
+) -> egui::Rect {
+    let (width, height) = remembered.map_or((PREFERENCES_SIZE[0], PREFERENCES_SIZE[1]), |rect| {
+        (rect[2], rect[3])
+    });
+    let size = egui::vec2(
+        clamp_side(
+            width,
+            PREFERENCES_MIN[0],
+            PREFERENCES_MAX[0],
+            screen.width(),
+        ),
+        clamp_side(
+            height,
+            PREFERENCES_MIN[1],
+            PREFERENCES_MAX[1],
+            screen.height(),
+        ),
+    );
+    let centred = egui::Rect::from_center_size(screen.center(), size);
+    match remembered {
+        Some([x, y, saved_w, saved_h]) if saved_w == size.x && saved_h == size.y => {
+            egui::Rect::from_min_size(egui::pos2(x, y), size)
+        }
+        _ => centred,
+    }
+}
+
+/// One side of the remembered size, kept between the minimum, the maximum and
+/// the screen. A screen smaller than the minimum still wins.
+fn clamp_side(value: f32, min: f32, max: f32, screen: f32) -> f32 {
+    value.max(min).min(max).min(screen)
 }
 
 /// The fixed viewport both columns scroll in.
@@ -266,21 +295,15 @@ impl Shell {
             return;
         }
         let mut open = self.preferences.open;
-        let remembered = size_input(&self.layout);
-        let size = preferences_window_size(remembered, ctx.content_rect());
-        let window = window_above_chrome(self.localizer.tr("prefs-title"))
+        let rect = preferences_window_rect(size_input(&self.layout), ctx.content_rect());
+        let pane_h = preferences_pane_height(rect.size());
+        let shown = window_above_chrome(self.localizer.tr("prefs-title"))
             .id(egui::Id::new(("floating-window", "preferences")))
             .resizable(true)
-            .default_size(size)
+            .default_rect(rect)
             .min_size(PREFERENCES_MIN)
-            .open(&mut open);
-        let window = match remembered {
-            Some([x, y, ..]) => window.default_pos(egui::pos2(x, y)),
-            None => window,
-        };
-        let shown = window.show(ctx, |ui| {
-            self.preferences_contents(ui, preferences_pane_height(size));
-        });
+            .open(&mut open)
+            .show(ctx, |ui| self.preferences_contents(ui, pane_h));
         if let Some(rect) = window_rect(&shown)
             && self.layout.windows.get("preferences") != Some(&rect)
         {

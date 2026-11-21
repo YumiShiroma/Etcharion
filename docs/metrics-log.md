@@ -12063,3 +12063,23 @@ pin the default size, a remembered size kept and clamped to the screen in both
 directions including a screen smaller than the minimum, and a topic switch plus
 a search change that leave both the size and the pane height alone. Default
 tests 1142; locale keys 2534.
+
+## 0.0.752 — a remembered Preferences rect is clamped and centred
+
+The first fixed-size build still trusted the rectangle saved by the old
+content-sized window: it restored almost a full screen of height at the left
+edge, and the default size only applied to a fresh profile. A remembered
+rectangle is now kept only when both sides already lie inside the minimum and
+the new maximum of 900 by 720 and the screen; if either side has to be clamped,
+the size is clamped and the window is centred, because the saved top-left
+belonged to a frame of another size. With nothing remembered the default 620 by
+520 is centred as well. The pane viewport is computed from the produced
+rectangle, so the first frame with a clamped rect already has the right height,
+and the rectangle written back after that frame is the clamped one, so the next
+run opens at the same size and centre.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+pass a 1900 by 990 rect at the origin and read 900 by 720 centred, keep a rect
+inside the bounds with its saved corner, centre the default when nothing is
+remembered, clamp below the minimum and on a smaller screen, and check the pane
+height against the produced size. Default tests 1145; locale keys 2534.
