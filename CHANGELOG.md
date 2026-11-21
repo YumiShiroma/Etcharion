@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.778 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.779 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -31,6 +31,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 ### Features
 
 - **ui:** keep a ribbon arrangement per mode and edit it on two panes
+- **ui:** open Preferences on a card grid with the topic's page under it
 - **render:** select the Vulkan device explicitly and present on it
 - **viewer:** parse Gerber and draw a real board on the GPU
 - **ui:** add the egui shell, Excellon drills and an offscreen benchmark

@@ -184,7 +184,7 @@ fn an_empty_search_lists_every_topic() {
 #[test]
 fn a_topic_name_finds_its_page() {
     for (topic, query) in [
-        (PrefTopic::Appearance, "appearance"),
+        (PrefTopic::Appearance, "look"),
         (PrefTopic::Editing, "editing"),
         (PrefTopic::Tools, "tools"),
         (PrefTopic::Files, "files"),
@@ -238,6 +238,54 @@ fn a_russian_label_finds_the_topic_that_owns_it() {
 #[test]
 fn nonsense_finds_no_topic() {
     assert!(matching_topics(&en(), "qqqq").is_empty());
+}
+
+#[test]
+fn the_card_grid_opens_the_chosen_topic_or_the_first_match() {
+    assert_eq!(
+        cards::opened_topic(&en(), "", PrefTopic::Files),
+        Some(PrefTopic::Files)
+    );
+    assert_eq!(
+        cards::opened_topic(&en(), "tools", PrefTopic::Files),
+        Some(PrefTopic::Tools)
+    );
+    assert_eq!(
+        cards::opened_topic(&en(), "  TOOLS  ", PrefTopic::Files),
+        Some(PrefTopic::Tools)
+    );
+    assert_eq!(cards::opened_topic(&en(), "qqqq", PrefTopic::Files), None);
+}
+
+#[test]
+fn the_card_search_filters_cards_and_rows() {
+    assert_eq!(cards::visible(&en(), "").len(), PrefTopic::ALL.len());
+    assert!(cards::visible(&en(), "qqqq").is_empty());
+    let rail = cards::visible(&en(), "ribbon");
+    assert_eq!(rail.len(), 1, "only Tools carries a ribbon setting");
+    assert_eq!(rail[0].topic, PrefTopic::Tools);
+    let rows = cards::matching_rows(&en(), PrefTopic::Tools, "ribbon");
+    assert!(!rows.is_empty());
+    assert!(rows.iter().all(|key| en().tr(key).contains("ibbon")));
+    assert_eq!(
+        cards::matching_rows(&en(), PrefTopic::Tools, "qqqq"),
+        Vec::<&'static str>::new()
+    );
+    assert_eq!(
+        cards::matching_rows(&en(), PrefTopic::Tools, "").len(),
+        PrefTopic::Tools.keys().len()
+    );
+}
+
+#[test]
+fn every_card_has_a_title_a_summary_and_an_icon() {
+    let localizer = en();
+    assert_eq!(cards::CARDS.len(), PrefTopic::ALL.len());
+    for card in cards::CARDS {
+        assert!(PrefTopic::ALL.contains(&card.topic), "{card:?}");
+        assert!(!localizer.tr(card.title_key).starts_with('⟦'));
+        assert!(!localizer.tr(card.summary_key).starts_with('⟦'));
+    }
 }
 
 fn screen(width: f32, height: f32) -> egui::Rect {

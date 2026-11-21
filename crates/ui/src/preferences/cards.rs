@@ -1,0 +1,306 @@
+//! The Preferences card grid: six topics, and the chosen page under them.
+//!
+//! The window opens on a grid of cards rather than Help's list. A card carries
+//! the topic's name, its one-line summary and how many settings it holds; the
+//! page for the open topic draws as a full-width card in the same grid, with
+//! its own heading and a Close button.
+//!
+//! The grid and the search are pure functions ([`cards`], [`visible`] and
+//! [`opened_topic`]), so the topic a filter opens can be tested without a
+//! window, and the page is the same code the old list drew.
+
+use super::{PrefTopic, matching_topics, set_row_filter};
+use crate::*;
+
+/// Background behind the cards, sampled from the running window.
+const GRID_BG: egui::Color32 = egui::Color32::from_rgb(0x10, 0x10, 0x14);
+/// A resting card.
+const CARD_BG: egui::Color32 = egui::Color32::from_rgb(0x1b, 0x1b, 0x20);
+/// A card under the pointer.
+const CARD_HOVER: egui::Color32 = egui::Color32::from_rgb(0x20, 0x20, 0x26);
+/// The card border.
+const CARD_LINE: egui::Color32 = egui::Color32::from_rgb(0x2b, 0x2b, 0x31);
+/// Height of a resting card; two cards in a row are always this tall.
+const CARD_H: f32 = 58.0;
+
+/// One topic card's content.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Card {
+    /// The page the card opens.
+    pub(crate) topic: PrefTopic,
+    /// The locale key of its name.
+    pub(crate) title_key: &'static str,
+    /// The locale key of its one-line summary.
+    pub(crate) summary_key: &'static str,
+    /// The picture on the card.
+    pub(crate) icon: icons::Icon,
+}
+
+/// Every card, in the grid's order.
+pub(crate) const CARDS: [Card; 6] = [
+    Card {
+        topic: PrefTopic::Appearance,
+        title_key: "prefs-appearance",
+        summary_key: "prefs-summary-look",
+        icon: icons::Icon::Preferences,
+    },
+    Card {
+        topic: PrefTopic::Interface,
+        title_key: "prefs-topic-interface",
+        summary_key: "prefs-summary-interface",
+        icon: icons::Icon::Layers,
+    },
+    Card {
+        topic: PrefTopic::Editing,
+        title_key: "prefs-topic-editing",
+        summary_key: "prefs-summary-editing",
+        icon: icons::Icon::Move,
+    },
+    Card {
+        topic: PrefTopic::Tools,
+        title_key: "prefs-topic-tools",
+        summary_key: "prefs-summary-tools",
+        icon: icons::Icon::Labels,
+    },
+    Card {
+        topic: PrefTopic::Files,
+        title_key: "prefs-topic-files",
+        summary_key: "prefs-summary-files",
+        icon: icons::Icon::Open,
+    },
+    Card {
+        topic: PrefTopic::Performance,
+        title_key: "prefs-performance",
+        summary_key: "prefs-summary-performance",
+        icon: icons::Icon::Fit,
+    },
+];
+
+/// The cards a search leaves, in grid order.
+pub(crate) fn visible(localizer: &Localizer, query: &str) -> Vec<Card> {
+    let matches = matching_topics(localizer, query);
+    CARDS
+        .into_iter()
+        .filter(|card| matches.contains(&card.topic))
+        .collect()
+}
+
+/// The page the grid should show below the cards.
+///
+/// A search opens the first card it left, or the chosen one when that survived;
+/// the chosen page does not change under a filter. No match opens nothing.
+pub(crate) fn opened_topic(
+    localizer: &Localizer,
+    query: &str,
+    chosen: PrefTopic,
+) -> Option<PrefTopic> {
+    let matches = matching_topics(localizer, query);
+    if matches.is_empty() {
+        return None;
+    }
+    if matches.contains(&chosen) {
+        Some(chosen)
+    } else {
+        Some(matches[0])
+    }
+}
+
+/// The settings rows of `topic` whose label contains `query`.
+pub(crate) fn matching_rows(
+    localizer: &Localizer,
+    topic: PrefTopic,
+    query: &str,
+) -> Vec<&'static str> {
+    let query = query.trim().to_lowercase();
+    topic
+        .keys()
+        .iter()
+        .copied()
+        .filter(|key| query.is_empty() || localizer.tr(key).to_lowercase().contains(&query))
+        .collect()
+}
+
+impl Shell {
+    /// The search row, the card grid and the open page.
+    pub(super) fn preferences_cards(&mut self, ui: &mut egui::Ui) {
+        let hint = self.localizer.tr("prefs-search-hint");
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.preferences.query)
+                    .hint_text(hint)
+                    .desired_width(280.0),
+            );
+            let query = self.preferences.query.trim().to_lowercase();
+            let shown = visible(&self.localizer, &query).len();
+            ui.label(
+                egui::RichText::new(self.localizer.tr_args(
+                    "prefs-card-count",
+                    &[
+                        ("shown", shown.to_string()),
+                        ("topics", CARDS.len().to_string()),
+                    ],
+                ))
+                .size(9.5)
+                .color(egui::Color32::from_rgb(0x8a, 0x8a, 0x91)),
+            );
+        });
+        ui.add_space(6.0);
+        let query = self.preferences.query.trim().to_lowercase();
+        set_row_filter(ui, &query);
+        let shown = visible(&self.localizer, &query);
+        if shown.is_empty() {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("help-no-match"))
+                    .size(11.0)
+                    .color(egui::Color32::from_rgb(0x8a, 0x8a, 0x91)),
+            );
+            return;
+        }
+        let chosen = self.chosen_topic();
+        let opened = opened_topic(&self.localizer, &query, chosen)
+            .filter(|_| !self.preferences.cards_closed || !query.is_empty());
+        let height = ui.available_height().max(180.0);
+        egui::Frame::NONE
+            .fill(GRID_BG)
+            .inner_margin(egui::Margin::same(0))
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("preferences-cards")
+                    .max_height(height)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for pair in shown.chunks(2) {
+                            ui.columns(2, |columns| {
+                                for (column, card) in columns.iter_mut().zip(pair) {
+                                    self.preferences_card(column, card, opened == Some(card.topic));
+                                }
+                            });
+                            for card in pair {
+                                if opened == Some(card.topic) {
+                                    self.preferences_detail(ui, card.topic);
+                                }
+                            }
+                            ui.add_space(8.0);
+                        }
+                    });
+            });
+    }
+
+    /// One topic card: the icon, the name, the summary and its setting count.
+    fn preferences_card(&mut self, ui: &mut egui::Ui, card: &Card, open: bool) {
+        let title = self.localizer.tr(card.title_key);
+        let summary = self.localizer.tr(card.summary_key);
+        let count = card.topic.keys().len();
+        let accent = self.theme.accent();
+        let frame = egui::Frame::NONE
+            .fill(if open { CARD_HOVER } else { CARD_BG })
+            .stroke(egui::Stroke::new(
+                1.0,
+                if open { accent } else { CARD_LINE },
+            ))
+            .corner_radius(8.0)
+            .inner_margin(egui::Margin::symmetric(10, 8));
+        let response = frame
+            .show(ui, |ui| {
+                ui.set_min_height(CARD_H - 16.0);
+                ui.set_min_width((ui.available_width() - 20.0).max(80.0));
+                ui.horizontal(|ui| {
+                    let icon_frame = egui::Frame::NONE
+                        .fill(accent.gamma_multiply(0.14))
+                        .corner_radius(6.0)
+                        .inner_margin(egui::Margin::same(5));
+                    icon_frame.show(ui, |ui| {
+                        ui.add(
+                            self.icons
+                                .image(ui.ctx(), card.icon)
+                                .fit_to_exact_size(egui::vec2(15.0, 15.0))
+                                .tint(accent),
+                        );
+                    });
+                    ui.vertical(|ui| {
+                        ui.label(
+                            egui::RichText::new(title)
+                                .size(12.0)
+                                .strong()
+                                .color(egui::Color32::from_rgb(0xcf, 0xcf, 0xd4)),
+                        );
+                        ui.label(
+                            egui::RichText::new(summary)
+                                .size(10.0)
+                                .color(egui::Color32::from_rgb(0x8a, 0x8a, 0x91)),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                        ui.label(
+                            egui::RichText::new(count.to_string())
+                                .size(9.0)
+                                .monospace()
+                                .color(accent),
+                        );
+                    });
+                });
+            })
+            .response;
+        if response.interact(egui::Sense::click()).clicked() {
+            let position = PrefTopic::ALL
+                .iter()
+                .position(|topic| *topic == card.topic)
+                .unwrap_or(0);
+            let already =
+                self.layout.preferences_topic == position && !self.preferences.cards_closed;
+            self.layout.preferences_topic = position;
+            self.preferences.cards_closed = already;
+            self.preferences.capture = None;
+        }
+        response.on_hover_text(self.localizer.tr(card.topic.group_key()));
+    }
+
+    /// The open topic's page, on a full-width card under its row.
+    fn preferences_detail(&mut self, ui: &mut egui::Ui, topic: PrefTopic) {
+        let accent = self.theme.accent();
+        let title = self.localizer.tr(topic.title_key());
+        let summary = self.localizer.tr(topic.summary_key());
+        let rows = matching_rows(&self.localizer, topic, &self.preferences.query);
+        let count = self.localizer.tr_args(
+            "prefs-row-count",
+            &[
+                ("shown", rows.len().to_string()),
+                ("total", topic.keys().len().to_string()),
+            ],
+        );
+        let frame = egui::Frame::NONE
+            .fill(CARD_BG)
+            .stroke(egui::Stroke::new(1.0, accent.gamma_multiply(0.55)))
+            .corner_radius(8.0)
+            .inner_margin(egui::Margin::symmetric(14, 10));
+        frame.show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(title)
+                        .size(13.0)
+                        .strong()
+                        .color(egui::Color32::from_rgb(0xcf, 0xcf, 0xd4)),
+                );
+                ui.label(
+                    egui::RichText::new(summary)
+                        .size(10.0)
+                        .color(egui::Color32::from_rgb(0x8a, 0x8a, 0x91)),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(self.localizer.tr("prefs-close-page")).clicked() {
+                        self.preferences.cards_closed = true;
+                    }
+                    ui.label(
+                        egui::RichText::new(count)
+                            .size(9.0)
+                            .monospace()
+                            .color(egui::Color32::from_rgb(0x8a, 0x8a, 0x91)),
+                    );
+                });
+            });
+            ui.separator();
+            ui.add_space(4.0);
+            self.preferences_page(ui, topic);
+        });
+    }
+}

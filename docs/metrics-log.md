@@ -12633,3 +12633,26 @@ duplicate, a mode's list as a subset of the catalogue, and the changed marker.
 
 Command: `cargo test -p etcharion-ui ribbon` and `cargo xtask check` (debug,
 default features). No fixture. Default tests 1232; locale keys 2576.
+
+## 0.0.779 — Preferences opens on the card grid of the chosen design
+
+The window was Help's topic list plus one page, so a person had to read a column
+of six names before seeing what any of them held. Preferences now opens on the
+six topic cards of `design/settings/v3.html` — Look, Interface, Editing, Tools,
+Files and Performance — each with a one-line summary, an icon and its setting
+count, on the dark `#101014` grid with `#1b1b20` cards and the app's amber
+accent. Clicking a card opens its page as a full-width card directly under that
+row, with a 24-point row rhythm, a Close button and the same page code as
+before; the window frame, minimum, maximum and saved-rect rules are the ones
+`topic_window` already owned.
+
+The search filters the cards by topic name and setting label and the open page's
+rows by their captions, with a "N of M topics" count. `cards::visible`,
+`cards::opened_topic` and `cards::matching_rows` are pure functions, so tests pin
+the chosen page surviving an empty search, a filtered search opening its first
+match, no match opening nothing, and the row filter returning only matching
+keys. The palette has no violet: every card, border and selected state is drawn
+from the near-black stack and the theme accent.
+
+Command: `cargo test -p etcharion-ui preferences` and `cargo xtask check`
+(debug, default features). No fixture. Default tests 1235; locale keys 2596.

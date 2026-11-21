@@ -1,8 +1,9 @@
-//! The Preferences window: six topics, one page at a time.
+//! The Preferences window: six topic cards and the open page.
 //!
-//! The window is laid out like Help: a topic list on the left and the chosen
-//! page on the right, through `windows::topic_window`, so the two windows share
-//! the list width, the selected-row treatment and the pane padding.
+//! The window opens on a grid of topic cards with a one-line summary and an
+//! icon each; the chosen topic draws as a full-width card underneath its row,
+//! through the same 24-point rows every page uses. The search filters the cards
+//! and marks the matching rows.
 //!
 //! A topic is a theme a person would look for, not a module name. Every setting
 //! belongs to exactly one page: [`PrefTopic::keys`] is both the search index
@@ -14,6 +15,7 @@
 //! copy, so a preference needs no Apply button.
 
 mod appearance;
+mod cards;
 mod editing;
 mod files;
 mod interface;
@@ -27,8 +29,7 @@ mod tests;
 
 use super::*;
 use crate::windows::topic_window::{
-    RectForce, TOPIC_WINDOW_MIN, TopicRow, topic_content_height, topic_list_column,
-    topic_page_heading, topic_pane, topic_pane_height, topic_rows, topic_search, topic_subheading,
+    RectForce, TOPIC_WINDOW_MIN, topic_content_height, topic_pane_height, topic_subheading,
     topic_window_rect,
 };
 
@@ -73,6 +74,18 @@ impl PrefTopic {
             Self::Tools => "prefs-topic-tools",
             Self::Files => "prefs-topic-files",
             Self::Performance => "prefs-performance",
+        }
+    }
+
+    /// The locale key of the one-line summary on the card.
+    pub(crate) fn summary_key(self) -> &'static str {
+        match self {
+            Self::Appearance => "prefs-summary-look",
+            Self::Interface => "prefs-summary-interface",
+            Self::Editing => "prefs-summary-editing",
+            Self::Tools => "prefs-summary-tools",
+            Self::Files => "prefs-summary-files",
+            Self::Performance => "prefs-summary-performance",
         }
     }
 
@@ -217,6 +230,29 @@ pub(super) const ROW_H: f32 = 24.0;
 /// Width of the fixed label column.
 pub(super) const LABEL_W: f32 = 148.0;
 
+/// The temporary-data slot the card search puts its row filter in.
+const ROW_FILTER: &str = "preferences-row-filter";
+
+/// Publishes the search so every row drawn on the open page can filter itself.
+pub(super) fn set_row_filter(ui: &egui::Ui, query: &str) {
+    let query = query.trim().to_lowercase();
+    ui.data_mut(|data| data.insert_temp(egui::Id::new(ROW_FILTER), query));
+}
+
+/// Whether a row whose caption is `text` survives the search.
+///
+/// An empty caption is a control-only row, such as a preset strip, and is kept:
+/// it has no words of its own to match.
+pub(super) fn row_visible(ui: &egui::Ui, text: &str) -> bool {
+    if text.is_empty() {
+        return true;
+    }
+    let query = ui
+        .data(|data| data.get_temp::<String>(egui::Id::new(ROW_FILTER)))
+        .unwrap_or_default();
+    query.is_empty() || text.to_lowercase().contains(&query)
+}
+
 /// The state the size is read from: only the saved window rectangle.
 pub(crate) fn size_input(layout: &Layout) -> Option<[f32; 4]> {
     layout.windows.get("preferences").copied()
@@ -326,36 +362,11 @@ impl Shell {
         self.preferences.open = open;
     }
 
-    /// The search row, Help's two columns and the footer.
-    fn preferences_contents(&mut self, ui: &mut egui::Ui, pane_h: f32, content_h: f32) {
+    /// The search row, the card grid, the open page and the footer.
+    fn preferences_contents(&mut self, ui: &mut egui::Ui, _pane_h: f32, content_h: f32) {
         ui.set_min_height(content_h);
         ui.set_max_height(content_h);
-        let hint = self.localizer.tr("help-search");
-        ui.horizontal(|ui| topic_search(ui, &mut self.preferences.query, &hint));
-        ui.add_space(6.0);
-        let matches = matching_topics(&self.localizer, &self.preferences.query);
-        if matches.is_empty() {
-            ui.weak(self.localizer.tr("help-no-match"));
-            self.preferences_footer(ui);
-            return;
-        }
-        // The page on screen has to be one of the matches; a filtered page
-        // shows the first match but does not overwrite the chosen one.
-        let chosen = self.chosen_topic();
-        let shown = if matches.contains(&chosen) {
-            chosen
-        } else {
-            matches[0]
-        };
-        ui.horizontal_top(|ui| {
-            topic_list_column(ui, "preferences-topics", pane_h, |ui| {
-                self.preferences_topics(ui, &matches, shown);
-            });
-            ui.separator();
-            topic_pane(ui, "preferences-body", pane_h, |ui| {
-                self.preferences_body(ui, shown);
-            });
-        });
+        self.preferences_cards(ui);
         self.preferences_footer(ui);
     }
 
@@ -365,30 +376,8 @@ impl Shell {
         PrefTopic::ALL[index]
     }
 
-    /// Help's topic buttons, under Help's group captions.
-    fn preferences_topics(&mut self, ui: &mut egui::Ui, matches: &[PrefTopic], shown: PrefTopic) {
-        let rows = matches
-            .iter()
-            .map(|topic| TopicRow {
-                group: self.localizer.tr(topic.group_key()),
-                title: self.localizer.tr(topic.title_key()),
-                selected: *topic == shown,
-            })
-            .collect::<Vec<_>>();
-        if let Some(index) = topic_rows(ui, &rows) {
-            let topic = matches[index];
-            let position = PrefTopic::ALL
-                .iter()
-                .position(|candidate| *candidate == topic)
-                .unwrap_or(0);
-            self.layout.preferences_topic = position;
-            self.preferences.capture = None;
-        }
-    }
-
-    /// Draws the chosen page under its title and divider.
-    fn preferences_body(&mut self, ui: &mut egui::Ui, topic: PrefTopic) {
-        topic_page_heading(ui, self.localizer.tr(topic.title_key()));
+    /// Draws one topic's rows, without a heading.
+    fn preferences_page(&mut self, ui: &mut egui::Ui, topic: PrefTopic) {
         match topic {
             PrefTopic::Appearance => self.preferences_appearance(ui),
             PrefTopic::Interface => self.preferences_interface(ui),
@@ -397,7 +386,6 @@ impl Shell {
             PrefTopic::Files => self.preferences_common(ui),
             PrefTopic::Performance => self.preferences_performance(ui),
         }
-        ui.add_space(4.0);
     }
 
     fn preferences_footer(&mut self, ui: &mut egui::Ui) {
@@ -445,6 +433,9 @@ pub(super) fn row(
     marker: Option<egui::Color32>,
     add: impl FnOnce(&mut egui::Ui),
 ) {
+    if !row_visible(ui, label) {
+        return;
+    }
     row_widget(ui, egui::RichText::new(label).size(11.0), marker, add);
 }
 
@@ -479,6 +470,9 @@ pub(super) fn check_row(
     marker: Option<egui::Color32>,
     value: &mut bool,
 ) -> egui::Response {
+    if !row_visible(ui, label) {
+        return ui.allocate_response(egui::Vec2::ZERO, egui::Sense::hover());
+    }
     let mut text = egui::RichText::new(label).size(11.0);
     if let Some(colour) = marker {
         text = text.color(colour).strong();
