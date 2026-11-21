@@ -9,6 +9,7 @@
 //! board revision — the key of every per-layer cache — does not move and the
 //! frame after a commit extracts no connectivity.
 
+use crate::shared::SharedBoard;
 use crate::*;
 
 use super::table_rows::{
@@ -25,6 +26,68 @@ const PART_COLUMNS: [(&str, f32); 6] = [
     ("panel-name", 100.0),
 ];
 
+/// The Parts search, remembered per board and needle.
+///
+/// `part_matches` used to format `"{reference} {value} {footprint}"`, lowercase
+/// it and test `contains` for every component on every frame the search box was
+/// not empty: 4.503 ms on a synthetic 10 000-part board in debug. The lowercased
+/// spelling is a property of the board and the list of matching rows is a
+/// property of the board and the needle, so both are kept. The key carries the
+/// board identity, revision and component epoch — the same key the part overlay
+/// uses, so a component-only edit and an undo that moves the revision both
+/// rebuild it — and the lowercased needle. A frame with the same board and the
+/// same search reuses the rows; the spellings are still built when the board
+/// moves even if the needle is empty.
+#[derive(Default)]
+pub(crate) struct PartSearch {
+    /// Board identity, revision and component epoch the spellings describe.
+    board_key: Option<(usize, u64, u64)>,
+    /// One lowercased `reference value footprint` per component, in board order.
+    spellings: Vec<String>,
+    /// The needle and the rows that matched it, in board order.
+    matched: Option<(String, Arc<Vec<usize>>)>,
+    /// Components the last [`rows`](Self::rows) formatted.
+    pub(crate) built: usize,
+}
+
+impl PartSearch {
+    /// The rows under `needle`, rebuilt only when the board or the search moves.
+    ///
+    /// An empty needle matches every row, as it always did.
+    pub(crate) fn rows(&mut self, board: &SharedBoard, needle: &str) -> Arc<Vec<usize>> {
+        self.built = 0;
+        let key = (board.identity(), board.revision(), board.components_epoch());
+        if self.board_key != Some(key) {
+            self.spellings.clear();
+            self.spellings.extend(board.components.iter().map(spelling));
+            self.built = self.spellings.len();
+            self.board_key = Some(key);
+            self.matched = None;
+        }
+        if let Some((cached, rows)) = &self.matched
+            && cached == needle
+        {
+            return Arc::clone(rows);
+        }
+        let rows = Arc::new(
+            (0..self.spellings.len())
+                .filter(|index| needle.is_empty() || self.spellings[*index].contains(needle))
+                .collect::<Vec<_>>(),
+        );
+        self.matched = Some((needle.to_owned(), Arc::clone(&rows)));
+        rows
+    }
+}
+
+/// The text one component is searched by: its three visible names, lowercased.
+fn spelling(component: &etcharion_model::Component) -> String {
+    format!(
+        "{} {} {}",
+        component.reference, component.value, component.footprint
+    )
+    .to_lowercase()
+}
+
 impl Shell {
     /// Components: reference, position, angle and an editable name.
     ///
@@ -37,9 +100,7 @@ impl Shell {
             ui.weak(self.localizer.tr("panel-no-components"));
             return;
         }
-        let rows = (0..self.board.components.len())
-            .filter(|index| self.part_matches(*index, needle))
-            .collect::<Vec<_>>();
+        let rows = self.part_search.rows(&self.board, needle);
         if rows.is_empty() {
             ui.weak(self.localizer.tr("panel-no-match"));
             return;
@@ -78,20 +139,6 @@ impl Shell {
                 );
             }
         });
-    }
-
-    /// Whether a component is under the table's search.
-    fn part_matches(&self, index: usize, needle: &str) -> bool {
-        if needle.is_empty() {
-            return true;
-        }
-        let component = &self.board.components[index];
-        format!(
-            "{} {} {}",
-            component.reference, component.value, component.footprint
-        )
-        .to_lowercase()
-        .contains(needle)
     }
 
     /// One row: the designator, the position, the angle, the side and the name.
@@ -424,5 +471,105 @@ impl PartEdit {
             angle,
             before: components.get(index).cloned().unwrap_or_default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{Component, Deg, LayerSide, Point};
+
+    fn parts(count: usize) -> SharedBoard {
+        let mut board = Board::new();
+        for index in 0..count {
+            board.components.push(Component::new(
+                format!("R{index}"),
+                "10k 1% resistor",
+                "0603_R",
+                LayerSide::Top,
+                Point::ORIGIN,
+                Deg::ZERO,
+            ));
+        }
+        SharedBoard::new(board)
+    }
+
+    #[test]
+    fn a_search_finds_the_old_three_names_and_reuses_its_rows() {
+        let board = parts(3);
+        let mut search = PartSearch::default();
+        assert_eq!(*search.rows(&board, "r1"), vec![1]);
+        assert_eq!(search.built, 3, "a cold search formats every component");
+        assert_eq!(*search.rows(&board, "10k"), vec![0, 1, 2]);
+        assert_eq!(*search.rows(&board, "0603_r"), vec![0, 1, 2]);
+        let none = search.rows(&board, "r9");
+        assert!(none.is_empty(), "an absent part matches nothing");
+        assert_eq!(search.built, 0, "an unchanged board formats nothing");
+        let again = search.rows(&board, "r9");
+        assert!(Arc::ptr_eq(&none, &again), "a redraw reuses the rows");
+        assert_eq!(*search.rows(&board, ""), vec![0, 1, 2], "empty shows all");
+    }
+
+    #[test]
+    fn a_component_edit_and_an_undo_both_rebuild_the_rows() {
+        let mut board = parts(2);
+        let mut search = PartSearch::default();
+        assert!(search.rows(&board, "330").is_empty());
+        board.edit_component(0, |component| component.value = "330".to_owned());
+        assert_eq!(*search.rows(&board, "330"), vec![0]);
+        assert_eq!(search.built, 2, "a component edit re-formats the rows");
+        // Undo restores the components through `DerefMut`, which moves the
+        // revision but not the component epoch: the revision is in the key.
+        board.components[0].value = "10k 1% resistor".to_owned();
+        assert!(search.rows(&board, "330").is_empty());
+        assert_eq!(search.built, 2, "a revision edit re-formats the rows");
+    }
+
+    /// The measurement behind `docs/metrics-log.md` 0.0.764.
+    ///
+    /// A synthetic 10 000-part board searched by a lowercased needle: the old
+    /// per-frame format-and-lowercase walk, the cold build once per board and
+    /// needle, and the warm `Arc` lookup a redraw pays. Debug figures are an
+    /// upper bound; the test is ignored because the fixture is synthetic and
+    /// the timing is a benchmark, not an invariant.
+    #[test]
+    #[ignore]
+    fn a_large_parts_table_measures_its_search() {
+        let board = parts(10_000);
+        let needle = "r9999";
+        let mut samples = Vec::new();
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            let mut hits = 0;
+            for component in &board.components {
+                hits += usize::from(spelling(component).contains(needle));
+            }
+            samples.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box(hits);
+        }
+        samples.sort_by(f64::total_cmp);
+        println!("uncached search, 10k parts: median {:.3} ms", samples[5]);
+
+        let mut search = PartSearch::default();
+        let start = std::time::Instant::now();
+        let cold = search.rows(&board, needle);
+        println!(
+            "cold search, 10k parts: {:.3} ms, {} hits, {} formatted",
+            start.elapsed().as_secs_f64() * 1e3,
+            cold.len(),
+            search.built
+        );
+        let mut samples = Vec::new();
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            let rows = search.rows(&board, needle);
+            samples.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box(rows);
+        }
+        samples.sort_by(f64::total_cmp);
+        println!(
+            "warm search, 10k parts: median {:.5} ms, {} formatted",
+            samples[5], search.built
+        );
     }
 }

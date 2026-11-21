@@ -490,3 +490,23 @@ The cache fills once per board; a pan, a zoom, a selection or a unit switch
 measures nothing, and a revision edit measures the new board once. Tests cover
 the reuse, an edit that moves the drawing and a component-only edit that does
 not.
+
+## Parts search spellings, headless, 2026-11-21
+
+The Parts table's search formatted `reference value footprint` and lowercased it
+for every component on every frame the box was not empty.
+
+Command: `cargo test -p etcharion-ui a_large_parts_table_measures_its_search --
+--ignored --nocapture`, debug build, 10 runs, median. A debug figure is an upper
+bound.
+
+| Call, 10 000 synthetic parts | Median |
+|---|---:|
+| before, format and lowercase per part per frame | 4.503 ms |
+| cold, spellings plus the row list, once per board and needle | 5.196 ms |
+| after, a redraw with the same board and search | 0.00007 ms |
+
+The names, their order and the rows they match are unchanged. The cache key is
+the board identity, revision and component epoch plus the lowercased needle, so
+a component edit, an undo and every keystroke rebuild exactly once; a pan does
+nothing. Tests cover the three searched names, the reuse and both edits.

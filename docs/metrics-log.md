@@ -12341,3 +12341,20 @@ of refusing the file, so the two cases cannot be confused.
 
 Command: `cargo xtask check` (debug, default features). Fixture: the repeat test
 above. Default tests 1173; locale keys 2536.
+
+## 0.0.764 — the Parts search formats its spellings once, not once per frame
+
+With a non-empty search box, `part_matches` formatted `reference value
+footprint` and lowercased it for every component on every frame. A synthetic
+10 000-part board measured 4.503 ms per frame in a debug build for the walk.
+`PartSearch` now keeps the lowercased spellings and the matching row list keyed
+by board identity, revision, component epoch and the lowercased needle; a
+redraw with the same board and search is an `Arc` clone. The cold build is 5.196
+ms once per board and needle, and a warm redraw measures 0.00007 ms. Rows,
+order and the three searched names are unchanged; tests cover the reuse, a
+component edit and an undo, which moves the revision but not the component
+epoch.
+
+Command: `cargo test -p etcharion-ui a_large_parts_table_measures_its_search --
+--ignored --nocapture` (debug, 10 runs, median) and `cargo xtask check`. Default
+tests 1182; locale keys 2536.
