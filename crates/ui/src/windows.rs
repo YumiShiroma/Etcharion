@@ -63,6 +63,7 @@ mod palette;
 mod shortcuts;
 pub(crate) mod stable_window;
 mod stackup;
+pub(crate) use stackup::StackupView;
 pub(crate) mod topic_window;
 mod workspaces;
 

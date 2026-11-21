@@ -93,6 +93,7 @@ pub use part_frame::{PartFrame, part_frame};
 use recipe::{RecipeBook, StencilRecipe};
 use shell_state::{EditorState, FrameState, MenuState};
 use shortcuts::shortcuts_with;
+use windows::StackupView;
 use workspace::WorkspaceBook;
 
 /// Options for the shell.
@@ -688,6 +689,8 @@ struct Shell {
     part_search: PartSearch,
     /// The Stencil panel's per-aperture override rows, kept per board.
     stencil_apertures: StencilApertures,
+    /// The stackup window's preview, labels and rows, kept per stackup edit.
+    stackup_view: StackupView,
     /// The board and drawing sizes of the empty inspector, measured per board.
     board_sizes: panels::BoardSizes,
     /// The part frames of the board, rebuilt when a component or pad moves.
@@ -845,6 +848,7 @@ impl Shell {
             aperture_rows: ApertureRows::default(),
             part_search: PartSearch::default(),
             stencil_apertures: StencilApertures::default(),
+            stackup_view: StackupView::default(),
             board_sizes: panels::BoardSizes::default(),
             part_frames: parts_view::PartFrames::default(),
             drill_rows: panels::DrillRows::default(),

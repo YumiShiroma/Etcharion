@@ -606,3 +606,32 @@ Measured and refused: 2.5 µs is 0.015% of a 16.7 ms frame, and a vector kept in
 the frame state would have to be invalidated on every row visibility write, mode
 switch and board load to save that. The allocation is real but below the cost of
 the invalidation it would need.
+
+## Stackup window revision churn, headless, 2026-11-21
+
+The Stackup window's row grid wrote through `SharedBoard::DerefMut`, which moves
+the board revision — the key of every per-board cache — so every frame it was
+open rebuilt the nets, the sizes, the drill and aperture rows and the rest.
+Debug build, upper bound. Command: `cargo test -p etcharion-ui
+the_stackup_window_measures -- --ignored --nocapture`, plus a temporary bump
+counter (removed; its numbers are here and in `metrics-log.md` 0.0.772).
+
+| Synthetic board, 11 layers, 38 060 objects | Median |
+|---|---:|
+| net extraction, once per revision bump | 1 230 ms cold, 1 010–1 035 ms warm (3 rounds) |
+| `BoardSizes`, once per bump | 8.6 ms cold, 5.8 ms warm |
+| pin report and aperture rows, once per bump | below 0.05 ms each |
+| revision advances while the window is open, before | 24 of 24 frames |
+| revision advances after `edit_stackup` | 0 of 24 frames |
+
+The window's own draw on a 19-row stackup, same harness, 24 frames, median of
+five runs:
+
+| Frame | Before | After |
+|---|---:|---:|
+| first frame | 6.9 ms | 8.5 ms |
+| warm median | 0.50 ms | 0.55 ms |
+| preview slabs built on an idle frame | 19 | 0 |
+
+The draw was never the cost: the per-frame cache rebuilds were. The first frame
+now builds the cached copy once (19 slabs) and every frame after reads it.

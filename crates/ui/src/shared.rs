@@ -116,6 +116,24 @@ impl SharedBoard {
         });
     }
 
+    /// Edits the stackup without counting as a geometry edit.
+    ///
+    /// A stackup row describes the physical board, not its artwork: no layer
+    /// object moves, so the scene, the pick index, the aperture rows, the nets
+    /// and every other cache keyed on [`revision`](Self::revision) still
+    /// describe the board in front. The stackup window used to write its rows
+    /// through `DerefMut`, which moved the revision on every frame it was open
+    /// and rebuilt all of those caches on every one of those frames. The 3D
+    /// solid is extruded from the stackup on every paint and keeps no cache, so
+    /// it follows a thickness change without an invalidation here.
+    pub(crate) fn edit_stackup<T>(
+        &mut self,
+        edit: impl FnOnce(&mut etcharion_model::Stackup) -> T,
+    ) -> T {
+        let board = Arc::make_mut(&mut self.0);
+        edit(&mut board.stackup)
+    }
+
     /// Recolours layers without counting as a geometry edit.
     ///
     /// The revision is the key of every per-board cache — the nets, the pin

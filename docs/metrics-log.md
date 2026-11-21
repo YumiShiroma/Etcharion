@@ -12486,3 +12486,39 @@ union.
 
 Command: `cargo xtask check` (debug, default features). No fixture. Default
 tests 1194; locale keys 2538.
+
+## 0.0.772 — The stackup window stops moving the board revision
+
+Opening Stackup made the interface unusable: the frame never finished and the
+close box could not be reached. The row grid wrote through
+`self.board.stackup.layers.iter_mut()`, and a mutable access to `SharedBoard` is
+what advances `revision()` — the key of every per-board cache in the shell. The
+window therefore invalidated the net answers, the board sizes, the drill rows,
+the aperture rows, the Stencil overrides, the part frames and the 3D artwork on
+every frame it was open, and the frame after each bump paid for the rebuild. A
+temporary counter on a synthetic board shaped like the working project (11
+layers, 38 060 objects, debug) measured one bump as 1 230 ms of net extraction
+(the `NetCache` refresh) + 8.6 ms of `BoardSizes`, with the pin report and the
+aperture rows below 0.05 ms on that board; cold builds into each cache, three
+rounds, the first cold and the rest warm. The tables' own cold costs are already logged: drill rows 33.3 ms
+(0.0.707) and aperture rows 15.5 ms (0.0.767). The revision advanced on 24 of 24
+drawn frames.
+
+`SharedBoard::edit_stackup` now applies a stackup edit without a revision move: a
+row is data about the physical board, no layer object changes, and the 3D solid
+is extruded from the stackup on every paint with no cache of its own. The row
+grid draws from a draft in `StackupView` and writes the changes its widgets
+report through that seam, so the revision stayed at 0 across 24 drawn frames.
+The same view keeps the preview slabs, the column captions, the total and copper
+labels, the issue lines and the copper list, keyed by board identity, revision, a
+fingerprint of the rows, the bounds and the language: an idle frame rebuilds
+nothing (`built == 0`), and the diagram is cut at 256 slabs so a malformed
+stackup cannot turn it into thousands of polygons. The window's own draw was
+never the cost and is unchanged — 0.50 → 0.55 ms per frame, first frame 6.9 →
+8.5 ms in debug, median of five runs — while the per-frame cache rebuilds it
+caused are gone.
+
+Command: `cargo test -p etcharion-ui the_stackup_window_measures -- --ignored
+--nocapture` (debug, 19 rows, 24 frames) and `cargo xtask check`. No fixture: the
+synthetic board has 19 rows; the bump measurement was a temporary test and its
+number is recorded here. Default tests 1200; locale keys 2538.
