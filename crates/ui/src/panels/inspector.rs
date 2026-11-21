@@ -121,11 +121,15 @@ impl Shell {
         if let Some(pin_index) = clicked_pin {
             self.editors.selected_pin = Some(pin_index);
         }
-        if let Some(pin_index) = self.editors.selected_pin
-            && let Some(component) = self.board.components.get_mut(index)
-            && let Some(pin) = component.pins.get_mut(pin_index)
-        {
-            crate::properties::pin_net_editor(ui, self.theme, &self.localizer, pin);
+        if let Some(pin_index) = self.editors.selected_pin {
+            pin_net_field(
+                ui,
+                self.theme,
+                &self.localizer,
+                &mut self.board,
+                index,
+                pin_index,
+            );
         }
     }
 
@@ -530,6 +534,39 @@ impl Shell {
     }
 }
 
+/// Draws the selected pin's net field without holding a mutable board.
+///
+/// The field reads a cloned pin, so an idle frame only takes `Deref`; a typed
+/// net goes back through [`SharedBoard::edit_component`], which leaves the
+/// revision alone, because a net name is a component field and not geometry.
+fn pin_net_field(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    localizer: &Localizer,
+    board: &mut crate::shared::SharedBoard,
+    index: usize,
+    pin_index: usize,
+) {
+    let Some(pin) = board
+        .components
+        .get(index)
+        .and_then(|component| component.pins.get(pin_index))
+        .cloned()
+    else {
+        return;
+    };
+    let before = pin.net.clone();
+    let mut draft = pin;
+    crate::properties::pin_net_editor(ui, theme, localizer, &mut draft);
+    if draft.net != before {
+        board.edit_component(index, |component| {
+            if let Some(pin) = component.pins.get_mut(pin_index) {
+                pin.net.clone_from(&draft.net);
+            }
+        });
+    }
+}
+
 /// The Board and Drawing sizes of the empty inspector, measured once per board.
 ///
 /// The panel is drawn on every frame, and the two answers are the whole board:
@@ -655,6 +692,87 @@ mod tests {
         let mut cache = BoardSizes::default();
         cache.refresh(&shared);
         cache.rows(units_mil, "Board", "Drawing")
+    }
+
+    /// A board with one placed part that has a single pin.
+    struct PinProbe {
+        board: crate::shared::SharedBoard,
+        localizer: Localizer,
+    }
+
+    fn pin_probe() -> PinProbe {
+        let mut component = etcharion_model::Component::new(
+            "R1",
+            "10k",
+            "0603",
+            LayerSide::Top,
+            Point::ORIGIN,
+            etcharion_model::Deg::ZERO,
+        );
+        component
+            .pins
+            .push(etcharion_model::ComponentPin::new("1", Point::ORIGIN));
+        let mut board = crate::shared::SharedBoard::new(outlined_board());
+        board.edit_components(|board| board.components.push(component));
+        PinProbe {
+            board,
+            localizer: Localizer::new("en").expect("the test locale loads"),
+        }
+    }
+
+    #[test]
+    fn drawing_the_pin_net_field_does_not_move_the_revision() {
+        let mut harness = egui_kittest::Harness::new_ui_state(
+            |ui, probe: &mut PinProbe| {
+                crate::Theme::Dark.apply(ui.ctx());
+                pin_net_field(
+                    ui,
+                    crate::Theme::Dark,
+                    &probe.localizer,
+                    &mut probe.board,
+                    0,
+                    0,
+                );
+            },
+            pin_probe(),
+        );
+        for _ in 0..3 {
+            harness.run();
+        }
+        assert_eq!(
+            harness.state().board.revision(),
+            0,
+            "a drawn pin editor is read-only"
+        );
+        #[cfg(debug_assertions)]
+        assert!(
+            harness.state().board.last_bump_site().is_none(),
+            "no frame took a mutable borrow of the board"
+        );
+    }
+
+    #[test]
+    fn a_pin_net_edit_is_one_component_epoch_and_no_revision() {
+        let mut probe = pin_probe();
+        let revision = probe.board.revision();
+        let epoch = probe.board.components_epoch();
+        probe.board.edit_component(0, |component| {
+            component.pins[0].net = Some("GND".to_owned());
+        });
+        assert_eq!(
+            probe.board.revision(),
+            revision,
+            "a net name is not geometry"
+        );
+        assert_eq!(
+            probe.board.components_epoch(),
+            epoch + 1,
+            "one pin edit is one epoch, not two"
+        );
+        assert_eq!(
+            probe.board.components[0].pins[0].net.as_deref(),
+            Some("GND")
+        );
     }
 
     #[test]

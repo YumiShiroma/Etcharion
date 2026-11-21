@@ -26,18 +26,44 @@ use etcharion_render::linear;
 /// The component epoch counts the writes that touch only `components` — adds,
 /// removals, renames and angles — because those deliberately leave the revision
 /// alone. A cache that describes a part's frame reads both numbers.
-pub(crate) struct SharedBoard(Arc<Board>, Option<Arc<Artwork>>, u64, u64);
+pub(crate) struct SharedBoard {
+    board: Arc<Board>,
+    artwork: Option<Arc<Artwork>>,
+    revision: u64,
+    components_epoch: u64,
+    /// Where the last `DerefMut` was asked for, so a test can name the surface
+    /// that moved the revision instead of only counting it.
+    #[cfg(debug_assertions)]
+    last_bump: Option<&'static std::panic::Location<'static>>,
+}
 
 impl SharedBoard {
     /// Wraps a board that no worker has seen yet.
     pub(crate) fn new(board: Board) -> Self {
-        Self(Arc::new(board), None, 0, 0)
+        Self {
+            board: Arc::new(board),
+            artwork: None,
+            revision: 0,
+            components_epoch: 0,
+            #[cfg(debug_assertions)]
+            last_bump: None,
+        }
     }
 
     /// How many mutable accesses the board has seen.
     ///
     pub(crate) fn revision(&self) -> u64 {
-        self.2
+        self.revision
+    }
+
+    /// The call site of the last `DerefMut`, in debug builds.
+    ///
+    /// A read-only draw pass leaves this `None`; a test that sees `Some` can
+    /// print the file and line of the surface that took the mutable borrow.
+    #[cfg(debug_assertions)]
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn last_bump_site(&self) -> Option<&'static std::panic::Location<'static>> {
+        self.last_bump
     }
 
     /// How many component-only edits the board has seen.
@@ -48,7 +74,7 @@ impl SharedBoard {
     /// on this counter beside the revision; a pad edit moves the revision and
     /// is caught there.
     pub(crate) fn components_epoch(&self) -> u64 {
-        self.3
+        self.components_epoch
     }
 
     /// A tag that tells this board from any other, stable while it lives.
@@ -58,7 +84,7 @@ impl SharedBoard {
     /// "revision 0". Two boards that exist at the same time cannot share this
     /// address, which is all a cache needs to keep their answers apart.
     pub(crate) fn identity(&self) -> usize {
-        Arc::as_ptr(&self.0) as usize
+        Arc::as_ptr(&self.board) as usize
     }
 
     /// Outer copper for the 3D preview, built once per board.
@@ -66,18 +92,18 @@ impl SharedBoard {
     /// The cache hangs off the board rather than the shell so `DerefMut` can
     /// drop it on the first edit: a stale preview is not a possibility.
     pub(crate) fn artwork(&mut self) -> Arc<Artwork> {
-        if let Some(artwork) = &self.1 {
+        if let Some(artwork) = &self.artwork {
             return Arc::clone(artwork);
         }
-        let scene = etcharion_render::Scene::build(&self.0);
-        let artwork = Arc::new(Artwork::from_scene(&scene, &self.0));
-        self.1 = Some(Arc::clone(&artwork));
+        let scene = etcharion_render::Scene::build(&self.board);
+        let artwork = Arc::new(Artwork::from_scene(&scene, &self.board));
+        self.artwork = Some(Arc::clone(&artwork));
         artwork
     }
 
     /// A snapshot to send to a worker.
     pub(crate) fn snapshot(&self) -> Arc<Board> {
-        Arc::clone(&self.0)
+        Arc::clone(&self.board)
     }
 
     /// Applies an edit that touches only `components` and nothing else.
@@ -94,9 +120,9 @@ impl SharedBoard {
     /// before: a removal may be the first step of a later geometry edit, and
     /// moving the revision then is free.
     pub(crate) fn edit_components<T>(&mut self, edit: impl FnOnce(&mut Board) -> T) -> T {
-        let board = Arc::make_mut(&mut self.0);
+        let board = Arc::make_mut(&mut self.board);
         let answer = edit(board);
-        self.3 = self.3.wrapping_add(1);
+        self.components_epoch = self.components_epoch.wrapping_add(1);
         answer
     }
 
@@ -130,7 +156,7 @@ impl SharedBoard {
         &mut self,
         edit: impl FnOnce(&mut etcharion_model::Stackup) -> T,
     ) -> T {
-        let board = Arc::make_mut(&mut self.0);
+        let board = Arc::make_mut(&mut self.board);
         edit(&mut board.stackup)
     }
 
@@ -147,9 +173,9 @@ impl SharedBoard {
         edits: &[(usize, LayerColors)],
         coalesce: bool,
     ) -> bool {
-        let board = Arc::make_mut(&mut self.0);
+        let board = Arc::make_mut(&mut self.board);
         let changed = etcharion_ops::set_layer_colors(board, history, edits, coalesce);
-        if changed && let Some(artwork) = &mut self.1 {
+        if changed && let Some(artwork) = &mut self.artwork {
             let artwork = Arc::make_mut(artwork);
             for &(layer, colours) in edits {
                 artwork.recolour(layer, linear(colours.flash), linear(colours.draw));
@@ -163,15 +189,20 @@ impl Deref for SharedBoard {
     type Target = Board;
 
     fn deref(&self) -> &Board {
-        &self.0
+        &self.board
     }
 }
 
 impl DerefMut for SharedBoard {
+    #[track_caller]
     fn deref_mut(&mut self) -> &mut Board {
-        self.1 = None;
-        self.2 = self.2.wrapping_add(1);
-        Arc::make_mut(&mut self.0)
+        self.artwork = None;
+        self.revision = self.revision.wrapping_add(1);
+        #[cfg(debug_assertions)]
+        {
+            self.last_bump = Some(std::panic::Location::caller());
+        }
+        Arc::make_mut(&mut self.board)
     }
 }
 
@@ -201,6 +232,23 @@ mod tests {
         let before = shared.revision();
         shared.push(Layer::new("B.Cu", LayerKind::Copper, LayerSide::Bottom));
         assert!(shared.revision() > before);
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn deref_mut_records_the_site_that_moved_the_revision() {
+        let mut shared = SharedBoard::new(board());
+        let _ = shared.layers.len();
+        assert!(
+            shared.last_bump_site().is_none(),
+            "reading through Deref names no site"
+        );
+        shared.components.clear();
+        assert!(
+            shared.last_bump_site().is_some(),
+            "the mutable access names its call site"
+        );
+        assert_eq!(shared.revision(), 1, "one mutable access is one bump");
     }
 
     #[test]

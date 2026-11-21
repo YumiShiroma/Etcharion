@@ -12522,3 +12522,27 @@ Command: `cargo test -p etcharion-ui the_stackup_window_measures -- --ignored
 --nocapture` (debug, 19 rows, 24 frames) and `cargo xtask check`. No fixture: the
 synthetic board has 19 rows; the bump measurement was a temporary test and its
 number is recorded here. Default tests 1200; locale keys 2538.
+
+## 0.0.773 — A drawn pin field stops taking the board mutably
+
+The last draw-path mutable borrow outside Stackup was the inspector's selected
+pin: `self.board.components.get_mut(...)` resolves through `DerefMut`, so every
+frame with a pin open advanced `revision()` even when nothing was typed, and the
+next frame rebuilt every per-board cache that 0.0.772 had just protected. The
+field now reads a cloned pin and sends a changed net through `edit_component`:
+an idle draw leaves the revision alone, and a real net edit moves
+`components_epoch` once, because a net name is a component field and no layer
+object moved.
+
+`DerefMut` carries `#[track_caller]` and records its call site in
+`SharedBoard::last_bump_site` under `#[cfg(debug_assertions)]`, so a failing test
+names the surface rather than only counting. The audit checked every mutable board
+borrow in `crates/ui/src`; the rest are click or commit handlers
+(`apply_*`, menus, layer rows, tools), not draw calls. `canvas/paint.rs` asks
+`SharedBoard::artwork(&mut self)` once per board and is measured and kept: it
+fills the artwork cache and does not touch `revision()`.
+
+Command: `cargo test -p etcharion-ui panels::inspector` and `cargo xtask check`
+(debug, default features). No fixture. Three drawn frames → revision 0 and no
+bump site; one pin edit → `components_epoch` +1 and revision unchanged. Default
+tests 1203; locale keys 2538.
