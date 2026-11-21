@@ -59,6 +59,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ops:** derive paste from copper and meter its release
 - **ops:** compensate copper for etching and film shrinkage
 - **ui:** edit the stackup in its window
+- **ui:** shape the stackup preview from the board outline and its drilled holes
 - **ui:** command palette, help and the missing view shortcuts
 - **ui:** named workspaces for layout, mode and theme
 - **ui:** stencil recipes and authoring dialogs

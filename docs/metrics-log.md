@@ -12611,6 +12611,39 @@ stackup`, then `cargo xtask check` (debug, default features). No fixture: the
 order, missing-copper default, asymmetric cover and chip reason tests build
 their own four-layer boards. Default tests 1216; locale keys 2544.
 
+## 0.0.777 — The stackup preview looks like the board, and stays cached
+
+The Stackup preview drew every row as the same rectangle, so a board with a
+rounded or chamfered edge looked like a plain slab stack and its drill pattern
+was nowhere in the window. The plate is now the outline layer's own ring when
+that layer carries one simple convex contour without holes — sampled to at most
+200 points — and the outline's bounding rectangle otherwise; each slab is that
+plate extruded in a cabinet projection with a slight plan rotation. The foot is
+drawn in the side shade and the top face over it, so the side wall costs two
+filled polygons per slab rather than one quad per sampled edge. Copper keeps a
+warm edge, dielectric a matte one, and the top face is the lightest of the three
+precomputed shades. The drill layer's round hits are sampled with a stride,
+filtered by a ray cast against the plate, capped at 400 and drawn as small dark
+ellipses on the top face; a board without a drill layer draws none. A caption
+under the diagram prints the total thickness and the outline size, with no
+"click to enlarge" because the window has no enlarged view.
+
+The build still runs once per cached key — board identity, revision, the row
+fingerprint, the bounds and the language — and the per-frame path only scales
+pre-projected points. On the synthetic ten-layer board with a 10 000-point
+outline and 10 000 drill hits (debug, 19 rows, 400 holes drawn), the preview
+alone went from 0.079 ms to 0.428–0.462 ms a frame, the whole window body from
+0.79–1.48 ms to 1.17–1.25 ms and the first frame from 8.7–13.5 ms to
+13.7–14.0 ms, median of five runs. Over 30 frames the cache built 19 slabs and
+400 holes once and 0 of either on the 29 idle frames, and the revision stayed 0.
+
+Command: `cargo test -p etcharion-ui the_stackup_window_measures -- --ignored
+--nocapture` (debug, 30 frames) and `cargo xtask check`. No fixture: the board is
+synthetic. Tests pin the second-call cache hit for slabs and holes, the bounded
+and deterministic hole sample, the rectangle fallback without an outline, and
+the 200-point cap for a 10 000-point outline. Default tests 1235; locale keys
+2596.
+
 ## 0.0.778 — Each mode keeps its own ribbon, edited on two panes
 
 `layout.json` held one `ribbon_order` and one `ribbon_hidden` for all four modes,
