@@ -311,48 +311,6 @@ impl Shell {
             );
         }
         ui.add_space(4.0);
-        ui.label(
-            egui::RichText::new(self.localizer.tr_args(
-                "prefs-icons-replaced",
-                &[
-                    ("count", self.icons.custom_count().to_string()),
-                    ("total", icons::Icon::ALL.len().to_string()),
-                ],
-            ))
-            .size(10.0),
-        );
-        ui.add_space(2.0);
-        egui::Grid::new("icons-grid")
-            .num_columns(2)
-            .spacing([8.0, 4.0])
-            .show(ui, |ui| {
-                for icon in icons::Icon::ALL.iter().copied() {
-                    let custom = self.icons.source(icon) == icons::Source::Pack;
-                    let broken = self.icons.broken(icon);
-                    ui.add(
-                        self.icons
-                            .image(ui.ctx(), icon)
-                            .fit_to_exact_size(egui::vec2(18.0, 18.0))
-                            .tint(if custom {
-                                self.theme.accent_strong()
-                            } else if broken.is_some() {
-                                self.theme.text_tertiary()
-                            } else {
-                                self.theme.text_secondary()
-                            }),
-                    );
-                    ui.vertical(|ui| {
-                        ui.label(egui::RichText::new(icon.name()).size(10.0));
-                        if let Some(reason) = broken {
-                            ui.label(
-                                egui::RichText::new(reason)
-                                    .size(9.0)
-                                    .color(self.theme.danger()),
-                            );
-                        }
-                    });
-                    ui.end_row();
-                }
-            });
+        self.icon_grid(ui);
     }
 }

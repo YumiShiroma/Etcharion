@@ -116,11 +116,8 @@ impl Shell {
         }
         let body = (height - 62.0).max(80.0);
         egui::Frame::NONE
-            .fill(egui::Color32::from_rgb(0x1b, 0x1b, 0x20))
-            .stroke(egui::Stroke::new(
-                1.0,
-                egui::Color32::from_rgb(0x2b, 0x2b, 0x31),
-            ))
+            .fill(self.theme.row_alt())
+            .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
             .corner_radius(5.0)
             .inner_margin(egui::Margin::symmetric(7, 4))
             .show(ui, |ui| {
@@ -137,7 +134,7 @@ impl Shell {
                                     egui::RichText::new(group.to_uppercase())
                                         .size(8.5)
                                         .strong()
-                                        .color(egui::Color32::from_rgb(0x66, 0x66, 0x6e)),
+                                        .color(self.theme.text_tertiary()),
                                 );
                             }
                             self.catalogue_row(ui, mode, action, listed.contains(&action));
@@ -175,15 +172,15 @@ impl Shell {
                         .tint(if listed {
                             self.theme.accent()
                         } else {
-                            egui::Color32::from_rgb(0x66, 0x66, 0x6e)
+                            self.theme.text_tertiary()
                         }),
                 );
                 let mut name = egui::RichText::new(self.localizer.tr(action.label_key()))
                     .size(11.0)
                     .color(if action.applies(mode) {
-                        egui::Color32::from_rgb(0xa8, 0xa8, 0xaf)
+                        self.theme.text_secondary()
                     } else {
-                        egui::Color32::from_rgb(0x66, 0x66, 0x6e)
+                        self.theme.text_tertiary()
                     });
                 if !action.applies(mode) {
                     name = name.italics();
@@ -219,7 +216,7 @@ impl Shell {
                         egui::RichText::new(action.key())
                             .size(8.5)
                             .monospace()
-                            .color(egui::Color32::from_rgb(0x66, 0x66, 0x6e)),
+                            .color(self.theme.text_tertiary()),
                     )
                     .on_hover_text(hint);
                 });
@@ -280,11 +277,8 @@ impl Shell {
         let body = (height - 58.0).max(80.0);
         let accent = self.theme.accent();
         egui::Frame::NONE
-            .fill(egui::Color32::from_rgb(0x1b, 0x1b, 0x20))
-            .stroke(egui::Stroke::new(
-                1.0,
-                egui::Color32::from_rgb(0x2b, 0x2b, 0x31),
-            ))
+            .fill(self.theme.row_alt())
+            .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
             .corner_radius(5.0)
             .inner_margin(egui::Margin::symmetric(7, 4))
             .show(ui, |ui| {
@@ -372,18 +366,16 @@ impl Shell {
                 let name = self.localizer.tr(action.label_key());
                 let mut text = egui::RichText::new(name).size(11.0);
                 if applies {
-                    text = text.color(egui::Color32::from_rgb(0xcf, 0xcf, 0xd4));
+                    text = text.color(self.theme.text());
                 } else {
-                    text = text
-                        .color(egui::Color32::from_rgb(0x66, 0x66, 0x6e))
-                        .italics();
+                    text = text.color(self.theme.text_tertiary()).italics();
                 }
                 ui.add(egui::Label::new(text).truncate().selectable(false));
                 if !applies {
                     ui.label(
                         egui::RichText::new(self.localizer.tr("prefs-ribbon-skip-note"))
                             .size(8.0)
-                            .color(egui::Color32::from_rgb(0x66, 0x66, 0x6e)),
+                            .color(self.theme.text_tertiary()),
                     )
                     .on_hover_text(self.localizer.tr("prefs-ribbon-not-applicable"));
                 }

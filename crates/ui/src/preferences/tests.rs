@@ -3,7 +3,10 @@
 use std::collections::BTreeSet;
 
 use super::*;
+use crate::icons::{Icon, IconPack};
 use crate::windows::topic_window::{RectForce, TOPIC_WINDOW_MAX, TOPIC_WINDOW_SIZE};
+
+use super::icon_grid::{IconState, cells as icon_cells, pack_count, visible as visible_icons};
 
 /// Every label the one-column window drew, in the order it drew them.
 ///
@@ -95,6 +98,10 @@ const KEYS_BEFORE: &[&str] = &[
     "prefs-icons-path-hint",
     "prefs-icons-import",
     "prefs-icons-replaced",
+    "prefs-icons-filter",
+    "prefs-icons-state-pack",
+    "prefs-icons-state-built-in",
+    "prefs-icons-state-missing",
 ];
 
 fn en() -> Localizer {
@@ -152,7 +159,10 @@ fn the_topic_order_is_stable() {
 #[test]
 fn every_setting_is_still_drawn_by_its_topic() {
     for (topic, body) in [
-        (PrefTopic::Appearance, include_str!("appearance.rs")),
+        (
+            PrefTopic::Appearance,
+            concat!(include_str!("appearance.rs"), include_str!("icon_grid.rs")),
+        ),
         (PrefTopic::Interface, include_str!("interface.rs")),
         (PrefTopic::Editing, include_str!("editing.rs")),
         (PrefTopic::Tools, include_str!("tools.rs")),
@@ -437,5 +447,94 @@ fn every_topic_name_exists_in_both_languages() {
                 "{locale}: {key} is missing"
             );
         }
+    }
+}
+
+#[test]
+fn the_icon_grid_names_each_key_as_pack_built_in_or_missing() {
+    let builtin = [Icon::Fit, Icon::Run, Icon::Via];
+    let manifest = ["fit", "run"];
+    let loaded = ["fit"];
+    let cells = icon_cells(
+        &builtin,
+        |key| manifest.contains(&key),
+        |icon| loaded.contains(&icon.name()),
+    );
+    assert_eq!(cells.len(), builtin.len());
+    assert_eq!(cells[0].state, IconState::Pack);
+    assert_eq!(cells[1].state, IconState::Missing);
+    assert_eq!(cells[2].state, IconState::BuiltIn);
+    assert_eq!(pack_count(&cells), 1);
+}
+
+#[test]
+fn the_icon_search_filters_the_grid_by_key() {
+    let builtin = [Icon::Fit, Icon::Run, Icon::Via];
+    let cells = icon_cells(&builtin, |_| false, |_| false);
+    assert_eq!(visible_icons(&cells, "").len(), builtin.len());
+    assert_eq!(visible_icons(&cells, "  FIT "), vec![cells[0]]);
+    assert_eq!(visible_icons(&cells, "i"), vec![cells[0], cells[2]]);
+    assert!(visible_icons(&cells, "qqqq").is_empty());
+}
+
+/// One archive of `members`, in a scratch folder of this test's own.
+fn test_pack(name: &str, members: &[(&str, &[u8])]) -> IconPack {
+    use std::io::Write as _;
+    let dir = std::env::temp_dir().join(format!(
+        "etcharion-prefs-icons-{}-{name}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a scratch folder");
+    let path = dir.join("icons.zip");
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    {
+        let mut writer = zip::ZipWriter::new(&mut cursor);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (member, data) in members {
+            writer.start_file(*member, options).expect("a member");
+            writer.write_all(data).expect("the bytes");
+        }
+        writer.finish().expect("a finished archive");
+    }
+    std::fs::write(&path, cursor.into_inner()).expect("the archive file");
+    IconPack::at(Some(path))
+}
+
+#[test]
+fn a_manifest_key_without_a_file_is_missing_rather_than_a_crash() {
+    let manifest: &[u8] = br#"{"name":"Gappy","version":1,"keys":["fit","run"]}"#;
+    let svg: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect x="2" y="2" width="20" height="20" fill="#fff"/></svg>"##;
+    let pack = test_pack(
+        "missing-file",
+        &[("manifest.json", manifest), ("icons/fit.svg", svg)],
+    );
+    let cells = pack.grid_cells();
+    let state = |icon: Icon| {
+        cells
+            .iter()
+            .find(|cell| cell.icon == icon)
+            .map(|cell| cell.state)
+    };
+    assert_eq!(state(Icon::Fit), Some(IconState::Pack));
+    assert_eq!(state(Icon::Run), Some(IconState::Missing));
+    assert_eq!(state(Icon::Via), Some(IconState::BuiltIn));
+    assert_eq!(pack_count(&cells), 1);
+}
+
+#[test]
+fn the_window_body_and_cards_are_painted_from_the_theme() {
+    let ctx = egui::Context::default();
+    for theme in [Theme::Dark, Theme::Midnight, Theme::Light] {
+        theme.apply(&ctx);
+        let visuals = &ctx.style_of(egui::Theme::Dark).visuals;
+        assert_eq!(visuals.window_fill, theme.panel());
+        assert_eq!(visuals.panel_fill, theme.panel());
+        assert_eq!(cards::grid_fill(theme), theme.panel());
+        assert_eq!(cards::card_fill(theme), theme.field());
+        assert_eq!(cards::card_hover(theme), theme.hover());
+        assert_eq!(cards::card_open(theme), theme.accent_soft());
+        assert_eq!(cards::card_line(theme), theme.panel_stroke());
     }
 }

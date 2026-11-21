@@ -12689,3 +12689,29 @@ from the near-black stack and the theme accent.
 
 Command: `cargo test -p etcharion-ui preferences` and `cargo xtask check`
 (debug, default features). No fixture. Default tests 1235; locale keys 2596.
+
+## 0.0.780 — Preferences sits on the app's panels, and shows the icons
+
+The settings window had its own near-black palette: the grid sat on `#101014`
+and the cards on `#1b1b20`, so Preferences did not match the docks around it.
+The grid now fills with `Theme::panel()`, a card is `field()` at rest, `hover()`
+under the pointer and `accent_soft()` when open, with the theme's
+`panel_stroke()` and `accent_line()` borders and `text()`/`text_secondary()`/
+`text_tertiary()` ink; the ribbon editor's panes use `row_alt()` and the same
+strokes. No interface colour is a literal, and a test applies each palette and
+asserts the window, grid and card fills against the theme values.
+
+The icon list was a two-column name table, so a pack could only be judged by
+reading keys. Appearance now draws a wrapped grid of thumbnails: the raster the
+toolbar uses, the key in muted 9-point type and the state — `pack`, `built-in`
+or `missing` in the warning colour — under it, on a tile that follows the
+palette. A key search filters the grid, the header prints "N icons, M from
+pack", and hovering a cell names the key, the `archive!icons/<key>.svg` path
+(or `crates/ui/assets/icons/<key>.svg`) and a refusal when one exists; Import
+and Remove are unchanged. `icon_grid::cells` is a pure function of the built-in
+keys, the manifest and the loaded drawings, so tests pin the three states, the
+counts, the key filter and a manifest key without a file as `missing` rather
+than a panic.
+
+Command: `cargo test -p etcharion-ui preferences` and `cargo xtask check`
+(debug, default features). No fixture. Default tests 1239; locale keys 2604.

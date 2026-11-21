@@ -18,6 +18,7 @@ mod appearance;
 mod cards;
 mod editing;
 mod files;
+mod icon_grid;
 mod interface;
 mod performance;
 mod ribbon_editor;
@@ -146,6 +147,10 @@ impl PrefTopic {
                 "prefs-icons-remove",
                 "prefs-icons-path-hint",
                 "prefs-icons-replaced",
+                "prefs-icons-filter",
+                "prefs-icons-state-pack",
+                "prefs-icons-state-built-in",
+                "prefs-icons-state-missing",
             ],
             Self::Interface => &[
                 "prefs-view",
@@ -285,6 +290,8 @@ pub(crate) fn saved_rect(target: egui::Rect) -> [f32; 4] {
 pub(crate) struct PreferencesUi {
     /// The path typed into the icon pack Import row.
     pub(crate) icons_import: String,
+    /// What the icon grid is filtered by, matched against the key.
+    pub(crate) icons_query: String,
     /// Why the last icons action failed, in words.
     pub(crate) icons_error: Option<String>,
     /// Whether the window is drawn.

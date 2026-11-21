@@ -162,6 +162,8 @@ pub(crate) struct PackInfo {
 pub(crate) struct IconPack {
     /// Rasterised drawings, by icon name.
     icons: BTreeMap<&'static str, Arc<egui::ColorImage>>,
+    /// Keys the manifest names, whether or not a drawing loaded for them.
+    keys: BTreeSet<&'static str>,
     /// Keys the pack carries but cannot draw, and why.
     broken: BTreeMap<&'static str, String>,
     /// Textures made from `icons`, built on first use and dropped on refresh.
@@ -187,6 +189,7 @@ impl IconPack {
     pub(crate) fn at(archive: Option<PathBuf>) -> Self {
         let mut pack = Self {
             icons: BTreeMap::new(),
+            keys: BTreeSet::new(),
             broken: BTreeMap::new(),
             textures: RefCell::new(BTreeMap::new()),
             info: None,
@@ -207,6 +210,7 @@ impl IconPack {
     fn refresh(&mut self) {
         self.textures.get_mut().clear();
         self.icons.clear();
+        self.keys.clear();
         self.broken.clear();
         self.info = None;
         self.error = None;
@@ -224,6 +228,7 @@ impl IconPack {
         match read_pack(&path) {
             Ok(loaded) => {
                 self.icons = loaded.icons;
+                self.keys = loaded.keys;
                 self.broken = loaded.broken;
                 self.info = Some(loaded.info);
             }
@@ -255,14 +260,14 @@ impl IconPack {
         }
     }
 
+    /// Whether the manifest names this key, whether or not a drawing loaded.
+    pub(crate) fn manifest_has(&self, key: &str) -> bool {
+        self.keys.contains(key)
+    }
+
     /// Why a drawing with this icon's key is not used, when one was refused.
     pub(crate) fn broken(&self, icon: Icon) -> Option<&str> {
         self.broken.get(icon.name()).map(String::as_str)
-    }
-
-    /// How many icons the pack replaces.
-    pub(crate) fn custom_count(&self) -> usize {
-        self.icons.len()
     }
 
     /// The icon as an image, ready to tint and size.
@@ -373,6 +378,8 @@ impl IconPack {
 struct Loaded {
     /// What the manifest says.
     info: PackInfo,
+    /// The keys the manifest names that this build has.
+    keys: BTreeSet<&'static str>,
     /// The drawings that parsed.
     icons: BTreeMap<&'static str, Arc<egui::ColorImage>>,
     /// Keys the manifest names but no drawing could be made for.
@@ -430,6 +437,7 @@ fn read_pack(path: &Path) -> Result<Loaded, String> {
             name: manifest.name,
             version: manifest.version,
         },
+        keys: BTreeSet::new(),
         icons: BTreeMap::new(),
         broken: BTreeMap::new(),
     };
@@ -443,6 +451,7 @@ fn read_pack(path: &Path) -> Result<Loaded, String> {
             // it is ignored so the built-in set still draws.
             continue;
         };
+        loaded.keys.insert(icon.name());
         let member = format!("{ICON_DIR}{key}.svg");
         let Some(bytes) = archive.read(&member).map_err(|error| error.to_string())? else {
             loaded
@@ -585,7 +594,6 @@ mod tests {
         assert_eq!(info.name, "Shop Pack");
         assert_eq!(info.version, 1);
         assert_eq!(pack.error(), None);
-        assert_eq!(pack.custom_count(), 2);
         assert_eq!(pack.source(Icon::Fit), Source::Pack);
         assert_eq!(pack.source(Icon::Run), Source::Pack);
         assert_eq!(pack.broken(Icon::Fit), None);
@@ -605,7 +613,6 @@ mod tests {
             ],
         );
         let pack = IconPack::at(Some(path));
-        assert_eq!(pack.custom_count(), 1);
         assert_eq!(pack.source(Icon::Fit), Source::Pack);
         // Every icon the pack does not name keeps its bundled drawing.
         assert_eq!(pack.source(Icon::Run), Source::Bundled);
@@ -667,7 +674,6 @@ mod tests {
             ],
         );
         let pack = IconPack::at(Some(path));
-        assert_eq!(pack.custom_count(), 2);
         assert_eq!(pack.source(Icon::Fit), Source::Pack);
         assert_eq!(pack.source(Icon::Run), Source::Pack);
         assert_eq!(pack.info().map(|info| info.name.as_str()), Some("Bare"));

@@ -12,14 +12,31 @@
 use super::{PrefTopic, matching_topics, set_row_filter};
 use crate::*;
 
-/// Background behind the cards, sampled from the running window.
-const GRID_BG: egui::Color32 = egui::Color32::from_rgb(0x10, 0x10, 0x14);
-/// A resting card.
-const CARD_BG: egui::Color32 = egui::Color32::from_rgb(0x1b, 0x1b, 0x20);
+/// The grid's backdrop: the app's panel fill, the one every dock uses.
+pub(crate) fn grid_fill(theme: Theme) -> egui::Color32 {
+    theme.panel()
+}
+
+/// A resting card: the control surface every card and field uses.
+pub(crate) fn card_fill(theme: Theme) -> egui::Color32 {
+    theme.field()
+}
+
 /// A card under the pointer.
-const CARD_HOVER: egui::Color32 = egui::Color32::from_rgb(0x20, 0x20, 0x26);
-/// The card border.
-const CARD_LINE: egui::Color32 = egui::Color32::from_rgb(0x2b, 0x2b, 0x31);
+pub(crate) fn card_hover(theme: Theme) -> egui::Color32 {
+    theme.hover()
+}
+
+/// The open card, in the app's selected fill.
+pub(crate) fn card_open(theme: Theme) -> egui::Color32 {
+    theme.accent_soft()
+}
+
+/// A card's border.
+pub(crate) fn card_line(theme: Theme) -> egui::Color32 {
+    theme.panel_stroke()
+}
+
 /// Height of a resting card; two cards in a row are always this tall.
 const CARD_H: f32 = 58.0;
 
@@ -123,6 +140,7 @@ pub(crate) fn matching_rows(
 impl Shell {
     /// The search row, the card grid and the open page.
     pub(super) fn preferences_cards(&mut self, ui: &mut egui::Ui) {
+        let theme = self.theme;
         let hint = self.localizer.tr("prefs-search-hint");
         ui.horizontal(|ui| {
             ui.add(
@@ -141,7 +159,7 @@ impl Shell {
                     ],
                 ))
                 .size(9.5)
-                .color(egui::Color32::from_rgb(0x8a, 0x8a, 0x91)),
+                .color(theme.text_tertiary()),
             );
         });
         ui.add_space(6.0);
@@ -152,7 +170,7 @@ impl Shell {
             ui.label(
                 egui::RichText::new(self.localizer.tr("help-no-match"))
                     .size(11.0)
-                    .color(egui::Color32::from_rgb(0x8a, 0x8a, 0x91)),
+                    .color(theme.text_tertiary()),
             );
             return;
         }
@@ -161,7 +179,7 @@ impl Shell {
             .filter(|_| !self.preferences.cards_closed || !query.is_empty());
         let height = ui.available_height().max(180.0);
         egui::Frame::NONE
-            .fill(GRID_BG)
+            .fill(grid_fill(theme))
             .inner_margin(egui::Margin::same(0))
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
@@ -191,12 +209,22 @@ impl Shell {
         let title = self.localizer.tr(card.title_key);
         let summary = self.localizer.tr(card.summary_key);
         let count = card.topic.keys().len();
-        let accent = self.theme.accent();
+        let theme = self.theme;
+        let accent = theme.accent();
+        let width = ui.available_width();
+        let expected = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, CARD_H));
+        let fill = if open {
+            card_open(theme)
+        } else if ui.rect_contains_pointer(expected) {
+            card_hover(theme)
+        } else {
+            card_fill(theme)
+        };
         let frame = egui::Frame::NONE
-            .fill(if open { CARD_HOVER } else { CARD_BG })
+            .fill(fill)
             .stroke(egui::Stroke::new(
                 1.0,
-                if open { accent } else { CARD_LINE },
+                if open { accent } else { card_line(theme) },
             ))
             .corner_radius(8.0)
             .inner_margin(egui::Margin::symmetric(10, 8));
@@ -222,12 +250,12 @@ impl Shell {
                             egui::RichText::new(title)
                                 .size(12.0)
                                 .strong()
-                                .color(egui::Color32::from_rgb(0xcf, 0xcf, 0xd4)),
+                                .color(theme.text()),
                         );
                         ui.label(
                             egui::RichText::new(summary)
                                 .size(10.0)
-                                .color(egui::Color32::from_rgb(0x8a, 0x8a, 0x91)),
+                                .color(theme.text_secondary()),
                         );
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
@@ -257,7 +285,7 @@ impl Shell {
 
     /// The open topic's page, on a full-width card under its row.
     fn preferences_detail(&mut self, ui: &mut egui::Ui, topic: PrefTopic) {
-        let accent = self.theme.accent();
+        let theme = self.theme;
         let title = self.localizer.tr(topic.title_key());
         let summary = self.localizer.tr(topic.summary_key());
         let rows = matching_rows(&self.localizer, topic, &self.preferences.query);
@@ -269,8 +297,8 @@ impl Shell {
             ],
         );
         let frame = egui::Frame::NONE
-            .fill(CARD_BG)
-            .stroke(egui::Stroke::new(1.0, accent.gamma_multiply(0.55)))
+            .fill(card_fill(theme))
+            .stroke(egui::Stroke::new(1.0, theme.accent_line()))
             .corner_radius(8.0)
             .inner_margin(egui::Margin::symmetric(14, 10));
         frame.show(ui, |ui| {
@@ -279,12 +307,12 @@ impl Shell {
                     egui::RichText::new(title)
                         .size(13.0)
                         .strong()
-                        .color(egui::Color32::from_rgb(0xcf, 0xcf, 0xd4)),
+                        .color(theme.text()),
                 );
                 ui.label(
                     egui::RichText::new(summary)
                         .size(10.0)
-                        .color(egui::Color32::from_rgb(0x8a, 0x8a, 0x91)),
+                        .color(theme.text_secondary()),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button(self.localizer.tr("prefs-close-page")).clicked() {
@@ -294,7 +322,7 @@ impl Shell {
                         egui::RichText::new(count)
                             .size(9.0)
                             .monospace()
-                            .color(egui::Color32::from_rgb(0x8a, 0x8a, 0x91)),
+                            .color(theme.text_tertiary()),
                     );
                 });
             });
