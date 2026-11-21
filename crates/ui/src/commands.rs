@@ -214,6 +214,16 @@ pub(crate) fn accepts(command: Pending, kind: ObjectKind) -> bool {
             kind,
             ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Region
         ),
+        // Delete marks whatever the operator clicks. Every drawn kind is
+        // deletable, not only the pads a flash is made from.
+        Pending::Delete => matches!(
+            kind,
+            ObjectKind::Flash
+                | ObjectKind::Trace
+                | ObjectKind::Arc
+                | ObjectKind::Polygon
+                | ObjectKind::Region
+        ),
         _ => true,
     }
 }
@@ -316,5 +326,18 @@ mod tests {
         assert!(accepts(Pending::Cut, ObjectKind::Region));
         assert!(!accepts(Pending::Cut, ObjectKind::Flash));
         assert!(accepts(Pending::Delete, ObjectKind::Flash));
+    }
+
+    #[test]
+    fn delete_marks_every_object_kind() {
+        for kind in [
+            ObjectKind::Flash,
+            ObjectKind::Trace,
+            ObjectKind::Arc,
+            ObjectKind::Polygon,
+            ObjectKind::Region,
+        ] {
+            assert!(accepts(Pending::Delete, kind), "Delete refused a {kind:?}");
+        }
     }
 }

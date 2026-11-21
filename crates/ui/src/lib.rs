@@ -20,6 +20,7 @@ mod camera;
 mod canvas;
 mod chrome;
 mod commands;
+mod delete;
 mod dfm_marks;
 mod documents;
 mod draw;
@@ -148,8 +149,6 @@ enum EditAction {
     MirrorX,
     /// Mirror across the horizontal axis.
     MirrorY,
-    /// Delete the objects.
-    Delete,
     /// Move by millimetres.
     Nudge(f32, f32),
     /// Widen (+) or narrow (-) by a step.

@@ -641,12 +641,20 @@ impl Shell {
             self.rebuild();
         }
         if keys.has(Shortcut::Delete) {
-            // A selected part is deleted as a part, not as the objects under
-            // it: the pads it was built from stay on their layer.
-            if self.editors.component_selection.is_some() {
-                self.delete_selected_part();
-            } else {
-                self.arm_command(Command::Delete);
+            // Objects first: a part is made of pads, so when both are
+            // highlighted the newer board click wins. With neither, the key is
+            // a no-op — it never arms a command or opens a dialog.
+            match delete::key_target(
+                self.selection_count(),
+                self.editors.component_selection.is_some(),
+            ) {
+                delete::DeleteTarget::Objects => {
+                    self.delete_selected_objects();
+                }
+                delete::DeleteTarget::Part => {
+                    self.delete_selected_part();
+                }
+                delete::DeleteTarget::None => {}
             }
         }
         self.apply_selection_shortcuts(keys);

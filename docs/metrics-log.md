@@ -11824,3 +11824,25 @@ click collection and ops commit; the strip is kept, not reverted.
 Command: `cargo xtask check` (debug, default features). No fixture: the tests
 build a copper layer, apertures and a layout in memory. Default tests 1089;
 locale keys 2500.
+
+## 0.0.741 — Delete marks every kind and the key acts on the selection
+
+The Delete tool armed like Cut and Connect, but a click on a drawn object
+marked nothing when another click owner was still armed: `arm_pending` left
+Add flash, Add text, Cut and an origin pick behind, and each of them kept the
+next click. Arming a command now leaves all four, so the mark lands on a pad, a
+trace, an arc, a polygon, a region or the outlines a text was drawn from, on
+any visible layer. The accepted kinds are named in the command table instead of
+falling through a catch-all, so a later command cannot narrow them by accident.
+
+The right button deletes the collected marks in one `delete_many` commit across
+every layer, using the picks as they were marked rather than re-filtering them
+through the selection filter, then clears the marks and rebuilds the scene so
+the layer bounds follow. The Delete key is no longer an arm: with objects
+selected it deletes them at once, with only a part selected it deletes the
+part, and objects win when both exist; with nothing selected it does nothing.
+A text field that owns the keyboard still keeps Delete and Backspace.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+build a trace, a polygon and an arc across three layers, mark and delete them,
+and undo the step. Default tests 1097; locale keys 2500.

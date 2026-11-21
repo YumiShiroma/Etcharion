@@ -152,10 +152,22 @@ impl Shell {
             return;
         }
         // A command replaces a draw gesture: two owners of the next click would
-        // make the right button ambiguous.
+        // make the right button ambiguous. Placement, text, Cut and an origin
+        // pick own clicks the same way, so a command leaves them too: a stale
+        // arm would swallow the marks the command is waiting for.
         self.leave_trace();
         self.leave_polygon();
         self.leave_round();
+        self.leave_flash_place();
+        if self.text_armed() {
+            self.leave_text_tool();
+        }
+        if self.ui.cut.armed {
+            self.ui.cut.armed = false;
+            self.ui.cut.pending = None;
+            self.ui.cut.region_ready = false;
+        }
+        self.origins_ui.pending = None;
         self.cancel_move();
         self.tool_mode = ToolMode::Select;
         // The command comes before its objects: whatever was selected before
@@ -218,7 +230,9 @@ impl Shell {
             Pending::Rotate(degrees) => self.edit_selected(EditAction::Rotate(degrees), 0.0),
             Pending::MirrorX => self.edit_selected(EditAction::MirrorX, 0.0),
             Pending::MirrorY => self.edit_selected(EditAction::MirrorY, 0.0),
-            Pending::Delete => self.edit_selected(EditAction::Delete, 0.0),
+            Pending::Delete => {
+                self.delete_selected_objects();
+            }
             Pending::DrawFlash => self.draw_selection_to_flash(),
             Pending::Oversize => self.apply_oversize(),
             Pending::Align => self.apply_align(),
@@ -253,7 +267,6 @@ impl Shell {
                 EditAction::Rotate(degrees) => Some(Pending::Rotate(degrees)),
                 EditAction::MirrorX => Some(Pending::MirrorX),
                 EditAction::MirrorY => Some(Pending::MirrorY),
-                EditAction::Delete => Some(Pending::Delete),
                 EditAction::Nudge(..) | EditAction::Widen(_) => None,
             };
             if let Some(pending) = pending {
@@ -289,9 +302,6 @@ impl Shell {
                 pivot,
                 true,
             ),
-            EditAction::Delete => {
-                etcharion_ops::delete_many(&mut self.board, &mut self.history, &targets)
-            }
             EditAction::Nudge(dx, dy) => etcharion_ops::translate_many(
                 &mut self.board,
                 &mut self.history,
@@ -308,11 +318,6 @@ impl Shell {
         };
 
         if result.is_ok() {
-            if action == EditAction::Delete {
-                self.selection = None;
-                self.multi_selection.clear();
-                self.refresh_overlay();
-            }
             self.rebuild();
         }
     }

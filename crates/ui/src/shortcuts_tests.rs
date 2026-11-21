@@ -282,6 +282,19 @@ fn two_shortcuts_on_one_key_are_reported() {
 }
 
 #[test]
+fn a_focused_text_field_keeps_delete_for_its_text() {
+    let delete = |key| key == Key::Delete;
+    assert!(
+        shortcuts(delete, Modifiers::default(), false).has(Shortcut::Delete),
+        "Delete removes the selection when no text field has the keyboard"
+    );
+    assert!(
+        !shortcuts(delete, Modifiers::default(), true).has(Shortcut::Delete),
+        "a focused text field keeps Delete for its own editing"
+    );
+}
+
+#[test]
 fn a_bad_binding_is_invalid_and_ignored() {
     assert!(!valid_text("Nope+Q"));
     let mut overrides = BTreeMap::new();
