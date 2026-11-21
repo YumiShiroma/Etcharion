@@ -11869,3 +11869,23 @@ box, a second box without duplicates, and the plain box.
 
 Command: `cargo xtask check` (debug, default features). No fixture: the tests
 build the box's hits and kinds in memory. Default tests 1102; locale keys 2500.
+
+## 0.0.743 — Add flash gets the same strip
+
+The flash tool was the one placement tool with no options strip: it borrowed
+the Apertures tab for its D-code, so a setting still lived in a panel and a
+new pad could not be made without opening the aperture editor. `StripTool::Flash`
+now owns a row of its own. The picker lists the armed layer's apertures with
+code, glyph and size and choosing one sets the code the click places; the
+same row carries circle/rectangle/obround/polygon chips, one or two size
+fields in the current unit and an `Add to layer` button that allocates through
+`Layer::alloc_aperture` and selects the new code. The chosen code and the draft
+shape and sizes round-trip through `layout.json`. A code the layer no longer
+owns — a layer switch, or a remembered code from another board — is dropped in
+favour of "new aperture" and the status line says so instead of flashing a
+wrong pad. With no flash tool armed the strip is absent and the stage keeps its
+height.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+build a layer with two apertures, choose one, allocate past 10, switch layers
+and round-trip the layout. Default tests 1108; locale keys 2522.

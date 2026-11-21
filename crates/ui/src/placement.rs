@@ -1,18 +1,20 @@
 //! Add flash: choose a D-code, then click pads onto the chosen layer.
 //!
 //! The tool follows the tool-first order — the tool is armed, the D-code is
-//! chosen from the apertures table, and only then does a click place anything.
-//! It stays armed until `Esc`, because a row of pads is one gesture, not one
-//! placement per arming.
+//! chosen from the strip or the apertures table, and only then does a click
+//! place anything. It stays armed until `Esc`, because a row of pads is one
+//! gesture, not one placement per arming.
 
+use crate::tool_strip::FlashDraft;
 use crate::*;
+use etcharion_model::Layer;
 
 /// The armed placement tool: where the next pad lands and which D-code it uses.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct FlashPlace {
     /// Layer the pads land on.
     pub(crate) layer: Option<usize>,
-    /// D-code chosen in the apertures tab.
+    /// D-code chosen in the strip or the apertures tab.
     pub(crate) code: Option<u32>,
     /// Cursor position the preview was built for, so it is rebuilt only when
     /// the pointer moves.
@@ -24,6 +26,38 @@ impl FlashPlace {
     pub(crate) fn armed(&self) -> bool {
         self.layer.is_some()
     }
+
+    /// Takes the remembered D-code, or falls back to no code.
+    ///
+    /// A code remembered on another layer is not this layer's aperture: keeping
+    /// it would make the click fail, so the strip shows "new aperture" instead.
+    pub(crate) fn adopt(&mut self, layer: &Layer, remembered: Option<u32>) {
+        self.code = code_on(layer, remembered);
+        self.preview = None;
+    }
+
+    /// Chooses a code the layer owns; a foreign code leaves the choice alone.
+    pub(crate) fn choose(&mut self, layer: &Layer, code: u32) -> bool {
+        if code == 0 || !layer.apertures.contains_key(&code) {
+            return false;
+        }
+        self.code = Some(code);
+        self.preview = None;
+        true
+    }
+
+    /// Builds the draft aperture on the layer and selects it.
+    pub(crate) fn add_aperture(&mut self, layer: &mut Layer, draft: FlashDraft) -> u32 {
+        let code = draft.alloc(layer);
+        self.code = Some(code);
+        self.preview = None;
+        code
+    }
+}
+
+/// Keeps a remembered D-code only when the layer still owns it.
+pub(crate) fn code_on(layer: &Layer, remembered: Option<u32>) -> Option<u32> {
+    remembered.filter(|code| *code != 0 && layer.apertures.contains_key(code))
 }
 
 /// Whether a mode offers the placement tools.
@@ -45,17 +79,30 @@ impl Shell {
             self.saved = Some(self.localizer.tr("flash-needs-layer"));
             return;
         };
-        self.ui.flash = FlashPlace {
+        let mut flash = FlashPlace {
             layer: Some(layer),
             code: None,
             preview: None,
         };
+        let remembered = self.layout.flash_code;
+        flash.adopt(&self.board.layers[layer], remembered);
+        let adopted = flash.code;
+        self.ui.flash = flash;
+        // One tool at a time: a draw gesture must not keep the clicks the
+        // flash strip now describes.
+        self.leave_trace();
+        self.leave_polygon();
+        self.leave_round();
         // The D-code list is the fourth panel's Apertures tab: show it, and the
         // right stack if the user had collapsed it.
         self.menus.table_tab = 1;
         self.layout.right.collapsed = false;
         self.tool_mode = ToolMode::Select;
-        self.saved = Some(self.flash_status().unwrap_or_default());
+        self.saved = Some(if remembered.is_some() && adopted.is_none() {
+            self.localizer.tr("strip-flash-fallback")
+        } else {
+            self.flash_status().unwrap_or_default()
+        });
         self.refresh_overlay();
     }
 
@@ -70,9 +117,37 @@ impl Shell {
 
     /// Chooses the D-code the next clicks place.
     pub(crate) fn choose_flash_code(&mut self, code: u32) {
-        self.ui.flash.code = Some(code);
-        self.ui.flash.preview = None;
+        let Some(index) = self.ui.flash.layer else {
+            return;
+        };
+        let Some(layer) = self.board.layers.get(index) else {
+            return;
+        };
+        if !self.ui.flash.choose(layer, code) {
+            return;
+        }
+        self.layout.flash_code = Some(code);
         self.saved = Some(self.flash_status().unwrap_or_default());
+        self.refresh_overlay();
+    }
+
+    /// Builds the strip's draft aperture on the armed layer and selects it.
+    pub(crate) fn add_flash_aperture(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
+        let Some(index) = self.ui.flash.layer else {
+            return;
+        };
+        let draft = self.layout.flash_draft;
+        let Some(layer) = self.board.layers.get_mut(index) else {
+            return;
+        };
+        let code = self.ui.flash.add_aperture(layer, draft);
+        let name = layer.name.clone();
+        self.layout.flash_code = Some(code);
+        self.rebuild();
+        self.saved = Some(format!("D{code} · {name}"));
         self.refresh_overlay();
     }
 
@@ -172,10 +247,73 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use etcharion_model::{
+        Aperture, ApertureShape, Board, LayerKind, LayerSide, Nm, ObjectKind, Point,
+    };
+    use etcharion_ops::History;
+
+    fn circle(code: u32) -> Aperture {
+        Aperture {
+            code,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(500_000),
+            },
+        }
+    }
 
     #[test]
     fn dfm_does_not_reuse_the_generic_add_menu() {
         assert!(available(Mode::Cam));
         assert!(!available(Mode::Dfm));
+    }
+
+    #[test]
+    fn choosing_a_listed_aperture_sets_the_flash_code() {
+        let mut layer = Layer::default();
+        layer.apertures.insert(12, circle(12));
+        let mut place = FlashPlace::default();
+        assert!(place.choose(&layer, 12));
+        assert_eq!(place.code, Some(12));
+        // A code the layer does not own is refused, not trusted.
+        assert!(!place.choose(&layer, 99));
+        assert_eq!(place.code, Some(12));
+    }
+
+    #[test]
+    fn a_new_flash_aperture_starts_at_ten_and_becomes_the_choice() {
+        let mut layer = Layer::default();
+        let mut place = FlashPlace::default();
+        let first = place.add_aperture(&mut layer, FlashDraft::default());
+        let second = place.add_aperture(&mut layer, FlashDraft::default());
+        assert!(first >= 10);
+        assert_eq!(second, first + 1);
+        assert_eq!(place.code, Some(second));
+        assert!(layer.apertures.contains_key(&second));
+    }
+
+    #[test]
+    fn a_layer_switch_without_the_remembered_code_falls_back_to_a_new_aperture() {
+        let mut top = Layer::default();
+        top.apertures.insert(10, circle(10));
+        let bottom = Layer::new("bottom", LayerKind::Copper, LayerSide::Bottom);
+        let mut place = FlashPlace::default();
+        place.adopt(&top, Some(10));
+        assert_eq!(place.code, Some(10));
+        place.adopt(&bottom, Some(10));
+        assert_eq!(place.code, None, "a foreign D-code is not flashed");
+    }
+
+    #[test]
+    fn the_flash_op_places_a_pad_with_the_chosen_code() {
+        let mut board = Board::new();
+        let mut layer = Layer::new("top", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(12, circle(12));
+        board.push(layer);
+        let mut history = History::new(4);
+        let index =
+            etcharion_ops::place_flash(&mut board, &mut history, 0, 12, Point::ORIGIN).unwrap();
+        let object = board.layers[0].objects[index];
+        assert_eq!(object.kind, ObjectKind::Flash);
+        assert_eq!(object.aperture, 12);
     }
 }

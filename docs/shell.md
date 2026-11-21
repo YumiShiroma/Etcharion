@@ -63,14 +63,19 @@ that tool owns.
   the line will take, and the two most recent widths as one-click presets.
 - **Polygon** has its basic/contour flow and the segment count of the ring;
   **arc** names its three-point gesture.
+- **Add flash** picks the pad's aperture from the same list, and its row also
+  builds one: circle, rectangle, obround or polygon, one or two size fields in
+  the current unit, and `Add to layer` allocates the code and selects it, so a
+  pad can be made without opening the aperture editor. A code the layer no
+  longer owns falls back to "new aperture" and the status line says why.
 
 The strip is not a hint: the tool's name sits on it, while the click order and
 the right-button confirmation stay in the status line. No tool armed means no
 strip and no band: `Layout::strip_band` adds the strip's height to the stage the
 same way the ribbon's is added, so the board is fitted to one rectangle and
 arming a tool does not move the canvas. The widths, the chosen aperture per
-tool, the polygon flow and the presets are kept in `layout.json`, so the next
-session opens with the same strip.
+tool, the flash code and the new-aperture draft, the polygon flow and the presets
+are kept in `layout.json`, so the next session opens with the same strip.
 
 ### Tool, then objects, then the right button
 

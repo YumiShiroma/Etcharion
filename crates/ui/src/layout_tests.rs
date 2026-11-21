@@ -413,12 +413,25 @@ fn per_tool_strip_values_survive_a_restart() {
     layout.tool_apertures.insert("trace".to_owned(), 12);
     layout.polygon_mode = crate::polygon::PolygonMode::Contour;
     layout.width_presets = [0.35, 0.2];
+    layout.flash_code = Some(12);
+    layout.flash_draft = crate::tool_strip::FlashDraft {
+        shape: crate::tool_strip::FlashShape::Rectangle,
+        width_mm: 1.6,
+        height_mm: 0.8,
+    };
     let text = serde_json::to_string(&layout).unwrap();
     let back: Layout = serde_json::from_str(&text).unwrap();
     assert_eq!(back, layout);
     assert_eq!(back.tool_widths.get("trace"), Some(&0.35));
     assert_eq!(back.tool_apertures.get("trace"), Some(&12));
     assert_eq!(back.polygon_mode, crate::polygon::PolygonMode::Contour);
+    assert_eq!(back.flash_code, Some(12));
+    assert_eq!(back.flash_draft.width_mm, 1.6);
+    assert_eq!(back.flash_draft.height_mm, 0.8);
+    assert_eq!(
+        back.flash_draft.shape,
+        crate::tool_strip::FlashShape::Rectangle
+    );
 
     // A layout written before the strip existed opens on the fresh values.
     let mut value = serde_json::to_value(Layout::default()).unwrap();
@@ -428,6 +441,8 @@ fn per_tool_strip_values_survive_a_restart() {
         "tool_apertures",
         "width_presets",
         "polygon_mode",
+        "flash_code",
+        "flash_draft",
     ] {
         value.as_object_mut().unwrap().remove(key);
     }
@@ -437,6 +452,8 @@ fn per_tool_strip_values_survive_a_restart() {
     assert_eq!(old.polygon_mode, crate::polygon::PolygonMode::Basic);
     assert_eq!(old.width_presets, [0.2, 0.25]);
     assert!((old.strip_h - 36.0).abs() < f32::EPSILON);
+    assert!(old.flash_code.is_none());
+    assert_eq!(old.flash_draft, crate::tool_strip::FlashDraft::default());
 }
 
 #[test]

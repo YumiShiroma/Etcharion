@@ -107,6 +107,7 @@ impl Shell {
         // a command waiting for objects must not take its right button.
         self.leave_trace();
         self.leave_round();
+        self.leave_flash_place();
         self.pending = None;
         self.cancel_move();
         self.ui.polygon = PolygonUi {

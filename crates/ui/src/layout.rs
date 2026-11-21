@@ -308,6 +308,12 @@ pub struct Layout {
     /// means the tool draws at its own width.
     #[serde(default)]
     pub tool_apertures: std::collections::BTreeMap<String, u32>,
+    /// The D-code the flash tool last placed, remembered across sessions.
+    #[serde(default)]
+    pub(crate) flash_code: Option<u32>,
+    /// The shape and size the flash strip builds a new aperture with.
+    #[serde(default)]
+    pub(crate) flash_draft: crate::tool_strip::FlashDraft,
     /// The two widths the strip offers as presets, newest first, in millimetres.
     #[serde(default = "default_width_presets")]
     pub width_presets: [f32; 2],
@@ -419,6 +425,8 @@ impl Default for Layout {
             strip_h: default_strip_height(),
             tool_widths: std::collections::BTreeMap::new(),
             tool_apertures: std::collections::BTreeMap::new(),
+            flash_code: None,
+            flash_draft: crate::tool_strip::FlashDraft::default(),
             width_presets: default_width_presets(),
             polygon_mode: crate::polygon::PolygonMode::default(),
             export_folder: String::new(),

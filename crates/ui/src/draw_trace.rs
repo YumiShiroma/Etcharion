@@ -59,6 +59,7 @@ impl Shell {
         // clicks the strip and the status line now describe.
         self.leave_polygon();
         self.leave_round();
+        self.leave_flash_place();
         self.pending = None;
         self.ui.trace.width_mm = armed.width_mm;
         self.ui.trace.aperture = armed.aperture;
