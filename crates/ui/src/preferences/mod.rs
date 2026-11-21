@@ -26,7 +26,8 @@ mod tests;
 
 use super::*;
 use crate::windows::topic_window::{
-    topic_button, topic_group_label, topic_list_column, topic_pane,
+    TOPIC_WINDOW_MIN, TopicRow, topic_list_column, topic_page_heading, topic_pane,
+    topic_pane_height, topic_rows, topic_search, topic_subheading, topic_window_rect,
 };
 
 /// The topic page a setting belongs to, in the order of the list.
@@ -70,6 +71,15 @@ impl PrefTopic {
             Self::Tools => "prefs-topic-tools",
             Self::Files => "prefs-topic-files",
             Self::Performance => "prefs-performance",
+        }
+    }
+
+    /// The locale key of the caption this topic sits under.
+    pub(crate) fn group_key(self) -> &'static str {
+        match self {
+            Self::Appearance => "prefs-group-look",
+            Self::Interface | Self::Editing => "prefs-group-behaviour",
+            Self::Tools | Self::Files | Self::Performance => "prefs-group-system",
         }
     }
 
@@ -204,68 +214,6 @@ pub(crate) fn matching_topics(localizer: &Localizer, query: &str) -> Vec<PrefTop
 pub(super) const ROW_H: f32 = 24.0;
 /// Width of the fixed label column.
 pub(super) const LABEL_W: f32 = 148.0;
-/// Default outer size of the window, before it is moved or resized.
-pub(crate) const PREFERENCES_SIZE: [f32; 2] = [620.0, 520.0];
-/// Smallest outer size the window may be dragged to.
-pub(crate) const PREFERENCES_MIN: [f32; 2] = [520.0, 360.0];
-/// Largest outer size a remembered rectangle may restore.
-pub(crate) const PREFERENCES_MAX: [f32; 2] = [900.0, 720.0];
-/// Height the window spends outside the two scrolling columns.
-///
-/// The title bar, frame, search row and footer are fixed parts of the window;
-/// reserving a little more than they need means the content never asks the
-/// window to grow, so a topic switch or a search cannot resize it.
-const PANE_RESERVE: f32 = 140.0;
-
-/// The rectangle the Preferences window opens in.
-///
-/// A remembered rectangle is kept when both sides are already inside
-/// [`PREFERENCES_MIN`]..[`PREFERENCES_MAX`] and the screen. If either side has
-/// to be clamped — an old save from the content-sized window, for instance —
-/// the size is clamped and the window is centred, because the saved top-left
-/// belonged to a frame of a different size. With nothing remembered the
-/// default size is centred. Nothing about the selected topic or the search is
-/// an input here.
-pub(crate) fn preferences_window_rect(
-    remembered: Option<[f32; 4]>,
-    screen: egui::Rect,
-) -> egui::Rect {
-    let (width, height) = remembered.map_or((PREFERENCES_SIZE[0], PREFERENCES_SIZE[1]), |rect| {
-        (rect[2], rect[3])
-    });
-    let size = egui::vec2(
-        clamp_side(
-            width,
-            PREFERENCES_MIN[0],
-            PREFERENCES_MAX[0],
-            screen.width(),
-        ),
-        clamp_side(
-            height,
-            PREFERENCES_MIN[1],
-            PREFERENCES_MAX[1],
-            screen.height(),
-        ),
-    );
-    let centred = egui::Rect::from_center_size(screen.center(), size);
-    match remembered {
-        Some([x, y, saved_w, saved_h]) if saved_w == size.x && saved_h == size.y => {
-            egui::Rect::from_min_size(egui::pos2(x, y), size)
-        }
-        _ => centred,
-    }
-}
-
-/// One side of the remembered size, kept between the minimum, the maximum and
-/// the screen. A screen smaller than the minimum still wins.
-fn clamp_side(value: f32, min: f32, max: f32, screen: f32) -> f32 {
-    value.max(min).min(max).min(screen)
-}
-
-/// The fixed viewport both columns scroll in.
-pub(crate) fn preferences_pane_height(size: egui::Vec2) -> f32 {
-    (size.y - PANE_RESERVE).max(120.0)
-}
 
 /// The state the size is read from: only the saved window rectangle.
 pub(crate) fn size_input(layout: &Layout) -> Option<[f32; 4]> {
@@ -295,13 +243,13 @@ impl Shell {
             return;
         }
         let mut open = self.preferences.open;
-        let rect = preferences_window_rect(size_input(&self.layout), ctx.content_rect());
-        let pane_h = preferences_pane_height(rect.size());
+        let rect = topic_window_rect(size_input(&self.layout), ctx.content_rect());
+        let pane_h = topic_pane_height(rect.size());
         let shown = window_above_chrome(self.localizer.tr("prefs-title"))
             .id(egui::Id::new(("floating-window", "preferences")))
             .resizable(true)
             .default_rect(rect)
-            .min_size(PREFERENCES_MIN)
+            .min_size(TOPIC_WINDOW_MIN)
             .open(&mut open)
             .show(ctx, |ui| self.preferences_contents(ui, pane_h));
         if let Some(rect) = window_rect(&shown)
@@ -314,17 +262,12 @@ impl Shell {
 
     /// The search row, Help's two columns and the footer.
     fn preferences_contents(&mut self, ui: &mut egui::Ui, pane_h: f32) {
-        ui.horizontal(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.preferences.query)
-                    .hint_text(self.localizer.tr("prefs-search"))
-                    .desired_width(220.0),
-            );
-        });
+        let hint = self.localizer.tr("help-search");
+        ui.horizontal(|ui| topic_search(ui, &mut self.preferences.query, &hint));
         ui.add_space(6.0);
         let matches = matching_topics(&self.localizer, &self.preferences.query);
         if matches.is_empty() {
-            ui.weak(self.localizer.tr("prefs-no-match"));
+            ui.weak(self.localizer.tr("help-no-match"));
             self.preferences_footer(ui);
             return;
         }
@@ -337,11 +280,11 @@ impl Shell {
             matches[0]
         };
         ui.horizontal_top(|ui| {
-            topic_list_column(ui, "preferences-topics", Some(pane_h), |ui| {
+            topic_list_column(ui, "preferences-topics", pane_h, |ui| {
                 self.preferences_topics(ui, &matches, shown);
             });
             ui.separator();
-            topic_pane(ui, "preferences-body", Some(pane_h), |ui| {
+            topic_pane(ui, "preferences-body", pane_h, |ui| {
                 self.preferences_body(ui, shown);
             });
         });
@@ -354,26 +297,30 @@ impl Shell {
         PrefTopic::ALL[index]
     }
 
-    /// Help's topic buttons, one per matching page.
+    /// Help's topic buttons, under Help's group captions.
     fn preferences_topics(&mut self, ui: &mut egui::Ui, matches: &[PrefTopic], shown: PrefTopic) {
-        for topic in matches {
-            let chosen = *topic == shown;
-            let label = self.localizer.tr(topic.title_key());
-            if topic_button(ui, chosen, &label) {
-                let index = PrefTopic::ALL
-                    .iter()
-                    .position(|candidate| candidate == topic)
-                    .unwrap_or(0);
-                self.layout.preferences_topic = index;
-                self.preferences.capture = None;
-            }
+        let rows = matches
+            .iter()
+            .map(|topic| TopicRow {
+                group: self.localizer.tr(topic.group_key()),
+                title: self.localizer.tr(topic.title_key()),
+                selected: *topic == shown,
+            })
+            .collect::<Vec<_>>();
+        if let Some(index) = topic_rows(ui, &rows) {
+            let topic = matches[index];
+            let position = PrefTopic::ALL
+                .iter()
+                .position(|candidate| *candidate == topic)
+                .unwrap_or(0);
+            self.layout.preferences_topic = position;
+            self.preferences.capture = None;
         }
     }
 
-    /// Draws the chosen page under its title.
+    /// Draws the chosen page under its title and divider.
     fn preferences_body(&mut self, ui: &mut egui::Ui, topic: PrefTopic) {
-        ui.heading(self.localizer.tr(topic.title_key()));
-        ui.add_space(6.0);
+        topic_page_heading(ui, self.localizer.tr(topic.title_key()));
         match topic {
             PrefTopic::Appearance => self.preferences_appearance(ui),
             PrefTopic::Interface => self.preferences_interface(ui),
@@ -491,9 +438,9 @@ pub(super) fn hint(ui: &mut egui::Ui, text: &str, colour: egui::Color32) {
     });
 }
 
-/// A small sub-heading inside a page, in Help's muted group style.
-pub(super) fn subheading(ui: &mut egui::Ui, title: &str) {
-    ui.add_space(10.0);
-    topic_group_label(ui, title);
+/// A small sub-heading inside a page, in Help's muted type.
+pub(super) fn subheading(ui: &mut egui::Ui, title: &str, colour: egui::Color32) {
+    ui.add_space(8.0);
+    topic_subheading(ui, title, colour);
     ui.add_space(2.0);
 }

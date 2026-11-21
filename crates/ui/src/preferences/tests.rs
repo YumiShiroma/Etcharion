@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
+use crate::windows::topic_window::{TOPIC_WINDOW_MAX, TOPIC_WINDOW_SIZE};
 
 /// Every label the one-column window drew, in the order it drew them.
 ///
@@ -241,10 +242,10 @@ fn screen(width: f32, height: f32) -> egui::Rect {
 #[test]
 fn a_window_with_no_remembered_rect_starts_at_the_default_size_centred() {
     let monitor = screen(1920.0, 1080.0);
-    let rect = preferences_window_rect(None, monitor);
+    let rect = topic_window_rect(None, monitor);
     assert_eq!(
         rect.size(),
-        egui::vec2(PREFERENCES_SIZE[0], PREFERENCES_SIZE[1])
+        egui::vec2(TOPIC_WINDOW_SIZE[0], TOPIC_WINDOW_SIZE[1])
     );
     assert_eq!(rect.center(), monitor.center());
 }
@@ -252,10 +253,10 @@ fn a_window_with_no_remembered_rect_starts_at_the_default_size_centred() {
 #[test]
 fn an_oversized_remembered_rect_is_clamped_and_centred() {
     let monitor = screen(1920.0, 1080.0);
-    let rect = preferences_window_rect(Some([0.0, 0.0, 1900.0, 990.0]), monitor);
+    let rect = topic_window_rect(Some([0.0, 0.0, 1900.0, 990.0]), monitor);
     assert_eq!(
         rect.size(),
-        egui::vec2(PREFERENCES_MAX[0], PREFERENCES_MAX[1])
+        egui::vec2(TOPIC_WINDOW_MAX[0], TOPIC_WINDOW_MAX[1])
     );
     assert_eq!(rect.center(), monitor.center());
 }
@@ -263,7 +264,7 @@ fn an_oversized_remembered_rect_is_clamped_and_centred() {
 #[test]
 fn a_remembered_rect_inside_the_bounds_is_kept_as_is() {
     let monitor = screen(1920.0, 1080.0);
-    let rect = preferences_window_rect(Some([40.0, 60.0, 700.0, 560.0]), monitor);
+    let rect = topic_window_rect(Some([40.0, 60.0, 700.0, 560.0]), monitor);
     assert_eq!(
         rect,
         egui::Rect::from_min_size(egui::pos2(40.0, 60.0), egui::vec2(700.0, 560.0))
@@ -271,17 +272,28 @@ fn a_remembered_rect_inside_the_bounds_is_kept_as_is() {
 }
 
 #[test]
-fn a_remembered_rect_below_the_minimum_is_clamped_and_centred() {
+fn a_size_within_a_few_points_of_the_default_becomes_the_default_and_centres() {
     let monitor = screen(1920.0, 1080.0);
-    let rect = preferences_window_rect(Some([40.0, 60.0, 300.0, 200.0]), monitor);
+    let rect = topic_window_rect(Some([10.0, 20.0, 856.0, 516.0]), monitor);
     assert_eq!(
         rect.size(),
-        egui::vec2(PREFERENCES_MIN[0], PREFERENCES_MIN[1])
+        egui::vec2(TOPIC_WINDOW_SIZE[0], TOPIC_WINDOW_SIZE[1])
+    );
+    assert_eq!(rect.center(), monitor.center());
+}
+
+#[test]
+fn a_remembered_rect_below_the_minimum_is_clamped_and_centred() {
+    let monitor = screen(1920.0, 1080.0);
+    let rect = topic_window_rect(Some([40.0, 60.0, 300.0, 200.0]), monitor);
+    assert_eq!(
+        rect.size(),
+        egui::vec2(TOPIC_WINDOW_MIN[0], TOPIC_WINDOW_MIN[1])
     );
     assert_eq!(rect.center(), monitor.center());
     // A screen smaller than the minimum still wins over it.
     let small = screen(400.0, 300.0);
-    let rect = preferences_window_rect(Some([0.0, 0.0, 700.0, 560.0]), small);
+    let rect = topic_window_rect(Some([0.0, 0.0, 700.0, 560.0]), small);
     assert_eq!(rect.size(), egui::vec2(400.0, 300.0));
     assert_eq!(rect.center(), small.center());
 }
@@ -289,10 +301,10 @@ fn a_remembered_rect_below_the_minimum_is_clamped_and_centred() {
 #[test]
 fn the_pane_height_follows_the_produced_window_size() {
     let monitor = screen(1920.0, 1080.0);
-    let rect = preferences_window_rect(Some([0.0, 0.0, 1900.0, 990.0]), monitor);
-    assert_eq!(preferences_pane_height(rect.size()), 720.0 - 140.0);
-    let inside = preferences_window_rect(Some([40.0, 60.0, 700.0, 560.0]), monitor);
-    assert_eq!(preferences_pane_height(inside.size()), 560.0 - 140.0);
+    let rect = topic_window_rect(Some([0.0, 0.0, 1900.0, 990.0]), monitor);
+    assert_eq!(topic_pane_height(rect.size()), TOPIC_WINDOW_MAX[1] - 140.0);
+    let inside = topic_window_rect(Some([40.0, 60.0, 700.0, 560.0]), monitor);
+    assert_eq!(topic_pane_height(inside.size()), 560.0 - 140.0);
 }
 
 #[test]
@@ -306,18 +318,15 @@ fn a_topic_switch_or_a_search_does_not_change_the_window_size() {
         query: "ribbon".to_owned(),
         ..PreferencesUi::default()
     };
-    let before = preferences_window_rect(size_input(&layout), monitor);
-    let pane_before = preferences_pane_height(before.size());
+    let before = topic_window_rect(size_input(&layout), monitor);
+    let pane_before = topic_pane_height(before.size());
 
     ui.query = "v-sync".to_owned();
     layout.preferences_topic = 4;
 
     assert_eq!(ui.query, "v-sync");
-    assert_eq!(
-        preferences_window_rect(size_input(&layout), monitor),
-        before
-    );
-    assert_eq!(preferences_pane_height(before.size()), pane_before);
+    assert_eq!(topic_window_rect(size_input(&layout), monitor), before);
+    assert_eq!(topic_pane_height(before.size()), pane_before);
 }
 
 #[test]
@@ -325,13 +334,14 @@ fn every_topic_name_exists_in_both_languages() {
     for locale in ["en", "ru"] {
         let localizer = Localizer::new(locale).unwrap();
         for topic in PrefTopic::ALL {
-            assert!(
-                !localizer.tr(topic.title_key()).starts_with('⟦'),
-                "{locale}: {} is missing",
-                topic.title_key()
-            );
+            for key in [topic.title_key(), topic.group_key()] {
+                assert!(
+                    !localizer.tr(key).starts_with('⟦'),
+                    "{locale}: {key} is missing"
+                );
+            }
         }
-        for key in ["prefs-search", "prefs-no-match"] {
+        for key in ["help-search", "help-no-match"] {
             assert!(
                 !localizer.tr(key).starts_with('⟦'),
                 "{locale}: {key} is missing"

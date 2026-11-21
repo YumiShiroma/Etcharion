@@ -57,7 +57,7 @@ impl Shell {
     /// The shortcut overrides, their conflicts and their reset.
     fn preferences_shortcuts(&mut self, ui: &mut egui::Ui) {
         let (title, _) = self.pref_label("prefs-shortcuts");
-        subheading(ui, &title);
+        subheading(ui, &title, self.theme.text_tertiary());
         let conflicts = crate::shortcuts::conflicts(&self.layout.shortcut_overrides);
         if !conflicts.is_empty() {
             let pairs = conflicts

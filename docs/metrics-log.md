@@ -12083,3 +12083,36 @@ pass a 1900 by 990 rect at the origin and read 900 by 720 centred, keep a rect
 inside the bounds with its saved corner, centre the default when nothing is
 remembered, clamp below the minimum and on a smaller screen, and check the pane
 height against the produced size. Default tests 1145; locale keys 2534.
+
+## 0.0.753 — Preferences and Help share one window metric
+
+Side by side, the two windows still differed: Preferences had a flat topic list,
+a wider search field, no captions, no divider under the page title and no group
+sub-headings, and its default 620 by 520 made the columns read differently.
+`windows/topic_window.rs` now owns everything that must not drift: the 860 by
+520 default, the 520 by 360 minimum and 900 by 720 maximum, the remembered-rect
+rule (a size within 8 points of the default becomes the default and is centred;
+a clamped one is centred; an inside one keeps its corner), the shared pane
+height, the 170-point list, the search field, the page heading with its divider,
+the group caption, the sub-heading and the grouped row list. Help and
+Preferences both call those, so the left columns have the same captions and
+selection, the search rows are the same height and width, and the panes start
+and end at the same y for the same outer size.
+
+The Preferences topics keep their saved index and gained Help's captions: Look
+for Appearance, Behaviour for Interface and Editing, System for Tools, Files and
+Performance, which keeps the stored order intact. A remembered Preferences rect
+from the old build still opens at its own size; a near-default rect snaps to the
+default so the two windows line up.
+
+While checking the other floating windows: `Reports` (760 by 520 default),
+`Shortcuts` (470 by 540) and `Datum` (no default size) size themselves to their
+contents, and `Quick part` (392 wide, auto height) changes height between its
+form and its warning; `Reports` and `Shortcuts` can jump when a tab or a search
+changes the rows. `Aperture editor` is fixed at 956 by a screen-clamped height.
+They are noted as a follow-up in `docs/ui-backlog.md`, not redesigned here.
+
+Command: `cargo xtask check` (debug, default features). No fixture: the tests
+pin the shared 860 by 520 default, the near-default snap and centring, the
+clamped cases, the pane height from the produced size, the topic order and
+every topic caption in both languages. Default tests 1146; locale keys 2536.

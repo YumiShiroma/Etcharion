@@ -65,7 +65,7 @@ impl Shell {
     /// The interface scale: steps, a fine adjustment and four presets.
     fn appearance_scale(&mut self, ui: &mut egui::Ui) {
         let (title, _) = self.pref_label("prefs-typography");
-        subheading(ui, &title);
+        subheading(ui, &title, self.theme.text_tertiary());
         let (scale, marker) = self.pref_label("prefs-ui-scale");
         row(ui, &scale, marker, |ui| {
             if ui
@@ -103,7 +103,7 @@ impl Shell {
     /// The layer colour sets: reset, apply, and one disclosure of swatches.
     fn appearance_layer_colours(&mut self, ui: &mut egui::Ui) {
         let (title, _) = self.pref_label("prefs-layer-colours");
-        subheading(ui, &title);
+        subheading(ui, &title, self.theme.text_tertiary());
         row(ui, "", None, |ui| {
             if ui
                 .button(self.localizer.tr("prefs-layer-colours-reset"))
@@ -251,7 +251,7 @@ impl Shell {
     /// grid below only shows what the pack carries and why a key was refused.
     fn preferences_icons(&mut self, ui: &mut egui::Ui) {
         let (title, _) = self.pref_label("prefs-icons");
-        subheading(ui, &title);
+        subheading(ui, &title, self.theme.text_tertiary());
         self.prefs_hint(ui, "prefs-icons-hint");
         let archive = self.icons.archive().map(std::path::Path::to_path_buf);
         let Some(archive) = archive else {

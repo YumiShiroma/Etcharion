@@ -6,7 +6,8 @@
 //! the picture cannot go stale the way a screenshot does.
 
 use crate::windows::topic_window::{
-    topic_button, topic_group_label, topic_list_column, topic_pane,
+    TOPIC_WINDOW_MIN, TopicRow, topic_list_column, topic_page_heading, topic_pane,
+    topic_pane_height, topic_rows, topic_search, topic_subheading, topic_window_rect,
 };
 use crate::*;
 
@@ -370,53 +371,61 @@ impl Shell {
     /// The help window: topics on the left, the walkthrough on the right.
     pub(crate) fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.menus.show_help;
-        let window = floating_window(
-            self.layout.windows.get("help").copied(),
-            "help",
-            self.localizer.tr("action-help"),
-            [720.0, 560.0],
-        );
-        let shown = window.open(&mut open).min_width(560.0).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.ui.help.query)
-                        .hint_text(self.localizer.tr("help-search"))
-                        .desired_width(220.0),
-                );
-                // The switch lives here too: a page read in the other
-                // language is one click away, not a trip to Preferences.
-                if let Some(chosen) = language::language_chips(ui, &self.layout.language) {
-                    self.set_language(chosen);
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .button(format!("{}  Shift+F1", self.localizer.tr("help-shortcuts")))
-                        .clicked()
-                    {
-                        self.menus.show_help = false;
-                        self.menus.show_shortcuts = true;
+        // The shared default is wider than the old Help default; a save that
+        // still carries the old 720 by 560 frame moves to the new one so the
+        // two topic windows open at the same size. Any other resize stands.
+        let remembered = self
+            .layout
+            .windows
+            .get("help")
+            .copied()
+            .filter(|rect| (rect[2] - 720.0).abs() > 1.0 || (rect[3] - 560.0).abs() > 1.0);
+        let rect = topic_window_rect(remembered, ctx.content_rect());
+        let pane_h = topic_pane_height(rect.size());
+        let hint = self.localizer.tr("help-search");
+        let shown = window_above_chrome(self.localizer.tr("action-help"))
+            .id(egui::Id::new(("floating-window", "help")))
+            .resizable(true)
+            .default_rect(rect)
+            .min_size(TOPIC_WINDOW_MIN)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    topic_search(ui, &mut self.ui.help.query, &hint);
+                    // The switch lives here too: a page read in the other
+                    // language is one click away, not a trip to Preferences.
+                    if let Some(chosen) = language::language_chips(ui, &self.layout.language) {
+                        self.set_language(chosen);
                     }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui
+                            .button(format!("{}  Shift+F1", self.localizer.tr("help-shortcuts")))
+                            .clicked()
+                        {
+                            self.menus.show_help = false;
+                            self.menus.show_shortcuts = true;
+                        }
+                    });
+                });
+                ui.add_space(6.0);
+                let matches = self.help_matches();
+                if matches.is_empty() {
+                    ui.weak(self.localizer.tr("help-no-match"));
+                    return;
+                }
+                // The topic on screen has to be one of the matches, or the
+                // right column would show a page the list no longer offers.
+                if !matches.contains(&self.ui.help.topic) {
+                    self.ui.help.topic = matches[0];
+                }
+                ui.horizontal_top(|ui| {
+                    topic_list_column(ui, "help-topics", pane_h, |ui| {
+                        topic_list(ui, &mut self.ui.help.topic, &matches, &self.localizer);
+                    });
+                    ui.separator();
+                    topic_pane(ui, "help-body", pane_h, |ui| self.help_body(ui));
                 });
             });
-            ui.add_space(6.0);
-            let matches = self.help_matches();
-            if matches.is_empty() {
-                ui.weak(self.localizer.tr("help-no-match"));
-                return;
-            }
-            // The topic on screen has to be one of the matches, or the
-            // right column would show a page the list no longer offers.
-            if !matches.contains(&self.ui.help.topic) {
-                self.ui.help.topic = matches[0];
-            }
-            ui.horizontal_top(|ui| {
-                topic_list_column(ui, "help-topics", None, |ui| {
-                    topic_list(ui, &mut self.ui.help.topic, &matches, &self.localizer);
-                });
-                ui.separator();
-                topic_pane(ui, "help-body", None, |ui| self.help_body(ui));
-            });
-        });
         if let Some(rect) = window_rect(&shown)
             && self.layout.windows.get("help") != Some(&rect)
         {
@@ -433,7 +442,7 @@ impl Shell {
     /// The selected page: title, steps and the diagram.
     fn help_body(&mut self, ui: &mut egui::Ui) {
         let topic = self.ui.help.topic;
-        ui.heading(self.localizer.tr(topic.title()));
+        topic_page_heading(ui, self.localizer.tr(topic.title()));
         ui.label(
             egui::RichText::new(self.localizer.tr(topic.intro()))
                 .size(11.5)
@@ -462,10 +471,10 @@ impl Shell {
         ui.add_space(8.0);
         let windows = topic.windows();
         if !windows.is_empty() {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("help-windows").to_uppercase())
-                    .size(8.5)
-                    .color(self.theme.text_tertiary()),
+            topic_subheading(
+                ui,
+                &self.localizer.tr("help-windows"),
+                self.theme.text_tertiary(),
             );
             egui::Grid::new("help-window-rows")
                 .num_columns(2)
@@ -518,19 +527,16 @@ fn topic_list(
     matches: &[HelpTopic],
     localizer: &Localizer,
 ) {
-    let mut group = "";
-    for &choice in matches {
-        if choice.group() != group {
-            if !group.is_empty() {
-                ui.add_space(6.0);
-            }
-            group = choice.group();
-            topic_group_label(ui, &localizer.tr(group));
-        }
-        let selected = *topic == choice;
-        if topic_button(ui, selected, &localizer.tr(choice.title())) {
-            *topic = choice;
-        }
+    let rows = matches
+        .iter()
+        .map(|choice| TopicRow {
+            group: localizer.tr(choice.group()),
+            title: localizer.tr(choice.title()),
+            selected: *topic == *choice,
+        })
+        .collect::<Vec<_>>();
+    if let Some(index) = topic_rows(ui, &rows) {
+        *topic = matches[index];
     }
 }
 

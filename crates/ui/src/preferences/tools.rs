@@ -12,7 +12,7 @@ impl Shell {
     pub(super) fn preferences_ribbon(&mut self, ui: &mut egui::Ui) {
         use crate::ribbon;
         let (title, _) = self.pref_label("prefs-ribbon");
-        subheading(ui, &title);
+        subheading(ui, &title, self.theme.text_tertiary());
         self.prefs_hint(ui, "prefs-ribbon-hint");
         let rows = ribbon::order(&self.layout);
         let mut moved = None;

@@ -10,7 +10,7 @@ impl Shell {
     /// Recent count and the default project folder.
     pub(super) fn preferences_common(&mut self, ui: &mut egui::Ui) {
         let (title, _) = self.pref_label("prefs-common");
-        subheading(ui, &title);
+        subheading(ui, &title, self.theme.text_tertiary());
         let (recent, marker) = self.pref_label("prefs-recent-count");
         row(ui, &recent, marker, |ui| {
             ui.add(egui::DragValue::new(&mut self.layout.recent_count).range(3..=20));

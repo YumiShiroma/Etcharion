@@ -43,7 +43,7 @@ impl Shell {
         });
 
         let (view, _) = self.pref_label("prefs-view");
-        subheading(ui, &view);
+        subheading(ui, &view, self.theme.text_tertiary());
         let (hud, marker) = self.pref_label("camera-hud");
         check_row(ui, &hud, marker, &mut self.layout.show_hud);
         let (labels, marker) = self.pref_label("action-labels");
