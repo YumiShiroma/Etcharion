@@ -774,6 +774,7 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.5 | Booleans, offsets, pours, Gerber and Excellon writers | output is byte-identical to the oracle across the corpus |
 | 0.0.6 | ODB++ and IPC-2581 read and write | round-trip loses no layer, drill, net or stackup entry |
 | 0.0.7 | DFM engine, JLCPCB and Rezonit profiles, streams, Error Explorer | the report matches the oracle on the corpus |
+| 0.0.757 | **done** — the defaults are a touchpad and a quiet HUD |
 | 0.0.8 | Panelization, fiducials, venting, V-cut, mouse bites | a panel exports and passes panel DFM |
 | 0.0.9 | Stackup and materials, 3D preview on wgpu | stackup edits persist and feed DFM and 3D |
 | 0.0.10 | Netlist extraction, IPC-D-356 comparison, test points | extracted nets match the oracle netlist |

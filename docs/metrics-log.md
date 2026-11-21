@@ -10158,6 +10158,16 @@ the path this file went through.
 
 Default tests 941; locale keys 2432.
 
+## 0.0.757 — The defaults are a touchpad and a quiet HUD
+
+`Layout::default()` opened with the mouse profile and the camera HUD on, so a
+fresh install started with a pointer rule written for a mouse and a diagnostics
+panel over the board. Both are now what a laptop user expects: the touchpad
+profile and the HUD off. The saved file wins as before, so an existing layout
+keeps its own choice; the owner's was reset to these two values by hand.
+
+Default tests 1139; locale keys 2534.
+
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
