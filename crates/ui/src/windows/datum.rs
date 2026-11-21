@@ -1,61 +1,103 @@
 //! The datum dialog.
+//!
+//! The dialog holds two pick buttons, the picked point, a hint and two fields,
+//! so it opens at 400 by 320; the picked point has its own row even when no
+//! point is picked yet, which is what keeps the frame from changing height
+//! between the empty form and the filled one.
 
+use super::stable_window::{WindowSize, bound_content, keep_window_rect, sized_window};
 use crate::*;
+
+/// The stable size of the datum dialog: a pick row, the picked point, the hint,
+/// the two coordinates and Apply; a drag may reach 560 by 480 and never below
+/// 340 by 260, where the hint still wraps inside the frame.
+pub(crate) const DATUM_WINDOW: WindowSize =
+    WindowSize::new([400.0, 320.0], [340.0, 260.0], [560.0, 480.0]);
+
+/// Height of the row that names the picked point.
+const PICK_ROW_HEIGHT: f32 = 18.0;
 
 impl Shell {
     /// Datum: give one point explicit coordinates and move the space origin.
     pub(crate) fn datum_window(&mut self, ctx: &egui::Context) {
         let mut open = self.origins_ui.show;
-        window_above_chrome(self.localizer.tr("origin-datum"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .resizable(false)
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    if ui.button(self.localizer.tr("datum-pick")).clicked() {
-                        self.origins_ui.pick = self.cursor.world;
-                    }
-                    // The lower-left corner of the board, which is where a CAM
-                    // operator datums a job: the file's own zero is wherever the
-                    // CAD happened to put it, and Altium often leaves the board
-                    // two hundred millimetres away from it.
-                    if ui.button(self.localizer.tr("datum-board-corner")).clicked()
-                        && let Some(bounds) = self.board_corner()
-                    {
-                        self.origins_ui.pick = Some([bounds[0], bounds[1]]);
-                        self.origins_ui.x_mm = 0.0;
-                        self.origins_ui.y_mm = 0.0;
-                    }
-                });
-                if let Some(pick) = self.origins_ui.pick {
-                    ui.monospace(format!("{:.3} · {:.3} mm", pick[0], pick[1]));
+        let forcing = self.origins_ui.rect_force.step(open);
+        let screen = ctx.content_rect();
+        let target = DATUM_WINDOW.open_rect(self.layout.windows.get("datum").copied(), screen);
+        let window = sized_window(
+            self.localizer.tr("origin-datum"),
+            "datum",
+            DATUM_WINDOW,
+            target,
+            forcing,
+        )
+        .open(&mut open);
+        let shown = window.show(ctx, |ui| {
+            bound_content(ui, target);
+            ui.horizontal(|ui| {
+                if ui.button(self.localizer.tr("datum-pick")).clicked() {
+                    self.origins_ui.pick = self.cursor.world;
                 }
-                ui.label(self.localizer.tr("datum-hint"));
-                egui::Grid::new("datum-grid")
-                    .num_columns(2)
-                    .spacing([8.0, 3.0])
-                    .show(ui, |ui| {
-                        ui.label("X");
-                        ui.add(egui::DragValue::new(&mut self.origins_ui.x_mm).speed(0.01));
-                        ui.end_row();
-                        ui.label("Y");
-                        ui.add(egui::DragValue::new(&mut self.origins_ui.y_mm).speed(0.01));
-                        ui.end_row();
-                    });
-                if ui.button(self.localizer.tr("datum-apply")).clicked()
-                    && let Some(pick) = self.origins_ui.pick
+                // The lower-left corner of the board, which is where a CAM
+                // operator datums a job: the file's own zero is wherever the
+                // CAD happened to put it, and Altium often leaves the board
+                // two hundred millimetres away from it.
+                if ui.button(self.localizer.tr("datum-board-corner")).clicked()
+                    && let Some(bounds) = self.board_corner()
                 {
-                    self.board.origins.set(
-                        OriginKind::Space,
-                        Some(Point::new(
-                            Nm::new(((pick[0] - self.origins_ui.x_mm) * 1_000_000.0) as i64),
-                            Nm::new(((pick[1] - self.origins_ui.y_mm) * 1_000_000.0) as i64),
-                        )),
-                    );
-                    self.refresh_overlay();
-                    self.origins_ui.show = false;
+                    self.origins_ui.pick = Some([bounds[0], bounds[1]]);
+                    self.origins_ui.x_mm = 0.0;
+                    self.origins_ui.y_mm = 0.0;
                 }
             });
+            // The point keeps its row whether or not one is picked: the form and
+            // the picked form are the same height.
+            ui.allocate_ui_with_layout(
+                egui::vec2(ui.available_width(), PICK_ROW_HEIGHT),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    if let Some(pick) = self.origins_ui.pick {
+                        ui.monospace(format!("{:.3} · {:.3} mm", pick[0], pick[1]));
+                    }
+                },
+            );
+            ui.label(self.localizer.tr("datum-hint"));
+            egui::Grid::new("datum-grid")
+                .num_columns(2)
+                .spacing([8.0, 3.0])
+                .show(ui, |ui| {
+                    ui.label("X");
+                    ui.add(egui::DragValue::new(&mut self.origins_ui.x_mm).speed(0.01));
+                    ui.end_row();
+                    ui.label("Y");
+                    ui.add(egui::DragValue::new(&mut self.origins_ui.y_mm).speed(0.01));
+                    ui.end_row();
+                });
+            if ui.button(self.localizer.tr("datum-apply")).clicked()
+                && let Some(pick) = self.origins_ui.pick
+            {
+                self.board.origins.set(
+                    OriginKind::Space,
+                    Some(Point::new(
+                        Nm::new(((pick[0] - self.origins_ui.x_mm) * 1_000_000.0) as i64),
+                        Nm::new(((pick[1] - self.origins_ui.y_mm) * 1_000_000.0) as i64),
+                    )),
+                );
+                self.refresh_overlay();
+                self.origins_ui.show = false;
+            }
+        });
+        let keep = keep_window_rect(
+            &mut self.origins_ui.rect_force,
+            DATUM_WINDOW,
+            window_rect(&shown),
+            target,
+            forcing,
+            screen,
+        );
+        if self.layout.windows.get("datum") != Some(&keep) {
+            self.layout.windows.insert("datum".to_owned(), keep);
+        }
         if open {
             self.origins_ui.show = true;
         }

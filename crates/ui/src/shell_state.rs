@@ -177,6 +177,8 @@ pub(crate) struct MenuState {
     /// Whether the shortcut window was drawn last frame, so a fresh opening
     /// can put the table back at its first row.
     pub(crate) shortcuts_shown: bool,
+    /// Forces the shortcut window's computed rect while egui's differs.
+    pub(crate) shortcuts_rect_force: windows::stable_window::RectForce,
     pub(crate) show_workspaces: bool,
     /// The command palette, its query and the highlighted entry.
     pub(crate) palette_open: bool,

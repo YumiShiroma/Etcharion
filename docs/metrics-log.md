@@ -12437,3 +12437,31 @@ Command: `cargo test -p etcharion-ui
 eleven_visible_flags_measure_their_three_calls -- --ignored --nocapture`
 (debug, 10 runs, median) and `cargo xtask check`. Default tests 1189; locale
 keys 2536.
+
+## 0.0.770 — Reports, Shortcuts, Datum and Quick part open at one size
+
+The four windows still let egui size them to their contents, so a report tab with
+more rows, a shortcut search that listed different rows, the datum's picked
+point or the Quick part warning each left the frame taller than the one before.
+`windows/stable_window.rs` now holds the rule Help and Preferences already used,
+as a reusable `WindowSize`: a default, a minimum, a maximum, a remembered
+rectangle that is clamped to the bounds and the screen and snapped to the
+default within eight points, and the `RectForce` convergence that keeps forcing
+on the frame a window opens until the reported rect matches the target. The
+reported rect is used only for that comparison; the layout saves the clamped
+target, so egui's title-bar chrome never enters `windows.*`.
+
+The sizes come from today's contents: Reports 760 × 520 (600 × 380 … 1100 × 780)
+for the tab strip, scope row and table; Shortcuts 470 × 540 (380 × 340 … 760 ×
+820) for the search row and two columns; Datum 400 × 320 (340 × 260 … 560 × 480)
+for the pick row, hint and two fields; Quick part 392 × 260 (360 × 220 … 520 ×
+420) for the pin count, three form rows and the footer, with the warning drawn in
+the same window and frame. Each body is bounded to the target, and the datum's
+picked point keeps its row when nothing is picked, so no state change asks for
+more room.
+
+Command: `cargo xtask check` (debug, default features). No fixture: a kittest
+probe starts from a 900-point frame and reaches 540 within two points in three
+frames, a longer page and the form/warning switch keep the same reported rect,
+and a table asserts each window's default, minimum and maximum against the code.
+Default tests 1188; locale keys 2536.

@@ -61,6 +61,7 @@ mod help;
 mod help_diagram;
 mod palette;
 mod shortcuts;
+pub(crate) mod stable_window;
 mod stackup;
 pub(crate) mod topic_window;
 mod workspaces;

@@ -5,7 +5,16 @@
 //! Rows are laid out on [`shortcuts::RowColumns`]: the action starts at one x
 //! and the keys end at one x, whatever the action's text or the window's width.
 
+use super::stable_window::{WindowSize, bound_content, keep_window_rect, sized_window};
 use crate::*;
+
+/// The stable size of the Shortcuts window: the search row, the table and the
+/// reset row open at 470 by 540; a drag may reach 760 by 820 and never below
+/// 380 by 340, where the action and key columns still read as two columns.
+pub(crate) const SHORTCUTS_WINDOW: WindowSize =
+    WindowSize::new([470.0, 540.0], [380.0, 340.0], [760.0, 820.0]);
+/// Height the search row and the reset row need above the table's viewport.
+const SHORTCUTS_PANE_RESERVE: f32 = 76.0;
 
 /// The slot a rebound row's reset takes at the right end of the action column.
 const RESET_WIDTH: f32 = 20.0;
@@ -19,13 +28,20 @@ impl Shell {
         // search row.
         let first_frame = !self.menus.shortcuts_shown;
         self.menus.shortcuts_shown = true;
-        let window = floating_window(
-            self.layout.windows.get("shortcuts").copied(),
-            "shortcuts",
+        let forcing = self.menus.shortcuts_rect_force.step(open);
+        let screen = ctx.content_rect();
+        let target =
+            SHORTCUTS_WINDOW.open_rect(self.layout.windows.get("shortcuts").copied(), screen);
+        let window = sized_window(
             self.localizer.tr("help-shortcuts"),
-            [470.0, 540.0],
-        );
-        let shown = window.open(&mut open).show(ctx, |ui| {
+            "shortcuts",
+            SHORTCUTS_WINDOW,
+            target,
+            forcing,
+        )
+        .open(&mut open);
+        let shown = window.show(ctx, |ui| {
+            let content = bound_content(ui, target);
             let hint = self.localizer.tr("shortcut-search");
             crate::panels::search_row(ui, &mut self.filters.shortcuts, &hint);
             let mut reset_all = false;
@@ -38,7 +54,8 @@ impl Shell {
                 &self.layout.shortcut_overrides,
                 |help| self.localizer.tr(help),
             );
-            let reset = self.shortcut_groups(ui, &groups, first_frame);
+            let pane = (content - SHORTCUTS_PANE_RESERVE).max(120.0);
+            let reset = self.shortcut_groups(ui, &groups, first_frame, pane);
             if reset_all {
                 self.layout.shortcut_overrides.clear();
             } else if let Some(index) = reset
@@ -49,10 +66,16 @@ impl Shell {
                     .remove(binding.shortcut.key());
             }
         });
-        if let Some(rect) = window_rect(&shown)
-            && self.layout.windows.get("shortcuts") != Some(&rect)
-        {
-            self.layout.windows.insert("shortcuts".to_owned(), rect);
+        let keep = keep_window_rect(
+            &mut self.menus.shortcuts_rect_force,
+            SHORTCUTS_WINDOW,
+            window_rect(&shown),
+            target,
+            forcing,
+            screen,
+        );
+        if self.layout.windows.get("shortcuts") != Some(&keep) {
+            self.layout.windows.insert("shortcuts".to_owned(), keep);
         }
         if !open {
             self.menus.shortcuts_shown = false;
@@ -66,10 +89,12 @@ impl Shell {
         ui: &mut egui::Ui,
         groups: &[shortcuts::ReferenceGroup],
         top: bool,
+        height: f32,
     ) -> Option<usize> {
         let mut reset = None;
         let mut area = egui::ScrollArea::vertical()
             .id_salt("shortcut-scroll")
+            .max_height(height)
             .auto_shrink([false, false]);
         if top {
             area = area.vertical_scroll_offset(0.0);

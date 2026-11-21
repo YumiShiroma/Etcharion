@@ -126,6 +126,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ui:** force the computed rect on the frame Preferences and Help open
 - **ui:** converge the topic windows to their target rect across frames
 - **ui:** save the target rectangle of the topic windows, not egui's reported one
+- **ui:** open Reports, Shortcuts, Datum and Quick part at one stable size
 - **ui:** arm the pointer warp only on a real press, not a held launch button
 - **ui:** split Preferences into six topics laid out like Help, with a search and a fixed row grid
 

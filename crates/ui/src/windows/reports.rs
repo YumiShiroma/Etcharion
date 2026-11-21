@@ -7,7 +7,18 @@
 use etcharion_ops::Report;
 
 use super::print::printer_available;
+use crate::windows::stable_window::{
+    RectForce, WindowSize, bound_content, keep_window_rect, sized_window,
+};
 use crate::*;
+
+/// The stable size of the Reports window: the tab strip, the scope row, the
+/// table and the footer open at 760 by 520; a drag may reach 1100 by 780 and
+/// never below 600 by 380, where the scope row still fits on one line.
+pub(crate) const REPORTS_WINDOW: WindowSize =
+    WindowSize::new([760.0, 520.0], [600.0, 380.0], [1100.0, 780.0]);
+/// Height the tabs, scope row, count, detail line and footer need above the table.
+const REPORTS_TABLE_RESERVE: f32 = 180.0;
 
 /// The Reports window and the table it last built.
 #[derive(Default)]
@@ -33,6 +44,8 @@ pub(crate) struct ReportsUi {
     scroll_row: Option<usize>,
     /// Text a row has to contain to be listed.
     pub(crate) filter: String,
+    /// Forces the computed rect while the frame egui remembers differs.
+    pub(crate) rect_force: RectForce,
 }
 
 /// The tabs, in the reference's order.
@@ -254,24 +267,20 @@ impl Shell {
     /// The window: tabs, scope, the table and the footer.
     pub(crate) fn reports_window(&mut self, ctx: &egui::Context) {
         let mut open = self.ui.reports.open;
-        let quiet = self.theme.text_tertiary();
-        // A window taller than the screen loses its footer, and the footer is
-        // where Run, Save and Print live; a rect remembered from a taller
-        // session is dropped rather than clamped, so the default size returns.
+        let forcing = self.ui.reports.rect_force.step(open);
         let screen = ctx.content_rect();
-        let restored = self
-            .layout
-            .windows
-            .get("reports")
-            .copied()
-            .filter(|rect| rect[3] <= screen.height() * 0.8);
-        let window = floating_window(
-            restored,
-            "reports",
+        let target = REPORTS_WINDOW.open_rect(self.layout.windows.get("reports").copied(), screen);
+        let quiet = self.theme.text_tertiary();
+        let window = sized_window(
             self.localizer.tr("action-reports"),
-            [760.0, 520.0],
-        );
-        let shown = window.open(&mut open).show(ctx, |ui| {
+            "reports",
+            REPORTS_WINDOW,
+            target,
+            forcing,
+        )
+        .open(&mut open);
+        let shown = window.show(ctx, |ui| {
+            let content = bound_content(ui, target);
             self.reports_tabs(ui);
             ui.separator();
             ui.horizontal(|ui| {
@@ -328,8 +337,11 @@ impl Shell {
             ui.add_space(6.0);
             // The table takes the whole width: a table inside a narrow
             // `allocate_ui` next to a side panel loses its header alignment, and
-            // the alignment is the point of a table.
-            self.reports_table(ui);
+            // the alignment is the point of a table. Its height comes from the
+            // window's target, not the screen, so a tab with more rows scrolls
+            // inside the frame instead of opening a taller one.
+            let table = (content - REPORTS_TABLE_RESERVE).max(120.0);
+            self.reports_table(ui, table);
             self.reports_detail(ui);
             ui.separator();
             ui.horizontal(|ui| {
@@ -354,10 +366,16 @@ impl Shell {
                 }
             });
         });
-        if let Some(rect) = window_rect(&shown)
-            && self.layout.windows.get("reports") != Some(&rect)
-        {
-            self.layout.windows.insert("reports".to_owned(), rect);
+        let keep = keep_window_rect(
+            &mut self.ui.reports.rect_force,
+            REPORTS_WINDOW,
+            window_rect(&shown),
+            target,
+            forcing,
+            screen,
+        );
+        if self.layout.windows.get("reports") != Some(&keep) {
+            self.layout.windows.insert("reports".to_owned(), keep);
         }
         self.ui.reports.open = open;
     }
@@ -425,7 +443,7 @@ impl Shell {
     }
 
     /// The table, or the reason there is none.
-    fn reports_table(&mut self, ui: &mut egui::Ui) {
+    fn reports_table(&mut self, ui: &mut egui::Ui, height: f32) {
         let report = &self.ui.reports.report;
         if report.headers.is_empty() {
             ui.weak(self.localizer.tr("reports-empty"));
@@ -433,10 +451,10 @@ impl Shell {
         }
         let theme = self.theme;
         let columns = report.headers.len();
-        // The table gets a fixed slice of the screen and scrolls inside it: a
+        // The table gets a fixed slice of the window and scrolls inside it: a
         // table that takes `available_height` grows the window until the footer
-        // is off the screen.
-        let height = (ui.ctx().content_rect().height() * 0.45).clamp(140.0, 400.0);
+        // is off the screen, and a tab with more rows would grow it again.
+        let height = height.max(120.0);
         let shown = matching_rows(report, self.ui.reports.filter.trim());
         let selected = self.ui.reports.selected_row;
         let scroll = self.ui.reports.scroll_row.take();

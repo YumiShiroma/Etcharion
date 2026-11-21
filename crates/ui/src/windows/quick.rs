@@ -7,8 +7,16 @@
 //! reference does. The tool stays armed after Apply, so a row of parts is a
 //! row of selections, not a row of re-armings.
 
+use super::stable_window::{RectForce, WindowSize, bound_content, keep_window_rect, sized_window};
 use crate::*;
 use etcharion_model::{Component, LayerSide};
+
+/// The stable size of the Quick part dialog: the pin count, three form rows and
+/// the footer open at 392 by 260, and its warning is drawn in the same frame.
+/// A drag may reach 520 by 420 and never below 360 by 220, where the designator
+/// field still fits beside its label.
+pub(crate) const QUICK_WINDOW: WindowSize =
+    WindowSize::new([392.0, 260.0], [360.0, 220.0], [520.0, 420.0]);
 
 /// The quick-part dialog and the pads it will use.
 pub(crate) struct QuickUi {
@@ -16,6 +24,8 @@ pub(crate) struct QuickUi {
     pub(crate) open: bool,
     /// The "designator is taken" warning is open.
     pub(crate) warning: bool,
+    /// Forces the dialog's computed rect while egui's differs.
+    pub(crate) rect_force: RectForce,
     /// Which side carries the part; remembered between openings.
     pub(crate) side: LayerSide,
     /// The designator field.
@@ -32,6 +42,7 @@ impl Default for QuickUi {
         Self {
             open: false,
             warning: false,
+            rect_force: RectForce::default(),
             side: LayerSide::Top,
             reference: String::new(),
             pins: Vec::new(),
@@ -136,83 +147,100 @@ impl Shell {
         let mut open = self.ui.quick.open;
         let mut apply = false;
         let mut cancel = false;
+        let forcing = self.ui.quick.rect_force.step(open);
+        let screen = ctx.content_rect();
+        let target = QUICK_WINDOW.open_rect(self.layout.windows.get("quick").copied(), screen);
         let quiet = self.theme.text_tertiary();
-        window_above_chrome(self.localizer.tr("action-quick-part"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_width(392.0)
-            .resizable(false)
-            .show(ctx, |ui| {
-                ui.set_min_width(376.0);
-                ui.label(
-                    egui::RichText::new(format!(
-                        "{}: {}",
-                        self.localizer.tr("quick-pins"),
-                        self.ui.quick.pins.len()
-                    ))
-                    .size(11.0)
-                    .color(quiet),
-                );
-                ui.add_space(10.0);
-                egui::Grid::new("quick-grid")
-                    .num_columns(2)
-                    .spacing([16.0, 8.0])
-                    .show(ui, |ui| {
-                        ui.add_sized(
-                            [104.0, 24.0],
-                            egui::Label::new(
-                                egui::RichText::new(self.localizer.tr("quick-side"))
-                                    .size(12.0)
-                                    .color(quiet),
-                            ),
-                        );
-                        ui.horizontal(|ui| {
-                            for side in [LayerSide::Top, LayerSide::Bottom] {
-                                if ui
-                                    .selectable_label(
-                                        self.ui.quick.side == side,
-                                        self.localizer.tr(crate::object_info::side_key(side)),
-                                    )
-                                    .clicked()
-                                {
-                                    self.ui.quick.side = side;
-                                }
-                            }
-                        });
-                        ui.end_row();
-
-                        ui.add_sized(
-                            [104.0, 24.0],
-                            egui::Label::new(
-                                egui::RichText::new(self.localizer.tr("quick-reference"))
-                                    .size(12.0)
-                                    .color(quiet),
-                            ),
-                        );
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.ui.quick.reference)
-                                .hint_text("R11")
-                                .desired_width(200.0),
-                        );
-                        ui.end_row();
-
-                        ui.add_sized(
-                            [104.0, 24.0],
-                            egui::Label::new(
-                                egui::RichText::new(self.localizer.tr("quick-pins"))
-                                    .size(12.0)
-                                    .color(quiet),
-                            ),
-                        );
-                        ui.label(
-                            egui::RichText::new(format!("{}", self.ui.quick.pins.len()))
+        let window = sized_window(
+            self.localizer.tr("action-quick-part"),
+            "quick",
+            QUICK_WINDOW,
+            target,
+            forcing,
+        )
+        .open(&mut open);
+        let shown = window.show(ctx, |ui| {
+            bound_content(ui, target);
+            ui.label(
+                egui::RichText::new(format!(
+                    "{}: {}",
+                    self.localizer.tr("quick-pins"),
+                    self.ui.quick.pins.len()
+                ))
+                .size(11.0)
+                .color(quiet),
+            );
+            ui.add_space(10.0);
+            egui::Grid::new("quick-grid")
+                .num_columns(2)
+                .spacing([16.0, 8.0])
+                .show(ui, |ui| {
+                    ui.add_sized(
+                        [104.0, 24.0],
+                        egui::Label::new(
+                            egui::RichText::new(self.localizer.tr("quick-side"))
                                 .size(12.0)
-                                .monospace(),
-                        );
-                        ui.end_row();
+                                .color(quiet),
+                        ),
+                    );
+                    ui.horizontal(|ui| {
+                        for side in [LayerSide::Top, LayerSide::Bottom] {
+                            if ui
+                                .selectable_label(
+                                    self.ui.quick.side == side,
+                                    self.localizer.tr(crate::object_info::side_key(side)),
+                                )
+                                .clicked()
+                            {
+                                self.ui.quick.side = side;
+                            }
+                        }
                     });
-                (apply, cancel) = self.quick_buttons(ui);
-            });
+                    ui.end_row();
+
+                    ui.add_sized(
+                        [104.0, 24.0],
+                        egui::Label::new(
+                            egui::RichText::new(self.localizer.tr("quick-reference"))
+                                .size(12.0)
+                                .color(quiet),
+                        ),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.ui.quick.reference)
+                            .hint_text("R11")
+                            .desired_width(200.0),
+                    );
+                    ui.end_row();
+
+                    ui.add_sized(
+                        [104.0, 24.0],
+                        egui::Label::new(
+                            egui::RichText::new(self.localizer.tr("quick-pins"))
+                                .size(12.0)
+                                .color(quiet),
+                        ),
+                    );
+                    ui.label(
+                        egui::RichText::new(format!("{}", self.ui.quick.pins.len()))
+                            .size(12.0)
+                            .monospace(),
+                    );
+                    ui.end_row();
+                });
+            (apply, cancel) = self.quick_buttons(ui);
+        });
+        let keep = keep_window_rect(
+            &mut self.ui.quick.rect_force,
+            QUICK_WINDOW,
+            window_rect(&shown),
+            target,
+            forcing,
+            screen,
+        );
+        if self.layout.windows.get("quick") != Some(&keep) {
+            self.layout.windows.insert("quick".to_owned(), keep);
+        }
         if apply && self.apply_quick_part() {
             cancel = true;
         }
@@ -229,38 +257,59 @@ impl Shell {
     }
 
     /// The warning that closes into the next free designator.
+    ///
+    /// It is drawn in the same window, at the same rect, as the form: only the
+    /// rows change, so closing it returns to the form the user was looking at.
     fn quick_warning(&mut self, ctx: &egui::Context) {
         let mut open = true;
         let mut close = false;
         let taken = self.ui.quick.reference.clone();
-        window_above_chrome(self.localizer.tr("action-quick-part"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_width(320.0)
-            .resizable(false)
-            .show(ctx, |ui| {
-                ui.label(
-                    egui::RichText::new(format!("{} «{taken}»", self.localizer.tr("quick-taken")))
-                        .size(12.0)
-                        .color(self.theme.warn()),
-                );
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new(self.localizer.tr("action-ok")).size(12.0),
-                                )
-                                .min_size(egui::vec2(86.0, 26.0)),
+        let forcing = self.ui.quick.rect_force.step(open);
+        let screen = ctx.content_rect();
+        let target = QUICK_WINDOW.open_rect(self.layout.windows.get("quick").copied(), screen);
+        let window = sized_window(
+            self.localizer.tr("action-quick-part"),
+            "quick",
+            QUICK_WINDOW,
+            target,
+            forcing,
+        )
+        .open(&mut open);
+        let shown = window.show(ctx, |ui| {
+            bound_content(ui, target);
+            ui.label(
+                egui::RichText::new(format!("{} «{taken}»", self.localizer.tr("quick-taken")))
+                    .size(12.0)
+                    .color(self.theme.warn()),
+            );
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(self.localizer.tr("action-ok")).size(12.0),
                             )
-                            .clicked()
-                        {
-                            close = true;
-                        }
-                    });
+                            .min_size(egui::vec2(86.0, 26.0)),
+                        )
+                        .clicked()
+                    {
+                        close = true;
+                    }
                 });
             });
+        });
+        let keep = keep_window_rect(
+            &mut self.ui.quick.rect_force,
+            QUICK_WINDOW,
+            window_rect(&shown),
+            target,
+            forcing,
+            screen,
+        );
+        if self.layout.windows.get("quick") != Some(&keep) {
+            self.layout.windows.insert("quick".to_owned(), keep);
+        }
         if close || !open {
             // Closing the warning renames the field instead of losing the part.
             self.ui.quick.reference = next_free_reference(&taken, &self.board.components);

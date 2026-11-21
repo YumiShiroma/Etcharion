@@ -12,6 +12,8 @@ pub(crate) struct OriginsUi {
     pub(crate) pending: Option<OriginKind>,
     /// Whether the datum window is open.
     pub(crate) show: bool,
+    /// Forces the datum window's computed rect while egui's differs.
+    pub(crate) rect_force: crate::windows::stable_window::RectForce,
     /// Point the datum coordinates describe, in millimetres.
     pub(crate) pick: Option<[f32; 2]>,
     /// Target X for that point, in millimetres.
@@ -25,6 +27,7 @@ impl Default for OriginsUi {
         Self {
             pending: None,
             show: false,
+            rect_force: crate::windows::stable_window::RectForce::default(),
             pick: None,
             x_mm: 0.0,
             y_mm: 0.0,
