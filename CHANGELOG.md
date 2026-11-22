@@ -14,6 +14,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Documentation
 
+- **help:** the first-run guide and its clips match the program, claim by claim
+
 - keep an append-only metrics log
 - **roadmap:** record 0.0.13 as done and open 0.0.14
 - **roadmap:** consolidate the remaining work into a backlog

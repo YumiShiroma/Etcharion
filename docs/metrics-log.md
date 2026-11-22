@@ -13366,3 +13366,30 @@ Fixture: `/home/ann/Work/a-customer/sample-HFv3/project.etchio`
 (private, read only): `info` printed the eight-prefix title before the change
 and `st500-hfv3_panel2x2` after. Default tests 1345 (13 ignored); locale keys
 2678; `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.813 — The guide describes the program, not a remembered one
+
+The first-run guide and its animated window were written from memory, and an
+audit against the code found 47 wrong claims out of 170, 18 unverifiable and 8
+partly wrong. The wheel does not zoom (it pans; `Ctrl`+wheel zooms), layers
+paint bottom-first with drills on top and are toggled by a dot rather than an
+eye, `Esc` erases a measurement instead of keeping it, the cut is `Правка →
+Обрезать` with `Объект | Линия`, and the datum is `Правка → Начало координат →
+Опорная точка…`. Every quoted label, status line and number was re-checked
+against `crates/i18n/locales/ru/etcharion.ftl` or the `format!` that prints it,
+so status examples now read `Выбрано: N · …`, `<слой> · N точек`, `4
+фрагментов`, `Применено D14 · 256 объектов` and `8 находок`. All twelve clips
+were corrected and re-rendered at 48 % and 80 % of their timelines: `Ctrl`+wheel
+for zoom, the dot and the grip on a layer row, three holes on a tab bridge, `R12
+· 2`, and the export status line. Four passages were added for capabilities the
+guide had never mentioned — 3D and `export-3d`, `Стек слоёв` with film
+compensation, `Залить слой` with the join/via/net repairs and
+`Увеличить / уменьшить`, and manual tabs with `Файл → Печать…`, the ribbon
+editor, icon pack, test points and workspaces. Claims the program does not
+support — a production package with a report, printing a report with layer
+selection, a ribbon that ends at `Отчёты` — were removed rather than softened.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture; the audit itself is `/tmp/scratch/help-audit.md` (not committed).
+Tests unchanged at 1346 (13 ignored); locale keys 2678;
+`xtask/style-baseline.txt` unchanged and empty.
