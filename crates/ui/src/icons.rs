@@ -84,6 +84,7 @@ pack! {
     Silk => "silk", "A spool of silk.";
     Mask => "mask", "A mask shield.";
     Move => "move", "A four-way move.";
+    Select => "select", "An arrow cursor: pick objects or a box.";
     Draw => "draw", "A polyline with marked ends.";
     Polygon => "polygon", "A closed polygon: the contour tool.";
     Flash => "flash", "A pad flash: a square with its opening.";

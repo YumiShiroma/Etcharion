@@ -146,19 +146,22 @@ placed or dragged tab snaps to the nearest channel within `CHANNEL_SNAP_MM` =
 2.0 mm: a click 1.5 mm off the channel centre lands on it, the long axis is
 forced along the seam (across the channel), the depth becomes the channel
 width, and the two edge rows are recomputed for the channel, rail or board
-alike. Width, hole count, pitch, drill and the copper-free switch survive. A
-drag shows a dashed ghost of the snapped target; released outside the radius,
-the tab goes back to where the drag began. A click away from every channel
-places nothing, because a bridge that reaches no copper is the defect this
-template removes. The first tab is `Tab::default_at`: 3.0 mm wide, 2.0 mm deep,
-three 0.5 mm holes at a 0.75 mm pitch, two rows, copper-free, angle 0. A placed
-tab is selected by its own contour in panel space rather than by the board
-picker; the selected, staged, dragged and ghost tab draws its real contour —
-the waist and the fillets — plus a cross at every hole in the overlay, drags
-through the grid and channel snaps, turns a quarter with `R`, and is removed
-with `Delete`. The features step's `Placed tab` section
-edits depth, width, hole count, pitch, drill and copper-free as label/control
-rows.
+alike. The staged template comes from the specification, not a fixed default:
+`tab_holes` and `mouse_bite_mm` choose the row and `bridge_layout` gives the
+width that row needs, so five 0.5 mm holes stage a 4.5 mm tab and three stage
+3.0 mm. Each placed tab stores its own width, count, pitch and drill, so a
+setting changed afterwards affects only the next placement; an existing tab
+keeps the values it was placed with. Width, hole count, pitch, drill and the
+copper-free switch survive a drag. A drag shows a dashed ghost of the snapped
+target; released outside the radius, the tab goes back to where the drag
+began. A click away from every channel places nothing, because a bridge that
+reaches no copper is the defect this template removes. A placed tab is selected
+by its own contour in panel space rather than by the board picker; the selected,
+staged, dragged and ghost tab draws its real contour — the waist and the
+fillets, subdivided adaptively for the zoom — plus a cross at every hole in the
+overlay, drags through the grid and channel snaps, turns a quarter with `R`,
+and is removed with `Delete`. The features step's `Placed tab` section edits
+depth, width, hole count, pitch, drill and copper-free as label/control rows.
 
 Each add, move, rotate, remove and field change is one `Commit::tabs`, which
 stores the two `PanelSpec` values because the tabs are not board geometry.

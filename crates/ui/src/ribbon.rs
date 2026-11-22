@@ -730,6 +730,47 @@ mod tests {
     }
 
     #[test]
+    fn the_move_entry_keeps_its_own_key_icon_and_hint() {
+        let action = RibbonAction::Tool(Tool::Move);
+        assert_eq!(action.key(), "move");
+        assert_eq!(action.icon(), Icon::Move);
+        assert_eq!(action.label_key(), "action-move");
+        let localizer = Localizer::new("en").expect("the test locale loads");
+        assert!(localizer.has("tool-hint-move"), "Move keeps its own hint");
+        assert!(action.applies(Mode::Cam));
+        assert!(action.applies(Mode::Dfm));
+        assert_eq!(RibbonAction::from_key("move"), Some(action));
+
+        let select = RibbonAction::Tool(Tool::SelectTabs);
+        assert_eq!(select.key(), "select_tabs");
+        assert_ne!(select.icon(), action.icon(), "Select tabs is not Move");
+        assert_ne!(
+            select.icon(),
+            Icon::Move,
+            "Select tabs draws its own cursor, not the move arrows"
+        );
+    }
+
+    #[test]
+    fn a_legacy_move_key_stays_move_through_migration_and_adoption() {
+        let mut layout = Layout {
+            ribbon_order: vec!["move".to_owned()],
+            ..Layout::default()
+        };
+        assert!(migrate(&mut layout));
+        for mode in Mode::ALL {
+            assert_eq!(order(&layout, mode), vec![RibbonAction::Tool(Tool::Move)]);
+        }
+        assert!(adopt(&mut layout), "Select tabs is adopted into Panel");
+        assert_eq!(
+            RibbonAction::from_key("move"),
+            Some(RibbonAction::Tool(Tool::Move)),
+            "adoption must not rewrite the Move key"
+        );
+        assert!(!order(&layout, Mode::Cam).contains(&RibbonAction::Tool(Tool::SelectTabs)));
+    }
+
+    #[test]
     fn every_entry_has_a_unique_name_and_reads_back() {
         let mut keys = Vec::new();
         for action in RibbonAction::ALL {

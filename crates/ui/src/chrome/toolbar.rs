@@ -341,7 +341,7 @@ impl Tool {
             Tool::Pour => Icon::Layers,
             Tool::BuildPanel => Icon::Workspaces,
             Tool::PlaceTab => Icon::Apply,
-            Tool::SelectTabs => Icon::Move,
+            Tool::SelectTabs => Icon::Select,
             Tool::RotateTabs => Icon::Rotate,
             Tool::DeleteTabs => Icon::Delete,
             Tool::FitWindow => Icon::Fit,

@@ -129,7 +129,7 @@ impl TabTool {
     ///
     /// A click away from every channel stages nothing, because a bridge that
     /// does not reach the copper is the defect this template exists to remove.
-    pub(crate) fn stage(&mut self, channels: &[Channel], at: [f64; 2]) -> bool {
+    pub(crate) fn stage(&mut self, spec: &PanelSpec, channels: &[Channel], at: [f64; 2]) -> bool {
         if let Some(position) = self
             .staged
             .iter()
@@ -138,7 +138,7 @@ impl TabTool {
             self.staged.remove(position);
             return true;
         }
-        let Some(tab) = snap_tab(&Tab::default_at(at), at, channels) else {
+        let Some(tab) = snap_tab(&etcharion_ops::tab_template(spec, at), at, channels) else {
             return false;
         };
         if self.staged.iter().any(|staged| same_place(staged, &tab)) {
@@ -151,8 +151,16 @@ impl TabTool {
     /// Stages one tab on every channel the box crosses.
     ///
     /// A box is another way to say "here": a tab on each cut line inside it,
-    /// at the box's centre along that line and never past its usable run.
-    pub(crate) fn stage_box(&mut self, channels: &[Channel], from: [f64; 2], to: [f64; 2]) -> bool {
+    /// at the box's centre along that line and never past its usable run. Each
+    /// tab takes the spec's row template, so a later setting change only
+    /// affects tabs staged afterwards.
+    pub(crate) fn stage_box(
+        &mut self,
+        spec: &PanelSpec,
+        channels: &[Channel],
+        from: [f64; 2],
+        to: [f64; 2],
+    ) -> bool {
         let (x0, x1) = (from[0].min(to[0]), from[0].max(to[0]));
         let (y0, y1) = (from[1].min(to[1]), from[1].max(to[1]));
         let mut staged = false;
@@ -171,7 +179,7 @@ impl TabTool {
                     [((x0 + x1) / 2.0).clamp(channel.lo, channel.hi), channel.at]
                 }
             };
-            let Some(tab) = snap_tab(&Tab::default_at(at), at, channels) else {
+            let Some(tab) = snap_tab(&etcharion_ops::tab_template(spec, at), at, channels) else {
                 continue;
             };
             if !self.staged.iter().any(|staged| same_place(staged, &tab)) {
@@ -503,6 +511,8 @@ mod tests {
             attachment: etcharion_ops::FrameAttachment::Tabs,
             tab_mm: 3.0,
             tabs_per_edge: 1,
+            tab_holes: 3,
+            mouse_bite_mm: 0.5,
             ..PanelSpec::default()
         }
     }
@@ -544,7 +554,10 @@ mod tests {
     }
 
     fn staged_at(tool: &mut TabTool, at: [f64; 2]) {
-        assert!(tool.stage(&channels(), at), "a channel is under the click");
+        assert!(
+            tool.stage(&spec(), &channels(), at),
+            "a channel is under the click"
+        );
     }
 
     #[test]
@@ -575,7 +588,7 @@ mod tests {
         tool.arm_tool(PanelTool::Place);
         staged_at(&mut tool, [28.5, 20.0]);
         assert_eq!(tool.pick_count(), 1);
-        assert!(tool.stage(&channels(), [28.5, 20.0]));
+        assert!(tool.stage(&spec(), &channels(), [28.5, 20.0]));
         assert_eq!(tool.pick_count(), 0, "the second click takes it back out");
         assert!(tool.staged().is_empty());
     }
@@ -704,7 +717,7 @@ mod tests {
         let channels = channels();
         let mut tool = TabTool::default();
         tool.arm_tool(PanelTool::Place);
-        tool.stage(&channels, [28.5, 20.0]);
+        tool.stage(&spec, &channels, [28.5, 20.0]);
         let before = serde_json::to_vec(&spec).unwrap();
         tool.cancel(&mut spec);
         assert_eq!(serde_json::to_vec(&spec).unwrap(), before);
@@ -717,7 +730,7 @@ mod tests {
         let channels = channels();
         let mut tool = TabTool::default();
         tool.arm_tool(PanelTool::Place);
-        assert!(tool.stage(&channels, [30.0, 22.0]));
+        assert!(tool.stage(&spec(), &channels, [30.0, 22.0]));
         let tab = tool.staged()[0];
         assert_eq!(tab.at, [28.5, 22.0], "1.5 mm off lands on the channel");
         assert_eq!(tab.depth_mm, 3.0, "the depth is the gap");
@@ -727,11 +740,51 @@ mod tests {
     }
 
     #[test]
+    fn a_placement_takes_its_holes_and_width_from_the_specification() {
+        let channels = channels();
+        for (holes, width) in [(5, 4.5), (3, 3.0)] {
+            let mut spec = spec();
+            spec.tab_holes = holes;
+            let mut tool = TabTool::default();
+            tool.arm_tool(PanelTool::Place);
+            assert!(tool.stage(&spec, &channels, [28.5, 20.0]));
+            let tab = tool.staged()[0];
+            assert_eq!(tab.holes, holes, "{holes} holes requested");
+            assert_eq!(tab.width_mm, width, "the row's computed width");
+            assert_eq!(
+                etcharion_ops::tab_hole_centres(&tab).len(),
+                holes as usize * 2,
+                "two rows of {holes} holes"
+            );
+        }
+    }
+
+    #[test]
+    fn changing_the_hole_setting_changes_only_tabs_staged_afterwards() {
+        let channels = channels();
+        let mut spec = spec();
+        spec.tab_holes = 5;
+        let mut tool = TabTool::default();
+        tool.arm_tool(PanelTool::Place);
+        assert!(tool.stage(&spec, &channels, [28.5, 20.0]));
+        let first = tool.staged()[0];
+        assert_eq!(first.holes, 5);
+        assert_eq!(first.width_mm, 4.5);
+
+        spec.tab_holes = 3;
+        assert!(tool.stage(&spec, &channels, [28.5, 24.0]));
+        let second = tool.staged()[1];
+        assert_eq!(second.holes, 3);
+        assert_eq!(second.width_mm, 3.0);
+        assert_eq!(tool.staged()[0], first, "the earlier tab keeps its own row");
+    }
+
+    #[test]
     fn a_placement_further_than_two_millimetres_stages_nothing() {
         let channels = channels();
         let mut tool = TabTool::default();
         tool.arm_tool(PanelTool::Place);
-        assert!(!tool.stage(&channels, [32.0, 25.0]));
+        assert!(!tool.stage(&spec(), &channels, [32.0, 25.0]));
         assert!(tool.staged().is_empty());
     }
 
@@ -739,7 +792,7 @@ mod tests {
     fn a_box_stages_one_tab_on_every_cut_line_it_crosses() {
         let mut tool = TabTool::default();
         tool.arm_tool(PanelTool::Place);
-        assert!(tool.stage_box(&channels(), [0.0, 0.0], [60.0, 40.0]));
+        assert!(tool.stage_box(&spec(), &channels(), [0.0, 0.0], [60.0, 40.0]));
         assert!(tool.pick_count() >= 2, "the box crossed several channels");
         let placed = tool.staged().to_vec();
         assert!(
@@ -757,7 +810,7 @@ mod tests {
         let mut history = History::new(8);
         let mut tool = TabTool::default();
         tool.arm_tool(PanelTool::Place);
-        tool.stage(&channels, [28.5, 20.0]);
+        tool.stage(&spec, &channels, [28.5, 20.0]);
         tool.confirm(&mut spec, &mut history);
         tool.arm_tool(PanelTool::Select);
         tool.selected = Some(TabSelection::Placed(0));
@@ -781,7 +834,7 @@ mod tests {
         let mut history = History::new(8);
         let mut tool = TabTool::default();
         tool.arm_tool(PanelTool::Place);
-        tool.stage(&channels, [28.5, 20.0]);
+        tool.stage(&spec, &channels, [28.5, 20.0]);
         tool.confirm(&mut spec, &mut history);
         tool.arm_tool(PanelTool::Select);
         tool.selected = Some(TabSelection::Placed(0));

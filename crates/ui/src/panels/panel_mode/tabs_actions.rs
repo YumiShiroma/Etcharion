@@ -206,7 +206,7 @@ impl Shell {
         }
         let channels = self.tab_channels();
         let at = [f64::from(point[0]), f64::from(point[1])];
-        if self.ui.tab.stage(&channels, at) {
+        if self.ui.tab.stage(&self.editors.panel_spec, &channels, at) {
             self.refresh_overlay();
         }
     }
@@ -216,7 +216,10 @@ impl Shell {
         let channels = self.tab_channels();
         let from = [f64::from(from[0]), f64::from(from[1])];
         let to = [f64::from(to[0]), f64::from(to[1])];
-        let staged = self.ui.tab.stage_box(&channels, from, to);
+        let staged = self
+            .ui
+            .tab
+            .stage_box(&self.editors.panel_spec, &channels, from, to);
         if staged {
             self.refresh_overlay();
         }

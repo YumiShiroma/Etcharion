@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.800 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.801 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -29,6 +29,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **formats:** declare the limits every reader enforces, with their code paths
 
 ### Features
+
+- **panel:** place a tab from the spec's hole count and mouse-bite drill, so 5 holes make a 4.5 mm bridge
 
 - **panel:** export a tab's waist and fillets as true `G02`/`G03` arcs and draw them adaptively at any zoom
 
@@ -113,6 +115,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ui:** lay the shortcut reference out as a fixed two-column table with every group header
 
 ### Fixes
+
+- **ui:** give `Select tabs` its own cursor icon so the ribbon's `Move` entry is the only four-way move
 
 - **ui:** draw a selected, staged, dragged or ghost tab's real waist-and-fillet contour instead of its rectangle
 

@@ -13135,3 +13135,26 @@ and the exported text contains the `G02`/`G03` markers for the tab.
 Command: `cargo test --workspace` and `cargo xtask check` (debug, default
 features). No fixture. Default tests 1303 (13 ignored); locale keys 2650;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.801 — A hand-placed tab takes its row from the spec, and Move is Move
+
+`Place tab` always started from `Tab::default_at`, so a panel whose settings said
+five holes still got three and a 3.0 mm bridge. Placement now calls
+`tab_template(spec, at)`: the row is `tab_holes` of `mouse_bite_mm`, and
+`bridge_layout` supplies the width that row needs, so five 0.5 mm holes make a
+4.5 mm tab and three make 3.0 mm, for a board seam and a rail seam alike. The
+spec is only read when a tab is staged, and each placed tab stores its own
+fields, so changing the setting afterwards affects the next placement and never
+an existing one. With no holes, the `tab_mm` fallback (or 3.0 mm) stands in.
+
+The ribbon's panel row also had two entries sharing one drawing: `Select tabs`
+drew the four-way move arrows while `Move` kept the same icon, so the two were
+indistinguishable. `Icon::Select` is a new bundled cursor drawing used only by
+`Select tabs`; `Move` keeps the `move` key, `Icon::Move`, `action-move` and the
+`tool-hint-move` hint, and still runs `arm_move`. A legacy layout storing
+`move` reads back as `Tool::Move` through both `migrate` and `adopt`, so the
+wrong key is not reintroduced.
+
+Command: `cargo test --workspace` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1303 (13 ignored); locale keys 2650;
+`xtask/style-baseline.txt` unchanged and empty.
