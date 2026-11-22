@@ -215,6 +215,7 @@ impl Shell {
             || self.cursor.move_mode
             || self.origins_ui.pending.is_some()
             || self.ui.cut.armed
+            || self.ui.tab.armed
             || self.trace_armed()
             || self.polygon_armed()
             || self.round_armed()
@@ -230,6 +231,7 @@ impl Shell {
         } else {
             self.selection_count()
         };
+        self.tab_status(ui);
         let Some((key, args)) = stage_hint(self.stage_tool(), count) else {
             return;
         };
@@ -271,6 +273,38 @@ impl Shell {
         // Enter is the other confirmation, for a keyboard-driven draw.
         if ui.ctx().input(|input| input.key_pressed(egui::Key::Enter)) {
             self.finish_trace();
+        }
+    }
+
+    /// The Place tab tool, and the selected tab's own keys.
+    fn tab_status(&self, ui: &mut egui::Ui) {
+        if self.ui.tab.armed {
+            ui.separator();
+            ui.label(
+                egui::RichText::new(format!(
+                    "{}: {}",
+                    self.localizer.tr("action-place-tab"),
+                    self.localizer.tr("tab-armed")
+                ))
+                .size(12.0)
+                .color(self.theme.accent_strong()),
+            );
+            ui.label(
+                egui::RichText::new(format!(
+                    "{} · {}",
+                    self.localizer.tr("status-confirm-right"),
+                    self.localizer.tr("status-cancel-esc")
+                ))
+                .size(12.0)
+                .color(self.theme.text_tertiary()),
+            );
+        } else if self.ui.tab.selected.is_some() {
+            ui.separator();
+            ui.label(
+                egui::RichText::new(self.localizer.tr("tab-selected"))
+                    .size(12.0)
+                    .color(self.theme.accent()),
+            );
         }
     }
 

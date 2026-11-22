@@ -306,6 +306,10 @@ impl Shell {
         rect: egui::Rect,
         pixels_per_point: f32,
     ) {
+        // A drag on a placed tab belongs to the tab, not to the rubber band.
+        if self.ui.tab.dragging() {
+            return;
+        }
         if self.tool_mode == ToolMode::Select {
             if response.drag_started_by(egui::PointerButton::Primary) {
                 self.drag_select = response.interact_pointer_pos();

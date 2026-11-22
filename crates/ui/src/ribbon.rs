@@ -47,7 +47,7 @@ pub(crate) enum RibbonAction {
 
 impl RibbonAction {
     /// Every entry, in the order a fresh session sees them.
-    pub(crate) const ALL: [Self; 40] = [
+    pub(crate) const ALL: [Self; 41] = [
         Self::New,
         Self::Save,
         Self::Open,
@@ -87,6 +87,7 @@ impl RibbonAction {
         Self::Tool(Tool::Apply),
         Self::Tool(Tool::SaveRecipe),
         Self::Tool(Tool::BuildPanel),
+        Self::Tool(Tool::PlaceTab),
         Self::Tool(Tool::Labels),
     ];
 
@@ -230,7 +231,7 @@ impl RibbonAction {
                 | Tool::SaveRecipe
                 | Tool::Labels,
             ) => matches!(mode, Mode::Stencil),
-            Self::Tool(Tool::BuildPanel) => matches!(mode, Mode::Panelize),
+            Self::Tool(Tool::BuildPanel | Tool::PlaceTab) => matches!(mode, Mode::Panelize),
             Self::Tool(_) => false,
         }
     }
@@ -496,6 +497,7 @@ const fn tool_key(tool: Tool) -> &'static str {
         Tool::Undo => "undo",
         Tool::Redo => "redo",
         Tool::BuildPanel => "build_panel",
+        Tool::PlaceTab => "place_tab",
         Tool::Collect => "collect",
         Tool::NewAperture => "new_aperture",
         Tool::ApertureLibrary => "aperture_library",
@@ -550,6 +552,7 @@ const fn tool_group(tool: Tool) -> &'static str {
         | Tool::GeneratePaste
         | Tool::SaveRecipe
         | Tool::BuildPanel
+        | Tool::PlaceTab
         | Tool::NewAperture
         | Tool::ApertureLibrary
         | Tool::Collect

@@ -195,7 +195,11 @@ impl Shell {
                 // Picking uses the raw pointer: rounding the click to
                 // the snap grid would move it off a small pad.
                 ToolMode::Select => {
-                    self.pick_at(raw, additive(&response.ctx));
+                    // A placed tab is not in the board's pick index: it is a
+                    // panel-space rectangle, so it is tested here first.
+                    if !self.select_tab_at(raw) {
+                        self.pick_at(raw, additive(&response.ctx));
+                    }
                 }
                 ToolMode::Pan => {}
             }
@@ -211,6 +215,17 @@ impl Shell {
     /// take the buttons before an object is picked; the order is the order the
     /// arms are checked in and must not change.
     fn tool_owns_click(&mut self, secondary: bool, raw: [f32; 2], world: [f32; 2]) -> bool {
+        // The Place tab tool owns both buttons: left places another tab at the
+        // snapped point, the right one confirms the set and leaves the tool.
+        if self.ui.tab.armed {
+            if secondary {
+                self.ui.tab.armed = false;
+                self.refresh_overlay();
+            } else {
+                self.place_tab_at(world);
+            }
+            return true;
+        }
         // Left adds a vertex; the right button confirmed the trace on its
         // press, before this click was looked at.
         if self.trace_armed() {

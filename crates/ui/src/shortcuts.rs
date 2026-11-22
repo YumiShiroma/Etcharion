@@ -539,7 +539,13 @@ impl Shell {
         }
         // A clear view: the first press leaves the command, the next drops the
         // selection.
-        if self.ui.flash.armed() {
+        if self.ui.tab.armed {
+            self.ui.tab.armed = false;
+            self.refresh_overlay();
+        } else if self.ui.tab.selected.take().is_some() {
+            // The tab selection is its own; Esc drops it before the board's.
+            self.refresh_overlay();
+        } else if self.ui.flash.armed() {
             self.leave_flash_place();
         } else if self.ui.text.layer.is_some() {
             self.leave_text_tool();
@@ -628,33 +634,33 @@ impl Shell {
         if keys.has(Shortcut::PanTool) {
             self.tool_mode = ToolMode::Pan;
         }
-        if keys.has(Shortcut::Undo)
-            && !self.panel_read_only()
-            && self.history.undo(&mut self.board).is_some()
-        {
-            self.rebuild();
+        if keys.has(Shortcut::Undo) {
+            self.undo_last();
         }
-        if keys.has(Shortcut::Redo)
-            && !self.panel_read_only()
-            && self.history.redo(&mut self.board).is_some()
-        {
-            self.rebuild();
+        if keys.has(Shortcut::Redo) {
+            self.redo_last();
         }
         if keys.has(Shortcut::Delete) {
-            // Objects first: a part is made of pads, so when both are
-            // highlighted the newer board click wins. With neither, the key is
-            // a no-op — it never arms a command or opens a dialog.
-            match delete::key_target(
-                self.selection_count(),
-                self.editors.component_selection.is_some(),
-            ) {
-                delete::DeleteTarget::Objects => {
-                    self.delete_selected_objects();
+            // A placed tab is the selection Panel mode owns; the board's
+            // object and part targets are for the other modes.
+            if self.ui.tab.selected.is_some() {
+                self.delete_selected_tab();
+            } else {
+                // Objects first: a part is made of pads, so when both are
+                // highlighted the newer board click wins. With neither, the key
+                // is a no-op — it never arms a command or opens a dialog.
+                match delete::key_target(
+                    self.selection_count(),
+                    self.editors.component_selection.is_some(),
+                ) {
+                    delete::DeleteTarget::Objects => {
+                        self.delete_selected_objects();
+                    }
+                    delete::DeleteTarget::Part => {
+                        self.delete_selected_part();
+                    }
+                    delete::DeleteTarget::None => {}
                 }
-                delete::DeleteTarget::Part => {
-                    self.delete_selected_part();
-                }
-                delete::DeleteTarget::None => {}
             }
         }
         self.apply_selection_shortcuts(keys);
@@ -663,6 +669,9 @@ impl Shell {
         }
         if keys.has(Shortcut::CycleBackward) {
             self.cycle_selection(false);
+        }
+        if keys.has(Shortcut::RotateTab) {
+            self.rotate_selected_tab();
         }
         if keys.has(Shortcut::RotateClockwise) {
             self.arm_command(Command::Rotate(90.0));

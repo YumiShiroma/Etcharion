@@ -153,9 +153,12 @@ impl Shell {
 
                 self.paint_board(ui, rect);
 
+                // A tab drag is its own gesture: it moves a placed tab in the
+                // panel spec, not board objects, and its overlay follows.
+                self.drag_tab(&response, rect, pixels_per_point);
                 // A drag that is not moving the selection draws the rubber band,
                 // so the move tool and box selection share the left button.
-                if self.cursor.move_from.is_none() {
+                if self.cursor.move_from.is_none() && !self.ui.tab.dragging() {
                     self.select_drag(ui, &response, rect, pixels_per_point);
                 }
 

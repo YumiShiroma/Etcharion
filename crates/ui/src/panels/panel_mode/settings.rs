@@ -208,6 +208,7 @@ impl Shell {
             false,
             |shell, ui| {
                 shell.panel_attachment(ui);
+                shell.panel_tab_fields(ui);
                 length_row(
                     ui,
                     &shell.localizer,
@@ -270,6 +271,85 @@ impl Shell {
                 );
             },
         );
+    }
+
+    /// The selected placed tab's fields, as label and control rows.
+    ///
+    /// The values write the panel specification directly; a changed row is one
+    /// history step and one panel rebuild, the same as placing or dragging.
+    fn panel_tab_fields(&mut self, ui: &mut egui::Ui) {
+        let Some(index) = self.ui.tab.selected else {
+            return;
+        };
+        if index >= self.editors.panel_spec.placed_tabs.len() {
+            self.ui.tab.selected = None;
+            return;
+        }
+        let before = self.editors.panel_spec.clone();
+        ui.separator();
+        ui.label(
+            egui::RichText::new(self.localizer.tr("panel-tab-section"))
+                .size(10.5)
+                .color(self.theme.text_secondary()),
+        );
+        let tab = &mut self.editors.panel_spec.placed_tabs[index];
+        length_row(
+            ui,
+            &self.localizer,
+            self.theme,
+            "panel-tab-depth",
+            &mut tab.depth_mm,
+            0.5,
+            10.0,
+        );
+        length_row(
+            ui,
+            &self.localizer,
+            self.theme,
+            "panel-tab-width",
+            &mut tab.width_mm,
+            0.5,
+            10.0,
+        );
+        count_row(
+            ui,
+            &self.localizer,
+            self.theme,
+            "panel-tab-holes",
+            &mut tab.holes,
+            0,
+            16,
+        );
+        length_row(
+            ui,
+            &self.localizer,
+            self.theme,
+            "panel-tab-pitch",
+            &mut tab.pitch_mm,
+            0.1,
+            5.0,
+        );
+        length_row(
+            ui,
+            &self.localizer,
+            self.theme,
+            "panel-tab-hole",
+            &mut tab.hole_mm,
+            0.1,
+            3.0,
+        );
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                [96.0, 20.0],
+                egui::Label::new(
+                    egui::RichText::new(self.localizer.tr("panel-copper-free"))
+                        .size(10.5)
+                        .color(self.theme.text_secondary()),
+                ),
+            );
+            ui.checkbox(&mut tab.copper_free, "");
+        });
+        self.apply_tab_fields(before);
     }
 
     /// The attachment choice: cut all round, or routed with tabs.

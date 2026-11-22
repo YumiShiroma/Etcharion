@@ -12874,3 +12874,34 @@ one, and the Excellon writer prints the four placed hits as `C0.500`.
 Command: `cargo test -p etcharion-ops placed_tab`, `cargo test -p etcharion-app
 placed_tab` and `cargo xtask check` (debug, default features). No fixture.
 Default tests 1249 (13 ignored); locale keys 2604.
+
+## 0.0.788 — A placed tab is placed, selected, moved and undone
+
+Panel mode's ribbon gains `Place tab`. The tool arms, names itself in the status
+line with the click, right-button and `Esc` gestures, and stays armed so a row
+of tabs is a row of clicks. A click lands on the nearest cut line within
+`SEAM_SNAP_MM` = 1 mm: a vertical seam keeps the click's y and takes the line's
+x, a diagonal takes the perpendicular foot; outside the tolerance the clicked
+point stands. The first tab is the template `Tab::default_at`: 2.0 mm deep,
+2.0 mm wide, four holes at a 0.75 mm pitch, 0.5 mm drill, copper-free, angle 0.
+
+A placed tab is selected by its own panel-space rectangle, not the board picker;
+the selection draws its four corners and a cross at each hole in the overlay.
+Dragging moves it through the grid snap and then the seam snap, `R` turns it a
+quarter, `Delete` removes it, and the features step gains a `Placed tab` section
+whose label/control rows edit depth, width, holes, pitch, hole and copper-free.
+Every add, move, rotate, remove and field change records `Commit::tabs` with the
+two `PanelSpec` values; `History::undo_tabs`/`redo_tabs` restore the spec and
+refuse a board step while the panel is in front, so `Ctrl+Z` in Panel mode can
+only travel tab steps. After a step the derived panel board is rebuilt in place
+once, keeping the camera, the steps and the document.
+
+Tests pin a placement 0.6 mm off a seam landing on x = 16.5 mm with y kept, the
+90° row moving from x to y and back through undo, delete restored by undo, the
+hit test taking a tab under the cursor and rejecting one 5 mm away, and a
+placement setting exactly one rebuild flag. The ops tests keep the previous
+four-hole and narrow-bridge numbers.
+
+Command: `cargo test -p etcharion-ops panel`, `cargo test -p etcharion-ui tabs`
+and `cargo xtask check` (debug, default features). No fixture. Default tests
+1260 (13 ignored); locale keys 2628.

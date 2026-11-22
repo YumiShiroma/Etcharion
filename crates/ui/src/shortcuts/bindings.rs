@@ -66,6 +66,8 @@ pub(crate) enum Shortcut {
     CycleForward,
     /// Select the previous object under the cursor.
     CycleBackward,
+    /// Rotate the selected placed tab a quarter turn.
+    RotateTab,
     /// Rotate the selection clockwise.
     RotateClockwise,
     /// Rotate the selection anticlockwise.
@@ -253,6 +255,12 @@ pub(crate) const BINDINGS: &[Binding] = &[
         shortcut: Shortcut::Delete,
     },
     Binding {
+        keys: &["R"],
+        help: "help-rotate-tab",
+        group: "shortcut-group-edit",
+        shortcut: Shortcut::RotateTab,
+    },
+    Binding {
         keys: &["Ctrl+R"],
         help: "help-rotate",
         group: "shortcut-group-edit",
@@ -374,6 +382,7 @@ impl Shortcut {
             Self::Find => "find",
             Self::CycleForward => "cycle_forward",
             Self::CycleBackward => "cycle_backward",
+            Self::RotateTab => "rotate_tab",
             Self::RotateClockwise => "rotate_clockwise",
             Self::RotateAnticlockwise => "rotate_anticlockwise",
             Self::MirrorX => "mirror_x",

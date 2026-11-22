@@ -373,6 +373,8 @@ enum Tool {
     Redo,
     /// Build a panel from the specification.
     BuildPanel,
+    /// Place a perforated tab on the panel's cut line.
+    PlaceTab,
     /// Collect apertures from the board.
     Collect,
     /// Open the aperture editor.
@@ -424,6 +426,7 @@ impl Tool {
             Self::Undo => "action-undo",
             Self::Redo => "action-redo",
             Self::BuildPanel => "action-build-panel",
+            Self::PlaceTab => "action-place-tab",
             Self::Collect => "action-collect",
             Self::NewAperture => "action-new-aperture",
             Self::ApertureLibrary => "action-aperture-library",
@@ -597,6 +600,8 @@ struct ShellUi {
     parts_open: bool,
     /// Panel mode's steps, folded when true: array, features, result.
     panel_steps: panels::PanelSteps,
+    /// The Place tab tool, its selection and the drag in progress.
+    tab: panels::TabTool,
     /// The net assignment dialog.
     net: windows::NetUi,
     /// The via dialog.

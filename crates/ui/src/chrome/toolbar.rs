@@ -300,6 +300,7 @@ impl Shell {
             Tool::Via => self.pending == Some(Pending::Via),
             Tool::Connect => self.pending == Some(Pending::Connect),
             Tool::DrawTrace => self.trace_armed(),
+            Tool::PlaceTab => self.ui.tab.armed,
             _ => false,
         }
     }
@@ -336,6 +337,7 @@ impl Tool {
             Tool::Redo => Icon::Redo,
             Tool::Pour => Icon::Layers,
             Tool::BuildPanel => Icon::Workspaces,
+            Tool::PlaceTab => Icon::Apply,
             Tool::FitWindow => Icon::Fit,
             Tool::NewFootprint => Icon::Footprint,
             Tool::Stackup => Icon::Stack,
@@ -361,6 +363,7 @@ fn tool_hint(tool: Tool) -> &'static str {
         Tool::FocusSilk => "tool-hint-silk",
         Tool::FocusMask => "tool-hint-mask",
         Tool::DrawTrace => "tool-hint-draw-trace",
+        Tool::PlaceTab => "tool-hint-place-tab",
         Tool::Move => "tool-hint-move",
         Tool::Delete => "tool-hint-delete",
         Tool::Undo => "tool-hint-undo",

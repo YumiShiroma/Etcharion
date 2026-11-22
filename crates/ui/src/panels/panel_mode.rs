@@ -11,6 +11,10 @@ use etcharion_ops::{FrameAttachment, PanelMetrics, PanelSummary, RailSides};
 
 mod result;
 mod settings;
+mod tabs;
+mod tabs_actions;
+
+pub(crate) use tabs::TabTool;
 
 /// What the last build produced, kept while the panel is the board.
 ///

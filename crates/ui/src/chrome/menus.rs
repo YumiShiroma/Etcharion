@@ -196,10 +196,7 @@ impl Shell {
                 )
                 .clicked()
             {
-                if self.panel_read_only() {
-                } else if self.history.undo(&mut self.board).is_some() {
-                    self.rebuild();
-                }
+                self.undo_last();
             }
             if self
                 .menu_item(
@@ -210,10 +207,7 @@ impl Shell {
                 )
                 .clicked()
             {
-                if self.panel_read_only() {
-                } else if self.history.redo(&mut self.board).is_some() {
-                    self.rebuild();
-                }
+                self.redo_last();
                 ui.close();
             }
             ui.separator();

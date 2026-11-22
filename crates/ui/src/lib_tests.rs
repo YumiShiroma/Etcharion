@@ -70,6 +70,7 @@ mod tool_tests {
             Tool::Stackup,
             Tool::Labels,
             Tool::BuildPanel,
+            Tool::PlaceTab,
             Tool::GeneratePaste,
             Tool::ExtractNets,
             Tool::Checklist,

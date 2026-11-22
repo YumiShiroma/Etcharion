@@ -61,7 +61,10 @@ impl Shell {
     }
 
     pub(crate) fn run_tool(&mut self, tool: Tool) {
-        if tool.edits_board() && self.panel_read_only() {
+        // History is not a board edit: in Panel mode it carries the tab steps,
+        // and the panel's own read-only guard must not refuse it.
+        if tool.edits_board() && !matches!(tool, Tool::Undo | Tool::Redo) && self.panel_read_only()
+        {
             return;
         }
         match tool {
@@ -71,17 +74,10 @@ impl Shell {
             Tool::Dfm => self.run_dfm(),
             Tool::Stackup => self.menus.show_stackup = true,
             Tool::Labels => self.layout.show_labels = !self.layout.show_labels,
-            Tool::Undo => {
-                if self.history.undo(&mut self.board).is_some() {
-                    self.rebuild();
-                }
-            }
-            Tool::Redo => {
-                if self.history.redo(&mut self.board).is_some() {
-                    self.rebuild();
-                }
-            }
+            Tool::Undo => self.undo_last(),
+            Tool::Redo => self.redo_last(),
             Tool::BuildPanel => self.build_panel(),
+            Tool::PlaceTab => self.arm_place_tab(),
             Tool::Collect => {
                 self.collect_library();
             }

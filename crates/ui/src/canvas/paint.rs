@@ -266,6 +266,10 @@ impl Shell {
             lines.push((self.measure[0], self.measure[1]));
         }
 
+        // A selected placed tab shows its rectangle and hole row; the panel
+        // owns its selection, so this is not part of the board picker.
+        self.tab_preview(&mut lines);
+
         // An armed Add flash follows the cursor as a hatched copy of the pad.
         self.flash_preview(&mut lines);
         self.polygon_preview(&mut lines);

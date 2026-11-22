@@ -73,8 +73,27 @@ the Excellon writer carries them), and, when `copper_free` is set, clears a
 clear region. All geometry is rotated by `angle_deg`; a row that does not fit
 the bridge is shortened one hole at a time rather than squeezed, so the pitch
 stays as entered. A specification with an empty list builds exactly the layers
-it built before, and one saved without the field loads it as empty. The
-interface to place and drag these tabs follows in a separate change.
+it built before, and one saved without the field loads it as empty.
+
+Panel mode's `Place tab` tool is the interface to that list. It arms, names
+itself in the status line, and stays armed: a left click places another tab,
+a right click confirms the set and leaves the tool, and `Esc` cancels. The
+click lands on the nearest cut line within `SEAM_SNAP_MM` = 1 mm — a vertical
+seam keeps the click's y and takes the line's x — and otherwise stays where it
+was clicked. The first tab is `Tab::default_at`: 2.0 mm deep and wide, four
+0.5 mm holes at a 0.75 mm pitch, copper-free, angle 0. A placed tab is selected
+by its own rectangle in panel space rather than by the board picker; the
+selected tab draws its four corners and a cross at every hole in the overlay,
+drags through the grid and seam snaps, turns a quarter with `R`, and is removed
+with `Delete`. The features step's `Placed tab` section edits depth, width,
+hole count, pitch, drill and copper-free as label/control rows.
+
+Each add, move, rotate, remove and field change is one `Commit::tabs`, which
+stores the two `PanelSpec` values because the tabs are not board geometry.
+`History::undo_tabs` and `redo_tabs` restore the spec and refuse a board step
+while the derived panel is in front, so `Ctrl+Z` in Panel mode only travels tab
+steps. After a step the panel board is rebuilt in place once, keeping the
+camera, the open steps and the document.
 
 Rails can be on all four sides, on the left and right only, on the top and
 bottom only, or absent; `etcharion panel --rails all|sides|ends|none` sets the
