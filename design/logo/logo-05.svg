@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img">
+  <title>Etcharion — Bridge</title>
+  <desc>An A bridged by a milled copper dog-bone tab carrying three mouse-bite holes.</desc>
+  <!-- 05 · Bridge · legs 48, tab 48 high with r32 ends, bites r6 -->
+  <path d="M136 400 L256 112 L376 400" fill="none" stroke="#d8a542" stroke-width="48" stroke-linejoin="bevel"/>
+  <g fill="#b9723c">
+    <rect x="172" y="272" width="168" height="48" rx="24"/>
+    <circle cx="204" cy="296" r="32"/>
+    <circle cx="308" cy="296" r="32"/>
+  </g>
+  <rect x="172" y="295" width="168" height="2" fill="#e6e6ea"/>
+  <g fill="#3f7c7a">
+    <circle cx="232" cy="296" r="6"/>
+    <circle cx="256" cy="296" r="6"/>
+    <circle cx="280" cy="296" r="6"/>
+  </g>
+</svg>

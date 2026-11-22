@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img">
+  <title>Etcharion — Scribe</title>
+  <desc>An amber E monogram crossed by one teal etch datum line.</desc>
+  <!-- 01 · Scribe · bars 40, datum 4, 64 px clear margin -->
+  <g fill="#d8a542">
+    <rect x="168" y="136" width="40" height="240"/>
+    <rect x="208" y="136" width="152" height="40"/>
+    <rect x="208" y="236" width="128" height="40"/>
+    <rect x="208" y="336" width="152" height="40"/>
+  </g>
+  <rect x="104" y="254" width="304" height="4" fill="#3f7c7a"/>
+  <rect x="104" y="246" width="4" height="20" fill="#3f7c7a"/>
+  <rect x="404" y="246" width="4" height="20" fill="#3f7c7a"/>
+</svg>

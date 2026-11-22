@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img">
+  <title>Etcharion — Strata</title>
+  <desc>An E monogram whose arms expose amber, copper and teal layers.</desc>
+  <!-- 02 · Strata · arm strata 32/8/8, gaps 4, stem 40 -->
+  <rect x="152" y="136" width="40" height="240" fill="#d8a542"/>
+  <g>
+    <rect x="192" y="136" width="168" height="32" fill="#d8a542"/>
+    <rect x="192" y="172" width="168" height="8" fill="#b9723c"/>
+    <rect x="192" y="184" width="168" height="8" fill="#3f7c7a"/>
+    <rect x="192" y="232" width="136" height="32" fill="#d8a542"/>
+    <rect x="192" y="268" width="136" height="8" fill="#b9723c"/>
+    <rect x="192" y="280" width="136" height="8" fill="#3f7c7a"/>
+    <rect x="192" y="320" width="168" height="32" fill="#d8a542"/>
+    <rect x="192" y="356" width="168" height="8" fill="#b9723c"/>
+    <rect x="192" y="368" width="168" height="8" fill="#3f7c7a"/>
+  </g>
+</svg>

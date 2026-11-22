@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img">
+  <title>Etcharion — Route</title>
+  <desc>A single routed toolpath traces the outline of an E, with a copper lead-in and teal entry pad.</desc>
+  <!-- 04 · Route · one 8 px contour, copper lead-in 4, entry pad r8 -->
+  <path d="M164 136 H348 V176 H204 V236 H316 V276 H204 V336 H348 V376 H164 Z" fill="none" stroke="#d8a542" stroke-width="8" stroke-linejoin="bevel" stroke-linecap="square"/>
+  <rect x="96" y="374" width="68" height="4" fill="#b9723c"/>
+  <circle cx="96" cy="376" r="8" fill="#3f7c7a"/>
+</svg>

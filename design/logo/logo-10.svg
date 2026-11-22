@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img">
+  <title>Etcharion — Recess</title>
+  <desc>A solid amber plate with an E removed, so the page background draws the letter.</desc>
+  <!-- 10 · Recess · plate 320 with r8, E knocked out as one even-odd path -->
+  <path fill="#d8a542" fill-rule="evenodd" d="M104 96H408A8 8 0 0 1 416 104V408A8 8 0 0 1 408 416H104A8 8 0 0 1 96 408V104A8 8 0 0 1 104 96Z M176 160H336V200H216V236H312V276H216V312H336V352H176Z"/>
+</svg>

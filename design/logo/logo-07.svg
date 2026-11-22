@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img">
+  <title>Etcharion — Lattice</title>
+  <desc>A 32-unit nanometer grid tile with a small amber E held in its centre.</desc>
+  <!-- 07 · Lattice · tile 376 + 8 border, 32 pitch, grid 2, centre E 16 -->
+  <rect x="68" y="68" width="376" height="376" rx="8" fill="none" stroke="#e6e6ea" stroke-width="8"/>
+  <path d="M96 80V432M128 80V432M160 80V432M192 80V432M224 80V432M256 80V432M288 80V432M320 80V432M352 80V432M384 80V432M416 80V432" fill="none" stroke="#3f7c7a" stroke-width="2" opacity=".55"/>
+  <path d="M80 96H432M80 128H432M80 160H432M80 192H432M80 224H432M80 256H432M80 288H432M80 320H432M80 352H432M80 384H432M80 416H432" fill="none" stroke="#3f7c7a" stroke-width="2" opacity=".55"/>
+  <g fill="#d8a542">
+    <rect x="220" y="192" width="16" height="128"/>
+    <rect x="236" y="192" width="56" height="16"/>
+    <rect x="236" y="248" width="40" height="16"/>
+    <rect x="236" y="304" width="56" height="16"/>
+  </g>
+</svg>
