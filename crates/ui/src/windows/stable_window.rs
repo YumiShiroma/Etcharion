@@ -25,7 +25,7 @@ const WINDOW_FRAME: f32 = 24.0;
 ///
 /// Two windows opened one after the other must line up: a few points of drift
 /// from an older save would otherwise leave their panes at different heights.
-const SIZE_SNAP: f32 = 8.0;
+pub(crate) const SIZE_SNAP: f32 = 8.0;
 /// Frames the target rect is forced when a window opens or its target moves.
 ///
 /// The first frame replaces the rectangle egui restores from its own memory by

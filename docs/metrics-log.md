@@ -12827,3 +12827,27 @@ size.
 
 Command: `cargo test -p etcharion-ui` and `cargo xtask check` (debug, default
 features). No fixture. Default tests 1252; locale keys 2604.
+
+## 0.0.786 — An older save's topic-window default migrates to the taller one
+
+Stage 0.0.785 raised the topic windows' default from 860 × 520 to 860 × 700,
+but a `layout.json` written before it kept the old 860 × 520 rectangle. The
+8-point snap only compares a remembered size with the current default, so 520
+was 180 points away and the owner's window opened short on every launch.
+
+The migration lives in `topic_window_rect`, which Help and Preferences both
+use, so the same rule covers both saved-map keys (`help` and `preferences`). A
+remembered size that equals the old 860 × 520 default within the shared
+`SIZE_SNAP` of 8 points is dropped and the window opens at the current default,
+centred; the forced opening then writes the 860 × 700 target back to the layout,
+so the migration happens once. Any other size is untouched: 620 × 500 and
+1000 × 900 stay exactly where they were saved, because neither is the old
+default.
+
+Tests pin a remembered [10, 20, 860, 520] opening at 860 × 700 centred, a
+[10, 20, 856, 516] within 4 points doing the same through the Help entry point,
+the Preferences entry point migrating too, and 620 × 500 plus 1000 × 900 staying
+as saved.
+
+Command: `cargo test -p etcharion-ui preferences` and `cargo xtask check`
+(debug, default features). No fixture. Default tests 1256; locale keys 2604.

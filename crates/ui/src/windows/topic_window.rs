@@ -5,11 +5,13 @@
 //! that read as one row when selected, an 8.5-point muted caption above each
 //! group, a search row of the same width and a pane that scrolls in a fixed
 //! viewport. The two windows differ only in what they put in the columns, so a
-//! change to any of these belongs here and shows in both.
+//! change to any of these belongs here and shows in both. A save from before
+//! the window grew, still holding the old 860 by 520 default, opens at the
+//! current default instead: see [`migrated_old_default`].
 
 use crate::*;
 
-pub(crate) use super::stable_window::{RectForce, keep_window_rect};
+pub(crate) use super::stable_window::{RectForce, SIZE_SNAP, keep_window_rect};
 
 /// The shared rule behind the topic size: a default, a minimum and a maximum.
 pub(crate) const TOPIC_WINDOW: super::stable_window::WindowSize =
@@ -19,6 +21,13 @@ pub(crate) const TOPIC_WINDOW: super::stable_window::WindowSize =
 pub(crate) const TOPIC_WIDTH: f32 = 170.0;
 /// Default outer size, shared by Help and Preferences.
 pub(crate) const TOPIC_WINDOW_SIZE: [f32; 2] = [860.0, 700.0];
+/// The default the topic windows opened at before stage 0.0.785.
+///
+/// A save still holding this size carries the old default, not a choice: it
+/// opens the window at 180 points less height than a taller pane needs. It is
+/// migrated to [`TOPIC_WINDOW_SIZE`] once, because the migrated target is what
+/// the next forced opening writes back to the layout.
+const OLD_TOPIC_WINDOW_SIZE: [f32; 2] = [860.0, 520.0];
 /// Smallest outer size a topic window may be dragged to.
 pub(crate) const TOPIC_WINDOW_MIN: [f32; 2] = [520.0, 360.0];
 /// Largest outer size a remembered rectangle may restore.
@@ -39,12 +48,26 @@ const PANE_RESERVE: f32 = 80.0;
 ///
 /// A remembered rectangle is kept when both sides already lie inside the
 /// minimum, the maximum and the screen, and differ from the default by more
-/// than a few points. A size that has to be clamped, or that is the default
-/// within a few points, is replaced by the default and centred, because the
-/// saved top-left belonged to a frame of another size. With nothing remembered
-/// the default is centred. Nothing about a topic or a search is an input here.
+/// than a few points. A size that is the old 860 by 520 default within
+/// [`SIZE_SNAP`], or that is the current default within a few points, is
+/// replaced by the default and centred: neither is a size the owner chose, so
+/// the new default is the honest opening. Any other size is the owner's and is
+/// kept where it was saved. With nothing remembered the default is centred.
+/// Nothing about a topic or a search is an input here.
 pub(crate) fn topic_window_rect(remembered: Option<[f32; 4]>, screen: egui::Rect) -> egui::Rect {
-    TOPIC_WINDOW.open_rect(remembered, screen)
+    TOPIC_WINDOW.open_rect(migrated_old_default(remembered), screen)
+}
+
+/// Drops a remembered size that is the pre-0.0.785 default within [`SIZE_SNAP`].
+///
+/// Only the exact old default qualifies. A 620 by 500 or a 1000 by 900 is a
+/// resize the owner made and stays as saved, which is why this tests the size
+/// and not merely "short".
+fn migrated_old_default(remembered: Option<[f32; 4]>) -> Option<[f32; 4]> {
+    remembered.filter(|rect| {
+        (rect[2] - OLD_TOPIC_WINDOW_SIZE[0]).abs() > SIZE_SNAP
+            || (rect[3] - OLD_TOPIC_WINDOW_SIZE[1]).abs() > SIZE_SNAP
+    })
 }
 
 /// The fixed viewport both columns scroll in.
@@ -208,6 +231,54 @@ mod tests {
                 ui.ctx().content_rect(),
             );
         }
+    }
+
+    #[test]
+    fn the_old_860_by_520_default_migrates_to_the_tall_default_centred() {
+        let monitor = screen();
+        let rect = topic_window_rect(Some([10.0, 20.0, 860.0, 520.0]), monitor);
+        assert_eq!(
+            rect.size(),
+            egui::vec2(TOPIC_WINDOW_SIZE[0], TOPIC_WINDOW_SIZE[1]),
+            "the old default did not become the new one"
+        );
+        assert_eq!(
+            rect.center(),
+            monitor.center(),
+            "the migration did not centre"
+        );
+    }
+
+    #[test]
+    fn a_rect_within_a_few_points_of_the_old_default_still_migrates() {
+        let monitor = screen();
+        let rect = topic_window_rect(Some([10.0, 20.0, 856.0, 516.0]), monitor);
+        assert_eq!(
+            rect.size(),
+            egui::vec2(TOPIC_WINDOW_SIZE[0], TOPIC_WINDOW_SIZE[1])
+        );
+        assert_eq!(rect.center(), monitor.center());
+    }
+
+    #[test]
+    fn a_remembered_size_the_owner_chose_is_left_alone() {
+        let monitor = screen();
+        for kept in [[40.0, 60.0, 620.0, 500.0], [40.0, 60.0, 1000.0, 900.0]] {
+            let rect = topic_window_rect(Some(kept), monitor);
+            assert_eq!(
+                rect,
+                egui::Rect::from_min_size(
+                    egui::pos2(kept[0], kept[1]),
+                    egui::vec2(kept[2], kept[3])
+                ),
+                "{:?} was migrated or moved",
+                [kept[2], kept[3]]
+            );
+        }
+    }
+
+    fn screen() -> egui::Rect {
+        egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1920.0, 1080.0))
     }
 
     #[test]

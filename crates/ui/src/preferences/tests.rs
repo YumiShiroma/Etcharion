@@ -386,6 +386,18 @@ fn a_size_within_a_few_points_of_the_default_becomes_the_default_and_centres() {
 }
 
 #[test]
+fn a_remembered_old_860_by_520_default_becomes_the_tall_default_and_centres() {
+    let monitor = screen(1920.0, 1080.0);
+    let rect = preferences_open_rect(Some([10.0, 20.0, 860.0, 520.0]), monitor);
+    assert_eq!(
+        rect.size(),
+        egui::vec2(TOPIC_WINDOW_SIZE[0], TOPIC_WINDOW_SIZE[1]),
+        "the short default from an older save was kept"
+    );
+    assert_eq!(rect.center(), monitor.center());
+}
+
+#[test]
 fn a_remembered_rect_below_the_minimum_is_clamped_and_centred() {
     let monitor = screen(1920.0, 1080.0);
     let rect = preferences_open_rect(Some([40.0, 60.0, 300.0, 200.0]), monitor);
