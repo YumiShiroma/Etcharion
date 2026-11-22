@@ -21,9 +21,74 @@ pub const CHANNEL_SNAP_MM: f64 = 2.0;
 /// never meet and the outline stays simple.
 pub const TAB_FILLET_MM: f64 = 0.5;
 
+/// The width and pitch a perforated bridge row derives from its hole count.
+///
+/// The row is laid out edge to edge: `holes × drill` plus the ligaments
+/// between neighbours plus an [`TAB_EDGE_MARGIN_MM`] allowance at each end.
+/// When the seam cannot supply that width, the layout says which allowance was
+/// given up, so a caller can report the clamped width instead of guessing.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct BridgeLayout {
+    /// Width along the seam, millimetres.
+    pub width_mm: f64,
+    /// Distance between neighbouring hole centres, millimetres.
+    pub pitch_mm: f64,
+    /// Distance from the bridge end to the outermost hole's edge, millimetres.
+    pub edge_margin_mm: f64,
+}
+
+/// Computes a bridge row for `holes` of `hole_mm` on a seam of `seam_mm`.
+///
+/// The requested width is `n·d + (n−1)·L + 2·E` with `L` =
+/// [`TAB_LIGAMENT_MM`] = 0.25 mm and `E` = [`TAB_EDGE_MARGIN_MM`] = 0.5 mm, so
+/// three 0.5 mm holes need 3.0 mm and five need 4.5 mm. A shorter seam gives up
+/// the edge margin first, then shrinks the ligament, but never below
+/// [`TAB_MIN_LIGAMENT_MM`] = 0.2 mm; the returned width exceeds the seam only
+/// when even that floor does not fit.
+#[must_use]
+pub fn bridge_layout(holes: u32, hole_mm: f64, seam_mm: f64) -> BridgeLayout {
+    let hole = hole_mm.max(0.0);
+    if holes == 0 || hole <= 0.0 {
+        return BridgeLayout {
+            width_mm: 0.0,
+            pitch_mm: 0.0,
+            edge_margin_mm: 0.0,
+        };
+    }
+    let steps = f64::from(holes - 1);
+    let span =
+        |ligament: f64, margin: f64| f64::from(holes) * hole + steps * ligament + 2.0 * margin;
+    let seam = seam_mm.max(0.0);
+    let requested = span(TAB_LIGAMENT_MM, TAB_EDGE_MARGIN_MM);
+    if requested <= seam {
+        return BridgeLayout {
+            width_mm: requested,
+            pitch_mm: hole + TAB_LIGAMENT_MM,
+            edge_margin_mm: TAB_EDGE_MARGIN_MM,
+        };
+    }
+    // Drop the edge margin first: the outer holes move out to the bridge ends.
+    let bare = span(TAB_LIGAMENT_MM, 0.0);
+    if bare <= seam || steps == 0.0 {
+        return BridgeLayout {
+            width_mm: bare,
+            pitch_mm: hole + TAB_LIGAMENT_MM,
+            edge_margin_mm: 0.0,
+        };
+    }
+    // Then shrink the ligament, but never past the floor.
+    let available = (seam - f64::from(holes) * hole) / steps;
+    let ligament = available.max(TAB_MIN_LIGAMENT_MM);
+    BridgeLayout {
+        width_mm: span(ligament, 0.0),
+        pitch_mm: hole + ligament,
+        edge_margin_mm: 0.0,
+    }
+}
+
 impl Tab {
-    /// The default perforated tab at `at`: 3.0 × 2.0 mm, four 0.5 mm holes at
-    /// a 0.75 mm pitch on each channel edge.
+    /// The default perforated tab at `at`: 3.0 × 2.0 mm, three 0.5 mm holes at
+    /// a 0.75 mm pitch on each channel edge, so the ligament is 0.25 mm.
     #[must_use]
     pub fn default_at(at: [f64; 2]) -> Self {
         Self {
@@ -31,7 +96,7 @@ impl Tab {
             angle_deg: 0.0,
             depth_mm: 2.0,
             width_mm: TAB_WIDTH_MM,
-            holes: 4,
+            holes: 3,
             pitch_mm: TAB_PITCH_MM,
             hole_mm: TAB_HOLE_MM,
             copper_free: true,
@@ -76,8 +141,15 @@ pub fn tab_hole_centres(tab: &Tab) -> Vec<[f64; 2]> {
         return Vec::new();
     }
     let placement = Placement::of(tab);
-    let span = waist_width(mm(tab.width_mm).get(), mm(tab.depth_mm).get());
-    let offsets = hole_offsets(tab.holes, mm(tab.pitch_mm).get(), span);
+    let width = mm(tab.width_mm).get();
+    let hole = mm(tab.hole_mm).get();
+    let offsets = hole_offsets(
+        tab.holes,
+        mm(tab.pitch_mm).get(),
+        hole,
+        width,
+        waist_width(width, mm(tab.depth_mm).get()),
+    );
     let mut centres = Vec::new();
     for row in tab.rows.offsets(tab.depth_mm) {
         for offset in &offsets {
@@ -85,6 +157,19 @@ pub fn tab_hole_centres(tab: &Tab) -> Vec<[f64; 2]> {
         }
     }
     centres
+}
+
+/// The closed contour of a bridge, in panel millimetres.
+///
+/// This is the same ring the build strokes on `Mouse-bite`: the router's waist
+/// and the corner fillets included, so the interface can draw exactly what will
+/// be cut.
+#[must_use]
+pub fn tab_contour(tab: &Tab) -> Vec<[f64; 2]> {
+    bridge_ring(tab)
+        .iter()
+        .map(|point| [point.x.get() as f64 / 1e6, point.y.get() as f64 / 1e6])
+        .collect()
 }
 
 /// The narrowest width of a bridge, in nanometres.
@@ -103,15 +188,15 @@ pub(super) fn waist_width(width: i64, depth: i64) -> i64 {
     neck.max(width / 5).min(width)
 }
 
-/// The pitch the owner asked for, in millimetres.
+/// The drill a bridge row uses, in millimetres.
 ///
-/// The panel's `mouse_bite_mm` is the requested spacing; a value at or below the
-/// drill cannot be a pitch, so the template default stands in for it.
-fn requested_pitch(spec: &PanelSpec) -> f64 {
-    if spec.mouse_bite_mm > TAB_HOLE_MM {
+/// `mouse_bite_mm` is the hole diameter; a value at or below zero disables the
+/// setting, so the template's 0.5 mm drill stands in for it.
+fn tab_drill(spec: &PanelSpec) -> f64 {
+    if spec.mouse_bite_mm > 0.0 {
         spec.mouse_bite_mm
     } else {
-        TAB_PITCH_MM
+        TAB_HOLE_MM
     }
 }
 
@@ -260,11 +345,13 @@ pub fn generated_tabs(spec: &PanelSpec, metrics: &PanelMetrics) -> Vec<Generated
 }
 
 pub(super) fn generated_from(spec: &PanelSpec, geometry: &Geometry) -> Vec<GeneratedTab> {
+    // With holes set the computed width wins, so `tab_mm` is only the fallback
+    // for a solid bridge; zero holes and zero width still disables tabs.
     if !matches!(
         spec.attachment,
         FrameAttachment::Tabs | FrameAttachment::Mixed
-    ) || spec.tab_mm <= 0.0
-        || spec.tabs_per_edge == 0
+    ) || spec.tabs_per_edge == 0
+        || (spec.tab_holes == 0 && spec.tab_mm <= 0.0)
     {
         return Vec::new();
     }
@@ -422,22 +509,21 @@ fn push_bridge(
     if depth <= 0 || along_span <= 0 {
         return;
     }
-    let width = (mm(spec.tab_mm).get() as f64).min(along_span as f64);
+    // Each bridge owns an equal slot of the seam, so neighbouring bridges can
+    // never overlap: the slot, not the whole cell edge, is the usable length.
+    let slot = along_span as f64 / f64::from(spec.tabs_per_edge);
+    let seam = slot / 1e6;
+    let drill = tab_drill(spec);
+    let (width, pitch) = if spec.tab_holes > 0 {
+        let layout = bridge_layout(spec.tab_holes, drill, seam);
+        (layout.width_mm, layout.pitch_mm)
+    } else {
+        ((mm(spec.tab_mm).get() as f64 / 1e6).min(seam), TAB_PITCH_MM)
+    };
     if width <= 0.0 {
         return;
     }
-    let half = width / 2.0;
-    let raw = along_start as f64
-        + along_span as f64 * f64::from(index + 1) / f64::from(spec.tabs_per_edge + 1);
-    let (lo, hi) = (
-        along_start as f64 + half,
-        (along_start + along_span) as f64 - half,
-    );
-    let along = if hi < lo {
-        along_start as f64 + along_span as f64 / 2.0
-    } else {
-        raw.clamp(lo, hi)
-    };
+    let along = along_start as f64 + (f64::from(index) + 0.5) * slot;
     let at = if vertical {
         [(near + far_edge) as f64 / 2e6, along / 1e6]
     } else {
@@ -453,10 +539,10 @@ fn push_bridge(
             at,
             angle_deg: if vertical { 90.0 } else { 0.0 },
             depth_mm: depth as f64 / 1e6,
-            width_mm: width / 1e6,
+            width_mm: width,
             holes: spec.tab_holes,
-            pitch_mm: requested_pitch(spec),
-            hole_mm: TAB_HOLE_MM,
+            pitch_mm: pitch,
+            hole_mm: drill,
             copper_free: true,
             rows: TabRows::Both,
         },
@@ -642,19 +728,24 @@ fn push_unique(ring: &mut Vec<Point>, placement: &Placement, along: f64, across:
 
 /// Offsets of the hole centres from the bridge centre, in nanometres.
 ///
-/// The requested pitch stands when the whole row fits the waist. Otherwise the
-/// row keeps every requested hole and the pitch becomes `waist / (holes - 1)`,
-/// so the centres stay inside the neck and the count never silently drops.
-pub(super) fn hole_offsets(holes: u32, pitch: i64, waist: i64) -> Vec<f64> {
-    if holes == 0 || waist <= 0 {
+/// A row whose holes fit the bridge keeps the layout's ligament-bearing pitch,
+/// so every gap is exactly the requested ligament and the row is symmetric
+/// about the centre. A hand-set row too wide for its bridge would drill outside
+/// the material, so it falls back to `waist / (holes - 1)` and keeps its count.
+pub(super) fn hole_offsets(holes: u32, pitch: i64, hole: i64, width: i64, waist: i64) -> Vec<f64> {
+    if holes == 0 || pitch <= 0 || hole <= 0 {
         return Vec::new();
     }
-    if holes == 1 {
+    let steps = f64::from(holes - 1);
+    if steps == 0.0 {
         return vec![0.0];
     }
-    let steps = f64::from(holes - 1);
-    let requested = pitch.max(0) as f64;
-    let step = if requested > 0.0 && requested * steps <= waist as f64 {
+    let requested = pitch as f64;
+    let fits = requested * steps + hole as f64 <= width.max(0) as f64;
+    if !fits && waist <= 0 {
+        return Vec::new();
+    }
+    let step = if fits {
         requested
     } else {
         waist as f64 / steps
@@ -669,16 +760,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_default_template_is_the_three_by_two_four_hole_tab() {
+    fn the_default_template_is_the_three_by_two_three_hole_tab() {
         let tab = Tab::default_at([10.0, 20.0]);
         assert_eq!(tab.depth_mm, 2.0);
         assert_eq!(tab.width_mm, 3.0);
-        assert_eq!(tab.holes, 4);
+        assert_eq!(tab.holes, 3);
         assert_eq!(tab.pitch_mm, 0.75);
         assert_eq!(tab.hole_mm, 0.5);
         assert!(tab.copper_free);
         assert_eq!(tab.rows, TabRows::Both);
-        assert_eq!(tab_hole_centres(&tab).len(), 8, "two rows of four");
+        assert_eq!(tab_hole_centres(&tab).len(), 6, "two rows of three");
     }
 
     #[test]
@@ -711,34 +802,33 @@ mod tests {
     }
 
     #[test]
-    fn five_holes_keep_their_count_and_shrink_the_pitch_to_the_waist() {
-        let waist = waist_width(mm(3.0).get(), mm(2.0).get());
-        assert_eq!(waist, mm(1.0).get(), "3.0 - 2.0 channel");
-        let offsets = hole_offsets(5, mm(0.75).get(), waist);
-        assert_eq!(offsets.len(), 5, "the requested count survives");
-        let spread = offsets.last().unwrap() - offsets.first().unwrap();
-        assert!(
-            (spread - waist as f64).abs() < 1.0,
-            "the row spans the waist"
+    fn a_row_is_symmetric_and_keeps_the_ligament_pitch() {
+        let offsets = hole_offsets(
+            5,
+            mm(TAB_PITCH_MM).get(),
+            mm(TAB_HOLE_MM).get(),
+            mm(4.5).get(),
+            mm(2.5).get(),
         );
-        assert!(
-            offsets
-                .iter()
-                .all(|offset| offset.abs() <= waist as f64 / 2.0 + 1.0)
-        );
+        assert_eq!(offsets.len(), 5);
+        assert!((offsets[0] + offsets[4]).abs() < 1.0, "centred");
+        for pair in offsets.windows(2) {
+            assert!((pair[1] - pair[0] - mm(TAB_PITCH_MM).get() as f64).abs() < 1.0);
+        }
     }
 
     #[test]
-    fn a_requested_pitch_that_fits_the_waist_is_kept() {
-        let waist = waist_width(mm(5.0).get(), mm(2.0).get());
-        let offsets = hole_offsets(5, mm(0.5).get(), waist);
-        assert_eq!(offsets.len(), 5);
-        let pitch = offsets[1] - offsets[0];
-        assert!((pitch - mm(0.5).get() as f64).abs() < 1.0);
-        assert!(
-            offsets
-                .iter()
-                .all(|offset| offset.abs() <= waist as f64 / 2.0)
-        );
+    fn a_short_seam_drops_the_margin_before_the_ligament() {
+        // 3 × 0.5 + 2 × 0.25 = 2.0 mm without margins.
+        let bare = bridge_layout(3, 0.5, 2.4);
+        assert_eq!(bare.width_mm, 2.0);
+        assert_eq!(bare.edge_margin_mm, 0.0);
+        assert_eq!(bare.pitch_mm, 0.75, "the ligament is untouched");
+        let tight = bridge_layout(3, 0.5, 2.0);
+        assert_eq!(tight.width_mm, 2.0);
+        assert_eq!(tight.edge_margin_mm, 0.0);
+        let floored = bridge_layout(3, 0.5, 1.9);
+        assert_eq!(floored.width_mm, 1.9);
+        assert!((floored.pitch_mm - 0.5 - 0.2).abs() < 1e-9);
     }
 }

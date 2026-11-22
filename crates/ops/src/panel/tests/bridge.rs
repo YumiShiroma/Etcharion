@@ -87,13 +87,13 @@ fn a_two_by_two_mouse_bite_layer_perforates_every_tab_on_its_board_edges() {
     for &(x0, x1, y0, y1) in &regions {
         if x0 < seam_x && x1 > seam_x {
             vertical += 1;
-            assert_eq!(y1 - y0, 3_000_000, "a tab is 3 mm wide");
+            assert_eq!(y1 - y0, 4_500_000, "five holes make the tab 4.5 mm wide");
             assert_eq!(x1 - x0, 3_000_000, "the depth is the 3 mm gap");
             assert_eq!(x0 + x1, 2 * seam_x, "a tab is centred on the seam");
         }
         if y0 < seam_y && y1 > seam_y {
             horizontal += 1;
-            assert_eq!(x1 - x0, 3_000_000, "a tab is 3 mm wide");
+            assert_eq!(x1 - x0, 4_500_000, "five holes make the tab 4.5 mm wide");
             assert_eq!(y1 - y0, 3_000_000, "the depth is the 3 mm gap");
             assert_eq!(y0 + y1, 2 * seam_y, "a tab is centred on the seam");
         }
@@ -146,9 +146,9 @@ fn a_bridge_row_sits_on_both_channel_edges_for_a_board_and_a_rail() {
             .collect::<Vec<_>>();
         assert_eq!(line.len(), 5, "five holes on a board edge");
         line.sort_unstable();
-        // The 3 mm board gap leaves a 0.6 mm waist; five holes span it.
+        // Five holes keep the 0.75 mm ligament pitch the layout gives them.
         for pair in line.windows(2) {
-            assert_eq!(pair[1] - pair[0], 150_000, "the waist sets the pitch");
+            assert_eq!(pair[1] - pair[0], 750_000, "the ligament sets the pitch");
         }
         assert_eq!(line.iter().sum::<i64>() / 5, (y0 + y1) / 2);
     }
@@ -175,9 +175,9 @@ fn a_bridge_row_sits_on_both_channel_edges_for_a_board_and_a_rail() {
             .collect::<Vec<_>>();
         assert_eq!(line.len(), 5, "five holes on each channel edge");
         line.sort_unstable();
-        // The 2 mm rail moat leaves a 1 mm waist.
+        // A rail row uses the same ligament pitch as a board row.
         for pair in line.windows(2) {
-            assert_eq!(pair[1] - pair[0], 250_000, "the waist sets the pitch");
+            assert_eq!(pair[1] - pair[0], 750_000, "the ligament sets the pitch");
         }
         assert_eq!(line.iter().sum::<i64>() / 5, (rail.2 + rail.3) / 2);
     }
@@ -226,8 +226,8 @@ fn a_placed_tab_drills_each_row_on_a_board_edge() {
     xs.sort_unstable();
     xs.dedup();
     assert_eq!(xs.len(), 4, "the count survives the waist");
-    // The 3.0 × 2.0 tab leaves a 1.0 mm waist, so four holes span exactly it.
-    assert_eq!(xs.last().unwrap() - xs.first().unwrap(), mm(1.0).get());
+    // Four holes keep the 0.75 mm pitch: their outer centres are 2.25 mm apart.
+    assert_eq!(xs.last().unwrap() - xs.first().unwrap(), mm(2.25).get());
     assert_eq!((xs[0] + xs[3]) / 2, mm(100.0).get(), "the row is centred");
     let mut ys = drill
         .objects
@@ -283,8 +283,8 @@ fn a_placed_tab_draws_its_bridge_and_clears_only_the_rows() {
                 !(overlaps_x && overlaps_y),
                 "a keepout never cuts the bridge: {x0}..{x1} × {y0}..{y1}"
             );
-            assert_eq!(x0, mm(98.95).get(), "the 0.3 margin starts at the hole");
-            assert_eq!(x1, mm(101.05).get());
+            assert_eq!(x0, mm(98.325).get(), "the 0.3 margin starts at the hole");
+            assert_eq!(x1, mm(101.675).get());
         }
         let strips = layer
             .objects
@@ -461,7 +461,7 @@ fn a_placed_tab_turns_ninety_degrees_with_its_rows() {
     ys.sort_unstable();
     ys.dedup();
     assert_eq!(ys.len(), 4, "the count survives the waist");
-    assert_eq!(ys.last().unwrap() - ys.first().unwrap(), mm(1.0).get());
+    assert_eq!(ys.last().unwrap() - ys.first().unwrap(), mm(2.25).get());
     assert_eq!((ys[0] + ys[3]) / 2, mm(50.0).get(), "the row is centred");
     let mut xs = drill
         .objects
@@ -513,7 +513,7 @@ fn a_generated_rail_bridge_matches_a_board_bridge_in_every_hole_and_row() {
         .expect("the bridge from instance 0 to its neighbour")
         .tab;
     assert_eq!(board_bridge.depth_mm, 2.0);
-    assert_eq!(board_bridge.width_mm, 3.0);
+    assert_eq!(board_bridge.width_mm, 3.75, "4 × 0.5 + 3 × 0.25 + 2 × 0.5");
     assert_eq!(board_bridge.rows, TabRows::Both);
     let holes = tab_hole_centres(&board_bridge);
     assert_eq!(holes.len(), 8);
@@ -528,7 +528,7 @@ fn a_generated_rail_bridge_matches_a_board_bridge_in_every_hole_and_row() {
     ys.sort_by(f64::total_cmp);
     ys.dedup();
     assert_eq!(ys.len(), 4, "one row of four distinct offsets");
-    assert!((ys[0] - 16.5).abs() < 1e-6 && (ys[3] - 17.5).abs() < 1e-6);
+    assert!((ys[0] - 15.875).abs() < 1e-6 && (ys[3] - 18.125).abs() < 1e-6);
     assert_eq!(
         ys.iter().sum::<f64>() / 4.0,
         17.0,
@@ -856,7 +856,7 @@ fn a_manual_tab_dropped_on_a_rail_seam_gets_two_rows() {
     assert_eq!(tab.depth_mm, rail.depth_mm, "the depth is the rail moat");
     assert_eq!(tab.rows, TabRows::Both, "a rail seam perforates both edges");
     let holes = tab_hole_centres(&tab);
-    assert_eq!(holes.len(), 8, "two rows of four");
+    assert_eq!(holes.len(), 6, "two rows of three");
     let low = rail.at - rail.depth_mm / 2.0;
     let high = rail.at + rail.depth_mm / 2.0;
     assert!(
@@ -952,6 +952,7 @@ fn suppressing_one_key_removes_exactly_that_bridge_and_restoring_it_brings_it_ba
     let holes = tab_hole_centres(&body).len();
     assert_eq!(summary.mouse_bites, full_summary.mouse_bites - holes);
 
+    let reach = (body.width_mm * 1e6 / 2.0) as i64 + 1;
     let regions = |panel: &Board| {
         layer(panel, "Mouse-bite")
             .expect("drawing")
@@ -961,10 +962,10 @@ fn suppressing_one_key_removes_exactly_that_bridge_and_restoring_it_brings_it_ba
             .filter(|object| {
                 let (x0, x1, y0, y1) =
                     bounds_of(layer(panel, "Mouse-bite").expect("drawing"), object);
-                x0.min(x1) >= (body.at[0] * 1e6) as i64 - 1_500_001
-                    && x0.max(x1) <= (body.at[0] * 1e6) as i64 + 1_500_001
-                    && y0.min(y1) >= (body.at[1] * 1e6) as i64 - 1_500_001
-                    && y0.max(y1) <= (body.at[1] * 1e6) as i64 + 1_500_001
+                x0.min(x1) >= (body.at[0] * 1e6) as i64 - reach
+                    && x0.max(x1) <= (body.at[0] * 1e6) as i64 + reach
+                    && y0.min(y1) >= (body.at[1] * 1e6) as i64 - reach
+                    && y0.max(y1) <= (body.at[1] * 1e6) as i64 + reach
             })
             .count()
     };

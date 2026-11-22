@@ -13072,3 +13072,24 @@ to one with copper.
 Command: `cargo test --workspace` and `cargo xtask check` (debug, default
 features). No fixture. Default tests 1288 (13 ignored); locale keys 2648;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.798 — A tab's width comes from its hole count
+
+The automatic bridge width is now a function of `tab_holes`, not a fixed
+`tab_mm`. With `d` = `mouse_bite_mm` = 0.5 mm, `L` = `TAB_LIGAMENT_MM` =
+0.25 mm and `E` = `TAB_EDGE_MARGIN_MM` = 0.5 mm, `bridge_layout` returns
+`n·d + (n − 1)·L + 2·E` and `pitch = d + L` = 0.75 mm: 3 holes give a 3.0 mm
+bridge, 5 holes 4.5 mm, and the edge-to-edge gap between neighbouring holes is
+exactly 0.25 mm. Each bridge owns an equal slot of the cell edge
+(`along_span / tabs_per_edge`) and the layout clamps to it in the stated order —
+drop the edge margin first, then shrink the ligament but never below
+`TAB_MIN_LIGAMENT_MM` = 0.2 mm — returning the clamped width. A 5-hole row that
+asks for 4.5 mm clamps to 3.5 mm on a 4.0 mm seam, then to 3.3 mm with a 0.2 mm
+ligament on a 3.0 mm seam. `tab_mm` is read only when `tab_holes` is zero, and
+the hole field's computed width is shown read-only beside it. The same
+`push_bridge` path serves rail and board bridges, so both report the same width
+and pitch for the same count.
+
+Command: `cargo test --workspace` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1293 (13 ignored); locale keys 2650;
+`xtask/style-baseline.txt` unchanged and empty.

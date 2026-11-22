@@ -64,17 +64,25 @@ board:
   gap. The depth is the moat between those two outlines — read from the grid,
   never a fixed template length — so a 4.2 mm `rail_gap_mm` builds a 4.2 mm
   bridge whose edges land exactly on both outlines, and a bare rail gets the
-  same bridge as a copper-clad one. The width is `tab_mm` (3.0 mm in the
-  reference) along the seam, clamped to the seam's usable length. The
-  perforation is `tab_holes` holes of `TAB_HOLE_MM` = 0.5 mm, two rows, one on
+  same bridge as a copper-clad one. The width is computed from the hole count,
+  not read from `tab_mm`: the drill is `d` = `mouse_bite_mm` (0.5 mm by
+  default), the edge-to-edge ligament is `L` = `TAB_LIGAMENT_MM` = 0.25 mm and
+  the end allowance is `E` = `TAB_EDGE_MARGIN_MM` = 0.5 mm, so
+  `width = n·d + (n − 1)·L + 2·E`. Three holes build 3.0 mm and five build
+  4.5 mm, and `pitch = d + L` = 0.75 mm leaves every neighbouring pair exactly
+  0.25 mm apart. Each bridge owns an equal slot of the seam, one cell edge
+  divided by `tabs_per_edge`, and the computed width is clamped to that slot:
+  it gives up the edge margin first, then shrinks the ligament, but never below
+  `TAB_MIN_LIGAMENT_MM` = 0.2 mm, and the returned layout reports the clamped
+  width. `tab_mm` is a minimum/fallback only when `tab_holes` is zero; with
+  holes set the computed width wins, and the panel shows it read-only beside
+  the holes field. The same computation serves a rail bridge and a
+  board-to-board bridge. The perforation is `tab_holes` holes, two rows, one on
   each outline edge: a board-to-board bridge perforates both boards, a
   board-to-rail bridge perforates the board and the rail alike, and only the
-  rail side is scrap instead of a board. The requested pitch is the
-  `mouse_bite_mm` setting when it is a usable spacing (above the drill), or
-  `TAB_PITCH_MM` = 0.75 mm otherwise; when the whole row does not fit the waist
-  it becomes `waist / (holes - 1)`, so the count is kept and only the spacing
-  shrinks. The same holes are flashed on `Mouse-bite_Drill` of kind `Drill`, so
-  the Excellon writer exports them as hits.
+  rail side is scrap instead of a board. The same holes are flashed on
+  `Mouse-bite_Drill` of kind `Drill`, so the Excellon writer exports them as
+  hits.
 
   The body is not a sharp rectangle: the channel's end mill has the channel's
   radius, so it bites into each short side from the seam end and leaves a waist.
@@ -113,8 +121,9 @@ closed filleted contour on `Mouse-bite`, drills every row on `Mouse-bite_Drill`
 and, when `copper_free` is set, clears the `TAB_KEEPOUT_MM` (0.3 mm) strip
 outward from each row on every copper layer. A panel with no copper at all
 clears nothing and its tab geometry is unchanged. All geometry is rotated by
-`angle_deg`; a row wider than the waist keeps every requested hole and its pitch
-becomes `waist / (holes - 1)` rather than losing a hole. A specification with an
+`angle_deg`; a hand-set row that would drill outside its bridge keeps every
+requested hole and its pitch becomes `waist / (holes - 1)` rather than losing a
+hole. A specification with an
 empty list builds exactly the layers it built before, and one saved without the
 field loads it as empty.
 

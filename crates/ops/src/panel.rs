@@ -20,8 +20,8 @@ mod tabs;
 use features::*;
 pub use features::{TAB_KEEPOUT_MM, scribe_lines, vcut_lines};
 pub use tabs::{
-    CHANNEL_SNAP_MM, TAB_FILLET_MM, channels, generated_tabs, snap_tab, tab_contains, tab_corners,
-    tab_hole_centres,
+    BridgeLayout, CHANNEL_SNAP_MM, TAB_FILLET_MM, bridge_layout, channels, generated_tabs,
+    snap_tab, tab_contains, tab_contour, tab_corners, tab_hole_centres,
 };
 
 /// Fallback scribe stroke when the source has no profile width, in nanometres.
@@ -38,6 +38,17 @@ pub const TAB_PITCH_MM: f64 = 0.75;
 
 /// Mouse-bite drill diameter, in millimetres.
 pub const TAB_HOLE_MM: f64 = 0.5;
+
+/// Distance from a bridge end to the edge of the outermost hole, in
+/// millimetres.
+///
+/// It is what keeps a hole from breaking out of the bridge, and the first
+/// allowance a short seam gives up.
+pub const TAB_EDGE_MARGIN_MM: f64 = 0.5;
+
+/// Floor for the edge-to-edge ligament when a seam cannot fit the requested
+/// row, in millimetres.
+pub const TAB_MIN_LIGAMENT_MM: f64 = 0.2;
 
 /// Copper left between two holes: pitch minus diameter, 0.25 mm.
 ///

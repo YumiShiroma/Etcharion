@@ -308,7 +308,7 @@ fn keepout_strips(tab: &Tab, placement: &Placement) -> Vec<[Point; 4]> {
     let depth = mm(tab.depth_mm).get();
     let diameter = mm(tab.hole_mm).get();
     let pitch = mm(tab.pitch_mm).get();
-    let offsets = hole_offsets(tab.holes, pitch, waist_width(width, depth));
+    let offsets = hole_offsets(tab.holes, pitch, diameter, width, waist_width(width, depth));
     if offsets.is_empty() || diameter <= 0 {
         return Vec::new();
     }
@@ -687,7 +687,13 @@ fn place_holes(
     }
     let diameter = mm(tab.hole_mm);
     let pitch = mm(tab.pitch_mm).get();
-    let offsets = hole_offsets(tab.holes, pitch, waist_width(width, mm(tab.depth_mm).get()));
+    let offsets = hole_offsets(
+        tab.holes,
+        pitch,
+        diameter.get(),
+        width,
+        waist_width(width, mm(tab.depth_mm).get()),
+    );
     if offsets.is_empty() {
         return 0;
     }

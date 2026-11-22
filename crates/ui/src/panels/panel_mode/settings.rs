@@ -251,6 +251,12 @@ impl Shell {
                         shell.theme,
                         &mut shell.editors.panel_spec.tab_holes,
                     );
+                    computed_width_row(
+                        ui,
+                        &shell.localizer,
+                        shell.theme,
+                        &shell.editors.panel_spec,
+                    );
                     length_row(
                         ui,
                         &shell.localizer,
@@ -502,6 +508,44 @@ fn holes_row(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, holes: &mut
                 *holes = choice;
             }
         }
+    });
+}
+
+/// The width the hole count computes, read-only beside the holes field.
+///
+/// With holes set, `tab_mm` is ignored and this is the width the build uses: it
+/// is shown so the owner never edits a field the panel will not read. Without
+/// holes a solid bridge falls back to `tab_mm`.
+fn computed_width_row(
+    ui: &mut egui::Ui,
+    localizer: &Localizer,
+    theme: Theme,
+    spec: &etcharion_ops::PanelSpec,
+) {
+    let width = if spec.tab_holes > 0 {
+        let drill = if spec.mouse_bite_mm > 0.0 {
+            spec.mouse_bite_mm
+        } else {
+            etcharion_ops::TAB_HOLE_MM
+        };
+        etcharion_ops::bridge_layout(spec.tab_holes, drill, f64::INFINITY).width_mm
+    } else {
+        spec.tab_mm
+    };
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [96.0, 20.0],
+            egui::Label::new(
+                egui::RichText::new(localizer.tr("panel-tab-width-auto"))
+                    .size(10.5)
+                    .color(theme.text_secondary()),
+            ),
+        );
+        ui.label(
+            egui::RichText::new(format!("{width:.2} mm"))
+                .size(10.5)
+                .color(theme.text()),
+        );
     });
 }
 

@@ -1,6 +1,7 @@
 use super::*;
 
 mod bridge;
+mod width;
 
 fn board() -> Board {
     let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);

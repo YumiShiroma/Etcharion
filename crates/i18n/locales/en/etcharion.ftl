@@ -658,6 +658,7 @@ panel-tab-depth = Depth
 panel-tab-width = Width
 panel-tab-pitch = Pitch
 panel-tab-hole = Hole
+panel-tab-width-auto = Width (computed)
 panel-copper-free = Copper-free
 panel-fiducial-mask = Mask
 panel-fiducial-margin = Side offset

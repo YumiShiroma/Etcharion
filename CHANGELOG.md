@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.797 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.798 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -29,6 +29,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **formats:** declare the limits every reader enforces, with their code paths
 
 ### Features
+
+- **panel:** compute a tab's width from its hole count, so 3 holes build 3.0 mm and 5 build 4.5 mm at a 0.25 mm ligament
 
 - **panel:** make a rail bridge carry the same two hole rows as a board bridge, and draw the body as a filleted contour
 

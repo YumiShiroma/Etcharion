@@ -658,6 +658,7 @@ panel-tab-depth = Глубина
 panel-tab-width = Ширина
 panel-tab-pitch = Шаг
 panel-tab-hole = Отверстие
+panel-tab-width-auto = Ширина (расчёт)
 panel-copper-free = Без меди
 panel-fiducial-mask = Маска
 panel-fiducial-margin = Боковой отступ
