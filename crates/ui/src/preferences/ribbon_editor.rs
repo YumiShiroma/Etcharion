@@ -16,8 +16,20 @@ use crate::ribbon::{self, RibbonAction};
 const ROW: f32 = 24.0;
 /// Gap between the two panes.
 const GAP: f32 = 1.0;
+/// Inner width below which the two panes stack instead of sharing a row.
+///
+/// Each half needs a readable catalogue name and its actions; under this both
+/// panes take the full width, one under the other, so neither overlap.
+pub(super) const STACK_WIDTH: f32 = 520.0;
 /// How far an action stays inside a bar that has to float over the rows.
 pub(super) const OVERLAY_CLEARANCE: f32 = 4.0;
+
+/// Whether the two panes stack vertically at `available`.
+///
+/// A pure function so the breakpoint can be tested without a window.
+pub(super) fn stacked(available: f32) -> bool {
+    available < STACK_WIDTH
+}
 
 /// The two panes of a given width, split equally.
 ///
@@ -56,6 +68,13 @@ impl Shell {
         ui.add_space(4.0);
         let height = ui.available_height().max(220.0);
         let width = ui.available_width();
+        if stacked(width) {
+            let pane = ((height - GAP) / 2.0).max(160.0);
+            self.ribbon_catalogue(ui, pane);
+            ui.add_space(GAP);
+            self.ribbon_order(ui, pane);
+            return;
+        }
         let (left, right) = pane_widths(width);
         ui.horizontal_top(|ui| {
             ui.allocate_ui_with_layout(
@@ -104,11 +123,15 @@ impl Shell {
         let query = self.preferences.ribbon_query.trim().to_lowercase();
         let listed = ribbon::order(&self.layout, mode);
         ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("prefs-ribbon-catalogue").to_uppercase())
-                    .size(9.0)
-                    .strong()
-                    .color(self.theme.text_tertiary()),
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(self.localizer.tr("prefs-ribbon-catalogue").to_uppercase())
+                        .size(9.0)
+                        .strong()
+                        .color(self.theme.text_tertiary()),
+                )
+                .truncate()
+                .selectable(false),
             );
             let total = ribbon::catalogue().len();
             let shown = catalogue_matches(&self.localizer, &query).len();

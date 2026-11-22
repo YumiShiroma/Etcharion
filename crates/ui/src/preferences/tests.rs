@@ -696,3 +696,111 @@ fn the_ribbon_mode_survives_a_restart_and_defaults_to_cam() {
     let old: Layout = serde_json::from_value(value).unwrap();
     assert_eq!(old.preferences_ribbon_mode, Mode::Cam);
 }
+
+#[test]
+fn the_card_grid_uses_two_columns_only_at_the_breakpoint() {
+    assert_eq!(cards::grid_columns(cards::TWO_COLUMN_MIN - 0.5), 1);
+    assert_eq!(cards::grid_columns(cards::TWO_COLUMN_MIN), 2);
+    assert_eq!(cards::grid_columns(900.0), 2);
+    assert_eq!(cards::grid_columns(300.0), 1);
+}
+
+#[test]
+fn the_ribbon_panes_stack_below_their_breakpoint() {
+    assert!(ribbon_editor::stacked(ribbon_editor::STACK_WIDTH - 0.5));
+    assert!(!ribbon_editor::stacked(ribbon_editor::STACK_WIDTH));
+    assert!(!ribbon_editor::stacked(860.0));
+}
+
+/// A probe that draws skeleton cards inside the real Preferences window frame.
+struct WidthProbe {
+    target: egui::Rect,
+    force: RectForce,
+    seen: Option<egui::Rect>,
+    columns: usize,
+}
+
+fn width_probe(ui: &mut egui::Ui, state: &mut WidthProbe) {
+    let target = state.target;
+    let mut open = true;
+    let forcing = state.force.step(open, target);
+    let window = preferences_frame("preferences-width-probe", target, forcing).open(&mut open);
+    let shown = window.show(ui.ctx(), |ui| {
+        let inner = ui.available_width();
+        ui.set_max_width(inner);
+        let content = topic_content_height(target.size());
+        ui.set_min_height(content);
+        ui.set_max_height(content);
+        let columns = cards::grid_columns(inner);
+        state.columns = columns;
+        let title = "a title long enough to run past a narrow card and keep going";
+        let summary = "a summary long enough that it has to wrap inside the card instead of asking the window to grow wider for it";
+        for _ in 0..6 {
+            ui.columns(columns, |columns_ui| {
+                for column in columns_ui {
+                    cards::card_row(column, Theme::Dark, title, summary, 12, |ui| {
+                        ui.add_space(25.0);
+                    });
+                }
+            });
+            ui.add_space(8.0);
+        }
+    });
+    let _ = keep_window_rect(
+        &mut state.force,
+        TOPIC_WINDOW,
+        window_rect(&shown),
+        target,
+        forcing,
+        ui.ctx().content_rect(),
+    );
+    state.seen = shown.map(|inner| inner.response.rect);
+}
+
+fn width_probe_harness(size: [f32; 2]) -> egui_kittest::Harness<'static, WidthProbe> {
+    egui_kittest::Harness::builder()
+        .with_size([1000.0, 1000.0])
+        .build_ui_state(
+            width_probe,
+            WidthProbe {
+                target: egui::Rect::from_min_size(egui::pos2(40.0, 60.0), size.into()),
+                force: RectForce::default(),
+                seen: None,
+                columns: 0,
+            },
+        )
+}
+
+#[test]
+fn a_narrow_window_stays_narrow_while_the_grid_is_one_column() {
+    let mut harness = width_probe_harness([620.0, 500.0]);
+    for _ in 0..4 {
+        harness.run();
+    }
+    let state = harness.state();
+    let rect = state.seen.expect("the probe window was shown");
+    let outer = state.force.outer_rect(rect);
+    assert!(
+        (outer.width() - 620.0).abs() <= 2.0,
+        "the window grew to {} points wide",
+        outer.width()
+    );
+    assert_eq!(state.columns, 1, "the grid did not drop to one column");
+}
+
+#[test]
+fn a_wide_window_keeps_the_two_column_grid() {
+    let mut harness = width_probe_harness([900.0, 500.0]);
+    for _ in 0..4 {
+        harness.run();
+    }
+    let state = harness.state();
+    let rect = state.seen.expect("the probe window was shown");
+    let outer = state.force.outer_rect(rect);
+    assert!(
+        (outer.width() - 900.0).abs() <= 2.0,
+        "the window did not keep its width: {}",
+        outer.width()
+    );
+    assert_eq!(state.columns, 2, "the grid did not use two columns");
+}

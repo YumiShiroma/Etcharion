@@ -30,8 +30,8 @@ mod tests;
 
 use super::*;
 use crate::windows::topic_window::{
-    RectForce, TOPIC_WINDOW, TOPIC_WINDOW_MIN, keep_window_rect, topic_content_height,
-    topic_pane_height, topic_subheading, topic_window_rect,
+    RectForce, TOPIC_WINDOW, TOPIC_WINDOW_MAX, TOPIC_WINDOW_MIN, keep_window_rect,
+    topic_content_height, topic_pane_height, topic_subheading, topic_window_rect,
 };
 
 /// The topic page a setting belongs to, in the order of the list.
@@ -303,6 +303,31 @@ pub(crate) struct PreferencesUi {
     pub(crate) rect_force: RectForce,
 }
 
+/// The window frame Preferences draws itself in.
+///
+/// The frame is bounded by [`TOPIC_WINDOW_MAX`] on every frame, not only while
+/// the opening force runs, so the card grid, a page's rows or the ribbon panes
+/// can never ask egui to grow the window past its own maximum. The content is
+/// bounded to the width the frame currently offers, which is what keeps a
+/// remembered narrow size narrow.
+fn preferences_frame(
+    title: impl Into<egui::WidgetText>,
+    target: egui::Rect,
+    forcing: bool,
+) -> egui::Window<'static> {
+    let window = window_above_chrome(title)
+        .id(egui::Id::new(("floating-window", "preferences")))
+        .resizable(true)
+        .default_rect(target)
+        .min_size(TOPIC_WINDOW_MIN)
+        .max_size(TOPIC_WINDOW_MAX);
+    if forcing {
+        window.fixed_pos(target.min).fixed_size(target.size())
+    } else {
+        window
+    }
+}
+
 impl Shell {
     /// Draws the window while `show_preferences` is set.
     pub(crate) fn preferences_window(&mut self, ctx: &egui::Context) {
@@ -319,15 +344,8 @@ impl Shell {
         }
         let pane_h = topic_pane_height(target.size());
         let content_h = topic_content_height(target.size());
-        let mut window = window_above_chrome(self.localizer.tr("prefs-title"))
-            .id(egui::Id::new(("floating-window", "preferences")))
-            .resizable(true)
-            .default_rect(target)
-            .min_size(TOPIC_WINDOW_MIN)
-            .open(&mut open);
-        if forcing {
-            window = window.fixed_pos(target.min).fixed_size(target.size());
-        }
+        let window =
+            preferences_frame(self.localizer.tr("prefs-title"), target, forcing).open(&mut open);
         let shown = window.show(ctx, |ui| {
             self.preferences_contents(ui, pane_h, content_h);
         });
@@ -347,6 +365,12 @@ impl Shell {
 
     /// The search row, the card grid, the open page and the footer.
     fn preferences_contents(&mut self, ui: &mut egui::Ui, _pane_h: f32, content_h: f32) {
+        // The content is laid out in the width the window gives it. Without
+        // this cap a row can measure its own natural width higher than the
+        // frame and egui sizes the next frame to that, which is how a narrow
+        // Preferences grew to the card grid's minimum.
+        let inner = ui.available_width();
+        ui.set_max_width(inner);
         ui.set_min_height(content_h);
         ui.set_max_height(content_h);
         self.preferences_cards(ui);

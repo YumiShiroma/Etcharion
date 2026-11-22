@@ -718,13 +718,13 @@ impl Shell {
     }
 }
 
-/// One layer's name drawn in the column the row leaves it.
+/// A name drawn in the column its row leaves it.
 ///
 /// The box is exactly `width` wide, so a long name truncates with the label's
 /// ellipsis and the swatches after it keep their place; the hover names the
 /// whole thing. An empty name still gets its box, so the columns of the rows
-/// below do not move.
-fn layer_name_cell(
+/// below do not move. The layer stack and a Preferences card title share it.
+pub(crate) fn layer_name_cell(
     ui: &mut egui::Ui,
     name: &str,
     text: egui::RichText,

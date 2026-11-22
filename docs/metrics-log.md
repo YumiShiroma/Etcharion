@@ -12781,3 +12781,27 @@ non-converging loop is replaced.
 
 Command: `cargo test -p etcharion-ui windows` and `cargo xtask check`
 (debug, default features). No fixture. Default tests 1248; locale keys 2604.
+
+## 0.0.784 — Preferences keeps the size it was given, however narrow the content
+
+After the two forced frames stopped, the Preferences window grew to the full
+screen width and only about 440 points tall: the card grid's two columns and the
+ribbon editor's two panes had a minimum width wider than the 860-point target,
+so egui sized the frame to its content. The frame now carries
+`.max_size(TOPIC_WINDOW_MAX)` on every frame, not only while forcing, and the
+body is laid out in `ui.available_width()` with `ui.set_max_width(inner)`, so a
+row cannot measure itself wider than the frame that encloses it.
+
+The card grid is responsive: `cards::grid_columns` returns two columns at an
+inner width of 620 points or more and one below, and a card's title ellipsises
+through the layer stack's truncating cell while its summary wraps in the same
+fixed column and the count stays right-aligned. The ribbon editor stacks its
+two equal panes under 520 points instead of overlapping them, each pane keeps
+its scrollbar reservation and the catalogue keeps its search on its own row.
+
+Tests pin the grid breakpoint, the ribbon stacking breakpoint, and a kittest
+that draws skeleton cards in the real frame: at 620 × 500 the outer width stays
+620 across several frames with one column, and at 900 it keeps 900 with two.
+
+Command: `cargo test -p etcharion-ui preferences` and `cargo xtask check`
+(debug, default features). No fixture. Default tests 1252; locale keys 2604.

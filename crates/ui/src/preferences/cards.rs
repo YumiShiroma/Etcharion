@@ -9,7 +9,7 @@
 //! [`opened_topic`]), so the topic a filter opens can be tested without a
 //! window, and the page is the same code the old list drew.
 
-use super::{PrefTopic, matching_topics, set_row_filter};
+use super::{PrefTopic, ROW_H, matching_topics, set_row_filter};
 use crate::*;
 
 /// The grid's backdrop: the app's panel fill, the one every dock uses.
@@ -39,6 +39,20 @@ pub(crate) fn card_line(theme: Theme) -> egui::Color32 {
 
 /// Height of a resting card; two cards in a row are always this tall.
 const CARD_H: f32 = 58.0;
+
+/// Inner width at which the grid may put two cards in a row.
+///
+/// Below this a card's own labels need more room than two columns leave, so the
+/// grid drops to one card a row instead of widening the window.
+pub(super) const TWO_COLUMN_MIN: f32 = 620.0;
+
+/// The number of cards in a row for an inner width.
+///
+/// A pure function so the breakpoint is pinned without a window: two columns at
+/// [`TWO_COLUMN_MIN`] and above, one below.
+pub(super) fn grid_columns(inner: f32) -> usize {
+    if inner >= TWO_COLUMN_MIN { 2 } else { 1 }
+}
 
 /// One topic card's content.
 #[derive(Clone, Copy, Debug)]
@@ -137,6 +151,64 @@ pub(crate) fn matching_rows(
         .collect()
 }
 
+/// One card's row: an icon, a fixed text column and the count on the right.
+///
+/// The row is measured from the width the card already has, never from its
+/// labels. The title ellipsises through the layer stack's truncating cell and
+/// the summary wraps inside the same column, so a long name or a translated
+/// sentence cannot widen the card, and the counter keeps its right edge.
+pub(super) fn card_row(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    title: &str,
+    summary: &str,
+    count: usize,
+    icon: impl FnOnce(&mut egui::Ui),
+) {
+    let width = ui.available_width();
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, 0.0),
+        egui::Layout::left_to_right(egui::Align::Min),
+        |ui| {
+            icon(ui);
+            let count_w = 26.0;
+            let text_w = (ui.available_width() - count_w - ui.spacing().item_spacing.x).max(60.0);
+            ui.allocate_ui_with_layout(
+                egui::vec2(text_w, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_max_width(text_w);
+                    crate::panels::layers::layer_name_cell(
+                        ui,
+                        title,
+                        egui::RichText::new(title)
+                            .size(12.0)
+                            .strong()
+                            .color(theme.text()),
+                        text_w,
+                    );
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(summary)
+                                .size(10.0)
+                                .color(theme.text_secondary()),
+                        )
+                        .wrap(),
+                    );
+                },
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                ui.label(
+                    egui::RichText::new(count.to_string())
+                        .size(9.0)
+                        .monospace()
+                        .color(theme.accent()),
+                );
+            });
+        },
+    );
+}
+
 impl Shell {
     /// The search row, the card grid and the open page.
     pub(super) fn preferences_cards(&mut self, ui: &mut egui::Ui) {
@@ -178,6 +250,7 @@ impl Shell {
         let opened = opened_topic(&self.localizer, &query, chosen)
             .filter(|_| !self.preferences.cards_closed || !query.is_empty());
         let height = ui.available_height().max(180.0);
+        let columns = grid_columns(ui.available_width());
         egui::Frame::NONE
             .fill(grid_fill(theme))
             .inner_margin(egui::Margin::same(0))
@@ -187,8 +260,8 @@ impl Shell {
                     .max_height(height)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        for pair in shown.chunks(2) {
-                            ui.columns(2, |columns| {
+                        for pair in shown.chunks(columns) {
+                            ui.columns(columns, |columns| {
                                 for (column, card) in columns.iter_mut().zip(pair) {
                                     self.preferences_card(column, card, opened == Some(card.topic));
                                 }
@@ -231,8 +304,7 @@ impl Shell {
         let response = frame
             .show(ui, |ui| {
                 ui.set_min_height(CARD_H - 16.0);
-                ui.set_min_width((ui.available_width() - 20.0).max(80.0));
-                ui.horizontal(|ui| {
+                card_row(ui, theme, &title, &summary, count, |ui| {
                     let icon_frame = egui::Frame::NONE
                         .fill(accent.gamma_multiply(0.14))
                         .corner_radius(6.0)
@@ -243,27 +315,6 @@ impl Shell {
                                 .image(ui.ctx(), card.icon)
                                 .fit_to_exact_size(egui::vec2(15.0, 15.0))
                                 .tint(accent),
-                        );
-                    });
-                    ui.vertical(|ui| {
-                        ui.label(
-                            egui::RichText::new(title)
-                                .size(12.0)
-                                .strong()
-                                .color(theme.text()),
-                        );
-                        ui.label(
-                            egui::RichText::new(summary)
-                                .size(10.0)
-                                .color(theme.text_secondary()),
-                        );
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                        ui.label(
-                            egui::RichText::new(count.to_string())
-                                .size(9.0)
-                                .monospace()
-                                .color(accent),
                         );
                     });
                 });
@@ -302,30 +353,54 @@ impl Shell {
             .corner_radius(8.0)
             .inner_margin(egui::Margin::symmetric(14, 10));
         frame.show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(title)
-                        .size(13.0)
-                        .strong()
-                        .color(theme.text()),
-                );
-                ui.label(
-                    egui::RichText::new(summary)
-                        .size(10.0)
-                        .color(theme.text_secondary()),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(self.localizer.tr("prefs-close-page")).clicked() {
-                        self.preferences.cards_closed = true;
-                    }
-                    ui.label(
-                        egui::RichText::new(count)
-                            .size(9.0)
-                            .monospace()
-                            .color(theme.text_tertiary()),
+            let width = ui.available_width();
+            ui.allocate_ui_with_layout(
+                egui::vec2(width, ROW_H),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    let trailing = 150.0;
+                    let text_w = (width - trailing - ui.spacing().item_spacing.x).max(80.0);
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(text_w, ROW_H),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            ui.set_max_width(text_w);
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(&title)
+                                        .size(13.0)
+                                        .strong()
+                                        .color(theme.text()),
+                                )
+                                .truncate()
+                                .selectable(false),
+                            )
+                            .on_hover_text(&title);
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(&summary)
+                                        .size(10.0)
+                                        .color(theme.text_secondary()),
+                                )
+                                .truncate()
+                                .selectable(false),
+                            )
+                            .on_hover_text(&summary);
+                        },
                     );
-                });
-            });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(self.localizer.tr("prefs-close-page")).clicked() {
+                            self.preferences.cards_closed = true;
+                        }
+                        ui.label(
+                            egui::RichText::new(count)
+                                .size(9.0)
+                                .monospace()
+                                .color(theme.text_tertiary()),
+                        );
+                    });
+                },
+            );
             ui.separator();
             ui.add_space(4.0);
             self.preferences_page(ui, topic);
