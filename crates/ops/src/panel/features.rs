@@ -3,6 +3,7 @@
 //! These are ordinary layers on the built board, so every function here adds
 //! geometry and reports how many features it placed for the summary.
 
+use super::tabs::{Placement, hole_offsets};
 use super::*;
 
 use etcharion_model::LayerColors;
@@ -804,60 +805,4 @@ fn aperture_for(layer: &mut Layer, diameter: Nm) -> u32 {
         return *code;
     }
     layer.alloc_aperture(ApertureShape::Circle { diameter })
-}
-
-/// Offsets of the hole centres from the tab centre, in nanometres.
-///
-/// A hole may sit at most half a pitch beyond the half-width, because the row
-/// is a break line and the bridge corner is trimmed to the first hole. Beyond
-/// that the count is reduced one hole at a time; the pitch never changes.
-fn hole_offsets(holes: u32, pitch: i64, width: i64) -> Vec<f64> {
-    if holes == 0 || pitch <= 0 || width <= 0 {
-        return Vec::new();
-    }
-    let limit = (width as f64 / 2.0 + pitch as f64 / 2.0).min(width as f64);
-    let mut count = holes;
-    while count > 1 && (count - 1) as f64 / 2.0 * pitch as f64 > limit {
-        count -= 1;
-    }
-    (0..count)
-        .map(|index| (f64::from(index) - f64::from(count - 1) / 2.0) * pitch as f64)
-        .collect()
-}
-
-/// A placed tab's centre and unit axes, in nanometres.
-struct Placement {
-    centre: (f64, f64),
-    /// Along the width, the direction the hole row runs.
-    u: (f64, f64),
-    /// Across the width, the direction the bridge spans.
-    v: (f64, f64),
-}
-
-impl Placement {
-    fn of(tab: &Tab) -> Self {
-        let (sin, cos) = tab.angle_deg.to_radians().sin_cos();
-        Self {
-            centre: (mm(tab.at[0]).get() as f64, mm(tab.at[1]).get() as f64),
-            u: (cos, sin),
-            v: (-sin, cos),
-        }
-    }
-
-    /// A point `along` the width and `across` the depth, rotated by the tab.
-    fn point(&self, along: f64, across: f64) -> Point {
-        let x = self.centre.0 + along * self.u.0 + across * self.v.0;
-        let y = self.centre.1 + along * self.u.1 + across * self.v.1;
-        Point::new(Nm::new(x.round() as i64), Nm::new(y.round() as i64))
-    }
-
-    /// A centred rectangle, counter-clockwise from the lower-left corner.
-    fn rectangle(&self, half_width: f64, half_depth: f64) -> [Point; 4] {
-        [
-            self.point(-half_width, -half_depth),
-            self.point(half_width, -half_depth),
-            self.point(half_width, half_depth),
-            self.point(-half_width, half_depth),
-        ]
-    }
 }

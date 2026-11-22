@@ -131,6 +131,35 @@ fn a_panel_undoes_to_the_source_and_redoes_deterministically() {
 }
 
 #[test]
+fn a_placed_tab_undoes_and_redoes_through_the_specification() {
+    let mut board = source();
+    let mut spec = spec();
+    let before = spec.clone();
+    spec.placed_tabs
+        .push(crate::panel::Tab::default_at([5.0, 5.0]));
+    let mut history = History::new(10);
+    history.push(Commit::tabs("place tab", before, spec.clone()));
+
+    assert_eq!(spec.placed_tabs.len(), 1);
+    assert_eq!(
+        history.undo_tabs(&mut board, &mut spec).as_deref(),
+        Some("place tab")
+    );
+    assert!(spec.placed_tabs.is_empty(), "undo takes the tab out");
+    assert_eq!(
+        history.redo_tabs(&mut board, &mut spec).as_deref(),
+        Some("place tab")
+    );
+    assert_eq!(spec.placed_tabs.len(), 1, "redo puts it back");
+
+    // A board step is not a tab step: the panel in front must not replay it.
+    let mut history = History::new(10);
+    history.push(Commit::layers("paste", Vec::new()));
+    assert!(history.undo_tabs(&mut board, &mut spec).is_none());
+    assert_eq!(history.depth(), 1, "a refused undo pops nothing");
+}
+
+#[test]
 fn the_library_type_is_unchanged_by_a_commit() {
     // A guard against `Commit::library` accidentally sharing state.
     let library = Library::default();

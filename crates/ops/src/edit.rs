@@ -177,6 +177,19 @@ pub struct PanelEdit {
     pub spec: PanelSpec,
 }
 
+/// The panel specification before and after a placed-tab edit.
+///
+/// The tabs live in [`PanelSpec`], not on the board, so a tab command records
+/// the two specifications instead of a board snapshot. Only the spec changes:
+/// the built panel is derived from it and is rebuilt by the interface.
+#[derive(Clone, Debug)]
+pub struct TabsEdit {
+    /// The specification before the command.
+    pub before: PanelSpec,
+    /// The specification after the command.
+    pub after: PanelSpec,
+}
+
 /// One component change inside a command.
 ///
 /// A command that creates a part records the one component it appended and the
@@ -222,6 +235,8 @@ pub struct Commit {
     pub library: Option<LibraryEdit>,
     /// A panel built from the board.
     pub panel: Option<PanelEdit>,
+    /// The panel specification changed by a placed-tab command.
+    pub tabs: Option<TabsEdit>,
     /// Layer properties changed by a command.
     pub meta: Vec<LayerMeta>,
     /// Layer colours changed by a command.
@@ -293,6 +308,7 @@ impl Commit {
             && self.layers.is_empty()
             && self.library.is_none()
             && self.panel.is_none()
+            && self.tabs.is_none()
             && self.meta.is_empty()
             && self.changes.is_empty()
             && self.base_len.is_empty()
@@ -317,6 +333,16 @@ impl Commit {
         Self {
             label: label.into(),
             panel: Some(PanelEdit { before, spec }),
+            ..Self::default()
+        }
+    }
+
+    /// A commit that changed only the panel's placed tabs.
+    #[must_use]
+    pub fn tabs(label: impl Into<String>, before: PanelSpec, after: PanelSpec) -> Self {
+        Self {
+            label: label.into(),
+            tabs: Some(TabsEdit { before, after }),
             ..Self::default()
         }
     }
@@ -413,22 +439,48 @@ impl History {
 
     /// Undoes the last step. Returns its label.
     pub fn undo(&mut self, board: &mut Board) -> Option<String> {
-        self.travel(board, Direction::Back)
+        self.travel(board, None, Direction::Back)
     }
 
     /// Redoes the last undone step. Returns its label.
     pub fn redo(&mut self, board: &mut Board) -> Option<String> {
-        self.travel(board, Direction::Forward)
+        self.travel(board, None, Direction::Forward)
+    }
+
+    /// Undoes the last step when it changed the panel specification.
+    ///
+    /// The panel in front is derived from the source, so a board step must not
+    /// be replayed into it; only a tabs step carries a spec to restore. Returns
+    /// [`None`] for any other top step and leaves both stacks alone, which is
+    /// what keeps a stray `Ctrl+Z` from undoing a source edit behind the panel.
+    pub fn undo_tabs(&mut self, board: &mut Board, spec: &mut PanelSpec) -> Option<String> {
+        self.undo.back()?.tabs.as_ref()?;
+        self.travel(board, Some(spec), Direction::Back)
+    }
+
+    /// Redoes the last undone step when it changed the panel specification.
+    pub fn redo_tabs(&mut self, board: &mut Board, spec: &mut PanelSpec) -> Option<String> {
+        self.redo.back()?.tabs.as_ref()?;
+        self.travel(board, Some(spec), Direction::Forward)
     }
 
     /// Moves one commit from the stack it is popped from to the other one,
-    /// writing the state `direction` names into the board.
-    fn travel(&mut self, board: &mut Board, direction: Direction) -> Option<String> {
+    /// writing the state `direction` names into the board and, for a tabs
+    /// commit, into the specification when the caller supplied one.
+    fn travel(
+        &mut self,
+        board: &mut Board,
+        spec: Option<&mut PanelSpec>,
+        direction: Direction,
+    ) -> Option<String> {
         let (from, to) = match direction {
             Direction::Back => (&mut self.undo, &mut self.redo),
             Direction::Forward => (&mut self.redo, &mut self.undo),
         };
         let commit = from.pop_back()?;
+        if let (Some(edit), Some(spec)) = (&commit.tabs, spec) {
+            *spec = direction.state(&edit.before, &edit.after).clone();
+        }
         replay(board, &commit, direction);
         let label = commit.label.clone();
         to.push_back(commit);

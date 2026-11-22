@@ -37,9 +37,10 @@ pub use library::{
     import_library_report, is_archive, place_footprint,
 };
 pub use panel::{
-    FIDUCIAL_CLEAR_MM, FrameAttachment, PANEL_RATIO, PanelError, PanelMetrics, PanelSpec,
-    PanelSummary, PanelWarning, RailSides, TAB_KEEPOUT_MM, Tab, fiducial_points, measure_panel,
-    panel_warnings, panelize, scribe_lines, vcut_lines,
+    CutLine, FIDUCIAL_CLEAR_MM, FrameAttachment, PANEL_RATIO, PanelError, PanelMetrics, PanelSpec,
+    PanelSummary, PanelWarning, RailSides, SEAM_SNAP_MM, TAB_KEEPOUT_MM, Tab, fiducial_points,
+    measure_panel, panel_warnings, panelize, scribe_lines, snap_to_seam, tab_contains, tab_corners,
+    tab_hole_centres, vcut_lines,
 };
 pub use pour::{PourError, PourSummary, pour_layer};
 pub use recognition::{

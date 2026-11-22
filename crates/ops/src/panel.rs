@@ -15,12 +15,17 @@ use thiserror::Error;
 use crate::shapes::{ObjectScratch, append_object};
 
 mod features;
+mod tabs;
 
 use features::*;
 pub use features::{TAB_KEEPOUT_MM, scribe_lines, vcut_lines};
+pub use tabs::{SEAM_SNAP_MM, snap_to_seam, tab_contains, tab_corners, tab_hole_centres};
 
 /// Fallback scribe stroke when the source has no profile width, in nanometres.
 pub const SCRIBE_STROKE_NM: i64 = 100_000;
+
+/// One cut line, from one end to the other, in panel nanometres.
+pub type CutLine = ((i64, i64), (i64, i64));
 
 /// How the array is held to the frame.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

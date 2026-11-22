@@ -33,7 +33,7 @@ impl Direction {
     }
 
     /// Picks the state this direction restores.
-    fn state<'a, T>(self, before: &'a T, after: &'a T) -> &'a T {
+    pub(super) fn state<'a, T>(self, before: &'a T, after: &'a T) -> &'a T {
         match self {
             Self::Back => before,
             Self::Forward => after,
