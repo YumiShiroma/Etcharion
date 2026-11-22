@@ -10,6 +10,9 @@ use crate::windows::topic_window::{
 
 use super::icon_grid::{IconState, cells as icon_cells, pack_count, visible as visible_icons};
 
+#[path = "tests_tools.rs"]
+mod tools_tests;
+
 /// Every label the one-column window drew, in the order it drew them.
 ///
 /// This is the anti-regression list: a redesign may move a setting, but it may

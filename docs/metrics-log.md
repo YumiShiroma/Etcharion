@@ -13158,3 +13158,37 @@ wrong key is not reintroduced.
 Command: `cargo test --workspace` and `cargo xtask check` (debug, default
 features). No fixture. Default tests 1303 (13 ignored); locale keys 2650;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.802 — Panel runs the edits it needs, and Tools stops widening the window
+
+Panel mode's `Move`, `Rotate`, `Copy`, `Mirror` and `Delete` carried the
+"does not apply in this mode" note because `RibbonAction::applies` still treated
+those commands as board-only; they act on panel placements and placed tabs, so
+the table now includes Panel for them. `ribbon::adopt` gained a per-mode fill
+after the first-load scan: a list saved against the older table gains every
+command the mode now runs, in catalogue order, while a name in that mode's
+hidden set stays removed as a deliberate choice. The catalogue's key hint and
+the skipped row's note both come from `ribbon_editor::applicability_hint`, so
+the note can only appear for a command the same table skips.
+
+The DFM checks (`Checklist`, `Extract nets`, `Net`, `Connect`, `Cut`, `Via`,
+`Focus copper`, `Focus silk`, `Focus mask`, `Draw trace`) stay out of Panel
+because they inspect board copper, the panel build and placement tools stay out
+of CAM, the stencil commands stay in Stencil, and `Origins`, `Measure`, `Align`,
+`Oversize`, `Quick part` and `Report` stay in CAM. `DFM…` itself still applies
+to Panel: it opens the checks on the derived panel board.
+
+Opening Preferences → Tools also widened and re-centred the window. The page's
+hint was drawn in a horizontal row, where a label does not wrap, so its sentence
+measured about 780 points and the 620-point frame grew to 775; `hint` now wraps
+inside the width the page offers. The two panes also kept the horizontal
+layout's 8-point item spacing, which `pane_widths` had already counted as the
+gap, and `pane_row` now zeroes it so the row claims exactly the width it was
+given. Tests pin the Panel set and its skipped commands, the adoption of the
+five edits into a Panel list that predates them while a hidden entry stays out,
+the hint text for both sides of the table, the 620- and 860-point page width,
+and the window rect staying identical when Tools opens.
+
+Command: `cargo test --workspace` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1309 (13 ignored); locale keys 2650;
+`xtask/style-baseline.txt` unchanged and empty.

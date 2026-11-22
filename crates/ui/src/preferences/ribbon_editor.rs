@@ -41,6 +41,42 @@ pub(super) fn pane_widths(available: f32) -> (f32, f32) {
     (pane, pane)
 }
 
+/// What the two panes and their gap claim from `available`.
+///
+/// This is the page's minimum width: it never exceeds what the card offers, so
+/// the two-pane row cannot ask the window to grow and re-centre when Tools
+/// opens. The horizontal row draws with zero item spacing, which leaves `GAP`
+/// as the only space between the panes.
+#[cfg(test)]
+pub(super) fn panes_width(available: f32) -> f32 {
+    let (left, right) = pane_widths(available);
+    left + GAP + right
+}
+
+/// Draws the two equal panes of one row, with `GAP` as the only space between.
+///
+/// The layout's own item spacing is zeroed because [`pane_widths`] has already
+/// taken the gap out of the width: leaving it in made the row claim eight
+/// points more than the card offered, which widened and re-centred the window
+/// whenever Tools opened. The callback gets the pane and whether it is the
+/// right-hand one, and runs once for each.
+pub(super) fn pane_row(ui: &mut egui::Ui, height: f32, mut draw: impl FnMut(&mut egui::Ui, bool)) {
+    let (left, right) = pane_widths(ui.available_width());
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for (pane, right_side) in [(left, false), (right, true)] {
+            ui.allocate_ui_with_layout(
+                egui::vec2(pane, height),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| draw(ui, right_side),
+            );
+            if !right_side {
+                ui.add_space(GAP);
+            }
+        }
+    });
+}
+
 /// The width a pane gives its rows, and the inset its actions keep.
 ///
 /// Both panes reserve the bar the way the aperture rail does, so a floating
@@ -68,6 +104,9 @@ impl Shell {
         ui.add_space(4.0);
         let height = ui.available_height().max(220.0);
         let width = ui.available_width();
+        // The page stays inside the card it was given: no row may measure a
+        // natural width past this, or egui widens the window and it slides.
+        ui.set_max_width(width);
         if stacked(width) {
             let pane = ((height - GAP) / 2.0).max(160.0);
             self.ribbon_catalogue(ui, pane);
@@ -75,23 +114,12 @@ impl Shell {
             self.ribbon_order(ui, pane);
             return;
         }
-        let (left, right) = pane_widths(width);
-        ui.horizontal_top(|ui| {
-            ui.allocate_ui_with_layout(
-                egui::vec2(left, height),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    self.ribbon_catalogue(ui, height);
-                },
-            );
-            ui.add_space(GAP);
-            ui.allocate_ui_with_layout(
-                egui::vec2(right, height),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    self.ribbon_order(ui, height);
-                },
-            );
+        pane_row(ui, height, |ui, right| {
+            if right {
+                self.ribbon_order(ui, height);
+            } else {
+                self.ribbon_catalogue(ui, height);
+            }
         });
     }
 
@@ -272,11 +300,7 @@ impl Shell {
                     {
                         add = true;
                     }
-                    let hint = if action.applies(mode) {
-                        action.key().to_owned()
-                    } else {
-                        self.localizer.tr("prefs-ribbon-not-applicable")
-                    };
+                    let hint = applicability_hint(&self.localizer, mode, action);
                     ui.label(
                         egui::RichText::new(action.key())
                             .size(8.5)
@@ -445,7 +469,11 @@ impl Shell {
                             .size(8.0)
                             .color(self.theme.text_tertiary()),
                     )
-                    .on_hover_text(self.localizer.tr("prefs-ribbon-not-applicable"));
+                    .on_hover_text(applicability_hint(
+                        &self.localizer,
+                        mode,
+                        action,
+                    ));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_space(action_inset);
@@ -505,6 +533,23 @@ impl Shell {
             self.preferences.ribbon_drag = None;
             self.preferences.ribbon_drop = None;
         }
+    }
+}
+
+/// The hover text a row prints: its key when the mode can run it, the
+/// not-applicable note when it cannot.
+///
+/// Both the catalogue's key hint and the skipped row's note go through this one
+/// function, so the note can only appear for a command the same table skips.
+pub(super) fn applicability_hint(
+    localizer: &Localizer,
+    mode: Mode,
+    action: RibbonAction,
+) -> String {
+    if action.applies(mode) {
+        action.key().to_owned()
+    } else {
+        localizer.tr("prefs-ribbon-not-applicable")
     }
 }
 

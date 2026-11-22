@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.801 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.802 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -115,6 +115,10 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ui:** lay the shortcut reference out as a fixed two-column table with every group header
 
 ### Fixes
+
+- **ui:** let Panel run `Move`, `Rotate`, `Copy`, `Mirror` and `Delete`, and adopt a newly applicable command into a mode whose saved list predates it
+
+- **ui:** keep the Tools page inside the card that holds it, so opening Preferences no longer widens and re-centres the window
 
 - **ui:** give `Select tabs` its own cursor icon so the ribbon's `Move` entry is the only four-way move
 

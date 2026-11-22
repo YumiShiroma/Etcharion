@@ -1,0 +1,418 @@
+//! Applicability, per-mode lists and the one-time adoption of new commands.
+
+use super::*;
+
+fn stored(layout: &Layout, mode: Mode) -> Vec<String> {
+    layout
+        .ribbons
+        .get(&mode)
+        .map(|entry| entry.order.clone())
+        .unwrap_or_default()
+}
+
+/// A layout whose four modes were saved before `missing` existed.
+fn saved_without(missing: &[RibbonAction]) -> Layout {
+    let mut layout = Layout::default();
+    for mode in Mode::ALL {
+        let order = default_order(mode)
+            .into_iter()
+            .filter(|action| !missing.contains(action))
+            .map(|action| action.key().to_owned())
+            .collect();
+        layout.ribbons.insert(
+            mode,
+            RibbonArrangement {
+                order,
+                hidden: Vec::new(),
+            },
+        );
+    }
+    layout
+}
+
+#[test]
+fn a_command_missing_from_every_order_is_adopted_once() {
+    let build = RibbonAction::Tool(Tool::BuildPanel);
+    let place = RibbonAction::Tool(Tool::PlaceTab);
+    let mut layout = saved_without(&[build, place]);
+    assert!(!actions_for(&layout, Mode::Panelize).contains(&place));
+
+    assert!(adopt(&mut layout), "the missing commands were adopted");
+    let panel = actions_for(&layout, Mode::Panelize);
+    assert_eq!(
+        &panel[panel.len() - 2..],
+        &[build, place],
+        "the two are appended in catalogue order"
+    );
+    assert_eq!(
+        panel.iter().filter(|action| **action == place).count(),
+        1,
+        "each command is appended once"
+    );
+    assert!(
+        !actions_for(&layout, Mode::Cam).contains(&place),
+        "Place tab applies to Panel only"
+    );
+
+    let after = order(&layout, Mode::Panelize);
+    assert!(!adopt(&mut layout), "a second load changes nothing");
+    assert_eq!(order(&layout, Mode::Panelize), after);
+}
+
+#[test]
+fn the_panel_tab_tools_are_in_the_panel_arrangement_by_default() {
+    let layout = Layout::default();
+    let panel = actions_for(&layout, Mode::Panelize);
+    assert_eq!(
+        &panel[panel.len() - 5..],
+        &[
+            RibbonAction::Tool(Tool::BuildPanel),
+            RibbonAction::Tool(Tool::PlaceTab),
+            RibbonAction::Tool(Tool::SelectTabs),
+            RibbonAction::Tool(Tool::RotateTabs),
+            RibbonAction::Tool(Tool::DeleteTabs),
+        ]
+    );
+    assert_eq!(panel, default_order(Mode::Panelize));
+}
+
+/// The edits that act on a panel placement or a placed tab.
+const PANEL_EDITS: [RibbonAction; 5] = [
+    RibbonAction::Tool(Tool::Move),
+    RibbonAction::Copy,
+    RibbonAction::Rotate,
+    RibbonAction::Mirror,
+    RibbonAction::Tool(Tool::Delete),
+];
+
+#[test]
+fn the_panel_mode_runs_the_edits_that_touch_a_placement() {
+    for action in PANEL_EDITS {
+        assert!(
+            action.applies(Mode::Panelize),
+            "{} is skipped in Panel",
+            action.key()
+        );
+        assert!(
+            default_order(Mode::Panelize).contains(&action),
+            "{} is missing from the Panel default",
+            action.key()
+        );
+    }
+    assert!(RibbonAction::Tool(Tool::BuildPanel).applies(Mode::Panelize));
+    for action in [
+        RibbonAction::Tool(Tool::Checklist),
+        RibbonAction::Tool(Tool::ExtractNets),
+        RibbonAction::Tool(Tool::Net),
+        RibbonAction::Tool(Tool::Connect),
+        RibbonAction::Tool(Tool::Cut),
+        RibbonAction::Tool(Tool::Via),
+        RibbonAction::Tool(Tool::FocusCopper),
+        RibbonAction::Tool(Tool::FocusSilk),
+        RibbonAction::Tool(Tool::FocusMask),
+        RibbonAction::Tool(Tool::DrawTrace),
+    ] {
+        assert!(
+            !action.applies(Mode::Panelize),
+            "{} is a DFM check and must stay skipped in Panel",
+            action.key()
+        );
+        assert!(action.applies(Mode::Dfm), "{} left DFM", action.key());
+    }
+    for action in [
+        RibbonAction::Tool(Tool::BuildPanel),
+        RibbonAction::Tool(Tool::PlaceTab),
+        RibbonAction::Tool(Tool::SelectTabs),
+        RibbonAction::Tool(Tool::RotateTabs),
+        RibbonAction::Tool(Tool::DeleteTabs),
+    ] {
+        assert!(
+            !action.applies(Mode::Cam),
+            "{} is a panel action and must stay skipped in CAM",
+            action.key()
+        );
+    }
+}
+
+#[test]
+fn an_older_panel_list_gains_the_placement_edits_and_draws_move() {
+    let mut layout = saved_without(&PANEL_EDITS);
+    // An older load already recorded the catalogue, so the first-load scan
+    // is not what repairs the list; only the per-mode fill can.
+    layout.ribbon_seen = catalogue()
+        .iter()
+        .map(|action| action.key().to_owned())
+        .collect();
+    assert!(
+        !actions_for(&layout, Mode::Panelize).contains(&RibbonAction::Tool(Tool::Move)),
+        "the saved list predates Move's Panel entry"
+    );
+
+    assert!(adopt(&mut layout), "the missing edits are adopted");
+    let panel = actions_for(&layout, Mode::Panelize);
+    for action in PANEL_EDITS {
+        assert!(
+            panel.contains(&action),
+            "Panel does not draw {}",
+            action.key()
+        );
+    }
+
+    // A stored Panel list that carries Move draws it through the same table.
+    let mut direct = Layout::default();
+    direct.ribbons.insert(
+        Mode::Panelize,
+        RibbonArrangement {
+            order: vec!["move".to_owned()],
+            hidden: Vec::new(),
+        },
+    );
+    assert!(actions_for(&direct, Mode::Panelize).contains(&RibbonAction::Tool(Tool::Move)));
+
+    // A command switched off by hand is not filled back in.
+    remove(&mut layout, Mode::Panelize, RibbonAction::Copy);
+    assert!(!adopt(&mut layout), "a hidden entry is left alone");
+    assert!(!actions_for(&layout, Mode::Panelize).contains(&RibbonAction::Copy));
+}
+
+#[test]
+fn the_panel_row_reads_the_panel_list_not_a_shared_one() {
+    let mut layout = Layout::default();
+    let dfm = RibbonAction::Tool(Tool::Dfm);
+    remove(&mut layout, Mode::Panelize, dfm);
+    assert!(!actions_for(&layout, Mode::Panelize).contains(&dfm));
+    assert!(actions_for(&layout, Mode::Dfm).contains(&dfm));
+}
+
+#[test]
+fn place_tab_names_itself_in_both_locales_with_an_icon_from_the_set() {
+    let action = RibbonAction::Tool(Tool::PlaceTab);
+    assert!(catalogue().contains(&action));
+    assert!(action.applies(Mode::Panelize));
+    for locale in ["en", "ru"] {
+        let localizer = Localizer::new(locale).expect("the test locale loads");
+        for key in [action.label_key(), "tool-hint-place-tab", "tab-armed"] {
+            assert!(localizer.has(key), "{locale} is missing {key}");
+        }
+    }
+    assert!(
+        Icon::ALL.contains(&action.icon()),
+        "the ribbon draws a bundled icon"
+    );
+}
+
+#[test]
+fn the_move_entry_keeps_its_own_key_icon_and_hint() {
+    let action = RibbonAction::Tool(Tool::Move);
+    assert_eq!(action.key(), "move");
+    assert_eq!(action.icon(), Icon::Move);
+    assert_eq!(action.label_key(), "action-move");
+    let localizer = Localizer::new("en").expect("the test locale loads");
+    assert!(localizer.has("tool-hint-move"), "Move keeps its own hint");
+    assert!(action.applies(Mode::Cam));
+    assert!(action.applies(Mode::Dfm));
+    assert_eq!(RibbonAction::from_key("move"), Some(action));
+
+    let select = RibbonAction::Tool(Tool::SelectTabs);
+    assert_eq!(select.key(), "select_tabs");
+    assert_ne!(select.icon(), action.icon(), "Select tabs is not Move");
+    assert_ne!(
+        select.icon(),
+        Icon::Move,
+        "Select tabs draws its own cursor, not the move arrows"
+    );
+}
+
+#[test]
+fn a_legacy_move_key_stays_move_through_migration_and_adoption() {
+    let mut layout = Layout {
+        ribbon_order: vec!["move".to_owned()],
+        ..Layout::default()
+    };
+    assert!(migrate(&mut layout));
+    for mode in Mode::ALL {
+        assert_eq!(order(&layout, mode), vec![RibbonAction::Tool(Tool::Move)]);
+    }
+    assert!(adopt(&mut layout), "Select tabs is adopted into Panel");
+    assert_eq!(
+        RibbonAction::from_key("move"),
+        Some(RibbonAction::Tool(Tool::Move)),
+        "adoption must not rewrite the Move key"
+    );
+    assert!(!order(&layout, Mode::Cam).contains(&RibbonAction::Tool(Tool::SelectTabs)));
+}
+
+#[test]
+fn every_entry_has_a_unique_name_and_reads_back() {
+    let mut keys = Vec::new();
+    for action in RibbonAction::ALL {
+        assert!(
+            !keys.contains(&action.key()),
+            "{} is used twice",
+            action.key()
+        );
+        keys.push(action.key());
+        assert_eq!(RibbonAction::from_key(action.key()), Some(action));
+    }
+    assert_eq!(keys.len(), RibbonAction::ALL.len());
+    assert_eq!(RibbonAction::from_key("nonsense"), None);
+}
+
+#[test]
+fn a_mode_without_an_arrangement_gets_its_own_factory_list() {
+    let layout = Layout::default();
+    let cam = actions_for(&layout, Mode::Cam);
+    assert_eq!(cam[0], RibbonAction::New);
+    assert!(cam.contains(&RibbonAction::QuickPart));
+    assert!(!cam.contains(&RibbonAction::Tool(Tool::BuildPanel)));
+    let panel = actions_for(&layout, Mode::Panelize);
+    assert!(panel.contains(&RibbonAction::Tool(Tool::BuildPanel)));
+    assert!(!panel.contains(&RibbonAction::QuickPart));
+}
+
+#[test]
+fn changing_one_mode_leaves_the_other_three_alone() {
+    let mut layout = Layout::default();
+    remove(&mut layout, Mode::Cam, RibbonAction::Tool(Tool::Delete));
+    add(&mut layout, Mode::Cam, RibbonAction::QuickPart);
+    move_entry(&mut layout, Mode::Cam, RibbonAction::New, 3);
+    let dfm = actions_for(&layout, Mode::Dfm);
+    assert!(dfm.contains(&RibbonAction::Tool(Tool::Delete)));
+    assert_eq!(
+        order(&layout, Mode::Dfm),
+        default_order(Mode::Dfm),
+        "DFM followed CAM's edits"
+    );
+    assert!(!order(&layout, Mode::Cam).contains(&RibbonAction::Tool(Tool::Delete)));
+    assert_eq!(
+        stored(&layout, Mode::Cam).len(),
+        order(&layout, Mode::Cam).len()
+    );
+}
+
+#[test]
+fn a_legacy_shared_list_migrates_into_every_mode_once() {
+    let mut layout = Layout {
+        ribbon_order: vec!["report".to_owned(), "undo".to_owned()],
+        ribbon_hidden: vec!["copy".to_owned()],
+        ..Layout::default()
+    };
+    assert!(migrate(&mut layout));
+    assert!(layout.ribbon_order.is_empty());
+    assert!(layout.ribbon_hidden.is_empty());
+    for mode in Mode::ALL {
+        assert_eq!(
+            order(&layout, mode)[..2],
+            [RibbonAction::Report, RibbonAction::Tool(Tool::Undo)],
+            "{mode:?} did not receive the legacy order"
+        );
+        assert!(hidden(&layout, mode, RibbonAction::Copy), "{mode:?}");
+    }
+    assert!(!migrate(&mut layout), "a migrated layout migrated again");
+}
+
+#[test]
+fn adding_an_entry_twice_is_refused() {
+    let mut layout = Layout::default();
+    assert!(!add(&mut layout, Mode::Dfm, RibbonAction::Tool(Tool::Undo)));
+    assert!(add(&mut layout, Mode::Dfm, RibbonAction::Align));
+    assert!(!add(&mut layout, Mode::Dfm, RibbonAction::Align));
+    assert_eq!(
+        order(&layout, Mode::Dfm)
+            .iter()
+            .filter(|action| **action == RibbonAction::Align)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn the_catalogue_is_the_union_and_every_list_is_a_subset() {
+    let mut layout = Layout::default();
+    add(&mut layout, Mode::Dfm, RibbonAction::Align);
+    add(
+        &mut layout,
+        Mode::Stencil,
+        RibbonAction::Tool(Tool::Stackup),
+    );
+    let listed = catalogue();
+    assert_eq!(listed, RibbonAction::ALL.to_vec());
+    for action in &listed {
+        assert!(
+            Mode::ALL
+                .into_iter()
+                .any(|mode| actions_for(&layout, mode).contains(action)),
+            "{} is in no mode's list and in no ribbon",
+            action.key()
+        );
+    }
+    for mode in Mode::ALL {
+        for action in order(&layout, mode) {
+            assert!(
+                listed.contains(&action),
+                "{mode:?} holds {} outside the catalogue",
+                action.key()
+            );
+        }
+    }
+}
+
+#[test]
+fn a_mode_skips_a_command_it_lacks_without_dropping_it() {
+    let mut layout = Layout::default();
+    assert!(add(&mut layout, Mode::Dfm, RibbonAction::Align));
+    let cam = actions_for(&layout, Mode::Cam);
+    let dfm = actions_for(&layout, Mode::Dfm);
+    assert!(cam.contains(&RibbonAction::Align));
+    assert!(!dfm.contains(&RibbonAction::Align));
+    assert!(order(&layout, Mode::Dfm).contains(&RibbonAction::Align));
+}
+
+#[test]
+fn a_hidden_entry_is_per_mode_and_survives_a_restart() {
+    let mut layout = Layout::default();
+    remove(&mut layout, Mode::Cam, RibbonAction::Copy);
+    assert!(hidden(&layout, Mode::Cam, RibbonAction::Copy));
+    assert!(!hidden(&layout, Mode::Dfm, RibbonAction::Copy));
+    let json = serde_json::to_string(&layout).unwrap();
+    let back: Layout = serde_json::from_str(&json).unwrap();
+    assert!(!actions_for(&back, Mode::Cam).contains(&RibbonAction::Copy));
+    assert!(actions_for(&back, Mode::Dfm).contains(&RibbonAction::Tool(Tool::Undo)));
+    assert!(is_customised(&back));
+}
+
+#[test]
+fn reset_puts_every_mode_back_and_one_mode_alone() {
+    let mut layout = Layout::default();
+    remove(&mut layout, Mode::Cam, RibbonAction::Copy);
+    remove(&mut layout, Mode::Dfm, RibbonAction::Tool(Tool::Undo));
+    reset_mode(&mut layout, Mode::Cam);
+    assert_eq!(order(&layout, Mode::Cam), default_order(Mode::Cam));
+    assert_ne!(order(&layout, Mode::Dfm), default_order(Mode::Dfm));
+    reset(&mut layout);
+    assert!(!is_customised(&layout));
+    for mode in Mode::ALL {
+        assert_eq!(order(&layout, mode), default_order(mode), "{mode:?}");
+    }
+}
+
+#[test]
+fn a_row_changed_from_the_factory_order_is_marked() {
+    let mut layout = Layout::default();
+    assert!(!changed(&layout, Mode::Cam, RibbonAction::New));
+    move_entry(&mut layout, Mode::Cam, RibbonAction::New, 2);
+    assert!(changed(&layout, Mode::Cam, RibbonAction::New));
+    add(&mut layout, Mode::Cam, RibbonAction::Tool(Tool::Stackup));
+    // Stackup is in the CAM factory list, so the add is refused.
+    assert!(!changed(
+        &layout,
+        Mode::Cam,
+        RibbonAction::Tool(Tool::Stackup)
+    ));
+    add(&mut layout, Mode::Dfm, RibbonAction::Tool(Tool::BuildPanel));
+    assert!(changed(
+        &layout,
+        Mode::Dfm,
+        RibbonAction::Tool(Tool::BuildPanel)
+    ));
+}

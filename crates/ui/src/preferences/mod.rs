@@ -501,9 +501,18 @@ pub(super) fn check_row(
 
 /// A muted line under a row, aligned with the control column.
 pub(super) fn hint(ui: &mut egui::Ui, text: &str, colour: egui::Color32) {
-    ui.horizontal(|ui| {
+    ui.horizontal_top(|ui| {
         ui.add_space(LABEL_W);
-        ui.label(egui::RichText::new(text).size(9.0).color(colour));
+        // A hint wraps inside the page instead of measuring its whole sentence
+        // on one line: unbroken, the Tools hint is wider than a narrow card and
+        // pushed the window wider every time that page opened.
+        let width = ui.available_width();
+        ui.set_max_width(width);
+        ui.add(
+            egui::Label::new(egui::RichText::new(text).size(9.0).color(colour))
+                .wrap()
+                .selectable(false),
+        );
     });
 }
 
