@@ -15,6 +15,7 @@ use eframe::egui;
 use eframe::egui_wgpu::{self, wgpu};
 use etcharion_i18n::Localizer;
 use etcharion_model::{Board, LayerKind, Nm, ObjectKind, OriginKind, Point, StackupLayer};
+mod brand;
 mod browser;
 mod camera;
 mod canvas;
@@ -116,6 +117,10 @@ pub struct ViewOptions {
     pub zoom: f32,
     /// Show D-code labels at startup.
     pub labels: bool,
+    /// Short git hash the binary was built from, or `unknown`.
+    pub commit: &'static str,
+    /// Date of that commit, or `unknown`.
+    pub built: &'static str,
     /// Sources that came with the board, for saving a project.
     pub sources: Vec<etcharion_project::SourceFile>,
     /// Where the board came from, if the command line named it.
@@ -136,6 +141,8 @@ impl Default for ViewOptions {
             exit_after: None,
             zoom: 1.0,
             labels: false,
+            commit: "unknown",
+            built: "unknown",
             sources: Vec::new(),
             path: None,
             open: Vec::new(),
@@ -514,15 +521,22 @@ pub fn run(
             }));
     }
 
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title(options.title.clone())
+        .with_inner_size([1600.0, 900.0])
+        .with_app_id("etcharion");
+    match brand::mark_icon(256) {
+        Some(icon) => viewport = viewport.with_icon(icon),
+        // A missing icon is a cosmetic loss, not a reason to refuse to start:
+        // the SVG is compiled in and can only fail if it was damaged.
+        None => eprintln!("etcharion: the window icon could not be built; starting without it"),
+    }
     let native = eframe::NativeOptions {
         // The window asks for a sensible size and lets the compositor decide
         // the rest: a client that maximizes itself fights a tiling layout, and
         // under niri `set_maximized` means "to the edges", not the maximized
         // column a tiling user gets from `maximize-column`.
-        viewport: egui::ViewportBuilder::default()
-            .with_title(options.title.clone())
-            .with_inner_size([1600.0, 900.0])
-            .with_app_id("etcharion"),
+        viewport,
         renderer: eframe::Renderer::Wgpu,
         wgpu_options,
         ..Default::default()
@@ -575,6 +589,8 @@ struct Hooks {
 /// surface instead of one line per dialog.
 #[derive(Default)]
 struct ShellUi {
+    /// The About window's forced rect and copy feedback.
+    about: windows::AboutUi,
     /// The oversize window, its numbers and whether it is open.
     oversize: windows::OversizeUi,
     /// The aperture recognition window and its last scan.
@@ -688,6 +704,10 @@ struct Shell {
     theme: Theme,
     /// The icon pack in force: bundled drawings with the imported pack on top.
     icons: icons::IconPack,
+    /// Short git hash this binary was built from.
+    build_commit: &'static str,
+    /// Date of that commit.
+    build_date: &'static str,
     layout: Layout,
     mode: Mode,
     view3d: bool,
@@ -854,6 +874,8 @@ impl Shell {
             tool_mode: ToolMode::Select,
             theme: Theme::from_name(&layout.theme),
             icons: icons::IconPack::load(),
+            build_commit: options.commit,
+            build_date: options.built,
             layout: layout.clone(),
             mode: layout.mode,
             view3d: false,

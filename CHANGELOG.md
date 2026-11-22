@@ -36,6 +36,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Features
 
+- **ui:** build the About window on the finished brand
+
 - **help:** the first-run guide reads as named sections, with the clip at the end of the section it shows
 - **help:** twelve painter clips in the Help window, with one pause for all of them
 

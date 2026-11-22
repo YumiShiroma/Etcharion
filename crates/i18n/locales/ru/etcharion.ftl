@@ -1432,6 +1432,17 @@ unit-row = { $count ->
 panel-below-count = ниже порога
 
 about-title = О программе
+about-version = Etcharion { $version }
+about-build = { $commit } · { $date } · { $profile }
+about-author = yumi_shiroma
+about-role = автор и сопровождающий
+about-github = Проект на GitHub
+about-github-note = код и выпуски
+about-support = Поддержать автора
+about-support-note = разово или ежемесячно
+about-copy = Копировать
+about-copied = Скопировано
+about-adapter = Адаптер Vulkan
 about-verify = Закрашенных пикселей:
 status-gpu = GPU
 status-selection = Выбор

@@ -33,6 +33,7 @@ mod stencil_shape;
 mod stencil_widgets;
 mod text;
 mod via;
+pub(crate) use about::AboutUi;
 pub(crate) use align::AlignUi;
 pub(crate) use connect::ConnectUi;
 pub(crate) use cut::TrimObjectUi;

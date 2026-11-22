@@ -144,6 +144,8 @@ pub(crate) fn view(args: &[String]) -> i32 {
         exit_after: parsed.exit_after,
         zoom: parsed.zoom,
         labels: parsed.labels,
+        commit: env!("ETCHARION_GIT"),
+        built: env!("ETCHARION_BUILT"),
         sources,
         path: parsed.path.clone(),
         open: match (&parsed.path, deferred) {

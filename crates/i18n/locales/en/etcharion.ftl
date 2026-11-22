@@ -1412,6 +1412,17 @@ unit-row = { $count ->
 panel-below-count = below threshold
 
 about-title = About Etcharion
+about-version = Etcharion { $version }
+about-build = { $commit } · { $date } · { $profile }
+about-author = yumi_shiroma
+about-role = author and maintainer
+about-github = Project on GitHub
+about-github-note = source code and releases
+about-support = Support the author
+about-support-note = one-off or monthly
+about-copy = Copy
+about-copied = Copied
+about-adapter = Vulkan adapter
 about-verify = Lit pixels:
 status-gpu = GPU
 status-selection = Selection

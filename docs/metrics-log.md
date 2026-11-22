@@ -13444,3 +13444,32 @@ the 414- and 330-point panes and the window does not widen.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1359 (13 ignored); locale keys 3320 (310 new per language,
 12 stale keys removed); `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.816 — The About window is the finished brand
+
+The owner chose the compact v3 mockup from `design/about/index.html`, and the
+window now draws it: the wordmark at 60 % of the content width, one version line,
+the author's monogram tile, two link rows with a copy button each, and a footer
+holding the adapter and the lit-pixel check. `brand.rs` compiles the two finished
+SVGs from `design/logo` into the binary, parses each tree once per thread with
+`resvg` and rasterises the wordmark on demand; the shell keeps the texture beside
+the pixel width and `pixels_per_point` that made it, so a frame that changes
+nothing uploads nothing. The mark is also the viewport icon at 256 px, built from
+the same artwork, and a build without it still starts with one logged line. The
+window follows the shared size rule — 400 × 340 default, 360 × 320 minimum,
+480 × 420 maximum, forced for two frames and remembered in `layout.json` under
+`about` — and at the minimum width the descriptions drop and the adapter elides
+with `…` instead of widening the frame.
+
+`crates/app/build.rs` writes the short git hash and the commit's date as
+`ETCHARION_GIT` and `ETCHARION_BUILT`, `unknown` when git is unavailable, and the
+application passes both through `ViewOptions`; the About window prints
+`Etcharion <version>` with `<hash> · <date> · <profile>` beside it. The two URLs
+are constants beside the window, and the new `about-` keys exist in both locales.
+Tests pin the 400 × 340 opening after two frames, the 360 × 320 frame that clips
+the adapter without widening, the wordmark texture width, a 256 × 256 mark with
+ink, a re-forced reopen, the displayed URLs and every key in both languages.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1367 (13 ignored); locale keys 3342 (11 new per language);
+`xtask/style-baseline.txt` unchanged and empty.
