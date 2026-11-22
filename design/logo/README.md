@@ -57,7 +57,7 @@ plate and the glyph can never drift apart. e09a/b/c add the 06 datum in the
 | 6 | Datum slab | 8 × 32 slab block | as 1; copper datum cross on A, 2-unit copper baseline |
 | 7 | Monoline stencil | 45° cut on E arm ends and C terminals | 8-wide 45° bands at O top/bottom, A crossbar middle, R bowl middle |
 | 8 | Segmented | square milled stop | 8 at every run joint: E middle arm, T stem, C waist, H crossbar, A apex and crossbar, R leg, I stem, N diagonal, O top/bottom |
-| 9 | Outline stencil | square contour end; uniform 320 cap | as 1 in both contours; 10-unit amber band, 8 gap, 2-unit copper hairline; 09a/b/c and b2/b3 seat the datum in the E break/corner |
+| 9 | Outline stencil | square contour end; uniform 320 cap | as 1 in both contours; 10-unit amber band, 8 gap, 2-unit copper hairline; 09a/b/c and b2–b5 seat the datum in the E break/corner |
 | 10 | Negative plate | square hole end | as 1, but the gaps stay amber and become the bridges that hold the counters |
 
 1. **Stencil grotesque** — geometric caps; `O`, `A` and `R` open where a stencil
@@ -108,19 +108,28 @@ out along the 45° diagonal, so the cross tips pass the old bounds by 4.45 and
 the wordmark is shifted +2.23 to keep the composition centred and the E–T gap at
 16.
 
+The origin rule: the datum now *is* the E’s lower-left vertex (70,360), its
+4-unit cross collinear with the vertical outer edge x=70 and the horizontal outer
+edge y=360, and the amber corner stops 2 units from the r14 circle, so the outer
+lines read as drawn from the mark. b4 clips the datum to the E footprint
+(70–216 / 40–360, circle inside); b5 runs the full mark, arms half 18.5 (4.5 past
+the circle, 18.5 past the edges) and a 2-unit 45° inner hairline to the inner
+contour, so the mark grows to 51.5–1530 / 40–378.5 while the letters stay centred
+at 800.
+
 The original pair is kept for comparison as `w09-original.svg` and
 `e09-original.svg`; `w09.svg` / `e09.svg` are the uniform base without the mark.
-The ten review renders are in `preview/`.
+The fourteen review renders are in `preview/`.
 
 ## Files
 
 `w01.svg` … `w10.svg` are the wordmarks; `e01.svg` … `e10.svg` are their `E`
-tiles. The 09 refinements add `w09a/b/c.svg`, `e09a/b/c.svg`, `w09b2/b3.svg`
-and `e09b2/b3.svg`; the pre-refinement pair is `w09-original.svg` /
+tiles. The 09 refinements add `w09a/b/c.svg`, `e09a/b/c.svg`, `w09b2/b3.svg`,
+`e09b2/b3.svg`, `w09b4/b5.svg` and `e09b4/b5.svg`; the pre-refinement pair is `w09-original.svg` /
 `e09-original.svg`. `index.html` is
 the gallery: the 09 refinements at the top, then the ten base variants with the
 wordmark on the app background, `E` tile, 32 px check and a one-colour silhouette.
-`preview/` holds the ten 1600 × 400 and 512 × 512 PNGs for review. Single-colour
+`preview/` holds the fourteen 1600 × 400 and 512 × 512 PNGs for review. Single-colour
 previews use a `brightness(0)` CSS filter on the same files; the SVGs themselves
 are already flat stroke and fill, so they invert or print as one colour without a
 second asset.
