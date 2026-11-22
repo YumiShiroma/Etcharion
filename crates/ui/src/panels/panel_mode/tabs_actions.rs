@@ -7,7 +7,26 @@
 use super::*;
 use crate::documents::DocumentId;
 use crate::view::View;
-use etcharion_ops::FrameAttachment;
+use etcharion_ops::{Channel, GeneratedTab, Tab};
+
+/// Pushes a tab's outline and a cross at every hole.
+fn push_tab(lines: &mut Vec<([f32; 2], [f32; 2])>, tab: &Tab) {
+    let corners = etcharion_ops::tab_corners(tab);
+    for index in 0..4 {
+        let a = [corners[index][0] as f32, corners[index][1] as f32];
+        let b = [
+            corners[(index + 1) % 4][0] as f32,
+            corners[(index + 1) % 4][1] as f32,
+        ];
+        lines.push((a, b));
+    }
+    const TICK: f32 = 0.15;
+    for hole in etcharion_ops::tab_hole_centres(tab) {
+        let at = [hole[0] as f32, hole[1] as f32];
+        lines.push(([at[0] - TICK, at[1]], [at[0] + TICK, at[1]]));
+        lines.push(([at[0], at[1] - TICK], [at[0], at[1] + TICK]));
+    }
+}
 
 impl Shell {
     /// Arms the Place tab tool on the panel in front.
@@ -39,20 +58,20 @@ impl Shell {
         self.refresh_overlay();
     }
 
-    /// The cut lines a tab may snap to: the scribe for V-cut, the routed seams
-    /// for Mixed, and none for a purely routed array.
-    fn tab_cut_lines(&self) -> Vec<etcharion_ops::CutLine> {
+    /// The routed channels a manual tab may snap to.
+    fn tab_channels(&self) -> Vec<Channel> {
         let Some(metrics) = self.editors.panel_build.metrics else {
             return Vec::new();
         };
-        let spec = &self.editors.panel_spec;
-        let [w, h] = [metrics.panel_w_nm, metrics.panel_h_nm];
-        let [cw, ch] = [metrics.cell_w_nm, metrics.cell_h_nm];
-        match spec.attachment {
-            FrameAttachment::VCut => etcharion_ops::scribe_lines(spec, w, h, cw, ch),
-            FrameAttachment::Mixed => etcharion_ops::vcut_lines(spec, w, h, cw, ch),
-            FrameAttachment::Tabs => Vec::new(),
-        }
+        etcharion_ops::channels(&self.editors.panel_spec, &metrics)
+    }
+
+    /// The automatic bridges the current specification derives.
+    fn generated_tabs(&self) -> Vec<GeneratedTab> {
+        let Some(metrics) = self.editors.panel_build.metrics else {
+            return Vec::new();
+        };
+        etcharion_ops::generated_tabs(&self.editors.panel_spec, &metrics)
     }
 
     /// Places one default tab at the snapped panel-space point.
@@ -61,13 +80,14 @@ impl Shell {
             self.saved = Some(self.localizer.tr("tab-needs-panel"));
             return;
         }
-        let lines = self.tab_cut_lines();
+        let channels = self.tab_channels();
         let at = [f64::from(point[0]), f64::from(point[1])];
-        if self
-            .ui
-            .tab
-            .place(&mut self.editors.panel_spec, &mut self.history, &lines, at)
-        {
+        if self.ui.tab.place(
+            &mut self.editors.panel_spec,
+            &mut self.history,
+            &channels,
+            at,
+        ) {
             self.finish_tab_edit();
         }
     }
@@ -82,7 +102,8 @@ impl Shell {
             return false;
         }
         let at = [f64::from(point[0]), f64::from(point[1])];
-        if self.ui.tab.pick(&self.editors.panel_spec, at) {
+        let generated = self.generated_tabs();
+        if self.ui.tab.pick(&self.editors.panel_spec, &generated, at) {
             self.selection = None;
             self.multi_selection.clear();
             self.refresh_overlay();
@@ -122,16 +143,19 @@ impl Shell {
         }
     }
 
-    /// Applies a drag frame to the selected tab.
+    /// Applies a drag frame to the selected hand-placed tab.
     pub(crate) fn drag_tab(
         &mut self,
         response: &egui::Response,
         rect: egui::Rect,
         pixels_per_point: f32,
     ) {
-        if self.mode != Mode::Panelize || self.ui.tab.selected.is_none() {
+        if self.mode != Mode::Panelize {
             return;
         }
+        let Some(super::TabSelection::Placed(_)) = self.ui.tab.selected else {
+            return;
+        };
         let view = View::new(*self.camera, rect, pixels_per_point);
         if response.drag_started_by(egui::PointerButton::Primary) {
             let Some(press) = response.interact_pointer_pos() else {
@@ -143,7 +167,12 @@ impl Shell {
                 .ui
                 .tab
                 .selected
-                .and_then(|index| self.editors.panel_spec.placed_tabs.get(index))
+                .and_then(|selection| match selection {
+                    super::TabSelection::Placed(index) => {
+                        self.editors.panel_spec.placed_tabs.get(index)
+                    }
+                    super::TabSelection::Generated(_) => None,
+                })
                 .is_some_and(|tab| etcharion_ops::tab_contains(tab, at));
             if hit {
                 self.ui.tab.begin_drag(&self.editors.panel_spec);
@@ -155,10 +184,10 @@ impl Shell {
         {
             let raw = view.world(now);
             let (_, snapped) = self.snap_point(raw);
-            let lines = self.tab_cut_lines();
+            let channels = self.tab_channels();
             self.ui.tab.drag_to(
                 &mut self.editors.panel_spec,
-                &lines,
+                &channels,
                 [f64::from(snapped[0]), f64::from(snapped[1])],
             );
             self.refresh_overlay();
@@ -176,40 +205,24 @@ impl Shell {
         }
     }
 
-    /// The selected tab's rectangle and hole row, in world millimetres.
-    ///
-    /// The overlay carries lines, so the row is drawn as its centre line plus
-    /// a small cross at every hole: the same geometry the drill will use.
+    /// The selected tab's rectangle and hole rows, in world millimetres.
     pub(crate) fn tab_preview(&self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
         if self.mode != Mode::Panelize {
             return;
         }
-        let Some(tab) = self
-            .ui
-            .tab
-            .selected
-            .and_then(|index| self.editors.panel_spec.placed_tabs.get(index))
-        else {
-            return;
+        let generated = self.generated_tabs();
+        let tab = match self.ui.tab.selected {
+            Some(super::TabSelection::Placed(index)) => {
+                self.editors.panel_spec.placed_tabs.get(index)
+            }
+            Some(super::TabSelection::Generated(key)) => generated
+                .iter()
+                .find(|generated| generated.key == key)
+                .map(|generated| &generated.tab),
+            None => None,
         };
-        let corners = etcharion_ops::tab_corners(tab);
-        for index in 0..4 {
-            let a = corners[index];
-            let b = corners[(index + 1) % 4];
-            lines.push(([a[0] as f32, a[1] as f32], [b[0] as f32, b[1] as f32]));
-        }
-        let holes = etcharion_ops::tab_hole_centres(tab);
-        const TICK: f32 = 0.15;
-        for hole in &holes {
-            let at = [hole[0] as f32, hole[1] as f32];
-            lines.push(([at[0] - TICK, at[1]], [at[0] + TICK, at[1]]));
-            lines.push(([at[0], at[1] - TICK], [at[0], at[1] + TICK]));
-        }
-        if let (Some(first), Some(last)) = (holes.first(), holes.last()) {
-            lines.push((
-                [first[0] as f32, first[1] as f32],
-                [last[0] as f32, last[1] as f32],
-            ));
+        if let Some(tab) = tab {
+            push_tab(lines, tab);
         }
     }
 

@@ -46,47 +46,72 @@ board:
   gap in each direction, plus the four field-boundary lines, all running from
   panel edge to edge. The stroke is the source profile's line width, or 0.1 mm
   when there is no profile. A non-rectangular board is boxed
-  first, so the board edge exists. Tabs draw
-  bridge regions on a `Mouse-bite` layer of kind `Other`, placed above copper,
-  route the array border on `Panel_Route` and leave a gap in the route at every
-  bridge. One row of `tab_holes` holes (3 or 5 by default) is spread evenly
-  across each tab on its centre line — the middle of the gap or the rail — at
-  the `mouse_bite_mm` diameter; a tab too narrow for the count gets fewer, and
-  a solid tab has none. The same holes are flashed on `Mouse-bite_Drill` of
-  kind `Drill`, so the Excellon writer exports them as hits. Both `Other`
-  layers draw with `LayerColors::PANEL`, the outline palette set, and open
-  visible: a built panel shows its break lines without a click. A bridge between
-  two boards is material across the gap and is placed once, not once from each
-  side.
+  first, so the board edge exists. A routed attachment reserves
+  `rail_gap_mm` (2.0 by default) between the board field and each rail, so the
+  rail stays a whole process field and the bridge crosses only the channel. Tabs
+  draw bridge regions on a `Mouse-bite` layer of kind `Other`, placed above
+  copper, route the array border on `Panel_Route` and leave a gap in the route at
+  every bridge.
+
+  One template builds every bridge. The width is `TAB_WIDTH_MM` = 3.0 mm along
+  the seam, clamped to the seam's usable length; the depth is the channel — the
+  inter-instance gap, or the rail gap — so the rectangle rests on the copper
+  edge of both sides instead of hanging in the middle. The perforation is four
+  holes of `TAB_HOLE_MM` = 0.5 mm at `TAB_PITCH_MM` = 0.75 mm, so the ligament
+  is 0.25 mm, exactly the minimum the sources allow. A board-to-board bridge
+  carries two rows, one on each board edge; a board-to-rail bridge carries one
+  row, on the board edge, because the rail does not break. A row is centred on
+  the bridge and loses holes one at a time when the width cannot hold the whole
+  row; the pitch never changes. A row too narrow for even one hole drills
+  nothing. The same holes are flashed on `Mouse-bite_Drill` of kind `Drill`, so
+  the Excellon writer exports them as hits.
+
+  The copper-free keepout is a strip per row, not the whole bridge: it starts on
+  the row and runs into the board copper by half a hole plus `TAB_KEEPOUT_MM` =
+  0.3 mm, with the same margin beyond the first and last hole along the row. It
+  is added with clear polarity on every copper layer, so it never cuts the
+  copper between the two rows. The `Mouse-bite` bridge is drawn the same whether
+  the rail carries copper or not: a bare rail loses its fills and fiducials, not
+  the bridge. Both `Other` layers draw with `LayerColors::PANEL`, the outline
+  palette set, and open visible: a built panel shows its break lines without a
+  click. A bridge between two boards is material across the gap and is placed
+  once, not once from each side.
 
 ### Manually placed tabs
 
 A tab can also be placed by hand, independent of the automatic attachment:
 `PanelSpec::placed_tabs` is a list of `Tab`, each with `at` in panel
-millimetres on the cut line, an `angle_deg`, a bridge `width_mm` along the cut
-and `depth_mm` across it, a `holes` count at `pitch_mm` and `hole_mm`, and a
-`copper_free` switch. For every entry the build draws the `width_mm × depth_mm`
-bridge as a region on `Mouse-bite`, drills the row of `holes` on the tab's
-centre line on `Mouse-bite_Drill` (the same layer the automatic bites use, so
-the Excellon writer carries them), and, when `copper_free` is set, clears a
-`TAB_KEEPOUT_MM` (0.25 mm) margin around the bridge on every copper layer as a
-clear region. All geometry is rotated by `angle_deg`; a row that does not fit
-the bridge is shortened one hole at a time rather than squeezed, so the pitch
-stays as entered. A specification with an empty list builds exactly the layers
-it built before, and one saved without the field loads it as empty.
+millimetres on the channel, an `angle_deg`, a bridge `width_mm` along the cut
+and `depth_mm` across it, a `holes` count at `pitch_mm` and `hole_mm`, a
+`copper_free` switch and the `rows` mode (`Both`, `Low`, `High` or the legacy
+`Centre`). For every entry the build draws the `width_mm × depth_mm` bridge as
+a region on `Mouse-bite`, drills every row on `Mouse-bite_Drill` (the same
+layer the automatic bites use, so the Excellon writer carries them), and, when
+`copper_free` is set, clears the `TAB_KEEPOUT_MM` (0.3 mm) strip on the board
+side of each row on every copper layer. All geometry is rotated by `angle_deg`;
+a row that does not fit the bridge is shortened one hole at a time rather than
+squeezed, so the pitch stays as entered. A specification with an empty list
+builds exactly the layers it built before, and one saved without the field
+loads it as empty.
 
 Panel mode's `Place tab` tool is the interface to that list. It arms, names
 itself in the status line, and stays armed: a left click places another tab,
-a right click confirms the set and leaves the tool, and `Esc` cancels. The
-click lands on the nearest cut line within `SEAM_SNAP_MM` = 1 mm — a vertical
-seam keeps the click's y and takes the line's x — and otherwise stays where it
-was clicked. The first tab is `Tab::default_at`: 2.0 mm deep and wide, four
-0.5 mm holes at a 0.75 mm pitch, copper-free, angle 0. A placed tab is selected
-by its own rectangle in panel space rather than by the board picker; the
-selected tab draws its four corners and a cross at every hole in the overlay,
-drags through the grid and seam snaps, turns a quarter with `R`, and is removed
-with `Delete`. The features step's `Placed tab` section edits depth, width,
-hole count, pitch, drill and copper-free as label/control rows.
+a right click confirms the set and leaves the tool, and `Esc` cancels. A
+placed or dragged tab snaps to the nearest channel within `CHANNEL_SNAP_MM` =
+2.0 mm: a click 1.5 mm off the channel centre lands on it, the long axis is
+forced along the seam (across the channel), the depth becomes the channel
+width, and the rows are recomputed for the two board edges or the one board
+edge. Width, hole count, pitch, drill and the copper-free switch survive.
+Released outside the radius, the tab goes back to where the drag began. A click away from every channel
+places nothing, because a bridge that reaches no copper is the defect this
+template removes. The first tab is `Tab::default_at`: 3.0 mm wide, 2.0 mm deep,
+four 0.5 mm holes at a 0.75 mm pitch, two rows, copper-free, angle 0. A placed
+tab is selected by its own rectangle in panel space rather than by the board
+picker; the selected tab draws its four corners and a cross at every hole in
+the overlay, drags through the grid and channel snaps, turns a quarter with
+`R`, and is removed with `Delete`. The features step's `Placed tab` section
+edits depth, width, hole count, pitch, drill and copper-free as label/control
+rows.
 
 Each add, move, rotate, remove and field change is one `Commit::tabs`, which
 stores the two `PanelSpec` values because the tabs are not board geometry.
@@ -94,6 +119,13 @@ stores the two `PanelSpec` values because the tabs are not board geometry.
 while the derived panel is in front, so `Ctrl+Z` in Panel mode only travels tab
 steps. After a step the panel board is rebuilt in place once, keeping the
 camera, the open steps and the document.
+
+An automatic bridge is derived, not placed: its stable key is `(instance,
+edge, index)`, with the instance in column-major order, the edge it hangs on
+and the ordinal along that edge. The same rectangle selects it as a hand-placed
+tab. `Delete` records the key in `PanelSpec::suppressed_tabs` and the rebuild
+leaves exactly that bridge out, so the route closes over where it stood;
+`Ctrl+Z` restores the specification and the bridge comes back.
 
 Rails can be on all four sides, on the left and right only, on the top and
 bottom only, or absent; `etcharion panel --rails all|sides|ends|none` sets the

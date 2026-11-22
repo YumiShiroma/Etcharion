@@ -12956,3 +12956,27 @@ Command: `cargo deny check advisories` (advisories ok), `cargo build --workspace
 --all-targets`, `cargo test --workspace` and `cargo xtask check` (debug, default
 features). No fixture. Default tests 1265 (13 ignored); locale keys 2628;
 `xtask/style-baseline.txt` unchanged.
+
+## 0.0.791 — Every tab is one bridge template, and a manual one snaps
+
+The automatic and hand-placed tabs now share one geometry. A bridge is 3.0 mm
+wide along the seam, clamped to the seam's usable length, and as deep as the
+channel — the inter-instance gap or the new `rail_gap_mm` 2.0 mm moat between
+the board field and the rail. The rail body therefore stays whole, and a bare
+rail still draws the bridge because the bridge is its own copper on the
+`Mouse-bite` layer. A board-to-board bridge has two rows of four 0.5 mm holes
+at 0.75 mm, one on each board edge; a board-to-rail bridge has one row, on the
+board edge. The ligament is 0.25 mm, the limit the sources allow, and five
+holes no longer fit a 3 mm bridge. The copper-free region is now a 0.3 mm strip
+grown only into the board copper from each row, so it touches the bridge edge
+and never cuts the copper between the rows. Every generated bridge is named by
+`(instance, edge, index)` and a deleted key is suppressed in the specification;
+`Delete` selects a derived bridge with the same rectangle as a placed one, and
+undo restores the spec. A manual tab snaps to the nearest channel within 2.0 mm,
+takes the channel depth, turns its long axis along the seam and recomputes its
+rows, so a drop 1.5 mm off the seam lands on it.
+
+Command: `cargo test -p etcharion-ops panel`, `cargo test -p etcharion-ui
+tabs::`, `cargo test -p etcharion-project`, `cargo test -p etcharion-app
+cli::tests` and `cargo xtask check` (debug, default features). No fixture.
+Default tests 1270 (13 ignored); locale keys 2628.

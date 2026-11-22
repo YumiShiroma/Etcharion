@@ -34,6 +34,26 @@ fn pad_with_hole() -> Board {
     );
     drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[at], &[]);
     board.push(drill);
+
+    let mut outline = Layer::new(
+        "Edge",
+        etcharion_model::LayerKind::Outline,
+        etcharion_model::LayerSide::None,
+    );
+    outline.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Point::new(Nm::new(20_000_000), Nm::ZERO),
+            Point::new(Nm::new(20_000_000), Nm::new(10_000_000)),
+            Point::new(Nm::ZERO, Nm::new(10_000_000)),
+            Point::new(Nm::ZERO, Nm::ZERO),
+        ],
+        &[],
+    );
+    board.push(outline);
     board
 }
 
@@ -83,7 +103,7 @@ fn a_panel_exports_its_mouse_bites_as_drill_hits() {
         ..etcharion_ops::PanelSpec::default()
     };
     let (panel, summary) = etcharion_ops::panelize(&pad_with_hole(), &spec).unwrap();
-    assert_eq!(summary.mouse_bites, 120);
+    assert_eq!(summary.mouse_bites, 128);
     let drill = panel
         .layers
         .iter()
@@ -385,7 +405,7 @@ fn the_load_summary_names_the_border() {
 }
 
 #[test]
-fn a_placed_tab_exports_its_four_bites_as_drill_hits() {
+fn a_placed_tab_exports_its_edge_rows_as_drill_hits() {
     let spec = etcharion_ops::PanelSpec {
         placed_tabs: vec![etcharion_ops::Tab {
             at: [100.0, 50.0],
@@ -396,17 +416,24 @@ fn a_placed_tab_exports_its_four_bites_as_drill_hits() {
             pitch_mm: 0.75,
             hole_mm: 0.5,
             copper_free: true,
+            rows: etcharion_ops::TabRows::Both,
         }],
         ..etcharion_ops::PanelSpec::default()
     };
     let (panel, summary) = etcharion_ops::panelize(&pad_with_hole(), &spec).unwrap();
-    assert_eq!(summary.mouse_bites, 4);
+    assert_eq!(
+        summary.mouse_bites, 6,
+        "two rows of three fit a 2 mm bridge"
+    );
     let drill = panel
         .layers
         .iter()
         .find(|layer| layer.name == "Mouse-bite_Drill")
         .expect("the placed tab's drill layer");
     let text = etcharion_excellon::excellon_text(drill);
-    assert_eq!(text.lines().filter(|line| line.starts_with('X')).count(), 4);
+    assert_eq!(
+        text.lines().filter(|line| line.starts_with('X')).count(),
+        summary.mouse_bites
+    );
     assert!(text.contains("C0.500"), "one 0.5 mm tool: {text}");
 }

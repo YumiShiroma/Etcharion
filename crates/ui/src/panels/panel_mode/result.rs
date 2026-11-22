@@ -167,12 +167,23 @@ impl Shell {
         let gap = (self.editors.panel_spec.gap_mm * 1e6) as f32;
         let cell_w = metrics.cell_w_nm as f32;
         let cell_h = metrics.cell_h_nm as f32;
+        let routed = matches!(
+            self.editors.panel_spec.attachment,
+            FrameAttachment::Tabs | FrameAttachment::Mixed
+        );
+        let moat = if routed {
+            (self.editors.panel_spec.rail_gap_mm * 1e6) as f32
+        } else {
+            0.0
+        };
+        let field_x = rail_x + if rail_x > 0.0 { moat } else { 0.0 };
+        let field_y = rail_y + if rail_y > 0.0 { moat } else { 0.0 };
         let fill = egui::Color32::from_rgba_unmultiplied(0xfb, 0xbf, 0x24, 34);
         let line = egui::Stroke::new(1.0, self.theme.accent_line());
         for column in 0..self.editors.panel_spec.columns {
             for row in 0..self.editors.panel_spec.rows {
-                let x = rail_x + column as f32 * (cell_w + gap);
-                let y = rail_y + row as f32 * (cell_h + gap);
+                let x = field_x + column as f32 * (cell_w + gap);
+                let y = field_y + row as f32 * (cell_h + gap);
                 let cell = egui::Rect::from_min_max(map(x, y), map(x + cell_w, y + cell_h));
                 painter.rect_filled(cell, 1.0, fill);
                 painter.rect_stroke(cell, 1.0, line, egui::StrokeKind::Inside);
@@ -210,39 +221,17 @@ impl Shell {
                     && self.editors.panel_spec.tabs_per_edge > 0 =>
             {
                 let route = egui::Stroke::new(1.0, self.theme.accent_strong());
-                self.panel_map_route(painter, &map, route, rail_x, rail_y, panel_w, panel_h);
+                self.panel_map_route(painter, &map, route, field_x, field_y, panel_w, panel_h);
                 let mark = egui::Stroke::new(3.0, self.theme.accent_strong());
-                let half = (self.editors.panel_spec.tab_mm * 1e6) as f32 * 0.5;
-                for column in 0..self.editors.panel_spec.columns {
-                    for row in 0..self.editors.panel_spec.rows {
-                        let x = rail_x + column as f32 * (cell_w + gap);
-                        let y = rail_y + row as f32 * (cell_h + gap);
-                        for index in 1..=self.editors.panel_spec.tabs_per_edge {
-                            let along = x + cell_w * index as f32
-                                / (self.editors.panel_spec.tabs_per_edge as f32 + 1.0);
-                            for edge in [y, y + cell_h] {
-                                painter.line_segment(
-                                    [map(along - half, edge), map(along + half, edge)],
-                                    mark,
-                                );
-                            }
-                        }
-                    }
-                }
-                for column in 0..self.editors.panel_spec.columns {
-                    for row in 0..self.editors.panel_spec.rows {
-                        let x = rail_x + column as f32 * (cell_w + gap);
-                        let y = rail_y + row as f32 * (cell_h + gap);
-                        for index in 1..=self.editors.panel_spec.tabs_per_edge {
-                            let along = y + cell_h * index as f32
-                                / (self.editors.panel_spec.tabs_per_edge as f32 + 1.0);
-                            for edge in [x, x + cell_w] {
-                                painter.line_segment(
-                                    [map(edge, along - half), map(edge, along + half)],
-                                    mark,
-                                );
-                            }
-                        }
+                for generated in etcharion_ops::generated_tabs(&self.editors.panel_spec, &metrics) {
+                    let corners = etcharion_ops::tab_corners(&generated.tab);
+                    for index in 0..4 {
+                        let a = corners[index];
+                        let b = corners[(index + 1) % 4];
+                        painter.line_segment(
+                            [map(a[0] as f32, a[1] as f32), map(b[0] as f32, b[1] as f32)],
+                            mark,
+                        );
                     }
                 }
             }

@@ -278,7 +278,7 @@ impl Shell {
     /// The values write the panel specification directly; a changed row is one
     /// history step and one panel rebuild, the same as placing or dragging.
     fn panel_tab_fields(&mut self, ui: &mut egui::Ui) {
-        let Some(index) = self.ui.tab.selected else {
+        let Some(super::TabSelection::Placed(index)) = self.ui.tab.selected else {
             return;
         };
         if index >= self.editors.panel_spec.placed_tabs.len() {

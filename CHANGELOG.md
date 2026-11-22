@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.790 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.791 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -29,6 +29,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **formats:** declare the limits every reader enforces, with their code paths
 
 ### Features
+
+- **panel:** build every tab from one bridge template and snap a manual one
 
 - **ui:** keep a ribbon arrangement per mode and edit it on two panes
 - **ui:** draw Preferences on the app's panels and list the icons as thumbnails

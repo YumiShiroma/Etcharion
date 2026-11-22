@@ -84,7 +84,26 @@ fn a_panel_spec_survives_a_project_archive() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("panel.etchio");
     let sources = sample();
-    let board = parse_sources(&sources);
+    let mut board = parse_sources(&sources);
+    let mut outline = Layer::new(
+        "Edge",
+        etcharion_model::LayerKind::Outline,
+        etcharion_model::LayerSide::None,
+    );
+    outline.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Point::new(Nm::new(20 * NM_PER_MM), Nm::ZERO),
+            Point::new(Nm::new(20 * NM_PER_MM), Nm::new(10 * NM_PER_MM)),
+            Point::new(Nm::ZERO, Nm::new(10 * NM_PER_MM)),
+            Point::new(Nm::ZERO, Nm::ZERO),
+        ],
+        &[],
+    );
+    board.push(outline);
     let spec = etcharion_ops::PanelSpec {
         columns: 3,
         rows: 2,
@@ -128,7 +147,26 @@ fn a_panels_mouse_bite_layer_survives_the_archive() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("bites.etchio");
     let sources = sample();
-    let board = parse_sources(&sources);
+    let mut board = parse_sources(&sources);
+    let mut outline = Layer::new(
+        "Edge",
+        etcharion_model::LayerKind::Outline,
+        etcharion_model::LayerSide::None,
+    );
+    outline.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Point::new(Nm::new(20 * NM_PER_MM), Nm::ZERO),
+            Point::new(Nm::new(20 * NM_PER_MM), Nm::new(10 * NM_PER_MM)),
+            Point::new(Nm::ZERO, Nm::new(10 * NM_PER_MM)),
+            Point::new(Nm::ZERO, Nm::ZERO),
+        ],
+        &[],
+    );
+    board.push(outline);
     let spec = etcharion_ops::PanelSpec {
         columns: 2,
         rows: 2,
@@ -140,7 +178,7 @@ fn a_panels_mouse_bite_layer_survives_the_archive() {
         ..etcharion_ops::PanelSpec::default()
     };
     let (panel, summary) = etcharion_ops::panelize(&board, &spec).unwrap();
-    assert_eq!(summary.mouse_bites, 120);
+    assert_eq!(summary.mouse_bites, 128);
 
     write_board(&path, "bites", &sources, &panel).unwrap();
     let project = read(&path).unwrap();

@@ -20,19 +20,18 @@ pub fn vcut_lines(
     cell_w: i64,
     cell_h: i64,
 ) -> Vec<((i64, i64), (i64, i64))> {
-    let width = mm(spec.rail_mm).get();
-    let rail_x = if spec.rails.left_right() { width } else { 0 };
-    let rail_y = if spec.rails.top_bottom() { width } else { 0 };
-    let gap = mm(spec.gap_mm).get();
+    let geometry = Geometry::from_cells(spec, cell_w, cell_h, 0);
+    let gap = geometry.gap;
+    let (field_x, field_y) = (geometry.field_x, geometry.field_y);
     let mut xs = Vec::new();
     let mut ys = Vec::new();
     for column in 0..i64::from(spec.columns) {
-        let x = rail_x + column * (cell_w + gap);
+        let x = field_x + column * (cell_w + gap);
         xs.push(x);
         xs.push(x + cell_w);
     }
     for row in 0..i64::from(spec.rows) {
-        let y = rail_y + row * (cell_h + gap);
+        let y = field_y + row * (cell_h + gap);
         ys.push(y);
         ys.push(y + cell_h);
     }
@@ -43,10 +42,10 @@ pub fn vcut_lines(
     if spec.attachment == FrameAttachment::Mixed {
         // The outer border belongs to the route; scoring it as well would cut
         // the frame free of the tabs that are meant to hold it.
-        let left = rail_x;
-        let right = rail_x + i64::from(spec.columns) * (cell_w + gap) - gap;
-        let bottom = rail_y;
-        let top = rail_y + i64::from(spec.rows) * (cell_h + gap) - gap;
+        let left = field_x;
+        let right = field_x + i64::from(spec.columns) * (cell_w + gap) - gap;
+        let bottom = field_y;
+        let top = field_y + i64::from(spec.rows) * (cell_h + gap) - gap;
         xs.retain(|x| *x > left && *x < right);
         ys.retain(|y| *y > bottom && *y < top);
     }
@@ -76,25 +75,23 @@ pub fn scribe_lines(
     cell_w: i64,
     cell_h: i64,
 ) -> Vec<((i64, i64), (i64, i64))> {
-    let width = mm(spec.rail_mm).get();
-    let rail_x = if spec.rails.left_right() { width } else { 0 };
-    let rail_y = if spec.rails.top_bottom() { width } else { 0 };
-    let gap = mm(spec.gap_mm).get();
+    let geometry = Geometry::from_cells(spec, cell_w, cell_h, 0);
+    let (field_x, field_y, gap) = (geometry.field_x, geometry.field_y, geometry.gap);
     let columns = i64::from(spec.columns);
     let rows = i64::from(spec.rows);
     let mut lines = Vec::new();
     for column in 1..columns {
-        let x = rail_x + column * (cell_w + gap) - gap / 2;
+        let x = field_x + column * (cell_w + gap) - gap / 2;
         lines.push(((x, 0), (x, panel_h)));
     }
     for row in 1..rows {
-        let y = rail_y + row * (cell_h + gap) - gap / 2;
+        let y = field_y + row * (cell_h + gap) - gap / 2;
         lines.push(((0, y), (panel_w, y)));
     }
-    lines.push(((rail_x, 0), (rail_x, panel_h)));
-    lines.push(((panel_w - rail_x, 0), (panel_w - rail_x, panel_h)));
-    lines.push(((0, rail_y), (panel_w, rail_y)));
-    lines.push(((0, panel_h - rail_y), (panel_w, panel_h - rail_y)));
+    lines.push(((field_x, 0), (field_x, panel_h)));
+    lines.push(((panel_w - field_x, 0), (panel_w - field_x, panel_h)));
+    lines.push(((0, field_y), (panel_w, field_y)));
+    lines.push(((0, panel_h - field_y), (panel_w, panel_h - field_y)));
     lines
 }
 
@@ -222,186 +219,126 @@ pub(super) fn add_fixtures(
     (fiducials, seams)
 }
 
-/// Adds a tab on every edge that has material beyond it.
+/// Draws the automatic bridges with the same template as a manual tab.
 ///
-/// The bridge length is the gap for a neighbour and the rail width at the
-/// frame: one reach for both would run the tab into the board next door.
-pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> Vec<Bridge> {
-    let width = mm(spec.tab_mm).get();
-    if !matches!(
-        spec.attachment,
-        FrameAttachment::Tabs | FrameAttachment::Mixed
-    ) || width <= 0
-        || spec.tabs_per_edge == 0
-    {
-        return Vec::new();
+/// The build enumerates them from the grid, so the route, the hole rows and a
+/// deletion all name the same `(instance, edge, index)` key.
+pub(super) fn add_tabs(panel: &mut Board, tabs: &[GeneratedTab]) -> (usize, usize) {
+    if tabs.is_empty() {
+        return (0, 0);
     }
-    let columns = i64::from(spec.columns);
-    let rows = i64::from(spec.rows);
-    let mut layer = Layer::new("Mouse-bite", LayerKind::Other, LayerSide::None);
-    layer.colors = LayerColors::PANEL;
-    let mut tabs = Vec::new();
-    for column in 0..columns {
-        for row in 0..rows {
-            let x = geometry.rail_x + column * (geometry.cell_w + geometry.gap);
-            let y = geometry.rail_y + row * (geometry.cell_h + geometry.gap);
-            for index in 1..=i64::from(spec.tabs_per_edge) {
-                let along_y = y + geometry.cell_h * index / (i64::from(spec.tabs_per_edge) + 1);
-                let along_x = x + geometry.cell_w * index / (i64::from(spec.tabs_per_edge) + 1);
-                // An internal bridge is placed once, from the cell on the far
-                // side of the gap; both cells drawing it made two tabs on one
-                // spot and two rows of bites.
-                if column == 0 {
-                    if geometry.rail_x > 0 {
-                        tabs.push(tab(
-                            &mut layer,
-                            x - geometry.rail_x,
-                            along_y - width / 2,
-                            x,
-                            along_y + width / 2,
-                            false,
-                        ));
-                    }
-                } else if geometry.gap > 0 {
-                    tabs.push(tab(
-                        &mut layer,
-                        x - geometry.gap,
-                        along_y - width / 2,
-                        x,
-                        along_y + width / 2,
-                        false,
-                    ));
-                }
-                if column + 1 == columns && geometry.rail_x > 0 {
-                    tabs.push(tab(
-                        &mut layer,
-                        x + geometry.cell_w,
-                        along_y - width / 2,
-                        x + geometry.cell_w + geometry.rail_x,
-                        along_y + width / 2,
-                        false,
-                    ));
-                }
-                if row == 0 {
-                    if geometry.rail_y > 0 {
-                        tabs.push(tab(
-                            &mut layer,
-                            along_x - width / 2,
-                            y - geometry.rail_y,
-                            along_x + width / 2,
-                            y,
-                            true,
-                        ));
-                    }
-                } else if geometry.gap > 0 {
-                    tabs.push(tab(
-                        &mut layer,
-                        along_x - width / 2,
-                        y - geometry.gap,
-                        along_x + width / 2,
-                        y,
-                        true,
-                    ));
-                }
-                if row + 1 == rows && geometry.rail_y > 0 {
-                    tabs.push(tab(
-                        &mut layer,
-                        along_x - width / 2,
-                        y + geometry.cell_h,
-                        along_x + width / 2,
-                        y + geometry.cell_h + geometry.rail_y,
-                        true,
-                    ));
-                }
+    let drawing = ensure_layer(panel, "Mouse-bite", LayerKind::Other);
+    let drill = ensure_layer(panel, "Mouse-bite_Drill", LayerKind::Drill);
+    let copper = copper_layers(panel);
+    let mut holes = 0;
+    for generated in tabs {
+        holes += draw_bridge(panel, &generated.tab, &copper, drawing, drill);
+    }
+    (tabs.len(), holes)
+}
+
+/// The copper layer indices a keepout has to clear.
+fn copper_layers(panel: &Board) -> Vec<usize> {
+    panel
+        .layers
+        .iter()
+        .enumerate()
+        .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// Draws one bridge: body, edge rows and the copper-free strips around them.
+///
+/// The body is a region on the `Mouse-bite` drawing and is the same whether the
+/// rail behind it carries copper or not. A keepout is a strip on the board side
+/// of a row, grown by [`TAB_KEEPOUT_MM`] from the holes; it touches the bridge
+/// edge and never cuts the copper between the rows.
+fn draw_bridge(
+    panel: &mut Board,
+    tab: &Tab,
+    copper: &[usize],
+    drawing: usize,
+    drill: usize,
+) -> usize {
+    let width = mm(tab.width_mm).get();
+    let depth = mm(tab.depth_mm).get();
+    if width <= 0 || depth <= 0 {
+        return 0;
+    }
+    let placement = Placement::of(tab);
+    let body = placement.rectangle(width as f64 / 2.0, depth as f64 / 2.0);
+    panel.layers[drawing].add_object(ObjectKind::Region, 0, Nm::ZERO, &body, &[]);
+    if tab.copper_free {
+        for keepout in keepout_strips(tab, &placement) {
+            for &index in copper {
+                panel.layers[index].add_object_with_polarity(
+                    ObjectKind::Region,
+                    0,
+                    Nm::ZERO,
+                    &keepout,
+                    &[],
+                    true,
+                );
             }
         }
     }
-    if !tabs.is_empty() {
-        // The tab layer is a drawing of the break line, like the scribe, so it
-        // reads over the artwork rather than under it.
-        let above_copper = panel
-            .layers
-            .iter()
-            .position(|layer| layer.kind() == LayerKind::Copper)
-            .unwrap_or(0);
-        panel.layers.insert(above_copper, layer);
+    place_holes(panel, tab, &placement, drawing, drill, width)
+}
+
+/// The four corners of each row's copper-free strip.
+///
+/// A row sits on the bridge edge, so its strip runs outwards into the board
+/// copper by half a hole plus the margin. Its length is the hole span plus the
+/// same margin at each end. The strip begins at the edge: the bridge between
+/// two rows stays whole.
+fn keepout_strips(tab: &Tab, placement: &Placement) -> Vec<[Point; 4]> {
+    let width = mm(tab.width_mm).get();
+    let depth = mm(tab.depth_mm).get();
+    let diameter = mm(tab.hole_mm).get();
+    let pitch = mm(tab.pitch_mm).get();
+    let offsets = hole_offsets(tab.holes, pitch, width, diameter);
+    if offsets.is_empty() || diameter <= 0 {
+        return Vec::new();
     }
-    tabs
-}
-
-/// One bridge, and which way its perforation rows run.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Bridge {
-    pub(super) x0: i64,
-    pub(super) y0: i64,
-    pub(super) x1: i64,
-    pub(super) y1: i64,
-    /// True when the bridge crosses a horizontal gap, so the holes run in x.
-    pub(super) horizontal: bool,
-}
-
-/// How many tabs the build will place, for the live numbers.
-pub(super) fn count_tabs(spec: &PanelSpec, geometry: &Geometry) -> usize {
-    let columns = i64::from(spec.columns);
-    let rows = i64::from(spec.rows);
-    let per_edge = spec.tabs_per_edge as usize;
-    let mut edges = 0;
-    for column in 0..columns {
-        for row in 0..rows {
-            let left = if column == 0 {
-                geometry.rail_x > 0
-            } else {
-                geometry.gap > 0
-            };
-            let right = column + 1 == columns && geometry.rail_x > 0;
-            let bottom = if row == 0 {
-                geometry.rail_y > 0
-            } else {
-                geometry.gap > 0
-            };
-            let top = row + 1 == rows && geometry.rail_y > 0;
-            edges +=
-                usize::from(left) + usize::from(right) + usize::from(bottom) + usize::from(top);
+    let margin = mm(TAB_KEEPOUT_MM).get() as f64;
+    let half_hole = diameter as f64 / 2.0;
+    let along_lo = offsets[0] - half_hole - margin;
+    let along_hi = offsets[offsets.len() - 1] + half_hole + margin;
+    let mut strips = Vec::new();
+    for row in tab.rows.offsets(tab.depth_mm) {
+        let row = row * 1e6;
+        if row.abs() <= f64::EPSILON {
+            continue;
         }
+        let edge = row.signum() * depth as f64 / 2.0;
+        let into = half_hole + margin;
+        let (across_lo, across_hi) = if row > 0.0 {
+            (edge, edge + into)
+        } else {
+            (edge - into, edge)
+        };
+        strips.push([
+            placement.point(along_lo, across_lo),
+            placement.point(along_hi, across_lo),
+            placement.point(along_hi, across_hi),
+            placement.point(along_lo, across_hi),
+        ]);
     }
-    edges * per_edge
-}
-
-/// Adds one bridge rectangle and returns its footprint.
-pub(super) fn tab(
-    layer: &mut Layer,
-    x0: i64,
-    y0: i64,
-    x1: i64,
-    y1: i64,
-    horizontal: bool,
-) -> Bridge {
-    layer.add_object(
-        ObjectKind::Region,
-        0,
-        Nm::ZERO,
-        &[
-            Point::new(Nm::new(x0), Nm::new(y0)),
-            Point::new(Nm::new(x1), Nm::new(y0)),
-            Point::new(Nm::new(x1), Nm::new(y1)),
-            Point::new(Nm::new(x0), Nm::new(y1)),
-        ],
-        &[],
-    );
-    Bridge {
-        x0,
-        y0,
-        x1,
-        y1,
-        horizontal,
-    }
+    strips
 }
 
 /// Routes the array border out, leaving a bridge wherever a tab crosses it.
 ///
 /// Without the route the rail is one piece with every board on the perimeter;
-/// the tabs are what remains of that material after the cut.
-pub(super) fn add_route(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {
+/// the tabs are what remains of that material after the cut. A suppressed tab
+/// is absent from `tabs`, so the route closes over where it was.
+pub(super) fn add_route(
+    panel: &mut Board,
+    spec: &PanelSpec,
+    geometry: &Geometry,
+    tabs: &[GeneratedTab],
+) -> usize {
     if !matches!(
         spec.attachment,
         FrameAttachment::Tabs | FrameAttachment::Mixed
@@ -411,63 +348,68 @@ pub(super) fn add_route(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry
     {
         return 0;
     }
-    let half = mm(spec.tab_mm).get() / 2;
     let mut layer = Layer::new("Panel_Route", LayerKind::Mechanical, LayerSide::None);
     let mut cuts = 0;
 
-    let left = geometry.rail_x;
-    let right = geometry.panel_w - geometry.rail_x;
-    let bottom = geometry.rail_y;
-    let top = geometry.panel_h - geometry.rail_y;
+    let left = geometry.field_x;
+    let right = geometry.panel_w - geometry.field_x;
+    let bottom = geometry.field_y;
+    let top = geometry.panel_h - geometry.field_y;
+    let half_x = (TAB_WIDTH_MM * 1e6).min(geometry.cell_w as f64) / 2.0;
+    let half_y = (TAB_WIDTH_MM * 1e6).min(geometry.cell_h as f64) / 2.0;
     let mut along_x_top = Vec::new();
     let mut along_x_bottom = Vec::new();
     let mut along_y_left = Vec::new();
     let mut along_y_right = Vec::new();
-    for column in 0..i64::from(spec.columns) {
-        let x = geometry.rail_x + column * (geometry.cell_w + geometry.gap);
-        let centres = tab_centres(x, geometry.cell_w, spec.tabs_per_edge);
-        along_x_top.extend(centres.iter().copied());
-        along_x_bottom.extend(centres);
-    }
-    for row in 0..i64::from(spec.rows) {
-        let y = geometry.rail_y + row * (geometry.cell_h + geometry.gap);
-        let centres = tab_centres(y, geometry.cell_h, spec.tabs_per_edge);
-        along_y_left.extend(centres.iter().copied());
-        along_y_right.extend(centres);
+    for generated in tabs {
+        let (x, y) = (
+            (generated.tab.at[0] * 1e6).round() as i64,
+            (generated.tab.at[1] * 1e6).round() as i64,
+        );
+        match generated.key.edge {
+            TabEdge::Top => along_x_top.push(x),
+            TabEdge::Bottom => along_x_bottom.push(x),
+            TabEdge::Left => along_y_left.push(y),
+            TabEdge::Right => along_y_right.push(y),
+        }
     }
 
     if geometry.rail_y > 0 {
-        cuts += cut_edge(&mut layer, (left, top), (right, top), &along_x_top, half);
+        cuts += cut_edge(
+            &mut layer,
+            (left, top),
+            (right, top),
+            &along_x_top,
+            half_x as i64,
+        );
         cuts += cut_edge(
             &mut layer,
             (left, bottom),
             (right, bottom),
             &along_x_bottom,
-            half,
+            half_x as i64,
         );
     }
     if geometry.rail_x > 0 {
-        cuts += cut_edge(&mut layer, (left, bottom), (left, top), &along_y_left, half);
+        cuts += cut_edge(
+            &mut layer,
+            (left, bottom),
+            (left, top),
+            &along_y_left,
+            half_y as i64,
+        );
         cuts += cut_edge(
             &mut layer,
             (right, bottom),
             (right, top),
             &along_y_right,
-            half,
+            half_y as i64,
         );
     }
     if cuts > 0 {
         panel.push(layer);
     }
     cuts
-}
-
-/// Tab centres along one cell edge, evenly spaced and never at a corner.
-pub(super) fn tab_centres(start: i64, span: i64, count: u32) -> Vec<i64> {
-    let count = i64::from(count);
-    (1..=count)
-        .map(|index| start + span * index / (count + 1))
-        .collect()
 }
 
 /// Draws one routed edge segment by segment, skipping the bridges.
@@ -517,87 +459,6 @@ pub(super) fn cut_segment(layer: &mut Layer, fixed: i64, start: i64, end: i64, h
         )
     };
     layer.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &[a, b], &[]);
-}
-
-/// Perforates every tab across its centre line.
-///
-/// One row per tab, lying on the line through the tab's centre parallel to the
-/// board edge it crosses: for a tab over a gap that is the gap centre, for a
-/// tab to the rail the middle of the rail. The row is spread evenly over the
-/// tab's width, so the holes stay inside the bridge. The same flashes go on
-/// the `Mouse-bite` drawing and on a drill layer, so the viewer shows them and
-/// the Excellon writer exports them as hits. A tab too narrow for the requested
-/// count gets fewer holes rather than holes outside it.
-pub(super) fn add_tab_holes(panel: &mut Board, spec: &PanelSpec, tabs: &[Bridge]) -> usize {
-    let diameter = mm(spec.mouse_bite_mm);
-    let Some(drawing) = panel
-        .layers
-        .iter()
-        .position(|layer| layer.name == "Mouse-bite" && layer.kind() == LayerKind::Other)
-    else {
-        return 0;
-    };
-    if spec.tab_holes == 0 || diameter.get() <= 0 || tabs.is_empty() {
-        return 0;
-    }
-    let mut drill = Layer::new("Mouse-bite_Drill", LayerKind::Drill, LayerSide::None);
-    for layer in [&mut panel.layers[drawing], &mut drill] {
-        layer.apertures.insert(
-            1,
-            Aperture {
-                code: 1,
-                shape: ApertureShape::Circle { diameter },
-            },
-        );
-    }
-    let mut holes = 0;
-    for tab in tabs {
-        let (start, span, fixed) = if tab.horizontal {
-            (
-                tab.x0.min(tab.x1),
-                (tab.x1 - tab.x0).abs(),
-                (tab.y0 + tab.y1) / 2,
-            )
-        } else {
-            (
-                tab.y0.min(tab.y1),
-                (tab.y1 - tab.y0).abs(),
-                (tab.x0 + tab.x1) / 2,
-            )
-        };
-        let count = hole_count(span, diameter.get(), spec.tab_holes);
-        if count == 0 {
-            continue;
-        }
-        let pitch = span / (count as i64 + 1);
-        for index in 1..=count as i64 {
-            let along = start + pitch * index;
-            let point = if tab.horizontal {
-                Point::new(Nm::new(along), Nm::new(fixed))
-            } else {
-                Point::new(Nm::new(fixed), Nm::new(along))
-            };
-            panel.layers[drawing].add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point], &[]);
-            drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point], &[]);
-            holes += 1;
-        }
-    }
-    if holes > 0 {
-        panel.push(drill);
-    }
-    holes
-}
-
-/// How many of the requested holes fit across the bridge.
-///
-/// One diameter is kept at each end of the row, so a 3 mm tab takes five
-/// 0.5 mm bites and a narrower one takes fewer.
-fn hole_count(span: i64, diameter: i64, requested: u32) -> usize {
-    if diameter <= 0 || span < diameter {
-        return 0;
-    }
-    let fits = (span / diameter - 1).max(1);
-    requested.min(fits as u32) as usize
 }
 
 pub(super) fn add_vents(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {
@@ -661,9 +522,11 @@ pub(super) fn add_bad_markers(panel: &mut Board, spec: &PanelSpec, geometry: &Ge
         }
         let centre = Point::new(
             Nm::new(
-                geometry.rail_x + column * (geometry.cell_w + geometry.gap) + geometry.cell_w / 2,
+                geometry.field_x + column * (geometry.cell_w + geometry.gap) + geometry.cell_w / 2,
             ),
-            Nm::new(geometry.rail_y + row * (geometry.cell_h + geometry.gap) + geometry.cell_h / 2),
+            Nm::new(
+                geometry.field_y + row * (geometry.cell_h + geometry.gap) + geometry.cell_h / 2,
+            ),
         );
         for (dx, dy) in [(arm, arm), (arm, -arm)] {
             layer.add_object(
@@ -685,57 +548,29 @@ pub(super) fn add_bad_markers(panel: &mut Board, spec: &PanelSpec, geometry: &Ge
     marked
 }
 
-/// Margin kept free of copper around a placed tab's bridge, in millimetres.
-pub const TAB_KEEPOUT_MM: f64 = 0.25;
-
-/// Adds the tabs the owner placed by hand: body, perforation and keepout.
+/// Margin kept free of copper around a hole row, in millimetres.
 ///
-/// The bridge body goes on the `Mouse-bite` drawing layer and the holes on
-/// `Mouse-bite_Drill`, the drill layer the automatic perforation uses, so the
-/// Excellon writer exports them without a panel-specific path. A copper-free
-/// tab adds one clear region per copper layer, the body grown by
-/// [`TAB_KEEPOUT_MM`] on every side.
+/// The owner's correction puts it at 0.3: enough for a clean route, and applied
+/// only around the perforation, never around the whole bridge.
+pub const TAB_KEEPOUT_MM: f64 = 0.3;
+
+/// Adds the tabs the owner placed by hand with the same template as the
+/// automatic ones.
 pub(super) fn add_placed_tabs(panel: &mut Board, spec: &PanelSpec) -> (usize, usize) {
     if spec.placed_tabs.is_empty() {
         return (0, 0);
     }
     let drawing = ensure_layer(panel, "Mouse-bite", LayerKind::Other);
     let drill = ensure_layer(panel, "Mouse-bite_Drill", LayerKind::Drill);
-    let copper = panel
-        .layers
-        .iter()
-        .enumerate()
-        .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
-        .map(|(index, _)| index)
-        .collect::<Vec<_>>();
+    let copper = copper_layers(panel);
     let mut placed = 0;
     let mut holes = 0;
     for tab in &spec.placed_tabs {
-        let width = mm(tab.width_mm).get();
-        let depth = mm(tab.depth_mm).get();
-        if width <= 0 || depth <= 0 {
+        if mm(tab.width_mm).get() <= 0 || mm(tab.depth_mm).get() <= 0 {
             continue;
         }
         placed += 1;
-        let placement = Placement::of(tab);
-        let body = placement.rectangle(width as f64 / 2.0, depth as f64 / 2.0);
-        panel.layers[drawing].add_object(ObjectKind::Region, 0, Nm::ZERO, &body, &[]);
-        if tab.copper_free {
-            let margin = mm(TAB_KEEPOUT_MM).get() as f64;
-            let keepout =
-                placement.rectangle(width as f64 / 2.0 + margin, depth as f64 / 2.0 + margin);
-            for &index in &copper {
-                panel.layers[index].add_object_with_polarity(
-                    ObjectKind::Region,
-                    0,
-                    Nm::ZERO,
-                    &keepout,
-                    &[],
-                    true,
-                );
-            }
-        }
-        holes += place_holes(panel, tab, &placement, drawing, drill, width);
+        holes += draw_bridge(panel, tab, &copper, drawing, drill);
     }
     (placed, holes)
 }
@@ -767,9 +602,9 @@ fn ensure_layer(panel: &mut Board, name: &str, kind: LayerKind) -> usize {
     panel.layers.len() - 1
 }
 
-/// Drills one tab's row on the drawing and the drill layer.
+/// Drills every row of one tab on the drawing and the drill layer.
 ///
-/// The row is centred on `at` and runs along the tab's width; a tab too narrow
+/// A row is centred along the width and sits on a board edge; a tab too narrow
 /// for the requested count is drilled with fewer holes rather than a squeezed
 /// pitch, so the owner's spacing survives on the surviving holes.
 fn place_holes(
@@ -785,14 +620,26 @@ fn place_holes(
     }
     let diameter = mm(tab.hole_mm);
     let pitch = mm(tab.pitch_mm).get();
-    let offsets = hole_offsets(tab.holes, pitch, width);
-    let count = offsets.len();
+    let offsets = hole_offsets(tab.holes, pitch, width, diameter.get());
+    if offsets.is_empty() {
+        return 0;
+    }
     let drawing_code = aperture_for(&mut panel.layers[drawing], diameter);
     let drill_code = aperture_for(&mut panel.layers[drill], diameter);
-    for offset in offsets {
-        let point = placement.point(offset, 0.0);
-        panel.layers[drawing].add_object(ObjectKind::Flash, drawing_code, Nm::ZERO, &[point], &[]);
-        panel.layers[drill].add_object(ObjectKind::Flash, drill_code, Nm::ZERO, &[point], &[]);
+    let mut count = 0;
+    for row in tab.rows.offsets(tab.depth_mm) {
+        for offset in &offsets {
+            let point = placement.point(*offset, row * 1e6);
+            panel.layers[drawing].add_object(
+                ObjectKind::Flash,
+                drawing_code,
+                Nm::ZERO,
+                &[point],
+                &[],
+            );
+            panel.layers[drill].add_object(ObjectKind::Flash, drill_code, Nm::ZERO, &[point], &[]);
+            count += 1;
+        }
     }
     count
 }
