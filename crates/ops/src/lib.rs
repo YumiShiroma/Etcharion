@@ -38,8 +38,8 @@ pub use library::{
 };
 pub use panel::{
     FIDUCIAL_CLEAR_MM, FrameAttachment, PANEL_RATIO, PanelError, PanelMetrics, PanelSpec,
-    PanelSummary, PanelWarning, RailSides, fiducial_points, measure_panel, panel_warnings,
-    panelize, scribe_lines, vcut_lines,
+    PanelSummary, PanelWarning, RailSides, TAB_KEEPOUT_MM, Tab, fiducial_points, measure_panel,
+    panel_warnings, panelize, scribe_lines, vcut_lines,
 };
 pub use pour::{PourError, PourSummary, pour_layer};
 pub use recognition::{

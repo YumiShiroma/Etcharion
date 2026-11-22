@@ -17,7 +17,7 @@ use crate::shapes::{ObjectScratch, append_object};
 mod features;
 
 use features::*;
-pub use features::{scribe_lines, vcut_lines};
+pub use features::{TAB_KEEPOUT_MM, scribe_lines, vcut_lines};
 
 /// Fallback scribe stroke when the source has no profile width, in nanometres.
 pub const SCRIBE_STROKE_NM: i64 = 100_000;
@@ -63,6 +63,30 @@ impl RailSides {
     pub fn top_bottom(self) -> bool {
         matches!(self, Self::All | Self::TopBottom)
     }
+}
+
+/// A perforated tab the owner placed by hand on the panel's cut line.
+///
+/// A placed tab is independent of the automatic `attachment`: it is drawn
+/// wherever `at` falls, across a gap, a rail or two instances.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tab {
+    /// Centre of the bridge on the cut line, in panel millimetres.
+    pub at: [f64; 2],
+    /// Rotation of the bridge about `at`, in degrees.
+    pub angle_deg: f64,
+    /// Bridge length across the cut, millimetres.
+    pub depth_mm: f64,
+    /// Bridge width along the cut, millimetres.
+    pub width_mm: f64,
+    /// Holes in the perforation row.
+    pub holes: u32,
+    /// Distance between hole centres, millimetres.
+    pub pitch_mm: f64,
+    /// Drill diameter, millimetres.
+    pub hole_mm: f64,
+    /// Whether the copper is cleared around the perforation.
+    pub copper_free: bool,
 }
 
 /// How to array a board.
@@ -115,6 +139,9 @@ pub struct PanelSpec {
     /// Vent holes per rail.
     #[serde(default)]
     pub vents_per_rail: u32,
+    /// Tabs placed by hand on the cut line, independent of the attachment.
+    #[serde(default)]
+    pub placed_tabs: Vec<Tab>,
 }
 
 impl Default for PanelSpec {
@@ -137,6 +164,7 @@ impl Default for PanelSpec {
             bad_instances: Vec::new(),
             vent_mm: 0.0,
             vents_per_rail: 0,
+            placed_tabs: Vec::new(),
         }
     }
 }
@@ -329,7 +357,7 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
         .len(),
         FrameAttachment::Tabs => 0,
     };
-    let tabs = if matches!(
+    let mut tabs = if matches!(
         spec.attachment,
         FrameAttachment::Tabs | FrameAttachment::Mixed
     ) && spec.tab_mm > 0.0
@@ -339,6 +367,11 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
     } else {
         0
     };
+    tabs += spec
+        .placed_tabs
+        .iter()
+        .filter(|tab| tab.width_mm > 0.0 && tab.depth_mm > 0.0)
+        .count();
     Ok(PanelMetrics {
         instances,
         cell_w_nm: geometry.cell_w,
@@ -458,6 +491,7 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
     let tabs = add_tabs(&mut panel, spec, &geometry);
     add_route(&mut panel, spec, &geometry);
     let mouse_bites = add_tab_holes(&mut panel, spec, &tabs);
+    let (placed, placed_holes) = add_placed_tabs(&mut panel, spec);
     let vents = add_vents(&mut panel, spec, &geometry);
     let marked = add_bad_markers(&mut panel, spec, &geometry);
 
@@ -467,8 +501,8 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
             instances: (i64::from(spec.columns) * i64::from(spec.rows)) as usize,
             fiducials,
             seams,
-            tabs: tabs.len(),
-            mouse_bites,
+            tabs: tabs.len() + placed,
+            mouse_bites: mouse_bites + placed_holes,
             vents,
             marked,
             boxed,

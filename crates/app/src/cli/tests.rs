@@ -383,3 +383,30 @@ fn the_load_summary_names_the_border() {
         loaded.summary
     );
 }
+
+#[test]
+fn a_placed_tab_exports_its_four_bites_as_drill_hits() {
+    let spec = etcharion_ops::PanelSpec {
+        placed_tabs: vec![etcharion_ops::Tab {
+            at: [100.0, 50.0],
+            angle_deg: 0.0,
+            depth_mm: 2.0,
+            width_mm: 2.0,
+            holes: 4,
+            pitch_mm: 0.75,
+            hole_mm: 0.5,
+            copper_free: true,
+        }],
+        ..etcharion_ops::PanelSpec::default()
+    };
+    let (panel, summary) = etcharion_ops::panelize(&pad_with_hole(), &spec).unwrap();
+    assert_eq!(summary.mouse_bites, 4);
+    let drill = panel
+        .layers
+        .iter()
+        .find(|layer| layer.name == "Mouse-bite_Drill")
+        .expect("the placed tab's drill layer");
+    let text = etcharion_excellon::excellon_text(drill);
+    assert_eq!(text.lines().filter(|line| line.starts_with('X')).count(), 4);
+    assert!(text.contains("C0.500"), "one 0.5 mm tool: {text}");
+}

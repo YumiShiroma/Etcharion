@@ -59,6 +59,23 @@ board:
   two boards is material across the gap and is placed once, not once from each
   side.
 
+### Manually placed tabs
+
+A tab can also be placed by hand, independent of the automatic attachment:
+`PanelSpec::placed_tabs` is a list of `Tab`, each with `at` in panel
+millimetres on the cut line, an `angle_deg`, a bridge `width_mm` along the cut
+and `depth_mm` across it, a `holes` count at `pitch_mm` and `hole_mm`, and a
+`copper_free` switch. For every entry the build draws the `width_mm × depth_mm`
+bridge as a region on `Mouse-bite`, drills the row of `holes` on the tab's
+centre line on `Mouse-bite_Drill` (the same layer the automatic bites use, so
+the Excellon writer carries them), and, when `copper_free` is set, clears a
+`TAB_KEEPOUT_MM` (0.25 mm) margin around the bridge on every copper layer as a
+clear region. All geometry is rotated by `angle_deg`; a row that does not fit
+the bridge is shortened one hole at a time rather than squeezed, so the pitch
+stays as entered. A specification with an empty list builds exactly the layers
+it built before, and one saved without the field loads it as empty. The
+interface to place and drag these tabs follows in a separate change.
+
 Rails can be on all four sides, on the left and right only, on the top and
 bottom only, or absent; `etcharion panel --rails all|sides|ends|none` sets the
 same choice, and `--tab-holes 0|3|5` chooses the perforation. Vents sit in the rails that exist, and tabs bridge to those rails

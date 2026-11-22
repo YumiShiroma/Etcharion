@@ -225,7 +225,7 @@ pub(super) fn add_fixtures(
 ///
 /// The bridge length is the gap for a neighbour and the rail width at the
 /// frame: one reach for both would run the tab into the board next door.
-pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> Vec<Tab> {
+pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> Vec<Bridge> {
     let width = mm(spec.tab_mm).get();
     if !matches!(
         spec.attachment,
@@ -330,7 +330,7 @@ pub(super) fn add_tabs(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry)
 
 /// One bridge, and which way its perforation rows run.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Tab {
+pub(super) struct Bridge {
     pub(super) x0: i64,
     pub(super) y0: i64,
     pub(super) x1: i64,
@@ -367,7 +367,14 @@ pub(super) fn count_tabs(spec: &PanelSpec, geometry: &Geometry) -> usize {
 }
 
 /// Adds one bridge rectangle and returns its footprint.
-pub(super) fn tab(layer: &mut Layer, x0: i64, y0: i64, x1: i64, y1: i64, horizontal: bool) -> Tab {
+pub(super) fn tab(
+    layer: &mut Layer,
+    x0: i64,
+    y0: i64,
+    x1: i64,
+    y1: i64,
+    horizontal: bool,
+) -> Bridge {
     layer.add_object(
         ObjectKind::Region,
         0,
@@ -380,7 +387,7 @@ pub(super) fn tab(layer: &mut Layer, x0: i64, y0: i64, x1: i64, y1: i64, horizon
         ],
         &[],
     );
-    Tab {
+    Bridge {
         x0,
         y0,
         x1,
@@ -520,7 +527,7 @@ pub(super) fn cut_segment(layer: &mut Layer, fixed: i64, start: i64, end: i64, h
 /// the `Mouse-bite` drawing and on a drill layer, so the viewer shows them and
 /// the Excellon writer exports them as hits. A tab too narrow for the requested
 /// count gets fewer holes rather than holes outside it.
-pub(super) fn add_tab_holes(panel: &mut Board, spec: &PanelSpec, tabs: &[Tab]) -> usize {
+pub(super) fn add_tab_holes(panel: &mut Board, spec: &PanelSpec, tabs: &[Bridge]) -> usize {
     let diameter = mm(spec.mouse_bite_mm);
     let Some(drawing) = panel
         .layers
@@ -675,4 +682,182 @@ pub(super) fn add_bad_markers(panel: &mut Board, spec: &PanelSpec, geometry: &Ge
         panel.push(layer);
     }
     marked
+}
+
+/// Margin kept free of copper around a placed tab's bridge, in millimetres.
+pub const TAB_KEEPOUT_MM: f64 = 0.25;
+
+/// Adds the tabs the owner placed by hand: body, perforation and keepout.
+///
+/// The bridge body goes on the `Mouse-bite` drawing layer and the holes on
+/// `Mouse-bite_Drill`, the drill layer the automatic perforation uses, so the
+/// Excellon writer exports them without a panel-specific path. A copper-free
+/// tab adds one clear region per copper layer, the body grown by
+/// [`TAB_KEEPOUT_MM`] on every side.
+pub(super) fn add_placed_tabs(panel: &mut Board, spec: &PanelSpec) -> (usize, usize) {
+    if spec.placed_tabs.is_empty() {
+        return (0, 0);
+    }
+    let drawing = ensure_layer(panel, "Mouse-bite", LayerKind::Other);
+    let drill = ensure_layer(panel, "Mouse-bite_Drill", LayerKind::Drill);
+    let copper = panel
+        .layers
+        .iter()
+        .enumerate()
+        .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
+        .map(|(index, _)| index)
+        .collect::<Vec<_>>();
+    let mut placed = 0;
+    let mut holes = 0;
+    for tab in &spec.placed_tabs {
+        let width = mm(tab.width_mm).get();
+        let depth = mm(tab.depth_mm).get();
+        if width <= 0 || depth <= 0 {
+            continue;
+        }
+        placed += 1;
+        let placement = Placement::of(tab);
+        let body = placement.rectangle(width as f64 / 2.0, depth as f64 / 2.0);
+        panel.layers[drawing].add_object(ObjectKind::Region, 0, Nm::ZERO, &body, &[]);
+        if tab.copper_free {
+            let margin = mm(TAB_KEEPOUT_MM).get() as f64;
+            let keepout =
+                placement.rectangle(width as f64 / 2.0 + margin, depth as f64 / 2.0 + margin);
+            for &index in &copper {
+                panel.layers[index].add_object_with_polarity(
+                    ObjectKind::Region,
+                    0,
+                    Nm::ZERO,
+                    &keepout,
+                    &[],
+                    true,
+                );
+            }
+        }
+        holes += place_holes(panel, tab, &placement, drawing, drill, width);
+    }
+    (placed, holes)
+}
+
+/// Finds a layer by name and kind, adding it when the panel has none.
+///
+/// A drawing layer is inserted above the first copper layer, as the automatic
+/// tab layer is; a drill layer goes at the end, where the writers look.
+fn ensure_layer(panel: &mut Board, name: &str, kind: LayerKind) -> usize {
+    if let Some(index) = panel
+        .layers
+        .iter()
+        .position(|layer| layer.name == name && layer.kind() == kind)
+    {
+        return index;
+    }
+    let mut layer = Layer::new(name, kind, LayerSide::None);
+    if kind == LayerKind::Other {
+        layer.colors = LayerColors::PANEL;
+        let above = panel
+            .layers
+            .iter()
+            .position(|layer| layer.kind() == LayerKind::Copper)
+            .unwrap_or(panel.layers.len());
+        panel.layers.insert(above, layer);
+        return above;
+    }
+    panel.push(layer);
+    panel.layers.len() - 1
+}
+
+/// Drills one tab's row on the drawing and the drill layer.
+///
+/// The row is centred on `at` and runs along the tab's width; a tab too narrow
+/// for the requested count is drilled with fewer holes rather than a squeezed
+/// pitch, so the owner's spacing survives on the surviving holes.
+fn place_holes(
+    panel: &mut Board,
+    tab: &Tab,
+    placement: &Placement,
+    drawing: usize,
+    drill: usize,
+    width: i64,
+) -> usize {
+    if tab.holes == 0 || tab.hole_mm <= 0.0 || tab.pitch_mm <= 0.0 {
+        return 0;
+    }
+    let diameter = mm(tab.hole_mm);
+    let pitch = mm(tab.pitch_mm).get();
+    let offsets = hole_offsets(tab.holes, pitch, width);
+    let count = offsets.len();
+    let drawing_code = aperture_for(&mut panel.layers[drawing], diameter);
+    let drill_code = aperture_for(&mut panel.layers[drill], diameter);
+    for offset in offsets {
+        let point = placement.point(offset, 0.0);
+        panel.layers[drawing].add_object(ObjectKind::Flash, drawing_code, Nm::ZERO, &[point], &[]);
+        panel.layers[drill].add_object(ObjectKind::Flash, drill_code, Nm::ZERO, &[point], &[]);
+    }
+    count
+}
+
+/// Reuses an existing circle of this diameter, or allocates a code for it.
+fn aperture_for(layer: &mut Layer, diameter: Nm) -> u32 {
+    if let Some((code, _)) = layer.apertures.iter().find(|(_, aperture)| {
+        matches!(aperture.shape, ApertureShape::Circle { diameter: size } if size == diameter)
+    }) {
+        return *code;
+    }
+    layer.alloc_aperture(ApertureShape::Circle { diameter })
+}
+
+/// Offsets of the hole centres from the tab centre, in nanometres.
+///
+/// A hole may sit at most half a pitch beyond the half-width, because the row
+/// is a break line and the bridge corner is trimmed to the first hole. Beyond
+/// that the count is reduced one hole at a time; the pitch never changes.
+fn hole_offsets(holes: u32, pitch: i64, width: i64) -> Vec<f64> {
+    if holes == 0 || pitch <= 0 || width <= 0 {
+        return Vec::new();
+    }
+    let limit = (width as f64 / 2.0 + pitch as f64 / 2.0).min(width as f64);
+    let mut count = holes;
+    while count > 1 && (count - 1) as f64 / 2.0 * pitch as f64 > limit {
+        count -= 1;
+    }
+    (0..count)
+        .map(|index| (f64::from(index) - f64::from(count - 1) / 2.0) * pitch as f64)
+        .collect()
+}
+
+/// A placed tab's centre and unit axes, in nanometres.
+struct Placement {
+    centre: (f64, f64),
+    /// Along the width, the direction the hole row runs.
+    u: (f64, f64),
+    /// Across the width, the direction the bridge spans.
+    v: (f64, f64),
+}
+
+impl Placement {
+    fn of(tab: &Tab) -> Self {
+        let (sin, cos) = tab.angle_deg.to_radians().sin_cos();
+        Self {
+            centre: (mm(tab.at[0]).get() as f64, mm(tab.at[1]).get() as f64),
+            u: (cos, sin),
+            v: (-sin, cos),
+        }
+    }
+
+    /// A point `along` the width and `across` the depth, rotated by the tab.
+    fn point(&self, along: f64, across: f64) -> Point {
+        let x = self.centre.0 + along * self.u.0 + across * self.v.0;
+        let y = self.centre.1 + along * self.u.1 + across * self.v.1;
+        Point::new(Nm::new(x.round() as i64), Nm::new(y.round() as i64))
+    }
+
+    /// A centred rectangle, counter-clockwise from the lower-left corner.
+    fn rectangle(&self, half_width: f64, half_depth: f64) -> [Point; 4] {
+        [
+            self.point(-half_width, -half_depth),
+            self.point(half_width, -half_depth),
+            self.point(half_width, half_depth),
+            self.point(-half_width, half_depth),
+        ]
+    }
 }

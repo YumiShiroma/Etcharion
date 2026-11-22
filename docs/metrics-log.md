@@ -12851,3 +12851,26 @@ as saved.
 
 Command: `cargo test -p etcharion-ui preferences` and `cargo xtask check`
 (debug, default features). No fixture. Default tests 1256; locale keys 2604.
+
+## 0.0.787 — A perforated tab can be placed by hand
+
+The panel specification gains `placed_tabs`, a serde-defaulted list of `Tab`:
+`at` in panel millimetres on the cut line, `angle_deg`, `depth_mm` across the
+cut, `width_mm` along it, `holes`, `pitch_mm`, `hole_mm` and `copper_free`. The
+build draws the bridge as a region on `Mouse-bite`, flashes the row on the
+tab's centre line on `Mouse-bite_Drill` and, with `copper_free`, adds a clear
+region grown by `TAB_KEEPOUT_MM` = 0.25 mm on every copper layer. The row is
+centred on `at` and turned by `angle_deg`; a bridge too narrow for the count
+loses holes one at a time instead of changing the pitch.
+
+The reference tab — 2.0 × 2.0 mm at (100, 50), four 0.5 mm holes at a 0.75 mm
+pitch — drills x = 98.875, 99.625, 100.375 and 101.125 on y = 50, draws a
+2.0 × 2.0 bridge and a 2.5 × 2.5 clear keepout, and the same tab at 90° puts
+the row on x = 100. A 1.0 mm bridge with eight requested holes drills three,
+every centre inside the width. A specification without the field loads an
+empty list and produces the same layer names, objects and points as a default
+one, and the Excellon writer prints the four placed hits as `C0.500`.
+
+Command: `cargo test -p etcharion-ops placed_tab`, `cargo test -p etcharion-app
+placed_tab` and `cargo xtask check` (debug, default features). No fixture.
+Default tests 1249 (13 ignored); locale keys 2604.

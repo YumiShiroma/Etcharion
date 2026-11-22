@@ -807,3 +807,189 @@ fn an_unrotated_panel_leaves_the_apertures_alone() {
     };
     assert!(rotation.get().abs() < 1e-9);
 }
+
+/// A panel with one hand-placed tab, for the geometry tests below.
+fn placed_spec(width: f64, depth: f64, holes: u32, angle: f64) -> PanelSpec {
+    PanelSpec {
+        placed_tabs: vec![Tab {
+            at: [100.0, 50.0],
+            angle_deg: angle,
+            depth_mm: depth,
+            width_mm: width,
+            holes,
+            pitch_mm: 0.75,
+            hole_mm: 0.5,
+            copper_free: true,
+        }],
+        ..PanelSpec::default()
+    }
+}
+
+/// Bounding box of one object, as (x0, x1, y0, y1).
+fn bounds_of(layer: &Layer, object: &etcharion_model::GraphicObject) -> (i64, i64, i64, i64) {
+    let points = layer.object_points(object);
+    let mut x0 = points[0].x.get();
+    let mut x1 = x0;
+    let mut y0 = points[0].y.get();
+    let mut y1 = y0;
+    for point in &points[1..] {
+        x0 = x0.min(point.x.get());
+        x1 = x1.max(point.x.get());
+        y0 = y0.min(point.y.get());
+        y1 = y1.max(point.y.get());
+    }
+    (x0, x1, y0, y1)
+}
+
+/// Everything a layer carries, as one comparable string.
+fn signature(panel: &Board) -> Vec<String> {
+    panel
+        .layers
+        .iter()
+        .map(|layer| {
+            let mut out = format!(
+                "{}|{:?}|{:?}|{:?}|{:?}|{}",
+                layer.name,
+                layer.ty,
+                layer.side,
+                layer.polarity,
+                layer.colors,
+                layer.objects.len()
+            );
+            for object in &layer.objects {
+                out.push_str(&format!("{object:?}"));
+                for point in layer.object_points(object) {
+                    out.push_str(&format!("[{} {}]", point.x.get(), point.y.get()));
+                }
+            }
+            for (code, aperture) in &layer.apertures {
+                out.push_str(&format!("{code}={:?}", aperture.shape));
+            }
+            out
+        })
+        .collect()
+}
+
+#[test]
+fn a_placed_tab_drills_four_hits_on_its_centre_line() {
+    let spec = placed_spec(2.0, 2.0, 4, 0.0);
+    let (panel, summary) = panelize(&rectangular_board(), &spec).unwrap();
+    assert_eq!(summary.tabs, 1);
+    assert_eq!(summary.mouse_bites, 4);
+    let drill = layer(&panel, "Mouse-bite_Drill").expect("drill layer");
+    assert_eq!(drill.kind(), LayerKind::Drill);
+    let mut xs = drill
+        .objects
+        .iter()
+        .map(|object| drill.object_points(object)[0].x.get())
+        .collect::<Vec<_>>();
+    xs.sort_unstable();
+    assert_eq!(
+        xs,
+        vec![
+            mm(98.875).get(),
+            mm(99.625).get(),
+            mm(100.375).get(),
+            mm(101.125).get(),
+        ]
+    );
+    for object in &drill.objects {
+        assert_eq!(drill.object_points(object)[0].y.get(), mm(50.0).get());
+    }
+}
+
+#[test]
+fn a_placed_tab_draws_its_bridge_and_clears_every_copper_layer() {
+    let spec = placed_spec(2.0, 2.0, 4, 0.0);
+    let (panel, _) = panelize(&rectangular_board(), &spec).unwrap();
+    let drawing = layer(&panel, "Mouse-bite").expect("drawing layer");
+    assert_eq!(drawing.kind(), LayerKind::Other);
+    let body = drawing
+        .objects
+        .iter()
+        .find(|object| object.kind == ObjectKind::Region)
+        .expect("bridge body");
+    assert_eq!(
+        bounds_of(drawing, body),
+        (
+            mm(99.0).get(),
+            mm(101.0).get(),
+            mm(49.0).get(),
+            mm(51.0).get()
+        )
+    );
+
+    let mut copper = 0;
+    for layer in panel
+        .layers
+        .iter()
+        .filter(|layer| layer.kind() == LayerKind::Copper)
+    {
+        copper += 1;
+        let clears = layer
+            .objects
+            .iter()
+            .filter(|object| object.clear)
+            .collect::<Vec<_>>();
+        assert_eq!(clears.len(), 1, "one keepout on {}", layer.name);
+        let (x0, x1, y0, y1) = bounds_of(layer, clears[0]);
+        assert_eq!((x1 - x0, y1 - y0), (mm(2.5).get(), mm(2.5).get()));
+        assert_eq!((x0 + x1) / 2, mm(100.0).get());
+        assert_eq!((y0 + y1) / 2, mm(50.0).get());
+    }
+    assert_eq!(copper, 1, "the source copper layer");
+}
+
+#[test]
+fn a_placed_tab_turns_ninety_degrees_with_its_row() {
+    let spec = placed_spec(2.0, 2.0, 4, 90.0);
+    let (panel, _) = panelize(&rectangular_board(), &spec).unwrap();
+    let drill = layer(&panel, "Mouse-bite_Drill").expect("drill layer");
+    let mut ys = drill
+        .objects
+        .iter()
+        .map(|object| drill.object_points(object)[0].y.get())
+        .collect::<Vec<_>>();
+    ys.sort_unstable();
+    assert_eq!(
+        ys,
+        vec![
+            mm(48.875).get(),
+            mm(49.625).get(),
+            mm(50.375).get(),
+            mm(51.125).get(),
+        ]
+    );
+    for object in &drill.objects {
+        assert_eq!(drill.object_points(object)[0].x.get(), mm(100.0).get());
+    }
+}
+
+#[test]
+fn a_placed_tab_shortens_its_row_instead_of_drilling_outside_it() {
+    let spec = placed_spec(1.0, 2.0, 8, 0.0);
+    let (panel, summary) = panelize(&rectangular_board(), &spec).unwrap();
+    assert!(summary.mouse_bites < 8, "the row is cut to the bridge");
+    assert_eq!(summary.mouse_bites, 3);
+    let drill = layer(&panel, "Mouse-bite_Drill").expect("drill layer");
+    for object in &drill.objects {
+        let x = drill.object_points(object)[0].x.get();
+        assert!(
+            (x - mm(100.0).get()).abs() <= mm(1.0).get(),
+            "a hole stays inside the tab's width: {x}"
+        );
+    }
+}
+
+#[test]
+fn a_spec_without_placed_tabs_builds_the_same_layers_as_before() {
+    let mut json = serde_json::to_value(PanelSpec::default()).unwrap();
+    json.as_object_mut().unwrap().remove("placed_tabs");
+    let old: PanelSpec = serde_json::from_value(json).unwrap();
+    assert!(old.placed_tabs.is_empty(), "an older spec loads empty");
+    let (today, today_summary) = panelize(&rectangular_board(), &PanelSpec::default()).unwrap();
+    let (older, older_summary) = panelize(&rectangular_board(), &old).unwrap();
+    assert_eq!(today_summary, older_summary);
+    assert_eq!(signature(&today), signature(&older));
+    assert!(layer(&today, "Mouse-bite").is_none());
+}
