@@ -11,9 +11,9 @@ fn a_tab_is_perforated_on_its_board_edges() {
         ..PanelSpec::default()
     };
     let (panel, summary) = panelize(&board(), &spec).unwrap();
-    // Eight rail bridges carry one row; four board-to-board bridges carry two.
+    // Eight rail bridges and four board-to-board bridges each carry two rows.
     assert_eq!(summary.tabs, 12);
-    assert_eq!(summary.mouse_bites, (8 + 4 * 2) * 3);
+    assert_eq!(summary.mouse_bites, (8 + 4) * 2 * 3);
     let holes = layer(&panel, "Mouse-bite_Drill").expect("perforation");
     for object in &holes.objects {
         let point = holes.object_points(object)[0];
@@ -41,12 +41,13 @@ fn two_by_two_tabs() -> (Board, PanelSummary) {
     panelize(&board(), &spec).unwrap()
 }
 
-fn tab_regions(panel: &Board) -> Vec<(i64, i64, i64, i64)> {
+/// Bounds of every bridge contour on the drawing layer.
+fn tab_bodies(panel: &Board) -> Vec<(i64, i64, i64, i64)> {
     let drawing = layer(panel, "Mouse-bite").expect("mouse-bite drawing");
     drawing
         .objects
         .iter()
-        .filter(|object| object.kind == ObjectKind::Region)
+        .filter(|object| object.kind == ObjectKind::Polygon)
         .map(|object| bounds_of(drawing, object))
         .collect()
 }
@@ -55,9 +56,9 @@ fn tab_regions(panel: &Board) -> Vec<(i64, i64, i64, i64)> {
 fn a_two_by_two_mouse_bite_layer_perforates_every_tab_on_its_board_edges() {
     let (panel, summary) = two_by_two_tabs();
     assert_eq!(summary.tabs, 24, "two per instance edge that has material");
-    // Sixteen rail bridges with one row and eight board-to-board bridges with
-    // two rows, four 0.5 mm holes each (five do not fit a 3 mm bridge).
-    assert_eq!(summary.mouse_bites, (16 + 8 * 2) * 4);
+    // Every rail and board bridge carries two rows, and four 0.5 mm holes fit
+    // a 3 mm bridge where five do not.
+    assert_eq!(summary.mouse_bites, (16 + 8) * 2 * 4);
 
     let drawing = layer(&panel, "Mouse-bite").expect("mouse-bite drawing");
     assert_eq!(drawing.kind(), LayerKind::Other);
@@ -74,7 +75,7 @@ fn a_two_by_two_mouse_bite_layer_perforates_every_tab_on_its_board_edges() {
         .expect("the drawing");
     assert!(at < copper, "the tab layer renders above copper");
 
-    let regions = tab_regions(&panel);
+    let regions = tab_bodies(&panel);
     assert_eq!(regions.len(), 24);
 
     // The board field starts past the 5 mm rail and its 2 mm channel.
@@ -117,10 +118,10 @@ fn a_two_by_two_mouse_bite_layer_perforates_every_tab_on_its_board_edges() {
 }
 
 #[test]
-fn a_board_bridge_row_sits_on_each_board_edge_and_a_rail_bridge_on_one() {
+fn a_bridge_row_sits_on_both_channel_edges_for_a_board_and_a_rail() {
     let (panel, summary) = two_by_two_tabs();
     let drawing = layer(&panel, "Mouse-bite").expect("mouse-bite drawing");
-    let regions = tab_regions(&panel);
+    let regions = tab_bodies(&panel);
     let field_x = mm(7.0).get();
     let seam_x = field_x + mm(20.0).get() + mm(3.0).get() / 2;
     let flashes = drawing
@@ -155,23 +156,29 @@ fn a_board_bridge_row_sits_on_each_board_edge_and_a_rail_bridge_on_one() {
         "no row in the middle of the channel"
     );
 
-    // A rail bridge is the same body, one row on the board edge only.
+    // A rail bridge is the same body with two rows, one on each channel edge:
+    // the board edge and the rail edge.
     let rail_centre = mm(6.0).get();
     let rail = *regions
         .iter()
         .find(|&&(x0, x1, _, _)| x0 < rail_centre && x1 > rail_centre)
         .expect("a rail bridge");
     assert_eq!(rail.1 - rail.0, 2_000_000, "the depth is the rail channel");
-    assert_eq!(
-        flashes
+    for edge in [rail.0, rail.1] {
+        let mut line = flashes
             .iter()
-            .filter(|point| point.x.get() == rail.1
-                && point.y.get() > rail.2
-                && point.y.get() < rail.3)
-            .count(),
-        4,
-        "one row on the board edge"
-    );
+            .filter(|point| {
+                point.x.get() == edge && point.y.get() > rail.2 && point.y.get() < rail.3
+            })
+            .map(|point| point.y.get())
+            .collect::<Vec<_>>();
+        assert_eq!(line.len(), 4, "four holes on each channel edge");
+        line.sort_unstable();
+        for pair in line.windows(2) {
+            assert_eq!(pair[1] - pair[0], 750_000, "0.75 mm pitch");
+        }
+        assert_eq!(line.iter().sum::<i64>() / 4, (rail.2 + rail.3) / 2);
+    }
 
     let drill = layer(&panel, "Mouse-bite_Drill").expect("drill layer");
     assert_eq!(drill.kind(), LayerKind::Drill);
@@ -244,7 +251,7 @@ fn a_placed_tab_draws_its_bridge_and_clears_only_the_rows() {
     let body = drawing
         .objects
         .iter()
-        .find(|object| object.kind == ObjectKind::Region)
+        .find(|object| object.kind == ObjectKind::Polygon)
         .expect("bridge body");
     let bridge = bounds_of(drawing, body);
     assert_eq!(
@@ -300,6 +307,159 @@ fn a_placed_tab_draws_its_bridge_and_clears_only_the_rows() {
     assert_eq!(copper, 1, "the source copper layer");
 }
 
+/// Every bridge contour on the drawing layer, as its ring of points.
+fn body_rings(panel: &Board) -> Vec<Vec<Point>> {
+    let drawing = layer(panel, "Mouse-bite").expect("drawing layer");
+    drawing
+        .objects
+        .iter()
+        .filter(|object| object.kind == ObjectKind::Polygon)
+        .map(|object| drawing.object_points(object).to_vec())
+        .collect()
+}
+
+/// Whether the segments `a-b` and `c-d` cross properly.
+fn segments_cross(a: Point, b: Point, c: Point, d: Point) -> bool {
+    let cross = |p: Point, q: Point, r: Point| -> i128 {
+        (i128::from(q.x.get()) - i128::from(p.x.get()))
+            * (i128::from(r.y.get()) - i128::from(p.y.get()))
+            - (i128::from(q.y.get()) - i128::from(p.y.get()))
+                * (i128::from(r.x.get()) - i128::from(p.x.get()))
+    };
+    let (d1, d2) = (cross(a, b, c), cross(a, b, d));
+    let (d3, d4) = (cross(c, d, a), cross(c, d, b));
+    ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
+}
+
+#[test]
+fn a_bridge_body_is_a_closed_simple_counter_clockwise_contour() {
+    let spec = placed_spec(3.0, 2.0, 4, 0.0);
+    let (panel, _) = panelize(&rectangular_board(), &spec).unwrap();
+    let drawing = layer(&panel, "Mouse-bite").expect("drawing layer");
+    assert_eq!(drawing.kind(), LayerKind::Other);
+    assert!(
+        drawing
+            .objects
+            .iter()
+            .all(|object| object.kind != ObjectKind::Region),
+        "the body is a stroked contour, not a filled region"
+    );
+    let ring = body_rings(&panel)
+        .into_iter()
+        .next()
+        .expect("one bridge contour");
+    assert!(ring.len() > 4, "the fillets are sampled");
+    assert_ne!(
+        ring.first(),
+        ring.last(),
+        "the model closes the ring without repeating the first point"
+    );
+    assert!(
+        etcharion_geom::signed_area(&ring) > 0,
+        "the contour is counter-clockwise"
+    );
+    let count = ring.len();
+    for i in 0..count {
+        for j in (i + 1)..count {
+            if j == i + 1 || (i == 0 && j + 1 == count) {
+                continue;
+            }
+            assert!(
+                !segments_cross(
+                    ring[i],
+                    ring[(i + 1) % count],
+                    ring[j],
+                    ring[(j + 1) % count]
+                ),
+                "the contour crosses itself between {i} and {j}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_four_fillets_lie_on_the_radius_from_their_corner_centres() {
+    let spec = placed_spec(3.0, 2.0, 4, 0.0);
+    let (panel, _) = panelize(&rectangular_board(), &spec).unwrap();
+    let ring = body_rings(&panel)
+        .into_iter()
+        .next()
+        .expect("one bridge contour");
+    let radius = mm(0.5).get() as f64;
+    let corners = [
+        (mm(101.5).get(), mm(51.0).get()),
+        (mm(98.5).get(), mm(51.0).get()),
+        (mm(98.5).get(), mm(49.0).get()),
+        (mm(101.5).get(), mm(49.0).get()),
+    ];
+    for point in &ring {
+        let nearest = corners
+            .iter()
+            .map(|&(x, y)| ((point.x.get() - x) as f64).hypot((point.y.get() - y) as f64))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            (nearest - radius).abs() < 1.0,
+            "a contour point is {nearest} nm from its corner, not {radius}"
+        );
+    }
+    for &(x, y) in &corners {
+        let count = ring
+            .iter()
+            .filter(|point| {
+                (((point.x.get() - x) as f64).hypot((point.y.get() - y) as f64) - radius).abs()
+                    < 1.0
+            })
+            .count();
+        assert_eq!(
+            count,
+            etcharion_model::board::CORNER_STEPS,
+            "each corner is sampled with the shared step count"
+        );
+    }
+}
+
+#[test]
+fn a_three_by_two_bridge_keeps_its_straight_sides() {
+    let spec = placed_spec(3.0, 2.0, 4, 0.0);
+    let (panel, _) = panelize(&rectangular_board(), &spec).unwrap();
+    let drawing = layer(&panel, "Mouse-bite").expect("drawing layer");
+    let object = drawing
+        .objects
+        .iter()
+        .find(|object| object.kind == ObjectKind::Polygon)
+        .expect("bridge contour");
+    assert_eq!(
+        bounds_of(drawing, object),
+        (
+            mm(98.5).get(),
+            mm(101.5).get(),
+            mm(49.0).get(),
+            mm(51.0).get()
+        ),
+        "the body keeps the full 3.0 × 2.0 footprint"
+    );
+    let ring = body_rings(&panel)
+        .into_iter()
+        .next()
+        .expect("one bridge contour");
+    let at = |x: f64, y: f64| {
+        ring.iter()
+            .any(|point| point.x.get() == mm(x).get() && point.y.get() == mm(y).get())
+    };
+    for (x, y) in [
+        (101.5, 50.5),
+        (101.0, 51.0),
+        (99.0, 51.0),
+        (98.5, 50.5),
+        (98.5, 49.5),
+        (99.0, 49.0),
+        (101.0, 49.0),
+        (101.5, 49.5),
+    ] {
+        assert!(at(x, y), "the straight side should reach ({x}, {y})");
+    }
+}
+
 #[test]
 fn a_placed_tab_turns_ninety_degrees_with_its_rows() {
     let spec = placed_spec(3.0, 2.0, 4, 90.0);
@@ -348,7 +508,7 @@ fn a_placed_tab_shortens_its_row_instead_of_drilling_outside_it() {
 }
 
 #[test]
-fn a_generated_board_bridge_has_two_edge_rows_and_a_rail_bridge_one() {
+fn a_generated_rail_bridge_matches_a_board_bridge_in_every_hole_and_row() {
     let spec = PanelSpec {
         columns: 2,
         rows: 2,
@@ -398,11 +558,166 @@ fn a_generated_board_bridge_has_two_edge_rows_and_a_rail_bridge_one() {
     assert_eq!(rail_bridge.width_mm, board_bridge.width_mm);
     assert_eq!(rail_bridge.depth_mm, board_bridge.depth_mm);
     assert_eq!(rail_bridge.holes, board_bridge.holes);
-    assert_eq!(rail_bridge.rows, TabRows::High);
-    let holes = tab_hole_centres(&rail_bridge);
-    assert_eq!(holes.len(), 4, "one row on the board edge");
-    // The rail channel is 10..12, the board edge is x = 12.
-    assert!(holes.iter().all(|point| (point[0] - 12.0).abs() < 1e-9));
+    assert_eq!(rail_bridge.pitch_mm, board_bridge.pitch_mm);
+    assert_eq!(rail_bridge.hole_mm, board_bridge.hole_mm);
+    assert_eq!(rail_bridge.rows, board_bridge.rows);
+    let rail_holes = tab_hole_centres(&rail_bridge);
+    assert_eq!(rail_holes.len(), 8, "two rows of four");
+    // The rail channel is 10..12, so the rows sit on x = 10 and x = 12: the
+    // rail edge and the board edge, mirrored about the seam centre x = 11.
+    assert!(
+        rail_holes
+            .iter()
+            .all(|point| (point[0] - 10.0).abs() < 1e-9 || (point[0] - 12.0).abs() < 1e-9)
+    );
+    let mut rail_ys = rail_holes.iter().map(|point| point[1]).collect::<Vec<_>>();
+    rail_ys.sort_by(f64::total_cmp);
+    assert_eq!(rail_ys, ys, "the same rows along the seam");
+    for (board, rail) in holes.iter().zip(&rail_holes) {
+        assert!((board[0] - board_bridge.at[0] - (rail[0] - rail_bridge.at[0])).abs() < 1e-9);
+        assert!((board[1] - board_bridge.at[1] - (rail[1] - rail_bridge.at[1])).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn a_rail_bridge_and_a_board_bridge_get_the_same_keepout_count() {
+    let spec = PanelSpec {
+        columns: 2,
+        rows: 2,
+        gap_mm: 2.0,
+        rail_gap_mm: 2.0,
+        rail_mm: 10.0,
+        attachment: FrameAttachment::Tabs,
+        tab_mm: 3.0,
+        tabs_per_edge: 1,
+        tab_holes: 4,
+        mouse_bite_mm: 0.5,
+        ..PanelSpec::default()
+    };
+    let (panel, _) = panelize(&board(), &spec).unwrap();
+    let regions = tab_bodies(&panel);
+    let bridge_at = |centre: i64| {
+        *regions
+            .iter()
+            .find(|&&(x0, x1, _, _)| x0 < centre && x1 > centre)
+            .expect("a bridge on the seam")
+    };
+    let rail = bridge_at(mm(11.0).get());
+    let board_bridge = bridge_at(mm(33.0).get());
+    let mut copper = 0;
+    for layer in panel
+        .layers
+        .iter()
+        .filter(|layer| layer.kind() == LayerKind::Copper)
+    {
+        copper += 1;
+        let strips = layer
+            .objects
+            .iter()
+            .filter(|object| object.clear)
+            .map(|object| bounds_of(layer, object))
+            .collect::<Vec<_>>();
+        let touching = |&(bx0, bx1, by0, by1): &(i64, i64, i64, i64)| {
+            strips
+                .iter()
+                .filter(|&&(x0, x1, y0, y1)| y1 > by0 && y0 < by1 && (x1 == bx0 || x0 == bx1))
+                .count()
+        };
+        assert_eq!(touching(&rail), 2, "two rows on {}", layer.name);
+        assert_eq!(touching(&board_bridge), 2, "two rows on {}", layer.name);
+        assert_eq!(touching(&rail), touching(&board_bridge));
+    }
+    assert_eq!(copper, 2, "the source copper and the fiducial copper");
+}
+
+/// The drawing and drill objects, as one comparable list.
+fn bridge_geometry(panel: &Board) -> Vec<String> {
+    let mut out = Vec::new();
+    for name in ["Mouse-bite", "Mouse-bite_Drill"] {
+        let layer = layer(panel, name).expect(name);
+        for object in &layer.objects {
+            out.push(format!(
+                "{name}:{:?}:{:?}",
+                object.kind,
+                layer.object_points(object)
+            ));
+        }
+    }
+    out
+}
+
+#[test]
+fn a_rail_without_copper_changes_no_tab_geometry() {
+    let bare = PanelSpec {
+        columns: 2,
+        rows: 2,
+        gap_mm: 2.0,
+        rail_gap_mm: 2.0,
+        rail_mm: 10.0,
+        fiducial_mm: 0.0,
+        attachment: FrameAttachment::Tabs,
+        tab_mm: 3.0,
+        tabs_per_edge: 1,
+        tab_holes: 4,
+        mouse_bite_mm: 0.5,
+        ..PanelSpec::default()
+    };
+    let with_copper = PanelSpec {
+        fiducial_mm: 1.0,
+        ..bare.clone()
+    };
+    let (bare_panel, _) = panelize(&board(), &bare).unwrap();
+    let (copper_panel, _) = panelize(&board(), &with_copper).unwrap();
+    assert!(
+        layer(&bare_panel, "Fiducials").is_none(),
+        "the bare rail carries no copper"
+    );
+    assert!(layer(&copper_panel, "Fiducials").is_some());
+    assert_eq!(
+        bridge_geometry(&bare_panel),
+        bridge_geometry(&copper_panel),
+        "the bridge body and its holes do not depend on rail copper"
+    );
+}
+
+#[test]
+fn a_manual_tab_dropped_on_a_rail_seam_gets_two_rows() {
+    let spec = PanelSpec {
+        columns: 2,
+        rows: 2,
+        gap_mm: 2.0,
+        rail_gap_mm: 2.0,
+        rail_mm: 10.0,
+        attachment: FrameAttachment::Tabs,
+        tab_mm: 3.0,
+        tabs_per_edge: 1,
+        ..PanelSpec::default()
+    };
+    let metrics = measure_panel(&board(), &spec).unwrap();
+    let channels = channels(&spec, &metrics);
+    let rail = channels
+        .iter()
+        .find(|channel| channel.axis == ChannelAxis::Vertical && channel.at < 15.0)
+        .copied()
+        .expect("the left rail channel");
+    assert!(
+        rail.board_low != rail.board_high,
+        "a rail channel has a board on one side"
+    );
+    let click = [rail.at + 1.0, 17.0];
+    let tab = snap_tab(&Tab::default_at(click), click, &channels).expect("the drop snaps");
+    assert_eq!(tab.at[0], rail.at, "the drop lands on the rail seam");
+    assert_eq!(tab.depth_mm, rail.depth_mm, "the depth is the rail moat");
+    assert_eq!(tab.rows, TabRows::Both, "a rail seam perforates both edges");
+    let holes = tab_hole_centres(&tab);
+    assert_eq!(holes.len(), 8, "two rows of four");
+    let low = rail.at - rail.depth_mm / 2.0;
+    let high = rail.at + rail.depth_mm / 2.0;
+    assert!(
+        holes
+            .iter()
+            .all(|point| { (point[0] - low).abs() < 1e-9 || (point[0] - high).abs() < 1e-9 })
+    );
 }
 
 #[test]
@@ -425,11 +740,12 @@ fn every_generated_row_gets_a_clear_strip_that_leaves_the_bridge_whole() {
     let bodies = drawing
         .objects
         .iter()
-        .filter(|object| object.kind == ObjectKind::Region)
+        .filter(|object| object.kind == ObjectKind::Polygon)
         .map(|object| bounds_of(drawing, object))
         .collect::<Vec<_>>();
-    // Eight rail rows and four board-to-board bridges with two rows each.
-    let expected = 8 + 4 * 2;
+    // Twelve bridges, each with two rows: eight to the rails and four between
+    // the instances.
+    let expected = (8 + 4) * 2;
     let mut copper = 0;
     for layer in panel
         .layers
@@ -495,7 +811,7 @@ fn suppressing_one_key_removes_exactly_that_bridge_and_restoring_it_brings_it_ba
             .expect("drawing")
             .objects
             .iter()
-            .filter(|object| object.kind == ObjectKind::Region)
+            .filter(|object| object.kind == ObjectKind::Polygon)
             .filter(|object| {
                 let (x0, x1, y0, y1) =
                     bounds_of(layer(panel, "Mouse-bite").expect("drawing"), object);

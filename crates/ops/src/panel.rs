@@ -20,7 +20,7 @@ mod tabs;
 use features::*;
 pub use features::{TAB_KEEPOUT_MM, scribe_lines, vcut_lines};
 pub use tabs::{
-    CHANNEL_SNAP_MM, channels, generated_tabs, snap_tab, tab_contains, tab_corners,
+    CHANNEL_SNAP_MM, TAB_FILLET_MM, channels, generated_tabs, snap_tab, tab_contains, tab_corners,
     tab_hole_centres,
 };
 
@@ -122,12 +122,15 @@ pub struct Tab {
 /// The hole rows a bridge carries.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TabRows {
-    /// One row on each board edge: the bridge joins two boards.
+    /// One row on each edge of the channel: the bridge joins two boards, or a
+    /// board and a rail, and both sides are perforated alike.
     #[default]
     Both,
-    /// One row on the edge at the low side of the depth axis.
+    /// One row on the edge at the low side of the depth axis, for an older
+    /// saved tab.
     Low,
-    /// One row on the edge at the high side of the depth axis.
+    /// One row on the edge at the high side of the depth axis, for an older
+    /// saved tab.
     High,
     /// One row on the centre line, the template before the edge rows.
     Centre,

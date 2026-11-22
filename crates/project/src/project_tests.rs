@@ -178,7 +178,7 @@ fn a_panels_mouse_bite_layer_survives_the_archive() {
         ..etcharion_ops::PanelSpec::default()
     };
     let (panel, summary) = etcharion_ops::panelize(&board, &spec).unwrap();
-    assert_eq!(summary.mouse_bites, 128);
+    assert_eq!(summary.mouse_bites, 192);
 
     write_board(&path, "bites", &sources, &panel).unwrap();
     let project = read(&path).unwrap();

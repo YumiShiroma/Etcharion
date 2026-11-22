@@ -39,10 +39,10 @@ pub use library::{
 pub use panel::{
     CHANNEL_SNAP_MM, Channel, ChannelAxis, CutLine, FIDUCIAL_CLEAR_MM, FrameAttachment,
     GeneratedTab, PANEL_RATIO, PanelError, PanelMetrics, PanelSpec, PanelSummary, PanelWarning,
-    RailSides, TAB_HOLE_MM, TAB_KEEPOUT_MM, TAB_LIGAMENT_MM, TAB_PITCH_MM, TAB_WIDTH_MM, Tab,
-    TabEdge, TabKey, TabRows, channels, fiducial_points, generated_tabs, measure_panel,
-    panel_warnings, panelize, scribe_lines, snap_tab, tab_contains, tab_corners, tab_hole_centres,
-    vcut_lines,
+    RailSides, TAB_FILLET_MM, TAB_HOLE_MM, TAB_KEEPOUT_MM, TAB_LIGAMENT_MM, TAB_PITCH_MM,
+    TAB_WIDTH_MM, Tab, TabEdge, TabKey, TabRows, channels, fiducial_points, generated_tabs,
+    measure_panel, panel_warnings, panelize, scribe_lines, snap_tab, tab_contains, tab_corners,
+    tab_hole_centres, vcut_lines,
 };
 pub use pour::{PourError, PourSummary, pour_layer};
 pub use recognition::{

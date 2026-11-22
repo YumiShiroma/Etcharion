@@ -3,10 +3,16 @@
 //! These are ordinary layers on the built board, so every function here adds
 //! geometry and reports how many features it placed for the summary.
 
-use super::tabs::{Placement, hole_offsets};
+use super::tabs::{Placement, bridge_ring, hole_offsets};
 use super::*;
 
 use etcharion_model::LayerColors;
+
+/// Stroke of a tab's contour on the drawing layer, in nanometres.
+///
+/// The body is a closed outline, not a fill: a thin boundary reads as the edge
+/// of the remaining material and leaves the channel visibly open.
+const TAB_CONTOUR_NM: i64 = 100_000;
 
 /// The V-cut lines: a full grid along every board edge, across the gaps.
 ///
@@ -248,12 +254,14 @@ fn copper_layers(panel: &Board) -> Vec<usize> {
         .collect()
 }
 
-/// Draws one bridge: body, edge rows and the copper-free strips around them.
+/// Draws one bridge: contour, edge rows and the copper-free strips around them.
 ///
-/// The body is a region on the `Mouse-bite` drawing and is the same whether the
-/// rail behind it carries copper or not. A keepout is a strip on the board side
-/// of a row, grown by [`TAB_KEEPOUT_MM`] from the holes; it touches the bridge
-/// edge and never cuts the copper between the rows.
+/// The body is a closed polygon on the `Mouse-bite` drawing, not a filled
+/// region, and is the same whether the rail behind it carries copper or not.
+/// Its four corners carry concave fillets, so the outline reads as the boundary
+/// of the material the router leaves between the channel walls. A keepout is a
+/// strip on the outer side of each row, grown by [`TAB_KEEPOUT_MM`] from the
+/// holes; it touches the bridge edge and never cuts the copper between rows.
 fn draw_bridge(
     panel: &mut Board,
     tab: &Tab,
@@ -267,8 +275,11 @@ fn draw_bridge(
         return 0;
     }
     let placement = Placement::of(tab);
-    let body = placement.rectangle(width as f64 / 2.0, depth as f64 / 2.0);
-    panel.layers[drawing].add_object(ObjectKind::Region, 0, Nm::ZERO, &body, &[]);
+    let body = bridge_ring(tab);
+    if body.len() < 3 {
+        return 0;
+    }
+    panel.layers[drawing].add_object(ObjectKind::Polygon, 0, Nm::new(TAB_CONTOUR_NM), &body, &[]);
     if tab.copper_free {
         for keepout in keepout_strips(tab, &placement) {
             for &index in copper {

@@ -3,16 +3,25 @@
 //! One template serves both cases: a rectangle turned about its centre, with
 //! `width_mm` along the cut and `depth_mm` across it. The depth is always the
 //! routed channel, so the bridge rests on the copper edge of both sides. The
-//! hole rows lie on the board edge(s), never in the middle of the channel.
+//! hole rows lie on both edges of the channel, never in its middle, whether the
+//! far side is another board or a rail.
 
 use super::*;
+
+use etcharion_model::board::CORNER_STEPS;
 
 /// How close a manual tab must be to a channel to snap, in millimetres.
 pub const CHANNEL_SNAP_MM: f64 = 2.0;
 
+/// Corner fillet of a bridge body, in millimetres.
+///
+/// The fillet is clamped to a quarter of the shorter side, so the four corners
+/// never meet and the outline stays simple.
+pub const TAB_FILLET_MM: f64 = 0.5;
+
 impl Tab {
     /// The default perforated tab at `at`: 3.0 × 2.0 mm, four 0.5 mm holes at
-    /// a 0.75 mm pitch on each board edge.
+    /// a 0.75 mm pitch on each channel edge.
     #[must_use]
     pub fn default_at(at: [f64; 2]) -> Self {
         Self {
@@ -176,9 +185,10 @@ pub(super) fn channels_of(spec: &PanelSpec, geometry: &Geometry) -> Vec<Channel>
 /// A manual tab moved onto the nearest channel within [`CHANNEL_SNAP_MM`].
 ///
 /// The width, hole count, pitch, drill and copper-free switch survive; the
-/// depth becomes the channel, the long axis runs along the seam, and the rows
-/// are recomputed for the board edge(s). `None` means no channel is near
-/// enough, and the caller must leave the tab where it was.
+/// depth becomes the channel, the long axis runs along the seam, and the two
+/// edge rows are recomputed for the whole channel, rail or board alike. `None`
+/// means no channel is near enough, and the caller must leave the tab where it
+/// was.
 #[must_use]
 pub fn snap_tab(tab: &Tab, point: [f64; 2], channels: &[Channel]) -> Option<Tab> {
     let mut best: Option<(&Channel, f64)> = None;
@@ -205,37 +215,14 @@ pub fn snap_tab(tab: &Tab, point: [f64; 2], channels: &[Channel]) -> Option<Tab>
         raw.clamp(lo, hi)
     };
     let (at, angle_deg) = match channel.axis {
-        ChannelAxis::Vertical => (
-            [channel.at, along],
-            if channel.board_low && channel.board_high {
-                90.0
-            } else if channel.board_high {
-                270.0
-            } else {
-                90.0
-            },
-        ),
-        ChannelAxis::Horizontal => (
-            [along, channel.at],
-            if channel.board_low && channel.board_high || channel.board_high {
-                0.0
-            } else {
-                180.0
-            },
-        ),
-    };
-    let rows = if channel.board_low && channel.board_high {
-        TabRows::Both
-    } else if channel.board_low || channel.board_high {
-        TabRows::High
-    } else {
-        TabRows::Centre
+        ChannelAxis::Vertical => ([channel.at, along], 90.0),
+        ChannelAxis::Horizontal => ([along, channel.at], 0.0),
     };
     Some(Tab {
         at,
         angle_deg,
         depth_mm: channel.depth_mm,
-        rows,
+        rows: TabRows::Both,
         ..*tab
     })
 }
@@ -267,85 +254,79 @@ pub(super) fn generated_from(spec: &PanelSpec, geometry: &Geometry) -> Vec<Gener
             let y = geometry.field_y + row * (geometry.cell_h + geometry.gap);
             for index in 0..per_edge {
                 if column == 0 && geometry.rail_x > 0 {
-                    push_rail(
+                    push_bridge(
                         &mut out,
                         spec,
+                        geometry,
                         instance,
                         TabEdge::Left,
                         index,
+                        x,
                         y,
-                        geometry.cell_h,
-                        geometry.rail_x + geometry.moat_x / 2,
-                        geometry.moat_x,
-                        true,
+                        FarSide::Rail,
                     );
                 }
                 if column + 1 == columns && geometry.rail_x > 0 {
-                    push_rail(
+                    push_bridge(
                         &mut out,
                         spec,
+                        geometry,
                         instance,
                         TabEdge::Right,
                         index,
+                        x,
                         y,
-                        geometry.cell_h,
-                        geometry.panel_w - geometry.rail_x - geometry.moat_x / 2,
-                        geometry.moat_x,
-                        false,
+                        FarSide::Rail,
                     );
                 } else if column + 1 < columns && geometry.gap > 0 {
-                    push_gap(
+                    push_bridge(
                         &mut out,
                         spec,
+                        geometry,
                         instance,
                         TabEdge::Right,
                         index,
+                        x,
                         y,
-                        geometry.cell_h,
-                        x + geometry.cell_w + geometry.gap / 2,
-                        geometry.gap,
-                        true,
+                        FarSide::Board,
                     );
                 }
                 if row == 0 && geometry.rail_y > 0 {
-                    push_rail(
+                    push_bridge(
                         &mut out,
                         spec,
+                        geometry,
                         instance,
                         TabEdge::Bottom,
                         index,
                         x,
-                        geometry.cell_w,
-                        geometry.rail_y + geometry.moat_y / 2,
-                        geometry.moat_y,
-                        false,
+                        y,
+                        FarSide::Rail,
                     );
                 }
                 if row + 1 == rows && geometry.rail_y > 0 {
-                    push_rail(
+                    push_bridge(
                         &mut out,
                         spec,
+                        geometry,
                         instance,
                         TabEdge::Top,
                         index,
                         x,
-                        geometry.cell_w,
-                        geometry.panel_h - geometry.rail_y - geometry.moat_y / 2,
-                        geometry.moat_y,
-                        true,
+                        y,
+                        FarSide::Rail,
                     );
                 } else if row + 1 < rows && geometry.gap > 0 {
-                    push_gap(
+                    push_bridge(
                         &mut out,
                         spec,
+                        geometry,
                         instance,
                         TabEdge::Top,
                         index,
                         x,
-                        geometry.cell_w,
-                        y + geometry.cell_h + geometry.gap / 2,
-                        geometry.gap,
-                        false,
+                        y,
+                        FarSide::Board,
                     );
                 }
             }
@@ -355,90 +336,62 @@ pub(super) fn generated_from(spec: &PanelSpec, geometry: &Geometry) -> Vec<Gener
     out
 }
 
-/// A bridge across a gap between two boards: two rows, at both edges.
-#[allow(clippy::too_many_arguments)]
-fn push_gap(
-    out: &mut Vec<GeneratedTab>,
-    spec: &PanelSpec,
-    instance: usize,
-    edge: TabEdge,
-    index: u32,
-    along_start: i64,
-    along_span: i64,
-    across: i64,
-    depth: i64,
-    vertical: bool,
-) {
-    push_bridge(
-        out,
-        spec,
-        instance,
-        edge,
-        index,
-        along_start,
-        along_span,
-        across,
-        depth,
-        vertical,
-        TabRows::Both,
-        if vertical { 90.0 } else { 0.0 },
-    );
+/// What lies across a seam: the next board or a rail.
+///
+/// It names which side is scrap, and nothing else. The seam position and its
+/// channel width come from the grid, and the template that spans them is the
+/// same for both, so a rail bridge and a board bridge differ only here.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum FarSide {
+    /// Another instance across the inter-instance gap.
+    Board,
+    /// The process field across the rail moat.
+    Rail,
 }
 
-/// A bridge across the channel to a rail: one row on the board edge.
-#[allow(clippy::too_many_arguments)]
-fn push_rail(
-    out: &mut Vec<GeneratedTab>,
-    spec: &PanelSpec,
-    instance: usize,
-    edge: TabEdge,
-    index: u32,
-    along_start: i64,
-    along_span: i64,
-    across: i64,
-    depth: i64,
-    board_first: bool,
-) {
-    let vertical = matches!(edge, TabEdge::Left | TabEdge::Right);
-    // The angle is chosen so `High` is the board edge: the bridge keeps the
-    // rail whole and only the board side is perforated.
-    let angle = match (vertical, board_first) {
-        (true, true) => 270.0,
-        (true, false) => 90.0,
-        (false, true) => 0.0,
-        (false, false) => 180.0,
-    };
-    push_bridge(
-        out,
-        spec,
-        instance,
-        edge,
-        index,
-        along_start,
-        along_span,
-        across,
-        depth,
-        vertical,
-        TabRows::High,
-        angle,
-    );
-}
-
+/// Builds one bridge across the seam at an instance edge.
+///
+/// The rectangle is 3.0 mm wide along the seam, clamped to the edge it belongs
+/// to, and as deep as the routed channel. Both channel edges carry a row of
+/// `spec.tab_holes` holes at the fixed pitch and drill, and the bridge is
+/// drawn the same whether the far side is a board or a bare rail.
 #[allow(clippy::too_many_arguments)]
 fn push_bridge(
     out: &mut Vec<GeneratedTab>,
     spec: &PanelSpec,
+    geometry: &Geometry,
     instance: usize,
     edge: TabEdge,
     index: u32,
-    along_start: i64,
-    along_span: i64,
-    across: i64,
-    depth: i64,
-    vertical: bool,
-    rows: TabRows,
-    angle_deg: f64,
+    x: i64,
+    y: i64,
+    far: FarSide,
 ) {
+    let vertical = matches!(edge, TabEdge::Left | TabEdge::Right);
+    let (along_start, along_span) = if vertical {
+        (y, geometry.cell_h)
+    } else {
+        (x, geometry.cell_w)
+    };
+    let (across, depth) = match (edge, far) {
+        (TabEdge::Left, FarSide::Rail) => (geometry.rail_x + geometry.moat_x / 2, geometry.moat_x),
+        (TabEdge::Right, FarSide::Rail) => (
+            geometry.panel_w - geometry.rail_x - geometry.moat_x / 2,
+            geometry.moat_x,
+        ),
+        (TabEdge::Bottom, FarSide::Rail) => {
+            (geometry.rail_y + geometry.moat_y / 2, geometry.moat_y)
+        }
+        (TabEdge::Top, FarSide::Rail) => (
+            geometry.panel_h - geometry.rail_y - geometry.moat_y / 2,
+            geometry.moat_y,
+        ),
+        (TabEdge::Right, FarSide::Board) => (x + geometry.cell_w + geometry.gap / 2, geometry.gap),
+        (TabEdge::Top, FarSide::Board) => (y + geometry.cell_h + geometry.gap / 2, geometry.gap),
+        // A left or bottom neighbour is the previous instance's right or top
+        // edge, so that bridge is built once from that side.
+        _ => return,
+    };
     if depth <= 0 || along_span <= 0 {
         return;
     }
@@ -471,14 +424,14 @@ fn push_bridge(
         },
         tab: Tab {
             at,
-            angle_deg,
+            angle_deg: if vertical { 90.0 } else { 0.0 },
             depth_mm: depth as f64 / 1e6,
             width_mm: width / 1e6,
             holes: spec.tab_holes,
             pitch_mm: TAB_PITCH_MM,
             hole_mm: TAB_HOLE_MM,
             copper_free: true,
-            rows,
+            rows: TabRows::Both,
         },
     });
 }
@@ -522,16 +475,53 @@ impl Placement {
             Nm::new((y * 1e6).round() as i64),
         )
     }
+}
 
-    /// A centred rectangle, counter-clockwise from the lower-left corner.
-    pub(super) fn rectangle(&self, half_width: f64, half_depth: f64) -> [Point; 4] {
-        [
-            self.point(-half_width, -half_depth),
-            self.point(half_width, -half_depth),
-            self.point(half_width, half_depth),
-            self.point(-half_width, half_depth),
-        ]
+/// The closed outline of a bridge body, counter-clockwise from its lower-right
+/// corner.
+///
+/// The body is a rectangle with a concave quarter-circle fillet cut out of each
+/// corner, so the outline is the boundary of the material the router leaves
+/// rather than a filled patch. The fillet radius is [`TAB_FILLET_MM`], clamped
+/// to a quarter of the shorter side and sampled with [`CORNER_STEPS`]; the four
+/// straight sides keep the tab's full width and depth. The ring is simple and
+/// carries no repeated first point.
+pub(super) fn bridge_ring(tab: &Tab) -> Vec<Point> {
+    let width = mm(tab.width_mm).get();
+    let depth = mm(tab.depth_mm).get();
+    if width <= 0 || depth <= 0 {
+        return Vec::new();
     }
+    let placement = Placement::of(tab);
+    let half_w = width as f64 / 2.0;
+    let half_d = depth as f64 / 2.0;
+    let radius = mm(TAB_FILLET_MM).get().min(width.min(depth) / 4);
+    if radius <= 0 {
+        return vec![
+            placement.point(half_w, half_d),
+            placement.point(-half_w, half_d),
+            placement.point(-half_w, -half_d),
+            placement.point(half_w, -half_d),
+        ];
+    }
+    let radius = radius as f64;
+    // Each corner runs clockwise about its own centre, from one straight side
+    // to the next: right/top, top/left, left/bottom, bottom/right.
+    let corners = [
+        (half_w, half_d, -90.0_f64, -180.0_f64),
+        (-half_w, half_d, 0.0, -90.0),
+        (-half_w, -half_d, 90.0, 0.0),
+        (half_w, -half_d, 180.0, 90.0),
+    ];
+    let mut ring = Vec::with_capacity(4 * CORNER_STEPS);
+    for (corner_x, corner_y, start, end) in corners {
+        for step in 0..CORNER_STEPS {
+            let angle = start + (end - start) * step as f64 / (CORNER_STEPS - 1) as f64;
+            let (sin, cos) = angle.to_radians().sin_cos();
+            ring.push(placement.point(corner_x + radius * cos, corner_y + radius * sin));
+        }
+    }
+    ring
 }
 
 /// Offsets of the hole centres from the bridge centre, in nanometres.

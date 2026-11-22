@@ -103,7 +103,7 @@ fn a_panel_exports_its_mouse_bites_as_drill_hits() {
         ..etcharion_ops::PanelSpec::default()
     };
     let (panel, summary) = etcharion_ops::panelize(&pad_with_hole(), &spec).unwrap();
-    assert_eq!(summary.mouse_bites, 128);
+    assert_eq!(summary.mouse_bites, 192);
     let drill = panel
         .layers
         .iter()

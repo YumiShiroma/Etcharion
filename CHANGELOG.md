@@ -30,6 +30,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Features
 
+- **panel:** make a rail bridge carry the same two hole rows as a board bridge, and draw the body as a filleted contour
+
 - **panel:** draw a dragged tab's snapped channel as a dashed ghost
 
 - **panel:** build every tab from one bridge template and snap a manual one

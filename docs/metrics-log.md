@@ -12994,3 +12994,29 @@ disappears; a release there records no step. The snapped target is the same
 Command: `cargo test -p etcharion-ui tabs::` and `cargo xtask check` (debug,
 default features). No fixture. Default tests 1271 (13 ignored); locale keys
 2628.
+
+## 0.0.793 — A rail bridge is a board bridge, and the tab body is a contour
+
+The rail bridge carried one perforation row because `push_rail` asked for
+`TabRows::High`; the board bridge carried two. Both now come from one
+`push_bridge` that takes `FarSide::Board` or `FarSide::Rail`, and that argument
+chooses only which side is scrap: the rail bridge takes its depth from the
+`rail_gap_mm` moat, shares the 3.0 mm seam width, the four 0.5 mm holes at
+0.75 mm and the 0.3 mm keepout strip on every copper layer with the board
+bridge, and is placed identically along the seam. `snap_tab` puts a hand-placed
+tab on a rail seam with the same two rows; a rail without copper changes
+neither the body nor the holes.
+
+The body is no longer a filled `Region`. `bridge_ring` builds a closed,
+simple, counter-clockwise contour: the 3.0 × 2.0 rectangle with a 0.5 mm
+concave quarter-circle fillet cut out of each corner, clamped to a quarter of
+the shorter side and sampled with `CORNER_STEPS` = 9. The `Mouse-bite` layer
+holds that ring as an `ObjectKind::Polygon` with a 0.1 mm stroke, so the
+viewer draws a thin closed line instead of a filled block; the two hole rows,
+their keepouts and the drill layer are unchanged. A 3.0 × 2.0 bridge still has
+its straight sides at x = ±1.5, y = ±1.0 and its corner points at the radius
+from the four rectangle corners.
+
+Command: `cargo test --workspace` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1277 (13 ignored); locale keys 2628;
+`xtask/style-baseline.txt` unchanged and empty.
