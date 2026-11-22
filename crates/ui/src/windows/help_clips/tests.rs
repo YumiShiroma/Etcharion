@@ -140,26 +140,21 @@ fn every_clip_key_exists_in_both_languages() {
 }
 
 #[test]
-fn every_clip_has_exactly_one_topic() {
-    let mut seen = Vec::new();
-    for topic in HelpTopic::ALL {
-        for clip in topic.clips() {
-            assert!(!seen.contains(clip), "{clip:?} appears twice");
-            seen.push(*clip);
-        }
+fn every_clip_has_exactly_one_section() {
+    let clips = crate::windows::help_sections::clips();
+    assert_eq!(clips.len(), HelpClip::ALL.len(), "every clip is reachable");
+    for clip in HelpClip::ALL {
+        assert_eq!(
+            clips.iter().filter(|seen| **seen == clip).count(),
+            1,
+            "{clip:?} must have exactly one section"
+        );
     }
-    assert_eq!(seen.len(), HelpClip::ALL.len(), "every clip is reachable");
-    assert_eq!(
-        HelpTopic::Window.clips(),
-        &[HelpClip::Zoom, HelpClip::Layers]
-    );
-    assert_eq!(HelpTopic::Edit.clips().len(), 4);
-    assert!(HelpTopic::Stencil.clips().is_empty());
 }
 
 #[test]
 fn the_help_list_keeps_its_width_and_topic() {
-    assert_eq!(HelpTopic::ALL.len(), 14);
+    assert_eq!(HelpTopic::ALL.len(), 16);
     assert_eq!(HelpTopic::default(), HelpTopic::Start);
     assert_eq!(crate::windows::topic_window::TOPIC_WIDTH, 170.0);
 }

@@ -5,10 +5,11 @@
 //! topic carries a small diagram drawn with the same painter as the board, so
 //! the picture cannot go stale the way a screenshot does.
 
-use crate::windows::help_clips::{HelpClip, clip_phase};
+use crate::windows::help_clips::{clip_phase, draw_help_clip};
+use crate::windows::help_sections::{Section, sections};
 use crate::windows::topic_window::{
     RectForce, TOPIC_WINDOW, TOPIC_WINDOW_MIN, TopicRow, keep_window_rect, topic_content_height,
-    topic_list_column, topic_page_heading, topic_pane, topic_pane_height, topic_rows, topic_search,
+    topic_list_column, topic_page_heading, topic_pane_height, topic_rows, topic_search,
     topic_subheading, topic_window_rect,
 };
 use crate::*;
@@ -23,6 +24,8 @@ pub(crate) enum HelpTopic {
     Window,
     /// basics page.
     Cam,
+    /// basics page.
+    Select,
     /// basics page.
     Edit,
     /// basics page.
@@ -45,13 +48,16 @@ pub(crate) enum HelpTopic {
     Keys,
     /// system page.
     Limits,
+    /// system page.
+    Trouble,
 }
 impl HelpTopic {
     /// Every topic, in reading order.
-    pub(crate) const ALL: [Self; 14] = [
+    pub(crate) const ALL: [Self; 16] = [
         Self::Start,
         Self::Window,
         Self::Cam,
+        Self::Select,
         Self::Edit,
         Self::Apertures,
         Self::Panel,
@@ -63,6 +69,7 @@ impl HelpTopic {
         Self::Prefs,
         Self::Keys,
         Self::Limits,
+        Self::Trouble,
     ];
 
     /// The group heading above the topic in the list.
@@ -71,6 +78,7 @@ impl HelpTopic {
             Self::Start => "help-group-basics",
             Self::Window => "help-group-basics",
             Self::Cam => "help-group-basics",
+            Self::Select => "help-group-basics",
             Self::Edit => "help-group-basics",
             Self::Apertures => "help-group-basics",
             Self::Panel => "help-group-modes",
@@ -82,6 +90,7 @@ impl HelpTopic {
             Self::Prefs => "help-group-system",
             Self::Keys => "help-group-system",
             Self::Limits => "help-group-system",
+            Self::Trouble => "help-group-system",
         }
     }
 
@@ -91,6 +100,7 @@ impl HelpTopic {
             Self::Start => "help-topic-start",
             Self::Window => "help-topic-window",
             Self::Cam => "help-topic-cam",
+            Self::Select => "help-topic-select",
             Self::Edit => "help-topic-edit",
             Self::Apertures => "help-topic-apertures",
             Self::Panel => "help-topic-panel",
@@ -102,6 +112,7 @@ impl HelpTopic {
             Self::Prefs => "help-topic-preferences",
             Self::Keys => "help-topic-keys",
             Self::Limits => "help-topic-limits",
+            Self::Trouble => "help-topic-trouble",
         }
     }
 
@@ -111,6 +122,7 @@ impl HelpTopic {
             Self::Start => "help-start-intro",
             Self::Window => "help-window-intro",
             Self::Cam => "help-cam-intro",
+            Self::Select => "help-select-intro",
             Self::Edit => "help-edit-intro",
             Self::Apertures => "help-apertures-intro",
             Self::Panel => "help-panel-intro",
@@ -122,6 +134,7 @@ impl HelpTopic {
             Self::Prefs => "help-preferences-intro",
             Self::Keys => "help-keys-intro",
             Self::Limits => "help-limits-intro",
+            Self::Trouble => "help-trouble-intro",
         }
     }
 
@@ -131,6 +144,7 @@ impl HelpTopic {
             Self::Start => "help-start-keywords",
             Self::Window => "help-window-keywords",
             Self::Cam => "help-cam-keywords",
+            Self::Select => "help-select-keywords",
             Self::Edit => "help-edit-keywords",
             Self::Apertures => "help-apertures-keywords",
             Self::Panel => "help-panel-keywords",
@@ -142,85 +156,7 @@ impl HelpTopic {
             Self::Prefs => "help-preferences-keywords",
             Self::Keys => "help-keys-keywords",
             Self::Limits => "help-limits-keywords",
-        }
-    }
-
-    /// The numbered steps of the walkthrough.
-    fn steps(self) -> &'static [&'static str] {
-        match self {
-            Self::Start => &[
-                "help-start-1",
-                "help-start-2",
-                "help-start-3",
-                "help-start-4",
-            ],
-            Self::Window => &[
-                "help-window-1",
-                "help-window-2",
-                "help-window-3",
-                "help-window-4",
-            ],
-            Self::Cam => &["help-cam-1", "help-cam-2", "help-cam-3", "help-cam-4"],
-            Self::Edit => &[
-                "help-edit-1",
-                "help-edit-2",
-                "help-edit-3",
-                "help-edit-4",
-                "help-edit-5",
-            ],
-            Self::Apertures => &[
-                "help-apertures-1",
-                "help-apertures-2",
-                "help-apertures-3",
-                "help-apertures-4",
-            ],
-            Self::Panel => &[
-                "help-panel-1",
-                "help-panel-2",
-                "help-panel-3",
-                "help-panel-4",
-                "help-panel-5",
-            ],
-            Self::Stencil => &[
-                "help-stencil-1",
-                "help-stencil-2",
-                "help-stencil-3",
-                "help-stencil-4",
-                "help-stencil-5",
-            ],
-            Self::Dfm => &["help-dfm-1", "help-dfm-2", "help-dfm-3", "help-dfm-4"],
-            Self::Reports => &[
-                "help-reports-1",
-                "help-reports-2",
-                "help-reports-3",
-                "help-reports-4",
-            ],
-            Self::Files => &[
-                "help-files-1",
-                "help-files-2",
-                "help-files-3",
-                "help-files-4",
-                "help-files-5",
-            ],
-            Self::Origins => &[
-                "help-origins-1",
-                "help-origins-2",
-                "help-origins-3",
-                "help-origins-4",
-            ],
-            Self::Prefs => &[
-                "help-preferences-1",
-                "help-preferences-2",
-                "help-preferences-3",
-                "help-preferences-4",
-            ],
-            Self::Keys => &["help-keys-1", "help-keys-2", "help-keys-3", "help-keys-4"],
-            Self::Limits => &[
-                "help-limits-1",
-                "help-limits-2",
-                "help-limits-3",
-                "help-limits-4",
-            ],
+            Self::Trouble => "help-trouble-keywords",
         }
     }
 
@@ -230,6 +166,7 @@ impl HelpTopic {
             Self::Start => "help-start-demo",
             Self::Window => "help-window-demo",
             Self::Cam => "help-cam-demo",
+            Self::Select => "help-select-demo",
             Self::Edit => "help-edit-demo",
             Self::Apertures => "help-apertures-demo",
             Self::Panel => "help-panel-demo",
@@ -241,6 +178,7 @@ impl HelpTopic {
             Self::Prefs => "help-preferences-demo",
             Self::Keys => "help-keys-demo",
             Self::Limits => "help-limits-demo",
+            Self::Trouble => "help-trouble-demo",
         }
     }
 
@@ -252,6 +190,10 @@ impl HelpTopic {
             Self::Cam => &[
                 ("help-cam-w1n", "help-cam-w1p"),
                 ("help-cam-w2n", "help-cam-w2p"),
+            ],
+            Self::Select => &[
+                ("help-select-w1n", "help-select-w1p"),
+                ("help-select-w2n", "help-select-w2p"),
             ],
             Self::Edit => &[
                 ("help-edit-w1n", "help-edit-w1p"),
@@ -285,6 +227,7 @@ impl HelpTopic {
             Self::Prefs => &[("help-preferences-w1n", "help-preferences-w1p")],
             Self::Keys => &[("help-keys-w1n", "help-keys-w1p")],
             Self::Limits => &[("help-limits-w1n", "help-limits-w1p")],
+            Self::Trouble => &[("help-trouble-w1n", "help-trouble-w1p")],
         }
     }
 
@@ -294,6 +237,7 @@ impl HelpTopic {
             Self::Start => Diagram::Board,
             Self::Window => Diagram::Panels,
             Self::Cam => Diagram::Layers,
+            Self::Select => Diagram::Board,
             Self::Edit => Diagram::Tools,
             Self::Apertures => Diagram::Shapes,
             Self::Panel => Diagram::Array,
@@ -305,35 +249,7 @@ impl HelpTopic {
             Self::Prefs => Diagram::Toggles,
             Self::Keys => Diagram::Keys,
             Self::Limits => Diagram::Note,
-        }
-    }
-
-    /// The animated clips this page shows under its steps.
-    ///
-    /// Every clip has exactly one home; a page with no clip stays text and the
-    /// still diagram, which is enough for topics that describe a table rather
-    /// than a gesture.
-    pub(crate) fn clips(self) -> &'static [HelpClip] {
-        match self {
-            Self::Window => &[HelpClip::Zoom, HelpClip::Layers],
-            Self::Cam => &[HelpClip::Measure, HelpClip::Trace],
-            Self::Edit => &[
-                HelpClip::Select,
-                HelpClip::Move,
-                HelpClip::Trim,
-                HelpClip::QuickPart,
-            ],
-            Self::Apertures => &[HelpClip::Aperture],
-            Self::Panel => &[HelpClip::Panel],
-            Self::Dfm => &[HelpClip::Dfm],
-            Self::Files => &[HelpClip::Export],
-            Self::Start
-            | Self::Stencil
-            | Self::Reports
-            | Self::Origins
-            | Self::Prefs
-            | Self::Keys
-            | Self::Limits => &[],
+            Self::Trouble => Diagram::Note,
         }
     }
 }
@@ -467,7 +383,7 @@ impl Shell {
                     topic_list(ui, &mut self.ui.help.topic, &matches, &self.localizer);
                 });
                 ui.separator();
-                topic_pane(ui, "help-body", pane_h, |ui| self.help_body(ui));
+                ui.vertical(|ui| self.help_body(ui, pane_h));
             });
         });
         let keep = keep_window_rect(
@@ -489,94 +405,179 @@ impl Shell {
         matching_topics(&self.localizer, &self.ui.help.query)
     }
 
-    /// The selected page: title, steps and the diagram.
-    fn help_body(&mut self, ui: &mut egui::Ui) {
+    /// The selected page, scrolling inside a fixed viewport.
+    ///
+    /// The page is now a guide rather than a paragraph: it is long, so the
+    /// scroll area is inside the body and bounded by the same pane height the
+    /// shared topic window gives the list. Nothing in the page can grow the
+    /// window.
+    fn help_body(&mut self, ui: &mut egui::Ui, height: f32) {
         let topic = self.ui.help.topic;
         let now = ui.input(|input| input.time) as f32;
         if !self.ui.help.clips_paused {
             self.ui.help.clip_time = now;
         }
-        topic_page_heading(ui, self.localizer.tr(topic.title()));
-        ui.label(
-            egui::RichText::new(self.localizer.tr(topic.intro()))
-                .size(11.5)
-                .color(self.theme.text_secondary()),
-        );
-        ui.add_space(6.0);
-        for (index, key) in topic.steps().iter().enumerate() {
-            ui.horizontal_top(|ui| {
-                ui.add_sized(
-                    [18.0, 18.0],
-                    egui::Label::new(
-                        egui::RichText::new(format!("{}", index + 1))
-                            .size(9.5)
-                            .monospace()
-                            .color(self.theme.accent()),
-                    ),
+        egui::ScrollArea::vertical()
+            .id_salt("help-body")
+            .max_height(height)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_max_width(ui.available_width());
+                help_page(
+                    ui,
+                    topic,
+                    &self.localizer,
+                    self.theme,
+                    &mut self.ui.help,
+                    now,
                 );
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width().min(420.0), 170.0),
+                    egui::Sense::hover(),
+                );
+                // The picture is a loop rather than a still: one cycle every
+                // 2.4 s, and the window asks for the next frame only while it
+                // is open and the reader has not stopped the motion.
+                let phase = clip_phase(self.ui.help.clips_paused, self.ui.help.clip_time, now, 2.4);
+                if !self.ui.help.clips_paused {
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(16));
+                }
+                self.help_diagram(ui, rect, topic.diagram(), phase);
+                ui.add_space(4.0);
                 ui.label(
-                    egui::RichText::new(self.localizer.tr(key))
-                        .size(11.5)
-                        .color(self.theme.text()),
+                    egui::RichText::new(self.localizer.tr(topic.demo()))
+                        .size(9.5)
+                        .color(self.theme.text_tertiary()),
                 );
+                if topic == HelpTopic::Keys {
+                    ui.add_space(6.0);
+                    ui.weak(self.localizer.tr("help-keys-hint"));
+                }
             });
-            ui.add_space(3.0);
-        }
-        ui.add_space(8.0);
-        for clip in topic.clips() {
-            self.help_clip(ui, *clip, now);
-        }
-        let windows = topic.windows();
-        if !windows.is_empty() {
-            topic_subheading(
+    }
+}
+
+/// One page of the guide: the heading, every section and the windows list.
+///
+/// A free function so the layout is testable at a chosen width without a shell
+/// or a GPU. A clip is drawn where its section ends, so the picture and the
+/// words that describe it are never separated.
+pub(crate) fn help_page(
+    ui: &mut egui::Ui,
+    topic: HelpTopic,
+    localizer: &Localizer,
+    theme: Theme,
+    help: &mut HelpUi,
+    now: f32,
+) {
+    topic_page_heading(ui, localizer.tr(topic.title()));
+    ui.label(
+        egui::RichText::new(localizer.tr(topic.intro()))
+            .size(11.5)
+            .color(theme.text_secondary()),
+    );
+    for section in sections(topic) {
+        help_section(ui, localizer, theme, section);
+        if let Some(clip) = section.clip {
+            draw_help_clip(
                 ui,
-                &self.localizer.tr("help-windows"),
-                self.theme.text_tertiary(),
+                clip,
+                now,
+                &mut help.clips_paused,
+                help.clip_time,
+                theme,
+                localizer,
             );
-            egui::Grid::new("help-window-rows")
-                .num_columns(2)
-                .spacing([10.0, 2.0])
-                .show(ui, |ui| {
-                    for (name, purpose) in windows {
-                        ui.label(
-                            egui::RichText::new(self.localizer.tr(name))
-                                .size(10.5)
-                                .strong()
-                                .color(self.theme.text()),
-                        );
-                        ui.label(
-                            egui::RichText::new(self.localizer.tr(purpose))
-                                .size(10.0)
-                                .color(self.theme.text_secondary()),
-                        );
-                        ui.end_row();
-                    }
-                });
-            ui.add_space(8.0);
         }
-        let (rect, _) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width().min(420.0), 170.0),
-            egui::Sense::hover(),
-        );
-        // The picture is a loop rather than a still: one cycle every 2.4 s, and
-        // the window asks for the next frame only while it is open and the
-        // reader has not stopped the motion.
-        let phase = clip_phase(self.ui.help.clips_paused, self.ui.help.clip_time, now, 2.4);
-        if !self.ui.help.clips_paused {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(16));
-        }
-        self.help_diagram(ui, rect, topic.diagram(), phase);
-        ui.add_space(4.0);
+    }
+    help_windows(ui, topic, localizer, theme);
+}
+
+/// A section heading, its paragraphs, steps, check line and terms.
+fn help_section(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, section: &Section) {
+    ui.add_space(10.0);
+    ui.label(
+        egui::RichText::new(localizer.tr(section.title))
+            .size(12.5)
+            .strong()
+            .color(theme.accent()),
+    );
+    for key in section.body {
         ui.label(
-            egui::RichText::new(self.localizer.tr(topic.demo()))
-                .size(9.5)
-                .color(self.theme.text_tertiary()),
+            egui::RichText::new(localizer.tr(key))
+                .size(11.5)
+                .color(theme.text_secondary()),
         );
-        if topic == HelpTopic::Keys {
-            ui.add_space(6.0);
-            ui.weak(self.localizer.tr("help-keys-hint"));
-        }
+    }
+    for (index, key) in section.steps.iter().enumerate() {
+        ui.horizontal_wrapped(|ui| {
+            ui.add_sized(
+                [18.0, 18.0],
+                egui::Label::new(
+                    egui::RichText::new(format!("{}", index + 1))
+                        .size(9.5)
+                        .monospace()
+                        .color(theme.accent()),
+                ),
+            );
+            ui.label(
+                egui::RichText::new(localizer.tr(key))
+                    .size(11.5)
+                    .color(theme.text()),
+            );
+        });
+        ui.add_space(3.0);
+    }
+    if let Some(check) = section.check {
+        ui.add_space(2.0);
+        ui.label(
+            egui::RichText::new(localizer.tr("help-check-label"))
+                .size(9.5)
+                .strong()
+                .color(theme.ok()),
+        );
+        ui.label(
+            egui::RichText::new(localizer.tr(check))
+                .size(10.5)
+                .color(theme.text_secondary()),
+        );
+    }
+    for (word, meaning) in section.terms {
+        ui.label(
+            egui::RichText::new(localizer.tr(word))
+                .size(10.5)
+                .strong()
+                .color(theme.text()),
+        );
+        ui.label(
+            egui::RichText::new(localizer.tr(meaning))
+                .size(10.0)
+                .color(theme.text_secondary()),
+        );
+    }
+}
+
+/// The windows a page talks about, as name and purpose.
+fn help_windows(ui: &mut egui::Ui, topic: HelpTopic, localizer: &Localizer, theme: Theme) {
+    let windows = topic.windows();
+    if windows.is_empty() {
+        return;
+    }
+    ui.add_space(10.0);
+    topic_subheading(ui, &localizer.tr("help-windows"), theme.text_tertiary());
+    for (name, purpose) in windows {
+        ui.label(
+            egui::RichText::new(localizer.tr(name))
+                .size(10.5)
+                .strong()
+                .color(theme.text()),
+        );
+        ui.label(
+            egui::RichText::new(localizer.tr(purpose))
+                .size(10.0)
+                .color(theme.text_secondary()),
+        );
     }
 }
 
@@ -600,9 +601,11 @@ fn topic_list(
     }
 }
 
-/// The topics whose title, words or steps contain the query.
+/// The topics whose title, words, sections or steps contain the query.
 ///
-/// A free function so the filter is testable without a window or a GPU.
+/// Every word of the page is indexed: a phrase that appears only in a later
+/// section's body still finds its topic, in the interface language. A free
+/// function so the filter is testable without a window or a GPU.
 fn matching_topics(localizer: &Localizer, query: &str) -> Vec<HelpTopic> {
     let query = query.trim().to_lowercase();
     if query.is_empty() {
@@ -610,19 +613,40 @@ fn matching_topics(localizer: &Localizer, query: &str) -> Vec<HelpTopic> {
     }
     HelpTopic::ALL
         .into_iter()
-        .filter(|topic| {
-            let title = localizer.tr(topic.title()).to_lowercase();
-            let words = localizer.tr(topic.keywords()).to_lowercase();
-            let steps = topic
-                .steps()
-                .iter()
-                .map(|key| localizer.tr(key))
-                .collect::<Vec<_>>()
-                .join(" ")
-                .to_lowercase();
-            title.contains(&query) || words.contains(&query) || steps.contains(&query)
-        })
+        .filter(|topic| topic_text(localizer, *topic).contains(&query))
         .collect()
+}
+
+/// Every string a topic page shows, lowercased for the search.
+fn topic_text(localizer: &Localizer, topic: HelpTopic) -> String {
+    let mut text = String::new();
+    for key in [topic.title(), topic.keywords(), topic.intro(), topic.demo()] {
+        text.push_str(&localizer.tr(key));
+        text.push(' ');
+    }
+    for (name, purpose) in topic.windows() {
+        for key in [*name, *purpose] {
+            text.push_str(&localizer.tr(key));
+            text.push(' ');
+        }
+    }
+    for section in sections(topic) {
+        let keys = std::iter::once(section.title)
+            .chain(section.body.iter().copied())
+            .chain(section.steps.iter().copied())
+            .chain(section.check)
+            .chain(
+                section
+                    .terms
+                    .iter()
+                    .flat_map(|(word, meaning)| [*word, *meaning]),
+            );
+        for key in keys {
+            text.push_str(&localizer.tr(key));
+            text.push(' ');
+        }
+    }
+    text.to_lowercase()
 }
 
 #[cfg(test)]
@@ -661,20 +685,19 @@ mod tests {
     }
 
     #[test]
-    fn a_word_in_a_step_finds_its_topic() {
-        // The word appears in the window map, the filter list, the stencil
-        // page, the export step and the known limits; every one is a fair hit.
+    fn a_word_in_a_later_section_body_finds_its_topic() {
+        // "galvanic" appears only in the export chapter's film-compensation
+        // section body, never in a title, intro, keyword or step.
+        assert_eq!(matching_topics(&en(), "plating"), vec![HelpTopic::Files]);
         assert_eq!(
-            matching_topics(&en(), "paste"),
+            matching_topics(&en(), "ctrl+z"),
             vec![
-                HelpTopic::Window,
-                HelpTopic::Cam,
-                HelpTopic::Stencil,
-                HelpTopic::Files,
-                HelpTopic::Limits
+                HelpTopic::Edit,
+                HelpTopic::Dfm,
+                HelpTopic::Keys,
+                HelpTopic::Trouble
             ]
         );
-        assert_eq!(matching_topics(&en(), "ctrl+z"), vec![HelpTopic::Dfm]);
     }
 
     #[test]
@@ -706,6 +729,10 @@ mod tests {
     fn every_help_key_exists_in_both_languages() {
         for locale in ["en", "ru"] {
             let localizer = Localizer::new(locale).unwrap();
+            assert!(
+                !localizer.tr("help-check-label").starts_with('⟦'),
+                "{locale}: help-check-label is missing"
+            );
             for topic in HelpTopic::ALL {
                 for key in [
                     topic.title(),
@@ -719,14 +746,26 @@ mod tests {
                         "{locale}: {key} is missing"
                     );
                 }
-                for key in topic.steps() {
-                    assert!(
-                        !localizer.tr(key).starts_with('⟦'),
-                        "{locale}: {key} is missing"
-                    );
-                }
                 for (name, purpose) in topic.windows() {
                     for key in [name, purpose] {
+                        assert!(
+                            !localizer.tr(key).starts_with('⟦'),
+                            "{locale}: {key} is missing"
+                        );
+                    }
+                }
+                for section in sections(topic) {
+                    let keys = std::iter::once(section.title)
+                        .chain(section.body.iter().copied())
+                        .chain(section.steps.iter().copied())
+                        .chain(section.check)
+                        .chain(
+                            section
+                                .terms
+                                .iter()
+                                .flat_map(|(word, meaning)| [*word, *meaning]),
+                        );
+                    for key in keys {
                         assert!(
                             !localizer.tr(key).starts_with('⟦'),
                             "{locale}: {key} is missing"
@@ -738,6 +777,41 @@ mod tests {
     }
 
     #[test]
+    fn every_section_has_a_title_a_body_and_no_empty_step() {
+        for topic in HelpTopic::ALL {
+            let list = sections(topic);
+            assert!(!list.is_empty(), "{topic:?} has no sections");
+            for section in list {
+                assert!(!section.title.is_empty(), "{topic:?}: empty title");
+                assert!(!section.body.is_empty(), "{}: no body", section.title);
+                for key in section.body.iter().chain(section.steps.iter()) {
+                    assert!(!key.is_empty(), "{}: empty key", section.title);
+                }
+                for (word, meaning) in section.terms {
+                    assert!(
+                        !word.is_empty() && !meaning.is_empty(),
+                        "{}: empty term",
+                        section.title
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_clip_sits_in_exactly_one_section() {
+        let clips = crate::windows::help_sections::clips();
+        assert_eq!(clips.len(), crate::windows::help_clips::HelpClip::ALL.len());
+        for clip in crate::windows::help_clips::HelpClip::ALL {
+            assert_eq!(
+                clips.iter().filter(|seen| **seen == clip).count(),
+                1,
+                "{clip:?} must sit in exactly one section"
+            );
+        }
+    }
+
+    #[test]
     fn nonsense_matches_nothing() {
         assert!(matching_topics(&en(), "qqqq").is_empty());
     }
@@ -745,14 +819,89 @@ mod tests {
     #[test]
     fn the_search_follows_the_interface_language() {
         let ru = Localizer::new("ru").unwrap();
+        // The word lives only in the film-compensation body of the export
+        // chapter; the English page has its own word in that place.
+        assert_eq!(matching_topics(&ru, "гальванику"), vec![HelpTopic::Files]);
+        assert!(matching_topics(&ru, "galvanic").is_empty());
         assert_eq!(
-            matching_topics(&ru, "паста"),
-            vec![
-                HelpTopic::Window,
-                HelpTopic::Cam,
-                HelpTopic::Stencil,
-                HelpTopic::Limits
-            ]
+            matching_topics(&ru, "справочник"),
+            vec![HelpTopic::Prefs, HelpTopic::Keys]
         );
+    }
+
+    /// The page as the window lays it out: list, separator, page.
+    struct PageProbe {
+        localizer: Localizer,
+        topic: HelpTopic,
+        width: f32,
+        pane: f32,
+        drawn: f32,
+        seen: Option<[f32; 4]>,
+    }
+
+    fn page_window(ui: &mut egui::Ui, probe: &mut PageProbe) {
+        let size = egui::vec2(probe.width, 700.0);
+        let shown = egui::Window::new("help-page-probe")
+            .id(egui::Id::new("help-page-probe"))
+            .fixed_size(size)
+            .show(ui.ctx(), |ui| {
+                ui.horizontal_top(|ui| {
+                    topic_list_column(ui, "help-page-probe-list", 600.0, |ui| {
+                        ui.add_space(10.0);
+                    });
+                    ui.separator();
+                    ui.vertical(|ui| {
+                        let pane = ui.available_width();
+                        let mut help = HelpUi::default();
+                        help_page(
+                            ui,
+                            probe.topic,
+                            &probe.localizer,
+                            Theme::Dark,
+                            &mut help,
+                            0.0,
+                        );
+                        probe.pane = pane;
+                        probe.drawn = ui.min_rect().width();
+                    });
+                });
+            });
+        probe.seen = window_rect(&shown);
+    }
+
+    #[test]
+    fn the_whole_text_fits_the_pane_at_620_and_at_the_minimum() {
+        for width in [620.0, crate::windows::topic_window::TOPIC_WINDOW_MIN[0]] {
+            let mut harness = Harness::new_ui_state(
+                page_window,
+                PageProbe {
+                    localizer: en(),
+                    topic: HelpTopic::Start,
+                    width,
+                    pane: 0.0,
+                    drawn: 0.0,
+                    seen: None,
+                },
+            );
+            for topic in HelpTopic::ALL {
+                harness.state_mut().topic = topic;
+                for _ in 0..3 {
+                    harness.run();
+                }
+                let probe = harness.state();
+                assert!(
+                    probe.drawn <= probe.pane + 1.0,
+                    "{topic:?} at {width}: drew {} points into a {} point pane",
+                    probe.drawn,
+                    probe.pane
+                );
+                let seen = probe.seen.expect("the probe window was shown");
+                assert!(
+                    (seen[2] - width).abs() <= 1.0,
+                    "{topic:?} at {width}: the window became {} points wide",
+                    seen[2]
+                );
+            }
+        }
     }
 }

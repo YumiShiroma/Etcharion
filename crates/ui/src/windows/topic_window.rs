@@ -158,8 +158,8 @@ pub(crate) fn topic_subheading(ui: &mut egui::Ui, text: &str, colour: egui::Colo
 
 /// The left column: a fixed-width topic list that scrolls on its own.
 ///
-/// Called inside the caller's `ui.horizontal_top`, before the separator and
-/// [`topic_pane`], so both windows open the same geometry.
+/// Called inside the caller's `ui.horizontal_top`, before the separator and the
+/// page, so both windows open the same geometry.
 pub(crate) fn topic_list_column(
     ui: &mut egui::Ui,
     id: &str,
@@ -170,16 +170,6 @@ pub(crate) fn topic_list_column(
         ui.set_width(TOPIC_WIDTH);
         column_scroll(ui, id, height, add);
     });
-}
-
-/// The right column: the page, scrolling on its own under the same padding.
-pub(crate) fn topic_pane(
-    ui: &mut egui::Ui,
-    id: &str,
-    height: f32,
-    add: impl FnOnce(&mut egui::Ui),
-) {
-    ui.vertical(|ui| column_scroll(ui, id, height, add));
 }
 
 /// One column's scroll area with its fixed viewport.

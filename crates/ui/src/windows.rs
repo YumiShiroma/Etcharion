@@ -60,6 +60,7 @@ mod footprint_editor;
 mod help;
 mod help_clips;
 mod help_diagram;
+mod help_sections;
 mod palette;
 mod shortcuts;
 pub(crate) mod stable_window;

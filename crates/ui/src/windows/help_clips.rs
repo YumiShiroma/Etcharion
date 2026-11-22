@@ -492,58 +492,58 @@ fn export(t: f32) -> ClipFrame {
     frame
 }
 
-impl Shell {
-    /// Draws one clip, its numbered caption and the pause toggle.
-    ///
-    /// The caller owns the clock and freezes it while [`HelpUi::clips_paused`] is set;
-    /// this function only asks for the next frame while the reader is watching.
-    pub(crate) fn help_clip(&mut self, ui: &mut egui::Ui, clip: HelpClip, now: f32) {
-        let paused = self.ui.help.clips_paused;
-        let phase = clip_phase(paused, self.ui.help.clip_time, now, clip.duration());
-        let frame = clip.state(phase);
-        let width = ui.available_width().min(360.0);
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 220.0), egui::Sense::hover());
-        let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 6.0, self.theme.field());
-        painter.rect_stroke(
-            rect,
-            egui::CornerRadius::same(6),
-            egui::Stroke::new(1.0, self.theme.panel_stroke()),
-            egui::StrokeKind::Inside,
+/// Draws one clip, its numbered caption and the pause toggle.
+///
+/// The caller owns the clock and freezes it while `paused` is set; this function
+/// only asks for the next frame while the reader is watching. It is free rather
+/// than a method so a page can be rendered in a test with no shell.
+pub(crate) fn draw_help_clip(
+    ui: &mut egui::Ui,
+    clip: HelpClip,
+    now: f32,
+    paused: &mut bool,
+    clip_time: f32,
+    theme: Theme,
+    localizer: &Localizer,
+) {
+    let phase = clip_phase(*paused, clip_time, now, clip.duration());
+    let frame = clip.state(phase);
+    let width = ui.available_width().min(360.0);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 220.0), egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 6.0, theme.field());
+    painter.rect_stroke(
+        rect,
+        egui::CornerRadius::same(6),
+        egui::Stroke::new(1.0, theme.panel_stroke()),
+        egui::StrokeKind::Inside,
+    );
+    draw::grid(&painter, rect.shrink(8.0), theme);
+    clip.draw(&painter, rect.shrink(8.0), &frame, theme, localizer);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            egui::RichText::new(clip.number().to_string())
+                .size(9.5)
+                .monospace()
+                .color(theme.accent()),
         );
-        draw::grid(&painter, rect.shrink(8.0), self.theme);
-        clip.draw(
-            &painter,
-            rect.shrink(8.0),
-            &frame,
-            self.theme,
-            &self.localizer,
+        ui.label(
+            egui::RichText::new(format!("— {}", localizer.tr(clip.caption())))
+                .size(9.5)
+                .color(theme.text_secondary()),
         );
-        ui.horizontal_wrapped(|ui| {
-            ui.label(
-                egui::RichText::new(clip.number().to_string())
-                    .size(9.5)
-                    .monospace()
-                    .color(self.theme.accent()),
-            );
-            ui.label(
-                egui::RichText::new(format!("— {}", self.localizer.tr(clip.caption())))
-                    .size(9.5)
-                    .color(self.theme.text_secondary()),
-            );
-            let (glyph, hint) = if paused {
-                ("▶", "help-clip-play")
-            } else {
-                ("⏸", "help-clip-pause")
-            };
-            if ui
-                .small_button(glyph)
-                .on_hover_text(self.localizer.tr(hint))
-                .clicked()
-            {
-                self.ui.help.clips_paused = !paused;
-            }
-        });
-        ui.add_space(4.0);
-    }
+        let (glyph, hint) = if *paused {
+            ("▶", "help-clip-play")
+        } else {
+            ("⏸", "help-clip-pause")
+        };
+        if ui
+            .small_button(glyph)
+            .on_hover_text(localizer.tr(hint))
+            .clicked()
+        {
+            *paused = !*paused;
+        }
+    });
+    ui.add_space(4.0);
 }
