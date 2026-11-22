@@ -87,6 +87,26 @@ impl Shell {
         Some(object_note(&kind, object.aperture))
     }
 
+    /// What an armed command still waits for, named for the status line.
+    ///
+    /// A command that collects objects also counts them: picks may be spread
+    /// over the board, so the count is the only feedback that they landed in
+    /// the same set. Align and Trim line count their own clicks instead.
+    fn pending_prompt(&self, pending: Pending) -> String {
+        if pending == Pending::Align {
+            return self.align_prompt();
+        }
+        if pending == Pending::TrimLine {
+            return self.trim_prompt();
+        }
+        let count = self.selection_count();
+        if count == 0 {
+            self.localizer.tr("status-pending")
+        } else {
+            format!("{}: {count}", self.localizer.tr("status-picked"))
+        }
+    }
+
     /// The thin status line: selection, the armed command and the DFM state.
     ///
     /// The coordinates and the view controls live in the Coords panel above;
@@ -113,20 +133,11 @@ impl Shell {
                 Pending::Net => "action-net",
                 Pending::Via => "action-via",
                 Pending::Cut => "action-cut",
+                Pending::TrimLine => "action-trim-line",
             };
-            // The armed command names itself, then says how many objects it
-            // already holds and how the set is finished. Picks may be spread
-            // over the board, so the count is the only feedback that they
-            // landed in the same set.
-            let count = self.selection_count();
-            let picked = if pending == Pending::Align {
-                // Alignment asks for one object per layer, in order.
-                self.align_prompt()
-            } else if count == 0 {
-                self.localizer.tr("status-pending")
-            } else {
-                format!("{}: {count}", self.localizer.tr("status-picked"))
-            };
+            // The armed command names itself, then says what it still waits
+            // for and how the set is finished.
+            let picked = self.pending_prompt(pending);
             ui.label(
                 egui::RichText::new(format!("{}: {picked}", self.localizer.tr(key)))
                     .size(12.0)

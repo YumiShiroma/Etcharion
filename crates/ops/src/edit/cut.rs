@@ -181,7 +181,7 @@ pub fn cut_region(
 }
 
 /// The region's outline and holes as one ring set the kernel can subtract from.
-fn region_rings(before: &Snapshot) -> Result<Vec<Vec<Point>>, EditError> {
+pub(super) fn region_rings(before: &Snapshot) -> Result<Vec<Vec<Point>>, EditError> {
     let refused = |_: etcharion_geom::GeomError| EditError::InvalidCut;
     let compound = if before.holes.is_empty() {
         etcharion_geom::boolean::union_all(std::slice::from_ref(&before.points)).map_err(refused)?
@@ -203,7 +203,7 @@ fn region_rings(before: &Snapshot) -> Result<Vec<Vec<Point>>, EditError> {
 }
 
 /// The stroke the cut removes, extended past the region on both sides.
-fn cut_clip(
+pub(super) fn cut_clip(
     points: &[Point],
     from: Point,
     to: Point,
@@ -362,6 +362,121 @@ fn push_unique(points: &mut Vec<Point>, point: Point) {
     if points.last() != Some(&point) {
         points.push(point);
     }
+}
+
+/// Where a segment crosses the line `from`–`to`, in path order.
+///
+/// Returns the segment index, the position along it from 0 to 1, and the
+/// rounded point. A crossing exactly on a vertex or a collinear run is left
+/// out: a cut needs a segment to divide, and a vertex belongs to two.
+pub(super) fn line_crossings(points: &[Point], from: Point, to: Point) -> Vec<(usize, f64, Point)> {
+    let rx = (to.x.get() - from.x.get()) as f64;
+    let ry = (to.y.get() - from.y.get()) as f64;
+    if rx.hypot(ry) < 1.0 {
+        return Vec::new();
+    }
+    let mut crossings = Vec::new();
+    for segment in 0..points.len().saturating_sub(1) {
+        let a = points[segment];
+        let b = points[segment + 1];
+        let sx = (b.x.get() - a.x.get()) as f64;
+        let sy = (b.y.get() - a.y.get()) as f64;
+        let denom = rx * sy - ry * sx;
+        if denom.abs() < 1e-9 {
+            continue;
+        }
+        let ax = (a.x.get() - from.x.get()) as f64;
+        let ay = (a.y.get() - from.y.get()) as f64;
+        let along = (ax * sy - ay * sx) / denom;
+        let across = (ax * ry - ay * rx) / denom;
+        // The line has to cross the segment, not merely point at it, and the
+        // crossing has to sit on the drawn line.
+        if !(-1e-9..=1.0 + 1e-9).contains(&along) || !(1e-9..1.0 - 1e-9).contains(&across) {
+            continue;
+        }
+        let x = from.x.get() as f64 + rx * along;
+        let y = from.y.get() as f64 + ry * along;
+        crossings.push((
+            segment,
+            across,
+            Point::new(Nm::new(x.round() as i64), Nm::new(y.round() as i64)),
+        ));
+    }
+    crossings
+}
+
+/// Splits a stroked path at every place the line crosses it.
+///
+/// The gap is centred on the crossing, so the result is the same geometry a
+/// manual cut would leave. A closed ring is cut open at the first gap and the
+/// two pieces that meet at its seam are joined, so one crossing opens the ring
+/// and two divide it. Returns `None` when the line does not divide the path.
+pub(super) fn split_polyline(
+    points: &[Point],
+    from: Point,
+    to: Point,
+    gap: i64,
+) -> Option<Vec<Vec<Point>>> {
+    let crossings = line_crossings(points, from, to);
+    if crossings.is_empty() || points.len() < 2 {
+        return None;
+    }
+    let mut pieces: Vec<Vec<Point>> = Vec::new();
+    let mut current = vec![points[0]];
+    let mut cursor = 0;
+    for &(segment, across, _) in &crossings {
+        while cursor < segment {
+            cursor += 1;
+            push_unique(&mut current, points[cursor]);
+        }
+        let (left, right) = gap_ends(points[segment], points[segment + 1], across, gap);
+        push_unique(&mut current, left);
+        if current.len() >= 2 {
+            pieces.push(current);
+        }
+        current = vec![right];
+    }
+    while cursor + 1 < points.len() {
+        cursor += 1;
+        push_unique(&mut current, points[cursor]);
+    }
+    if current.len() >= 2 {
+        pieces.push(current);
+    }
+    if points.len() >= 3 && points.first() == points.last() && pieces.len() >= 2 {
+        // The seam is not a cut: the last piece ends where the first begins,
+        // so the two are one path when the ring is walked round.
+        let last = pieces.pop()?;
+        let first = pieces.remove(0);
+        let mut joined = last;
+        if joined.last() == first.first() {
+            joined.pop();
+        }
+        joined.extend(first);
+        pieces.insert(0, joined);
+    }
+    (pieces.len() >= 2).then_some(pieces)
+}
+
+/// The two ends of the gap centred at `across` on a segment.
+fn gap_ends(a: Point, b: Point, across: f64, gap: i64) -> (Point, Point) {
+    let dx = (b.x.get() - a.x.get()) as f64;
+    let dy = (b.y.get() - a.y.get()) as f64;
+    let length = dx.hypot(dy);
+    if length < 1.0 {
+        return (a, b);
+    }
+    let half = gap as f64 / 2.0 / length;
+    let at = |t: f64| {
+        Point::new(
+            Nm::new((a.x.get() as f64 + dx * t).round() as i64),
+            Nm::new((a.y.get() as f64 + dy * t).round() as i64),
+        )
+    };
+    (
+        at((across - half).clamp(0.0, 1.0)),
+        at((across + half).clamp(0.0, 1.0)),
+    )
 }
 
 #[cfg(test)]

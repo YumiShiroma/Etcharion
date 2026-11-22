@@ -123,6 +123,7 @@ mod oversize;
 mod part;
 mod replay;
 mod shapes;
+mod trim;
 mod via;
 
 pub use align::{AlignShift, align_layer};
@@ -133,6 +134,7 @@ pub use net::set_net;
 pub use oversize::{oversize, oversize_to_new_layer};
 pub use part::{delete_component, quick_part};
 pub use shapes::{add_arc, add_circle, add_ellipse, add_polygon, add_regions, add_trace};
+pub use trim::{TrimReport, trim_line, trim_line_on};
 pub use via::place_via;
 
 use replay::{Direction, replay};

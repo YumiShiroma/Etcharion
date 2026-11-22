@@ -48,6 +48,7 @@ mod tool_tests {
             Tool::Redo,
             Tool::Pour,
             Tool::Cut,
+            Tool::TrimLine,
             Tool::Via,
             Tool::Net,
             Tool::Connect,

@@ -60,6 +60,18 @@ fn a_command_missing_from_every_order_is_adopted_once() {
 }
 
 #[test]
+fn the_trim_line_is_applicable_in_all_four_modes() {
+    let trim = RibbonAction::Tool(Tool::TrimLine);
+    for mode in Mode::ALL {
+        assert!(trim.applies(mode), "Trim line is skipped in {mode:?}");
+        assert!(
+            default_order(mode).contains(&trim),
+            "Trim line is missing from the {mode:?} default"
+        );
+    }
+}
+
+#[test]
 fn the_panel_tab_tools_are_in_the_panel_arrangement_by_default() {
     let layout = Layout::default();
     let panel = actions_for(&layout, Mode::Panelize);

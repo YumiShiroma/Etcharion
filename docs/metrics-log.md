@@ -13226,7 +13226,7 @@ pointer moves and confirms only on the right button. The ribbon's applicability
 table lists it in CAM, DFM, Panel and Stencil.
 
 Command: `cargo test --workspace` and `cargo xtask check` (debug, default
-features). No fixture. Default tests 1323 (13 ignored); locale keys 2678;
+features). No fixture. Default tests 1328 (13 ignored); locale keys 2678;
 `xtask/style-baseline.txt` unchanged and empty.
 
 ## 0.0.805 — Only the scored cell edges are boxed, so the rail keeps its border

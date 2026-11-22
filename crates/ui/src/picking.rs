@@ -242,6 +242,14 @@ impl Shell {
             }
             return true;
         }
+        // An armed trim line owns the left button: two clicks fix its ends,
+        // and the right button confirms the whole line on its press.
+        if self.pending == Some(Pending::TrimLine) {
+            if !secondary {
+                self.trim_click(world);
+            }
+            return true;
+        }
         // An armed Cut owns both buttons: the left click marks the cut
         // point, the right one leaves the tool without cutting.
         if self.ui.cut.armed {

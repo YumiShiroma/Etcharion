@@ -208,7 +208,12 @@ impl Shell {
 }
 
 /// A dashed segment, so the aimed part reads differently from a committed one.
-fn dashed_line(painter: &egui::Painter, from: egui::Pos2, to: egui::Pos2, colour: egui::Color32) {
+pub(crate) fn dashed_line(
+    painter: &egui::Painter,
+    from: egui::Pos2,
+    to: egui::Pos2,
+    colour: egui::Color32,
+) {
     let delta = to - from;
     let length = delta.length();
     if length < 1.0 {

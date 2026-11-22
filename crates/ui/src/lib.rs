@@ -73,6 +73,7 @@ mod stack_order;
 mod text_outline;
 mod theme;
 mod tool_strip;
+mod trim;
 mod view;
 mod view_labels;
 mod waiver_book;
@@ -286,6 +287,8 @@ pub(crate) enum Pending {
     Via,
     /// Cut exactly one picked trace or region.
     Cut,
+    /// Cut every visible object that a drawn line crosses.
+    TrimLine,
 }
 
 /// Which aperture shape the editor builds.
@@ -409,6 +412,8 @@ enum Tool {
     Connect,
     /// Cut the selected trace.
     Cut,
+    /// Cut everything a drawn line crosses.
+    TrimLine,
     /// Focus the Checklist search.
     Checklist,
     /// Focus the top copper layer.
@@ -450,6 +455,7 @@ impl Tool {
             Self::Via => "action-via",
             Self::Connect => "action-connect",
             Self::Cut => "action-cut",
+            Self::TrimLine => "action-trim-line",
             Self::Checklist => "action-checklist",
             Self::FocusCopper => "action-focus-copper",
             Self::FocusSilk => "action-focus-silk",
@@ -619,6 +625,8 @@ struct ShellUi {
     connect: windows::ConnectUi,
     /// The cut-trace dialog.
     cut: windows::CutUi,
+    /// The two ends of the trim line.
+    trim: trim::TrimUi,
     /// Measured width of the DFM icon row, so it can be centred; zero until
     /// the first frame measures it.
     dfm_toolbar_w: f32,

@@ -83,9 +83,12 @@ One order holds for every command and every tool: the command is chosen first,
 the objects are picked second, the right button confirms. No Tools entry asks for
 a selection before it exists, and an entry with objects already picked does not
 run at once either: choosing it drops that selection, arms the command, and
-waits for the objects the operator picks next. Net, Via and Cut are commands like
-the rest — they collect what they need from clicks instead of reading whatever
-was highlighted before them.
+waits for the objects the operator picks next. Net, Via, Cut and Trim line are
+commands like the rest — they collect what they need from clicks instead of
+reading whatever was highlighted before them. Trim line collects no object at
+all: its two clicks are the ends of the line, the crossings are marked while the
+pointer moves, and the right button cuts every visible trace, arc and region the
+segment crosses in one undo step.
 
 While a tool waits for objects:
 

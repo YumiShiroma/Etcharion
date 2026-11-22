@@ -275,6 +275,19 @@ impl Shell {
                 self.arm_command(Command::Delete);
                 ui.close();
             }
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Cut),
+                    self.localizer.tr("action-trim-line"),
+                    None,
+                )
+                .on_hover_text(self.localizer.tr("tool-hint-trim-line"))
+                .clicked()
+            {
+                self.arm_command(Command::TrimLine);
+                ui.close();
+            }
             ui.separator();
             self.origins_menu(ui);
             self.preferences_item(ui);

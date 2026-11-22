@@ -400,6 +400,7 @@ viewport {:.0} x {:.0}
         self.paint_part_fill(&ui.painter_at(rect), rect, self.editors.ppp);
         self.paint_finding_marks(&ui.painter_at(rect), rect, self.editors.ppp);
         self.paint_trace_preview(&ui.painter_at(rect), rect, self.editors.ppp);
+        self.paint_trim_preview(&ui.painter_at(rect), rect, self.editors.ppp);
         self.paint_view_labels(&ui.painter_at(rect), rect, self.editors.ppp);
     }
 }

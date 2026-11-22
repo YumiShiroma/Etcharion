@@ -41,6 +41,8 @@ pub(crate) enum Command {
     Via,
     /// Cut one collected trace or region.
     Cut,
+    /// Cut every object a drawn line crosses.
+    TrimLine,
 }
 
 impl Command {
@@ -61,6 +63,7 @@ impl Command {
         Self::Net,
         Self::Via,
         Self::Cut,
+        Self::TrimLine,
     ];
 
     /// The waiting state the picking loop and the status line share.
@@ -79,6 +82,7 @@ impl Command {
             Self::Net => Pending::Net,
             Self::Via => Pending::Via,
             Self::Cut => Pending::Cut,
+            Self::TrimLine => Pending::TrimLine,
         }
     }
 }
@@ -99,6 +103,7 @@ impl From<Pending> for Command {
             Pending::Net => Self::Net,
             Pending::Via => Self::Via,
             Pending::Cut => Self::Cut,
+            Pending::TrimLine => Self::TrimLine,
         }
     }
 }
@@ -193,7 +198,9 @@ impl Picks {
 /// ask for.
 pub(crate) fn refusal(command: Pending, count: usize) -> Option<&'static str> {
     match command {
-        Pending::Align => None,
+        // Align and Trim line count their own clicks: neither is armed over a
+        // collection, so an empty set is the state they start in, not a refusal.
+        Pending::Align | Pending::TrimLine => None,
         Pending::Via if count != 1 => Some("via-needs-selection"),
         Pending::Connect if count != 2 => Some("connect-two"),
         Pending::Cut if count != 1 => Some("cut-needs-trace"),
@@ -315,6 +322,11 @@ mod tests {
         assert_eq!(refusal(Pending::Net, 4), None);
         assert_eq!(refusal(Pending::MirrorX, 0), Some("status-pending"));
         assert_eq!(refusal(Pending::Align, 0), None);
+        assert_eq!(
+            refusal(Pending::TrimLine, 0),
+            None,
+            "a trim line starts from an empty board, not a selection"
+        );
     }
 
     #[test]

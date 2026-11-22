@@ -159,6 +159,7 @@ impl Shell {
         self.leave_polygon();
         self.leave_round();
         self.leave_flash_place();
+        self.leave_trim();
         if self.text_armed() {
             self.leave_text_tool();
         }
@@ -220,6 +221,12 @@ impl Shell {
             self.saved = Some(self.localizer.tr("align-pick-more"));
             return;
         }
+        // A trim line needs both clicks before the right button can apply it;
+        // one end stays armed so the missing click can still land.
+        if command == Pending::TrimLine && !self.trim_ready() {
+            self.saved = Some(self.localizer.tr("trim-needs-two"));
+            return;
+        }
         if let Some(key) = commands::refusal(command, self.selection_count()) {
             self.saved = Some(self.localizer.tr(key));
             return;
@@ -241,6 +248,7 @@ impl Shell {
             Pending::Net => self.open_net_repair(),
             Pending::Via => self.open_via_repair(),
             Pending::Cut => self.open_cut_repair(),
+            Pending::TrimLine => self.apply_trim_line(),
         }
     }
 

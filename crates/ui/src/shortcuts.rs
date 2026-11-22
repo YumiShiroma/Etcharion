@@ -566,6 +566,11 @@ impl Shell {
         } else if self.origins_ui.pending.is_some() {
             // The armed origin leaves the way its status line says it does.
             self.origins_ui.pending = None;
+        } else if self.pending == Some(Pending::TrimLine) {
+            // The line has changed nothing yet; Esc drops the tool and both
+            // ends, so a later arm starts from a clean click.
+            self.pending = None;
+            self.leave_trim();
         } else if self.pending.is_some() {
             self.pending = None;
         } else if self.tool_mode == ToolMode::Measure {

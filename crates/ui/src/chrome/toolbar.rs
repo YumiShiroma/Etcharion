@@ -296,6 +296,7 @@ impl Shell {
             Tool::Cut => {
                 self.pending == Some(Pending::Cut) || self.ui.cut.armed || self.ui.cut.open
             }
+            Tool::TrimLine => self.pending == Some(Pending::TrimLine),
             Tool::Net => self.pending == Some(Pending::Net),
             Tool::Via => self.pending == Some(Pending::Via),
             Tool::Connect => self.pending == Some(Pending::Connect),
@@ -329,6 +330,7 @@ impl Tool {
             Tool::Net => Icon::Net,
             Tool::Connect => Icon::Connect,
             Tool::Cut => Icon::Cut,
+            Tool::TrimLine => Icon::Cut,
             Tool::Via => Icon::Via,
             Tool::FocusCopper => Icon::Copper,
             Tool::FocusSilk => Icon::Silk,
@@ -364,6 +366,7 @@ fn tool_hint(tool: Tool) -> &'static str {
         Tool::Net => "tool-hint-net",
         Tool::Connect => "tool-hint-connect",
         Tool::Cut => "tool-hint-cut",
+        Tool::TrimLine => "tool-hint-trim-line",
         Tool::Via => "tool-hint-via",
         Tool::FocusCopper => "tool-hint-copper",
         Tool::FocusSilk => "tool-hint-silk",
