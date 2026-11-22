@@ -13473,3 +13473,23 @@ ink, a re-forced reopen, the displayed URLs and every key in both languages.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1367 (13 ignored); locale keys 3342 (11 new per language);
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.817 — Every glyph the interface quotes has a face to draw it
+
+The About window showed an empty box where its copy button should be, and the
+help text drew `Файл □ Открыть` between the words: the copy glyph was `⧉`
+(U+29C9) and the menu path `→`, and neither Ubuntu Light nor Hack, the two faces
+egui ships, has an arrow or that operator. `assets/SymbolsPlane-Regular.ttf` is a
+30 KB subset of Noto Sans Mono covering arrows `U+2190–21FF`, operators
+`U+2200–22FF`, `U+2300–23FF`, shapes `U+25A0–25FF`, symbols `U+2600–27BF` and
+`U+2980–29FF`, installed after the icon face at the lowest priority so only a
+missing glyph comes from it; the copy button now uses the icon face's
+`U+F24D`. The regression is caught by a test that reads both locale files and
+asks the six faces the interface falls back to whether each character has a
+glyph, so the next translation with an arrow fails the gate instead of drawing a
+box. The guide's backticked menu paths and field names are rendered in monospace
+instead of printing the backticks.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1371 (13 ignored); locale keys 3342;
+`xtask/style-baseline.txt` unchanged and empty.

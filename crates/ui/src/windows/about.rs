@@ -26,7 +26,7 @@ pub(crate) const SPONSORS_URL: &str = "https://github.com/sponsors/yumi_shiroma"
 /// The tile's letters: the author's initials, not copy.
 const MONOGRAM: &str = "YS";
 /// The copy affordance's glyph.
-const COPY_GLYPH: &str = "⧉";
+const COPY_GLYPH: &str = crate::fonts::ICON_COPY;
 /// How long the copy button says the URL was copied.
 const COPIED_HOLD: Duration = Duration::from_secs(1);
 /// Share of the content width the wordmark takes.

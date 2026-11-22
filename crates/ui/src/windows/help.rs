@@ -472,10 +472,12 @@ pub(crate) fn help_page(
     now: f32,
 ) {
     topic_page_heading(ui, localizer.tr(topic.title()));
-    ui.label(
-        egui::RichText::new(localizer.tr(topic.intro()))
-            .size(11.5)
-            .color(theme.text_secondary()),
+    help_text(
+        ui,
+        theme,
+        &localizer.tr(topic.intro()),
+        11.5,
+        theme.text_secondary(),
     );
     for section in sections(topic) {
         help_section(ui, localizer, theme, section);
@@ -494,6 +496,36 @@ pub(crate) fn help_page(
     help_windows(ui, topic, localizer, theme);
 }
 
+/// One paragraph, with the `code` spans the guide marks drawn in monospace.
+///
+/// The guide quotes menu paths and field names in backticks; printing them
+/// literally put a backtick on screen, and a menu path read better as code than
+/// as running text. A paragraph without backticks is one label, so the common
+/// case costs nothing.
+fn help_text(ui: &mut egui::Ui, theme: Theme, text: &str, size: f32, color: egui::Color32) {
+    if !text.contains('`') {
+        ui.label(egui::RichText::new(text).size(size).color(color));
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        for (index, span) in text.split('`').enumerate() {
+            if span.is_empty() {
+                continue;
+            }
+            let rich = if index % 2 == 1 {
+                egui::RichText::new(span)
+                    .size(size - 0.5)
+                    .monospace()
+                    .color(theme.accent())
+            } else {
+                egui::RichText::new(span).size(size).color(color)
+            };
+            ui.label(rich);
+        }
+    });
+}
+
 /// A section heading, its paragraphs, steps, check line and terms.
 fn help_section(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, section: &Section) {
     ui.add_space(10.0);
@@ -504,11 +536,7 @@ fn help_section(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, section:
             .color(theme.accent()),
     );
     for key in section.body {
-        ui.label(
-            egui::RichText::new(localizer.tr(key))
-                .size(11.5)
-                .color(theme.text_secondary()),
-        );
+        help_text(ui, theme, &localizer.tr(key), 11.5, theme.text_secondary());
     }
     for (index, key) in section.steps.iter().enumerate() {
         ui.horizontal_wrapped(|ui| {
@@ -521,11 +549,7 @@ fn help_section(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, section:
                         .color(theme.accent()),
                 ),
             );
-            ui.label(
-                egui::RichText::new(localizer.tr(key))
-                    .size(11.5)
-                    .color(theme.text()),
-            );
+            help_text(ui, theme, &localizer.tr(key), 11.5, theme.text());
         });
         ui.add_space(3.0);
     }
@@ -537,10 +561,12 @@ fn help_section(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, section:
                 .strong()
                 .color(theme.ok()),
         );
-        ui.label(
-            egui::RichText::new(localizer.tr(check))
-                .size(10.5)
-                .color(theme.text_secondary()),
+        help_text(
+            ui,
+            theme,
+            &localizer.tr(check),
+            10.5,
+            theme.text_secondary(),
         );
     }
     for (word, meaning) in section.terms {
@@ -550,10 +576,12 @@ fn help_section(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, section:
                 .strong()
                 .color(theme.text()),
         );
-        ui.label(
-            egui::RichText::new(localizer.tr(meaning))
-                .size(10.0)
-                .color(theme.text_secondary()),
+        help_text(
+            ui,
+            theme,
+            &localizer.tr(meaning),
+            10.0,
+            theme.text_secondary(),
         );
     }
 }

@@ -13,6 +13,14 @@ use eframe::egui;
 /// The subset face, compiled into the binary.
 const SYMBOLS: &[u8] = include_bytes!("../assets/SymbolsNerdFont-Regular.ttf");
 
+/// Arrows, operators and geometric shapes, which neither Ubuntu nor Hack carry.
+///
+/// The help text says `Файл → Открыть`, the palette footer points `↑` and `↓`,
+/// the oversize hint reads `−0.05`, and all of those used to draw as boxes: the
+/// built-in faces have no arrow or minus glyph. This subset of Noto Sans Mono
+/// fills those blocks and nothing else.
+const PLANE: &[u8] = include_bytes!("../assets/SymbolsPlane-Regular.ttf");
+
 /// Icons from the bundled subset, `U+F000–F2FF`.
 ///
 /// A symbol typed as a literal in a widget is drawn by whatever face the system
@@ -40,6 +48,9 @@ pub(crate) const ICON_CHEVRON_LEFT: &str = "\u{f053}";
 /// A short right arrow, for the stencil target line.
 pub(crate) const ICON_ARROW_RIGHT: &str = "\u{f061}";
 
+/// A pair of overlapping plates, for a button that copies a value.
+pub(crate) const ICON_COPY: &str = "\u{f24d}";
+
 /// The Font Awesome arrow, used by the browser's "up" button.
 pub(crate) fn arrow_up() -> &'static str {
     "\u{f062}"
@@ -57,6 +68,20 @@ pub(crate) fn install(ctx: &egui::Context) {
     ctx.add_font(FontInsert {
         name: "SymbolsNerdFont".to_owned(),
         data: egui::FontData::from_static(SYMBOLS),
+        families: vec![
+            InsertFontFamily {
+                family: egui::FontFamily::Proportional,
+                priority: FontPriority::Lowest,
+            },
+            InsertFontFamily {
+                family: egui::FontFamily::Monospace,
+                priority: FontPriority::Lowest,
+            },
+        ],
+    });
+    ctx.add_font(FontInsert {
+        name: "SymbolsPlane".to_owned(),
+        data: egui::FontData::from_static(PLANE),
         families: vec![
             InsertFontFamily {
                 family: egui::FontFamily::Proportional,
@@ -108,5 +133,94 @@ mod tests {
                 u32::from(code)
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod coverage {
+    use super::*;
+    use ab_glyph::Font as _;
+
+    /// Every face the interface can fall back to, in the order egui tries them.
+    fn faces() -> Vec<ab_glyph::FontVec> {
+        [
+            epaint_default_fonts::UBUNTU_LIGHT,
+            epaint_default_fonts::HACK_REGULAR,
+            epaint_default_fonts::NOTO_EMOJI_REGULAR,
+            epaint_default_fonts::EMOJI_ICON,
+            SYMBOLS,
+            PLANE,
+        ]
+        .iter()
+        .filter_map(|bytes| ab_glyph::FontVec::try_from_vec(bytes.to_vec()).ok())
+        .collect()
+    }
+
+    fn draws(faces: &[ab_glyph::FontVec], character: char) -> bool {
+        faces.iter().any(|face| face.glyph_id(character).0 != 0)
+    }
+
+    /// One value per line of a Fluent file, comments and attributes dropped.
+    fn values(text: &str) -> Vec<&str> {
+        text.lines()
+            .filter_map(|line| {
+                let (key, value) = line.split_once(" = ")?;
+                let key = key.trim();
+                let plain = !key.is_empty()
+                    && !key.starts_with('#')
+                    && key.chars().all(|character| {
+                        character.is_ascii_lowercase()
+                            || character == '-'
+                            || character.is_ascii_digit()
+                    });
+                if plain { Some(value) } else { None }
+            })
+            .collect()
+    }
+
+    /// The bug this test exists for: `Файл → Открыть` drew a box between the
+    /// words, and so did every other arrow and the minus in `−0.05`, because
+    /// neither built-in face has those glyphs and nothing checked.
+    #[test]
+    fn every_character_the_locales_use_can_be_drawn() {
+        let faces = faces();
+        let mut missing: Vec<(char, String)> = Vec::new();
+        for text in [
+            include_str!("../../i18n/locales/en/etcharion.ftl"),
+            include_str!("../../i18n/locales/ru/etcharion.ftl"),
+        ] {
+            for value in values(text) {
+                for character in value.chars() {
+                    if character.is_whitespace() || draws(&faces, character) {
+                        continue;
+                    }
+                    let entry = (character, value.to_owned());
+                    if !missing.contains(&entry) {
+                        missing.push(entry);
+                    }
+                }
+            }
+        }
+        assert!(missing.is_empty(), "characters with no glyph: {missing:?}");
+    }
+
+    #[test]
+    fn the_plane_carries_the_symbols_the_interface_quotes() {
+        let faces = faces();
+        for character in [
+            '→', '←', '↑', '↓', '−', '·', '×', 'Δ', '≤', '≥', '…', '№', '‹', '›',
+        ] {
+            assert!(
+                draws(&faces, character),
+                "U+{:04X} would draw as a box",
+                u32::from(character)
+            );
+        }
+    }
+
+    #[test]
+    fn the_copy_button_uses_the_icon_face() {
+        let code = crate::fonts::ICON_COPY.chars().next().unwrap();
+        assert!(('\u{f000}'..='\u{f2ff}').contains(&code));
     }
 }

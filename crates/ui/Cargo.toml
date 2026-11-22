@@ -36,4 +36,6 @@ snapshots = ["egui_kittest/snapshot", "egui_kittest/wgpu"]
 
 [dev-dependencies]
 egui_kittest = "0.36"
+# The faces egui itself falls back to, read by the coverage test.
+epaint_default_fonts = "0.36"
 zip = "9.1.3"
