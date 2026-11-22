@@ -5,6 +5,7 @@
 //! topic carries a small diagram drawn with the same painter as the board, so
 //! the picture cannot go stale the way a screenshot does.
 
+use crate::windows::help_clips::{HelpClip, clip_phase};
 use crate::windows::topic_window::{
     RectForce, TOPIC_WINDOW, TOPIC_WINDOW_MIN, TopicRow, keep_window_rect, topic_content_height,
     topic_list_column, topic_page_heading, topic_pane, topic_pane_height, topic_rows, topic_search,
@@ -306,6 +307,35 @@ impl HelpTopic {
             Self::Limits => Diagram::Note,
         }
     }
+
+    /// The animated clips this page shows under its steps.
+    ///
+    /// Every clip has exactly one home; a page with no clip stays text and the
+    /// still diagram, which is enough for topics that describe a table rather
+    /// than a gesture.
+    pub(crate) fn clips(self) -> &'static [HelpClip] {
+        match self {
+            Self::Window => &[HelpClip::Zoom, HelpClip::Layers],
+            Self::Cam => &[HelpClip::Measure, HelpClip::Trace],
+            Self::Edit => &[
+                HelpClip::Select,
+                HelpClip::Move,
+                HelpClip::Trim,
+                HelpClip::QuickPart,
+            ],
+            Self::Apertures => &[HelpClip::Aperture],
+            Self::Panel => &[HelpClip::Panel],
+            Self::Dfm => &[HelpClip::Dfm],
+            Self::Files => &[HelpClip::Export],
+            Self::Start
+            | Self::Stencil
+            | Self::Reports
+            | Self::Origins
+            | Self::Prefs
+            | Self::Keys
+            | Self::Limits => &[],
+        }
+    }
 }
 
 /// The small picture beside a walkthrough.
@@ -350,6 +380,10 @@ pub(crate) struct HelpUi {
     pub(crate) topic: HelpTopic,
     /// Forces the computed rect on the frame the window opens.
     pub(crate) rect_force: RectForce,
+    /// Stops every clip and the still diagram in the window.
+    pub(crate) clips_paused: bool,
+    /// The time the last running frame saw, so a pause freezes at once.
+    pub(crate) clip_time: f32,
 }
 
 impl Shell {
@@ -458,6 +492,10 @@ impl Shell {
     /// The selected page: title, steps and the diagram.
     fn help_body(&mut self, ui: &mut egui::Ui) {
         let topic = self.ui.help.topic;
+        let now = ui.input(|input| input.time) as f32;
+        if !self.ui.help.clips_paused {
+            self.ui.help.clip_time = now;
+        }
         topic_page_heading(ui, self.localizer.tr(topic.title()));
         ui.label(
             egui::RichText::new(self.localizer.tr(topic.intro()))
@@ -485,6 +523,9 @@ impl Shell {
             ui.add_space(3.0);
         }
         ui.add_space(8.0);
+        for clip in topic.clips() {
+            self.help_clip(ui, *clip, now);
+        }
         let windows = topic.windows();
         if !windows.is_empty() {
             topic_subheading(
@@ -518,10 +559,13 @@ impl Shell {
             egui::Sense::hover(),
         );
         // The picture is a loop rather than a still: one cycle every 2.4 s, and
-        // the window asks for the next frame only while it is open.
-        let phase = (ui.input(|input| input.time) as f32 % 2.4) / 2.4;
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(40));
+        // the window asks for the next frame only while it is open and the
+        // reader has not stopped the motion.
+        let phase = clip_phase(self.ui.help.clips_paused, self.ui.help.clip_time, now, 2.4);
+        if !self.ui.help.clips_paused {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(16));
+        }
         self.help_diagram(ui, rect, topic.diagram(), phase);
         ui.add_space(4.0);
         ui.label(

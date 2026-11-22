@@ -13393,3 +13393,30 @@ Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture; the audit itself is `/tmp/scratch/help-audit.md` (not committed).
 Tests unchanged at 1346 (13 ignored); locale keys 2678;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.814 — The walkthrough moves inside the program, drawn by the painter
+
+The first-run guide's twelve clips lived in a browser mockup: `design/help/index.html`
+held roughly 1 700 lines of SVG and CSS, and the program's own Help window could not
+show a single one of them. A video file has the same problem in a worse form — it grows
+with resolution, blurs when the interface is scaled, and carries frames that disagree
+with the program the moment a label moves. `windows/help_clips.rs` now owns a
+`HelpClip` enum of twelve members (zoom, layers, select, measure, trace, trim, panel,
+DFM, move, quick part, aperture, export), each with a 4.5–5.5 s duration, a caption key
+and a pure `state(progress) -> ClipFrame`; the frame says which labels, counts, cursor
+and status line are visible, and a separate `draw` module paints them into 360 × 220
+points with the same egui painter as the board. Because the state is arithmetic, the
+tests compare frames instead of pixels: every clip moves from start to end, progress
+clamps and never goes backwards, the same progress gives the same frame, trim ends with
+four pieces, panel with three holes and one fiducial, and export's count is twelve. The
+pages gain one global `HelpUi::clips_paused` flag: a paused clip requests no repaint,
+and a running one asks for the next frame only while the Help window is on screen.
+Twelve topics map the clips exactly once — window: zoom and layers; camera: measure and
+trace; edit: select, move, trim and quick part; apertures, panel, DFM and files take the
+rest — while stencil, reports, origins, preferences, keys, limits and the start page stay
+text and the still diagram.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No fixture.
+Default tests 1356 (13 ignored); locale keys 2724; `xtask/style-baseline.txt` unchanged
+and empty.
+

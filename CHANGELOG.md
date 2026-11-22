@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.808 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.814 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -35,6 +35,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **project:** store the board's name instead of the window title, so reopening adds no `Etcharion — ` prefix
 
 ### Features
+
+- **help:** twelve painter clips in the Help window, with one pause for all of them
 
 - **app:** start the interface in the system locale, and let `ETCHARION_LANG` override it
 
