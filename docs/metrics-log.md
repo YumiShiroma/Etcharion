@@ -13302,3 +13302,26 @@ back whole from the project archive, where the panel specification is written.
 Command: `cargo test --workspace` and `cargo xtask check` (debug, default
 features). No fixture. Default tests 1333 (13 ignored); locale keys 2678;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.809 — Trim is one tool with two modes
+
+`Cut` as a separate command is gone: `Tool::Cut`, `Command::Cut`, `Pending::Cut`,
+the `action-cut` and `tool-hint-cut` entries and the DFM-only refusal that kept
+it out of the other modes all disappeared. `Trim` now carries
+`TrimMode::{Object, Line}` in its session state and offers both in CAM, DFM,
+Panel and Stencil. `Object` is exactly the old cut — one collected trace, arc or
+region, a flash refused at the click with the existing `cut-needs-trace`
+wording, the typed position measured from the trace's start, the 0.2 mm gap,
+the two-click region division, the dashed preview mark, and the same
+`ops::cut_trace`/`cut_region` path and history step. `Line` is the old trim
+line: two clicks, a dashed guide, crossing marks, right-click applies, `Esc`
+cancels, one history step over the visible layers. The parameter strip shows
+`Object | Line`; switching drops the clicks in progress and the picked object
+and rewrites the status prompt. DFM starts in `Object`, CAM, Panel and Stencil
+in `Line`. The typed form stays in `windows/cut.rs`, renamed `TrimObjectUi`;
+its geometry was not touched. The Cut tool had no binding in
+`shortcuts/bindings.rs`, so no shortcut moved.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1338 (13 ignored); locale keys 2678;
+`xtask/style-baseline.txt` unchanged and empty.

@@ -689,7 +689,7 @@ impl Shell {
             self.connect_window(ctx);
         }
 
-        if self.ui.cut.open {
+        if self.ui.trim_object.open {
             self.cut_window(ctx);
         }
 

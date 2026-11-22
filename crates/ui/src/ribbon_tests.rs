@@ -60,14 +60,40 @@ fn a_command_missing_from_every_order_is_adopted_once() {
 }
 
 #[test]
-fn the_trim_line_is_applicable_in_all_four_modes() {
-    let trim = RibbonAction::Tool(Tool::TrimLine);
+fn the_trim_tool_is_applicable_in_all_four_modes() {
+    let trim = RibbonAction::Tool(Tool::Trim);
     for mode in Mode::ALL {
-        assert!(trim.applies(mode), "Trim line is skipped in {mode:?}");
+        assert!(trim.applies(mode), "Trim is skipped in {mode:?}");
         assert!(
             default_order(mode).contains(&trim),
-            "Trim line is missing from the {mode:?} default"
+            "Trim is missing from the {mode:?} default"
         );
+    }
+}
+
+#[test]
+fn dfm_lists_trim_and_both_of_its_modes_arm_there() {
+    let trim = RibbonAction::Tool(Tool::Trim);
+    assert!(trim.applies(Mode::Dfm));
+    assert!(default_order(Mode::Dfm).contains(&trim));
+    for mode in TrimMode::ALL {
+        assert_eq!(
+            crate::Command::Trim(mode).pending(),
+            crate::Pending::Trim(mode),
+            "{mode:?} arms the one Trim command"
+        );
+        assert!(
+            trim.applies(Mode::Dfm),
+            "Trim is skipped in DFM in {mode:?}"
+        );
+    }
+    assert_eq!(
+        TrimMode::default_for(Mode::Dfm),
+        TrimMode::Object,
+        "DFM opens on one finding's trace"
+    );
+    for mode in [Mode::Cam, Mode::Panelize, Mode::Stencil] {
+        assert_eq!(TrimMode::default_for(mode), TrimMode::Line);
     }
 }
 
@@ -117,7 +143,6 @@ fn the_panel_mode_runs_the_edits_that_touch_a_placement() {
         RibbonAction::Tool(Tool::ExtractNets),
         RibbonAction::Tool(Tool::Net),
         RibbonAction::Tool(Tool::Connect),
-        RibbonAction::Tool(Tool::Cut),
         RibbonAction::Tool(Tool::Via),
         RibbonAction::Tool(Tool::FocusCopper),
         RibbonAction::Tool(Tool::FocusSilk),

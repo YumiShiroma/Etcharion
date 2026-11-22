@@ -165,9 +165,7 @@ impl Shell {
         if self.text_armed() {
             self.leave_text_tool();
         }
-        self.ui.cut.armed = false;
-        self.ui.cut.pending = None;
-        self.ui.cut.region_ready = false;
+        self.leave_trim_object();
         self.origins_ui.pending = None;
         self.pending = None;
         self.cancel_move();

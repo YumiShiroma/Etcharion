@@ -46,12 +46,13 @@ impl From<ToolMode> for StageTool {
 
 /// The hint a tool with no richer status line gives the status bar.
 ///
-/// The armed commands — Cut, Draw trace, Add flash, Add polygon, Add text, Move,
-/// the origin and every `Pending` command — already compose their own lines with
-/// the data they carry. Select, Pan, Measure and every panel editor said only
-/// what was selected, so they read as an arm that had not taken. This maps the
-/// armed tool and the number of things it has collected to one Fluent key and
-/// its arguments; `None` is the no-tool case and says nothing.
+/// The armed commands — Trim's object cut, Draw trace, Add flash, Add polygon,
+/// Add text, Move, the origin and every `Pending` command — already compose
+/// their own lines with the data they carry. Select, Pan, Measure and every
+/// panel editor said only what was selected, so they read as an arm that had
+/// not taken. This maps the armed tool and the number of things it has
+/// collected to one Fluent key and its arguments; `None` is the no-tool case
+/// and says nothing.
 pub(crate) fn stage_hint(
     tool: Option<StageTool>,
     count: usize,
@@ -96,7 +97,7 @@ impl Shell {
         if pending == Pending::Align {
             return self.align_prompt();
         }
-        if pending == Pending::TrimLine {
+        if pending == Pending::Trim(TrimMode::Line) {
             return self.trim_prompt();
         }
         let count = self.selection_count();
@@ -132,8 +133,7 @@ impl Shell {
                 Pending::Connect => "action-connect",
                 Pending::Net => "action-net",
                 Pending::Via => "action-via",
-                Pending::Cut => "action-cut",
-                Pending::TrimLine => "action-trim-line",
+                Pending::Trim(_) => "action-trim",
             };
             // The armed command names itself, then says what it still waits
             // for and how the set is finished.
@@ -247,7 +247,7 @@ impl Shell {
         let spoken = self.pending.is_some()
             || self.cursor.move_mode
             || self.origins_ui.pending.is_some()
-            || self.ui.cut.armed
+            || self.ui.trim_object.armed
             || self.trace_armed()
             || self.polygon_armed()
             || self.round_armed()
@@ -323,13 +323,13 @@ impl Shell {
         }
     }
 
-    /// The armed Cut tool, with the gesture it waits for.
+    /// The object-mode cut's arm, with the gesture it waits for.
     fn cut_status(&self, ui: &mut egui::Ui) {
-        if !self.ui.cut.armed {
+        if !self.ui.trim_object.armed {
             return;
         }
         ui.separator();
-        let prompt = if self.ui.cut.pending.is_some() {
+        let prompt = if self.ui.trim_object.pending.is_some() {
             "cut-region-second"
         } else {
             "cut-armed"
@@ -337,7 +337,7 @@ impl Shell {
         ui.label(
             egui::RichText::new(format!(
                 "{}: {}",
-                self.localizer.tr("action-cut"),
+                self.localizer.tr("action-trim"),
                 self.localizer.tr(prompt)
             ))
             .size(12.0)

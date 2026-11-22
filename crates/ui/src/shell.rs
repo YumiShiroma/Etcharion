@@ -152,22 +152,23 @@ impl Shell {
             return;
         }
         // A command replaces a draw gesture: two owners of the next click would
-        // make the right button ambiguous. Placement, text, Cut and an origin
-        // pick own clicks the same way, so a command leaves them too: a stale
-        // arm would swallow the marks the command is waiting for.
+        // make the right button ambiguous. Placement, text, the object cut and
+        // an origin pick own clicks the same way, so a command leaves them too:
+        // a stale arm would swallow the marks the command is waiting for.
         self.leave_trace();
         self.leave_polygon();
         self.leave_round();
         self.leave_flash_place();
         self.leave_trim();
+        if let Pending::Trim(mode) = command {
+            // Arming stores the mode the tool will run and drops any line end
+            // the previous gesture had collected.
+            self.ui.trim.switch(mode);
+        }
         if self.text_armed() {
             self.leave_text_tool();
         }
-        if self.ui.cut.armed {
-            self.ui.cut.armed = false;
-            self.ui.cut.pending = None;
-            self.ui.cut.region_ready = false;
-        }
+        self.leave_trim_object();
         self.origins_ui.pending = None;
         self.cancel_move();
         self.tool_mode = ToolMode::Select;
@@ -223,7 +224,7 @@ impl Shell {
         }
         // A trim line needs both clicks before the right button can apply it;
         // one end stays armed so the missing click can still land.
-        if command == Pending::TrimLine && !self.trim_ready() {
+        if command == Pending::Trim(TrimMode::Line) && !self.trim_ready() {
             self.saved = Some(self.localizer.tr("trim-needs-two"));
             return;
         }
@@ -247,8 +248,8 @@ impl Shell {
             Pending::Connect => self.open_connect_repair(),
             Pending::Net => self.open_net_repair(),
             Pending::Via => self.open_via_repair(),
-            Pending::Cut => self.open_cut_repair(),
-            Pending::TrimLine => self.apply_trim_line(),
+            Pending::Trim(TrimMode::Object) => self.open_cut_repair(),
+            Pending::Trim(TrimMode::Line) => self.apply_trim_line(),
         }
     }
 

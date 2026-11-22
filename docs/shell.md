@@ -83,12 +83,19 @@ One order holds for every command and every tool: the command is chosen first,
 the objects are picked second, the right button confirms. No Tools entry asks for
 a selection before it exists, and an entry with objects already picked does not
 run at once either: choosing it drops that selection, arms the command, and
-waits for the objects the operator picks next. Net, Via, Cut and Trim line are
-commands like the rest — they collect what they need from clicks instead of
-reading whatever was highlighted before them. Trim line collects no object at
-all: its two clicks are the ends of the line, the crossings are marked while the
-pointer moves, and the right button cuts every visible trace, arc and region the
-segment crosses in one undo step.
+waits for the objects the operator picks next. Net and Via are commands like the
+rest — they collect what they need from clicks instead of reading whatever was
+highlighted before them. `Trim` is one tool with two modes, chosen on its
+parameter strip as `Object | Line`. `Object` collects one trace, arc or region,
+refuses a flash at the click with the cut's wording, and opens the same cut form
+on the right button: the position is typed from the trace's start, the gap
+defaults to 0.2 mm, and a region takes its two ends from the clicks instead.
+`Line` collects no object at all: its two clicks are the ends of the line, the
+crossings are marked while the pointer moves, and the right button cuts every
+visible trace, arc and region the segment crosses in one undo step. DFM starts
+in `Object`, CAM, Panel and Stencil in `Line`; switching modes drops the clicks
+and the picked object, and `Esc` leaves either gesture without changing the
+board.
 
 While a tool waits for objects:
 

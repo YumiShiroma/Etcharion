@@ -500,7 +500,7 @@ impl Shell {
             || self.ui.quick.warning
             || self.ui.reports.open
             || self.ui.export.open
-            || self.ui.cut.open
+            || self.ui.trim_object.open
             || self.files.dialog != FileDialog::None
             || self.origins_ui.show;
         self.menus.palette_open = false;
@@ -527,8 +527,8 @@ impl Shell {
         self.ui.quick.warning = false;
         self.ui.reports.open = false;
         self.ui.export.open = false;
-        if self.ui.cut.open {
-            self.ui.cut.open = false;
+        if self.ui.trim_object.open {
+            self.ui.trim_object.open = false;
             self.refresh_overlay();
         }
         if self.files.dialog != FileDialog::None {
@@ -558,15 +558,13 @@ impl Shell {
             self.leave_locate();
         } else if self.trace_armed() {
             self.leave_trace();
-        } else if self.ui.cut.armed {
-            self.ui.cut.armed = false;
-            self.ui.cut.pending = None;
-            self.ui.cut.region_ready = false;
+        } else if self.ui.trim_object.armed {
+            self.leave_trim_object();
             self.refresh_overlay();
         } else if self.origins_ui.pending.is_some() {
             // The armed origin leaves the way its status line says it does.
             self.origins_ui.pending = None;
-        } else if self.pending == Some(Pending::TrimLine) {
+        } else if self.pending == Some(Pending::Trim(TrimMode::Line)) {
             // The line has changed nothing yet; Esc drops the tool and both
             // ends, so a later arm starts from a clean click.
             self.pending = None;

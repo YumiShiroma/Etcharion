@@ -35,7 +35,7 @@ mod text;
 mod via;
 pub(crate) use align::AlignUi;
 pub(crate) use connect::ConnectUi;
-pub(crate) use cut::CutUi;
+pub(crate) use cut::TrimObjectUi;
 pub(crate) use dfm::DfmUi;
 pub(crate) use export::ExportUi;
 pub(crate) use help::{HelpTopic, HelpUi};

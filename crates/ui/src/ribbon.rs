@@ -47,7 +47,7 @@ pub(crate) enum RibbonAction {
 
 impl RibbonAction {
     /// Every entry, in the order a fresh session sees them.
-    pub(crate) const ALL: [Self; 45] = [
+    pub(crate) const ALL: [Self; 44] = [
         Self::New,
         Self::Save,
         Self::Open,
@@ -73,8 +73,7 @@ impl RibbonAction {
         Self::Tool(Tool::ExtractNets),
         Self::Tool(Tool::Net),
         Self::Tool(Tool::Connect),
-        Self::Tool(Tool::Cut),
-        Self::Tool(Tool::TrimLine),
+        Self::Tool(Tool::Trim),
         Self::Tool(Tool::Via),
         Self::Tool(Tool::FocusCopper),
         Self::Tool(Tool::FocusSilk),
@@ -200,9 +199,9 @@ impl RibbonAction {
         match self {
             Self::New | Self::Save | Self::Open | Self::Import => true,
             Self::Tool(Tool::Undo | Tool::Redo | Tool::Fit | Tool::FitWindow) => true,
-            // Trim line is a whole-board gesture, so every mode that shows a
-            // board can run it: CAM, DFM, Panel and Stencil alike.
-            Self::Tool(Tool::TrimLine) => true,
+            // Trim runs in every mode that shows a board — CAM, DFM, Panel and
+            // Stencil — and offers both its object and its line gesture there.
+            Self::Tool(Tool::Trim) => true,
             Self::Origins
             | Self::Measure
             | Self::Align
@@ -224,7 +223,6 @@ impl RibbonAction {
                 | Tool::ExtractNets
                 | Tool::Net
                 | Tool::Connect
-                | Tool::Cut
                 | Tool::Via
                 | Tool::FocusCopper
                 | Tool::FocusSilk
@@ -603,8 +601,7 @@ const fn tool_key(tool: Tool) -> &'static str {
         Tool::Net => "net",
         Tool::Via => "via",
         Tool::Connect => "connect",
-        Tool::Cut => "cut",
-        Tool::TrimLine => "trim_line",
+        Tool::Trim => "trim_line",
         Tool::Checklist => "checklist",
         Tool::FocusCopper => "focus_copper",
         Tool::FocusSilk => "focus_silk",
@@ -640,7 +637,6 @@ const fn tool_group(tool: Tool) -> &'static str {
         | Tool::ExtractNets
         | Tool::Net
         | Tool::Connect
-        | Tool::Cut
         | Tool::Via
         | Tool::DrawTrace => "review",
         Tool::Pour
@@ -657,7 +653,7 @@ const fn tool_group(tool: Tool) -> &'static str {
         | Tool::Apply => "output",
         Tool::NewFootprint => "library",
         Tool::Undo | Tool::Redo => "history",
-        Tool::Move | Tool::Delete | Tool::TrimLine => "edit",
+        Tool::Move | Tool::Delete | Tool::Trim => "edit",
     }
 }
 

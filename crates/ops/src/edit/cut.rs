@@ -500,6 +500,9 @@ mod tests {
         let mut board = Board::new();
         board.push(layer);
         let before_bounds = board.layers[0].bounds();
+        let before_points = board.layers[0]
+            .object_points(&board.layers[0].objects[0])
+            .to_vec();
         assert!(before_bounds.is_some());
         let mut history = History::new(4);
         cut_trace(
@@ -521,6 +524,12 @@ mod tests {
         assert_eq!(board.layers[0].objects.len(), 1);
         let points = board.layers[0].object_points(&board.layers[0].objects[0]);
         assert_eq!(points.len(), 2);
+        assert_eq!(
+            points.to_vec(),
+            before_points,
+            "the undo restores the trace exactly"
+        );
+        assert_eq!(history.depth(), 0, "one cut is one undo step");
         assert_eq!(
             board.layers[0].bounds(),
             before_bounds,

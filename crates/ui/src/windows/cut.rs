@@ -3,8 +3,8 @@
 use crate::*;
 use etcharion_model::{Nm, Point};
 
-/// The cut dialog and the trace it targets.
-pub(crate) struct CutUi {
+/// The Trim tool's Object-mode form and the object it targets.
+pub(crate) struct TrimObjectUi {
     /// Whether the dialog is open.
     pub(crate) open: bool,
     /// Layer and object.
@@ -32,7 +32,7 @@ pub(crate) struct CutUi {
     pub(crate) end: [f32; 2],
 }
 
-impl Default for CutUi {
+impl Default for TrimObjectUi {
     fn default() -> Self {
         Self {
             open: false,
@@ -76,12 +76,12 @@ impl Shell {
         if object.kind == ObjectKind::Region {
             // A region cut is a line: the region is chosen now, the line by the
             // two clicks that follow.
-            self.ui.cut.layer = hit.layer;
-            self.ui.cut.object = hit.object;
-            self.ui.cut.region_ready = true;
-            self.ui.cut.armed = true;
-            self.ui.cut.pending = None;
-            self.ui.cut.open = false;
+            self.ui.trim_object.layer = hit.layer;
+            self.ui.trim_object.object = hit.object;
+            self.ui.trim_object.region_ready = true;
+            self.ui.trim_object.armed = true;
+            self.ui.trim_object.pending = None;
+            self.ui.trim_object.open = false;
             self.saved = Some(self.localizer.tr("cut-region-first"));
             self.refresh_overlay();
             return;
@@ -95,38 +95,38 @@ impl Shell {
             self.saved = Some(self.localizer.tr("cut-needs-trace"));
             return;
         }
-        self.ui.cut.layer = hit.layer;
-        self.ui.cut.object = hit.object;
-        self.ui.cut.length_mm = length as f32;
-        self.ui.cut.position_mm = (length / 2.0) as f32;
-        self.ui.cut.open = true;
-        self.ui.cut.armed = false;
+        self.ui.trim_object.layer = hit.layer;
+        self.ui.trim_object.object = hit.object;
+        self.ui.trim_object.length_mm = length as f32;
+        self.ui.trim_object.position_mm = (length / 2.0) as f32;
+        self.ui.trim_object.open = true;
+        self.ui.trim_object.armed = false;
         self.refresh_overlay();
     }
 
     /// Opens the dialog on the trace under `world`, at the nearest point.
     pub(crate) fn cut_at_click(&mut self, world: [f32; 2]) {
-        if self.ui.cut.region_ready && self.ui.cut.pending.is_none() {
-            self.ui.cut.pending = Some(world);
+        if self.ui.trim_object.region_ready && self.ui.trim_object.pending.is_none() {
+            self.ui.trim_object.pending = Some(world);
             self.saved = Some(self.localizer.tr("cut-region-second"));
             self.refresh_overlay();
             return;
         }
         // A region cut is a line: the first click chose one end, this one the
         // other, whatever object happens to be under it.
-        if let Some(from) = self.ui.cut.pending {
+        if let Some(from) = self.ui.trim_object.pending {
             let length = ((world[0] - from[0]).powi(2) + (world[1] - from[1]).powi(2)).sqrt();
             if length < 0.01 {
-                self.ui.cut.pending = Some(world);
+                self.ui.trim_object.pending = Some(world);
                 return;
             }
-            self.ui.cut.pending = None;
-            self.ui.cut.region = true;
-            self.ui.cut.start = from;
-            self.ui.cut.end = world;
-            self.ui.cut.length_mm = length;
-            self.ui.cut.open = true;
-            self.ui.cut.armed = false;
+            self.ui.trim_object.pending = None;
+            self.ui.trim_object.region = true;
+            self.ui.trim_object.start = from;
+            self.ui.trim_object.end = world;
+            self.ui.trim_object.length_mm = length;
+            self.ui.trim_object.open = true;
+            self.ui.trim_object.armed = false;
             self.refresh_overlay();
             return;
         }
@@ -161,10 +161,10 @@ impl Shell {
         if object.kind == ObjectKind::Region {
             // A region needs a direction, so it takes two clicks: this one and
             // the next. The tool stays armed between them.
-            self.ui.cut.layer = hit.layer;
-            self.ui.cut.object = hit.object;
-            self.ui.cut.region_ready = true;
-            self.ui.cut.pending = Some(world);
+            self.ui.trim_object.layer = hit.layer;
+            self.ui.trim_object.object = hit.object;
+            self.ui.trim_object.region_ready = true;
+            self.ui.trim_object.pending = Some(world);
             self.saved = Some(self.localizer.tr("cut-region-second"));
             self.selection = Some(hit);
             self.multi_selection.clear();
@@ -181,12 +181,12 @@ impl Shell {
         }
         self.selection = Some(hit);
         self.multi_selection.clear();
-        self.ui.cut.layer = hit.layer;
-        self.ui.cut.object = hit.object;
-        self.ui.cut.length_mm = length as f32;
-        self.ui.cut.position_mm = position as f32;
-        self.ui.cut.open = true;
-        self.ui.cut.armed = false;
+        self.ui.trim_object.layer = hit.layer;
+        self.ui.trim_object.object = hit.object;
+        self.ui.trim_object.length_mm = length as f32;
+        self.ui.trim_object.position_mm = position as f32;
+        self.ui.trim_object.open = true;
+        self.ui.trim_object.armed = false;
         self.refresh_overlay();
     }
 
@@ -213,11 +213,11 @@ impl Shell {
             .num_columns(2)
             .spacing([10.0, 4.0])
             .show(ui, |ui| {
-                if !self.ui.cut.region {
+                if !self.ui.trim_object.region {
                     ui.label(position_label);
                     moved |= crate::widgets::mm_drag(
                         ui,
-                        &mut self.ui.cut.position_mm,
+                        &mut self.ui.trim_object.position_mm,
                         0.0..=length,
                         0.05,
                     )
@@ -225,8 +225,9 @@ impl Shell {
                     ui.end_row();
                 }
                 ui.label(gap_label);
-                moved |= crate::widgets::mm_drag(ui, &mut self.ui.cut.gap_mm, 0.01..=2.0, 0.01)
-                    .changed();
+                moved |=
+                    crate::widgets::mm_drag(ui, &mut self.ui.trim_object.gap_mm, 0.01..=2.0, 0.01)
+                        .changed();
                 ui.end_row();
             });
         moved
@@ -246,19 +247,19 @@ impl Shell {
         match etcharion_ops::cut_region(
             &mut self.board,
             &mut self.history,
-            self.ui.cut.layer,
-            self.ui.cut.object,
-            point(self.ui.cut.start),
-            point(self.ui.cut.end),
+            self.ui.trim_object.layer,
+            self.ui.trim_object.object,
+            point(self.ui.trim_object.start),
+            point(self.ui.trim_object.end),
             gap,
         ) {
             Ok(parts) => {
                 self.rebuild();
                 self.saved = Some(format!("{parts} {}", self.localizer.tr("cut-region-parts")));
-                self.ui.cut.open = false;
-                self.ui.cut.armed = false;
-                self.ui.cut.region = false;
-                self.ui.cut.region_ready = false;
+                self.ui.trim_object.open = false;
+                self.ui.trim_object.armed = false;
+                self.ui.trim_object.region = false;
+                self.ui.trim_object.region_ready = false;
             }
             Err(error) => self.saved = Some(error.to_string()),
         }
@@ -266,27 +267,27 @@ impl Shell {
 
     /// The removed gap, drawn on the trace while the dialog is open.
     pub(crate) fn cut_preview(&self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
-        if self.ui.cut.armed
-            && let Some([x, y]) = self.ui.cut.pending
+        if self.ui.trim_object.armed
+            && let Some([x, y]) = self.ui.trim_object.pending
         {
             // The first end of a region cut: a cross, so the second click has
             // something to measure against.
             lines.push(([x - 2.0, y], [x + 2.0, y]));
             lines.push(([x, y - 2.0], [x, y + 2.0]));
         }
-        if !self.ui.cut.open {
+        if !self.ui.trim_object.open {
             return;
         }
-        if self.ui.cut.region {
-            let [x0, y0] = self.ui.cut.start;
-            let [x1, y1] = self.ui.cut.end;
+        if self.ui.trim_object.region {
+            let [x0, y0] = self.ui.trim_object.start;
+            let [x1, y1] = self.ui.trim_object.end;
             let dx = x1 - x0;
             let dy = y1 - y0;
             let length = dx.hypot(dy);
             if length < 1e-4 {
                 return;
             }
-            let half = self.ui.cut.gap_mm * 0.5;
+            let half = self.ui.trim_object.gap_mm * 0.5;
             let nx = -dy / length * half;
             let ny = dx / length * half;
             let corners = [
@@ -301,15 +302,15 @@ impl Shell {
             lines.push(([x0, y0], [x1, y1]));
             return;
         }
-        let Some(layer) = self.board.layers.get(self.ui.cut.layer) else {
+        let Some(layer) = self.board.layers.get(self.ui.trim_object.layer) else {
             return;
         };
-        let Some(object) = layer.objects.get(self.ui.cut.object) else {
+        let Some(object) = layer.objects.get(self.ui.trim_object.object) else {
             return;
         };
         let points = layer.object_points(object);
-        let position = self.ui.cut.position_mm as f64 * 1e6;
-        let half = self.ui.cut.gap_mm as f64 * 1e6 * 0.5;
+        let position = self.ui.trim_object.position_mm as f64 * 1e6;
+        let half = self.ui.trim_object.gap_mm as f64 * 1e6 * 0.5;
         let start = (position - half).max(0.0).round() as i64;
         let end = (position + half).round() as i64;
         let (Some(from), Some(to)) = (point_along(points, start), point_along(points, end)) else {
@@ -337,7 +338,7 @@ impl Shell {
 
     /// The cut dialog.
     pub(crate) fn cut_window(&mut self, ctx: &egui::Context) {
-        if !self.ui.cut.open {
+        if !self.ui.trim_object.open {
             return;
         }
         let mut open = true;
@@ -346,7 +347,7 @@ impl Shell {
         let mut moved = false;
         // Enter is the dialog's confirmation, the same as the Apply button.
         let enter = ctx.input(|input| input.key_pressed(egui::Key::Enter));
-        let title = self.localizer.tr(if self.ui.cut.region {
+        let title = self.localizer.tr(if self.ui.trim_object.region {
             "cut-title-region"
         } else {
             "cut-title"
@@ -356,10 +357,10 @@ impl Shell {
         let layer_name = self
             .board
             .layers
-            .get(self.ui.cut.layer)
+            .get(self.ui.trim_object.layer)
             .map_or_else(String::new, |layer| layer.name.clone());
         let connect_label = self.localizer.tr("connect-layer");
-        let length = self.ui.cut.length_mm;
+        let length = self.ui.trim_object.length_mm;
         // Placed away from the middle: the gap preview is on the board, and a
         // centred dialog would sit on top of the point it is asking about.
         let corner = ctx.content_rect();
@@ -382,45 +383,45 @@ impl Shell {
                 apply |= applied;
                 cancel |= cancelled;
             });
-        self.ui.cut.open = open && !cancel;
-        if moved || !self.ui.cut.open {
+        self.ui.trim_object.open = open && !cancel;
+        if moved || !self.ui.trim_object.open {
             // The preview follows the numbers and disappears with the dialog.
             self.refresh_overlay();
         }
         if apply || enter {
-            let gap = Nm::from_mm(self.ui.cut.gap_mm as f64);
-            if self.ui.cut.region {
+            let gap = Nm::from_mm(self.ui.trim_object.gap_mm as f64);
+            if self.ui.trim_object.region {
                 self.apply_region_cut(gap);
                 return;
             }
-            let Some(layer) = self.board.layers.get(self.ui.cut.layer) else {
-                self.ui.cut.open = false;
+            let Some(layer) = self.board.layers.get(self.ui.trim_object.layer) else {
+                self.ui.trim_object.open = false;
                 return;
             };
-            let Some(object) = layer.objects.get(self.ui.cut.object) else {
-                self.ui.cut.open = false;
+            let Some(object) = layer.objects.get(self.ui.trim_object.object) else {
+                self.ui.trim_object.open = false;
                 return;
             };
             let Some(at) = point_along(
                 layer.object_points(object),
-                Nm::from_mm(self.ui.cut.position_mm as f64).get(),
+                Nm::from_mm(self.ui.trim_object.position_mm as f64).get(),
             ) else {
-                self.ui.cut.open = false;
+                self.ui.trim_object.open = false;
                 return;
             };
             match etcharion_ops::cut_trace(
                 &mut self.board,
                 &mut self.history,
-                self.ui.cut.layer,
-                self.ui.cut.object,
+                self.ui.trim_object.layer,
+                self.ui.trim_object.object,
                 at,
                 gap,
             ) {
                 Ok(_) => {
                     self.rebuild();
                     self.saved = Some(self.localizer.tr("cut-done"));
-                    self.ui.cut.open = false;
-                    self.ui.cut.armed = false;
+                    self.ui.trim_object.open = false;
+                    self.ui.trim_object.armed = false;
                 }
                 Err(error) => self.saved = Some(error.to_string()),
             }

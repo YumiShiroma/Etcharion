@@ -40,7 +40,7 @@ either fixed or deliberately accepted, and the acceptance is written down.
    distance between the pair when the rule compares two objects. The outline
    stays visible throughout — it is the edge the finding is measured against.
    `Esc` or **Show all layers** restores the view.
-7. **Repair** with the DFM toolbar: `Net`, `Connect`, `Cut`, `Via`, `Draw trace`,
+7. **Repair** with the DFM toolbar: `Net`, `Connect`, `Trim` (Object), `Via`, `Draw trace`,
    `Move`, `Delete`, `Undo`, `Redo`. Draw trace arms on the active copper layer,
    takes a click per vertex and commits with the right button or Enter; the
    width sits in the status line. While drawing, the segment under the pointer

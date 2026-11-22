@@ -39,10 +39,8 @@ pub(crate) enum Command {
     Net,
     /// Place a through via at the collected pad.
     Via,
-    /// Cut one collected trace or region.
-    Cut,
-    /// Cut every object a drawn line crosses.
-    TrimLine,
+    /// Cut one collected object, or every object a drawn line crosses.
+    Trim(TrimMode),
 }
 
 impl Command {
@@ -62,8 +60,8 @@ impl Command {
         Self::Connect,
         Self::Net,
         Self::Via,
-        Self::Cut,
-        Self::TrimLine,
+        Self::Trim(TrimMode::Object),
+        Self::Trim(TrimMode::Line),
     ];
 
     /// The waiting state the picking loop and the status line share.
@@ -81,8 +79,7 @@ impl Command {
             Self::Connect => Pending::Connect,
             Self::Net => Pending::Net,
             Self::Via => Pending::Via,
-            Self::Cut => Pending::Cut,
-            Self::TrimLine => Pending::TrimLine,
+            Self::Trim(mode) => Pending::Trim(mode),
         }
     }
 }
@@ -102,8 +99,7 @@ impl From<Pending> for Command {
             Pending::Connect => Self::Connect,
             Pending::Net => Self::Net,
             Pending::Via => Self::Via,
-            Pending::Cut => Self::Cut,
-            Pending::TrimLine => Self::TrimLine,
+            Pending::Trim(mode) => Self::Trim(mode),
         }
     }
 }
@@ -198,12 +194,13 @@ impl Picks {
 /// ask for.
 pub(crate) fn refusal(command: Pending, count: usize) -> Option<&'static str> {
     match command {
-        // Align and Trim line count their own clicks: neither is armed over a
-        // collection, so an empty set is the state they start in, not a refusal.
-        Pending::Align | Pending::TrimLine => None,
+        // Align and the Trim line count their own clicks: neither is armed
+        // over a collection, so an empty set is the state they start in, not a
+        // refusal.
+        Pending::Align | Pending::Trim(TrimMode::Line) => None,
         Pending::Via if count != 1 => Some("via-needs-selection"),
         Pending::Connect if count != 2 => Some("connect-two"),
-        Pending::Cut if count != 1 => Some("cut-needs-trace"),
+        Pending::Trim(TrimMode::Object) if count != 1 => Some("cut-needs-trace"),
         Pending::Net if count == 0 => Some("net-needs-selection"),
         _ if count == 0 => Some("status-pending"),
         _ => None,
@@ -217,7 +214,7 @@ pub(crate) fn refusal(command: Pending, count: usize) -> Option<&'static str> {
 pub(crate) fn accepts(command: Pending, kind: ObjectKind) -> bool {
     match command {
         Pending::QuickPart | Pending::Via => kind == ObjectKind::Flash,
-        Pending::Cut => matches!(
+        Pending::Trim(TrimMode::Object) => matches!(
             kind,
             ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Region
         ),
@@ -240,7 +237,7 @@ pub(crate) const fn refusal_key(command: Pending) -> &'static str {
     match command {
         Pending::QuickPart => "quick-needs-flash",
         Pending::Via => "via-needs-selection",
-        Pending::Cut => "cut-needs-trace",
+        Pending::Trim(TrimMode::Object) => "cut-needs-trace",
         _ => "status-pending",
     }
 }
@@ -293,9 +290,9 @@ mod tests {
     }
 
     #[test]
-    fn a_cut_applies_only_to_the_objects_it_collected() {
+    fn an_object_trim_applies_only_to_the_objects_it_collected() {
         let stale = Picks::from_selection(Some(hit(3, 1)), vec![]);
-        let mut picks = route(Command::Cut, stale).picks;
+        let mut picks = route(Command::Trim(TrimMode::Object), stale).picks;
         assert!(picks.is_empty());
         picks.collect(hit(6, 2));
         assert_eq!(picks.targets(), vec![(6, 2)]);
@@ -315,17 +312,25 @@ mod tests {
     fn the_wrong_number_of_objects_is_refused_with_its_reason() {
         assert_eq!(refusal(Pending::Connect, 1), Some("connect-two"));
         assert_eq!(refusal(Pending::Connect, 2), None);
-        assert_eq!(refusal(Pending::Cut, 0), Some("cut-needs-trace"));
-        assert_eq!(refusal(Pending::Cut, 1), None);
+        assert_eq!(
+            refusal(Pending::Trim(TrimMode::Object), 0),
+            Some("cut-needs-trace")
+        );
+        assert_eq!(refusal(Pending::Trim(TrimMode::Object), 1), None);
         assert_eq!(refusal(Pending::Via, 2), Some("via-needs-selection"));
         assert_eq!(refusal(Pending::Net, 0), Some("net-needs-selection"));
         assert_eq!(refusal(Pending::Net, 4), None);
         assert_eq!(refusal(Pending::MirrorX, 0), Some("status-pending"));
         assert_eq!(refusal(Pending::Align, 0), None);
         assert_eq!(
-            refusal(Pending::TrimLine, 0),
+            refusal(Pending::Trim(TrimMode::Line), 0),
             None,
             "a trim line starts from an empty board, not a selection"
+        );
+        assert_eq!(
+            refusal(Pending::Trim(TrimMode::Line), 3),
+            None,
+            "the line ignores the collection count"
         );
     }
 
@@ -334,10 +339,62 @@ mod tests {
         assert!(!accepts(Pending::QuickPart, ObjectKind::Trace));
         assert!(accepts(Pending::QuickPart, ObjectKind::Flash));
         assert!(accepts(Pending::Via, ObjectKind::Flash));
-        assert!(accepts(Pending::Cut, ObjectKind::Trace));
-        assert!(accepts(Pending::Cut, ObjectKind::Region));
-        assert!(!accepts(Pending::Cut, ObjectKind::Flash));
+        assert!(accepts(Pending::Trim(TrimMode::Object), ObjectKind::Trace));
+        assert!(accepts(Pending::Trim(TrimMode::Object), ObjectKind::Region));
+        assert!(!accepts(Pending::Trim(TrimMode::Object), ObjectKind::Flash));
+        assert_eq!(
+            refusal_key(Pending::Trim(TrimMode::Object)),
+            "cut-needs-trace",
+            "the flash is refused with the wording the cut has always used"
+        );
+        assert!(
+            accepts(Pending::Trim(TrimMode::Line), ObjectKind::Flash),
+            "a line is not a collection and refuses no kind"
+        );
         assert!(accepts(Pending::Delete, ObjectKind::Flash));
+    }
+
+    #[test]
+    fn the_cut_is_one_command_with_two_modes_and_no_third_arm() {
+        // A match, not a list: adding an arm without a mode stops compiling,
+        // and the removed Cut arm cannot come back unnoticed.
+        for pending in [
+            Pending::Copy,
+            Pending::Rotate(90.0),
+            Pending::MirrorX,
+            Pending::MirrorY,
+            Pending::Delete,
+            Pending::DrawFlash,
+            Pending::Oversize,
+            Pending::Align,
+            Pending::QuickPart,
+            Pending::Connect,
+            Pending::Net,
+            Pending::Via,
+            Pending::Trim(TrimMode::Object),
+            Pending::Trim(TrimMode::Line),
+        ] {
+            match pending {
+                Pending::Trim(mode) => assert!(TrimMode::ALL.contains(&mode)),
+                Pending::Copy
+                | Pending::Rotate(_)
+                | Pending::MirrorX
+                | Pending::MirrorY
+                | Pending::Delete
+                | Pending::DrawFlash
+                | Pending::Oversize
+                | Pending::Align
+                | Pending::QuickPart
+                | Pending::Connect
+                | Pending::Net
+                | Pending::Via => {}
+            }
+        }
+        assert_ne!(
+            Pending::Trim(TrimMode::Object),
+            Pending::Trim(TrimMode::Line),
+            "the two modes are two gestures"
+        );
     }
 
     #[test]

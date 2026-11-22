@@ -1,25 +1,74 @@
-//! Drawing a trim line and showing what it will cut.
+//! The Trim tool: one collected object, or a line across everything it crosses.
 //!
-//! The tool is like every other command: choose it, then click. The first click
-//! fixes one end, the second the other, and the right button applies; nothing
-//! changes before that. While the pointer moves, the line is dashed and every
-//! crossing it would cut is marked, so the operator sees the result before it
-//! happens.
+//! The tool has two modes and one home. `Line` is the drawn line: the first
+//! click fixes one end, the second the other, and the right button applies;
+//! nothing changes before that. While the pointer moves, the line is dashed and
+//! every crossing it would cut is marked. `Object` is the typed cut: one clicked
+//! trace or region opens the form in `windows/cut.rs` on the right button and
+//! applies through the same `ops` command. The mode lives here, in session
+//! state: it is a gesture, not a stored preference.
 
 use etcharion_model::{Nm, ObjectKind, Point};
 
 use crate::*;
 
-/// The gap removed at every crossing, matching the Cut dialog's default.
+/// The gap removed at every crossing, matching the cut form's default.
 const TRIM_GAP_MM: f64 = 0.2;
 
-/// The two ends the trim tool has clicked.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// Which gesture the Trim tool runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum TrimMode {
+    /// Collect one trace or region and cut it at a typed point or line.
+    Object,
+    /// Draw a line and cut every object it crosses.
+    #[default]
+    Line,
+}
+
+impl TrimMode {
+    /// Every mode, in the order the strip's chips are drawn.
+    pub(crate) const ALL: [Self; 2] = [Self::Object, Self::Line];
+
+    /// The mode a fresh session starts in for `mode`.
+    ///
+    /// DFM works on one finding's trace, so it opens in Object; the three
+    /// manufacturing modes open in Line, which needs no collection.
+    pub(crate) const fn default_for(mode: Mode) -> Self {
+        if matches!(mode, Mode::Dfm) {
+            Self::Object
+        } else {
+            Self::Line
+        }
+    }
+
+    /// The localisation key of the mode's chip.
+    pub(crate) const fn label_key(self) -> &'static str {
+        match self {
+            Self::Object => "trim-mode-object",
+            Self::Line => "trim-mode-line",
+        }
+    }
+}
+
+/// The trim tool's state: its mode and the two ends it has clicked.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct TrimUi {
-    /// The first click, in world millimetres.
+    /// Which gesture the armed tool runs.
+    pub(crate) mode: TrimMode,
+    /// The first click of the line, in world millimetres.
     pub(crate) start: Option<[f32; 2]>,
-    /// The second click, in world millimetres.
+    /// The second click of the line, in world millimetres.
     pub(crate) end: Option<[f32; 2]>,
+}
+
+impl Default for TrimUi {
+    fn default() -> Self {
+        Self {
+            mode: TrimMode::Line,
+            start: None,
+            end: None,
+        }
+    }
 }
 
 impl TrimUi {
@@ -40,9 +89,16 @@ impl TrimUi {
         Some((self.start?, self.end?))
     }
 
-    /// Drops both ends.
+    /// Drops both ends, keeping the chosen mode.
     pub(crate) fn clear(&mut self) {
-        *self = Self::default();
+        self.start = None;
+        self.end = None;
+    }
+
+    /// Switches to `mode` and drops the clicks a line had collected.
+    pub(crate) fn switch(&mut self, mode: TrimMode) {
+        self.mode = mode;
+        self.clear();
     }
 }
 
@@ -61,6 +117,48 @@ impl Shell {
     /// Leaves the line; the next arm starts fresh.
     pub(crate) fn leave_trim(&mut self) {
         self.ui.trim.clear();
+        self.refresh_overlay();
+    }
+
+    /// Drops any object-mode click or region arm the tool was waiting on.
+    pub(crate) fn leave_trim_object(&mut self) {
+        self.ui.trim_object.armed = false;
+        self.ui.trim_object.pending = None;
+        self.ui.trim_object.region_ready = false;
+    }
+
+    /// The armed Trim tool's mode, for the parameter strip.
+    ///
+    /// The object branch also covers the region cut, which stays armed after
+    /// the dialog closes so its second click can still land.
+    pub(crate) fn trim_mode(&self) -> Option<TrimMode> {
+        match self.pending {
+            Some(Pending::Trim(mode)) => Some(mode),
+            _ if self.ui.trim_object.armed || self.ui.trim_object.open => Some(TrimMode::Object),
+            _ => None,
+        }
+    }
+
+    /// Switches the Trim tool's mode, dropping the clicks and picks in progress.
+    ///
+    /// The tool stays armed, so the next click belongs to the new gesture; a
+    /// stale object or line end from the old one would make it ambiguous.
+    pub(crate) fn switch_trim_mode(&mut self, mode: TrimMode) {
+        if self.ui.trim.mode == mode {
+            return;
+        }
+        let form_open = self.ui.trim_object.open;
+        self.ui.trim.switch(mode);
+        self.leave_trim_object();
+        self.ui.trim_object.open = false;
+        self.ui.trim_object.region = false;
+        // Switching away from an open form cancels that cut and arms the new
+        // gesture, so the strip does not vanish under the pointer; an already
+        // armed tool keeps its arm and changes only the mode.
+        if form_open || matches!(self.pending, Some(Pending::Trim(_))) {
+            self.pending = Some(Pending::Trim(mode));
+        }
+        self.clear_selection();
         self.refresh_overlay();
     }
 
@@ -140,7 +238,7 @@ impl Shell {
         rect: egui::Rect,
         pixels_per_point: f32,
     ) {
-        if self.pending != Some(Pending::TrimLine) {
+        if self.pending != Some(Pending::Trim(TrimMode::Line)) {
             return;
         }
         let Some(start) = self.ui.trim.start else {
@@ -251,6 +349,33 @@ mod tests {
         trim.click([5.0, 6.0]);
         assert_eq!(trim.start, Some([5.0, 6.0]));
         assert!(trim.end.is_none(), "the third click begins again");
+    }
+
+    #[test]
+    fn a_mode_switch_drops_the_clicks_in_progress() {
+        let mut trim = TrimUi::default();
+        trim.click([1.0, 2.0]);
+        trim.click([3.0, 4.0]);
+        assert!(trim.line().is_some());
+        trim.switch(TrimMode::Object);
+        assert_eq!(trim.mode, TrimMode::Object);
+        assert_eq!(trim.start, None);
+        assert_eq!(trim.end, None);
+        trim.switch(TrimMode::Line);
+        assert_eq!(trim.mode, TrimMode::Line);
+    }
+
+    #[test]
+    fn each_editor_mode_opens_in_its_own_gesture() {
+        assert_eq!(TrimMode::default_for(Mode::Dfm), TrimMode::Object);
+        for mode in [Mode::Cam, Mode::Panelize, Mode::Stencil] {
+            assert_eq!(
+                TrimMode::default_for(mode),
+                TrimMode::Line,
+                "{mode:?} draws a line across the board"
+            );
+        }
+        assert_eq!(TrimUi::default().mode, TrimMode::Line);
     }
 
     #[test]

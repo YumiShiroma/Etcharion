@@ -218,9 +218,9 @@ impl Shell {
     /// The click an armed tool owns before picking looks at it; true when the
     /// click was handled here.
     ///
-    /// The trace, Cut, the polygon and text tools and the flash placement all
-    /// take the buttons before an object is picked; the order is the order the
-    /// arms are checked in and must not change.
+    /// The trace, the Trim line, the polygon and text tools and the flash
+    /// placement all take the buttons before an object is picked; the order is
+    /// the order the arms are checked in and must not change.
     fn tool_owns_click(&mut self, secondary: bool, raw: [f32; 2], world: [f32; 2]) -> bool {
         // Every panel tool owns both buttons: left picks or stages, the right
         // one confirms the set and leaves the tool.
@@ -244,17 +244,17 @@ impl Shell {
         }
         // An armed trim line owns the left button: two clicks fix its ends,
         // and the right button confirms the whole line on its press.
-        if self.pending == Some(Pending::TrimLine) {
+        if self.pending == Some(Pending::Trim(TrimMode::Line)) {
             if !secondary {
                 self.trim_click(world);
             }
             return true;
         }
-        // An armed Cut owns both buttons: the left click marks the cut
-        // point, the right one leaves the tool without cutting.
-        if self.ui.cut.armed {
+        // The object mode's region cut owns both buttons while it waits for
+        // its two ends: the left click marks one, the right one leaves.
+        if self.ui.trim_object.armed {
             if secondary {
-                self.ui.cut.armed = false;
+                self.ui.trim_object.armed = false;
                 self.refresh_overlay();
             } else {
                 self.cut_at_click(raw);
@@ -560,14 +560,20 @@ mod tests {
     }
 
     #[test]
-    fn a_box_with_cut_armed_takes_only_what_cut_can_cut() {
+    fn a_box_with_the_object_trim_armed_takes_only_what_it_can_cut() {
         let found = vec![
             boxed(0, 0, ObjectKind::Flash),
             boxed(0, 1, ObjectKind::Trace),
             boxed(1, 0, ObjectKind::Polygon),
         ];
         let (mut primary, mut multi) = (None, Vec::new());
-        let added = apply_boxed(&mut primary, &mut multi, found, Some(Pending::Cut), false);
+        let added = apply_boxed(
+            &mut primary,
+            &mut multi,
+            found,
+            Some(Pending::Trim(TrimMode::Object)),
+            false,
+        );
         assert_eq!(added, 1);
         assert_eq!(
             primary,

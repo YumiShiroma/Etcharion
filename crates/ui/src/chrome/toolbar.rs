@@ -293,10 +293,11 @@ impl Shell {
             Tool::Dfm => self.frame.job == Some(JobKind::Dfm),
             Tool::ExtractNets => self.frame.job == Some(JobKind::Nets),
             Tool::Move => self.cursor.move_mode,
-            Tool::Cut => {
-                self.pending == Some(Pending::Cut) || self.ui.cut.armed || self.ui.cut.open
+            Tool::Trim => {
+                matches!(self.pending, Some(Pending::Trim(_)))
+                    || self.ui.trim_object.armed
+                    || self.ui.trim_object.open
             }
-            Tool::TrimLine => self.pending == Some(Pending::TrimLine),
             Tool::Net => self.pending == Some(Pending::Net),
             Tool::Via => self.pending == Some(Pending::Via),
             Tool::Connect => self.pending == Some(Pending::Connect),
@@ -329,8 +330,7 @@ impl Tool {
             Tool::ExtractNets => Icon::Netlist,
             Tool::Net => Icon::Net,
             Tool::Connect => Icon::Connect,
-            Tool::Cut => Icon::Cut,
-            Tool::TrimLine => Icon::Cut,
+            Tool::Trim => Icon::Cut,
             Tool::Via => Icon::Via,
             Tool::FocusCopper => Icon::Copper,
             Tool::FocusSilk => Icon::Silk,
@@ -365,8 +365,7 @@ fn tool_hint(tool: Tool) -> &'static str {
         Tool::ExtractNets => "tool-hint-nets",
         Tool::Net => "tool-hint-net",
         Tool::Connect => "tool-hint-connect",
-        Tool::Cut => "tool-hint-cut",
-        Tool::TrimLine => "tool-hint-trim-line",
+        Tool::Trim => "tool-hint-trim",
         Tool::Via => "tool-hint-via",
         Tool::FocusCopper => "tool-hint-copper",
         Tool::FocusSilk => "tool-hint-silk",

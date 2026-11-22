@@ -23,8 +23,7 @@ impl Tool {
                 | Self::Net
                 | Self::Via
                 | Self::Connect
-                | Self::Cut
-                | Self::TrimLine
+                | Self::Trim
                 | Self::DrawTrace
         )
     }
@@ -103,8 +102,7 @@ impl Shell {
             Tool::Net => self.arm_command(Command::Net),
             Tool::Via => self.arm_command(Command::Via),
             Tool::Connect => self.arm_command(Command::Connect),
-            Tool::Cut => self.arm_command(Command::Cut),
-            Tool::TrimLine => self.arm_command(Command::TrimLine),
+            Tool::Trim => self.arm_command(Command::Trim(self.ui.trim.mode)),
             Tool::Checklist => {
                 self.layout.right.collapsed = false;
                 self.focus_find();

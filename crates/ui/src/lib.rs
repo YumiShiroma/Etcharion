@@ -94,6 +94,7 @@ pub use part_frame::{PartFrame, part_frame};
 use recipe::{RecipeBook, StencilRecipe};
 use shell_state::{EditorState, FrameState, MenuState};
 use shortcuts::shortcuts_with;
+pub(crate) use trim::TrimMode;
 use windows::StackupView;
 use workspace::WorkspaceBook;
 
@@ -285,10 +286,8 @@ pub(crate) enum Pending {
     Net,
     /// Place a through via at the picked pad.
     Via,
-    /// Cut exactly one picked trace or region.
-    Cut,
-    /// Cut every visible object that a drawn line crosses.
-    TrimLine,
+    /// Cut one collected object, or every object a drawn line crosses.
+    Trim(TrimMode),
 }
 
 /// Which aperture shape the editor builds.
@@ -410,10 +409,8 @@ enum Tool {
     Via,
     /// Connect two selected objects with a trace.
     Connect,
-    /// Cut the selected trace.
-    Cut,
-    /// Cut everything a drawn line crosses.
-    TrimLine,
+    /// Cut one object or everything a drawn line crosses.
+    Trim,
     /// Focus the Checklist search.
     Checklist,
     /// Focus the top copper layer.
@@ -454,8 +451,7 @@ impl Tool {
             Self::Net => "action-net",
             Self::Via => "action-via",
             Self::Connect => "action-connect",
-            Self::Cut => "action-cut",
-            Self::TrimLine => "action-trim-line",
+            Self::Trim => "action-trim",
             Self::Checklist => "action-checklist",
             Self::FocusCopper => "action-focus-copper",
             Self::FocusSilk => "action-focus-silk",
@@ -623,9 +619,9 @@ struct ShellUi {
     via: windows::ViaUi,
     /// The connect-two-objects dialog.
     connect: windows::ConnectUi,
-    /// The cut-trace dialog.
-    cut: windows::CutUi,
-    /// The two ends of the trim line.
+    /// The Trim tool's Object-mode form and the object it targets.
+    trim_object: windows::TrimObjectUi,
+    /// The Trim tool's mode and the two ends of its line.
     trim: trim::TrimUi,
     /// Measured width of the DFM icon row, so it can be centred; zero until
     /// the first frame measures it.

@@ -276,16 +276,11 @@ impl Shell {
                 ui.close();
             }
             if self
-                .menu_item(
-                    ui,
-                    Some(Icon::Cut),
-                    self.localizer.tr("action-trim-line"),
-                    None,
-                )
-                .on_hover_text(self.localizer.tr("tool-hint-trim-line"))
+                .menu_item(ui, Some(Icon::Cut), self.localizer.tr("action-trim"), None)
+                .on_hover_text(self.localizer.tr("tool-hint-trim"))
                 .clicked()
             {
-                self.arm_command(Command::TrimLine);
+                self.arm_command(Command::Trim(self.ui.trim.mode));
                 ui.close();
             }
             ui.separator();

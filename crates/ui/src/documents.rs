@@ -187,6 +187,19 @@ impl Shell {
 
     /// Changes mode and brings the document that mode belongs to in front.
     pub(crate) fn set_mode(&mut self, mode: Mode) {
+        if self.mode != mode {
+            // The Trim tool starts in the gesture its mode is for: one object
+            // in DFM, a line in the three manufacturing modes. A mode switch
+            // drops the clicked ends and the arm rather than carrying one
+            // mode's gesture into another.
+            self.ui.trim.mode = TrimMode::default_for(mode);
+            self.ui.trim.clear();
+            self.leave_trim_object();
+            self.ui.trim_object.open = false;
+            if matches!(self.pending, Some(Pending::Trim(_))) {
+                self.pending = None;
+            }
+        }
         self.mode = mode;
         let wants_panel = (mode == Mode::Panelize
             || (mode == Mode::Stencil && self.ui.stencil_target == StencilTarget::Panel))
@@ -222,10 +235,8 @@ impl Shell {
             self.leave_trace();
         }
         self.ui.text = windows::TextUi::default();
-        self.ui.cut.open = false;
-        self.ui.cut.armed = false;
-        self.ui.cut.pending = None;
-        self.ui.cut.region_ready = false;
+        self.ui.trim_object.open = false;
+        self.leave_trim_object();
         self.ui.oversize.open = false;
         self.ui.align.open = false;
         self.ui.quick.open = false;

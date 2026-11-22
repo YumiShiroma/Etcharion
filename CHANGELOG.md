@@ -30,6 +30,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Features
 
+- **ui:** merge Cut into Trim, one tool with an object cut and a line trim
+
 - **ops:** trim every trace, arc and region a drawn line crosses, as one undo step
 
 - **panel:** put every fiducial pad and mask opening on both copper sides, and let the spec choose `Both | Top | Bottom`
