@@ -36,6 +36,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Features
 
+- **help:** the first-run guide reads as named sections, with the clip at the end of the section it shows
 - **help:** twelve painter clips in the Help window, with one pause for all of them
 
 - **app:** start the interface in the system locale, and let `ETCHARION_LANG` override it

@@ -13420,3 +13420,27 @@ Command: `cargo fmt --all && cargo xtask check` (debug, default features). No fi
 Default tests 1356 (13 ignored); locale keys 2724; `xtask/style-baseline.txt` unchanged
 and empty.
 
+
+## 0.0.815 — The guide itself lives in the Help window
+
+The audited guide existed as 795 lines of Markdown and as one intro, four or five
+steps, a window table and a still picture per topic in the window, so a reader who
+opened `Справка` could not learn the program from it. `windows/help_sections.rs` now
+holds the guide as data: sixteen topics, fifty-nine named sections, each with a
+heading, one or two body paragraphs, numbered steps, an optional check line, the
+terms it introduces and at most one clip. The chapters of `docs/help-guide.md` map
+onto the topics one to one, except selection and measuring, which share a page,
+and troubleshooting, which needed a sixteenth topic; the group captions stay.
+Every quoted label, menu path, number and status line is the guide's, re-checked
+against the locale and the `format!` that prints it — the wheel pans and
+`Ctrl`+wheel zooms, the layer row is toggled by a dot, the datum is `Правка →
+Начало координат → Опорная точка…`, and the export dialog's mode sub-areas
+replace the release package the program never had. Clips moved to the section they
+demonstrate, the pause stays global, and the search now indexes every body, step,
+check and term, so a word in a late paragraph finds its topic. A kittest renders
+each page at 620 points and at the 520-point minimum: the whole text stays inside
+the 414- and 330-point panes and the window does not widen.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1359 (13 ignored); locale keys 3320 (310 new per language,
+12 stale keys removed); `xtask/style-baseline.txt` unchanged and empty.

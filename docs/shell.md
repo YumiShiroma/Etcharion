@@ -166,6 +166,35 @@ the final window.
 | `Esc` | close the palette, help or workspace window |
 | `R`, `Shift+R`, `X`, `Y`, `Delete`, arrows, `+`/`-` | editing |
 
+## Help
+
+`F1` opens one window with the whole first-run guide, not a paragraph per topic.
+The left column lists sixteen topics under the `Basics`, `Modes` and `System`
+captions in the 170-point column every topic window shares; the right column is
+the chosen page. The window keeps the shared 860 × 700 default, the 520 × 360
+minimum and the 1000 × 900 maximum, and no page can resize it.
+
+A page is a list of named sections. Each has a heading, one or two body
+paragraphs, numbered steps, an optional `How to know it worked` line and the
+terms that section introduces; the windows the page mentions follow at the end.
+Sections are the chapters of `docs/help-guide.md`, mapped one to one except for
+selection and measuring, which share a page, and troubleshooting, which has its
+own. The whole page, clips and the still diagram included, lives in one vertical
+`ScrollArea` bounded by the pane height, so a long chapter scrolls instead of
+growing the window.
+
+Where the guide has an animated clip, it sits at the end of the section it
+demonstrates: zoom under moving and zooming, layers under the layer table,
+selection and measure in their own sections, move, trace, trim and the quick part
+under the edit chapter, then apertures, panel, DFM and export. The pause button
+under any clip stops every clip in the window (`HelpUi::clips_paused`), freezes
+the phase at the frame on screen and stops the repaint request; the diagram
+freezes with them.
+
+The search field filters the topic list by any word on a page: title, keywords,
+intro, every section body, step, check line, term and the windows list, in the
+interface language. There is no separate index to keep in step.
+
 ## Snapping and the grid
 
 Snapping is set in the status panel with two independent checkboxes. Grid rounds
