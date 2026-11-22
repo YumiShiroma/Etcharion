@@ -25,6 +25,8 @@ pub(crate) struct TabTool {
     pub(crate) selected: Option<TabSelection>,
     /// The specification a drag started from, kept for its one undo step.
     drag: Option<PanelSpec>,
+    /// Where a snapped drag would land, drawn dashed until the release.
+    ghost: Option<Tab>,
     /// A rebuild is owed to the stage; taken once per edit.
     rebuild: bool,
 }
@@ -116,6 +118,7 @@ impl TabTool {
             }
         }
         self.selected = None;
+        self.ghost = None;
         history.push(etcharion_ops::Commit::tabs(
             "delete tab",
             before,
@@ -150,12 +153,14 @@ impl TabTool {
     /// Remembers the specification a drag starts from.
     pub(crate) fn begin_drag(&mut self, spec: &PanelSpec) {
         self.drag = Some(spec.clone());
+        self.ghost = None;
     }
 
     /// Moves the selected placed tab to the nearest channel.
     ///
     /// Outside the snap radius the tab goes back to where the drag began: a
-    /// bridge "almost on a channel" is not accepted.
+    /// bridge "almost on a channel" is not accepted. The target tab is also
+    /// kept as the dashed ghost.
     pub(crate) fn drag_to(&mut self, spec: &mut PanelSpec, channels: &[Channel], at: [f64; 2]) {
         let Some(TabSelection::Placed(index)) = self.selected else {
             return;
@@ -172,17 +177,20 @@ impl TabTool {
             if let Some(tab) = spec.placed_tabs.get_mut(index) {
                 *tab = original;
             }
+            self.ghost = None;
             self.rebuild = true;
             return;
         };
         if let Some(slot) = spec.placed_tabs.get_mut(index) {
             *slot = tab;
         }
+        self.ghost = Some(tab);
         self.rebuild = true;
     }
 
     /// Closes a drag with one undo step, or none when the tab did not move.
     pub(crate) fn finish_drag(&mut self, spec: &PanelSpec, history: &mut History) -> bool {
+        self.ghost = None;
         let Some(before) = self.drag.take() else {
             return false;
         };
@@ -203,6 +211,12 @@ impl TabTool {
     #[must_use]
     pub(crate) fn dragging(&self) -> bool {
         self.drag.is_some()
+    }
+
+    /// The snapped target while a drag is in progress.
+    #[must_use]
+    pub(crate) fn ghost(&self) -> Option<Tab> {
+        self.ghost
     }
 
     /// Drops a placed selection the specification no longer has, after an undo.
@@ -297,6 +311,26 @@ mod tests {
         assert!(!tool.place(&mut spec, &mut history, &channels, [32.0, 25.0]));
         assert!(spec.placed_tabs.is_empty());
         assert_eq!(history.depth(), 0);
+    }
+
+    #[test]
+    fn a_drag_outside_the_snap_reverts_and_a_snapped_one_keeps_a_ghost() {
+        let mut spec = spec();
+        let channels = channels();
+        let mut history = History::new(8);
+        let mut tool = TabTool::default();
+        tool.place(&mut spec, &mut history, &channels, [28.5, 20.0]);
+        let placed = spec.placed_tabs[0];
+        tool.begin_drag(&spec);
+        tool.drag_to(&mut spec, &channels, [33.0, 26.0]);
+        assert_eq!(spec.placed_tabs[0], placed, "outside the snap it reverts");
+        assert_eq!(tool.ghost(), None);
+        tool.drag_to(&mut spec, &channels, [28.5, 22.0]);
+        let ghost = tool.ghost().expect("the snapped target is drawn dashed");
+        assert_eq!(ghost.at, [28.5, 22.0]);
+        assert!(tool.finish_drag(&spec, &mut history), "the snap is a move");
+        assert!(tool.ghost().is_none(), "the ghost goes on release");
+        assert_eq!(spec.placed_tabs[0].at, [28.5, 22.0]);
     }
 
     #[test]

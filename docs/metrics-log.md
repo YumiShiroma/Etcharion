@@ -12980,3 +12980,17 @@ Command: `cargo test -p etcharion-ops panel`, `cargo test -p etcharion-ui
 tabs::`, `cargo test -p etcharion-project`, `cargo test -p etcharion-app
 cli::tests` and `cargo xtask check` (debug, default features). No fixture.
 Default tests 1270 (13 ignored); locale keys 2628.
+
+## 0.0.792 — A dragged tab shows the channel it will land on
+
+A drag now keeps the snapped target as well as the tab: the overlay draws that
+target dashed by splitting each side into 0.55 mm segments with a 0.30 mm gap,
+and a cross at every recomputed hole, so the owner sees the channel and the two
+edge rows before the mouse is released. When the pointer leaves the 2.0 mm
+radius the tab returns to the position the drag began from and the ghost
+disappears; a release there records no step. The snapped target is the same
+`Tab` the build will use, so the ghost cannot disagree with the result.
+
+Command: `cargo test -p etcharion-ui tabs::` and `cargo xtask check` (debug,
+default features). No fixture. Default tests 1271 (13 ignored); locale keys
+2628.

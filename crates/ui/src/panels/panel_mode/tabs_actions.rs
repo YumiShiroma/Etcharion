@@ -10,7 +10,10 @@ use crate::view::View;
 use etcharion_ops::{Channel, GeneratedTab, Tab};
 
 /// Pushes a tab's outline and a cross at every hole.
-fn push_tab(lines: &mut Vec<([f32; 2], [f32; 2])>, tab: &Tab) {
+///
+/// A snapped drag target is dashed: the overlay has one line colour, so the
+/// dashes are made of short segments instead of a stroke style.
+fn push_tab(lines: &mut Vec<([f32; 2], [f32; 2])>, tab: &Tab, dashed: bool) {
     let corners = etcharion_ops::tab_corners(tab);
     for index in 0..4 {
         let a = [corners[index][0] as f32, corners[index][1] as f32];
@@ -18,13 +21,38 @@ fn push_tab(lines: &mut Vec<([f32; 2], [f32; 2])>, tab: &Tab) {
             corners[(index + 1) % 4][0] as f32,
             corners[(index + 1) % 4][1] as f32,
         ];
-        lines.push((a, b));
+        if dashed {
+            push_dashed(lines, a, b);
+        } else {
+            lines.push((a, b));
+        }
     }
     const TICK: f32 = 0.15;
     for hole in etcharion_ops::tab_hole_centres(tab) {
         let at = [hole[0] as f32, hole[1] as f32];
         lines.push(([at[0] - TICK, at[1]], [at[0] + TICK, at[1]]));
         lines.push(([at[0], at[1] - TICK], [at[0], at[1] + TICK]));
+    }
+}
+
+/// One side of a dashed rectangle, in millimetres.
+fn push_dashed(lines: &mut Vec<([f32; 2], [f32; 2])>, a: [f32; 2], b: [f32; 2]) {
+    const DASH: f32 = 0.55;
+    const GAP: f32 = 0.3;
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let length = dx.hypot(dy);
+    if length <= f32::EPSILON {
+        return;
+    }
+    let (ux, uy) = (dx / length, dy / length);
+    let mut start = 0.0;
+    while start < length {
+        let end = (start + DASH).min(length);
+        lines.push((
+            [a[0] + ux * start, a[1] + uy * start],
+            [a[0] + ux * end, a[1] + uy * end],
+        ));
+        start += DASH + GAP;
     }
 }
 
@@ -206,11 +234,20 @@ impl Shell {
     }
 
     /// The selected tab's rectangle and hole rows, in world millimetres.
+    ///
+    /// A snapped drag shows a dashed target with its holes; the tab itself is
+    /// already at that target, so the solid outline is skipped while dragging.
     pub(crate) fn tab_preview(&self, lines: &mut Vec<([f32; 2], [f32; 2])>) {
         if self.mode != Mode::Panelize {
             return;
         }
         let generated = self.generated_tabs();
+        if self.ui.tab.dragging()
+            && let Some(ghost) = self.ui.tab.ghost()
+        {
+            push_tab(lines, &ghost, true);
+            return;
+        }
         let tab = match self.ui.tab.selected {
             Some(super::TabSelection::Placed(index)) => {
                 self.editors.panel_spec.placed_tabs.get(index)
@@ -222,7 +259,7 @@ impl Shell {
             None => None,
         };
         if let Some(tab) = tab {
-            push_tab(lines, tab);
+            push_tab(lines, tab, false);
         }
     }
 

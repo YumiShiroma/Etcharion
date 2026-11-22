@@ -101,8 +101,9 @@ placed or dragged tab snaps to the nearest channel within `CHANNEL_SNAP_MM` =
 2.0 mm: a click 1.5 mm off the channel centre lands on it, the long axis is
 forced along the seam (across the channel), the depth becomes the channel
 width, and the rows are recomputed for the two board edges or the one board
-edge. Width, hole count, pitch, drill and the copper-free switch survive.
-Released outside the radius, the tab goes back to where the drag began. A click away from every channel
+edge. Width, hole count, pitch, drill and the copper-free switch survive. A
+drag shows a dashed ghost of the snapped target; released outside the radius,
+the tab goes back to where the drag began. A click away from every channel
 places nothing, because a bridge that reaches no copper is the defect this
 template removes. The first tab is `Tab::default_at`: 3.0 mm wide, 2.0 mm deep,
 four 0.5 mm holes at a 0.75 mm pitch, two rows, copper-free, angle 0. A placed
