@@ -13493,3 +13493,30 @@ instead of printing the backticks.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1371 (13 ignored); locale keys 3342;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.818 — The twelve Help clips share one canvas and one grammar
+
+All twelve clips now sit on the board background with the faint grid, a status
+strip copied from the application's bar, a pointer with a soft halo, a ring on
+every click and a two-finger mark where a right click is meant, so the set reads
+as one piece of software instead of twelve diagrams. The three named faults are
+gone: `Layers` keeps three equal rows, opens a dashed insertion slot and reorders
+the board pane's stack with the dragged drill row, with the hidden silk dot drawn
+hollow and struck through; `Panel` puts the bridge on the seam between two cells
+with three 0.5 mm holes on 0.75 mm pitch, puts the fiducial on the far rail, and
+gives every card row a value (`2 × 2`, gap `3.0`, rail `5.0`, fiducial `1`);
+`Zoom` prints its percentage in a labelled card, keeps every trace anchored to
+the board rectangle and ends the fit at 90 % instead of the 100 % it started at.
+`Trim` splits both traces with a visible gap and keeps the crossing marks, and
+the remaining clips were checked against the same rules: no text below 9.5 pt, no
+bare label, no field without its value, and nothing outside the frame at 360 × 220
+or 320 × 200. Twelve tests compare the frames at 0.3 and 0.6 with the cursor and
+clock removed and fail if a clip draws the same picture twice.
+
+The contact-sheet probe rendered every clip at 0.2, 0.5 and 0.8 into
+`/tmp/scratch/clips/` through `egui_kittest` with the `snapshots` feature; it
+was a temporary ignored test and is not part of the tree.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1382 (13 ignored); locale keys 3342;
+`xtask/style-baseline.txt` unchanged and empty.

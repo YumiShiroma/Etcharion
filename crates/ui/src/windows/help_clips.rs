@@ -154,6 +154,13 @@ pub(crate) struct ClipFrame {
     pub(crate) values: [f32; 3],
     /// Clip-specific switches: visibility, armed, applied, and so on.
     pub(crate) flags: u8,
+    /// Where the last clicks landed, in unit coordinates. Draw only the first
+    /// [`Self::click_count`]; every one gets the same ring pulse.
+    pub(crate) clicks: [egui::Pos2; 3],
+    /// How many entries of [`Self::clicks`] are visible.
+    pub(crate) click_count: u8,
+    /// The two-finger right-click mark, in unit coordinates.
+    pub(crate) tap: Option<egui::Pos2>,
 }
 
 impl ClipFrame {
@@ -170,7 +177,25 @@ impl ClipFrame {
             shown: 0,
             values: [0.0; 3],
             flags: 0,
+            clicks: [egui::Pos2::ZERO; 3],
+            click_count: 0,
+            tap: None,
         }
+    }
+
+    /// Records a click at a unit coordinate.
+    fn clicked(mut self, x: f32, y: f32) -> Self {
+        if usize::from(self.click_count) < self.clicks.len() {
+            self.clicks[usize::from(self.click_count)] = egui::pos2(x, y);
+            self.click_count += 1;
+        }
+        self
+    }
+
+    /// Records the two-finger right-click mark at a unit coordinate.
+    fn tapped(mut self, x: f32, y: f32) -> Self {
+        self.tap = Some(egui::pos2(x, y));
+        self
     }
 }
 
@@ -208,7 +233,7 @@ fn zoom(t: f32) -> ClipFrame {
     let zoom = between(t, 0.34, 0.66);
     let fit = between(t, 0.72, 0.94);
     let percent = if fit > 0.0 {
-        240.0 - 140.0 * fit
+        240.0 - 150.0 * fit
     } else if zoom > 0.0 {
         100.0 + 140.0 * zoom
     } else {
@@ -216,7 +241,11 @@ fn zoom(t: f32) -> ClipFrame {
     };
     let mut frame = ClipFrame::at(t);
     frame.values = [percent, pan, fit];
-    frame.cursor = egui::pos2(0.52 + 0.14 * pan, 0.56 - 0.10 * pan);
+    frame.cursor = if zoom > 0.0 || fit > 0.0 {
+        egui::pos2(0.62, 0.46)
+    } else {
+        path(egui::pos2(0.32, 0.68), egui::pos2(0.62, 0.46), pan)
+    };
     frame.flags = if t < 0.34 {
         1
     } else if t < 0.72 {
@@ -235,8 +264,8 @@ fn zoom(t: f32) -> ClipFrame {
 /// Layers: the dot hides silk, the grip lifts the drill row, the row becomes active.
 fn layers(t: f32) -> ClipFrame {
     let hidden = reached(t, 0.28);
-    let drag = between(t, 0.40, 0.70);
-    let active = reached(t, 0.78);
+    let drag = between(t, 0.40, 0.72);
+    let active = reached(t, 0.80);
     let mut frame = ClipFrame::at(t);
     frame.count = 3;
     frame.values = [2.0 - 2.0 * drag, f32::from(hidden), f32::from(active)];
@@ -247,14 +276,22 @@ fn layers(t: f32) -> ClipFrame {
     ];
     frame.shown = 3;
     // Bit 0 top visible, bit 1 silk visible, bit 2 drill visible, bit 3 dragging,
-    // bit 4 the clicked row is active.
+    // bit 4 the dragged row is active.
     frame.flags = 1
         | (u8::from(!hidden) << 1)
         | (1 << 2)
         | (u8::from(drag > 0.0) << 3)
         | (u8::from(active) << 4);
+    if hidden && drag <= 0.0 {
+        frame = frame.clicked(0.04, 0.30);
+    }
     frame.cursor = if drag > 0.0 {
-        egui::pos2(0.20, 0.24 + 0.05 * drag)
+        let y = if frame.values[0] < 0.5 {
+            0.19
+        } else {
+            0.60 - 0.02 * (2.0 - frame.values[0])
+        };
+        egui::pos2(0.10, y)
     } else {
         egui::pos2(0.10, 0.50)
     };
@@ -270,21 +307,18 @@ fn layers(t: f32) -> ClipFrame {
 fn select(t: f32) -> ClipFrame {
     let clicked = reached(t, 0.12);
     let band = between(t, 0.34, 0.74);
-    let count = if !clicked {
-        0
-    } else if reached(t, 0.34) {
-        4
-    } else {
-        1
-    };
+    let extra = u32::from(band >= 0.30) + u32::from(band >= 0.55) + u32::from(band >= 0.85);
     let mut frame = ClipFrame::at(t);
-    frame.count = count;
+    frame.count = if clicked { 1 + extra } else { 0 };
     frame.values = [band, 0.0, 0.0];
     frame.flags = u8::from(clicked) | (u8::from(band > 0.0) << 1) | (u8::from(band >= 1.0) << 2);
+    if clicked {
+        frame = frame.clicked(0.20, 0.40);
+    }
     frame.cursor = if clicked && !reached(t, 0.34) {
-        egui::pos2(0.22, 0.40)
+        egui::pos2(0.20, 0.40)
     } else {
-        egui::pos2(0.35 + 0.45 * band, 0.30 + 0.40 * band)
+        egui::pos2(0.46 + 0.48 * band, 0.18 + 0.60 * band)
     };
     frame.status = Some("panel-selected");
     frame
@@ -298,8 +332,18 @@ fn measure(t: f32) -> ClipFrame {
     let mut frame = ClipFrame::at(t);
     frame.count = u32::from(first) + u32::from(second);
     frame.flags = u8::from(first) | (u8::from(second) << 1);
-    frame.cursor = path(egui::pos2(0.24, 0.76), egui::pos2(0.62, 0.32), travel);
-    frame.values = if second { [4.20, 3.50, 2.32] } else { [0.0; 3] };
+    frame.cursor = path(egui::pos2(0.18, 0.72), egui::pos2(0.48, 0.30), travel);
+    frame.values = if first {
+        [4.20 * travel, 3.50 * travel, 2.32 * travel]
+    } else {
+        [0.0; 3]
+    };
+    if first {
+        frame = frame.clicked(0.18, 0.72);
+    }
+    if second {
+        frame = frame.clicked(0.48, 0.30);
+    }
     frame.status = Some("measure-title");
     frame
 }
@@ -316,18 +360,22 @@ fn trace(t: f32) -> ClipFrame {
         0
     };
     let done = reached(t, 0.86);
+    let points = [
+        egui::pos2(0.16, 0.74),
+        egui::pos2(0.40, 0.46),
+        egui::pos2(0.62, 0.46),
+        egui::pos2(0.80, 0.66),
+    ];
     let mut frame = ClipFrame::at(t);
     frame.count = count;
-    frame.values = [0.30, 0.0, 0.0];
+    frame.values = [0.30, f32::from(count as u8), 0.0];
     frame.labels = ["colour-slot-top-copper", "trace-points", "dfm-trace-width"];
     frame.shown = 3;
     frame.flags = u8::from(done);
-    frame.cursor = match count {
-        0 => egui::pos2(0.18, 0.80),
-        1 => egui::pos2(0.45, 0.52),
-        2 => egui::pos2(0.66, 0.52),
-        _ => egui::pos2(0.80, 0.70),
-    };
+    for point in points.iter().take(count as usize).take(3) {
+        frame = frame.clicked(point.x, point.y);
+    }
+    frame.cursor = points[(count as usize).min(3)];
     frame.status = Some("trace-points");
     frame
 }
@@ -345,7 +393,13 @@ fn trim(t: f32) -> ClipFrame {
         0
     };
     frame.flags = u8::from(line >= 1.0) | (u8::from(applied) << 1);
-    frame.cursor = egui::pos2(0.30 + 0.42 * line, 0.52);
+    frame.cursor = egui::pos2(0.16 + 0.68 * line, 0.52);
+    if line > 0.0 {
+        frame = frame.clicked(0.16, 0.52);
+    }
+    if applied {
+        frame = frame.tapped(0.82, 0.70);
+    }
     frame.status = Some("trim-pieces");
     frame
 }
@@ -365,7 +419,7 @@ fn panel(t: f32) -> ClipFrame {
     frame.values = [2.0, 2.0, 5.0];
     // Bit 0 rails, bit 1 bridge, bit 2 fiducial.
     frame.flags = u8::from(rails) | (u8::from(bridge) << 1) | (u8::from(fiducial) << 2);
-    frame.cursor = egui::pos2(0.42, 0.58);
+    frame.cursor = egui::pos2(0.48, 0.76);
     frame.status = Some("panel-step-array");
     frame
 }
@@ -385,7 +439,14 @@ fn dfm(t: f32) -> ClipFrame {
     frame.shown = 3;
     frame.values = [count as f32, 3.0, 0.0];
     frame.flags = u8::from(running) | (u8::from(reached(t, 0.72)) << 1);
-    frame.cursor = egui::pos2(0.86, 0.26);
+    if running {
+        frame = frame.clicked(0.21, 0.36);
+    }
+    frame.cursor = if running {
+        egui::pos2(0.62, 0.28)
+    } else {
+        egui::pos2(0.21, 0.36)
+    };
     frame.status = Some("dfm-findings");
     frame
 }
@@ -419,7 +480,16 @@ fn movement(t: f32) -> ClipFrame {
     } else {
         "status-ready"
     });
-    frame.cursor = egui::pos2(0.40 + 0.05 * between(t, 0.56, 0.80), 0.62);
+    if picked {
+        frame = frame.clicked(0.35, 0.62);
+    }
+    if confirmed && !dragged && !undone {
+        frame = frame.tapped(0.62, 0.40);
+    }
+    frame.cursor = egui::pos2(
+        0.35 + 0.30 * between(t, 0.56, 0.80),
+        0.62 - 0.04 * between(t, 0.56, 0.80),
+    );
     frame
 }
 
@@ -436,10 +506,19 @@ fn quick_part(t: f32) -> ClipFrame {
     frame.values = [2.0, 12.0, 0.0];
     frame.flags =
         u8::from(first) | (u8::from(second) << 1) | (u8::from(window) << 2) | (u8::from(part) << 3);
+    if first {
+        frame = frame.clicked(0.14, 0.46);
+    }
+    if second {
+        frame = frame.clicked(0.30, 0.46);
+        if !window {
+            frame = frame.tapped(0.30, 0.46);
+        }
+    }
     frame.cursor = if window {
-        egui::pos2(0.78, 0.52)
+        egui::pos2(0.74, 0.55)
     } else {
-        egui::pos2(0.30, 0.44)
+        egui::pos2(0.30, 0.46)
     };
     frame.status = Some("action-quick-part");
     frame
@@ -456,7 +535,14 @@ fn aperture(t: f32) -> ClipFrame {
     frame.shown = 3;
     frame.values = [1.20 + 0.40 * shape, 0.20 + 0.15 * shape, shape];
     frame.flags = u8::from(shape > 0.0) | (u8::from(applied) << 1);
-    frame.cursor = egui::pos2(0.62, 0.52);
+    if applied {
+        frame = frame.clicked(0.70, 0.76);
+    }
+    frame.cursor = if applied {
+        egui::pos2(0.70, 0.76)
+    } else {
+        egui::pos2(0.48, 0.50)
+    };
     frame.status = Some(if applied {
         "aperture-applied"
     } else {
@@ -483,7 +569,14 @@ fn export(t: f32) -> ClipFrame {
     frame.shown = 3;
     frame.values = [count as f32, typed, 12.0];
     frame.flags = u8::from(run) | (u8::from(done) << 1);
-    frame.cursor = egui::pos2(0.72, 0.60);
+    if run {
+        frame = frame.clicked(0.70, 0.78);
+    }
+    frame.cursor = if run {
+        egui::pos2(0.70, 0.78)
+    } else {
+        egui::pos2(0.55, 0.30)
+    };
     frame.status = Some(if done {
         "status-exported"
     } else {
@@ -509,17 +602,20 @@ pub(crate) fn draw_help_clip(
     let phase = clip_phase(*paused, clip_time, now, clip.duration());
     let frame = clip.state(phase);
     let width = ui.available_width().min(360.0);
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 220.0), egui::Sense::hover());
+    let height = if width < 340.0 { 200.0 } else { 220.0 };
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 6.0, theme.field());
+    painter.rect_filled(rect, 6.0, theme.background());
     painter.rect_stroke(
         rect,
         egui::CornerRadius::same(6),
         egui::Stroke::new(1.0, theme.panel_stroke()),
         egui::StrokeKind::Inside,
     );
-    draw::grid(&painter, rect.shrink(8.0), theme);
-    clip.draw(&painter, rect.shrink(8.0), &frame, theme, localizer);
+    let inner = rect.shrink(8.0);
+    let content = painter.with_clip_rect(inner);
+    draw::grid(&content, inner, theme);
+    clip.draw(&content, inner, &frame, theme, localizer);
     ui.horizontal_wrapped(|ui| {
         ui.label(
             egui::RichText::new(clip.number().to_string())

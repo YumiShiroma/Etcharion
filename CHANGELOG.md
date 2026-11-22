@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.814 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.818 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -37,6 +37,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **project:** store the board's name instead of the window title, so reopening adds no `Etcharion — ` prefix
 
 ### Features
+
+- **ui:** redraw the twelve help clips on one canvas, with real proportions, a haloed pointer and a motion test per clip
 
 - **ui:** build the About window on the finished brand
 

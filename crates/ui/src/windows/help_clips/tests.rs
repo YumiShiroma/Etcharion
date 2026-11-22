@@ -158,3 +158,48 @@ fn the_help_list_keeps_its_width_and_topic() {
     assert_eq!(HelpTopic::default(), HelpTopic::Start);
     assert_eq!(crate::windows::topic_window::TOPIC_WIDTH, 170.0);
 }
+
+/// A frame without its clock and pointer: what else the clip puts on screen.
+fn still_life(frame: &ClipFrame) -> ClipFrame {
+    let mut copy = *frame;
+    copy.progress = 0.0;
+    copy.cursor = egui::Pos2::ZERO;
+    copy
+}
+
+/// The middle of a clip must not be a still picture.
+fn assert_moving(clip: HelpClip) {
+    let early = clip.state(0.3);
+    let late = clip.state(0.6);
+    assert_ne!(
+        still_life(&early),
+        still_life(&late),
+        "{clip:?} draws the same picture at 0.3 and 0.6"
+    );
+}
+
+macro_rules! motion_tests {
+    ($($name:ident => $clip:expr),+ $(,)?) => {
+        $(
+            #[test]
+            fn $name() {
+                assert_moving($clip);
+            }
+        )+
+    };
+}
+
+motion_tests! {
+    zoom_moves_between_thirty_and_sixty => HelpClip::Zoom,
+    layers_move_between_thirty_and_sixty => HelpClip::Layers,
+    select_moves_between_thirty_and_sixty => HelpClip::Select,
+    measure_moves_between_thirty_and_sixty => HelpClip::Measure,
+    trace_moves_between_thirty_and_sixty => HelpClip::Trace,
+    trim_moves_between_thirty_and_sixty => HelpClip::Trim,
+    panel_moves_between_thirty_and_sixty => HelpClip::Panel,
+    dfm_moves_between_thirty_and_sixty => HelpClip::Dfm,
+    move_moves_between_thirty_and_sixty => HelpClip::Move,
+    quick_part_moves_between_thirty_and_sixty => HelpClip::QuickPart,
+    aperture_moves_between_thirty_and_sixty => HelpClip::Aperture,
+    export_moves_between_thirty_and_sixty => HelpClip::Export,
+}
