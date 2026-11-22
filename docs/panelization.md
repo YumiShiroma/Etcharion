@@ -54,7 +54,11 @@ board:
   gap in each direction, plus the four field-boundary lines, all running from
   panel edge to edge. The stroke is the source profile's line width, or 0.1 mm
   when there is no profile. A non-rectangular board is boxed
-  first, so the board edge exists. A routed attachment reserves
+  first, so the scored edge meets material: a V-cut frame boxes every cell on
+  all four sides, while a mixed panel boxes only the internal seams it scores
+  and leaves the routed array border open, because a box side there would draw
+  a second line on the board edge across every tab. A 1 × 1 mixed array has no
+  seam and gets no box. A routed attachment reserves
   `rail_gap_mm` (2.0 by default) between the board field and each rail, so the
   rail stays a whole process field and the bridge crosses only the channel. Tabs
   draw the bridge body as a closed contour on a `Mouse-bite` layer of kind
@@ -63,7 +67,11 @@ board:
   channel. The array border is routed on `Panel_Route`, which leaves a gap at
   every bridge. Every rail also gets a closed rectangle on the mechanical
   `Panel_Rails` layer, because a tab joins two physical outlines and the rail's
-  edge must exist even when the rail carries no copper.
+  edge must exist even when the rail carries no copper. The rectangle's outer
+  side is the panel border and its inner side is the far side of the moat, one
+  `rail_gap_mm` beyond the field edge and `rail_mm` deep, so it never starts on
+  the board edge; both sides are drawn because the inner one is the anchor the
+  tab's far row sits on.
 
   One template builds every bridge, and a rail bridge is identical to a
   board-to-board one in every respect except which side is scrap. A tab is panel

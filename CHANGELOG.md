@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.802 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.805 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -29,6 +29,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **formats:** declare the limits every reader enforces, with their code paths
 
 ### Features
+
+- **ops:** trim every trace, arc and region a drawn line crosses, as one undo step
 
 - **panel:** put every fiducial pad and mask opening on both copper sides, and let the spec choose `Both | Top | Bottom`
 
@@ -117,6 +119,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ui:** lay the shortcut reference out as a fixed two-column table with every group header
 
 ### Fixes
+
+- **panel:** box only the scored cell edges of a mixed array, so the rail keeps its outline and no second line sits on the board edge across the tabs
 
 - **ui:** let Panel run `Move`, `Rotate`, `Copy`, `Mirror` and `Delete`, and adopt a newly applicable command into a mode whose saved list predates it
 

@@ -620,6 +620,117 @@ pub(super) fn cut_segment(layer: &mut Layer, fixed: i64, start: i64, end: i64, h
     layer.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &[a, b], &[]);
 }
 
+/// Adds a rectangular inner border around every instance when the source board
+/// is not rectangular, so a V-cut seam meets material on the whole cell edge.
+///
+/// Only edges that are actually scored are boxed. A V-cut frame scores the
+/// array's outer border as well, so each instance gets a closed box. A mixed
+/// panel scores only the internal seams and routes the outer border, so the
+/// sides on the field boundary are left open: boxing them would draw a second
+/// line exactly on the board edge, across every tab that bridges the moat.
+///
+/// Returns how many instances got any border: zero for a rectangular board, a
+/// tabs-only panel, or a mixed array with no internal seam.
+pub(super) fn add_inner_borders(
+    panel: &mut Board,
+    source: &Board,
+    spec: &PanelSpec,
+    geometry: &Geometry,
+) -> usize {
+    if !matches!(
+        spec.attachment,
+        FrameAttachment::VCut | FrameAttachment::Mixed
+    ) || source_is_rectangular(source)
+    {
+        return 0;
+    }
+    let frame_scored = spec.attachment == FrameAttachment::VCut;
+    let columns = i64::from(spec.columns);
+    let rows = i64::from(spec.rows);
+    let mut layer = Layer::new("Panel_Inner_Border", LayerKind::Outline, LayerSide::None);
+    let mut boxed = 0;
+    for column in 0..columns {
+        for row in 0..rows {
+            let x = geometry.field_x + column * (geometry.cell_w + geometry.gap);
+            let y = geometry.field_y + row * (geometry.cell_h + geometry.gap);
+            let (x1, y1) = (x + geometry.cell_w, y + geometry.cell_h);
+            let point = |px: i64, py: i64| Point::new(Nm::new(px), Nm::new(py));
+            let (p0, p1) = (point(x, y), point(x1, y));
+            let (p2, p3) = (point(x1, y1), point(x, y1));
+            let sides = [(p0, p1), (p1, p2), (p2, p3), (p3, p0)];
+            // Bottom, right, top, left: the sides facing another instance.
+            let open = [
+                frame_scored || row > 0,
+                frame_scored || column + 1 < columns,
+                frame_scored || row + 1 < rows,
+                frame_scored || column > 0,
+            ];
+            if open.iter().all(|side| *side) {
+                layer.add_object(
+                    ObjectKind::Trace,
+                    0,
+                    Nm::new(100_000),
+                    &[p0, p1, p2, p3, p0],
+                    &[],
+                );
+                boxed += 1;
+            } else {
+                let mut drawn = false;
+                for ((from, to), keep) in sides.iter().zip(open) {
+                    if keep {
+                        layer.add_object(
+                            ObjectKind::Trace,
+                            0,
+                            Nm::new(100_000),
+                            &[*from, *to],
+                            &[],
+                        );
+                        drawn = true;
+                    }
+                }
+                boxed += usize::from(drawn);
+            }
+        }
+    }
+    if boxed > 0 {
+        panel.push(layer);
+    }
+    boxed
+}
+
+/// True when every border point lies on the edge of the border's own box.
+///
+/// A circle, an L or any other outline has points inside that box, and a
+/// V-cut seam would cut through air there. A board with no border layer has
+/// nothing to cut, so it is treated as fine.
+pub(super) fn source_is_rectangular(source: &Board) -> bool {
+    let Some(border) = source
+        .layers
+        .iter()
+        .find(|layer| layer.kind() == LayerKind::Outline)
+    else {
+        return true;
+    };
+    let Some(bounds) = border.bounds() else {
+        return true;
+    };
+    // One micrometre: a Gerber outline is exact to the nanometre, but a
+    // rounded corner sampled by a parser can sit a rounding step inside.
+    let tolerance = 1_000;
+    for object in &border.objects {
+        for point in border.object_points(object) {
+            let on_x = (point.x.get() - bounds.min().x.get()).abs() <= tolerance
+                || (point.x.get() - bounds.max().x.get()).abs() <= tolerance;
+            let on_y = (point.y.get() - bounds.min().y.get()).abs() <= tolerance
+                || (point.y.get() - bounds.max().y.get()).abs() <= tolerance;
+            if !on_x && !on_y {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 pub(super) fn add_vents(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {
     let diameter = mm(spec.vent_mm);
     if diameter.get() <= 0

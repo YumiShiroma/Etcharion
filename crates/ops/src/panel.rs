@@ -540,10 +540,6 @@ const FIDUCIAL_INNER: i64 = 2_500_000;
 pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, PanelError> {
     let geometry = measure(board, spec)?;
     let instances = (i64::from(spec.columns) * i64::from(spec.rows)) as usize;
-    let vcut = matches!(
-        spec.attachment,
-        FrameAttachment::VCut | FrameAttachment::Mixed
-    );
     let seams = match spec.attachment {
         FrameAttachment::VCut => scribe_lines(
             spec,
@@ -574,6 +570,13 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
     } else {
         0
     };
+    // A V-cut frame boxes every cell; a mixed array only needs the internal
+    // seams boxed, so a 1 × 1 mixed panel has nothing to add.
+    let boxed = match spec.attachment {
+        FrameAttachment::VCut => true,
+        FrameAttachment::Mixed => spec.columns > 1 || spec.rows > 1,
+        FrameAttachment::Tabs => false,
+    } && !source_is_rectangular(board);
     Ok(PanelMetrics {
         instances,
         cell_w_nm: geometry.cell_w,
@@ -584,7 +587,7 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
         tabs,
         fiducials,
         fiducial_pads: fiducials * spec.fiducials.count(),
-        boxed: vcut && !source_is_rectangular(board),
+        boxed,
     })
 }
 
@@ -723,80 +726,6 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
             height_nm: geometry.panel_h,
         },
     ))
-}
-
-/// Adds a rectangular inner border around every instance when the source board
-/// is not rectangular, so a V-cut seam meets material on the whole cell edge.
-///
-/// Returns how many instances were boxed: zero for a rectangular board or when
-/// V-cut is off, because there is no straight cut to protect.
-fn add_inner_borders(
-    panel: &mut Board,
-    source: &Board,
-    spec: &PanelSpec,
-    geometry: &Geometry,
-) -> usize {
-    if !matches!(
-        spec.attachment,
-        FrameAttachment::VCut | FrameAttachment::Mixed
-    ) || source_is_rectangular(source)
-    {
-        return 0;
-    }
-    let mut layer = Layer::new("Panel_Inner_Border", LayerKind::Outline, LayerSide::None);
-    let mut boxed = 0;
-    for column in 0..i64::from(spec.columns) {
-        for row in 0..i64::from(spec.rows) {
-            let x = geometry.field_x + column * (geometry.cell_w + geometry.gap);
-            let y = geometry.field_y + row * (geometry.cell_h + geometry.gap);
-            let points = [
-                Point::new(Nm::new(x), Nm::new(y)),
-                Point::new(Nm::new(x + geometry.cell_w), Nm::new(y)),
-                Point::new(Nm::new(x + geometry.cell_w), Nm::new(y + geometry.cell_h)),
-                Point::new(Nm::new(x), Nm::new(y + geometry.cell_h)),
-                Point::new(Nm::new(x), Nm::new(y)),
-            ];
-            layer.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &points, &[]);
-            boxed += 1;
-        }
-    }
-    if boxed > 0 {
-        panel.push(layer);
-    }
-    boxed
-}
-
-/// True when every border point lies on the edge of the border's own box.
-///
-/// A circle, an L or any other outline has points inside that box, and a
-/// V-cut seam would cut through air there. A board with no border layer has
-/// nothing to cut, so it is treated as fine.
-fn source_is_rectangular(source: &Board) -> bool {
-    let Some(border) = source
-        .layers
-        .iter()
-        .find(|layer| layer.kind() == LayerKind::Outline)
-    else {
-        return true;
-    };
-    let Some(bounds) = border.bounds() else {
-        return true;
-    };
-    // One micrometre: a Gerber outline is exact to the nanometre, but a
-    // rounded corner sampled by a parser can sit a rounding step inside.
-    let tolerance = 1_000;
-    for object in &border.objects {
-        for point in border.object_points(object) {
-            let on_x = (point.x.get() - bounds.min().x.get()).abs() <= tolerance
-                || (point.x.get() - bounds.max().x.get()).abs() <= tolerance;
-            let on_y = (point.y.get() - bounds.min().y.get()).abs() <= tolerance
-                || (point.y.get() - bounds.max().y.get()).abs() <= tolerance;
-            if !on_x && !on_y {
-                return false;
-            }
-        }
-    }
-    true
 }
 
 fn measure(source: &Board, spec: &PanelSpec) -> Result<Geometry, PanelError> {

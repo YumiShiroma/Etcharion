@@ -13212,3 +13212,45 @@ tooling-hole feature, so there was no one-sided hole to fix.
 Command: `cargo test --workspace` and `cargo xtask check` (debug, default
 features). No fixture. Default tests 1314 (13 ignored); locale keys 2660;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.804 — A trim line cuts every object it crosses in one step
+
+A trim line is a whole-board edit: after two snapped clicks, `ops::trim_line_on`
+divides every trace, arc and region on the visible layers whose segment the line
+crosses, reusing the Cut helpers and its 0.2 mm gap. Every split is written into
+one `Commit`, so `Ctrl+Z` restores all original objects and their points in one
+step; a polygon is counted in `TrimReport::skipped` because Cut does not accept
+one, and a zero-length line records no step. The tool arms before any object
+exists, names the next end in the status line, marks the crossings while the
+pointer moves and confirms only on the right button. The ribbon's applicability
+table lists it in CAM, DFM, Panel and Stencil.
+
+Command: `cargo test --workspace` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1323 (13 ignored); locale keys 2678;
+`xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.805 — Only the scored cell edges are boxed, so the rail keeps its border
+
+The owner's built panel showed a gold line on the board edge (green arrow) just
+above the rail's real border (red arrow). The line was not `Panel_Rails`: that
+layer already drew the closed rail rectangle at the moat's far side. It was
+`Panel_Inner_Border`, which boxed every cell on all four sides even in a mixed
+panel, where the array border is routed and only the internal seams are scored,
+so the box side fell exactly on the board edge and crossed every tab bridge.
+`add_inner_borders` now boxes all four sides only for a V-cut frame; for a mixed
+array it draws just the sides that face another instance, so a 2 × 2 mixed cell
+gets two sides and a 1 × 1 mixed array gets none (and `measure_panel` reports no
+box either). The rail rectangle is unchanged and still carries both boundaries,
+because its inner side is the anchor of the tab's far row. A 2 × 2 array of
+20 × 10 boards with a 2 mm gap, `rail_mm` 5 and `rail_gap_mm` 2 makes a
+42 × 36 panel: the field spans y 7..29, the bottom `Panel_Rails` rectangle is
+(0,0)–(42,5) and the top one is (0,31)–(42,36), so each inner edge is 2 mm past
+the board edge, each rail is 5 mm deep, and the far hole rows are at y = 5 and
+31 while the near rows sit at 7 and 29. Tests pin those two rectangles, a single
+closed rectangle per existing side, a zero-width rail drawing none, no point in
+either moat outside `Mouse-bite`, the far rows on the inner edges, and the mixed
+box leaving out every field-boundary side.
+
+Command: `cargo test --workspace` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1328 (13 ignored); locale keys 2678;
+`xtask/style-baseline.txt` unchanged and empty.
