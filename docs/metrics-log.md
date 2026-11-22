@@ -13569,3 +13569,20 @@ undo restores 2.0, then type 2.5 and press ArrowUp and expect one step each.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1386 (13 ignored); locale keys 3282;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.821 — A tab drag starts on the press that selects it
+
+Picking a tab in Panel mode selected it on the release, so the first press on an
+unselected tab could only select: the drag began on the next press, and moving
+the pointer during the first gesture did nothing. `TabTool::begin_drag_at` now
+picks the tab under the press and arms the drag when the hit is a hand-placed
+tab, and `drag_tab` runs that before its selected-tab guard, so the same motion
+moves it while the ghost, seam snapping and the single release commit stay as
+they were. A click without motion still only selects and writes nothing, and a
+generated bridge is selected but has no drag to arm. Tests press an unselected
+tab, drag it to the next seam and see one move step, then click one without
+motion and see the specification unchanged.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1388 (13 ignored); locale keys 3282;
+`xtask/style-baseline.txt` unchanged and empty.

@@ -320,9 +320,6 @@ impl Shell {
         {
             return;
         }
-        let Some(super::TabSelection::Placed(_)) = self.ui.tab.selected else {
-            return;
-        };
         let view = View::new(*self.camera, rect, pixels_per_point);
         if response.drag_started_by(egui::PointerButton::Primary) {
             let Some(press) = response.interact_pointer_pos() else {
@@ -330,19 +327,18 @@ impl Shell {
             };
             let at = view.world(press);
             let at = [f64::from(at[0]), f64::from(at[1])];
-            let hit = self
+            // The press picks the tab and arms its drag in one gesture, so the
+            // first motion moves a tab that was not selected yet. Picking also
+            // drops the board's own selection, as a plain tab click does.
+            let generated = self.generated_tabs();
+            if self
                 .ui
                 .tab
-                .selected
-                .and_then(|selection| match selection {
-                    super::TabSelection::Placed(index) => {
-                        self.editors.panel_spec.placed_tabs.get(index)
-                    }
-                    super::TabSelection::Generated(_) => None,
-                })
-                .is_some_and(|tab| etcharion_ops::tab_contains(tab, at));
-            if hit {
-                self.ui.tab.begin_drag(&self.editors.panel_spec);
+                .begin_drag_at(&self.editors.panel_spec, &generated, at)
+            {
+                self.selection = None;
+                self.multi_selection.clear();
+                self.refresh_overlay();
             }
         }
         if response.dragged_by(egui::PointerButton::Primary)

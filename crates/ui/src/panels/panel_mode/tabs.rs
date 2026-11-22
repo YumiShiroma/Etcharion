@@ -267,6 +267,32 @@ impl TabTool {
         true
     }
 
+    /// Picks the tab under a press and arms its drag in the same gesture.
+    ///
+    /// The press must select an unselected tab and start the drag together,
+    /// or the first motion only selects and the owner has to release and press
+    /// again. Only a hand-placed tab can move; a generated bridge is selected
+    /// but has no drag to arm.
+    pub(crate) fn begin_drag_at(
+        &mut self,
+        spec: &PanelSpec,
+        generated: &[GeneratedTab],
+        at: [f64; 2],
+    ) -> bool {
+        if !self.pick(spec, generated, at) {
+            return false;
+        }
+        if let Some(TabSelection::Placed(index)) = self.selected
+            && spec
+                .placed_tabs
+                .get(index)
+                .is_some_and(|tab| etcharion_ops::tab_contains(tab, at))
+        {
+            self.begin_drag(spec);
+        }
+        true
+    }
+
     /// The topmost tab under a panel-space point: placed above generated.
     fn selection_at(
         spec: &PanelSpec,
@@ -872,6 +898,52 @@ mod tests {
         assert_ne!(serde_json::to_vec(&spec).unwrap(), before);
         assert!(tool.cancel(&mut spec));
         assert_eq!(serde_json::to_vec(&spec).unwrap(), before);
+    }
+
+    #[test]
+    fn a_press_on_an_unselected_tab_selects_it_and_arms_the_drag() {
+        // The first press used to only select, so the owner had to release and
+        // press again before the tab would follow the pointer. One gesture now
+        // selects, arms and moves it, and the release is still one step.
+        let mut spec = spec();
+        let channels = channels();
+        let mut history = History::new(8);
+        let mut tool = TabTool::default();
+        tool.arm_tool(PanelTool::Place);
+        tool.stage(&spec, &channels, [28.5, 20.0]);
+        tool.confirm(&mut spec, &mut history);
+        tool.arm_tool(PanelTool::Select);
+        assert_eq!(tool.selected, None, "the tool starts over an empty pick");
+
+        let origin = spec.placed_tabs[0].at;
+        assert!(tool.begin_drag_at(&spec, &generated(), origin));
+        assert_eq!(tool.selected, Some(TabSelection::Placed(0)));
+        assert!(tool.dragging(), "the same press armed the drag");
+
+        tool.drag_to(&mut spec, &channels, [28.5, 22.0]);
+        assert!(tool.finish_drag(&spec, &mut history));
+        assert_eq!(spec.placed_tabs[0].at, [28.5, 22.0]);
+        assert_eq!(history.depth(), 2, "placement plus one move step");
+    }
+
+    #[test]
+    fn a_click_without_motion_selects_a_tab_and_writes_nothing() {
+        let mut spec = spec();
+        let channels = channels();
+        let mut history = History::new(8);
+        let mut tool = TabTool::default();
+        tool.arm_tool(PanelTool::Place);
+        tool.stage(&spec, &channels, [28.5, 20.0]);
+        tool.confirm(&mut spec, &mut history);
+        tool.arm_tool(PanelTool::Select);
+
+        let before = spec.clone();
+        let origin = spec.placed_tabs[0].at;
+        assert!(tool.pick(&spec, &generated(), origin));
+        assert_eq!(tool.selected, Some(TabSelection::Placed(0)));
+        assert!(!tool.dragging(), "a click does not arm a drag");
+        assert_eq!(spec, before, "selecting is not an edit");
+        assert_eq!(history.depth(), 1, "only the placement is a step");
     }
 
     #[test]
