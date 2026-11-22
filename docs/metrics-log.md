@@ -12932,3 +12932,27 @@ armed tool yielding the hint key in en and ru, and the icon being bundled.
 Command: `cargo test -p etcharion-ui ribbon::`, `cargo test -p etcharion-ui
 status::` and `cargo xtask check` (debug, default features). No fixture. Default
 tests 1265 (13 ignored); locale keys 2628.
+
+## 0.0.790 — `url` is patched to 2.5.9 and the advisory gate is green again
+
+`cargo deny check advisories` failed on RUSTSEC-2026-0592 for `url 2.5.8`:
+`Url::origin()` parsed the path of a `blob:` URL as another URL and called itself
+on the result regardless of the inner scheme, so a URL with 10,000 `blob:`
+prefixes overflowed the default 2 MiB stack of a spawned thread, and a stack
+overflow aborts the process where `catch_unwind()` cannot help. The advisory
+names a fixed release, 2.5.9, which takes the inner origin only for `http`,
+`https` and `file` and returns an opaque origin otherwise, so the real fix was a
+lockfile update and not a `deny.toml` entry. `cargo update -p url` moved `url`
+2.5.8 → 2.5.9 and, because it is that crate's own dependency, `form_urlencoded`
+1.2.2 → 1.2.3; no other package moved and nothing was semver-incompatible.
+
+`url` is not a direct dependency of any crate here: the tree is `url` ←
+`webbrowser 1.2.5` ← `egui-winit 0.36.2` ← `eframe 0.36.2` ← `etcharion-ui` ←
+`etcharion-app`, so the exposure is the "open documentation in a browser" path,
+but the advisory gate is repo-wide and the crates.io patch needs no API change.
+The four existing `ignore` entries are untouched — this one never needed one.
+
+Command: `cargo deny check advisories` (advisories ok), `cargo build --workspace
+--all-targets`, `cargo test --workspace` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1265 (13 ignored); locale keys 2628;
+`xtask/style-baseline.txt` unchanged.
