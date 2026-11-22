@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img">
+  <title>Etcharion E — Segmented</title>
+  <desc>The E taken from the wordmark, one to one.</desc>
+  <defs><mask id="notch" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><g fill="#000"></g></mask></defs>
+  <g mask="url(#notch)"><g fill="none" stroke="#d8a542" stroke-width="12" stroke-linecap="butt" stroke-miterlimit="10">
+    <path transform="translate(189.1 108)" d="M 133.8 290 L 6 290 L 6 6 L 133.8 6" stroke-linejoin="miter"/>
+    <path transform="translate(189.1 108)" d="M 20 148 L 105.7 148" stroke-linejoin="miter"/>
+    </g></g>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img">
+  <title>Etcharion E — Negative plate</title>
+  <desc>The E taken from the wordmark, one to one.</desc>
+  <defs><mask id="ehole" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><g fill="none" stroke="#000" stroke-width="12" stroke-linecap="butt" stroke-miterlimit="10"><path transform="translate(183 108)" d="M 6 290 L 6 6 L 139.9 6" stroke-linejoin="miter"/><path transform="translate(183 108)" d="M 6 148 L 110.5 148" stroke-linejoin="miter"/><path transform="translate(183 108)" d="M 6 290 L 139.9 290" stroke-linejoin="miter"/></g><g fill="#fff"></g></mask></defs>
+  <rect x="40" y="40" width="432" height="432" fill="#d8a542" mask="url(#ehole)"/>
+</svg>
