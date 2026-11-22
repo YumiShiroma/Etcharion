@@ -13586,3 +13586,23 @@ motion and see the specification unchanged.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1388 (13 ignored); locale keys 3282;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.822 — About: the layout centres the rows, not an offset
+
+The About body placed its 300-point column with `block_offset`, half the
+leftover, but the visible rows were not the block: the author row stretched to
+the block and left its group at the block's left edge, and each link row's copy
+button sat right after the URL text instead of on the block's right edge. The
+body now draws the rows in `top_down(Align::Center)` with `set_max_width(block)`,
+the author row is allocated at its measured width so the tile and the last text
+keep equal margins, and a link row reserves a fixed copy slot, takes its body
+width with `set_min_width` and ends the button on the block's edge. `block_offset`
+and its test are gone. Measured from the body's content rect at 400 × 340: the
+author group was 42 pt from the left and 165 pt from the right, and the copy
+buttons ended 79.9 and 85.0 pt from the right; now the author group is 103.7 and
+104.1 pt from the edges and both buttons 42 pt. At 360 × 320 the same margins
+are 83.7 and 84.1 pt for the author group and 22 pt for the buttons.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1389 (13 ignored); locale keys 3282;
+`xtask/style-baseline.txt` unchanged and empty.

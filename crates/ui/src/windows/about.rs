@@ -31,6 +31,18 @@ const COPY_GLYPH: &str = crate::fonts::ICON_COPY;
 const COPIED_HOLD: Duration = Duration::from_secs(1);
 /// Width of the author-and-links column, centred under the wordmark.
 const BLOCK_WIDTH: f32 = 300.0;
+/// The monogram tile's side.
+const TILE: f32 = 24.0;
+/// Gap between the monogram tile and the author's name.
+const TILE_GAP: f32 = 2.0;
+/// Point size of the author's name.
+const NAME_SIZE: f32 = 11.0;
+/// Point size of the author's handle.
+const HANDLE_SIZE: f32 = 9.0;
+/// Point size of the author's role.
+const ROLE_SIZE: f32 = 9.5;
+/// Width the copy affordance asks for, so a row can reserve it at its right.
+const COPY_WIDTH: f32 = 30.0;
 /// Share of the content width the wordmark takes.
 const WORDMARK_SHARE: f32 = 0.6;
 /// Row height of the footer's adapter line.
@@ -231,39 +243,38 @@ fn about_body(
     });
     ui.add_space(10.0);
     // The author and the links are one column, centred under the wordmark: the
-    // block is narrower than the window, so the rows must not stretch to its
-    // edges or the composition leans left.
+    // block is narrower than the window, so `set_max_width` hands the layout a
+    // box of exactly the block, and the centred layout places that box on the
+    // window's axis instead of leaving a hand-computed offset to be spent on
+    // item spacing.
     let block = width.min(BLOCK_WIDTH);
-    ui.horizontal(|ui| {
-        ui.add_space(block_offset(width));
-        ui.vertical(|ui| {
-            ui.set_width(block);
-            author_row(ui, model, theme);
-            ui.add_space(10.0);
-            link_row(
-                ui,
-                model,
-                theme,
-                copy,
-                0,
-                &model.github,
-                &model.github_note,
-                GITHUB_URL,
-                true,
-            );
-            ui.add_space(6.0);
-            link_row(
-                ui,
-                model,
-                theme,
-                copy,
-                1,
-                &model.support,
-                &model.support_note,
-                SPONSORS_URL,
-                false,
-            );
-        });
+    ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+        ui.set_max_width(block);
+        author_row(ui, model, theme);
+        ui.add_space(10.0);
+        link_row(
+            ui,
+            model,
+            theme,
+            copy,
+            0,
+            &model.github,
+            &model.github_note,
+            GITHUB_URL,
+            true,
+        );
+        ui.add_space(6.0);
+        link_row(
+            ui,
+            model,
+            theme,
+            copy,
+            1,
+            &model.support,
+            &model.support_note,
+            SPONSORS_URL,
+            false,
+        );
     });
     let footer_top = top + height - FOOTER_HEIGHT;
     let gap = footer_top - ui.cursor().top();
@@ -271,11 +282,6 @@ fn about_body(
         ui.add_space(gap);
     }
     about_footer(ui, model, theme, width)
-}
-
-/// The space to the left of the centred block: zero once it fills the width.
-fn block_offset(width: f32) -> f32 {
-    ((width - width.min(BLOCK_WIDTH)) * 0.5).max(0.0)
 }
 
 /// The version in its strong size, with the build identity beside it, centred.
@@ -312,41 +318,43 @@ fn version_line(model: &AboutModel, theme: Theme, width: f32) -> egui::text::Lay
     job
 }
 
-/// The 24-point monogram tile, the author, the handle and the role.
+/// The 24-point monogram tile, the author, the handle and the role, as one
+/// group: the centred column places the group, so the tile and the last text
+/// keep equal margins instead of an offset computed from the block.
 fn author_row(ui: &mut egui::Ui, model: &AboutModel, theme: Theme) {
-    let width = ui.available_width();
+    let spacing = ui.spacing().item_spacing.x;
+    let handle = format!("@{}", model.author);
+    let (line, role) = {
+        let measure = |text: &str, font: egui::FontId| {
+            ui.painter()
+                .layout_no_wrap(text.to_owned(), font, theme.text())
+                .size()
+                .x
+        };
+        let name = measure(&model.author, egui::FontId::proportional(NAME_SIZE));
+        let handle = measure(&handle, egui::FontId::monospace(HANDLE_SIZE));
+        let role = measure(&model.role, egui::FontId::proportional(ROLE_SIZE));
+        (name + spacing + handle, role)
+    };
+    let room = (ui.available_width() - TILE - TILE_GAP - spacing).max(0.0);
+    let column = line.max(role).min(room);
     ui.allocate_ui_with_layout(
-        egui::vec2(width, 24.0),
+        egui::vec2(TILE + TILE_GAP + spacing + column, TILE),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
-            let (tile, _) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), egui::Sense::hover());
-            ui.painter().rect(
-                tile,
-                egui::CornerRadius::same(6),
-                theme.field(),
-                egui::Stroke::new(1.0, theme.panel_stroke()),
-                egui::StrokeKind::Inside,
-            );
-            ui.painter().text(
-                tile.center(),
-                egui::Align2::CENTER_CENTER,
-                MONOGRAM,
-                egui::FontId::monospace(8.5),
-                theme.text(),
-            );
-            ui.add_space(2.0);
-            let text_width = ui.available_width().max(0.0);
+            author_tile(ui, theme);
+            ui.add_space(TILE_GAP);
             ui.allocate_ui_with_layout(
-                egui::vec2(text_width, 24.0),
+                egui::vec2(column, TILE),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(&model.author).size(11.0).strong());
+                        ui.label(egui::RichText::new(&model.author).size(NAME_SIZE).strong());
                         ui.add(
                             egui::Label::new(
-                                egui::RichText::new(format!("@{}", model.author))
+                                egui::RichText::new(&handle)
                                     .monospace()
-                                    .size(9.0)
+                                    .size(HANDLE_SIZE)
                                     .color(theme.text_tertiary()),
                             )
                             .truncate(),
@@ -355,7 +363,7 @@ fn author_row(ui: &mut egui::Ui, model: &AboutModel, theme: Theme) {
                     ui.add(
                         egui::Label::new(
                             egui::RichText::new(&model.role)
-                                .size(9.5)
+                                .size(ROLE_SIZE)
                                 .color(theme.text_secondary()),
                         )
                         .truncate(),
@@ -363,6 +371,28 @@ fn author_row(ui: &mut egui::Ui, model: &AboutModel, theme: Theme) {
                 },
             );
         },
+    );
+}
+
+/// The monogram tile: the author's initials on a rounded field.
+fn author_tile(ui: &mut egui::Ui, theme: Theme) {
+    let (tile, response) = ui.allocate_exact_size(egui::vec2(TILE, TILE), egui::Sense::hover());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Label, ui.is_enabled(), MONOGRAM)
+    });
+    ui.painter().rect(
+        tile,
+        egui::CornerRadius::same(6),
+        theme.field(),
+        egui::Stroke::new(1.0, theme.panel_stroke()),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().text(
+        tile.center(),
+        egui::Align2::CENTER_CENTER,
+        MONOGRAM,
+        egui::FontId::monospace(8.5),
+        theme.text(),
     );
 }
 
@@ -380,6 +410,7 @@ fn link_row(
     primary: bool,
 ) {
     let width = ui.available_width();
+    let spacing = ui.spacing().item_spacing.x;
     let height = if width >= NOTE_WIDTH { 34.0 } else { 25.0 };
     ui.allocate_ui_with_layout(
         egui::vec2(width, height),
@@ -399,11 +430,14 @@ fn link_row(
                 [14.0, 14.0],
                 egui::Label::new(egui::RichText::new(glyph).size(11.0).color(ink)),
             );
-            let body_width = (ui.available_width() - 30.0).max(0.0);
+            let body_width = (ui.available_width() - COPY_WIDTH - spacing).max(0.0);
             ui.allocate_ui_with_layout(
                 egui::vec2(body_width, height),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
+                    // Take the whole reserved width, so the copy button after it
+                    // lands on the column's right edge instead of after the text.
+                    ui.set_min_width(body_width);
                     ui.horizontal(|ui| {
                         ui.hyperlink_to(
                             egui::RichText::new(name).size(11.0).strong(),
@@ -457,7 +491,7 @@ fn copy_button(
                     .size(10.0)
                     .color(theme.text_secondary()),
             )
-            .min_size(egui::vec2(22.0, 20.0)),
+            .min_size(egui::vec2(COPY_WIDTH, 20.0)),
         )
         .on_hover_text(tooltip);
     if response.clicked() {
@@ -640,6 +674,110 @@ mod tests {
         harness.get_by_label(SPONSORS_URL);
     }
 
+    /// Every rect of the About body that carries its horizontal axis, as the
+    /// accessibility tree reports it.
+    struct Axis {
+        body: egui::Rect,
+        tile: egui::Rect,
+        author: egui::Rect,
+        last: egui::Rect,
+        buttons: Vec<egui::Rect>,
+    }
+
+    /// Renders the body in a harness of `size` and collects the axis rects.
+    fn about_axis(size: [f32; 2]) -> Axis {
+        let about = model("test adapter");
+        let mut harness = Harness::builder().with_size(size).build_ui_state(
+            move |ui, state: &mut (brand::WordmarkCache, CopyState, egui::Rect)| {
+                Theme::Dark.apply(ui.ctx());
+                state.2 = ui.max_rect();
+                let height = ui.available_height();
+                about_body(ui, &about, Theme::Dark, &mut state.0, &mut state.1, height);
+            },
+            (
+                brand::WordmarkCache::default(),
+                CopyState::default(),
+                egui::Rect::NOTHING,
+            ),
+        );
+        harness.run();
+        let probe = model("test adapter");
+        let last = harness
+            .get_by_label(&format!("@{}", probe.author))
+            .rect()
+            .union(harness.get_by_label(&probe.role).rect());
+        Axis {
+            body: harness.state().2,
+            tile: harness.get_by_label(MONOGRAM).rect(),
+            author: harness.get_by_label(&probe.author).rect(),
+            last,
+            buttons: harness
+                .get_all_by_label(COPY_GLYPH)
+                .map(|node| node.rect())
+                .collect(),
+        }
+    }
+
+    /// The margins the eye compares: the monogram tile's on the left, the last
+    /// text of the author row on the right.
+    fn margins(axis: &Axis) -> (f32, f32) {
+        (
+            axis.tile.left() - axis.body.left(),
+            axis.body.right() - axis.last.right(),
+        )
+    }
+
+    /// The author row is one unit whose first element is the monogram tile and
+    /// whose last is the handle or the role; it sits as far from the right edge
+    /// as the tile does from the left, and a copy button mirrors that margin.
+    #[test]
+    fn the_author_row_and_the_copy_buttons_share_the_window_axis() {
+        let axis = about_axis([400.0, 340.0]);
+        let (left, right) = margins(&axis);
+        assert!(
+            (left - right).abs() <= 1.0,
+            "the author row leans: {left} pt left, {right} pt right"
+        );
+        assert!(
+            axis.author.left() > axis.tile.right(),
+            "the author's name is not after the tile"
+        );
+        assert_eq!(axis.buttons.len(), 2);
+        let edge = (axis.body.width() - axis.body.width().min(BLOCK_WIDTH)) * 0.5;
+        for button in &axis.buttons {
+            let margin = axis.body.right() - button.right();
+            assert!(
+                (margin - edge).abs() <= 1.0,
+                "a copy button ends {margin} pt from the edge, the block ends {edge} pt from it"
+            );
+        }
+    }
+
+    /// The minimum window keeps the same axis and nothing leaves the content.
+    #[test]
+    fn the_narrow_about_row_keeps_the_axis_and_nothing_overflows() {
+        let axis = about_axis([360.0, 320.0]);
+        let (left, right) = margins(&axis);
+        assert!(
+            (left - right).abs() <= 1.0,
+            "the narrow author row leans: {left} pt left, {right} pt right"
+        );
+        for rect in [axis.tile, axis.author, axis.last] {
+            assert!(
+                rect.left() >= axis.body.left() && rect.right() <= axis.body.right(),
+                "{rect:?} leaves {:?}",
+                axis.body
+            );
+        }
+        for button in &axis.buttons {
+            assert!(
+                button.right() <= axis.body.right() + 1.0,
+                "a copy button leaves {:?}",
+                axis.body
+            );
+        }
+    }
+
     #[test]
     fn both_locales_carry_every_about_key() {
         let keys = [
@@ -663,20 +801,5 @@ mod tests {
                 assert!(localizer.has(key), "{locale}: {key} is missing");
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod centring {
-    use super::*;
-
-    /// The block is centred: equal margins once there is room, none when the
-    /// window is narrower than the block itself.
-    #[test]
-    fn the_block_sits_in_the_middle_and_never_overflows() {
-        assert_eq!(block_offset(400.0), (400.0 - BLOCK_WIDTH) * 0.5);
-        assert_eq!(block_offset(360.0), (360.0 - BLOCK_WIDTH) * 0.5);
-        assert_eq!(block_offset(BLOCK_WIDTH), 0.0);
-        assert_eq!(block_offset(200.0), 0.0, "no negative margin");
     }
 }

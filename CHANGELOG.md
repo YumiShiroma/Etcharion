@@ -32,6 +32,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **about:** centre the author row and the link buttons with the layout, and let both copy buttons end on the block's edge
+
 - **ui:** commit a dragged tab field once on release, while a typed value and an arrow key commit at once
 
 - **panel:** select a tab on the press that starts its drag, so one motion moves it
