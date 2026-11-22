@@ -32,6 +32,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **help:** drop the still picture and its captions that the sections and clips replaced
+
 - **about:** centre the author and the links as one column
 
 - **ui:** give arrows, operators and the copy glyph a bundled face, and draw quoted paths in monospace

@@ -13536,3 +13536,18 @@ Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1384 (13 ignored); locale keys 3342;
 `xtask/style-baseline.txt` unchanged and empty.
 
+
+## 0.0.819 — Help has one animation system, not two
+
+The guide page carried its sections and clips and then, below them, the old
+still picture and its caption from the previous design: two animation systems on
+one page, the lower one static and wrong in the same ways the clips had been
+fixed for. `windows/help_diagram.rs`, the `Diagram` enum, `HelpTopic::diagram`,
+`HelpTopic::demo` and the sixteen `help-*-demo` captions are gone, the body no
+longer allocates the 170-point still or its 2.4-second phase, and the fourteen
+help keys nothing referenced any more went with them. A test fails if a
+`-demo` key comes back.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1384 (13 ignored); locale keys 3282;
+`xtask/style-baseline.txt` unchanged and empty.

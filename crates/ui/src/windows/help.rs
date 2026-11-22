@@ -5,7 +5,7 @@
 //! topic carries a small diagram drawn with the same painter as the board, so
 //! the picture cannot go stale the way a screenshot does.
 
-use crate::windows::help_clips::{clip_phase, draw_help_clip};
+use crate::windows::help_clips::draw_help_clip;
 use crate::windows::help_sections::{Section, sections};
 use crate::windows::topic_window::{
     RectForce, TOPIC_WINDOW, TOPIC_WINDOW_MIN, TopicRow, keep_window_rect, topic_content_height,
@@ -160,28 +160,6 @@ impl HelpTopic {
         }
     }
 
-    /// A line under the picture saying what to watch.
-    fn demo(self) -> &'static str {
-        match self {
-            Self::Start => "help-start-demo",
-            Self::Window => "help-window-demo",
-            Self::Cam => "help-cam-demo",
-            Self::Select => "help-select-demo",
-            Self::Edit => "help-edit-demo",
-            Self::Apertures => "help-apertures-demo",
-            Self::Panel => "help-panel-demo",
-            Self::Stencil => "help-stencil-demo",
-            Self::Dfm => "help-dfm-demo",
-            Self::Reports => "help-reports-demo",
-            Self::Files => "help-files-demo",
-            Self::Origins => "help-origins-demo",
-            Self::Prefs => "help-preferences-demo",
-            Self::Keys => "help-keys-demo",
-            Self::Limits => "help-limits-demo",
-            Self::Trouble => "help-trouble-demo",
-        }
-    }
-
     /// The windows this page talks about, as (name key, purpose key).
     fn windows(self) -> &'static [(&'static str, &'static str)] {
         match self {
@@ -230,61 +208,6 @@ impl HelpTopic {
             Self::Trouble => &[("help-trouble-w1n", "help-trouble-w1p")],
         }
     }
-
-    /// Which diagram the page draws.
-    fn diagram(self) -> Diagram {
-        match self {
-            Self::Start => Diagram::Board,
-            Self::Window => Diagram::Panels,
-            Self::Cam => Diagram::Layers,
-            Self::Select => Diagram::Board,
-            Self::Edit => Diagram::Tools,
-            Self::Apertures => Diagram::Shapes,
-            Self::Panel => Diagram::Array,
-            Self::Stencil => Diagram::Paste,
-            Self::Dfm => Diagram::Finding,
-            Self::Reports => Diagram::Table,
-            Self::Files => Diagram::Files,
-            Self::Origins => Diagram::Crosshair,
-            Self::Prefs => Diagram::Toggles,
-            Self::Keys => Diagram::Keys,
-            Self::Limits => Diagram::Note,
-            Self::Trouble => Diagram::Note,
-        }
-    }
-}
-
-/// The small picture beside a walkthrough.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Diagram {
-    /// A board under the cursor, with the fit frame.
-    Board,
-    /// A layer stack with one row picked.
-    Layers,
-    /// A 2 by 2 array with seams and tabs.
-    Array,
-    /// Pads with paste openings over them.
-    Paste,
-    /// A board with a finding marked.
-    Finding,
-    /// The standard shapes in a row.
-    Shapes,
-    /// A folder and three file types.
-    Files,
-    /// A key cap.
-    Keys,
-    /// The shell: two stacks and the board between them.
-    Panels,
-    /// A row of tool buttons.
-    Tools,
-    /// A report table.
-    Table,
-    /// Axes and a snapped crosshair.
-    Crosshair,
-    /// Three switches, one of them on.
-    Toggles,
-    /// A page with a warning.
-    Note,
 }
 
 /// Help window state: the search, the open topic and the rect force.
@@ -431,25 +354,10 @@ impl Shell {
                     &mut self.ui.help,
                     now,
                 );
-                let (rect, _) = ui.allocate_exact_size(
-                    egui::vec2(ui.available_width().min(420.0), 170.0),
-                    egui::Sense::hover(),
-                );
-                // The picture is a loop rather than a still: one cycle every
-                // 2.4 s, and the window asks for the next frame only while it
-                // is open and the reader has not stopped the motion.
-                let phase = clip_phase(self.ui.help.clips_paused, self.ui.help.clip_time, now, 2.4);
                 if !self.ui.help.clips_paused {
                     ui.ctx()
                         .request_repaint_after(std::time::Duration::from_millis(16));
                 }
-                self.help_diagram(ui, rect, topic.diagram(), phase);
-                ui.add_space(4.0);
-                ui.label(
-                    egui::RichText::new(self.localizer.tr(topic.demo()))
-                        .size(9.5)
-                        .color(self.theme.text_tertiary()),
-                );
                 if topic == HelpTopic::Keys {
                     ui.add_space(6.0);
                     ui.weak(self.localizer.tr("help-keys-hint"));
@@ -648,7 +556,7 @@ fn matching_topics(localizer: &Localizer, query: &str) -> Vec<HelpTopic> {
 /// Every string a topic page shows, lowercased for the search.
 fn topic_text(localizer: &Localizer, topic: HelpTopic) -> String {
     let mut text = String::new();
-    for key in [topic.title(), topic.keywords(), topic.intro(), topic.demo()] {
+    for key in [topic.title(), topic.keywords(), topic.intro()] {
         text.push_str(&localizer.tr(key));
         text.push(' ');
     }
@@ -753,6 +661,23 @@ mod tests {
         assert!(harness.query_by_label("Keyboard").is_none());
     }
 
+    /// The page used to end with an old still picture and a caption under it,
+    /// left over from before the guide had sections and clips: two animation
+    /// systems on one page, one of them wrong. The captions are gone and must
+    /// not come back as unreferenced keys.
+    #[test]
+    fn the_old_still_captions_are_gone() {
+        for (locale, text) in [
+            ("en", include_str!("../../../i18n/locales/en/etcharion.ftl")),
+            ("ru", include_str!("../../../i18n/locales/ru/etcharion.ftl")),
+        ] {
+            assert!(
+                !text.lines().any(|line| line.contains("-demo =")),
+                "{locale}: a still caption is back"
+            );
+        }
+    }
+
     #[test]
     fn every_help_key_exists_in_both_languages() {
         for locale in ["en", "ru"] {
@@ -767,7 +692,6 @@ mod tests {
                     topic.intro(),
                     topic.keywords(),
                     topic.group(),
-                    topic.demo(),
                 ] {
                     assert!(
                         !localizer.tr(key).starts_with('⟦'),
