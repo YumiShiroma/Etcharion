@@ -57,12 +57,13 @@ fn push_dashed(lines: &mut Vec<([f32; 2], [f32; 2])>, a: [f32; 2], b: [f32; 2]) 
 }
 
 impl Shell {
-    /// Arms the Place tab tool on the panel in front.
+    /// Arms a panel editing tool on the panel in front.
     ///
     /// A tab lives in the panel specification and is drawn on the derived
     /// board, so there has to be a panel: the status line says to build one
-    /// rather than placing a tab that no document would show.
-    pub(crate) fn arm_place_tab(&mut self) {
+    /// rather than arming a tool no document would show. Arming drops the old
+    /// selection first, so a tool can never apply to what was picked before it.
+    pub(crate) fn arm_panel_tool(&mut self, tool: super::PanelTool) {
         if self.ui.documents.active != DocumentId::Panel || !self.has_panel() {
             self.saved = Some(self.localizer.tr("tab-needs-panel"));
             return;
@@ -82,8 +83,13 @@ impl Shell {
         self.cancel_move();
         self.tool_mode = ToolMode::Select;
         self.clear_selection();
-        self.ui.tab.arm();
+        self.ui.tab.arm_tool(tool);
         self.refresh_overlay();
+    }
+
+    /// Arms the Place tab tool on the panel in front.
+    pub(crate) fn arm_place_tab(&mut self) {
+        self.arm_panel_tool(super::PanelTool::Place);
     }
 
     /// The routed channels a manual tab may snap to.
@@ -102,7 +108,7 @@ impl Shell {
         etcharion_ops::generated_tabs(&self.editors.panel_spec, &metrics)
     }
 
-    /// Places one default tab at the snapped panel-space point.
+    /// Stages one tab at a snapped panel-space point; a second click drops it.
     pub(crate) fn place_tab_at(&mut self, point: [f32; 2]) {
         if self.editors.panel_build.metrics.is_none() {
             self.saved = Some(self.localizer.tr("tab-needs-panel"));
@@ -110,14 +116,21 @@ impl Shell {
         }
         let channels = self.tab_channels();
         let at = [f64::from(point[0]), f64::from(point[1])];
-        if self.ui.tab.place(
-            &mut self.editors.panel_spec,
-            &mut self.history,
-            &channels,
-            at,
-        ) {
-            self.finish_tab_edit();
+        if self.ui.tab.stage(&channels, at) {
+            self.refresh_overlay();
         }
+    }
+
+    /// Stages one tab on every cut line the rubber band crosses.
+    pub(crate) fn stage_tab_box(&mut self, from: [f32; 2], to: [f32; 2]) -> bool {
+        let channels = self.tab_channels();
+        let from = [f64::from(from[0]), f64::from(from[1])];
+        let to = [f64::from(to[0]), f64::from(to[1])];
+        let staged = self.ui.tab.stage_box(&channels, from, to);
+        if staged {
+            self.refresh_overlay();
+        }
+        staged
     }
 
     /// Selects the placed tab under a panel-space point.
@@ -143,32 +156,66 @@ impl Shell {
         false
     }
 
-    /// Rotates the selected tab a quarter turn, as one undo step.
-    pub(crate) fn rotate_selected_tab(&mut self) {
-        if self.mode != Mode::Panelize {
-            return;
-        }
-        if self
+    /// Adds or drops the tab under a panel-space point for the armed tool.
+    pub(crate) fn pick_panel_tab_at(&mut self, point: [f32; 2]) -> bool {
+        let at = [f64::from(point[0]), f64::from(point[1])];
+        let generated = self.generated_tabs();
+        let picked = self
             .ui
             .tab
-            .rotate(&mut self.editors.panel_spec, &mut self.history)
-        {
+            .pick_toggle(&self.editors.panel_spec, &generated, at);
+        if picked {
+            self.refresh_overlay();
+        }
+        picked
+    }
+
+    /// Adds every tab a panel-space box catches to the armed tool's set.
+    pub(crate) fn pick_panel_tab_box(&mut self, from: [f32; 2], to: [f32; 2]) -> usize {
+        let from = [f64::from(from[0]), f64::from(from[1])];
+        let to = [f64::from(to[0]), f64::from(to[1])];
+        let generated = self.generated_tabs();
+        let added = self
+            .ui
+            .tab
+            .pick_box(&self.editors.panel_spec, &generated, from, to);
+        if added > 0 {
+            self.refresh_overlay();
+        }
+        added
+    }
+
+    /// Confirms the armed panel tool: its set lands as one undo step.
+    pub(crate) fn confirm_panel_tool(&mut self) {
+        let changed = self
+            .ui
+            .tab
+            .confirm(&mut self.editors.panel_spec, &mut self.history);
+        if changed {
             self.finish_tab_edit();
+        } else {
+            self.refresh_overlay();
         }
     }
 
-    /// Removes the selected tab, as one undo step.
+    /// Leaves the armed panel tool, restoring a drag and dropping every pick.
+    pub(crate) fn cancel_panel_tool(&mut self) {
+        self.ui.tab.cancel(&mut self.editors.panel_spec);
+        if self.ui.tab.take_rebuild() {
+            self.rebuild_panel_board();
+        } else {
+            self.refresh_overlay();
+        }
+    }
+
+    /// Arms Rotate over a cleared pick set instead of turning a stale tab.
+    pub(crate) fn rotate_selected_tab(&mut self) {
+        self.arm_panel_tool(super::PanelTool::Rotate);
+    }
+
+    /// Arms Delete over a cleared pick set instead of removing a stale tab.
     pub(crate) fn delete_selected_tab(&mut self) {
-        if self.mode != Mode::Panelize {
-            return;
-        }
-        if self
-            .ui
-            .tab
-            .remove(&mut self.editors.panel_spec, &mut self.history)
-        {
-            self.finish_tab_edit();
-        }
+        self.arm_panel_tool(super::PanelTool::Delete);
     }
 
     /// Applies a drag frame to the selected hand-placed tab.
@@ -178,7 +225,8 @@ impl Shell {
         rect: egui::Rect,
         pixels_per_point: f32,
     ) {
-        if self.mode != Mode::Panelize {
+        if self.mode != Mode::Panelize || self.ui.tab.armed_tool() != Some(super::PanelTool::Select)
+        {
             return;
         }
         let Some(super::TabSelection::Placed(_)) = self.ui.tab.selected else {
@@ -246,6 +294,14 @@ impl Shell {
             && let Some(ghost) = self.ui.tab.ghost()
         {
             push_tab(lines, &ghost, true);
+            return;
+        }
+        // Staged tabs exist only in the tool until the right button confirms,
+        // so they are drawn here instead of on the derived board.
+        for tab in self.ui.tab.staged() {
+            push_tab(lines, tab, true);
+        }
+        if self.ui.tab.armed_tool() == Some(super::PanelTool::Place) {
             return;
         }
         let tab = match self.ui.tab.selected {

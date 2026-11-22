@@ -47,7 +47,7 @@ pub(crate) enum RibbonAction {
 
 impl RibbonAction {
     /// Every entry, in the order a fresh session sees them.
-    pub(crate) const ALL: [Self; 41] = [
+    pub(crate) const ALL: [Self; 44] = [
         Self::New,
         Self::Save,
         Self::Open,
@@ -88,6 +88,9 @@ impl RibbonAction {
         Self::Tool(Tool::SaveRecipe),
         Self::Tool(Tool::BuildPanel),
         Self::Tool(Tool::PlaceTab),
+        Self::Tool(Tool::SelectTabs),
+        Self::Tool(Tool::RotateTabs),
+        Self::Tool(Tool::DeleteTabs),
         Self::Tool(Tool::Labels),
     ];
 
@@ -231,7 +234,13 @@ impl RibbonAction {
                 | Tool::SaveRecipe
                 | Tool::Labels,
             ) => matches!(mode, Mode::Stencil),
-            Self::Tool(Tool::BuildPanel | Tool::PlaceTab) => matches!(mode, Mode::Panelize),
+            Self::Tool(
+                Tool::BuildPanel
+                | Tool::PlaceTab
+                | Tool::SelectTabs
+                | Tool::RotateTabs
+                | Tool::DeleteTabs,
+            ) => matches!(mode, Mode::Panelize),
             Self::Tool(_) => false,
         }
     }
@@ -543,6 +552,9 @@ const fn tool_key(tool: Tool) -> &'static str {
         Tool::Redo => "redo",
         Tool::BuildPanel => "build_panel",
         Tool::PlaceTab => "place_tab",
+        Tool::SelectTabs => "select_tabs",
+        Tool::RotateTabs => "rotate_tabs",
+        Tool::DeleteTabs => "delete_tabs",
         Tool::Collect => "collect",
         Tool::NewAperture => "new_aperture",
         Tool::ApertureLibrary => "aperture_library",
@@ -575,6 +587,8 @@ const fn tool_shortcut(tool: Tool) -> Option<Shortcut> {
         Tool::Redo => Some(Shortcut::Redo),
         Tool::Move => Some(Shortcut::Move),
         Tool::Delete => Some(Shortcut::Delete),
+        Tool::RotateTabs => Some(Shortcut::RotateTab),
+        Tool::DeleteTabs => Some(Shortcut::Delete),
         Tool::NewAperture => Some(Shortcut::ApertureEditor),
         _ => None,
     }
@@ -598,6 +612,9 @@ const fn tool_group(tool: Tool) -> &'static str {
         | Tool::SaveRecipe
         | Tool::BuildPanel
         | Tool::PlaceTab
+        | Tool::SelectTabs
+        | Tool::RotateTabs
+        | Tool::DeleteTabs
         | Tool::NewAperture
         | Tool::ApertureLibrary
         | Tool::Collect
@@ -670,13 +687,18 @@ mod tests {
     }
 
     #[test]
-    fn place_tab_is_in_the_panel_arrangement_by_default() {
+    fn the_panel_tab_tools_are_in_the_panel_arrangement_by_default() {
         let layout = Layout::default();
-        let build = RibbonAction::Tool(Tool::BuildPanel);
         let panel = actions_for(&layout, Mode::Panelize);
         assert_eq!(
-            &panel[panel.len() - 2..],
-            &[build, RibbonAction::Tool(Tool::PlaceTab)]
+            &panel[panel.len() - 5..],
+            &[
+                RibbonAction::Tool(Tool::BuildPanel),
+                RibbonAction::Tool(Tool::PlaceTab),
+                RibbonAction::Tool(Tool::SelectTabs),
+                RibbonAction::Tool(Tool::RotateTabs),
+                RibbonAction::Tool(Tool::DeleteTabs),
+            ]
         );
         assert_eq!(panel, default_order(Mode::Panelize));
     }

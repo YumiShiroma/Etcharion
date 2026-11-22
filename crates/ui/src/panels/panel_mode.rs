@@ -14,7 +14,7 @@ mod settings;
 mod tabs;
 mod tabs_actions;
 
-pub(crate) use tabs::{TabSelection, TabTool};
+pub(crate) use tabs::{PanelTool, TabSelection, TabTool};
 
 /// What the last build produced, kept while the panel is the board.
 ///

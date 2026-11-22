@@ -539,9 +539,10 @@ impl Shell {
         }
         // A clear view: the first press leaves the command, the next drops the
         // selection.
-        if self.ui.tab.armed {
-            self.ui.tab.armed = false;
-            self.refresh_overlay();
+        if self.ui.tab.armed_tool().is_some() {
+            // The armed panel tool has changed nothing yet; Esc drops every
+            // pick and any staged tab, so the panel stays exactly as it was.
+            self.cancel_panel_tool();
         } else if self.ui.tab.selected.take().is_some() {
             // The tab selection is its own; Esc drops it before the board's.
             self.refresh_overlay();
@@ -641,9 +642,9 @@ impl Shell {
             self.redo_last();
         }
         if keys.has(Shortcut::Delete) {
-            // A placed tab is the selection Panel mode owns; the board's
-            // object and part targets are for the other modes.
-            if self.ui.tab.selected.is_some() {
+            // In Panel mode Delete arms the tab tool; it never acts on the tab
+            // that happened to be selected before the key.
+            if self.mode == Mode::Panelize {
                 self.delete_selected_tab();
             } else {
                 // Objects first: a part is made of pads, so when both are
@@ -670,14 +671,21 @@ impl Shell {
         if keys.has(Shortcut::CycleBackward) {
             self.cycle_selection(false);
         }
-        if keys.has(Shortcut::RotateTab) {
+        if self.mode == Mode::Panelize
+            && (keys.has(Shortcut::RotateTab)
+                || keys.has(Shortcut::RotateClockwise)
+                || keys.has(Shortcut::RotateAnticlockwise))
+        {
+            // Panel rotation always arms the tool: the picked set is what
+            // turns, and only the right button turns it.
             self.rotate_selected_tab();
-        }
-        if keys.has(Shortcut::RotateClockwise) {
-            self.arm_command(Command::Rotate(90.0));
-        }
-        if keys.has(Shortcut::RotateAnticlockwise) {
-            self.arm_command(Command::Rotate(-90.0));
+        } else {
+            if keys.has(Shortcut::RotateClockwise) {
+                self.arm_command(Command::Rotate(90.0));
+            }
+            if keys.has(Shortcut::RotateAnticlockwise) {
+                self.arm_command(Command::Rotate(-90.0));
+            }
         }
         if keys.has(Shortcut::MirrorX) {
             self.arm_command(Command::MirrorX);

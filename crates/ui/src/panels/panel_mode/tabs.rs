@@ -16,13 +16,67 @@ pub(crate) enum TabSelection {
     Generated(TabKey),
 }
 
-/// The armed tool and the tab it has selected.
+/// Whether two tabs occupy the same spot, so a box cannot stage a duplicate.
+fn same_place(a: &Tab, b: &Tab) -> bool {
+    (a.at[0] - b.at[0]).abs() < 1e-6 && (a.at[1] - b.at[1]).abs() < 1e-6
+}
+
+/// Whether any corner of a bridge falls inside the box.
+///
+/// A tab is small against a panel, so this is the same "touches the band" rule
+/// the board's box selection uses, without asking the geometry engine.
+fn tab_in_box(tab: &Tab, from: [f64; 2], to: [f64; 2]) -> bool {
+    let (x0, x1) = (from[0].min(to[0]), from[0].max(to[0]));
+    let (y0, y1) = (from[1].min(to[1]), from[1].max(to[1]));
+    etcharion_ops::tab_corners(tab)
+        .iter()
+        .any(|corner| corner[0] >= x0 && corner[0] <= x1 && corner[1] >= y0 && corner[1] <= y1)
+}
+
+/// A panel editing tool, armed before it touches the specification.
+///
+/// Every one follows the same order: arm, pick tabs, confirm with the right
+/// button. Nothing in the specification changes before the confirmation, so
+/// `Esc` can always leave the panel as it was.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PanelTool {
+    /// Place a tab on a cut line.
+    Place,
+    /// Pick tabs to inspect or drag.
+    Select,
+    /// Turn the picked tabs a quarter turn.
+    Rotate,
+    /// Remove the picked tabs, generated bridges included.
+    Delete,
+}
+
+impl PanelTool {
+    /// Every tool, for the arming and hint tests.
+    #[cfg(test)]
+    pub(crate) const ALL: [Self; 4] = [Self::Place, Self::Select, Self::Rotate, Self::Delete];
+
+    /// The Fluent key that names this tool while it is armed.
+    pub(crate) const fn hint_key(self) -> &'static str {
+        match self {
+            Self::Place => "tab-place-armed",
+            Self::Select => "tab-select-armed",
+            Self::Rotate => "tab-rotate-armed",
+            Self::Delete => "tab-delete-armed",
+        }
+    }
+}
+
+/// The armed tool and the tabs it has picked.
 #[derive(Default)]
 pub(crate) struct TabTool {
-    /// The tool waits for a click on the stage.
-    pub(crate) armed: bool,
-    /// The tab the overlay and the fields describe.
+    /// The tool that owns the next click, if any.
+    tool: Option<PanelTool>,
+    /// The tab the overlay and the fields describe; the last pick.
     pub(crate) selected: Option<TabSelection>,
+    /// Every tab the armed tool has picked.
+    picked: Vec<TabSelection>,
+    /// Tabs the Place tool has staged; they join the spec on confirmation.
+    staged: Vec<Tab>,
     /// The specification a drag started from, kept for its one undo step.
     drag: Option<PanelSpec>,
     /// Where a snapped drag would land, drawn dashed until the release.
@@ -32,9 +86,36 @@ pub(crate) struct TabTool {
 }
 
 impl TabTool {
-    /// Arms the tool: the next left click places a tab, the right one confirms.
-    pub(crate) fn arm(&mut self) {
-        self.armed = true;
+    /// Arms `tool` over an empty pick set and an untouched specification.
+    pub(crate) fn arm_tool(&mut self, tool: PanelTool) {
+        self.tool = Some(tool);
+        self.selected = None;
+        self.picked.clear();
+        self.staged.clear();
+        self.drag = None;
+        self.ghost = None;
+    }
+
+    /// The tool that owns the next stage click.
+    #[must_use]
+    pub(crate) fn armed_tool(&self) -> Option<PanelTool> {
+        self.tool
+    }
+
+    /// How many tabs the armed tool has picked or staged.
+    #[must_use]
+    pub(crate) fn pick_count(&self) -> usize {
+        if self.tool == Some(PanelTool::Place) {
+            self.staged.len()
+        } else {
+            self.picked.len()
+        }
+    }
+
+    /// The staged tabs the Place tool will add on confirmation.
+    #[must_use]
+    pub(crate) fn staged(&self) -> &[Tab] {
+        &self.staged
     }
 
     /// The hand-placed tab under a panel-space point, topmost first.
@@ -44,25 +125,184 @@ impl TabTool {
             .rposition(|tab| etcharion_ops::tab_contains(tab, at))
     }
 
-    /// Places the default tab on the nearest channel within 2 mm.
+    /// Stages a tab on the nearest channel, or removes one already staged.
     ///
-    /// Returns whether the specification changed; the caller rebuilds once
-    /// when a step was recorded. A click away from every channel places
-    /// nothing, because a bridge that does not reach the copper is the defect
-    /// this template exists to remove.
-    pub(crate) fn place(
-        &mut self,
-        spec: &mut PanelSpec,
-        history: &mut History,
-        channels: &[Channel],
-        at: [f64; 2],
-    ) -> bool {
+    /// A click away from every channel stages nothing, because a bridge that
+    /// does not reach the copper is the defect this template exists to remove.
+    pub(crate) fn stage(&mut self, channels: &[Channel], at: [f64; 2]) -> bool {
+        if let Some(position) = self
+            .staged
+            .iter()
+            .position(|tab| etcharion_ops::tab_contains(tab, at))
+        {
+            self.staged.remove(position);
+            return true;
+        }
         let Some(tab) = snap_tab(&Tab::default_at(at), at, channels) else {
             return false;
         };
+        if self.staged.iter().any(|staged| same_place(staged, &tab)) {
+            return false;
+        }
+        self.staged.push(tab);
+        true
+    }
+
+    /// Stages one tab on every channel the box crosses.
+    ///
+    /// A box is another way to say "here": a tab on each cut line inside it,
+    /// at the box's centre along that line and never past its usable run.
+    pub(crate) fn stage_box(&mut self, channels: &[Channel], from: [f64; 2], to: [f64; 2]) -> bool {
+        let (x0, x1) = (from[0].min(to[0]), from[0].max(to[0]));
+        let (y0, y1) = (from[1].min(to[1]), from[1].max(to[1]));
+        let mut staged = false;
+        for channel in channels {
+            let at = match channel.axis {
+                etcharion_ops::ChannelAxis::Vertical => {
+                    if channel.at < x0 || channel.at > x1 {
+                        continue;
+                    }
+                    [channel.at, ((y0 + y1) / 2.0).clamp(channel.lo, channel.hi)]
+                }
+                etcharion_ops::ChannelAxis::Horizontal => {
+                    if channel.at < y0 || channel.at > y1 {
+                        continue;
+                    }
+                    [((x0 + x1) / 2.0).clamp(channel.lo, channel.hi), channel.at]
+                }
+            };
+            let Some(tab) = snap_tab(&Tab::default_at(at), at, channels) else {
+                continue;
+            };
+            if !self.staged.iter().any(|staged| same_place(staged, &tab)) {
+                self.staged.push(tab);
+                staged = true;
+            }
+        }
+        staged
+    }
+
+    /// Adds or removes one tab in the armed tool's pick set.
+    fn toggle(&mut self, selection: TabSelection) {
+        if let Some(position) = self.picked.iter().position(|other| *other == selection) {
+            self.picked.remove(position);
+            if self.selected == Some(selection) {
+                self.selected = self.picked.last().copied();
+            }
+            return;
+        }
+        self.picked.push(selection);
+        self.selected = Some(selection);
+    }
+
+    /// Picks the tab under `at` for the armed tool; a second click drops it.
+    pub(crate) fn pick_toggle(
+        &mut self,
+        spec: &PanelSpec,
+        generated: &[GeneratedTab],
+        at: [f64; 2],
+    ) -> bool {
+        let Some(selection) = Self::selection_at(spec, generated, at) else {
+            return false;
+        };
+        self.toggle(selection);
+        true
+    }
+
+    /// Adds every tab a box catches to the armed tool's pick set.
+    pub(crate) fn pick_box(
+        &mut self,
+        spec: &PanelSpec,
+        generated: &[GeneratedTab],
+        from: [f64; 2],
+        to: [f64; 2],
+    ) -> usize {
+        let mut added = 0;
+        for (index, tab) in spec.placed_tabs.iter().enumerate() {
+            if tab_in_box(tab, from, to) {
+                let selection = TabSelection::Placed(index);
+                if !self.picked.contains(&selection) {
+                    self.picked.push(selection);
+                    self.selected = Some(selection);
+                    added += 1;
+                }
+            }
+        }
+        for generated in generated {
+            if tab_in_box(&generated.tab, from, to) {
+                let selection = TabSelection::Generated(generated.key);
+                if !self.picked.contains(&selection) {
+                    self.picked.push(selection);
+                    self.selected = Some(selection);
+                    added += 1;
+                }
+            }
+        }
+        added
+    }
+
+    /// Selects the tab under `at` without a tool, for the fields and a drag.
+    pub(crate) fn pick(
+        &mut self,
+        spec: &PanelSpec,
+        generated: &[GeneratedTab],
+        at: [f64; 2],
+    ) -> bool {
+        let Some(selection) = Self::selection_at(spec, generated, at) else {
+            return false;
+        };
+        self.selected = Some(selection);
+        true
+    }
+
+    /// The topmost tab under a panel-space point: placed above generated.
+    fn selection_at(
+        spec: &PanelSpec,
+        generated: &[GeneratedTab],
+        at: [f64; 2],
+    ) -> Option<TabSelection> {
+        if let Some(index) = Self::hit(&spec.placed_tabs, at) {
+            return Some(TabSelection::Placed(index));
+        }
+        generated
+            .iter()
+            .rev()
+            .find(|generated| etcharion_ops::tab_contains(&generated.tab, at))
+            .map(|generated| TabSelection::Generated(generated.key))
+    }
+
+    /// Applies the armed tool to its picked set as one undo step.
+    ///
+    /// The tool always ends here, whether or not it had anything to apply: the
+    /// right button confirms the set, not the number of objects in it. Only a
+    /// confirmation touches the specification.
+    pub(crate) fn confirm(&mut self, spec: &mut PanelSpec, history: &mut History) -> bool {
+        let Some(tool) = self.tool.take() else {
+            return false;
+        };
+        self.drag = None;
+        self.ghost = None;
+        let changed = match tool {
+            PanelTool::Place => self.commit_staged(spec, history),
+            PanelTool::Select => false,
+            PanelTool::Rotate => self.rotate_picked(spec, history),
+            PanelTool::Delete => self.delete_picked(spec, history),
+        };
+        self.staged.clear();
+        if tool != PanelTool::Select {
+            self.picked.clear();
+            self.selected = None;
+        }
+        changed
+    }
+
+    /// Adds the staged tabs to the specification as one step.
+    fn commit_staged(&mut self, spec: &mut PanelSpec, history: &mut History) -> bool {
+        if self.staged.is_empty() {
+            return false;
+        }
         let before = spec.clone();
-        spec.placed_tabs.push(tab);
-        self.selected = Some(TabSelection::Placed(spec.placed_tabs.len() - 1));
+        spec.placed_tabs.append(&mut self.staged);
         history.push(etcharion_ops::Commit::tabs(
             "place tab",
             before,
@@ -72,20 +312,29 @@ impl TabTool {
         true
     }
 
-    /// Turns the selected hand-placed tab a quarter turn, as one undo step.
-    pub(crate) fn rotate(&mut self, spec: &mut PanelSpec, history: &mut History) -> bool {
-        let Some(TabSelection::Placed(index)) = self.selected else {
-            return false;
-        };
-        if spec.placed_tabs.get(index).is_none() {
-            self.selected = None;
+    /// Turns every picked hand-placed tab, skipping derived bridges.
+    fn rotate_picked(&mut self, spec: &mut PanelSpec, history: &mut History) -> bool {
+        let mut targets: Vec<usize> = self
+            .picked
+            .iter()
+            .filter_map(|selection| match selection {
+                TabSelection::Placed(index) => Some(*index),
+                TabSelection::Generated(_) => None,
+            })
+            .collect();
+        targets.sort_unstable();
+        targets.dedup();
+        let before = spec.clone();
+        for index in targets {
+            if let Some(tab) = spec.placed_tabs.get_mut(index) {
+                tab.angle_deg = (tab.angle_deg + 90.0).rem_euclid(360.0);
+            }
+        }
+        if before == *spec {
             return false;
         }
-        let before = spec.clone();
-        let tab = &mut spec.placed_tabs[index];
-        tab.angle_deg = (tab.angle_deg + 90.0).rem_euclid(360.0);
         history.push(etcharion_ops::Commit::tabs(
-            "rotate tab",
+            "rotate tabs",
             before,
             spec.clone(),
         ));
@@ -93,34 +342,36 @@ impl TabTool {
         true
     }
 
-    /// Takes the selected tab out, as one undo step.
-    ///
-    /// A generated bridge is not a board object either: its key goes into the
-    /// suppression list and the rebuild derives the panel without it. Undo
-    /// restores the earlier specification, which drops the key again.
-    pub(crate) fn remove(&mut self, spec: &mut PanelSpec, history: &mut History) -> bool {
-        let Some(selection) = self.selected else {
-            return false;
-        };
+    /// Removes every picked tab, suppressing generated bridges by key.
+    fn delete_picked(&mut self, spec: &mut PanelSpec, history: &mut History) -> bool {
         let before = spec.clone();
-        match selection {
-            TabSelection::Placed(index) => {
-                if index >= spec.placed_tabs.len() {
-                    self.selected = None;
-                    return false;
-                }
+        let mut placed: Vec<usize> = self
+            .picked
+            .iter()
+            .filter_map(|selection| match selection {
+                TabSelection::Placed(index) => Some(*index),
+                TabSelection::Generated(_) => None,
+            })
+            .collect();
+        placed.sort_unstable_by(|a, b| b.cmp(a));
+        placed.dedup();
+        for index in placed {
+            if index < spec.placed_tabs.len() {
                 spec.placed_tabs.remove(index);
             }
-            TabSelection::Generated(key) => {
-                if !spec.suppressed_tabs.contains(&key) {
-                    spec.suppressed_tabs.push(key);
-                }
+        }
+        for selection in &self.picked {
+            if let TabSelection::Generated(key) = selection
+                && !spec.suppressed_tabs.contains(key)
+            {
+                spec.suppressed_tabs.push(*key);
             }
         }
-        self.selected = None;
-        self.ghost = None;
+        if before == *spec {
+            return false;
+        }
         history.push(etcharion_ops::Commit::tabs(
-            "delete tab",
+            "delete tabs",
             before,
             spec.clone(),
         ));
@@ -128,26 +379,25 @@ impl TabTool {
         true
     }
 
-    /// Selects the tab under `at`: a hand-placed one above a derived one.
-    pub(crate) fn pick(
-        &mut self,
-        spec: &PanelSpec,
-        generated: &[GeneratedTab],
-        at: [f64; 2],
-    ) -> bool {
-        if let Some(index) = Self::hit(&spec.placed_tabs, at) {
-            self.selected = Some(TabSelection::Placed(index));
-            return true;
-        }
-        if let Some(generated) = generated
-            .iter()
-            .rev()
-            .find(|generated| etcharion_ops::tab_contains(&generated.tab, at))
-        {
-            self.selected = Some(TabSelection::Generated(generated.key));
-            return true;
-        }
-        false
+    /// Leaves the armed tool and restores a drag in progress.
+    ///
+    /// The edit does not exist before a confirmation, so dropping the staged
+    /// set is enough for Place, Rotate and Delete; a drag has already moved
+    /// the tab, so its opening specification is put back.
+    pub(crate) fn cancel(&mut self, spec: &mut PanelSpec) -> bool {
+        let armed = self.tool.take().is_some();
+        self.picked.clear();
+        self.staged.clear();
+        self.selected = None;
+        self.ghost = None;
+        let restored = match self.drag.take() {
+            Some(before) if before != *spec => {
+                *spec = before;
+                true
+            }
+            _ => false,
+        };
+        restored || armed
     }
 
     /// Remembers the specification a drag starts from.
@@ -219,12 +469,16 @@ impl TabTool {
         self.ghost
     }
 
-    /// Drops a placed selection the specification no longer has, after an undo.
+    /// Drops placed selections the specification no longer has, after an undo.
     pub(crate) fn clamp_selection(&mut self, len: usize) {
+        self.picked.retain(|selection| match selection {
+            TabSelection::Placed(index) => *index < len,
+            TabSelection::Generated(_) => true,
+        });
         if let Some(TabSelection::Placed(index)) = self.selected
             && index >= len
         {
-            self.selected = None;
+            self.selected = self.picked.last().copied();
         }
     }
 
@@ -284,33 +538,216 @@ mod tests {
         board
     }
 
+    fn generated() -> Vec<GeneratedTab> {
+        let metrics = etcharion_ops::measure_panel(&board(), &spec()).unwrap();
+        etcharion_ops::generated_tabs(&spec(), &metrics)
+    }
+
+    fn staged_at(tool: &mut TabTool, at: [f64; 2]) {
+        assert!(tool.stage(&channels(), at), "a channel is under the click");
+    }
+
     #[test]
-    fn a_placement_within_two_millimetres_snaps_across_the_channel() {
+    fn every_tool_arms_over_an_empty_set_and_an_untouched_specification() {
+        let spec = spec();
+        let before = serde_json::to_vec(&spec).unwrap();
+        for tool in PanelTool::ALL {
+            let mut tabs = TabTool {
+                selected: Some(TabSelection::Placed(0)),
+                ..TabTool::default()
+            };
+            tabs.staged.push(Tab::default_at([1.0, 2.0]));
+            tabs.arm_tool(tool);
+            assert_eq!(tabs.armed_tool(), Some(tool));
+            assert_eq!(tabs.pick_count(), 0, "{tool:?} kept a stale pick");
+            assert_eq!(tabs.selected, None, "{tool:?} kept a stale tab");
+            assert_eq!(
+                serde_json::to_vec(&spec).unwrap(),
+                before,
+                "{tool:?} changed the specification on arming"
+            );
+        }
+    }
+
+    #[test]
+    fn a_second_click_drops_a_staged_tab_before_anything_is_committed() {
+        let mut tool = TabTool::default();
+        tool.arm_tool(PanelTool::Place);
+        staged_at(&mut tool, [28.5, 20.0]);
+        assert_eq!(tool.pick_count(), 1);
+        assert!(tool.stage(&channels(), [28.5, 20.0]));
+        assert_eq!(tool.pick_count(), 0, "the second click takes it back out");
+        assert!(tool.staged().is_empty());
+    }
+
+    #[test]
+    fn a_point_pick_and_a_box_pick_add_the_right_tabs() {
         let mut spec = spec();
-        let channels = channels();
+        spec.placed_tabs = vec![Tab::default_at([10.0, 10.0]), Tab::default_at([20.0, 10.0])];
+        let generated = generated();
+        let mut tool = TabTool::default();
+        tool.arm_tool(PanelTool::Select);
+        assert!(tool.pick_toggle(&spec, &generated, [10.2, 10.1]));
+        assert_eq!(tool.pick_count(), 1);
+        assert_eq!(tool.selected, Some(TabSelection::Placed(0)));
+
+        let added = tool.pick_box(&spec, &generated, [9.0, 9.0], [21.0, 11.0]);
+        assert_eq!(added, 1, "the box adds the second placed tab only");
+        assert_eq!(tool.pick_count(), 2);
+        assert!(tool.picked.contains(&TabSelection::Placed(1)));
+    }
+
+    #[test]
+    fn a_box_pick_reaches_derived_bridges_by_their_key() {
+        let generated = generated();
+        let bridge = &generated[0];
+        let at = bridge.tab.at;
+        let mut tool = TabTool::default();
+        tool.arm_tool(PanelTool::Delete);
+        let added = tool.pick_box(
+            &spec(),
+            &generated,
+            [at[0] - 2.0, at[1] - 2.0],
+            [at[0] + 2.0, at[1] + 2.0],
+        );
+        assert_eq!(added, 1);
+        assert_eq!(tool.selected, Some(TabSelection::Generated(bridge.key)));
+    }
+
+    #[test]
+    fn a_confirmation_places_every_staged_tab_in_one_step() {
+        let mut spec = spec();
         let mut history = History::new(8);
         let mut tool = TabTool::default();
-        // The first internal channel is at x = 5 + 2 + 20 + 1.5 = 28.5 mm.
-        assert!(tool.place(&mut spec, &mut history, &channels, [30.0, 22.0]));
-        assert_eq!(spec.placed_tabs.len(), 1);
-        let tab = spec.placed_tabs[0];
+        tool.arm_tool(PanelTool::Place);
+        staged_at(&mut tool, [28.5, 20.0]);
+        staged_at(&mut tool, [28.5, 22.0]);
+        assert_eq!(
+            spec.placed_tabs.len(),
+            0,
+            "nothing lands before the confirm"
+        );
+        assert!(tool.confirm(&mut spec, &mut history));
+        assert_eq!(spec.placed_tabs.len(), 2);
+        assert_eq!(history.depth(), 1, "the staged set is one undo step");
+        assert!(tool.take_rebuild(), "the panel rebuilds once");
+        assert!(!tool.take_rebuild(), "and only once");
+        assert_eq!(tool.armed_tool(), None);
+    }
+
+    #[test]
+    fn rotate_applies_to_the_picked_set_in_one_step() {
+        let mut spec = spec();
+        spec.placed_tabs = vec![
+            Tab::default_at([10.0, 10.0]),
+            Tab::default_at([20.0, 10.0]),
+            Tab::default_at([30.0, 10.0]),
+        ];
+        let generated = generated();
+        let mut history = History::new(8);
+        let mut tool = TabTool::default();
+        tool.arm_tool(PanelTool::Rotate);
+        assert!(tool.pick_toggle(&spec, &generated, [10.2, 10.1]));
+        tool.pick_box(&spec, &generated, [9.0, 9.0], [21.0, 11.0]);
+        assert_eq!(tool.pick_count(), 2);
+        assert!(tool.confirm(&mut spec, &mut history));
+        assert_eq!(spec.placed_tabs[0].angle_deg, 90.0);
+        assert_eq!(spec.placed_tabs[1].angle_deg, 90.0);
+        assert_eq!(spec.placed_tabs[2].angle_deg, 0.0, "an unpicked tab stays");
+        assert_eq!(history.depth(), 1, "both turns are one undo step");
+        assert!(tool.take_rebuild(), "the whole set rebuilds once");
+        assert!(!tool.take_rebuild(), "and not twice");
+        assert_eq!(
+            history.undo_tabs(&mut Board::new(), &mut spec).as_deref(),
+            Some("rotate tabs")
+        );
+        assert!(spec.placed_tabs.iter().all(|tab| tab.angle_deg == 0.0));
+    }
+
+    #[test]
+    fn delete_applies_to_the_picked_set_including_generated_bridges() {
+        let mut spec = spec();
+        spec.placed_tabs = vec![Tab::default_at([10.0, 10.0]), Tab::default_at([20.0, 10.0])];
+        let generated = generated();
+        assert!(!generated.is_empty(), "the test panel derives bridges");
+        let key = generated[0].key;
+        let mut history = History::new(8);
+        let mut tool = TabTool::default();
+        tool.arm_tool(PanelTool::Delete);
+        assert!(tool.pick_toggle(&spec, &generated, [10.1, 10.0]));
+        tool.pick_box(&spec, &generated, [18.0, 9.0], [22.0, 11.0]);
+        let at = generated[0].tab.at;
+        tool.pick_box(
+            &spec,
+            &generated,
+            [at[0] - 2.0, at[1] - 2.0],
+            [at[0] + 2.0, at[1] + 2.0],
+        );
+        assert!(tool.picked.contains(&TabSelection::Generated(key)));
+        assert!(tool.confirm(&mut spec, &mut history));
+        assert!(spec.placed_tabs.is_empty(), "both placed tabs went");
+        assert_eq!(spec.suppressed_tabs, vec![key]);
+        assert_eq!(history.depth(), 1, "one undo step for the whole set");
+        assert!(tool.take_rebuild(), "the whole set rebuilds once");
+        assert!(!tool.take_rebuild(), "and not twice");
+        assert_eq!(
+            history.undo_tabs(&mut Board::new(), &mut spec).as_deref(),
+            Some("delete tabs")
+        );
+        assert_eq!(spec.placed_tabs.len(), 2);
+        assert!(spec.suppressed_tabs.is_empty());
+    }
+
+    #[test]
+    fn esc_leaves_the_specification_byte_identical() {
+        let mut spec = spec();
+        let channels = channels();
+        let mut tool = TabTool::default();
+        tool.arm_tool(PanelTool::Place);
+        tool.stage(&channels, [28.5, 20.0]);
+        let before = serde_json::to_vec(&spec).unwrap();
+        tool.cancel(&mut spec);
+        assert_eq!(serde_json::to_vec(&spec).unwrap(), before);
+        assert!(tool.staged().is_empty());
+        assert_eq!(tool.armed_tool(), None);
+    }
+
+    #[test]
+    fn a_placement_within_two_millimetres_snaps_across_the_channel() {
+        let channels = channels();
+        let mut tool = TabTool::default();
+        tool.arm_tool(PanelTool::Place);
+        assert!(tool.stage(&channels, [30.0, 22.0]));
+        let tab = tool.staged()[0];
         assert_eq!(tab.at, [28.5, 22.0], "1.5 mm off lands on the channel");
         assert_eq!(tab.depth_mm, 3.0, "the depth is the gap");
         assert_eq!(tab.width_mm, 3.0, "the template width survives");
         assert_eq!(tab.angle_deg, 90.0, "the long axis runs along the seam");
         assert_eq!(tab.rows, etcharion_ops::TabRows::Both);
-        assert_eq!(history.depth(), 1, "one placement is one undo step");
     }
 
     #[test]
-    fn a_placement_further_than_two_millimetres_places_nothing() {
-        let mut spec = spec();
+    fn a_placement_further_than_two_millimetres_stages_nothing() {
         let channels = channels();
-        let mut history = History::new(8);
         let mut tool = TabTool::default();
-        assert!(!tool.place(&mut spec, &mut history, &channels, [32.0, 25.0]));
-        assert!(spec.placed_tabs.is_empty());
-        assert_eq!(history.depth(), 0);
+        tool.arm_tool(PanelTool::Place);
+        assert!(!tool.stage(&channels, [32.0, 25.0]));
+        assert!(tool.staged().is_empty());
+    }
+
+    #[test]
+    fn a_box_stages_one_tab_on_every_cut_line_it_crosses() {
+        let mut tool = TabTool::default();
+        tool.arm_tool(PanelTool::Place);
+        assert!(tool.stage_box(&channels(), [0.0, 0.0], [60.0, 40.0]));
+        assert!(tool.pick_count() >= 2, "the box crossed several channels");
+        let placed = tool.staged().to_vec();
+        assert!(
+            placed
+                .windows(2)
+                .all(|pair| !same_place(&pair[0], &pair[1])),
+            "no channel is staged twice"
+        );
     }
 
     #[test]
@@ -319,7 +756,11 @@ mod tests {
         let channels = channels();
         let mut history = History::new(8);
         let mut tool = TabTool::default();
-        tool.place(&mut spec, &mut history, &channels, [28.5, 20.0]);
+        tool.arm_tool(PanelTool::Place);
+        tool.stage(&channels, [28.5, 20.0]);
+        tool.confirm(&mut spec, &mut history);
+        tool.arm_tool(PanelTool::Select);
+        tool.selected = Some(TabSelection::Placed(0));
         let placed = spec.placed_tabs[0];
         tool.begin_drag(&spec);
         tool.drag_to(&mut spec, &channels, [33.0, 26.0]);
@@ -334,74 +775,22 @@ mod tests {
     }
 
     #[test]
-    fn one_placement_asks_for_exactly_one_rebuild() {
+    fn cancelling_a_drag_puts_the_tab_back() {
         let mut spec = spec();
         let channels = channels();
         let mut history = History::new(8);
         let mut tool = TabTool::default();
-        tool.place(&mut spec, &mut history, &channels, [28.5, 20.0]);
-        assert!(tool.take_rebuild(), "the placement owes a rebuild");
-        assert!(!tool.take_rebuild(), "the same placement does not owe two");
-    }
-
-    #[test]
-    fn turning_a_tab_swaps_the_hole_rows_and_undo_restores_it() {
-        let mut spec = spec();
-        let channels = channels();
-        let mut history = History::new(8);
-        let mut tool = TabTool::default();
-        tool.place(&mut spec, &mut history, &channels, [28.5, 20.0]);
-        let across = etcharion_ops::tab_hole_centres(&spec.placed_tabs[0]);
-        assert!(across.iter().all(|point| (point[0] - 28.5).abs() > 0.99));
-        assert!(tool.rotate(&mut spec, &mut history));
-        let along = etcharion_ops::tab_hole_centres(&spec.placed_tabs[0]);
-        assert!(along.iter().any(|point| (point[1] - 20.0).abs() > 0.99));
-        assert!(history.undo_tabs(&mut Board::new(), &mut spec).is_some());
-        let again = etcharion_ops::tab_hole_centres(&spec.placed_tabs[0]);
-        assert!(again.iter().all(|point| (point[0] - 28.5).abs() > 0.99));
-    }
-
-    #[test]
-    fn delete_takes_a_placed_tab_out_and_undo_puts_it_back() {
-        let mut spec = spec();
-        let channels = channels();
-        let mut history = History::new(8);
-        let mut tool = TabTool::default();
-        tool.place(&mut spec, &mut history, &channels, [28.5, 20.0]);
-        assert!(tool.remove(&mut spec, &mut history));
-        assert!(spec.placed_tabs.is_empty());
-        assert_eq!(tool.selected, None);
-        assert_eq!(
-            history.undo_tabs(&mut Board::new(), &mut spec).as_deref(),
-            Some("delete tab")
-        );
-        assert_eq!(spec.placed_tabs.len(), 1, "undo restores the tab");
-    }
-
-    #[test]
-    fn delete_suppresses_one_generated_bridge_and_undo_restores_it() {
-        let mut spec = spec();
-        let mut history = History::new(8);
-        let mut tool = TabTool::default();
-        let metrics = etcharion_ops::measure_panel(&board(), &spec).unwrap();
-        let generated = etcharion_ops::generated_tabs(&spec, &metrics);
-        let key = generated[0].key;
-        assert!(tool.pick(&spec, &generated, generated[0].tab.at));
-        assert_eq!(tool.selected, Some(TabSelection::Generated(key)));
-        assert!(tool.remove(&mut spec, &mut history));
-        assert_eq!(spec.suppressed_tabs, vec![key]);
-        let after = etcharion_ops::generated_tabs(&spec, &metrics);
-        assert_eq!(after.len(), generated.len() - 1);
-        assert!(!after.iter().any(|tab| tab.key == key));
-        assert_eq!(
-            history.undo_tabs(&mut Board::new(), &mut spec).as_deref(),
-            Some("delete tab")
-        );
-        assert!(spec.suppressed_tabs.is_empty());
-        assert_eq!(
-            etcharion_ops::generated_tabs(&spec, &metrics).len(),
-            generated.len()
-        );
+        tool.arm_tool(PanelTool::Place);
+        tool.stage(&channels, [28.5, 20.0]);
+        tool.confirm(&mut spec, &mut history);
+        tool.arm_tool(PanelTool::Select);
+        tool.selected = Some(TabSelection::Placed(0));
+        let before = serde_json::to_vec(&spec).unwrap();
+        tool.begin_drag(&spec);
+        tool.drag_to(&mut spec, &channels, [28.5, 22.0]);
+        assert_ne!(serde_json::to_vec(&spec).unwrap(), before);
+        assert!(tool.cancel(&mut spec));
+        assert_eq!(serde_json::to_vec(&spec).unwrap(), before);
     }
 
     #[test]

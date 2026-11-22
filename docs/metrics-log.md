@@ -13020,3 +13020,23 @@ from the four rectangle corners.
 Command: `cargo test --workspace` and `cargo xtask check` (debug, default
 features). No fixture. Default tests 1277 (13 ignored); locale keys 2628;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.794 — Every panel tool arms before it reads a tab
+
+`Place tab`, `Select tabs`, `Rotate tabs` and `Delete tabs` now follow the same
+order as every board command: arming clears the tab selection and the board
+selection, the tool owns the next click, and only the right button commits.
+A point click adds one tab to the set, a box adds every tab whose corner falls
+inside it, and a second click takes the tab back out. `Place tab` stages its
+tabs in the tool and adds them in one undo step on confirmation; a box stages
+one tab on every cut line it crosses. Rotate turns every picked hand-placed
+tab, Delete removes every picked tab including generated bridges by their
+existing keys, and both record one `Commit::tabs` so undo returns the whole set.
+`Esc` drops the picks and any staged tab, restoring a drag, and the derived
+board rebuilds once per confirmation. `stage_hint` gained a `StageTool` that
+carries the panel tools, so the status line names each tool's click, box, count,
+right-click and `Esc` from keys in both locales.
+
+Command: `cargo test --workspace` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1284 (13 ignored); locale keys 2648;
+`xtask/style-baseline.txt` unchanged and empty.

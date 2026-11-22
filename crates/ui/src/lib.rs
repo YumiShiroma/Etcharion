@@ -375,6 +375,12 @@ enum Tool {
     BuildPanel,
     /// Place a perforated tab on the panel's cut line.
     PlaceTab,
+    /// Pick tabs to inspect or drag.
+    SelectTabs,
+    /// Turn the picked tabs a quarter turn.
+    RotateTabs,
+    /// Remove the picked tabs, generated bridges included.
+    DeleteTabs,
     /// Collect apertures from the board.
     Collect,
     /// Open the aperture editor.
@@ -427,6 +433,9 @@ impl Tool {
             Self::Redo => "action-redo",
             Self::BuildPanel => "action-build-panel",
             Self::PlaceTab => "action-place-tab",
+            Self::SelectTabs => "action-select-tabs",
+            Self::RotateTabs => "action-rotate-tabs",
+            Self::DeleteTabs => "action-delete-tabs",
             Self::Collect => "action-collect",
             Self::NewAperture => "action-new-aperture",
             Self::ApertureLibrary => "action-aperture-library",

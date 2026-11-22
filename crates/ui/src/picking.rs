@@ -142,6 +142,13 @@ impl Shell {
             self.cursor.confirm_release = !released;
             return;
         }
+        // A panel tool waits for the right button the same way a board command
+        // does, but confirmation never touches the source board selection.
+        if confirm && self.ui.tab.armed_tool().is_some() {
+            self.confirm_panel_tool();
+            self.cursor.confirm_release = !released;
+            return;
+        }
         if confirm
             && self.origins_ui.pending.is_none()
             && self.pending.is_some()
@@ -215,14 +222,15 @@ impl Shell {
     /// take the buttons before an object is picked; the order is the order the
     /// arms are checked in and must not change.
     fn tool_owns_click(&mut self, secondary: bool, raw: [f32; 2], world: [f32; 2]) -> bool {
-        // The Place tab tool owns both buttons: left places another tab at the
-        // snapped point, the right one confirms the set and leaves the tool.
-        if self.ui.tab.armed {
+        // Every panel tool owns both buttons: left picks or stages, the right
+        // one confirms the set and leaves the tool.
+        if let Some(tool) = self.ui.tab.armed_tool() {
             if secondary {
-                self.ui.tab.armed = false;
-                self.refresh_overlay();
-            } else {
+                self.confirm_panel_tool();
+            } else if tool == crate::panels::PanelTool::Place {
                 self.place_tab_at(world);
+            } else {
+                self.pick_panel_tab_at(raw);
             }
             return true;
         }
@@ -392,6 +400,17 @@ impl Shell {
         };
         let a = corner(from);
         let b = corner(to);
+        // A panel tool takes the band before the board does: Place stages one
+        // tab per cut line inside it, the others add every tab the band
+        // catches to the set the right button will confirm.
+        if let Some(tool) = self.ui.tab.armed_tool() {
+            if tool == crate::panels::PanelTool::Place {
+                self.stage_tab_box(a, b);
+            } else {
+                self.pick_panel_tab_box(a, b);
+            }
+            return;
+        }
         let min_x = (a[0].min(b[0]) * 1_000_000.0) as i64;
         let max_x = (a[0].max(b[0]) * 1_000_000.0) as i64;
         let min_y = (a[1].min(b[1]) * 1_000_000.0) as i64;

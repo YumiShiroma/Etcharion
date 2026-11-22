@@ -29,35 +29,43 @@ pub(crate) fn hint_band_height(lines: usize) -> f32 {
     HINT_PAD * 2.0 + HINT_LINE_H * (lines + HINT_SIDE_ROWS) as f32 + HINT_ROW_GAPS
 }
 
+/// An armed stage tool: one of the pointer modes or a panel editor.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum StageTool {
+    /// Select, Pan and Measure.
+    Mode(ToolMode),
+    /// One of Panel mode's editing tools.
+    Panel(crate::panels::PanelTool),
+}
+
+impl From<ToolMode> for StageTool {
+    fn from(mode: ToolMode) -> Self {
+        Self::Mode(mode)
+    }
+}
+
 /// The hint a tool with no richer status line gives the status bar.
 ///
 /// The armed commands — Cut, Draw trace, Add flash, Add polygon, Add text, Move,
 /// the origin and every `Pending` command — already compose their own lines with
-/// the data they carry. Select, Pan and Measure said only what was selected, so
-/// they read as an arm that had not taken. This maps the armed `ToolMode` and
-/// the number of things it has collected to one Fluent key and its arguments;
-/// `None` is the no-tool case and says nothing.
+/// the data they carry. Select, Pan, Measure and every panel editor said only
+/// what was selected, so they read as an arm that had not taken. This maps the
+/// armed tool and the number of things it has collected to one Fluent key and
+/// its arguments; `None` is the no-tool case and says nothing.
 pub(crate) fn stage_hint(
-    tool: Option<ToolMode>,
+    tool: Option<StageTool>,
     count: usize,
 ) -> Option<(&'static str, Vec<(&'static str, String)>)> {
     Some(match tool? {
         // With picks on the board a click also takes one back out; the count
         // itself sits on the selection line just before this one.
-        ToolMode::Select if count == 0 => ("select-armed", Vec::new()),
-        ToolMode::Select => ("select-armed-picked", Vec::new()),
-        ToolMode::Pan => ("pan-armed", Vec::new()),
-        ToolMode::Measure => ("measure-armed", vec![("count", count.to_string())]),
+        StageTool::Mode(ToolMode::Select) if count == 0 => ("select-armed", Vec::new()),
+        StageTool::Mode(ToolMode::Select) => ("select-armed-picked", Vec::new()),
+        StageTool::Mode(ToolMode::Pan) => ("pan-armed", Vec::new()),
+        StageTool::Mode(ToolMode::Measure) => ("measure-armed", vec![("count", count.to_string())]),
+        // Every panel tool names its click, its box, its count and the way out.
+        StageTool::Panel(tool) => (tool.hint_key(), vec![("count", count.to_string())]),
     })
-}
-
-/// The hint key the Place tab tool shows while it is armed.
-///
-/// The same sentence reads "click a cut line to place a tab, drag one to move
-/// it" in both locales; the status line adds the right-button and `Esc` hint
-/// from the shared keys beside it.
-pub(crate) fn tab_hint_key(armed: bool) -> Option<&'static str> {
-    armed.then_some("tab-armed")
 }
 
 /// The kind of an object, with its D-code when it has one.
@@ -219,23 +227,30 @@ impl Shell {
     ///
     /// A pending command, Move and every scene tool carry their own line; the
     /// generic hint must not draw a second one beside them.
-    fn stage_tool(&self) -> Option<ToolMode> {
+    fn stage_tool(&self) -> Option<StageTool> {
+        // A panel editor is a stage tool of its own: it names the click, the
+        // box and the count before the first pick.
+        if let Some(tool) = self.ui.tab.armed_tool() {
+            return Some(StageTool::Panel(tool));
+        }
         let spoken = self.pending.is_some()
             || self.cursor.move_mode
             || self.origins_ui.pending.is_some()
             || self.ui.cut.armed
-            || self.ui.tab.armed
             || self.trace_armed()
             || self.polygon_armed()
             || self.round_armed()
             || self.ui.flash.armed()
             || self.ui.text.layer.is_some();
-        (!spoken).then_some(self.tool_mode)
+        (!spoken).then_some(StageTool::Mode(self.tool_mode))
     }
 
-    /// Select, Pan and Measure name themselves before the first click.
+    /// Select, Pan, Measure and the panel editors name themselves before the
+    /// first click.
     fn stage_status(&self, ui: &mut egui::Ui) {
-        let count = if self.tool_mode == ToolMode::Measure {
+        let count = if self.ui.tab.armed_tool().is_some() {
+            self.ui.tab.pick_count()
+        } else if self.tool_mode == ToolMode::Measure {
             self.measure.len()
         } else {
             self.selection_count()
@@ -285,29 +300,9 @@ impl Shell {
         }
     }
 
-    /// The Place tab tool, and the selected tab's own keys.
+    /// The selected tab's own keys, when no panel tool is armed.
     fn tab_status(&self, ui: &mut egui::Ui) {
-        if let Some(hint) = tab_hint_key(self.ui.tab.armed) {
-            ui.separator();
-            ui.label(
-                egui::RichText::new(format!(
-                    "{}: {}",
-                    self.localizer.tr("action-place-tab"),
-                    self.localizer.tr(hint)
-                ))
-                .size(12.0)
-                .color(self.theme.accent_strong()),
-            );
-            ui.label(
-                egui::RichText::new(format!(
-                    "{} · {}",
-                    self.localizer.tr("status-confirm-right"),
-                    self.localizer.tr("status-cancel-esc")
-                ))
-                .size(12.0)
-                .color(self.theme.text_tertiary()),
-            );
-        } else if self.ui.tab.selected.is_some() {
+        if self.ui.tab.armed_tool().is_none() && self.ui.tab.selected.is_some() {
             ui.separator();
             ui.label(
                 egui::RichText::new(self.localizer.tr("tab-selected"))
@@ -410,38 +405,50 @@ mod tests {
     #[test]
     fn every_tool_and_the_no_tool_case_is_covered() {
         for tool in [ToolMode::Select, ToolMode::Pan, ToolMode::Measure] {
-            let (key, _) = stage_hint(Some(tool), 0).expect("an armed tool names itself");
+            let (key, _) =
+                stage_hint(Some(StageTool::Mode(tool)), 0).expect("an armed tool names itself");
             assert!(key.ends_with("-armed"), "{tool:?} answers with {key}");
+        }
+        for tool in crate::panels::PanelTool::ALL {
+            let (key, _) = stage_hint(Some(StageTool::Panel(tool)), 0)
+                .expect("an armed panel tool names itself");
+            assert_eq!(key, tool.hint_key(), "{tool:?}");
         }
         assert!(stage_hint(None, 3).is_none(), "nothing armed says nothing");
     }
 
     #[test]
     fn the_selection_count_picks_the_select_sentence() {
-        let (empty, args) = stage_hint(Some(ToolMode::Select), 0).expect("Select is armed");
+        let (empty, args) =
+            stage_hint(Some(StageTool::Mode(ToolMode::Select)), 0).expect("Select is armed");
         assert_eq!(empty, "select-armed");
         assert!(args.is_empty());
 
-        let (picked, _) = stage_hint(Some(ToolMode::Select), 2).expect("Select is armed");
+        let (picked, _) =
+            stage_hint(Some(StageTool::Mode(ToolMode::Select)), 2).expect("Select is armed");
         assert_eq!(picked, "select-armed-picked");
     }
 
     #[test]
-    fn arming_place_tab_sets_the_tool_and_yields_its_hint() {
+    fn arming_each_panel_tool_yields_the_hint_both_locales_have() {
         let mut tab = crate::panels::TabTool::default();
-        assert_eq!(tab_hint_key(tab.armed), None, "nothing armed says nothing");
-        tab.arm();
-        assert!(tab.armed, "the tool is waiting for a click");
-        assert_eq!(tab_hint_key(tab.armed), Some("tab-armed"));
-        for locale in ["en", "ru"] {
-            let localizer = Localizer::new(locale).expect("the test locale loads");
-            assert!(localizer.has("tab-armed"), "{locale} has the hint");
+        for tool in crate::panels::PanelTool::ALL {
+            tab.arm_tool(tool);
+            let (key, args) = stage_hint(Some(StageTool::Panel(tool)), tab.pick_count())
+                .expect("the armed panel tool names itself");
+            assert_eq!(key, tool.hint_key());
+            assert_eq!(args, vec![("count", "0".to_owned())]);
+            for locale in ["en", "ru"] {
+                let localizer = Localizer::new(locale).expect("the test locale loads");
+                assert!(localizer.has(key), "{locale} is missing {key}");
+            }
         }
     }
 
     #[test]
     fn the_measure_hint_counts_the_points_it_holds() {
-        let (key, args) = stage_hint(Some(ToolMode::Measure), 1).expect("Measure is armed");
+        let (key, args) =
+            stage_hint(Some(StageTool::Mode(ToolMode::Measure)), 1).expect("Measure is armed");
         assert_eq!(key, "measure-armed");
         assert_eq!(args, vec![("count", "1".to_owned())]);
     }
@@ -450,7 +457,8 @@ mod tests {
     fn the_english_hints_say_what_the_click_does() {
         let en = Localizer::new("en").expect("the test locale loads");
         let text = |tool, count| {
-            let (key, args) = stage_hint(Some(tool), count).expect("the tool is armed");
+            let (key, args) =
+                stage_hint(Some(StageTool::Mode(tool)), count).expect("the tool is armed");
             en.tr_args(key, &args)
         };
         assert_eq!(
@@ -465,5 +473,20 @@ mod tests {
             text(ToolMode::Measure, 1),
             "Measure: click two points, 1 picked · Esc leaves the tool"
         );
+    }
+
+    #[test]
+    fn a_panel_hint_names_its_click_box_count_and_the_way_out() {
+        let en = Localizer::new("en").expect("the test locale loads");
+        for tool in crate::panels::PanelTool::ALL {
+            let (key, args) =
+                stage_hint(Some(StageTool::Panel(tool)), 2).expect("the panel tool is armed");
+            let text = en.tr_args(key, &args);
+            assert!(text.contains("click"), "{tool:?}: {text}");
+            assert!(text.contains("box"), "{tool:?}: {text}");
+            assert!(text.contains('2'), "{tool:?}: {text}");
+            assert!(text.contains("right-click confirms"), "{tool:?}: {text}");
+            assert!(text.contains("Esc cancels"), "{tool:?}: {text}");
+        }
     }
 }
