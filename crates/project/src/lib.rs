@@ -63,7 +63,7 @@ pub struct SourceFile {
 /// A loaded project.
 #[derive(Debug)]
 pub struct Project {
-    /// Project title.
+    /// Project title: the board's display name, without the window prefix.
     pub title: String,
     /// Parsed board.
     pub board: Board,
@@ -344,11 +344,15 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
         return Err(ProjectError::Version(version));
     }
 
+    // The archive stores the board's display name, not the window title.
+    // Archives written before 0.0.811 stored the title, which already carried
+    // the prefix, so every save-and-open added another one; it is stripped
+    // here as many times as it repeats.
     let title = manifest
         .get("title")
         .and_then(Value::as_str)
-        .unwrap_or("project")
-        .to_owned();
+        .unwrap_or("project");
+    let title = display_name(title);
 
     let mut sources = Vec::new();
     for key in ["layers", "drills"] {
@@ -652,6 +656,26 @@ fn apply_components(board: &mut Board, manifest: &Value) {
     board.components = components;
 }
 
+/// The board name a stored or on-screen title carries.
+///
+/// The archive's `title` is the board's display name. An archive written by an
+/// older build stored the window title, which was already `Etcharion — name`,
+/// so a save and an open added the prefix again and again; every leading
+/// occurrence is dropped here so a damaged archive opens with the name it
+/// meant. An empty result falls back to `project`.
+pub fn display_name(title: &str) -> String {
+    let mut name = title.trim();
+    while let Some(rest) = name.strip_prefix("Etcharion —") {
+        name = rest.trim_start();
+    }
+    if name.is_empty() {
+        "project".to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+/// The archive's manifest, before its board is written beside it.
 /// Builds the manifest value for a set of sources.
 #[must_use]
 pub fn manifest_value(title: &str, sources: &[SourceFile]) -> Value {

@@ -13346,3 +13346,23 @@ than obeyed, and the language part alone is used.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1343 (13 ignored); locale keys 2678;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.812 — A saved project carries the board's name, not the window title
+
+The archive stored the window title, which is already `Etcharion — name`, and
+the reader took it back as the name and prefixed it again, so every save and
+open added one more `Etcharion — `; the owner's panel job had reached eight.
+`project::display_name` now owns the rule: the archive's `title` is the board's
+display name, and every leading occurrence of the prefix is stripped on read,
+so an archive that was already damaged opens with the name it meant. The UI
+saves `document_name()` instead of the whole title, and `document_name()` uses
+the same function, so the cycle stops at the first open. `info`, `--json`
+reports and the CLI conversions all take the cleaned name from the same field.
+Tests cover a plain name, a single prefix, eight prefixes, an empty title, and a
+legacy archive that is opened, written back and reopened with one name.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features).
+Fixture: `/home/ann/Work/a-customer/sample-HFv3/project.etchio`
+(private, read only): `info` printed the eight-prefix title before the change
+and `st500-hfv3_panel2x2` after. Default tests 1345 (13 ignored); locale keys
+2678; `xtask/style-baseline.txt` unchanged and empty.

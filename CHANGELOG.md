@@ -28,6 +28,10 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **agents:** record the snapshot exception
 - **formats:** declare the limits every reader enforces, with their code paths
 
+### Fixes
+
+- **project:** store the board's name instead of the window title, so reopening adds no `Etcharion — ` prefix
+
 ### Features
 
 - **app:** start the interface in the system locale, and let `ETCHARION_LANG` override it

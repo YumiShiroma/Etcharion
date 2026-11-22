@@ -700,3 +700,42 @@ fn a_manifest_nested_a_thousand_deep_is_refused_not_a_parse_panic() {
     assert!(matches!(error, ProjectError::Manifest(_)));
     let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
+
+/// A title that already carries the window prefix, repeated as an older build
+/// left it, gives the board name alone.
+#[test]
+fn a_stored_window_title_reads_as_the_board_name() {
+    assert_eq!(display_name("st500-hfv3_panel2x2"), "st500-hfv3_panel2x2");
+    assert_eq!(display_name("Etcharion — st500"), "st500");
+    assert_eq!(
+        display_name("Etcharion — Etcharion — Etcharion — st500"),
+        "st500"
+    );
+    assert_eq!(display_name("Etcharion — "), "project");
+    assert_eq!(display_name(""), "project");
+}
+
+/// Saving an archive that was opened from a legacy title does not add a prefix
+/// to the name on every save.
+#[test]
+fn a_legacy_window_title_is_cleaned_once_and_stays_clean() {
+    let dir = std::env::temp_dir().join("etcharion-project-test");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("legacy-title.etchio");
+
+    let sources = sample();
+    write_board(
+        &path,
+        "Etcharion — Etcharion — st500",
+        &sources,
+        &parse_sources(&sources),
+    )
+    .unwrap();
+    let opened = read(&path).unwrap();
+    assert_eq!(opened.title, "st500");
+
+    write_board(&path, &opened.title, &opened.sources, &opened.board).unwrap();
+    let again = read(&path).unwrap();
+    assert_eq!(again.title, "st500");
+    std::fs::remove_file(&path).ok();
+}

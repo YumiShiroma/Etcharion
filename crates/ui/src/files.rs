@@ -350,7 +350,7 @@ impl Shell {
         let Some(source) = source else {
             return;
         };
-        let title = self.title.clone();
+        let title = self.document_name();
         let sources = self.sources.clone();
         let panel = self.ui.documents.built_spec.clone();
         let film = self.ui.documents.film.clone();
@@ -668,9 +668,7 @@ impl Shell {
     /// Starts the loader for `paths`, replacing nothing until it reports.
     /// The board's display name, without the window prefix.
     pub(crate) fn document_name(&self) -> String {
-        self.title
-            .split_once('—')
-            .map_or_else(|| self.title.clone(), |(_, name)| name.trim().to_owned())
+        etcharion_project::display_name(&self.title)
     }
 
     pub(crate) fn spawn_load(&mut self, paths: Vec<std::path::PathBuf>) {

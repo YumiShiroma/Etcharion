@@ -132,3 +132,18 @@ fn a_save_name_comes_from_the_board_part_of_the_title() {
     assert_eq!(save_name("Etcharion — "), "board.etchio");
     assert_eq!(save_name(""), "board.etchio");
 }
+
+/// The name an archive carries is the board alone: a title written by an older
+/// build, which already held the prefix, does not stack another one.
+#[test]
+fn a_document_name_drops_every_window_prefix() {
+    assert_eq!(
+        etcharion_project::display_name("Etcharion — Board 1/2"),
+        "Board 1/2"
+    );
+    assert_eq!(
+        etcharion_project::display_name("Etcharion — Etcharion — Board 1/2"),
+        "Board 1/2"
+    );
+    assert_eq!(etcharion_project::display_name("Board 1/2"), "Board 1/2");
+}
