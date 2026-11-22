@@ -47,7 +47,7 @@ fn command_of(args: &[String]) -> Command<'_> {
 }
 
 fn main() {
-    let requested = std::env::var("ETCHARION_LANG").unwrap_or_else(|_| "en".to_owned());
+    let requested = cli::offered_language();
     let localizer = match Localizer::new(&requested) {
         Ok(localizer) => localizer,
         Err(error) => {

@@ -19,7 +19,7 @@ pub(super) fn parse_view_args(args: &[String]) -> Result<ViewArgs, i32> {
     let mut parsed = ViewArgs {
         path: None,
         preference: GpuPreference::default(),
-        language: std::env::var("ETCHARION_LANG").unwrap_or_else(|_| "en".to_owned()),
+        language: offered_language(),
         vsync: true,
         exit_after: None,
         zoom: 1.0,

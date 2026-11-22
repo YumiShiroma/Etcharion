@@ -41,7 +41,11 @@ cargo run --package etcharion-app -- parts <path> --frames  # the part frame the
 `cargo xtask check` is the one command to run before a commit; CI runs the same
 gates in the `lint` job.
 
-`ETCHARION_LANG=en|ru` selects the interface language.
+`ETCHARION_LANG=en|ru` selects the interface language and wins over everything
+else. Without it the interface follows the system locale (`LC_ALL`,
+`LC_MESSAGES`, `LANG`) and falls back to English for a language it is not
+translated into; a language chosen in the settings is stored in `layout.json`
+and survives restarts.
 
 ## Layout
 

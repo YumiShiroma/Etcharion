@@ -13325,3 +13325,24 @@ its geometry was not touched. The Cut tool had no binding in
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1338 (13 ignored); locale keys 2678;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.810 — The interface starts in the language the machine speaks
+
+A first launch used to open in English whatever the desktop was set to, because
+both entry points read `ETCHARION_LANG` and fell back to a hard-coded `en`, so a
+Russian workstation met an English window and the guide quoted labels that were
+not on screen. `cli/locale.rs` now decides once: `ETCHARION_LANG` wins when it
+is set and non-empty, otherwise `LC_ALL`, then `LC_MESSAGES`, then `LANG` supply
+the system locale, and only the language part is used — `ru_RU.UTF-8`, `ru-RU`
+and `ru_RU@euro` are all `ru`; `C`, `POSIX` and a language without a
+translation fall back to `en` instead of failing. The value seeds
+`layout.language` exactly as before, so a language chosen in the settings still
+wins on the next start, and `--lang` still overrides the launch. The decision is
+a pure function over the environment so the five tests do not mutate the
+process: the variable beats the locale, a Russian desktop starts in Russian,
+English and unknown locales start in English, an empty value is ignored rather
+than obeyed, and the language part alone is used.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1343 (13 ignored); locale keys 2678;
+`xtask/style-baseline.txt` unchanged and empty.
