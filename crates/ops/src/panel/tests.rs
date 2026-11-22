@@ -846,3 +846,20 @@ fn a_spec_without_placed_tabs_builds_the_same_layers_as_before() {
     assert_eq!(signature(&today), signature(&older));
     assert!(layer(&today, "Mouse-bite").is_none());
 }
+
+#[test]
+fn a_tab_length_round_trips_through_json_with_its_fraction() {
+    // The tab is a length, not a count: 2.5 mm is a width the router can cut,
+    // and the saved array must not come back as 2 mm.
+    let spec = PanelSpec {
+        attachment: FrameAttachment::Tabs,
+        tab_mm: 2.5,
+        tabs_per_edge: 2,
+        ..PanelSpec::default()
+    };
+    let text = serde_json::to_string(&spec).unwrap();
+    assert!(text.contains("\"tab_mm\":2.5"), "{text}");
+    let read: PanelSpec = serde_json::from_str(&text).unwrap();
+    assert_eq!(read.tab_mm, 2.5, "the tab width lost its fraction");
+    assert_eq!(read, spec);
+}

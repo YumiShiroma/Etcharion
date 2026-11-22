@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.807 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.808 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -119,6 +119,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ui:** lay the shortcut reference out as a fixed two-column table with every group header
 
 ### Fixes
+
+- **ui:** start the Panelize array step expanded, and let every panel length field take a fraction (three decimals, 0.05 mm step) while the counts stay whole numbers
 
 - **panel:** score a cell border only for a V-cut frame, so Mixed and Tabs keep no gold line on the board edge and nothing crosses the moat at a tab
 

@@ -630,11 +630,20 @@ fn count_row(
                     .color(theme.text_secondary()),
             ),
         );
-        ui.add(egui::DragValue::new(value).speed(0.2).range(min..=max));
+        ui.add(
+            egui::DragValue::new(value)
+                .speed(0.1)
+                .range(min..=max)
+                .max_decimals(0),
+        );
     });
 }
 
 /// A millimetre row: label and a length.
+///
+/// A length is a fraction of a millimetre by nature, so it carries the dock's
+/// three decimals and a 0.05 mm step; `Tab` at 2.5 mm must stay 2.5 and not
+/// round to 2.
 fn length_row(
     ui: &mut egui::Ui,
     localizer: &Localizer,
@@ -653,17 +662,14 @@ fn length_row(
                     .color(theme.text_secondary()),
             ),
         );
-        ui.add(
-            egui::DragValue::new(value)
-                .speed(0.1)
-                .range(min..=max)
-                .max_decimals(2)
-                .suffix(" mm"),
-        );
+        crate::widgets::mm_drag(ui, value, min..=max, 0.05);
     });
 }
 
 /// A length with its count: tabs per edge, vents per rail.
+///
+/// The first field is a length and takes fractions; the second is a whole
+/// number of tabs or vents, so only the count truncates.
 fn pair_row(
     ui: &mut egui::Ui,
     localizer: &Localizer,
@@ -681,19 +687,18 @@ fn pair_row(
                     .color(theme.text_secondary()),
             ),
         );
-        ui.add(
-            egui::DragValue::new(value)
-                .speed(0.1)
-                .range(0.0..=10.0)
-                .max_decimals(2)
-                .suffix(" mm"),
-        );
+        crate::widgets::mm_drag(ui, value, 0.0..=10.0, 0.05);
         ui.label(
             egui::RichText::new("×")
                 .size(10.0)
                 .color(theme.text_tertiary()),
         );
-        ui.add(egui::DragValue::new(count).speed(0.2).range(0..=20));
+        ui.add(
+            egui::DragValue::new(count)
+                .speed(0.1)
+                .range(0..=20)
+                .max_decimals(0),
+        );
     });
 }
 
@@ -719,4 +724,61 @@ fn rotation_row(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, degrees:
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    /// A harness holding the tab row state: one typed value and the count.
+    fn tab_row(state: (f64, u32)) -> Harness<'static, (f64, u32)> {
+        Harness::new_ui_state(
+            |ui, state: &mut (f64, u32)| {
+                crate::Theme::Dark.apply(ui.ctx());
+                let localizer = Localizer::new("en").expect("the test locale loads");
+                let (value, count) = state;
+                pair_row(ui, &localizer, Theme::Dark, "panel-tab", value, count);
+            },
+            state,
+        )
+    }
+
+    /// Focus the n-th spin button and type into it, then settle the frames.
+    fn type_into(harness: &mut Harness<'_, (f64, u32)>, index: usize, text: &str) {
+        {
+            let node = harness
+                .get_all_by_role(egui::accesskit::Role::SpinButton)
+                .nth(index)
+                .expect("the tab field is a spin button");
+            node.focus();
+        }
+        harness.run();
+        {
+            let node = harness
+                .get_all_by_role(egui::accesskit::Role::SpinButton)
+                .nth(index)
+                .expect("the tab field is a spin button");
+            node.type_text(text);
+        }
+        harness.run();
+    }
+
+    #[test]
+    fn a_typed_tab_length_keeps_its_fraction() {
+        let mut harness = tab_row((0.0, 2));
+        harness.run();
+        type_into(&mut harness, 0, "2.5");
+        assert_eq!(harness.state().0, 2.5, "the tab length lost its fraction");
+    }
+
+    #[test]
+    fn a_typed_count_stays_a_whole_number() {
+        let mut harness = tab_row((2.5, 0));
+        harness.run();
+        type_into(&mut harness, 1, "2.5");
+        assert_eq!(harness.state().1, 2, "the count field is not an integer");
+        assert_eq!(harness.state().0, 2.5, "the length beside it moved");
+    }
 }

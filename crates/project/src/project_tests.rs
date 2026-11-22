@@ -108,12 +108,18 @@ fn a_panel_spec_survives_a_project_archive() {
         columns: 3,
         rows: 2,
         gap_mm: 2.5,
+        tab_mm: 2.5,
         ..etcharion_ops::PanelSpec::default()
     };
 
     write_board_with_panel(&path, "panel", &sources, &board, Some(&spec)).unwrap();
     let project = read(&path).unwrap();
     assert_eq!(project.panel_spec, Some(spec));
+    assert_eq!(
+        project.panel_spec.map(|spec| spec.tab_mm),
+        Some(2.5),
+        "the archive wrote the tab width back as a whole number"
+    );
     std::fs::remove_file(&path).ok();
 }
 

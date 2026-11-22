@@ -13279,3 +13279,26 @@ uses, which covers the built panel as well as the measurement.
 Command: `cargo test --workspace` and `cargo xtask check` (debug, default
 features). No fixture. Default tests 1330 (13 ignored); locale keys 2678;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.808 — The array starts open, and every panel length keeps its fraction
+
+The Panelize panel opened with its first step folded, so a new panel showed
+three summaries and no field to change; `PanelSteps::default` now returns
+`[false, false, false]` (open, then folded), and the array, feature and result
+steps still remember the owner's toggles because the same three flags are what
+`panel_step` flips. The length fields were `max_decimals(2)` one-offs; they now
+go through `widgets::mm_drag`, which is the dock's three-decimal millimetre
+field, with a 0.05 mm step.
+
+The field table is now one rule per kind: lengths `Tab`, `Gap`, `Rail`,
+`Fiducial`, `Mask`, `Side offset`, `Vent`, `Mouse bite` are `f64`
+millimetres with three decimals and a 0.05 mm step, and the counts `× n`
+(tabs per edge), `Holes`, `Columns`, `Rows` are `u32` with `max_decimals(0)`.
+A typed 2.5 into the tab length stays 2.5; a typed 2.5 into the count beside it
+is truncated to 2, which is what an integer control is for. A specification
+with `tab_mm: 2.5` survives `serde_json` byte for byte in that field and comes
+back whole from the project archive, where the panel specification is written.
+
+Command: `cargo test --workspace` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1333 (13 ignored); locale keys 2678;
+`xtask/style-baseline.txt` unchanged and empty.
