@@ -48,6 +48,12 @@ pub(crate) const ICON_CHEVRON_LEFT: &str = "\u{f053}";
 /// A short right arrow, for the stencil target line.
 pub(crate) const ICON_ARROW_RIGHT: &str = "\u{f061}";
 
+/// An arrow leaving a box, for a link that opens in the browser.
+pub(crate) const ICON_EXTERNAL: &str = "\u{f08e}";
+
+/// A heart, for the support link.
+pub(crate) const ICON_HEART: &str = "\u{f004}";
+
 /// A pair of overlapping plates, for a button that copies a value.
 pub(crate) const ICON_COPY: &str = "\u{f24d}";
 
@@ -124,6 +130,9 @@ mod tests {
             ICON_CHEVRON_DOWN,
             ICON_CHEVRON_LEFT,
             ICON_ARROW_RIGHT,
+            ICON_EXTERNAL,
+            ICON_HEART,
+            ICON_COPY,
             arrow_down(),
         ] {
             let code = icon.chars().next().expect("an icon is one character");

@@ -13520,3 +13520,19 @@ was a temporary ignored test and is not part of the tree.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1382 (13 ignored); locale keys 3342;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.818 — The About block is one centred column
+
+The author and the two links filled the whole window width while the wordmark
+and the version were centred, so the composition leaned left. They are now one
+column, `min(content, 300)` wide and centred by `block_offset`, which returns
+half the leftover and never a negative margin, so a narrow window keeps its rows
+at full width instead of pushing them off. The link badges use the icon face
+(`U+F08E` external, `U+F004` heart) rather than `↗` and `♡`, which only rendered
+because an emoji fallback happened to carry them, and the coverage test now
+lists every icon constant.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1384 (13 ignored); locale keys 3342;
+`xtask/style-baseline.txt` unchanged and empty.
+

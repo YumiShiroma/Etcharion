@@ -29,6 +29,8 @@ const MONOGRAM: &str = "YS";
 const COPY_GLYPH: &str = crate::fonts::ICON_COPY;
 /// How long the copy button says the URL was copied.
 const COPIED_HOLD: Duration = Duration::from_secs(1);
+/// Width of the author-and-links column, centred under the wordmark.
+const BLOCK_WIDTH: f32 = 300.0;
 /// Share of the content width the wordmark takes.
 const WORDMARK_SHARE: f32 = 0.6;
 /// Row height of the footer's adapter line.
@@ -228,37 +230,52 @@ fn about_body(
         ui.label(version_line(model, theme, width));
     });
     ui.add_space(10.0);
-    author_row(ui, model, theme);
-    ui.add_space(10.0);
-    link_row(
-        ui,
-        model,
-        theme,
-        copy,
-        0,
-        &model.github,
-        &model.github_note,
-        GITHUB_URL,
-        true,
-    );
-    ui.add_space(6.0);
-    link_row(
-        ui,
-        model,
-        theme,
-        copy,
-        1,
-        &model.support,
-        &model.support_note,
-        SPONSORS_URL,
-        false,
-    );
+    // The author and the links are one column, centred under the wordmark: the
+    // block is narrower than the window, so the rows must not stretch to its
+    // edges or the composition leans left.
+    let block = width.min(BLOCK_WIDTH);
+    ui.horizontal(|ui| {
+        ui.add_space(block_offset(width));
+        ui.vertical(|ui| {
+            ui.set_width(block);
+            author_row(ui, model, theme);
+            ui.add_space(10.0);
+            link_row(
+                ui,
+                model,
+                theme,
+                copy,
+                0,
+                &model.github,
+                &model.github_note,
+                GITHUB_URL,
+                true,
+            );
+            ui.add_space(6.0);
+            link_row(
+                ui,
+                model,
+                theme,
+                copy,
+                1,
+                &model.support,
+                &model.support_note,
+                SPONSORS_URL,
+                false,
+            );
+        });
+    });
     let footer_top = top + height - FOOTER_HEIGHT;
     let gap = footer_top - ui.cursor().top();
     if gap > 0.0 {
         ui.add_space(gap);
     }
     about_footer(ui, model, theme, width)
+}
+
+/// The space to the left of the centred block: zero once it fills the width.
+fn block_offset(width: f32) -> f32 {
+    ((width - width.min(BLOCK_WIDTH)) * 0.5).max(0.0)
 }
 
 /// The version in its strong size, with the build identity beside it, centred.
@@ -368,7 +385,11 @@ fn link_row(
         egui::vec2(width, height),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
-            let glyph = if primary { "↗" } else { "♡" };
+            let glyph = if primary {
+                crate::fonts::ICON_EXTERNAL
+            } else {
+                crate::fonts::ICON_HEART
+            };
             let ink = if primary {
                 theme.accent()
             } else {
@@ -642,5 +663,20 @@ mod tests {
                 assert!(localizer.has(key), "{locale}: {key} is missing");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod centring {
+    use super::*;
+
+    /// The block is centred: equal margins once there is room, none when the
+    /// window is narrower than the block itself.
+    #[test]
+    fn the_block_sits_in_the_middle_and_never_overflows() {
+        assert_eq!(block_offset(400.0), (400.0 - BLOCK_WIDTH) * 0.5);
+        assert_eq!(block_offset(360.0), (360.0 - BLOCK_WIDTH) * 0.5);
+        assert_eq!(block_offset(BLOCK_WIDTH), 0.0);
+        assert_eq!(block_offset(200.0), 0.0, "no negative margin");
     }
 }
