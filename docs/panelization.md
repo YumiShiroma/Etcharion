@@ -139,11 +139,12 @@ drag shows a dashed ghost of the snapped target; released outside the radius,
 the tab goes back to where the drag began. A click away from every channel
 places nothing, because a bridge that reaches no copper is the defect this
 template removes. The first tab is `Tab::default_at`: 3.0 mm wide, 2.0 mm deep,
-four 0.5 mm holes at a 0.75 mm pitch, two rows, copper-free, angle 0. A placed
-tab is selected by its own rectangle in panel space rather than by the board
-picker; the selected tab draws its four corners and a cross at every hole in
-the overlay, drags through the grid and channel snaps, turns a quarter with
-`R`, and is removed with `Delete`. The features step's `Placed tab` section
+three 0.5 mm holes at a 0.75 mm pitch, two rows, copper-free, angle 0. A placed
+tab is selected by its own contour in panel space rather than by the board
+picker; the selected, staged, dragged and ghost tab draws its real contour —
+the waist and the fillets — plus a cross at every hole in the overlay, drags
+through the grid and channel snaps, turns a quarter with `R`, and is removed
+with `Delete`. The features step's `Placed tab` section
 edits depth, width, hole count, pitch, drill and copper-free as label/control
 rows.
 

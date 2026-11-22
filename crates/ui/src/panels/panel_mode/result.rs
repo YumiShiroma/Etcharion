@@ -217,19 +217,20 @@ impl Shell {
         }
         match self.editors.panel_spec.attachment {
             FrameAttachment::Tabs | FrameAttachment::Mixed
-                if self.editors.panel_spec.tab_mm > 0.0
-                    && self.editors.panel_spec.tabs_per_edge > 0 =>
+                if self.editors.panel_spec.tabs_per_edge > 0 =>
             {
                 let route = egui::Stroke::new(1.0, self.theme.accent_strong());
                 self.panel_map_route(painter, &map, route, field_x, field_y, panel_w, panel_h);
                 let mark = egui::Stroke::new(3.0, self.theme.accent_strong());
                 for generated in etcharion_ops::generated_tabs(&self.editors.panel_spec, &metrics) {
-                    let corners = etcharion_ops::tab_corners(&generated.tab);
-                    for index in 0..4 {
-                        let a = corners[index];
-                        let b = corners[(index + 1) % 4];
+                    let contour = etcharion_ops::tab_contour(&generated.tab);
+                    for (index, point) in contour.iter().enumerate() {
+                        let next = contour[(index + 1) % contour.len()];
                         painter.line_segment(
-                            [map(a[0] as f32, a[1] as f32), map(b[0] as f32, b[1] as f32)],
+                            [
+                                map(point[0] as f32, point[1] as f32),
+                                map(next[0] as f32, next[1] as f32),
+                            ],
                             mark,
                         );
                     }

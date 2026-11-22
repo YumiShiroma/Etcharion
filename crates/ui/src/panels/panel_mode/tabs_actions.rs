@@ -9,18 +9,19 @@ use crate::documents::DocumentId;
 use crate::view::View;
 use etcharion_ops::{Channel, GeneratedTab, Tab};
 
-/// Pushes a tab's outline and a cross at every hole.
+/// Pushes a tab's real contour and a cross at every hole.
 ///
-/// A snapped drag target is dashed: the overlay has one line colour, so the
-/// dashes are made of short segments instead of a stroke style.
+/// The contour is the ring the build cuts — router waist and fillets included —
+/// so a selected, staged or dragged tab is the shape that will exist on the
+/// panel, not its bounding rectangle. A snapped drag target is dashed: the
+/// overlay has one line colour, so the dashes are made of short segments
+/// instead of a stroke style.
 fn push_tab(lines: &mut Vec<([f32; 2], [f32; 2])>, tab: &Tab, dashed: bool) {
-    let corners = etcharion_ops::tab_corners(tab);
-    for index in 0..4 {
-        let a = [corners[index][0] as f32, corners[index][1] as f32];
-        let b = [
-            corners[(index + 1) % 4][0] as f32,
-            corners[(index + 1) % 4][1] as f32,
-        ];
+    let contour = etcharion_ops::tab_contour(tab);
+    for (index, point) in contour.iter().enumerate() {
+        let a = [point[0] as f32, point[1] as f32];
+        let next = contour[(index + 1) % contour.len()];
+        let b = [next[0] as f32, next[1] as f32];
         if dashed {
             push_dashed(lines, a, b);
         } else {

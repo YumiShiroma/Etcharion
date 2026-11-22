@@ -13093,3 +13093,20 @@ and pitch for the same count.
 Command: `cargo test --workspace` and `cargo xtask check` (debug, default
 features). No fixture. Default tests 1293 (13 ignored); locale keys 2650;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.799 — The tab overlay draws the contour that will be cut
+
+The interface drew every tab as its four bounding corners, so a selected,
+staged, dragged or ghost bridge showed a rectangle while the build cut the
+router's waist and corner fillets. `Tab::tab_contour` now returns the same
+`bridge_ring` the build strokes on `Mouse-bite`, converted to panel
+millimetres, and `push_tab` walks that ring for the solid selection and for the
+dashed drag ghost alike. The panel map's automatic bridges use the same ring,
+and the box pick treats a bridge as hit when its centre or any contour point
+falls inside the box, so a 4.5 mm-wide tab is still picked by a 4.0 mm box that
+its corners miss. The rectangle helper remains only for bounds where a box is
+the intended answer.
+
+Command: `cargo test --workspace` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1293 (13 ignored); locale keys 2650;
+`xtask/style-baseline.txt` unchanged and empty.

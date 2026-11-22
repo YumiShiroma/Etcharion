@@ -21,16 +21,16 @@ fn same_place(a: &Tab, b: &Tab) -> bool {
     (a.at[0] - b.at[0]).abs() < 1e-6 && (a.at[1] - b.at[1]).abs() < 1e-6
 }
 
-/// Whether any corner of a bridge falls inside the box.
+/// Whether a bridge's contour or its centre falls inside the box.
 ///
-/// A tab is small against a panel, so this is the same "touches the band" rule
-/// the board's box selection uses, without asking the geometry engine.
+/// The contour is the real waist-and-fillet ring, so a wide bridge whose
+/// corners are outside the box is still picked when its body crosses it.
 fn tab_in_box(tab: &Tab, from: [f64; 2], to: [f64; 2]) -> bool {
     let (x0, x1) = (from[0].min(to[0]), from[0].max(to[0]));
     let (y0, y1) = (from[1].min(to[1]), from[1].max(to[1]));
-    etcharion_ops::tab_corners(tab)
-        .iter()
-        .any(|corner| corner[0] >= x0 && corner[0] <= x1 && corner[1] >= y0 && corner[1] <= y1)
+    let inside =
+        |point: &[f64; 2]| point[0] >= x0 && point[0] <= x1 && point[1] >= y0 && point[1] <= y1;
+    inside(&tab.at) || etcharion_ops::tab_contour(tab).iter().any(inside)
 }
 
 /// A panel editing tool, armed before it touches the specification.

@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.798 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.799 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -111,6 +111,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ui:** lay the shortcut reference out as a fixed two-column table with every group header
 
 ### Fixes
+
+- **ui:** draw a selected, staged, dragged or ghost tab's real waist-and-fillet contour instead of its rectangle
 
 - **panel:** anchor a tab to the board and rail outlines, cut the router's waist into the bridge, and drill `tab_holes` per row
 - **ui:** order the stackup by the board's layer list and number its dielectrics by position
