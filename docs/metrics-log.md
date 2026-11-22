@@ -12905,3 +12905,30 @@ four-hole and narrow-bridge numbers.
 Command: `cargo test -p etcharion-ops panel`, `cargo test -p etcharion-ui tabs`
 and `cargo xtask check` (debug, default features). No fixture. Default tests
 1260 (13 ignored); locale keys 2628.
+
+## 0.0.789 — A command added after the ribbon split reaches its mode
+
+Panel mode's `Place tab` armed, named itself and placed a tab, but the ribbon
+never drew it: `dced25c` gave each mode its own stored `order`, seeded once from
+the shared list, and `actions_for` only reads the stored names, so `place_tab`
+sat in the catalogue and in no mode's list. `ribbon::adopt` now runs on load
+after the legacy migration: every catalogue command absent from every mode's
+order (and from every hidden set) is appended to each mode it applies to, in
+catalogue order, and `Layout::ribbon_seen` records the whole catalogue so a
+second load changes nothing and a deliberate removal from every mode stays
+removed. `Place tab` applies to Panel only, so CAM, DFM and Stencil stay as they
+were.
+
+The arming chain is now covered rather than assumed: `TabTool::arm` sets the
+armed flag the ribbon reads, `status::tab_hint_key` returns `tab-armed` (already
+present in both locales) for the status line that also prints the right-button
+and `Esc` keys, the ribbon entry's icon is `Icon::Apply` from the bundled set,
+and Panel's row is read through `ribbon::actions_for` from the layout's own list
+rather than any leftover. Tests pin adoption of `build_panel` and `place_tab`
+appended in catalogue order once, the second load returning false, `Place tab`
+in the Panel default arrangement, the Panel row following its own list, the
+armed tool yielding the hint key in en and ru, and the icon being bundled.
+
+Command: `cargo test -p etcharion-ui ribbon::`, `cargo test -p etcharion-ui
+status::` and `cargo xtask check` (debug, default features). No fixture. Default
+tests 1265 (13 ignored); locale keys 2628.

@@ -51,6 +51,15 @@ pub(crate) fn stage_hint(
     })
 }
 
+/// The hint key the Place tab tool shows while it is armed.
+///
+/// The same sentence reads "click a cut line to place a tab, drag one to move
+/// it" in both locales; the status line adds the right-button and `Esc` hint
+/// from the shared keys beside it.
+pub(crate) fn tab_hint_key(armed: bool) -> Option<&'static str> {
+    armed.then_some("tab-armed")
+}
+
 /// The kind of an object, with its D-code when it has one.
 fn object_note(kind: &str, aperture: u32) -> String {
     if aperture == 0 {
@@ -278,13 +287,13 @@ impl Shell {
 
     /// The Place tab tool, and the selected tab's own keys.
     fn tab_status(&self, ui: &mut egui::Ui) {
-        if self.ui.tab.armed {
+        if let Some(hint) = tab_hint_key(self.ui.tab.armed) {
             ui.separator();
             ui.label(
                 egui::RichText::new(format!(
                     "{}: {}",
                     self.localizer.tr("action-place-tab"),
-                    self.localizer.tr("tab-armed")
+                    self.localizer.tr(hint)
                 ))
                 .size(12.0)
                 .color(self.theme.accent_strong()),
@@ -415,6 +424,19 @@ mod tests {
 
         let (picked, _) = stage_hint(Some(ToolMode::Select), 2).expect("Select is armed");
         assert_eq!(picked, "select-armed-picked");
+    }
+
+    #[test]
+    fn arming_place_tab_sets_the_tool_and_yields_its_hint() {
+        let mut tab = crate::panels::TabTool::default();
+        assert_eq!(tab_hint_key(tab.armed), None, "nothing armed says nothing");
+        tab.arm();
+        assert!(tab.armed, "the tool is waiting for a click");
+        assert_eq!(tab_hint_key(tab.armed), Some("tab-armed"));
+        for locale in ["en", "ru"] {
+            let localizer = Localizer::new(locale).expect("the test locale loads");
+            assert!(localizer.has("tab-armed"), "{locale} has the hint");
+        }
     }
 
     #[test]

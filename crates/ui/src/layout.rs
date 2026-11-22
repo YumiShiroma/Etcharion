@@ -322,6 +322,15 @@ pub struct Layout {
     /// The shared hidden set that went with [`Self::ribbon_order`].
     #[serde(default, skip_serializing)]
     pub ribbon_hidden: Vec<String>,
+    /// Catalogue commands this layout has already accounted for.
+    ///
+    /// A command added to the build after a file was written sat in no mode's
+    /// `order` and every ribbon skipped it. [`crate::ribbon::adopt`] appends
+    /// such a command to the modes it applies to and records it here, so the
+    /// next load changes nothing and a command the owner removes from every
+    /// mode stays removed.
+    #[serde(default)]
+    pub ribbon_seen: Vec<String>,
     /// Height of the tool-options strip that appears under the ribbon while a
     /// draw or measure tool is armed.
     #[serde(default = "default_strip_height")]
@@ -465,6 +474,7 @@ impl Default for Layout {
             ribbons: std::collections::BTreeMap::new(),
             ribbon_order: Vec::new(),
             ribbon_hidden: Vec::new(),
+            ribbon_seen: Vec::new(),
             strip_h: default_strip_height(),
             strip_min_w: default_strip_min_width(),
             tool_widths: std::collections::BTreeMap::new(),
@@ -689,6 +699,10 @@ impl Layout {
         // list for all four. Copy it into each mode once; the old fields are
         // not written back.
         let migrated = crate::ribbon::migrate(&mut layout);
+        // A command the build gained after this file was written is in the
+        // catalogue but in no mode's stored order, so no ribbon would draw it.
+        // Append it to the modes it applies to and record that in the file.
+        let adopted = crate::ribbon::adopt(&mut layout);
         // A stack written by an older build can be wider than the splitter
         // allows; left alone it would push the inspector off the canvas and
         // leave the checklist wider than its column. Fix the file once.
@@ -707,6 +721,7 @@ impl Layout {
             || ratio != layout.panel_ratio_tolerance
             || topic != layout.preferences_topic
             || migrated
+            || adopted
         {
             layout.left.width = left;
             layout.right.width = right;

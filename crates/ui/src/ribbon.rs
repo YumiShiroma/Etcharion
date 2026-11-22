@@ -485,6 +485,51 @@ pub(crate) fn migrate(layout: &mut Layout) -> bool {
     true
 }
 
+/// Gives every command added since this file was written a place.
+///
+/// A per-mode list is a snapshot: when the modes split, each one copied the
+/// shared order it knew, so a command added to the catalogue afterwards sits
+/// in no mode's `order` and every ribbon skips it — no button, no hint and
+/// nothing in Preferences to switch on. This appends each catalogue command
+/// the layout has not seen to every mode it applies to, in catalogue order,
+/// and records it in [`Layout::ribbon_seen`]. The record is what keeps the
+/// repair from repeating: a second load finds the command listed (or its
+/// deliberate removal recorded) and changes nothing.
+pub(crate) fn adopt(layout: &mut Layout) -> bool {
+    let seen: Vec<RibbonAction> = layout
+        .ribbon_seen
+        .iter()
+        .filter_map(|key| RibbonAction::from_key(key))
+        .collect();
+    let unlisted: Vec<RibbonAction> = catalogue()
+        .into_iter()
+        .filter(|action| !seen.contains(action))
+        .filter(|action| {
+            !Mode::ALL
+                .into_iter()
+                .any(|mode| order(layout, mode).contains(action) || hidden(layout, mode, *action))
+        })
+        .collect();
+    let mut changed = false;
+    for action in unlisted {
+        for mode in Mode::ALL {
+            if action.applies(mode) {
+                changed |= add(layout, mode, action);
+            }
+        }
+    }
+    // Mark every catalogue command, listed or adopted, so the scan runs once.
+    // Marking only the adopted ones would rescan on every load and resurrect a
+    // command the owner has removed from every mode.
+    for action in catalogue() {
+        if !layout.ribbon_seen.iter().any(|key| key == action.key()) {
+            layout.ribbon_seen.push(action.key().to_owned());
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// The stable name of a tool in the layout.
 const fn tool_key(tool: Tool) -> &'static str {
     match tool {
@@ -573,6 +618,93 @@ mod tests {
             .get(&mode)
             .map(|entry| entry.order.clone())
             .unwrap_or_default()
+    }
+
+    /// A layout whose four modes were saved before `missing` existed.
+    fn saved_without(missing: &[RibbonAction]) -> Layout {
+        let mut layout = Layout::default();
+        for mode in Mode::ALL {
+            let order = default_order(mode)
+                .into_iter()
+                .filter(|action| !missing.contains(action))
+                .map(|action| action.key().to_owned())
+                .collect();
+            layout.ribbons.insert(
+                mode,
+                RibbonArrangement {
+                    order,
+                    hidden: Vec::new(),
+                },
+            );
+        }
+        layout
+    }
+
+    #[test]
+    fn a_command_missing_from_every_order_is_adopted_once() {
+        let build = RibbonAction::Tool(Tool::BuildPanel);
+        let place = RibbonAction::Tool(Tool::PlaceTab);
+        let mut layout = saved_without(&[build, place]);
+        assert!(!actions_for(&layout, Mode::Panelize).contains(&place));
+
+        assert!(adopt(&mut layout), "the missing commands were adopted");
+        let panel = actions_for(&layout, Mode::Panelize);
+        assert_eq!(
+            &panel[panel.len() - 2..],
+            &[build, place],
+            "the two are appended in catalogue order"
+        );
+        assert_eq!(
+            panel.iter().filter(|action| **action == place).count(),
+            1,
+            "each command is appended once"
+        );
+        assert!(
+            !actions_for(&layout, Mode::Cam).contains(&place),
+            "Place tab applies to Panel only"
+        );
+
+        let after = order(&layout, Mode::Panelize);
+        assert!(!adopt(&mut layout), "a second load changes nothing");
+        assert_eq!(order(&layout, Mode::Panelize), after);
+    }
+
+    #[test]
+    fn place_tab_is_in_the_panel_arrangement_by_default() {
+        let layout = Layout::default();
+        let build = RibbonAction::Tool(Tool::BuildPanel);
+        let panel = actions_for(&layout, Mode::Panelize);
+        assert_eq!(
+            &panel[panel.len() - 2..],
+            &[build, RibbonAction::Tool(Tool::PlaceTab)]
+        );
+        assert_eq!(panel, default_order(Mode::Panelize));
+    }
+
+    #[test]
+    fn the_panel_row_reads_the_panel_list_not_a_shared_one() {
+        let mut layout = Layout::default();
+        let dfm = RibbonAction::Tool(Tool::Dfm);
+        remove(&mut layout, Mode::Panelize, dfm);
+        assert!(!actions_for(&layout, Mode::Panelize).contains(&dfm));
+        assert!(actions_for(&layout, Mode::Dfm).contains(&dfm));
+    }
+
+    #[test]
+    fn place_tab_names_itself_in_both_locales_with_an_icon_from_the_set() {
+        let action = RibbonAction::Tool(Tool::PlaceTab);
+        assert!(catalogue().contains(&action));
+        assert!(action.applies(Mode::Panelize));
+        for locale in ["en", "ru"] {
+            let localizer = Localizer::new(locale).expect("the test locale loads");
+            for key in [action.label_key(), "tool-hint-place-tab", "tab-armed"] {
+                assert!(localizer.has(key), "{locale} is missing {key}");
+            }
+        }
+        assert!(
+            Icon::ALL.contains(&action.icon()),
+            "the ribbon draws a bundled icon"
+        );
     }
 
     #[test]

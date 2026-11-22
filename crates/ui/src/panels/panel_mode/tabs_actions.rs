@@ -35,7 +35,7 @@ impl Shell {
         self.cancel_move();
         self.tool_mode = ToolMode::Select;
         self.clear_selection();
-        self.ui.tab.armed = true;
+        self.ui.tab.arm();
         self.refresh_overlay();
     }
 

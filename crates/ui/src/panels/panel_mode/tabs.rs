@@ -21,6 +21,11 @@ pub(crate) struct TabTool {
 }
 
 impl TabTool {
+    /// Arms the tool: the next left click places a tab, the right one confirms.
+    pub(crate) fn arm(&mut self) {
+        self.armed = true;
+    }
+
     /// The tab under a panel-space point, topmost first.
     #[must_use]
     pub(crate) fn hit(tabs: &[Tab], at: [f64; 2]) -> Option<usize> {

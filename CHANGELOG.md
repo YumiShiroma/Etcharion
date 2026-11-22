@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.788 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.789 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -142,6 +142,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ui:** open the topic windows at 860 by 700, with a 1000 by 900 maximum
 - **ui:** move an older save's 860 by 520 topic-window default to the taller one
 - **ops:** place a perforated tab by hand with its bridge, drill row and copper keepout
+- **ui:** adopt a ribbon command the saved per-mode arrangement has never seen
 
 ### Maintenance
 
