@@ -12805,3 +12805,25 @@ that draws skeleton cards in the real frame: at 620 × 500 the outer width stays
 
 Command: `cargo test -p etcharion-ui preferences` and `cargo xtask check`
 (debug, default features). No fixture. Default tests 1252; locale keys 2604.
+
+## 0.0.785 — The topic windows open 180 points taller
+
+Preferences and Help shared an 860 × 520 default whose pane left the six-card
+grid and the open topic's page about 360 points of viewport. The default is now
+860 × 700 and the maximum 1000 × 900, so the pane is 540 points at the default
+and 740 at the maximum; the 520 × 360 minimum is unchanged. Width stays at 860
+and 1000 because the card grid's two columns need the room.
+
+Both windows still take the pane height from the actual inner height through
+`topic_pane_height`, and the card grid's scroll area keeps using
+`ui.available_height()`, so no fixed 520-based height remains. Help carries the
+same constants and grows the same way.
+
+Tests pin the 860 × 700 default rect, the oversized clamp at 1000 × 900, the
+pane's growth from 540 to 740, and the 620 × 500 kittest where an explicitly
+small remembered width still stays 620 with one column; the near-default snap
+case moved from 856 × 516 to 856 × 696 so it still describes a near-default
+size.
+
+Command: `cargo test -p etcharion-ui` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1252; locale keys 2604.

@@ -377,7 +377,7 @@ fn the_force_stops_after_two_frames_and_a_resize_stays() {
 #[test]
 fn a_size_within_a_few_points_of_the_default_becomes_the_default_and_centres() {
     let monitor = screen(1920.0, 1080.0);
-    let rect = preferences_open_rect(Some([10.0, 20.0, 856.0, 516.0]), monitor);
+    let rect = preferences_open_rect(Some([10.0, 20.0, 856.0, 696.0]), monitor);
     assert_eq!(
         rect.size(),
         egui::vec2(TOPIC_WINDOW_SIZE[0], TOPIC_WINDOW_SIZE[1])
@@ -404,8 +404,18 @@ fn a_remembered_rect_below_the_minimum_is_clamped_and_centred() {
 #[test]
 fn the_pane_height_follows_the_produced_window_size() {
     let monitor = screen(1920.0, 1080.0);
+    let default = preferences_open_rect(None, monitor);
+    assert_eq!(
+        topic_pane_height(default.size()),
+        TOPIC_WINDOW_SIZE[1] - 160.0,
+        "the default pane is not the default height less the fixed rows"
+    );
     let rect = preferences_open_rect(Some([0.0, 0.0, 1900.0, 990.0]), monitor);
     assert_eq!(topic_pane_height(rect.size()), TOPIC_WINDOW_MAX[1] - 160.0);
+    assert!(
+        topic_pane_height(rect.size()) > topic_pane_height(default.size()),
+        "the pane did not grow with the taller window"
+    );
     let inside = preferences_open_rect(Some([40.0, 60.0, 700.0, 560.0]), monitor);
     assert_eq!(topic_pane_height(inside.size()), 560.0 - 160.0);
 }

@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.784 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.785 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -139,6 +139,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ui:** split Preferences into six topics laid out like Help, with a search and a fixed row grid
 - **ui:** force every floating window for two frames instead of chasing a rect that can never match
 - **ui:** keep Preferences at the size its window was given, with a one-column card grid and stacked ribbon panes when narrow
+- **ui:** open the topic windows at 860 by 700, with a 1000 by 900 maximum
 
 ### Maintenance
 

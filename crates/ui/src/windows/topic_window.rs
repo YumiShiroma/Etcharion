@@ -1,7 +1,7 @@
 //! The two-column window Help and Preferences share.
 //!
 //! A list of topics on the left, the chosen page on the right, with one set of
-//! metrics: an 860 by 520 default, a 170-point list, 11.5-point topic buttons
+//! metrics: an 860 by 700 default, a 170-point list, 11.5-point topic buttons
 //! that read as one row when selected, an 8.5-point muted caption above each
 //! group, a search row of the same width and a pane that scrolls in a fixed
 //! viewport. The two windows differ only in what they put in the columns, so a
@@ -18,11 +18,11 @@ pub(crate) const TOPIC_WINDOW: super::stable_window::WindowSize =
 /// Width of the topic list, in points.
 pub(crate) const TOPIC_WIDTH: f32 = 170.0;
 /// Default outer size, shared by Help and Preferences.
-pub(crate) const TOPIC_WINDOW_SIZE: [f32; 2] = [860.0, 520.0];
+pub(crate) const TOPIC_WINDOW_SIZE: [f32; 2] = [860.0, 700.0];
 /// Smallest outer size a topic window may be dragged to.
 pub(crate) const TOPIC_WINDOW_MIN: [f32; 2] = [520.0, 360.0];
 /// Largest outer size a remembered rectangle may restore.
-pub(crate) const TOPIC_WINDOW_MAX: [f32; 2] = [900.0, 720.0];
+pub(crate) const TOPIC_WINDOW_MAX: [f32; 2] = [1000.0, 900.0];
 /// Height the window chrome adds outside the content.
 ///
 /// A little more than the title bar and frame need, so the bounded content can
@@ -179,8 +179,8 @@ mod tests {
     }
 
     fn probe(ui: &mut egui::Ui, state: &mut Probe) {
-        let target = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(860.0, 520.0));
-        let tall = egui::Rect::from_min_size(target.min, egui::vec2(860.0, 900.0));
+        let target = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(860.0, 700.0));
+        let tall = egui::Rect::from_min_size(target.min, egui::vec2(860.0, 940.0));
         let mut open = true;
         let forced = state.force.step(open, target);
         let mut window = egui::Window::new("topic-window-probe")
@@ -229,7 +229,7 @@ mod tests {
             "the forced frames never ended"
         );
         assert!(
-            (outer.height() - 520.0).abs() <= 2.0,
+            (outer.height() - 700.0).abs() <= 2.0,
             "the window stayed at {} points tall",
             outer.height()
         );
