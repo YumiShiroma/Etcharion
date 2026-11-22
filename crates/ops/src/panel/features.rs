@@ -14,6 +14,12 @@ use etcharion_model::LayerColors;
 /// of the remaining material and leaves the channel visibly open.
 const TAB_CONTOUR_NM: i64 = 100_000;
 
+/// D-code of a fiducial pad in each pad layer's own aperture table.
+const FIDUCIAL_PAD_CODE: u32 = 10;
+
+/// D-code of a fiducial's mask opening in each mask layer's table.
+const FIDUCIAL_MASK_CODE: u32 = 11;
+
 /// The V-cut lines: a full grid along every board edge, across the gaps.
 ///
 /// A line stops at a cell corner only if the next cell shares the edge. With a
@@ -174,46 +180,124 @@ fn add_seam_layer(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> u
     lines.len()
 }
 
+/// Which copper sides carry a fiducial pad and its mask opening.
+///
+/// A panel is populated and inspected from both sides, so the default puts a
+/// mark on each outer copper layer; the inner layers never carry one.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FiducialSides {
+    /// Top and bottom alike.
+    #[default]
+    Both,
+    /// The top only.
+    Top,
+    /// The bottom only.
+    Bottom,
+}
+
+impl FiducialSides {
+    /// Whether this choice puts a mark on the given outer copper side.
+    #[must_use]
+    pub fn has(self, side: LayerSide) -> bool {
+        matches!(
+            (self, side),
+            (Self::Both, LayerSide::Top | LayerSide::Bottom)
+                | (Self::Top, LayerSide::Top)
+                | (Self::Bottom, LayerSide::Bottom)
+        )
+    }
+
+    /// How many outer sides this choice fills.
+    #[must_use]
+    pub fn count(self) -> usize {
+        if self == Self::Both { 2 } else { 1 }
+    }
+}
+
+/// What the fixture pass placed, for the summary and the live numbers.
+pub(super) struct Fixtures {
+    /// Fiducial positions: three or four, wherever the rails are.
+    pub positions: usize,
+    /// Copper pads flashed, one per position and chosen side.
+    pub pads: usize,
+    /// V-cut seam lines.
+    pub seams: usize,
+}
+
+/// The pad and mask layer names of one outer side.
+const fn fiducial_layer_names(side: LayerSide) -> (&'static str, &'static str) {
+    match side {
+        LayerSide::Bottom => ("Fiducials_Bottom", "Fiducials_Mask_Bottom"),
+        _ => ("Fiducials", "Fiducials_Mask"),
+    }
+}
+
+/// Flashes a circle at every point on a fresh layer of its own.
+fn flash_circles(
+    panel: &mut Board,
+    name: &str,
+    kind: LayerKind,
+    side: LayerSide,
+    points: &[Point],
+    diameter: Nm,
+    code: u32,
+) -> usize {
+    if points.is_empty() || diameter.get() <= 0 {
+        return 0;
+    }
+    let mut layer = Layer::new(name, kind, side);
+    layer.apertures.insert(
+        code,
+        Aperture {
+            code,
+            shape: ApertureShape::Circle { diameter },
+        },
+    );
+    for &point in points {
+        layer.add_object(ObjectKind::Flash, code, Nm::ZERO, &[point], &[]);
+    }
+    panel.push(layer);
+    points.len()
+}
+
 pub(super) fn add_fixtures(
     panel: &mut Board,
     spec: &PanelSpec,
     geometry: &Geometry,
     stroke: Nm,
-) -> (usize, usize) {
-    let mut fiducials = 0;
+) -> Fixtures {
     // The marks belong to the rail: on the panel's field they would be cut
     // away with the board they are meant to guide.
     let points = fiducial_points(spec, geometry.panel_w, geometry.panel_h);
+    let mut pads = 0;
     if !points.is_empty() {
         let diameter = mm(spec.fiducial_mm);
-        let mut layer = Layer::new("Fiducials", LayerKind::Copper, LayerSide::Top);
-        layer.apertures.insert(
-            10,
-            Aperture {
-                code: 10,
-                shape: ApertureShape::Circle { diameter },
-            },
-        );
-        for &point in &points {
-            layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point], &[]);
-            fiducials += 1;
+        for side in [LayerSide::Top, LayerSide::Bottom] {
+            if !spec.fiducials.has(side) {
+                continue;
+            }
+            let (pad_name, mask_name) = fiducial_layer_names(side);
+            pads += flash_circles(
+                panel,
+                pad_name,
+                LayerKind::Copper,
+                side,
+                &points,
+                diameter,
+                FIDUCIAL_PAD_CODE,
+            );
+            if spec.fiducial_mask_mm > 0.0 {
+                flash_circles(
+                    panel,
+                    mask_name,
+                    LayerKind::SolderMask,
+                    side,
+                    &points,
+                    mm(spec.fiducial_mask_mm),
+                    FIDUCIAL_MASK_CODE,
+                );
+            }
         }
-        panel.push(layer);
-    }
-    if !points.is_empty() && spec.fiducial_mask_mm > 0.0 {
-        let opening = mm(spec.fiducial_mask_mm);
-        let mut layer = Layer::new("Fiducials_Mask", LayerKind::SolderMask, LayerSide::Top);
-        layer.apertures.insert(
-            11,
-            Aperture {
-                code: 11,
-                shape: ApertureShape::Circle { diameter: opening },
-            },
-        );
-        for &point in &points {
-            layer.add_object(ObjectKind::Flash, 11, Nm::ZERO, &[point], &[]);
-        }
-        panel.push(layer);
     }
 
     let seams = match spec.attachment {
@@ -222,7 +306,11 @@ pub(super) fn add_fixtures(
         FrameAttachment::Tabs => 0,
     };
 
-    (fiducials, seams)
+    Fixtures {
+        positions: points.len(),
+        pads,
+        seams,
+    }
 }
 
 /// Draws the automatic bridges with the same template as a manual tab.

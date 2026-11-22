@@ -30,6 +30,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Features
 
+- **panel:** put every fiducial pad and mask opening on both copper sides, and let the spec choose `Both | Top | Bottom`
+
 - **panel:** place a tab from the spec's hole count and mouse-bite drill, so 5 holes make a 4.5 mm bridge
 
 - **panel:** export a tab's waist and fillets as true `G02`/`G03` arcs and draw them adaptively at any zoom

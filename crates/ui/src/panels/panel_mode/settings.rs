@@ -236,6 +236,12 @@ impl Shell {
                     0.0,
                     50.0,
                 );
+                fiducial_sides_row(
+                    ui,
+                    &shell.localizer,
+                    shell.theme,
+                    &mut shell.editors.panel_spec.fiducials,
+                );
                 if shell.editors.panel_spec.attachment == FrameAttachment::Tabs {
                     pair_row(
                         ui,
@@ -480,6 +486,37 @@ fn rails_row(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, rails: &mut
                 .clicked()
             {
                 *rails = choice;
+            }
+        }
+    });
+}
+
+/// Which outer copper sides carry the fiducial pad and its opening.
+fn fiducial_sides_row(
+    ui: &mut egui::Ui,
+    localizer: &Localizer,
+    theme: Theme,
+    sides: &mut FiducialSides,
+) {
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [96.0, 20.0],
+            egui::Label::new(
+                egui::RichText::new(localizer.tr("panel-fiducial-sides"))
+                    .size(10.5)
+                    .color(theme.text_secondary()),
+            ),
+        );
+        for (choice, key) in [
+            (FiducialSides::Both, "panel-fiducial-both"),
+            (FiducialSides::Top, "panel-fiducial-top"),
+            (FiducialSides::Bottom, "panel-fiducial-bottom"),
+        ] {
+            if ui
+                .selectable_label(*sides == choice, localizer.tr(key))
+                .clicked()
+            {
+                *sides = choice;
             }
         }
     });

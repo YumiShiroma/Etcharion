@@ -340,9 +340,10 @@ fn fiducial_centres(
 
 fn report(summary: PanelSummary, elapsed: std::time::Duration) {
     println!(
-        "panel: {} instances, {} fiducials, {} V-cuts, {} tabs, {} bites, {} vents, {} marked, {:.2} x {:.2} mm in {:.0} ms",
+        "panel: {} instances, {} fiducials ({} pads), {} V-cuts, {} tabs, {} bites, {} vents, {} marked, {:.2} x {:.2} mm in {:.0} ms",
         summary.instances,
         summary.fiducials,
+        summary.fiducial_pads,
         summary.seams,
         summary.tabs,
         summary.mouse_bites,

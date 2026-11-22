@@ -37,7 +37,7 @@ pub use library::{
     import_library_report, is_archive, place_footprint,
 };
 pub use panel::{
-    BridgeLayout, CHANNEL_SNAP_MM, Channel, ChannelAxis, CutLine, FIDUCIAL_CLEAR_MM,
+    BridgeLayout, CHANNEL_SNAP_MM, Channel, ChannelAxis, CutLine, FIDUCIAL_CLEAR_MM, FiducialSides,
     FrameAttachment, GeneratedTab, PANEL_RATIO, PanelError, PanelMetrics, PanelSpec, PanelSummary,
     PanelWarning, RailSides, TAB_EDGE_MARGIN_MM, TAB_FILLET_MM, TAB_HOLE_MM, TAB_KEEPOUT_MM,
     TAB_LIGAMENT_MM, TAB_MIN_LIGAMENT_MM, TAB_PITCH_MM, TAB_WIDTH_MM, Tab, TabContour, TabEdge,

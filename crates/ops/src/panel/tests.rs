@@ -70,6 +70,7 @@ fn the_measurement_agrees_with_the_build() {
     assert_eq!(metrics.seams, summary.seams);
     assert_eq!(metrics.tabs, summary.tabs);
     assert_eq!(metrics.fiducials, summary.fiducials);
+    assert_eq!(metrics.fiducial_pads, summary.fiducial_pads);
     assert!(metrics.boxed == (summary.boxed > 0) && metrics.boxed);
 }
 
@@ -118,7 +119,7 @@ fn every_instance_adds_objects_to_the_layer_it_came_from() {
     let copper = panel
         .layers
         .iter()
-        .filter(|layer| layer.kind() == LayerKind::Copper && layer.name != "Fiducials")
+        .filter(|layer| layer.kind() == LayerKind::Copper && !layer.name.starts_with("Fiducials"))
         .collect::<Vec<_>>();
     assert_eq!(copper.len(), 1, "one source layer, one panel layer");
     assert_eq!(copper[0].name, "F.CU");
@@ -134,7 +135,7 @@ fn a_two_by_two_array_quadruples_the_geometry() {
     let copper: usize = panel
         .layers
         .iter()
-        .filter(|layer| layer.kind() == LayerKind::Copper && layer.name != "Fiducials")
+        .filter(|layer| layer.kind() == LayerKind::Copper && !layer.name.starts_with("Fiducials"))
         .map(|layer| layer.len())
         .sum();
     assert_eq!(copper, 4);
@@ -246,6 +247,127 @@ fn a_fiducial_gets_a_mask_opening() {
             mask.object_points(opening)[0]
         );
     }
+}
+
+#[test]
+fn both_sides_carry_a_pad_and_a_mask_opening_at_every_fiducial() {
+    let spec = PanelSpec::default();
+    let (panel, summary) = panelize(&rectangular_board(), &spec).unwrap();
+    assert_eq!(summary.fiducials, 3, "the count stays positions");
+    assert_eq!(summary.fiducial_pads, 6, "one pad per position and side");
+    let top = layer(&panel, "Fiducials").expect("top pads");
+    let bottom = layer(&panel, "Fiducials_Bottom").expect("bottom pads");
+    assert_eq!((top.kind(), top.side), (LayerKind::Copper, LayerSide::Top));
+    assert_eq!(
+        (bottom.kind(), bottom.side),
+        (LayerKind::Copper, LayerSide::Bottom)
+    );
+    assert_eq!(top.objects.len(), summary.fiducials);
+    assert_eq!(bottom.objects.len(), summary.fiducials);
+    for (pad, mirror) in top.objects.iter().zip(&bottom.objects) {
+        assert_eq!(top.object_points(pad), bottom.object_points(mirror));
+        assert_eq!(pad.kind, ObjectKind::Flash);
+    }
+    for (name, side) in [
+        ("Fiducials_Mask", LayerSide::Top),
+        ("Fiducials_Mask_Bottom", LayerSide::Bottom),
+    ] {
+        let mask = layer(&panel, name).expect("an opening for each side");
+        assert_eq!((mask.kind(), mask.side), (LayerKind::SolderMask, side));
+        assert_eq!(mask.objects.len(), summary.fiducials);
+        let pads = if side == LayerSide::Top { top } else { bottom };
+        for (opening, pad) in mask.objects.iter().zip(&pads.objects) {
+            assert_eq!(mask.object_points(opening), pads.object_points(pad));
+        }
+    }
+}
+
+#[test]
+fn inner_copper_carries_no_fiducial_pad() {
+    let mut board = Board::new();
+    for (name, side) in [
+        ("F.CU", LayerSide::Top),
+        ("In1.CU", LayerSide::Inner),
+        ("B.CU", LayerSide::Bottom),
+    ] {
+        let mut layer = Layer::new(name, LayerKind::Copper, side);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[
+                Point::new(Nm::ZERO, Nm::ZERO),
+                Point::new(mm(20.0), mm(10.0)),
+            ],
+            &[],
+        );
+        board.push(layer);
+    }
+    let (panel, summary) = panelize(&board, &PanelSpec::default()).unwrap();
+    assert_eq!(summary.fiducial_pads, 6);
+    for name in ["F.CU", "In1.CU", "B.CU"] {
+        let copper = layer(&panel, name).expect(name);
+        assert!(
+            copper
+                .objects
+                .iter()
+                .all(|object| object.kind != ObjectKind::Flash),
+            "{name} carries no fiducial"
+        );
+    }
+    assert_eq!(layer(&panel, "Fiducials").map(Layer::len), Some(3));
+    assert_eq!(layer(&panel, "Fiducials_Bottom").map(Layer::len), Some(3));
+}
+
+#[test]
+fn the_top_only_choice_leaves_the_bottom_bare() {
+    let spec = PanelSpec {
+        fiducials: FiducialSides::Top,
+        ..PanelSpec::default()
+    };
+    let (panel, summary) = panelize(&rectangular_board(), &spec).unwrap();
+    assert_eq!(summary.fiducials, 3);
+    assert_eq!(summary.fiducial_pads, 3);
+    assert!(layer(&panel, "Fiducials").is_some());
+    assert!(layer(&panel, "Fiducials_Mask").is_some());
+    assert!(layer(&panel, "Fiducials_Bottom").is_none());
+    assert!(layer(&panel, "Fiducials_Mask_Bottom").is_none());
+    assert_eq!(
+        measure_panel(&rectangular_board(), &spec)
+            .unwrap()
+            .fiducial_pads,
+        3
+    );
+}
+
+#[test]
+fn the_bottom_only_choice_leaves_the_top_bare() {
+    let spec = PanelSpec {
+        fiducials: FiducialSides::Bottom,
+        ..PanelSpec::default()
+    };
+    let (panel, summary) = panelize(&rectangular_board(), &spec).unwrap();
+    assert_eq!(summary.fiducials, 3);
+    assert_eq!(summary.fiducial_pads, 3);
+    assert!(layer(&panel, "Fiducials").is_none());
+    assert!(layer(&panel, "Fiducials_Mask").is_none());
+    assert_eq!(
+        layer(&panel, "Fiducials_Bottom").map(Layer::len),
+        Some(summary.fiducials)
+    );
+    assert!(layer(&panel, "Fiducials_Mask_Bottom").is_some());
+}
+
+#[test]
+fn a_spec_without_a_fiducial_side_field_is_both() {
+    let mut json = serde_json::to_value(PanelSpec::default()).unwrap();
+    json.as_object_mut().unwrap().remove("fiducials");
+    let old: PanelSpec = serde_json::from_value(json).unwrap();
+    assert_eq!(old.fiducials, FiducialSides::Both);
+    let (today, today_summary) = panelize(&rectangular_board(), &PanelSpec::default()).unwrap();
+    let (older, older_summary) = panelize(&rectangular_board(), &old).unwrap();
+    assert_eq!(today_summary, older_summary);
+    assert_eq!(signature(&today), signature(&older));
 }
 
 #[test]

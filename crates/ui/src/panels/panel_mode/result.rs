@@ -38,6 +38,7 @@ impl Shell {
                                     ),
                                     attachment_row,
                                     ("panel-fiducials", format!("{}", metrics.fiducials)),
+                                    ("panel-fiducial-pads", format!("{}", metrics.fiducial_pads)),
                                     (
                                         "panel-boxed",
                                         if metrics.boxed { "4" } else { "—" }.to_owned(),

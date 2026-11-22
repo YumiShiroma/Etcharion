@@ -18,7 +18,7 @@ mod features;
 mod tabs;
 
 use features::*;
-pub use features::{TAB_KEEPOUT_MM, scribe_lines, vcut_lines};
+pub use features::{FiducialSides, TAB_KEEPOUT_MM, scribe_lines, vcut_lines};
 pub use tabs::{
     BridgeLayout, CHANNEL_SNAP_MM, TAB_FILLET_MM, TabContour, bridge_layout, channels,
     generated_tabs, snap_tab, tab_contains, tab_contour, tab_contour_arcs, tab_corners,
@@ -254,6 +254,9 @@ pub struct PanelSpec {
     /// Distance from the field's side edges to a fiducial centre, millimetres.
     #[serde(default = "half_five_mm")]
     pub fiducial_margin_mm: f64,
+    /// Which copper sides carry the fiducial pad and its mask opening.
+    #[serde(default)]
+    pub fiducials: FiducialSides,
     /// How the array is held to the frame.
     #[serde(default)]
     pub attachment: FrameAttachment,
@@ -302,6 +305,7 @@ impl Default for PanelSpec {
             fiducial_mm: 1.0,
             fiducial_mask_mm: 3.0,
             fiducial_margin_mm: 2.5,
+            fiducials: FiducialSides::Both,
             attachment: FrameAttachment::VCut,
             tab_mm: 0.0,
             tabs_per_edge: 0,
@@ -322,8 +326,10 @@ impl Default for PanelSpec {
 pub struct PanelSummary {
     /// Instances placed.
     pub instances: usize,
-    /// Fiducials added.
+    /// Fiducial positions added.
     pub fiducials: usize,
+    /// Copper pads flashed for those positions, one per chosen side.
+    pub fiducial_pads: usize,
     /// V-cut seams.
     pub seams: usize,
     /// Tabs bridging instances and rails.
@@ -374,8 +380,10 @@ pub struct PanelMetrics {
     pub seams: usize,
     /// Tabs that hold the array when the attachment is tabs.
     pub tabs: usize,
-    /// Fiducials the spec adds.
+    /// Fiducial positions the spec adds.
     pub fiducials: usize,
+    /// Fiducial pads the spec adds, one per position and chosen side.
+    pub fiducial_pads: usize,
     /// Whether the outline forces an inner border around every cell.
     pub boxed: bool,
 }
@@ -561,6 +569,11 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
         .iter()
         .filter(|tab| tab.width_mm > 0.0 && tab.depth_mm > 0.0)
         .count();
+    let fiducials = if spec.fiducial_mm > 0.0 {
+        fiducial_points(spec, geometry.panel_w, geometry.panel_h).len()
+    } else {
+        0
+    };
     Ok(PanelMetrics {
         instances,
         cell_w_nm: geometry.cell_w,
@@ -569,11 +582,8 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
         panel_h_nm: geometry.panel_h,
         seams,
         tabs,
-        fiducials: if spec.fiducial_mm > 0.0 {
-            fiducial_points(spec, geometry.panel_w, geometry.panel_h).len()
-        } else {
-            0
-        },
+        fiducials,
+        fiducial_pads: fiducials * spec.fiducials.count(),
         boxed: vcut && !source_is_rectangular(board),
     })
 }
@@ -688,7 +698,7 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
     // A V-cut wants material along the whole cell edge; a board with a
     // curved or notched outline has none, so it is boxed first.
     let boxed = add_inner_borders(&mut panel, source, spec, &geometry);
-    let (fiducials, seams) = add_fixtures(&mut panel, spec, &geometry, scribe_stroke(source));
+    let fixtures = add_fixtures(&mut panel, spec, &geometry, scribe_stroke(source));
     let generated = tabs::generated_from(spec, &geometry);
     let (tabs, auto_holes) = add_tabs(&mut panel, &generated);
     add_route(&mut panel, spec, &geometry, &generated);
@@ -701,8 +711,9 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
         panel,
         PanelSummary {
             instances: (i64::from(spec.columns) * i64::from(spec.rows)) as usize,
-            fiducials,
-            seams,
+            fiducials: fixtures.positions,
+            fiducial_pads: fixtures.pads,
+            seams: fixtures.seams,
             tabs: tabs + placed,
             mouse_bites: auto_holes + placed_holes,
             vents,

@@ -38,7 +38,15 @@ board:
   `fiducial_margin_mm` (2.5 mm by default) and a `Fiducials_Mask` opening of
   3 mm. They sit between the panel edge and the V-cut line, at three corners of
   a full frame or along the two rails when the frame is on two sides, so they
-  survive depanelization;
+  survive depanelization. `fiducials: Both | Top | Bottom` says which outer
+  copper sides carry them: `Both` is the default and flashes a pad on the top
+  and on the bottom at every position, with a matching opening on
+  `Fiducials_Mask` and `Fiducials_Mask_Bottom`; `Top` and `Bottom` fill only
+  that side and leave the other without a layer. Inner copper never carries a
+  mark, and the pads have no net — they are panel copper, not a circuit;
+- there is no separate tooling-hole control. The rail vents the build draws are
+  flashes on a `Vents` layer of kind `Drill`, which the Excellon writer exports
+  as through-holes, so they were already drilled from both sides;
 - the attachment is V-cut, tabs or mixed. Mixed scores the internal seams and
   routes the array border, so the frame leaves with the tabs while the boards
   split along straight lines. V-cut puts a scribe on a `V-Cut` layer of kind

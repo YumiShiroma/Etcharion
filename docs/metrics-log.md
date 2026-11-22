@@ -13192,3 +13192,23 @@ and the window rect staying identical when Tools opens.
 Command: `cargo test --workspace` and `cargo xtask check` (debug, default
 features). No fixture. Default tests 1309 (13 ignored); locale keys 2650;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.803 — A fiducial is on both sides of the panel
+
+A panel is populated and inspected from both sides, but the build flashed the
+fiducial pad only on a top copper layer. `PanelSpec::fiducials` is now
+`FiducialSides::{Both, Top, Bottom}` with serde default `Both`, and
+`add_fixtures` loops over the two outer sides: each chosen side gets a
+`Fiducials`/`Fiducials_Bottom` layer of `fiducial_mm` circle flashes at the
+same three or four positions, plus a `Fiducials_Mask`/`Fiducials_Mask_Bottom`
+opening when `fiducial_mask_mm` is set. The inner copper layers carry nothing,
+and the flashes have no net. `PanelSummary` and `PanelMetrics` keep
+`fiducials` as the number of positions and add `fiducial_pads`, so the result
+step, the Info inspector and the CLI line report both; the features step has
+the `Both | Top | Bottom` row. The rail vents were already through-holes — they
+are flashes on a `Vents` layer of kind `Drill` — and the build has no separate
+tooling-hole feature, so there was no one-sided hole to fix.
+
+Command: `cargo test --workspace` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1314 (13 ignored); locale keys 2660;
+`xtask/style-baseline.txt` unchanged and empty.

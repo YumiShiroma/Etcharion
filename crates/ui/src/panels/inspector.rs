@@ -300,6 +300,9 @@ impl Shell {
                     ui.label(self.localizer.tr("panel-fiducial"));
                     ui.label(format!("{}", summary.fiducials));
                     ui.end_row();
+                    ui.label(self.localizer.tr("panel-fiducial-pads"));
+                    ui.label(format!("{}", summary.fiducial_pads));
+                    ui.end_row();
                     match self.editors.panel_spec.attachment {
                         etcharion_ops::FrameAttachment::VCut => {
                             ui.label(self.localizer.tr("panel-vcut"));

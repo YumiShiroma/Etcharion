@@ -301,7 +301,7 @@ fn a_placed_tab_draws_its_bridge_and_clears_only_the_rows() {
             "a strip runs out of the high board edge"
         );
     }
-    assert_eq!(copper, 1, "the source copper layer");
+    assert_eq!(copper, 2, "both fiducial copper layers on a bare board");
 }
 
 /// Every bridge contour on the drawing layer, as its ring of points.
@@ -613,7 +613,7 @@ fn a_rail_bridge_and_a_board_bridge_get_the_same_keepout_count() {
         assert_eq!(touching(&board_bridge), 2, "two rows on {}", layer.name);
         assert_eq!(touching(&rail), touching(&board_bridge));
     }
-    assert_eq!(copper, 2, "the source copper and the fiducial copper");
+    assert_eq!(copper, 3, "the source copper and both fiducial layers");
 }
 
 /// The drawing and drill objects, as one comparable list.
@@ -772,7 +772,9 @@ fn a_panel_without_copper_clears_nothing_and_keeps_the_bridges() {
         copper
             .layers
             .iter()
-            .filter(|layer| layer.kind() == LayerKind::Copper)
+            .filter(
+                |layer| layer.kind() == LayerKind::Copper && !layer.name.starts_with("Fiducials")
+            )
             .flat_map(|layer| &layer.objects)
             .any(|object| object.clear),
         "the copper is cleared around the rows"
@@ -922,7 +924,7 @@ fn every_generated_row_gets_a_clear_strip_that_leaves_the_bridge_whole() {
             }
         }
     }
-    assert_eq!(copper, 2, "the source copper and the fiducial copper");
+    assert_eq!(copper, 3, "the source copper and both fiducial layers");
 }
 
 #[test]

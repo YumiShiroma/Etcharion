@@ -7,7 +7,7 @@
 //! what will be made before it is made.
 
 use crate::*;
-use etcharion_ops::{FrameAttachment, PanelMetrics, PanelSummary, RailSides};
+use etcharion_ops::{FiducialSides, FrameAttachment, PanelMetrics, PanelSummary, RailSides};
 
 mod result;
 mod settings;
